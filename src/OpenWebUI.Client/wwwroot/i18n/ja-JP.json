@@ -1448,5 +1448,6 @@
   "chat.activity.gh_pulls": "",
   "chat.activity.gh_diff": "PR差分を読み込み中",
   "chat.activity.gh_comment": "PRにコメント中",
-  "chat.activity.repo_map": ""
+  "chat.activity.repo_map": "",
+  "chat.activity.browser_verify": ""
 }
