@@ -13,6 +13,8 @@ using Microsoft.Extensions.Hosting;
 using OpenWebUI.Api.Completions;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.ChatTools.Tools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -60,6 +62,16 @@ public class GitHubWorkspaceTests
         catch (IOException) { /* best effort */ }
         catch (UnauthorizedAccessException) { /* best effort */ }
     }
+
+    private BuiltinToolContext ToolContext() =>
+        new("u1", "c1", "r1", _root, _root);
+
+    private Task BindChatAsync(string slug) =>
+        _repos.SetChatBindingAsync("c1",
+            new WorkspaceRepoBinding(slug, "main", $"repos/{slug.Replace('/', '_')}"), default);
+
+    private static JsonElement Args(string json) =>
+        JsonDocument.Parse(json).RootElement.Clone();
 
     // ---------------- GitHubService ----------------
 
@@ -279,6 +291,238 @@ public class GitHubWorkspaceTests
         var created = await _svc.CommentPullAsync(
             "u1", "afonsoft", "OpenWebUiCode", 7, "x", default);
         Assert.That(created, Is.Null);
+    }
+
+    // ---------------- Execução dos builtins gh_* ----------------
+
+    [Test]
+    public async Task GhPulls_Execute_SucessoFormataPrsECi()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("afonsoft/OpenWebUiCode");
+        var tool = new GhPullsBuiltinTool(_svc, _repos);
+
+        var result = await tool.ExecuteAsync(Args("{}"), ToolContext(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("2 PR(s) aberto(s)"));
+            Assert.That(result.Text, Does.Contain("#7 feat: painel @afonso (devin/x)"));
+            Assert.That(result.Text, Does.Contain("ci:failure"));
+            Assert.That(result.Text, Does.Contain("#8 fix: bug @bia (devin/y)"));
+        });
+    }
+
+    [Test]
+    public async Task GhPulls_Execute_CobreVazioBindingTokenEIndisponibilidade()
+    {
+        var tool = new GhPullsBuiltinTool(_svc, _repos);
+        var missing = await tool.ExecuteAsync(Args("{}"), ToolContext(), default);
+        Assert.That(missing.Text, Does.Contain("não tem repo vinculado"));
+
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("a/empty");
+        _github.PullsBody = "[]";
+
+        var empty = await tool.ExecuteAsync(Args("{}"), ToolContext(), default);
+        Assert.That(empty.Text, Does.Contain("Nenhum PR aberto"));
+
+        await BindChatAsync("slug-sem-dono");
+        var malformed = await tool.ExecuteAsync(Args("{}"), ToolContext(), default);
+        Assert.That(malformed.Text, Does.Contain("não tem repo vinculado"));
+
+        await _svc.ClearTokenAsync("u1", default);
+        await BindChatAsync("a/notoken");
+        var noToken = await tool.ExecuteAsync(Args("{}"), ToolContext(), default);
+        Assert.That(noToken.Text, Does.Contain("PAT do GitHub"));
+
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("a/down");
+        _github.Throw = new HttpRequestException("dns");
+        var down = await tool.ExecuteAsync(Args("{}"), ToolContext(), default);
+        Assert.That(down.Text, Does.Contain("GitHub inacessível"));
+    }
+
+    [Test]
+    public async Task GhView_Execute_SucessoETruncaCorpo()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("afonsoft/OpenWebUiCode");
+        var tool = new GhViewBuiltinTool(_svc, _repos);
+
+        var result = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("PR #7: feat: painel"));
+            Assert.That(result.Text, Does.Contain("autor: @afonso"));
+            Assert.That(result.Text, Does.Contain("ci:failure"));
+            Assert.That(result.Text, Does.Contain("+10/-1 em 2 arquivo(s)"));
+            Assert.That(result.Text, Does.Contain("mergeable:sim"));
+            Assert.That(result.Text, Does.Contain("descricao do PR"));
+        });
+
+        _github.PullDetailBody = "{\"number\":7,\"title\":\"longo\",\"draft\":true,"
+            + "\"user\":{\"login\":\"afonso\"},\"head\":{\"ref\":\"devin/x\",\"sha\":\"abc1\"},"
+            + "\"html_url\":\"https://github.com/a/b/pull/7\",\"body\":\""
+            + new string('x', 4100)
+            + "\",\"changed_files\":1,\"additions\":1,\"deletions\":0,\"mergeable\":false}";
+        var truncated = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(truncated.Text, Does.Contain("[truncado]"));
+            Assert.That(truncated.Text, Does.Contain("(draft)"));
+            Assert.That(truncated.Text, Does.Contain("mergeable:não/indefinido"));
+        });
+    }
+
+    [Test]
+    public async Task GhView_Execute_CobreValidacaoBindingTokenNotFoundEIndisponibilidade()
+    {
+        var tool = new GhViewBuiltinTool(_svc, _repos);
+        var invalid = await tool.ExecuteAsync(Args("{\"number\":0}"), ToolContext(), default);
+        Assert.That(invalid.Text, Does.Contain("'number'"));
+
+        var missing = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(missing.Text, Does.Contain("não tem repo vinculado"));
+
+        await BindChatAsync("slug-sem-dono");
+        var malformed = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(malformed.Text, Does.Contain("não tem repo vinculado"));
+
+        await BindChatAsync("a/notoken");
+        var noToken = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(noToken.Text, Does.Contain("PAT do GitHub"));
+
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("a/notfound");
+        _github.Status = HttpStatusCode.NotFound;
+        var notFound = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(notFound.Text, Does.Contain("não encontrado"));
+
+        _github.Status = HttpStatusCode.OK;
+        await BindChatAsync("a/down");
+        _github.Throw = new HttpRequestException("dns");
+        var down = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(down.Text, Does.Contain("GitHub inacessível"));
+    }
+
+    [Test]
+    public async Task GhDiff_Execute_SucessoETruncado()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("afonsoft/OpenWebUiCode");
+        var tool = new GhDiffBuiltinTool(_svc, _repos);
+
+        var result = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("# diff de afonsoft/OpenWebUiCode PR #7"));
+            Assert.That(result.Text, Does.Contain("diff --git a/src/a.cs b/src/a.cs"));
+            Assert.That(result.Text, Does.Not.Contain("(truncado)"));
+        });
+
+        var patch = new string('x', 20 * 1024);
+        _github.PullFilesBody = "[{\"filename\":\"big.txt\",\"patch\":\"" + patch + "\"}]";
+        var truncated = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(truncated.Text, Does.Contain("(truncado)"));
+            Assert.That(truncated.Text, Does.Contain("diff truncado em 16 KiB"));
+        });
+    }
+
+    [Test]
+    public async Task GhDiff_Execute_CobreValidacaoBindingTokenNotFoundEIndisponibilidade()
+    {
+        var tool = new GhDiffBuiltinTool(_svc, _repos);
+        var invalid = await tool.ExecuteAsync(Args("{\"number\":0}"), ToolContext(), default);
+        Assert.That(invalid.Text, Does.Contain("'number'"));
+
+        var missing = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(missing.Text, Does.Contain("não tem repo vinculado"));
+
+        await BindChatAsync("slug-sem-dono");
+        var malformed = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(malformed.Text, Does.Contain("não tem repo vinculado"));
+
+        await BindChatAsync("a/notoken");
+        var noToken = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(noToken.Text, Does.Contain("PAT do GitHub"));
+
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("a/notfound");
+        _github.Status = HttpStatusCode.NotFound;
+        var notFound = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(notFound.Text, Does.Contain("não encontrado"));
+
+        _github.Status = HttpStatusCode.OK;
+        await BindChatAsync("a/down");
+        _github.Throw = new HttpRequestException("dns");
+        var down = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(down.Text, Does.Contain("GitHub inacessível"));
+    }
+
+    [Test]
+    public async Task GhComment_Execute_SucessoPostaComentario()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("afonsoft/OpenWebUiCode");
+        var tool = new GhCommentBuiltinTool(_svc, _repos);
+
+        var result = await tool.ExecuteAsync(
+            Args("{\"number\":7,\"body\":\"comentario do agente\"}"), ToolContext(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("Comentário criado"));
+            Assert.That(result.Text, Does.Contain("/issues/comments/99"));
+            Assert.That(_github.LastMethod, Is.EqualTo("POST"));
+            Assert.That(_github.LastPath, Does.Contain("/issues/7/comments"));
+            Assert.That(_github.LastRequestBody, Does.Contain("comentario do agente"));
+        });
+    }
+
+    [Test]
+    public async Task GhComment_Execute_CobreValidacaoBindingTokenFalhaEIndisponibilidade()
+    {
+        var tool = new GhCommentBuiltinTool(_svc, _repos);
+        var missingBody = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        var missingNumber = await tool.ExecuteAsync(
+            Args("{\"number\":0,\"body\":\"x\"}"), ToolContext(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(missingBody.Text, Does.Contain("obrigatórios"));
+            Assert.That(missingNumber.Text, Does.Contain("obrigatórios"));
+        });
+
+        var missing = await tool.ExecuteAsync(
+            Args("{\"number\":7,\"body\":\"x\"}"), ToolContext(), default);
+        Assert.That(missing.Text, Does.Contain("não tem repo vinculado"));
+
+        await BindChatAsync("slug-sem-dono");
+        var malformed = await tool.ExecuteAsync(
+            Args("{\"number\":7,\"body\":\"x\"}"), ToolContext(), default);
+        Assert.That(malformed.Text, Does.Contain("não tem repo vinculado"));
+
+        await BindChatAsync("a/notoken");
+        var noToken = await tool.ExecuteAsync(
+            Args("{\"number\":7,\"body\":\"x\"}"), ToolContext(), default);
+        Assert.That(noToken.Text, Does.Contain("PAT do GitHub"));
+
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("a/notcreated");
+        _github.Status = HttpStatusCode.NotFound;
+        var notCreated = await tool.ExecuteAsync(
+            Args("{\"number\":7,\"body\":\"x\"}"), ToolContext(), default);
+        Assert.That(notCreated.Text, Does.Contain("não criou o comentário"));
+
+        _github.Status = HttpStatusCode.OK;
+        await BindChatAsync("a/down");
+        _github.Throw = new HttpRequestException("dns");
+        var down = await tool.ExecuteAsync(
+            Args("{\"number\":7,\"body\":\"x\"}"), ToolContext(), default);
+        Assert.That(down.Text, Does.Contain("GitHub inacessível"));
     }
 
     // ---------------- WorkspaceRepoService ----------------
@@ -986,6 +1230,7 @@ public class GitHubWorkspaceTests
         public string? Body { get; set; }
         public string? BranchesBody { get; set; }
         public string? PullsBody { get; set; }
+        public string? PullDetailBody { get; set; }
         public string? PullFilesBody { get; set; }
         public string? LastMethod { get; private set; }
         public string? LastPath { get; private set; }
@@ -1024,6 +1269,13 @@ public class GitHubWorkspaceTests
                 : path.Contains("/pulls/") && path.EndsWith("/files") ? (PullFilesBody ?? """
                     [{"filename":"src/a.cs","status":"modified","additions":1,"deletions":0,
                       "patch":"@@ -1 +1 @@\n-linha velha\n+linha nova"}]
+                    """)
+                : path.Contains("/pulls/") ? (PullDetailBody ?? """
+                    {"number":7,"title":"feat: painel","draft":false,
+                      "user":{"login":"afonso"},"head":{"ref":"devin/x","sha":"abc1"},
+                      "updated_at":"2026-10-09T10:00:00Z","html_url":"https://github.com/a/b/pull/7",
+                      "body":"descricao do PR","changed_files":2,"additions":10,"deletions":1,
+                      "mergeable":true}
                     """)
                 : path.Contains("/issues/") && path.EndsWith("/comments") ? """
                     {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99"}
