@@ -313,7 +313,8 @@ public class TaskListHistoryTests
         // A primeira request da run 2 carrega a nota de continuidade com a
         // lista da run 1 — a run continua do plano anterior.
         var first = _bodies.FirstOrDefault(b =>
-            !b.Contains("run advisor watching", StringComparison.Ordinal));
+            !b.Contains("run advisor watching", StringComparison.Ordinal)
+            && b.Contains("\"tools\"", StringComparison.Ordinal));
         Assert.That(first, Is.Not.Null, "mock não recebeu request da run 2");
         Assert.Multiple(() =>
         {
