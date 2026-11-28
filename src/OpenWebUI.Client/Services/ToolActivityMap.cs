@@ -44,6 +44,8 @@ public static class ToolActivityMap
                 => "chat.activity.web_search",
             _ when Contains(name, "fetch", "open_url", "visit")
                 => "chat.activity.fetch",
+            _ when Contains(name, "browser_verify", "verify")
+                => "chat.activity.browser_verify",
             _ when Contains(name, "browser_screenshot", "screenshot")
                 => "chat.activity.screenshot",
             _ when Contains(name, "browser")

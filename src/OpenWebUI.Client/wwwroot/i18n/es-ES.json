@@ -1448,5 +1448,6 @@
   "chat.activity.gh_pulls": "Listando pull requests",
   "chat.activity.gh_diff": "Leyendo diff del PR",
   "chat.activity.gh_comment": "Comentando en el PR",
-  "chat.activity.repo_map": "Mapeando el repositorio"
+  "chat.activity.repo_map": "Mapeando el repositorio",
+  "chat.activity.browser_verify": "Verificando en el navegador"
 }

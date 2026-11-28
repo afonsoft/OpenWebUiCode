@@ -311,6 +311,7 @@ builder.Services.AddScoped<IBuiltinChatTool, BrowserScreenshotBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, BrowserNavigateBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, BrowserActBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, BrowserObserveBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, BrowserVerifyBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, BrowserCloseBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, N8nListWorkflowsBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, N8nTriggerBuiltinTool>();
@@ -352,6 +353,7 @@ builder.Services.AddSingleton<VideoEngineFactory>();
 builder.Services.AddScoped<VideoGenerationService>();
 builder.Services.AddSingleton<BrowserScreenshotService>();
 builder.Services.AddSingleton<BrowserSessionService>();
+builder.Services.AddSingleton<BrowserVerificationService>();
 builder.Services.AddSingleton<IBrowserSessions>(
     sp => sp.GetRequiredService<BrowserSessionService>());
 builder.Services.AddSingleton<TesseractOcr>();

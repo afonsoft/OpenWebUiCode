@@ -93,6 +93,31 @@ public sealed class BrowserSessionService(
         return page;
     }
 
+
+    /// <summary>
+    /// Cria um contexto descartável dedicado a uma verificação auditável
+    /// (SPEC-20261128-browser-verification-artifacts). Separado da sessão
+    /// interativa do chat para permitir tracing/vídeo e isolamento total.
+    /// </summary>
+    public async Task<IBrowserContext> NewVerificationContextAsync(
+        string? videoDir, CancellationToken ct)
+    {
+        var browser = await EnsureBrowserAsync(ct);
+        var options = new BrowserNewContextOptions { ViewportSize = Viewport };
+        if (!string.IsNullOrWhiteSpace(videoDir))
+        {
+            Directory.CreateDirectory(videoDir);
+            options.RecordVideoDir = videoDir;
+            options.RecordVideoSize = new RecordVideoSize
+            {
+                Width = Math.Min(Viewport.Width, 1280),
+                Height = Math.Min(Viewport.Height, 720),
+            };
+        }
+        var context = await browser.NewContextAsync(options);
+        return context;
+    }
+
     /// <summary>Fecha e descarta o contexto do chat (browser_close / fim de run).</summary>
     public async Task CloseChatAsync(string chatKey)
     {

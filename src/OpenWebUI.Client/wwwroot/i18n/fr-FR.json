@@ -1448,5 +1448,6 @@
   "chat.activity.gh_pulls": "Liste des pull requests",
   "chat.activity.gh_diff": "Lecture du diff de la PR",
   "chat.activity.gh_comment": "Commentaire sur la PR",
-  "chat.activity.repo_map": "Cartographie du dépôt"
+  "chat.activity.repo_map": "Cartographie du dépôt",
+  "chat.activity.browser_verify": "Vérification dans le navigateur"
 }
