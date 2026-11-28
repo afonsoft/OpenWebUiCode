@@ -8,7 +8,7 @@
 - **Repository**: `afonsoft/OpenWebUiCode`
 - **Branch de implementação futura**: `feature/Devin-20261128-artifact-review-loop`
 - **Ticket**: `[A DEFINIR]`
-- **Status**: `Draft`
+- **Status**: `In implementation`
 
 ## 1. User Story
 

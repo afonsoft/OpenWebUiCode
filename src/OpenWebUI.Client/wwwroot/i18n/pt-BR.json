@@ -1449,5 +1449,21 @@
   "chat.activity.gh_diff": "Lendo diff do PR",
   "chat.activity.gh_comment": "Comentando no PR",
   "chat.activity.repo_map": "Mapeando o repositório",
-  "chat.activity.browser_verify": "Verificando no browser"
+  "chat.activity.browser_verify": "Verificando no browser",
+  "chat.panel_tab_artifacts": "Artifacts",
+  "chat.artifacts_loading": "Carregando artifacts…",
+  "chat.artifacts_empty": "Nenhum artifact desta run ainda.",
+  "chat.artifacts_error": "Não foi possível atualizar o artifact.",
+  "chat.artifacts_comments": "{count} comentários",
+  "chat.artifacts_truncated": "Preview truncado — o conteúdo completo permanece no servidor.",
+  "chat.artifacts_comment_label": "Comentário de revisão",
+  "chat.artifacts_comment_placeholder": "Feedback opcional para o agente…",
+  "chat.artifacts_approve": "Aprovar",
+  "chat.artifacts_reject": "Rejeitar",
+  "chat.artifacts_comment": "Comentar",
+  "chat.artifact_status_draft": "rascunho",
+  "chat.artifact_status_in_review": "em revisão",
+  "chat.artifact_status_approved": "aprovado",
+  "chat.artifact_status_rejected": "rejeitado",
+  "chat.artifact_status_superseded": "substituído"
 }

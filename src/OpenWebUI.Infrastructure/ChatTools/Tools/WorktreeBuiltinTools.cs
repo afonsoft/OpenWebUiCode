@@ -12,7 +12,8 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// o sub-agente produziu antes de decidir mergear/descartar via
 /// <c>builtin:worktree_merge</c>. Read-only e owner-scoped.
 /// </summary>
-public sealed class WorktreeDiffBuiltinTool(AppDbContext db, WorktreeService worktrees)
+public sealed class WorktreeDiffBuiltinTool(
+    AppDbContext db, WorktreeService worktrees, RunArtifactService? artifacts = null)
     : IBuiltinChatTool
 {
     /// <summary>Cap de caracteres do patch devolvido.</summary>
@@ -94,11 +95,25 @@ public sealed class WorktreeDiffBuiltinTool(AppDbContext db, WorktreeService wor
             }
         }
 
+        string? artifactId = null;
+        if (artifacts is not null && context.ChatId is not null && context.RunId is not null
+            && !string.IsNullOrWhiteSpace(status))
+        {
+            var artifact = await artifacts.UpsertAsync(
+                context.UserId, context.ChatId, context.RunId,
+                $"worktree-diff:{run.Id}", "diff",
+                $"Diff do worktree {run.Id[..Math.Min(8, run.Id.Length)]}", text, null,
+                $"Diff de worktree para review antes de merge ({stat?.Trim().Split('\n').Length ?? 0} linhas de stat)",
+                new { reviewedRunId = run.Id, runStatus = run.Status, statOnly }, ct);
+            artifactId = artifact.Id;
+        }
+
         return new BuiltinToolResult(text, new
         {
             runId = run.Id,
             runStatus = run.Status,
             hasChanges = !string.IsNullOrWhiteSpace(status),
+            artifactId,
         });
     }
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 
@@ -9,7 +10,7 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// escrita livre no modo plan (só toca o diretório de planos, sem
 /// aprovação); em code mode também funciona — plano como artefato.
 /// </summary>
-public sealed class WritePlanBuiltinTool
+public sealed class WritePlanBuiltinTool(RunArtifactService? artifacts = null)
     : IBuiltinChatTool
 {
     /// <inheritdoc />
@@ -44,7 +45,7 @@ public sealed class WritePlanBuiltinTool
     public ApprovalTier Tier => ApprovalTier.Read;
 
     /// <inheritdoc />
-    public Task<BuiltinToolResult> ExecuteAsync(
+    public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var content = args.TryGetProperty("content", out var c)
@@ -53,9 +54,9 @@ public sealed class WritePlanBuiltinTool
                 : string.Empty;
         if (string.IsNullOrWhiteSpace(content))
         {
-            return Task.FromResult(new BuiltinToolResult(
+            return new BuiltinToolResult(
                 "Erro: informe o plano completo em `content`.",
-                Refused: true));
+                Refused: true);
         }
         var title = args.TryGetProperty("title", out var t)
             && t.ValueKind == JsonValueKind.String
@@ -67,6 +68,20 @@ public sealed class WritePlanBuiltinTool
             context.ChatId ?? context.RunId ?? "session",
             content, title, context.RunId);
 
+        string? artifactId = null;
+        int? artifactVersion = null;
+        if (artifacts is not null && context.ChatId is not null && context.RunId is not null)
+        {
+            var artifact = await artifacts.UpsertAsync(
+                context.UserId, context.ChatId, context.RunId,
+                $"plan:{context.ChatId}", "plan",
+                title ?? "Plano da sessão", content, written.RelativePath,
+                $"Plano v{written.Bytes} bytes em {written.RelativePath}",
+                new { path = written.RelativePath, bytes = written.Bytes, missingSections = written.MissingSections }, ct);
+            artifactId = artifact.Id;
+            artifactVersion = artifact.Version;
+        }
+
         var text = $"Plano gravado em `{written.RelativePath}` "
             + $"({written.Bytes} bytes).";
         if (written.MissingSections.Count > 0)
@@ -74,12 +89,14 @@ public sealed class WritePlanBuiltinTool
             text += " Aviso: seções do template ausentes — "
                 + string.Join(", ", written.MissingSections) + ".";
         }
-        return Task.FromResult(new BuiltinToolResult(text,
+        return new BuiltinToolResult(text,
             Result: new
             {
                 path = written.RelativePath,
                 bytes = written.Bytes,
                 missingSections = written.MissingSections,
-            }));
+                artifactId,
+                artifactVersion,
+            });
     }
 }

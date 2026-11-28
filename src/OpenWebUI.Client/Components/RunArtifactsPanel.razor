@@ -1,0 +1,257 @@
+@inject ApiService Api
+@inject LocalizationService L
+
+@* Artifacts first-class da run (SPEC-20261128-artifact-review-loop):
+   preview sanitizado como texto, lifecycle e feedback humano sem navegar
+   para links locais/arquivos potencialmente inseguros. *@
+
+@if (_loading)
+{
+    <div class="px-2 py-6 text-center text-[0.6875rem] text-gray-400 dark:text-gray-500" role="status">
+        @L["chat.artifacts_loading"]
+    </div>
+}
+else if (_artifacts.Count == 0)
+{
+    <div class="px-2 py-6 text-center text-[0.6875rem] text-gray-400 dark:text-gray-500">
+        @L["chat.artifacts_empty"]
+    </div>
+}
+else
+{
+    <ul class="flex flex-col gap-1.5" role="list">
+        @foreach (var artifact in _artifacts)
+        {
+            var expanded = _expandedId == artifact.Id;
+            <li class="rounded-lg border border-gray-100 dark:border-gray-800">
+                <button type="button"
+                        class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-gray-50 dark:hover:bg-gray-850"
+                        aria-expanded="@(expanded ? "true" : "false")"
+                        @onclick="() => ToggleAsync(artifact.Id)">
+                    <span class="min-w-0 flex-1">
+                        <span class="block truncate text-[0.6875rem] font-medium text-gray-800 dark:text-gray-200" title="@artifact.Title">
+                            @artifact.Title
+                        </span>
+                        <span class="mt-0.5 flex items-center gap-1 text-[0.5625rem] text-gray-400 dark:text-gray-500">
+                            <span>@artifact.Type</span>
+                            <span aria-hidden="true">·</span>
+                            <span>v@(artifact.Version)</span>
+                            @if (artifact.CommentCount > 0)
+                            {
+                                <span aria-hidden="true">·</span>
+                                <span>@L.T("chat.artifacts_comments", ("count", artifact.CommentCount.ToString()))</span>
+                            }
+                        </span>
+                    </span>
+                    <span class="flex-none rounded px-1.5 py-0.5 text-[0.5625rem] font-medium @StatusCss(artifact.Status)">
+                        @StatusLabel(artifact.Status)
+                    </span>
+                </button>
+
+                @if (expanded)
+                {
+                    <div class="border-t border-gray-100 px-2 py-2 dark:border-gray-800">
+                        @if (_detail is null || _detail.Id != artifact.Id)
+                        {
+                            <div class="py-2 text-[0.625rem] text-gray-400" role="status">@L["chat.artifacts_loading"]</div>
+                        }
+                        else
+                        {
+                            @if (!string.IsNullOrWhiteSpace(_detail.Summary))
+                            {
+                                <p class="mb-2 text-[0.625rem] text-gray-500 dark:text-gray-400">@_detail.Summary</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_detail.Content))
+                            {
+                                <pre class="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-gray-50 px-2 py-1.5 font-mono text-[0.625rem] leading-4 text-gray-700 dark:bg-gray-950 dark:text-gray-300">@_detail.Content</pre>
+                                @if (_detail.ContentTruncated)
+                                {
+                                    <div class="mt-1 text-[0.5625rem] text-gray-400 dark:text-gray-500">@L["chat.artifacts_truncated"]</div>
+                                }
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_detail.ContentRef))
+                            {
+                                <div class="mt-1 truncate font-mono text-[0.5625rem] text-gray-400 dark:text-gray-500" title="@_detail.ContentRef">
+                                    @_detail.ContentRef
+                                </div>
+                            }
+
+                            @if (_detail.Comments.Count > 0)
+                            {
+                                <ul class="mt-2 flex flex-col gap-1 border-t border-gray-100 pt-2 dark:border-gray-800">
+                                    @foreach (var comment in _detail.Comments.TakeLast(3))
+                                    {
+                                        <li class="text-[0.625rem] text-gray-600 dark:text-gray-400">
+                                            @if (comment.Status is not null)
+                                            {
+                                                <span class="mr-1 rounded px-1 text-[0.5625rem] font-medium @StatusCss(comment.Status)">@StatusLabel(comment.Status)</span>
+                                            }
+                                            @comment.Content
+                                        </li>
+                                    }
+                                </ul>
+                            }
+
+                            <label class="mt-2 block text-[0.625rem] font-medium text-gray-500 dark:text-gray-400" for="artifact-comment-@artifact.Id">
+                                @L["chat.artifacts_comment_label"]
+                            </label>
+                            <textarea id="artifact-comment-@artifact.Id"
+                                      class="mt-1 min-h-14 w-full rounded-lg border border-gray-200 bg-white px-2 py-1 text-[0.625rem] text-gray-700 outline-none focus:border-gray-400 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:focus:border-gray-500"
+                                      placeholder="@L["chat.artifacts_comment_placeholder"]"
+                                      aria-label="@L["chat.artifacts_comment_label"]"
+                                      @bind="_comment"></textarea>
+                            <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                <button type="button"
+                                        class="cursor-pointer rounded-lg bg-green-600 px-2 py-1 text-[0.625rem] font-medium text-white transition hover:bg-green-500 disabled:opacity-50"
+                                        disabled="@_busy"
+                                        data-testid="artifact-approve"
+                                        @onclick='() => DecideAsync(artifact.Id, "approved")'>
+                                    @L["chat.artifacts_approve"]
+                                </button>
+                                <button type="button"
+                                        class="cursor-pointer rounded-lg bg-red-600 px-2 py-1 text-[0.625rem] font-medium text-white transition hover:bg-red-500 disabled:opacity-50"
+                                        disabled="@_busy"
+                                        data-testid="artifact-reject"
+                                        @onclick='() => DecideAsync(artifact.Id, "rejected")'>
+                                    @L["chat.artifacts_reject"]
+                                </button>
+                                <button type="button"
+                                        class="cursor-pointer rounded-lg border border-gray-200 px-2 py-1 text-[0.625rem] font-medium text-gray-600 transition hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                        disabled="@(_busy || string.IsNullOrWhiteSpace(_comment))"
+                                        @onclick="() => CommentAsync(artifact.Id)">
+                                    @L["chat.artifacts_comment"]
+                                </button>
+                            </div>
+                            @if (_error is not null)
+                            {
+                                <div class="mt-1 text-[0.625rem] text-red-600 dark:text-red-400" role="alert">@_error</div>
+                            }
+                        }
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    /// <summary>Chat dono dos artifacts.</summary>
+    [Parameter] public string? ChatId { get; set; }
+
+    /// <summary>Run ativa usada para filtrar; null lista a atividade recente do chat.</summary>
+    [Parameter] public string? RunId { get; set; }
+
+    private IReadOnlyList<RunArtifactListItem> _artifacts = [];
+    private RunArtifactDetail? _detail;
+    private string? _expandedId;
+    private string? _loadedKey;
+    private string? _comment;
+    private string? _error;
+    private bool _loading;
+    private bool _busy;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{ChatId}:{RunId}";
+        if (ChatId is null || key == _loadedKey)
+        {
+            return;
+        }
+        _loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (ChatId is null)
+        {
+            return;
+        }
+        _loading = true;
+        _error = null;
+        try
+        {
+            _artifacts = await Api.GetRunArtifactsAsync(ChatId, RunId);
+        }
+        catch
+        {
+            _artifacts = [];
+            _error = L["chat.artifacts_error"];
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ToggleAsync(string artifactId)
+    {
+        if (_expandedId == artifactId)
+        {
+            _expandedId = null;
+            return;
+        }
+        _expandedId = artifactId;
+        _comment = null;
+        _error = null;
+        _detail = await Api.GetRunArtifactAsync(artifactId);
+    }
+
+    private async Task DecideAsync(string artifactId, string status)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var result = await Api.SetRunArtifactStatusAsync(artifactId, status, _comment);
+            if (result is null)
+            {
+                _error = L["chat.artifacts_error"];
+                return;
+            }
+            _comment = null;
+            _detail = await Api.GetRunArtifactAsync(artifactId);
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CommentAsync(string artifactId)
+    {
+        if (string.IsNullOrWhiteSpace(_comment))
+        {
+            return;
+        }
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (!await Api.CommentRunArtifactAsync(artifactId, _comment))
+            {
+                _error = L["chat.artifacts_error"];
+                return;
+            }
+            _comment = null;
+            _detail = await Api.GetRunArtifactAsync(artifactId);
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string StatusCss(string status) => status switch
+    {
+        "approved" => "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400",
+        "rejected" => "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400",
+        "in_review" => "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400",
+        _ => "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+    };
+
+    private string StatusLabel(string status) => L["chat.artifact_status_" + status];
+}
