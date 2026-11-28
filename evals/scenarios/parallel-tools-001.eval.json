@@ -1,0 +1,55 @@
+{
+  "id": "parallel-tools-001",
+  "category": "parallel",
+  "userPrompt": "leia em paralelo",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": false,
+  "tools": [
+    "builtin:file_read",
+    "builtin:file_glob"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "content": "",
+        "toolCalls": [
+          {
+            "id": "call-p1",
+            "name": "builtin:file_read",
+            "arguments": {
+              "path": "README.md"
+            }
+          },
+          {
+            "id": "call-p2",
+            "name": "builtin:file_glob",
+            "arguments": {
+              "pattern": "*.md"
+            }
+          }
+        ]
+      },
+      {
+        "when": "afterTool",
+        "content": "resposta final do eval"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:file_read",
+      "builtin:file_glob"
+    ],
+    "toolsNotCalled": [],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [
+      "resposta final do eval"
+    ],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": true
+  }
+}

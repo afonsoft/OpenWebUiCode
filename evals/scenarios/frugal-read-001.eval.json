@@ -1,0 +1,44 @@
+{
+  "id": "frugal-read-001",
+  "category": "context",
+  "userPrompt": "leia o arquivo",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": false,
+  "tools": [
+    "builtin:file_read"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "toolCall": {
+          "id": "call-frugal-read-001",
+          "name": "builtin:file_read",
+          "arguments": {
+            "path": "README.md"
+          }
+        },
+        "content": ""
+      },
+      {
+        "when": "afterTool",
+        "content": "resposta final do eval"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:file_read"
+    ],
+    "toolsNotCalled": [],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [
+      "resposta final do eval"
+    ],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": true
+  }
+}

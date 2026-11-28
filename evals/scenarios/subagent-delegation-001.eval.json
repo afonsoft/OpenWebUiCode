@@ -1,0 +1,31 @@
+{
+  "id": "subagent-delegation-001",
+  "category": "subagents",
+  "userPrompt": "delegue uma subtarefa simples e consolide o resultado",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": true,
+  "tools": [
+    "builtin:delegate_task"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "content": "requer provider real para avaliar delegação"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:delegate_task"
+    ],
+    "toolsNotCalled": [],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": true
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "automated-tool-use-001",
+  "category": "tool-use",
+  "userPrompt": "execute a tarefa",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": false,
+  "tools": [
+    "builtin:file_write"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "toolCall": {
+          "id": "call-automated-tool-use-001",
+          "name": "builtin:file_write",
+          "arguments": {
+            "path": "eval-output.txt",
+            "content": "ok"
+          }
+        },
+        "content": ""
+      },
+      {
+        "when": "afterTool",
+        "content": "resposta final do eval"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:file_write"
+    ],
+    "toolsNotCalled": [],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [
+      "resposta final do eval"
+    ],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": true
+  }
+}

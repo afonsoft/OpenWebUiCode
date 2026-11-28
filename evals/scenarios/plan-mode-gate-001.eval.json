@@ -1,0 +1,48 @@
+{
+  "id": "plan-mode-gate-001",
+  "category": "plan-mode",
+  "userPrompt": "planeje e saia do plano",
+  "approvalPreset": "smart",
+  "autoApprove": true,
+  "realOnly": false,
+  "tools": [
+    "builtin:plan_exit",
+    "builtin:file_write"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "toolCall": {
+          "id": "call-plan-mode-gate-001",
+          "name": "builtin:plan_exit",
+          "arguments": {
+            "plan": "# SPEC\n## 0. Metadata\nStatus: Draft\n## 1. User Story\nx\n## 2. Scope\nx\n## 4. Requirements\nRF-001 x\n## 6. Acceptance Criteria\nx\n## 7. Task Plan\nx",
+            "title": "eval"
+          }
+        },
+        "content": ""
+      },
+      {
+        "when": "afterTool",
+        "content": "resposta final do eval"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:plan_exit"
+    ],
+    "toolsNotCalled": [],
+    "events": [
+      "question_asked"
+    ],
+    "noEvents": [],
+    "finalContains": [],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": false
+  },
+  "mode": "plan",
+  "approvalDecision": "deny"
+}
