@@ -77,6 +77,8 @@ public static class ToolActivityMap
                 => "chat.activity.goal",
             _ when Contains(name, "memory_reflect")
                 => "chat.activity.memory_reflect",
+            _ when Contains(name, "repo_map")
+                => "chat.activity.repo_map",
             _ when Contains(name, "gh_diff")
                 => "chat.activity.gh_diff",
             _ when Contains(name, "gh_comment")

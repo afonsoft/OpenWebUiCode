@@ -1447,5 +1447,6 @@
   "chat.activity.memory_reflect": "",
   "chat.activity.gh_pulls": "",
   "chat.activity.gh_diff": "正在读取 PR 差异",
-  "chat.activity.gh_comment": "正在评论 PR"
+  "chat.activity.gh_comment": "正在评论 PR",
+  "chat.activity.repo_map": ""
 }

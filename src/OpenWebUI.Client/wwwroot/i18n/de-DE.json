@@ -1447,5 +1447,6 @@
   "chat.activity.memory_reflect": "Erinnerungen werden geprüft",
   "chat.activity.gh_pulls": "Pull Requests auflisten",
   "chat.activity.gh_diff": "PR-Diff wird gelesen",
-  "chat.activity.gh_comment": "PR wird kommentiert"
+  "chat.activity.gh_comment": "PR wird kommentiert",
+  "chat.activity.repo_map": "Repository wird kartiert"
 }
