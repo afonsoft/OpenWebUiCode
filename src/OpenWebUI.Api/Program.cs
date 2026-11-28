@@ -151,6 +151,8 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptCo
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.SkillCatalogContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
+    OpenWebUI.Api.Completions.Contributors.RepoOrientationContributor>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.KnowledgeNotesContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.AgentMemoryContributor>();
@@ -260,7 +262,9 @@ builder.Services.AddScoped<IBuiltinChatTool, NotebookReadBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, NotebookEditBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, ToolInstallBuiltinTool>();
 builder.Services.AddSingleton<WorkspaceIndexService>();
+builder.Services.AddSingleton<RepoOrientationService>();
 builder.Services.AddScoped<IBuiltinChatTool, CodeSearchBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, RepoMapBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, TodoWriteBuiltinTool>();
 // think/goal (SPEC-20261128-think-goal-tools): raciocínio privado +
 // objetivo declarado da run — estilo Devin/opencode.

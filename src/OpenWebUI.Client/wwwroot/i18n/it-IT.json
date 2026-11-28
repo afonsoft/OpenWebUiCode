@@ -1447,5 +1447,6 @@
   "chat.activity.memory_reflect": "Riflessione sulle memorie",
   "chat.activity.gh_pulls": "Elenco pull request",
   "chat.activity.gh_diff": "Lettura diff PR",
-  "chat.activity.gh_comment": "Commento sulla PR"
+  "chat.activity.gh_comment": "Commento sulla PR",
+  "chat.activity.repo_map": "Mappatura del repository"
 }
