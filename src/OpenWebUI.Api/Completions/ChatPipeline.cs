@@ -98,6 +98,10 @@ public static class ChatPipeline
         var messages = request.Messages.ToList();
         var pctx = BuildPromptContext(request, user, messages, deps, agentMode, chatId, ct);
         var (staticParts, dynamicParts) = await CollectSystemPartsAsync(pctx, deps, log);
+        if (pctx.PromptProfileId is not null)
+        {
+            log?.LogInformation("prompt_profile={PromptProfile} model={Model}", pctx.PromptProfileId, pctx.Model);
+        }
 
         var model = pctx.Model;
         var parameters = pctx.Parameters;
