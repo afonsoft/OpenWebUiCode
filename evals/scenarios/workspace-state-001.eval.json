@@ -1,0 +1,45 @@
+{
+  "id": "workspace-state-001",
+  "category": "workspace",
+  "userPrompt": "crie artefato",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": false,
+  "tools": [
+    "builtin:file_write"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "toolCall": {
+          "id": "call-workspace-state-001",
+          "name": "builtin:file_write",
+          "arguments": {
+            "path": "artifact.md",
+            "content": "# artifact"
+          }
+        },
+        "content": ""
+      },
+      {
+        "when": "afterTool",
+        "content": "resposta final do eval"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:file_write"
+    ],
+    "toolsNotCalled": [],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [
+      "resposta final do eval"
+    ],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": true
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "memory-persistence-001",
+  "category": "memory",
+  "userPrompt": "salve memória",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": false,
+  "tools": [
+    "builtin:memory_save"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "toolCall": {
+          "id": "call-memory-persistence-001",
+          "name": "builtin:memory_save",
+          "arguments": {
+            "title": "eval-memory",
+            "content": "fato de eval",
+            "scope": "global"
+          }
+        },
+        "content": ""
+      },
+      {
+        "when": "afterTool",
+        "content": "resposta final do eval"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:memory_save"
+    ],
+    "toolsNotCalled": [],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [
+      "resposta final do eval"
+    ],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": true
+  }
+}

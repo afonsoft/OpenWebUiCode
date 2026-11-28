@@ -1,0 +1,42 @@
+{
+  "id": "snapshot-fidelity-001",
+  "category": "context",
+  "userPrompt": "reporte contexto",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": false,
+  "tools": [
+    "builtin:context_usage"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "toolCall": {
+          "id": "call-snapshot-fidelity-001",
+          "name": "builtin:context_usage",
+          "arguments": {}
+        },
+        "content": ""
+      },
+      {
+        "when": "afterTool",
+        "content": "resposta final do eval"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [
+      "builtin:context_usage"
+    ],
+    "toolsNotCalled": [],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [
+      "resposta final do eval"
+    ],
+    "requestContains": [],
+    "requestNotContains": [],
+    "requireCompleted": true
+  }
+}
