@@ -1751,6 +1751,34 @@ public class ApiService(HttpClient http, AuthService auth)
         SendAsync<WorkspacePullsResponse>(HttpMethod.Get, "/api/v1/workspace/repo/pulls"
             + (chatId is null ? "" : ChatIdQueryStart + Uri.EscapeDataString(chatId)));
 
+
+    // ---------------- Run artifacts (artifact review loop) ----------------
+
+    /// <summary>Lista artifacts ativos de um chat, opcionalmente por run.</summary>
+    public async Task<IReadOnlyList<RunArtifactListItem>> GetRunArtifactsAsync(
+        string chatId, string? runId = null) =>
+        await SendAsync<List<RunArtifactListItem>>(HttpMethod.Get,
+            $"/api/v1/chats/{Uri.EscapeDataString(chatId)}/artifacts"
+            + (runId is null ? "" : $"?runId={Uri.EscapeDataString(runId)}")) ?? [];
+
+    /// <summary>Detalhe de artifact com conteúdo truncado e comentários.</summary>
+    public Task<RunArtifactDetail?> GetRunArtifactAsync(string artifactId) =>
+        SendAsync<RunArtifactDetail>(HttpMethod.Get,
+            $"/api/v1/artifacts/{Uri.EscapeDataString(artifactId)}");
+
+    /// <summary>Adiciona comentário humano a um artifact.</summary>
+    public async Task<bool> CommentRunArtifactAsync(string artifactId, string content) =>
+        await SendAsync<JsonObject>(HttpMethod.Post,
+            $"/api/v1/artifacts/{Uri.EscapeDataString(artifactId)}/comments",
+            new RunArtifactCommentRequest(content)) is not null;
+
+    /// <summary>Aprova/rejeita/move para revisão um artifact, com comentário opcional.</summary>
+    public Task<RunArtifactStatusResponse?> SetRunArtifactStatusAsync(
+        string artifactId, string status, string? comment = null) =>
+        SendAsync<RunArtifactStatusResponse>(HttpMethod.Post,
+            $"/api/v1/artifacts/{Uri.EscapeDataString(artifactId)}/status",
+            new RunArtifactStatusRequest(status, comment));
+
     // ---------------- Checkpoints do workdir (S6) ----------------
 
     /// <summary>Lista os checkpoints do workdir (mais novo primeiro).</summary>

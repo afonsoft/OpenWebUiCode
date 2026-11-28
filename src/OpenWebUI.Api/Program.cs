@@ -178,6 +178,7 @@ builder.Services.AddScoped<SkillImportService>();
 builder.Services.AddScoped<SkillToolRestrictionService>();
 builder.Services.AddScoped<PluginImportService>();
 builder.Services.AddScoped<ChatInsightsService>();
+builder.Services.AddScoped<RunArtifactService>();
 // Pseudo-recurso history:// — leitura do histórico persistido (SPEC-20261014).
 builder.Services.AddScoped<HistoryResourceService>();
 // Referências nomeadas ref:// (SPEC-20261018-references): dir local ou
@@ -705,6 +706,7 @@ static void MapPlatformEndpoints(WebApplication app)
 static void MapDomainEndpoints(WebApplication app)
 {
     app.MapChatEndpoints();
+    app.MapArtifactEndpoints();
     app.MapAttentionEndpoints();
     app.MapUserEndpoints();
     app.MapWorkspaceEndpoints();

@@ -47,7 +47,7 @@ public sealed record ChatRunLifecycleDeps(
     OpenWebUI.Infrastructure.Runs.RunInterceptorRunner Interceptors,
     PolicyService? Policies, RunUsageLedgerService UsageLedger,
     BudgetPolicyService Budgets, LifecycleHookService Hooks,
-    SmartPermissionClassifier SmartJudge);
+    SmartPermissionClassifier SmartJudge, RunArtifactService Artifacts);
 
 public sealed class ChatRunExecutor(
     ChatRunPipelineDeps pipeline,
@@ -87,6 +87,7 @@ public sealed class ChatRunExecutor(
     private readonly ChatRunApprovals approvals = lifecycle.Approvals;
     private readonly ChatRunPauses pauses = lifecycle.Pauses;
     private readonly CheckpointService checkpoints = lifecycle.Checkpoints;
+    private readonly RunArtifactService artifacts = lifecycle.Artifacts;
     private readonly ContextCompactionService compaction = lifecycle.Compaction;
     private readonly RunAdvisorService advisor = lifecycle.Advisor;
     private readonly RunEventWriter runEvents = lifecycle.RunEvents;

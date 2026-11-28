@@ -2573,6 +2573,106 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.ToTable("ReferenceEntries");
                 });
 
+            modelBuilder.Entity("OpenWebUI.Domain.RunArtifact", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArtifactKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChatId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentRef")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MetadataJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ReviewedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReviewedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RunId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChatId", "ArtifactKey", "Version");
+
+                    b.HasIndex("UserId", "ChatId", "RunId", "UpdatedAt");
+
+                    b.ToTable("RunArtifacts");
+                });
+
+            modelBuilder.Entity("OpenWebUI.Domain.RunArtifactComment", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArtifactId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArtifactId", "CreatedAt");
+
+                    b.ToTable("RunArtifactComments");
+                });
+
             modelBuilder.Entity("OpenWebUI.Domain.RunUsageRecord", b =>
                 {
                     b.Property<string>("Id")
@@ -3149,6 +3249,26 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("OpenWebUI.Domain.RunArtifact", b =>
+                {
+                    b.HasOne("OpenWebUI.Domain.Chat", null)
+                        .WithMany()
+                        .HasForeignKey("ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OpenWebUI.Domain.RunArtifactComment", b =>
+                {
+                    b.HasOne("OpenWebUI.Domain.RunArtifact", "Artifact")
+                        .WithMany("Comments")
+                        .HasForeignKey("ArtifactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Artifact");
+                });
+
             modelBuilder.Entity("OpenWebUI.Domain.Tool", b =>
                 {
                     b.HasOne("OpenWebUI.Domain.User", "User")
@@ -3199,6 +3319,11 @@ namespace OpenWebUI.Infrastructure.Migrations
             modelBuilder.Entity("OpenWebUI.Domain.ModelCombo", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("OpenWebUI.Domain.RunArtifact", b =>
+                {
+                    b.Navigation("Comments");
                 });
 
             modelBuilder.Entity("OpenWebUI.Domain.User", b =>

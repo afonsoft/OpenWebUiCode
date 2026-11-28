@@ -1449,5 +1449,21 @@
   "chat.activity.gh_diff": "Lecture du diff de la PR",
   "chat.activity.gh_comment": "Commentaire sur la PR",
   "chat.activity.repo_map": "Cartographie du dépôt",
-  "chat.activity.browser_verify": "Vérification dans le navigateur"
+  "chat.activity.browser_verify": "Vérification dans le navigateur",
+  "chat.panel_tab_artifacts": "Artifacts",
+  "chat.artifacts_loading": "Loading artifacts…",
+  "chat.artifacts_empty": "No artifacts for this run yet.",
+  "chat.artifacts_error": "Could not update the artifact.",
+  "chat.artifacts_comments": "{count} comments",
+  "chat.artifacts_truncated": "Preview truncated — full content stays stored server-side.",
+  "chat.artifacts_comment_label": "Review comment",
+  "chat.artifacts_comment_placeholder": "Optional feedback for the agent…",
+  "chat.artifacts_approve": "Approve",
+  "chat.artifacts_reject": "Reject",
+  "chat.artifacts_comment": "Comment",
+  "chat.artifact_status_draft": "draft",
+  "chat.artifact_status_in_review": "in review",
+  "chat.artifact_status_approved": "approved",
+  "chat.artifact_status_rejected": "rejected",
+  "chat.artifact_status_superseded": "superseded"
 }

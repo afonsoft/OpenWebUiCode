@@ -27,6 +27,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Eventos duráveis append-only por run (SPEC-20261016-run-recovery).</summary>
     public DbSet<ChatRunEvent> ChatRunEvents => Set<ChatRunEvent>();
 
+    /// <summary>Artifacts first-class de runs (SPEC-20261128-artifact-review-loop).</summary>
+    public DbSet<RunArtifact> RunArtifacts => Set<RunArtifact>();
+
+    /// <summary>Comentários de revisão de artifacts.</summary>
+    public DbSet<RunArtifactComment> RunArtifactComments => Set<RunArtifactComment>();
+
     /// <summary>Snapshots persistidos da lista de tarefas por run.</summary>
     public DbSet<ChatTaskList> ChatTaskLists => Set<ChatTaskList>();
 
@@ -297,6 +303,28 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasKey(s => s.Id);
             entity.HasIndex(s => new { s.RunId, s.Status });
             entity.HasIndex(s => s.ChatId);
+        });
+
+
+        modelBuilder.Entity<RunArtifact>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.HasIndex(a => new { a.UserId, a.ChatId, a.RunId, a.UpdatedAt });
+            entity.HasIndex(a => new { a.ChatId, a.ArtifactKey, a.Version });
+            entity.HasOne<Chat>()
+                .WithMany()
+                .HasForeignKey(a => a.ChatId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(a => a.Comments)
+                .WithOne(c => c.Artifact!)
+                .HasForeignKey(c => c.ArtifactId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RunArtifactComment>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+            entity.HasIndex(c => new { c.ArtifactId, c.CreatedAt });
         });
 
         modelBuilder.Entity<ChatTaskList>(entity =>

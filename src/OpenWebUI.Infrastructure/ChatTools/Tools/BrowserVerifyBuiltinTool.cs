@@ -16,7 +16,8 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 public sealed class BrowserVerifyBuiltinTool(
     BrowserVerificationService verification,
     ConfigService config,
-    IConfiguration configuration) : IBuiltinChatTool
+    IConfiguration configuration,
+    RunArtifactService? artifacts = null) : IBuiltinChatTool
 {
     /// <inheritdoc />
     public string Name => "browser_verify";
@@ -114,6 +115,20 @@ public sealed class BrowserVerifyBuiltinTool(
             args, context.WorkspacePath, context.UserId,
             context.ChatId ?? "no-chat", context.RunId ?? "no-run", ct);
         var summary = report.Summary();
+        string? artifactId = null;
+        if (artifacts is not null && context.ChatId is not null && context.RunId is not null)
+        {
+            var markdown = File.Exists(report.Artifacts.Markdown)
+                ? await File.ReadAllTextAsync(report.Artifacts.Markdown, ct)
+                : null;
+            var artifact = await artifacts.UpsertAsync(
+                context.UserId, context.ChatId, context.RunId,
+                $"browser-verify:{context.RunId}:{report.Id}", "browser_evidence",
+                $"Verificação browser {report.Status}", markdown, report.Artifacts.Report,
+                $"Browser verification {report.Status}: {report.Assertions.Count(a => a.Passed)}/{report.Assertions.Count} assertions",
+                new { report.Id, report.Status, report.Url, report.FinalUrl, summary, artifacts = report.Artifacts }, ct);
+            artifactId = artifact.Id;
+        }
         var text = $"browser_verify {report.Status}: {report.Assertions.Count(a => a.Passed)}/"
             + $"{report.Assertions.Count} assertions, "
             + $"{System.Text.Json.JsonSerializer.Serialize(summary)}. "
@@ -131,6 +146,7 @@ public sealed class BrowserVerifyBuiltinTool(
             consoleErrors = report.ConsoleEntries.Where(e => e.Type is "error" or "pageerror").ToList(),
             networkFailures = report.NetworkFailures,
             error = report.Error,
+            artifactId,
         });
     }
 }
