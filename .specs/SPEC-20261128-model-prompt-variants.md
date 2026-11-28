@@ -8,7 +8,7 @@
 - **Repository**: `afonsoft/OpenWebUiCode`
 - **Branch de implementação futura**: `feature/Devin-20261128-model-prompt-variants`
 - **Ticket**: `[A DEFINIR]`
-- **Status**: `Draft`
+- **Status**: `In implementation`
 
 ## 1. User Story
 
@@ -116,9 +116,9 @@ ModelPromptProfile Resolve(string? provider, string? model, IConfiguration confi
 ## 9. Definition of Done
 
 - [ ] SPEC aprovada.
-- [ ] Perfis compostos sem duplicar safety core.
+- [x] Perfis compostos sem duplicar safety core.
 - [ ] Testes verdes de seleção/cache/fallback.
-- [ ] Feature flag default controlada/documentada.
-- [ ] Plano de medição por evals descrito no PR.
+- [x] Feature flag default controlada/documentada.
+- [x] Plano de medição por evals descrito no PR.
 - [ ] Build/testes/drift/coverage verdes.
 - [ ] PR para `main` com template.

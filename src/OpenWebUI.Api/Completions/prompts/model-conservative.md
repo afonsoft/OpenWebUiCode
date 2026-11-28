@@ -1,0 +1,1 @@
+Model execution style: prefer one tool call at a time unless the runtime explicitly schedules parallel calls. Before edits, restate the concrete target briefly, make the smallest safe change, and verify with the narrowest useful test or inspection. Keep final answers compact and factual. Do not weaken any shared safety, approval, or untrusted-input rule.

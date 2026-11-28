@@ -49,6 +49,9 @@ public sealed class PromptContext
     /// <summary>Modelo custom resolvido (setado pelo contributor dono).</summary>
     public ModelEntry? CustomModel { get; set; }
 
+    /// <summary>Perfil pequeno de prompt aplicado à família/modelo, quando variants estão ativas.</summary>
+    public string? PromptProfileId { get; set; }
+
     /// <summary>Headers extras resolvidos por variant (SPEC-20261018-model-variants).</summary>
     public Dictionary<string, string>? ExtraHeaders { get; set; }
 
