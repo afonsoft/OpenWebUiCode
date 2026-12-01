@@ -84,7 +84,10 @@ public sealed class ChatLifecycleService(
     /// Upsert do meta do chat com título/status/resumo. PreserveSummary
     /// (delete sobre meta archived existente) mantém o resumo e o
     /// <c>ArchivedAt</c> originais; só atualiza status/<c>DeletedAt</c>
-    /// e o título vigente.
+    /// e o título vigente. SPEC-20261201: seguro sob concorrência —
+    /// dois DELETEs/archive do mesmo chat podem ler "sem meta" juntos e
+    /// o segundo INSERT estourava o índice único de <c>ChatId</c> (500 em
+    /// produção); o catch relê a linha e reaplica como update.
     /// </summary>
     public async Task<ChatArchiveMeta> RecordMetaAsync(
         Chat chat, string status, string? summary, CancellationToken ct)
@@ -92,17 +95,44 @@ public sealed class ChatLifecycleService(
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var meta = await db.ChatArchiveMetas
             .FirstOrDefaultAsync(m => m.ChatId == chat.Id, ct);
-        if (meta is null)
+        if (meta is not null)
         {
-            meta = new ChatArchiveMeta
-            {
-                ChatId = chat.Id,
-                UserId = chat.UserId,
-                CreatedAt = now,
-                ArchivedAt = now,
-            };
-            db.ChatArchiveMetas.Add(meta);
+            ApplyMeta(meta, chat, status, summary, now);
+            await db.SaveChangesAsync(ct);
+            return meta;
         }
+
+        meta = new ChatArchiveMeta
+        {
+            ChatId = chat.Id,
+            UserId = chat.UserId,
+            CreatedAt = now,
+            ArchivedAt = now,
+        };
+        ApplyMeta(meta, chat, status, summary, now);
+        db.ChatArchiveMetas.Add(meta);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Race de delete/archive concorrente: outra request inseriu o
+            // meta entre o lookup e o insert — detacha a entidade
+            // derrotada, relê a vencedora e reaplica o update.
+            db.Entry(meta).State = EntityState.Detached;
+            meta = await db.ChatArchiveMetas
+                .FirstAsync(m => m.ChatId == chat.Id, ct);
+            ApplyMeta(meta, chat, status, summary, now);
+            await db.SaveChangesAsync(ct);
+        }
+        return meta;
+    }
+
+    /// <summary>Aplica título/status/resumo/timestamps do ciclo de vida.</summary>
+    private static void ApplyMeta(
+        ChatArchiveMeta meta, Chat chat, string status, string? summary, long now)
+    {
         meta.Title = chat.Title;
         meta.Status = status;
         if (!string.IsNullOrWhiteSpace(summary))
@@ -118,8 +148,6 @@ public sealed class ChatLifecycleService(
             meta.ArchivedAt = now;
             meta.DeletedAt = null;
         }
-        await db.SaveChangesAsync(ct);
-        return meta;
     }
 
     /// <summary>

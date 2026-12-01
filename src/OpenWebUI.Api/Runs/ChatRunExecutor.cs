@@ -2311,31 +2311,54 @@ public sealed class ChatRunExecutor(
     {
         // Com repo vinculado o workdir vira o checkout do repo (mesmo jail);
         // binding por chat precede o global (SPEC-20261010-chat-repo-binding).
+        // SPEC-20261201: chat delegado resolve pela cadeia workspace.parent
+        // — o workdir já é o MESMO workspace do chat principal.
         var workdir = await repos.ResolveWorkdirAsync(user.Id, run.ChatId, ct);
         _workdir = workdir;
-        // SPEC-20261010-subagent-worktree: sub-runs em CHAT FILHO
-        // (delegate_task / command subagent) SEMPRE isolam em worktree;
-        // continuações auto-chain do MESMO chat reutilizam o worktree da
-        // mãe — um checkout novo a partir de HEAD perderia as alterações
-        // não commitadas produzidas até o cap (Devin #459).
-        var sameChatParent = run.ParentRunId is not null
-            && await db.ChatRuns.AsNoTracking()
-                .Where(p => p.Id == run.ParentRunId)
-                .Select(p => p.ChatId)
-                .FirstOrDefaultAsync(ct) == run.ChatId;
-        var parentWorktree = sameChatParent
-            ? worktrees.ResolveIsolated(user.Id, run.ParentRunId!)
-            : null;
-        // SPEC-20261027: workdir sob scratch/ já é isolado por conversa
-        // (e o subdir agents/ isola o filho) — worktree de run seria
-        // redundante e perderia mudanças não-commitadas do scratch.
+        // SPEC-20261201-chat-delete-cascade: run de CHAT DELEGADO
+        // (workspace.parent) trabalha no MESMO workspace da mãe — herda
+        // o worktree isolado do ancestral mais próximo na cadeia
+        // ParentRunId (cruza chats: a run spawnadora mora na conversa
+        // pai) e nunca força worktree próprio — mudanças não-commitadas
+        // da mãe ficam visíveis (um checkout novo de HEAD as perderia,
+        // Devin #459). Chats não-delegados só herdam dentro do próprio
+        // chat (auto-chain/fases) — siblings de dev_pipeline seguem com
+        // worktree isolado por run (o fanout paralelo depende disso).
+        var delegated = await repos.GetScratchParentAsync(run.ChatId, ct) is not null;
+        string? inherited = null;
+        var sameChatParent = false;
+        var hops = 0;
+        for (var cursor = run.ParentRunId; cursor is not null;)
+        {
+            var parent = await db.ChatRuns.AsNoTracking()
+                .Where(r => r.Id == cursor)
+                .Select(r => new { r.ChatId, r.ParentRunId })
+                .FirstOrDefaultAsync(ct);
+            if (parent is null || (parent.ChatId != run.ChatId && !delegated))
+            {
+                break;
+            }
+            if (hops++ == 0)
+            {
+                sameChatParent = parent.ChatId == run.ChatId;
+            }
+            if (worktrees.ResolveIsolated(user.Id, cursor) is { } wt)
+            {
+                inherited = wt;
+                break;
+            }
+            cursor = parent.ParentRunId;
+        }
+        // SPEC-20261027: workdir sob scratch/ já isola por conversa —
+        // worktree de run seria redundante e perderia mudanças
+        // não-commitadas do scratch.
         string? isolated;
         string? warning;
-        if (parentWorktree is not null)
+        if (inherited is not null)
         {
-            (isolated, warning) = (parentWorktree, null);
+            (isolated, warning) = (inherited, null);
         }
-        else if (repos.IsScratchDir(user.Id, workdir))
+        else if (delegated || repos.IsScratchDir(user.Id, workdir))
         {
             (isolated, warning) = (null, null);
         }
@@ -2478,13 +2501,11 @@ public sealed class ChatRunExecutor(
         db.ChatRuns.Add(childRun);
         await db.SaveChangesAsync(ct);
 
-        // Herda o binding por chat do pai (subtarefa ganha worktree próprio).
-        if (await repos.GetChatBindingAsync(run.ChatId, ct) is { } binding)
-        {
-            await repos.SetChatBindingAsync(
-                childChat.Id,
-                repos.InheritChatBinding(childChat.Id, binding), ct);
-        }
+        // SPEC-20261201-chat-delete-cascade: sub-agente marca
+        // workspace.parent — trabalha no MESMO workspace do chat pai
+        // (a resolução de workdir sobe a cadeia até o binding do
+        // ancestral ou o scratch da raiz).
+        await repos.SetScratchParentAsync(childChat.Id, run.ChatId, ct);
 
         using var scope = scopes.CreateScope();
         scope.ServiceProvider.GetRequiredService<ChatRunDispatcher>()

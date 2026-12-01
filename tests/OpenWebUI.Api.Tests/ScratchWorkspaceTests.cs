@@ -15,8 +15,9 @@ namespace OpenWebUI.Api.Tests;
 /// <summary>
 /// SPEC-20261027-scratch-workspace: todo chat sem repo vinculado recebe pasta
 /// scratch exclusiva <c>data/workspaces/{u}/scratch/{chatId}</c> (lazy, com
-/// git init); filhos de delegate_task caem em <c>agents/{childId}</c> dentro
-/// do scratch do pai; delete e archive removem a pasta do disco.
+/// git init); SPEC-20261201-chat-delete-cascade: filhos de delegate_task
+/// trabalham na MESMA pasta scratch do pai (cadeia workspace.parent);
+/// delete e archive removem a pasta do disco.
 /// </summary>
 [TestFixture, IsolateEnvironment]
 public class ScratchWorkspaceTests
@@ -130,10 +131,10 @@ public class ScratchWorkspaceTests
         });
     }
 
-    // ---------------- RF-004: filho de delegate_task cai em agents/ do pai ----------------
+    // ---------------- RF-004: filho de delegate_task trabalha no scratch do pai ----------------
 
     [Test]
-    public async Task Workdir_ChatFilho_VaiParaAgentsDoPai()
+    public async Task Workdir_ChatFilho_ResolveParaOScratchDoPai()
     {
         var parentWorkdir = await _repos.ResolveWorkdirAsync("u1", "pai-1", CancellationToken.None);
         await _repos.SetScratchParentAsync("filho-1", "pai-1", CancellationToken.None);
@@ -142,12 +143,10 @@ public class ScratchWorkspaceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(childWorkdir, Is.EqualTo(
-                Path.Join(parentWorkdir, "agents", "filho-1")));
+            // SPEC-20261201: o filho trabalha na MESMA pasta do pai —
+            // mudanças ficam visíveis e saem juntas no publish.
+            Assert.That(childWorkdir, Is.EqualTo(parentWorkdir));
             Assert.That(Directory.Exists(childWorkdir), Is.True);
-            // Sem .git próprio — o trabalho do filho integra o repo do pai
-            // e sai junto no publish.
-            Assert.That(Directory.Exists(Path.Join(childWorkdir, ".git")), Is.False);
         });
     }
 
@@ -216,22 +215,35 @@ public class ScratchWorkspaceTests
     }
 
     [Test]
-    public async Task Release_DoFilho_RemoveAgentsNoPai()
+    public async Task Release_DoFilho_PreservaScratchDoPai()
     {
         var parentWorkdir = await _repos.ResolveWorkdirAsync("u1", "pai-3", CancellationToken.None);
         await _repos.SetScratchParentAsync("filho-3", "pai-3", CancellationToken.None);
         var childWorkdir = await _repos.ResolveWorkdirAsync("u1", "filho-3", CancellationToken.None);
         File.WriteAllText(Path.Join(childWorkdir, "out.txt"), "x");
 
+        // Legado (pré-SPEC-20261201): filhos antigos ainda podem ter um
+        // dir agents/{filho} dentro do scratch do pai — sai junto.
+        var legacyAgentsDir = Path.Join(parentWorkdir, "agents", "filho-3");
+        Directory.CreateDirectory(legacyAgentsDir);
+
         await _repos.ReleaseChatWorkspaceAsync(
             "u1", "filho-3", keepBinding: false, CancellationToken.None);
 
+        var parentMarcado = await _repos.GetScratchParentAsync(
+            "filho-3", CancellationToken.None);
         Assert.Multiple(() =>
         {
-            Assert.That(Directory.Exists(childWorkdir), Is.False,
-                "agents/{filho} sai do scratch do pai");
+            // O filho trabalha na pasta do pai — release do filho NÃO
+            // pode apagar o scratch compartilhado (trabalho é do pai).
+            Assert.That(childWorkdir, Is.EqualTo(parentWorkdir));
             Assert.That(Directory.Exists(parentWorkdir), Is.True,
                 "o scratch do pai sobrevive à remoção do filho");
+            Assert.That(File.Exists(Path.Join(parentWorkdir, "out.txt")), Is.True);
+            Assert.That(Directory.Exists(legacyAgentsDir), Is.False,
+                "agents/{filho} legado sai do scratch do pai");
+            Assert.That(parentMarcado, Is.Null,
+                "a marca workspace.parent é limpa no release");
         });
     }
 

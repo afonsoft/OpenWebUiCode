@@ -513,9 +513,10 @@ public sealed class DelegateTaskBuiltinTool(
             await config.SetAsync($"r:{childRun.Id}:agent.fork", true, ct);
         }
 
-        // SPEC-20261010-chat-repo-binding: o filho herda o binding POR CHAT
-        // do pai (não o global). SPEC-15: herda repo/branch mas com
-        // worktree próprio — subtarefa não escreve no worktree do pai.
+        // SPEC-20261201-chat-delete-cascade: o filho marca
+        // workspace.parent e trabalha no MESMO workspace do pai — a
+        // resolução de workdir sobe a cadeia (worktree do pai ou
+        // scratch da raiz).
         var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
         await InheritWorkspaceAsync(repos, context, childChat, ct);
 
@@ -998,26 +999,21 @@ public sealed class DelegateTaskBuiltinTool(
     }
 
     /// <summary>
-    /// Herança de workspace: binding por chat do pai vira worktree próprio
-    /// do filho; pai sem repo faz o filho trabalhar em
-    /// <c>scratch/{pai}/agents/{filho}</c> (SPEC-20261027).
+    /// Herança de workspace (SPEC-20261201-chat-delete-cascade): o filho
+    /// marca <c>workspace.parent</c> — a resolução de workdir sobe a
+    /// cadeia e o subagente trabalha no MESMO workspace do chat pai
+    /// (worktree compartilhado quando o pai tem binding; scratch da raiz
+    /// quando não tem). O <c>repo:</c> explícito
+    /// (<see cref="BindTargetRepoAsync"/>, executado depois) cria binding
+    /// próprio do filho, que precede a cadeia.
     /// </summary>
     private static async Task InheritWorkspaceAsync(
         WorkspaceRepoService repos, BuiltinToolContext context,
         Chat childChat, CancellationToken ct)
     {
-        if (context.ChatId is { } boundParent
-            && await repos.GetChatBindingAsync(boundParent, ct) is { } parentBinding)
+        if (context.ChatId is { } parentChatId)
         {
-            await repos.SetChatBindingAsync(
-                childChat.Id, repos.InheritChatBinding(childChat.Id, parentBinding), ct);
-        }
-        else if (context.ChatId is { } scratchParent)
-        {
-            // SPEC-20261027-scratch-workspace: pai sem repo → filho trabalha
-            // em scratch/{pai}/agents/{filho} — o publish do pai inclui o
-            // trabalho dos subagentes.
-            await repos.SetScratchParentAsync(childChat.Id, scratchParent, ct);
+            await repos.SetScratchParentAsync(childChat.Id, parentChatId, ct);
         }
     }
 

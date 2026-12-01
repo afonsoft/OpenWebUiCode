@@ -73,9 +73,10 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         config.GetAsync<WorkspaceRepoBinding?>(BindingKey(userId), null, ct);
 
     /// <summary>
-    /// kv: pai de um chat filho sem binding (SPEC-20261027-scratch-workspace)
-    /// — o workdir do filho vira <c>scratch/{pai}/agents/{filho}</c> dentro
-    /// do repo do pai, para o publish incluir o trabalho dos subagentes.
+    /// kv: pai de um chat delegado (SPEC-20261201-chat-delete-cascade) —
+    /// a resolução de workdir sobe a cadeia até o ancestral com binding
+    /// (worktree compartilhado) ou a raiz (<c>scratch/{raiz}</c>), então
+    /// o subagente trabalha no MESMO workspace do chat principal.
     /// </summary>
     private static string ScratchParentKey(string chatId) => $"chat:{chatId}:workspace.parent";
 
@@ -120,19 +121,33 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     /// Quando o binding aponta um worktree por conversa que ainda não
     /// existe em disco (ex.: chat desarquivado, binding herdado), ele é
     /// recriado sob demanda a partir do checkout base.
+    /// SPEC-20261201-chat-delete-cascade: chat delegado sem binding
+    /// próprio trabalha no <b>mesmo</b> workspace do pai — a resolução
+    /// sobe a cadeia <c>workspace.parent</c> até o primeiro ancestral com
+    /// binding (worktree compartilhado) ou a raiz da conversa
+    /// (<c>scratch/{raiz}</c>). O binding explícito do próprio chat
+    /// (<c>repo:</c> do delegate_task) precede a cadeia.
     /// </summary>
     public async Task<string> ResolveWorkdirAsync(
         string userId, string? chatId, CancellationToken ct)
     {
-        var (binding, _) = await ResolveBindingAsync(userId, chatId, ct);
+        var owner = chatId;
+        var (binding, _) = await ResolveBindingAsync(userId, owner, ct);
+        var visited = new HashSet<string>();
+        while (binding is null && owner is not null && visited.Add(owner)
+            && await GetScratchParentAsync(owner, ct) is { } parent)
+        {
+            owner = parent;
+            binding = await GetChatBindingAsync(owner, ct);
+        }
         if (binding is null)
         {
             // SPEC-20261027-scratch-workspace: sem repo, cada conversa ganha
             // pasta própria (materializada aqui, lazy) — a raiz do usuário
             // só atende uso global sem chat.
-            return chatId is null
+            return owner is null
                 ? WorkspaceRoot(userId)
-                : await EnsureScratchAsync(userId, chatId, ct);
+                : await EnsureScratchAsync(userId, owner, ct);
         }
 
         var dir = Path.Join(WorkspaceRoot(userId), binding.Dir);
@@ -144,7 +159,7 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         // Worktree por conversa (SPEC-15): binding sobrevive a archive —
         // recria o worktree na primeira utilização após unarchive.
         if (binding.Dir.StartsWith("worktrees/", StringComparison.Ordinal)
-            && await EnsureChatWorktreeAsync(userId, chatId!, binding, ct) is { } recreated)
+            && await EnsureChatWorktreeAsync(userId, owner!, binding, ct) is { } recreated)
         {
             return recreated;
         }
@@ -153,24 +168,12 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     }
 
     /// <summary>
-    /// Materializa a pasta scratch da conversa (SPEC-20261027): chat filho de
-    /// <c>delegate_task</c> sem binding recebe <c>scratch/{pai}/agents/{filho}</c>
-    /// — subdir do repo do pai (sem .git próprio) para o publish incluir o
-    /// trabalho dos filhos; demais chats ganham <c>scratch/{chatId}</c> com
+    /// Materializa a pasta scratch da conversa (SPEC-20261027) com
     /// <c>git init</c> (idempotente — re-inicializa quando .git some).
     /// </summary>
     private async Task<string> EnsureScratchAsync(
         string userId, string chatId, CancellationToken ct)
     {
-        var parent = await GetScratchParentAsync(chatId, ct);
-        if (parent is not null)
-        {
-            var agentsDir = Path.Join(
-                ScratchDir(userId, parent), "agents", Sanitize(chatId));
-            Directory.CreateDirectory(agentsDir);
-            return agentsDir;
-        }
-
         var dir = ScratchDir(userId, chatId);
         if (IsGitDir(dir))
         {
@@ -189,11 +192,16 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     public async Task<ScratchStatusResponse> GetScratchStatusAsync(
         string userId, string chatId, CancellationToken ct)
     {
-        // Filho de delegate_task trabalha em agents/{filho} do pai — o
-        // status reflete onde o trabalho realmente mora.
-        var dir = await GetScratchParentAsync(chatId, ct) is { } parent
-            ? Path.Join(ScratchDir(userId, parent), "agents", Sanitize(chatId))
-            : ScratchDir(userId, chatId);
+        // Filho delegado trabalha no scratch da raiz da cadeia
+        // (SPEC-20261201) — o status reflete onde o trabalho realmente mora.
+        var owner = chatId;
+        var visited = new HashSet<string>();
+        while (visited.Add(owner)
+            && await GetScratchParentAsync(owner, ct) is { } parent)
+        {
+            owner = parent;
+        }
+        var dir = ScratchDir(userId, owner);
         if (!Directory.Exists(dir))
         {
             return new ScratchStatusResponse(false, 0, false);
