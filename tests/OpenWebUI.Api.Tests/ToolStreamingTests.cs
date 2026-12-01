@@ -1247,20 +1247,23 @@ public class ToolStreamingTests
         var filho = chats!.SingleOrDefault(c => c.ParentChatId == chat.Id);
         Assert.That(filho, Is.Not.Null, "chat filho não foi criado");
 
-        // Herança de binding (SPEC-20261010-chat-repo-binding + SPEC-15):
-        // o kv do filho aponta para o mesmo repo/branch do pai, mas com
-        // worktree PRÓPRIO por conversa — não escreve no worktree do pai.
+        // Herança de workspace (SPEC-20261201-chat-delete-cascade): o
+        // filho marca workspace.parent — resolve o MESMO worktree do pai
+        // pela cadeia, sem binding próprio (binding explícito só nasce do
+        // repo: do delegate_task).
         using (var scope = _factory.Services.CreateScope())
         {
             var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            var scratchParent = await cfg.GetAsync<string?>(
+                $"chat:{filho!.Id}:workspace.parent", null, default);
             var herdado = await cfg.GetAsync<WorkspaceRepoBinding?>(
                 $"chat:{filho!.Id}:workspace.repo", null, default);
             Assert.Multiple(() =>
             {
-                Assert.That(herdado, Is.Not.Null, "filho não herdou o binding do chat pai");
-                Assert.That(herdado!.Repo, Is.EqualTo("a/pai"));
-                Assert.That(herdado.Dir,
-                    Is.EqualTo($"worktrees/a__pai/{filho.Id}"));
+                Assert.That(scratchParent, Is.EqualTo(chat.Id),
+                    "filho não marcou o workspace do chat pai");
+                Assert.That(herdado, Is.Null,
+                    "sem repo: explícito o filho não ganha binding próprio — compartilha o do pai");
             });
         }
 

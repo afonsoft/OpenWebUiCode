@@ -890,13 +890,35 @@ else
             return;
         }
 
+        // O servidor apaga os filhos delegados em cascata — se um
+        // descendente está aberto, volta pro início também.
+        var doomed = DescendantsOf(chat.Id);
         await Api.DeleteChatAsync(chat.Id);
-        if (Nav.Uri.Contains($"/c/{chat.Id}"))
+        if (doomed.Any(id => Nav.Uri.Contains($"/c/{id}")))
         {
             Nav.NavigateTo("/");
         }
 
         await LoadAsync();
+    }
+
+    /// <summary>Ids do chat + todos os descendentes (ParentChatId) na lista carregada.</summary>
+    private HashSet<string> DescendantsOf(string rootId)
+    {
+        var doomed = new HashSet<string> { rootId };
+        var added = true;
+        while (added)
+        {
+            added = false;
+            foreach (var c in _chats)
+            {
+                if (c.ParentChatId is { } parent && doomed.Contains(parent) && doomed.Add(c.Id))
+                {
+                    added = true;
+                }
+            }
+        }
+        return doomed;
     }
 
     private async Task SignOutAsync()

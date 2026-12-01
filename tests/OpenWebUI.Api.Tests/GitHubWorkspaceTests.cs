@@ -1550,6 +1550,63 @@ public class GitHubWorkspaceTests
         Assert.That(wd, Does.EndWith("workspaces/u7"));
     }
 
+    // ---------------- WorkspaceRepoService: cadeia workspace.parent (SPEC-20261201) ----------------
+
+    [Test]
+    public async Task ScratchParent_FilhoSemBinding_ResolveScratchDaRaiz()
+    {
+        await _repos.SetScratchParentAsync("filho", "pai", default);
+        var wd = await _repos.ResolveWorkdirAsync("u1", "filho", default);
+        // Filho delegado trabalha na MESMA pasta scratch do pai — não numa própria.
+        Assert.That(wd, Does.EndWith(
+            "workspaces/u1/scratch/pai".Replace('/', Path.DirectorySeparatorChar)));
+    }
+
+    [Test]
+    public async Task ScratchParent_Neto_SobeAteARaiz()
+    {
+        await _repos.SetScratchParentAsync("neto", "filho", default);
+        await _repos.SetScratchParentAsync("filho", "pai", default);
+        var wdNeto = await _repos.ResolveWorkdirAsync("u1", "neto", default);
+        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        Assert.That(wdNeto, Is.EqualTo(wdPai));
+    }
+
+    [Test]
+    public async Task ScratchParent_PaiComBinding_FilhoResolveOMesmoWorktree()
+    {
+        var origin = CriarOrigem("main");
+        await _repos.OpenChatAsync("u1", "pai", "a/ra", "main", origin, null, default);
+        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+
+        await _repos.SetScratchParentAsync("filho", "pai", default);
+        var wdFilho = await _repos.ResolveWorkdirAsync("u1", "filho", default);
+
+        // Mesmo worktree do pai — a subtarefa escreve onde o pai escreve.
+        Assert.That(wdFilho, Is.EqualTo(wdPai));
+        Assert.That(File.Exists(Path.Join(wdFilho, ".git")), Is.True);
+    }
+
+    [Test]
+    public async Task ScratchParent_BindingProprioDoFilho_VenceACadeia()
+    {
+        var originA = CriarOrigem("main");
+        var originB = CriarOrigem("main");
+        await _repos.OpenChatAsync("u1", "pai", "a/ra", "main", originA, null, default);
+        await _repos.OpenChatAsync("u1", "filho", "b/rb", "main", originB, null, default);
+        await _repos.SetScratchParentAsync("filho", "pai", default);
+
+        var wdFilho = await _repos.ResolveWorkdirAsync("u1", "filho", default);
+        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+
+        // repo: explícito do delegate_task vence — worktree próprio do filho.
+        Assert.Multiple(() =>
+        {
+            Assert.That(wdFilho, Is.Not.EqualTo(wdPai));
+            Assert.That(wdFilho, Does.Contain("b__rb"));
+        });
+    }
+
     private sealed class StubEnv(string contentRoot) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Test";

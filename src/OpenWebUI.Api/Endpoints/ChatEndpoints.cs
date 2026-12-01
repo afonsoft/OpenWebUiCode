@@ -852,26 +852,91 @@ public static class ChatEndpoints
     {
         var db = deps.Db;
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);
-        var chat = await LoadChatAsync(id, user?.Id, db, ct, tracking: true);
-        if (chat is null)
+        if (user is null)
         {
             return Results.NotFound();
         }
 
-        // SPEC-20261115 RF-004: meta com título/resumo sobrevive à
-        // exclusão — analytics mostra o chat deletado sem link e o
-        // popup lê o resumo daqui. RunUsageRecords ficam (métricas).
-        await RecordDeletedMetaAsync(deps, chat, ct);
+        // SPEC-20261201: cascata — filhos delegados (ParentChatId, netos
+        // incluídos) morrem junto; nunca ficam órfãos na sidebar/disco.
+        var family = await LoadChatFamilyAsync(db, user.Id, id, ct);
+        if (family.Count == 0)
+        {
+            return Results.NotFound();
+        }
 
-        // Libera TODOS os artefatos do chat (sessões PTY bindadas, worktree
-        // do binding, worktrees isolados por run e snapshots de checkpoint)
-        // — liberação de espaço imediata, sem esperar sweeper de retenção.
-        await ReleaseChatDiskAsync(deps, user!.Id, id, ct);
-        await AttentionService.RemoveForChatAsync(db, id, ct);
-
-        db.Chats.Remove(chat);
-        await db.SaveChangesAsync(ct);
+        await DeleteChatFamilyAsync(deps, user.Id, family, ct);
         return Results.Ok(new StatusResponse(true));
+    }
+
+    /// <summary>
+    /// Chat alvo + todos os descendentes (<c>ParentChatId</c>) em BFS —
+    /// pai antes dos filhos (SPEC-20261201 RF-001). Filhos de
+    /// <c>delegate_task</c>/command subagent não podem virar órfãos
+    /// quando a conversa principal é deletada.
+    /// </summary>
+    private static async Task<List<Chat>> LoadChatFamilyAsync(
+        AppDbContext db, string userId, string rootId, CancellationToken ct)
+    {
+        var all = await db.Chats.AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .ToListAsync(ct);
+        var childrenOf = all.Where(c => c.ParentChatId is not null)
+            .GroupBy(c => c.ParentChatId!)
+            .ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToList());
+        var family = new List<Chat>();
+        var queue = new Queue<string>([rootId]);
+        while (queue.TryDequeue(out var current))
+        {
+            var chat = all.FirstOrDefault(c => c.Id == current);
+            if (chat is null)
+            {
+                continue;
+            }
+            family.Add(chat);
+            if (childrenOf.TryGetValue(current, out var kids))
+            {
+                foreach (var kid in kids)
+                {
+                    queue.Enqueue(kid);
+                }
+            }
+        }
+        return family;
+    }
+
+    /// <summary>
+    /// Delete da família inteira (SPEC-20261201 + SPEC-20261115 RF-004):
+    /// meta <c>deleted</c>, disco (PTY/worktrees/checkpoints/scratch),
+    /// attention e histórico pesado por chat — depois
+    /// <c>ExecuteDeleteAsync</c> em lote (sem
+    /// <c>DbUpdateConcurrencyException</c> do Remove+SaveChanges sob
+    /// DELETEs concorrentes). A limpeza percorre os filhos primeiro
+    /// (BFS invertido): worktree/run do filho sai enquanto o repo base
+    /// do pai ainda está vivo. <c>RunUsageRecord</c>s ficam (métricas).
+    /// </summary>
+    private static async Task DeleteChatFamilyAsync(
+        DeleteChatDeps deps, string userId, List<Chat> family, CancellationToken ct)
+    {
+        for (var i = family.Count - 1; i >= 0; i--)
+        {
+            var chat = family[i];
+            // Meta com título/resumo sobrevive à exclusão — analytics
+            // mostra o chat deletado sem link e o popup lê o resumo.
+            await RecordDeletedMetaAsync(deps, chat, ct);
+            // Libera TODOS os artefatos do chat (sessões PTY bindadas,
+            // worktree do binding, worktrees isolados por run e snapshots
+            // de checkpoint) — liberação de espaço imediata.
+            await ReleaseChatDiskAsync(deps, userId, chat.Id, ct);
+            await AttentionService.RemoveForChatAsync(deps.Db, chat.Id, ct);
+            // Run events/steers/runs/mensagens não têm FK cascade —
+            // sem a purga virariam órfãos invisíveis no banco.
+            await deps.Lifecycle.PurgeHistoryAsync(chat.Id, ct);
+        }
+
+        var ids = family.Select(c => c.Id).ToList();
+        await deps.Db.Chats.Where(c => ids.Contains(c.Id))
+            .ExecuteDeleteAsync(ct);
     }
 
     private static async Task<IResult> DeleteAllChatsAsync(
@@ -888,14 +953,22 @@ public static class ChatEndpoints
         var chats = await db.Chats.AsNoTracking()
             .Where(c => c.UserId == user.Id)
             .ToListAsync(ct);
-        foreach (var chat in chats)
+        // Pais antes dos filhos (profundidade) — a limpeza da família
+        // roda do fim pro início, então filhos saem primeiro.
+        var byId = chats.ToDictionary(c => c.Id);
+        int Depth(Chat c)
         {
-            await RecordDeletedMetaAsync(deps, chat, ct);
-            await ReleaseChatDiskAsync(deps, user.Id, chat.Id, ct);
-            await AttentionService.RemoveForChatAsync(db, chat.Id, ct);
+            var depth = 0;
+            for (var p = c.ParentChatId;
+                 p is not null && byId.TryGetValue(p, out var parent);
+                 p = parent.ParentChatId)
+            {
+                depth++;
+            }
+            return depth;
         }
-
-        await db.Chats.Where(c => c.UserId == user.Id).ExecuteDeleteAsync(ct);
+        await DeleteChatFamilyAsync(
+            deps, user.Id, chats.OrderBy(Depth).ToList(), ct);
         return Results.Ok(new StatusResponse(true));
     }
 
