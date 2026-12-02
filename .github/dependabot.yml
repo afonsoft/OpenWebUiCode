@@ -18,6 +18,9 @@ updates:
         patterns:
           - "Microsoft.EntityFrameworkCore*"
         update-types: ["minor", "patch"]
+      skiasharp:
+        patterns:
+          - "SkiaSharp*"
       test-sdk:
         patterns:
           - "NUnit*"
