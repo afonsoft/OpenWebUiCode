@@ -118,4 +118,157 @@ public sealed class ToolArgRepairTests
             """{"cmd":"pwd"}""", spec, out var result), Is.True);
         Assert.That(result, Does.Contain("\"cmd\":\"pwd\""));
     }
+
+    [Test]
+    public void ArgumentosNulos_ViramObjetoVazioSemReparo()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgRepair.TryRepair(null, out var repaired), Is.False);
+            Assert.That(repaired, Is.EqualTo("{}"));
+            Assert.That(ToolArgRepair.TryRepair("   ", out var repaired2), Is.False);
+            Assert.That(repaired2, Is.EqualTo("{}"));
+        });
+    }
+
+    [Test]
+    public void AcimaDoTamanhoMaximo_NaoRepara()
+    {
+        // JSON truncado gigante (>256KB) — não vale tentar reparar.
+        var broken = "{\"content\":\"" + new string('x', 260 * 1024);
+        Assert.That(ToolArgRepair.TryRepair(broken, out _), Is.False);
+    }
+
+    [Test]
+    public void FenceSemQuebraDeLinha_NaoRepara()
+    {
+        // "```" sem '\n' depois — StripFence devolve o original.
+        Assert.That(ToolArgRepair.TryRepair("```{\"a\":1", out _), Is.False);
+    }
+
+    [Test]
+    public void VirgulaDentroDeString_NaoRemovida()
+    {
+        // A vírgula está dentro de string — só o truncamento é reparado.
+        var broken = """{"a":"texto, com virgula""";
+        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+        Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
+            .RootElement.GetProperty("a").GetString(),
+            Is.EqualTo("texto, com virgula"));
+    }
+
+    [Test]
+    public void EscapeDeBarraAntesDaVirgula_NaoCorrompeString()
+    {
+        // String terminando em escape de barra seguida de vírgula sobrando.
+        var broken = """{"a":"c:\\",}""";
+        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+        Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
+            .RootElement.GetProperty("a").GetString(), Is.EqualTo("c:\\"));
+    }
+
+    [Test]
+    public void VirgulaNoFinalDoInput_NaoRepara()
+    {
+        // Vírgula sem nada depois (EOF) — não é trailing comma removível.
+        Assert.That(ToolArgRepair.TryRepair("""{"a":1,""", out _), Is.False);
+    }
+
+    [Test]
+    public void EscapeDeBarraEmStringAberta_FechaAposEscapeCompleto()
+    {
+        // String aberta terminando em escape completo de barra (\\) — o
+        // scanner consome o par escaped e o fechamento sintético é válido.
+        var broken = """{"a":"x\\""";
+        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+        Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
+            .RootElement.GetProperty("a").GetString(), Is.EqualTo("x\\"));
+    }
+
+    [Test]
+    public void FechamentoMismatch_NaoDesempilhaENaoRepara()
+    {
+        // ']' não casa com o '{' no topo da pilha — o closer errado fica no
+        // texto e o resultado continua inválido (não há reparo seguro).
+        Assert.That(ToolArgRepair.TryRepair("""{"a":1]""", out _), Is.False);
+    }
+
+    [Test]
+    public void FenceSemFechamento_NaoRepara()
+    {
+        // "```json\n{…" sem fence de fechamento — LastIndexOf acha o próprio
+        // fence de abertura (end <= start) e o original é devolvido.
+        Assert.That(ToolArgRepair.TryRepair("```json\n{\"a\":1", out _), Is.False);
+    }
+
+    [Test]
+    public void ArgsLiteralNull_ViraObjetoVazioComDefaults()
+    {
+        const string spec = """
+            {"type":"object","required":["cmd"],"properties":{
+              "cmd":{"type":"string","default":"ls"}}}
+            """;
+        // "null" parseia para JsonNode null — o fallback ?? new JsonObject()
+        // recebe os defaults normalmente, sem falhar.
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgRepair.ApplySchemaDefaults("null", spec, out var result), Is.True);
+            Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
+        });
+    }
+
+    [Test]
+    public void SchemaNaoObjeto_RetornaTrueSemAlterar()
+    {
+        // parametersJson parseia para não-objeto (número) — schema null.
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgRepair.ApplySchemaDefaults("{}", "5", out var result), Is.True);
+            Assert.That(result, Is.EqualTo("{}"));
+        });
+    }
+
+    [Test]
+    public void ParametersNaRaiz_Encontrado()
+    {
+        // Forma {"parameters":{…}} (sem envelope function).
+        const string spec = """
+            {"parameters":{"type":"object","required":["cmd"],
+              "properties":{"cmd":{"type":"string","default":"ls"}}}}
+            """;
+        Assert.That(ToolArgRepair.ApplySchemaDefaults("{}", spec, out var result), Is.True);
+        Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
+    }
+
+    [Test]
+    public void RequiredNaoString_Ignorado()
+    {
+        // Entrada null/numérica no array required — pulada sem falhar.
+        const string spec = """
+            {"type":"object","required":[null,42],"properties":{}}
+            """;
+        Assert.That(ToolArgRepair.ApplySchemaDefaults("{}", spec, out _), Is.True);
+    }
+
+    [Test]
+    public void RequiredAusenteDasProperties_RetornaFalse()
+    {
+        // Required declarado mas sem entrada alguma em properties —
+        // null-propagation cai no else: required sem default → falha.
+        const string spec = """
+            {"type":"object","required":["cmd"],"properties":{"outro":{"type":"string"}}}
+            """;
+        Assert.That(ToolArgRepair.ApplySchemaDefaults("{}", spec, out _), Is.False);
+    }
+
+    [Test]
+    public void SchemaSemRequiredOuProperties_SemAlteracao()
+    {
+        const string spec = """{"type":"object"}""";
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgRepair.ApplySchemaDefaults("""{"a":1}""", spec, out var result), Is.True);
+            Assert.That(result, Is.EqualTo("""{"a":1}"""));
+        });
+    }
 }

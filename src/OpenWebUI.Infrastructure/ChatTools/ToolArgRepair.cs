@@ -79,7 +79,7 @@ public static class ToolArgRepair
             {
                 foreach (var req in required)
                 {
-                    var name = req?.GetValue<string>();
+                    var name = req is JsonValue jv && jv.TryGetValue<string>(out var s) ? s : null;
                     if (name is null || args.ContainsKey(name))
                     {
                         continue;

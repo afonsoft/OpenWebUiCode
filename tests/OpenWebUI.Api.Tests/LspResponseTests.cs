@@ -316,4 +316,218 @@ public class LspResponseEdgeTests
         Assert.That(Directory.Exists(bad), Is.False);
         Assert.That(LspResponse.RelPath(bad, "/abs/a.cs"), Is.EqualTo("/abs/a.cs"));
     }
+
+    [Test]
+    public void Locations_ItemNaoObjeto_Ignorado()
+    {
+        // Array misto: número e null são pulados pelo filtro de ValueKind.
+        var result = Parse(
+            "[42,null,{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":1,\"character\":0}}}]");
+        var locs = LspResponse.FlattenLocations(result, 10);
+        Assert.That(locs, Has.Count.EqualTo(1));
+        Assert.That(locs[0].Path, Is.EqualTo("/w/a.cs"));
+    }
+
+    [Test]
+    public void Locations_SemUriNemTargetUri_Ignorado()
+    {
+        var result = Parse(
+            "[{\"range\":{\"start\":{\"line\":1,\"character\":0}}}," +
+            "{\"uri\":\"http://nao-file/x.cs\",\"range\":{\"start\":{\"line\":2,\"character\":0}}}]");
+        // Um sem uri alguma, outro com uri não-file (PathForUri null) — nenhum entra.
+        Assert.That(LspResponse.FlattenLocations(result, 10), Is.Empty);
+    }
+
+    [Test]
+    public void Locations_SemRangeAlgum_Ignorado()
+    {
+        // uri válida mas nenhum dos três campos de range — descartado.
+        var result = Parse("[{\"uri\":\"file:///w/a.cs\"}]");
+        Assert.That(LspResponse.FlattenLocations(result, 10), Is.Empty);
+    }
+
+    [Test]
+    public void Locations_EndComCamposInvalidos_ColapsaNoStart()
+    {
+        // end presente mas com line/character não-int — fallback para o start.
+        var result = Parse(
+            "{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":3,\"character\":7}," +
+            "\"end\":{\"line\":\"x\",\"character\":true}}}");
+        var locs = LspResponse.FlattenLocations(result, 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(locs[0].EndLine, Is.EqualTo(3));
+            Assert.That(locs[0].EndCol, Is.EqualTo(7));
+        });
+    }
+
+    [Test]
+    public void Locations_StartComCamposInvalidos_Zero()
+    {
+        var result = Parse(
+            "{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":\"x\",\"character\":false}}}");
+        var locs = LspResponse.FlattenLocations(result, 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(locs[0].Line, Is.EqualTo(0));
+            Assert.That(locs[0].Col, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void Locations_RangeSemStart_ZeroZero()
+    {
+        var result = Parse(
+            "{\"uri\":\"file:///w/a.cs\",\"range\":{\"end\":{\"line\":9,\"character\":9}}}");
+        var locs = LspResponse.FlattenLocations(result, 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(locs[0].Line, Is.EqualTo(0));
+            Assert.That(locs[0].Col, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void Simbolo_KindAusenteOuNaoInteiro_ViraZero()
+    {
+        var syms = "[{\"name\":\"sem-kind\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}," +
+            "{\"name\":\"kind-string\",\"kind\":\"class\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(list, Has.Count.EqualTo(2));
+            Assert.That(list[0].Kind, Is.EqualTo(0));
+            Assert.That(list[1].Kind, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void Simbolo_SemNome_Ignorado()
+    {
+        var syms = "[{\"kind\":5,\"range\":{\"start\":{\"line\":0,\"character\":0}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        Assert.That(LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10), Is.Empty);
+    }
+
+    [Test]
+    public void Simbolo_LocationSemUri_MantemPathOriginal()
+    {
+        // location objeto mas sem uri — itemPath não é reescrito.
+        var syms = "[{\"name\":\"x\",\"kind\":5,\"location\":{\"range\":{\"start\":{\"line\":4,\"character\":2}}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/original.cs", 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(list[0].Path, Is.EqualTo("/w/original.cs"));
+            Assert.That(list[0].Line, Is.EqualTo(4));
+        });
+    }
+
+    [Test]
+    public void Simbolo_LocationUriNaoFile_MantemPathOriginal()
+    {
+        var syms = "[{\"name\":\"x\",\"kind\":5,\"location\":{\"uri\":\"http://remoto/a.cs\",\"range\":{\"start\":{\"line\":1,\"character\":1}}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/original.cs", 10);
+        Assert.That(list[0].Path, Is.EqualTo("/w/original.cs"));
+    }
+
+    [Test]
+    public void Simbolo_LocationSemRange_ZeroZero()
+    {
+        var syms = "[{\"name\":\"x\",\"kind\":5,\"location\":{\"uri\":\"file:///w/b.cs\"}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(list[0].Line, Is.EqualTo(0));
+            Assert.That(list[0].Col, Is.EqualTo(0));
+            Assert.That(list[0].Path, Is.EqualTo("/w/b.cs"));
+        });
+    }
+
+    [Test]
+    public void Simbolo_SelectionRangePreferidoAoRange()
+    {
+        // Sem location: selectionRange | range — ambos levam ao StartPos.
+        var syms = "[{\"name\":\"x\",\"kind\":5,\"range\":{\"start\":{\"line\":8,\"character\":3}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(list[0].Line, Is.EqualTo(8));
+            Assert.That(list[0].Col, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void WorkspaceSymbol_Invalidos_Ignorados()
+    {
+        // Combinações inválidas: não-objeto, sem name, sem location,
+        // location não-objeto, sem uri, uri não-file.
+        var syms = "[42," +
+            "{\"kind\":5,\"location\":{\"uri\":\"file:///w/a.cs\"}}," +
+            "{\"name\":\"x\"}," +
+            "{\"name\":\"x\",\"location\":42}," +
+            "{\"name\":\"x\",\"location\":{}}," +
+            "{\"name\":\"x\",\"location\":{\"uri\":\"http://nao-file/a.cs\"}}," +
+            "{\"name\":\"ok\",\"kind\":5,\"location\":{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenWorkspaceSymbols(doc.RootElement, "/w", 10);
+        Assert.That(list, Has.Count.EqualTo(1));
+        Assert.That(list[0].Name, Is.EqualTo("ok"));
+    }
+
+    [Test]
+    public void WorkspaceSymbol_KindNaoInteiro_ViraZero()
+    {
+        var syms = "[{\"name\":\"x\",\"kind\":\"class\",\"location\":{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenWorkspaceSymbols(doc.RootElement, "/w", 10);
+        Assert.That(list[0].Kind, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void WorkspaceSymbol_ContainerName_AusenteENaoString()
+    {
+        var syms = "[{\"name\":\"x\",\"kind\":5,\"containerName\":\"MyClass\",\"location\":{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}}," +
+            "{\"name\":\"y\",\"kind\":5,\"location\":{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":1,\"character\":0}}}}]";
+        using var doc = JsonDocument.Parse(syms);
+        var list = LspResponse.FlattenWorkspaceSymbols(doc.RootElement, "/w", 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(list[0].Container, Is.EqualTo("MyClass"));
+            Assert.That(list[1].Container, Is.Null);
+        });
+    }
+
+    [Test]
+    public void Hover_ContentsObjetoSemValue_Null()
+    {
+        using var doc = JsonDocument.Parse("{\"contents\":{\"kind\":\"markdown\"}}");
+        Assert.That(LspResponse.HoverText(doc.RootElement), Is.Null);
+    }
+
+    [Test]
+    public void Hover_ContentsNumero_Null()
+    {
+        using var doc = JsonDocument.Parse("{\"contents\":42}");
+        Assert.That(LspResponse.HoverText(doc.RootElement), Is.Null);
+    }
+
+    [Test]
+    public void Hover_TextoVazioOuBranco_Null()
+    {
+        using var doc = JsonDocument.Parse("{\"contents\":\"   \"}");
+        Assert.That(LspResponse.HoverText(doc.RootElement), Is.Null);
+    }
+
+    [Test]
+    public void Hover_ArrayMisto_JuntaNaoVazios()
+    {
+        using var doc = JsonDocument.Parse(
+            "{\"contents\":[\"linha 1\",\"\",{\"value\":\"linha 2\"},42]}");
+        Assert.That(LspResponse.HoverText(doc.RootElement), Is.EqualTo("linha 1\nlinha 2"));
+    }
 }

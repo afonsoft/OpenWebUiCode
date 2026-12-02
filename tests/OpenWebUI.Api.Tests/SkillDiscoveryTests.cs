@@ -462,4 +462,267 @@ public class SkillDiscoveryTests
 
         TestInfra.DeleteDb(dbPath);
     }
+
+    private string CriaHomeVazio()
+    {
+        var home = Path.Join(_dir, $"nohome-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(home);
+        return home;
+    }
+
+    // ---------- cobertura de borda: frontmatter, mcp.json, home ----------
+
+    [Test]
+    public void Frontmatter_SemFechamento_CorpoInteiroSemMeta()
+    {
+        // "---" inicial sem o segundo marcador → nada vira frontmatter.
+        WriteFile(".claude/skills/sem-fim/SKILL.md",
+            "---\nname: nao-vale\n\nCorpo visível inteiro.");
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.That(scan.Skills, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            // Sem frontmatter, o nome cai no fallback do diretório.
+            Assert.That(scan.Skills[0].Name, Is.EqualTo("sem-fim"));
+            Assert.That(scan.Skills[0].Body, Does.Contain("name: nao-vale"));
+        });
+    }
+
+    [Test]
+    public void Frontmatter_LinhaSemDoisPontosEValorVazio_Ignorados()
+    {
+        WriteFile(".claude/skills/mista/SKILL.md",
+            "---\nlinha solta sem colon\nname: mista\nvazia:\n:outro\n---\n\nCorpo.");
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scan.Skills[0].Name, Is.EqualTo("mista"));
+            Assert.That(scan.Skills[0].Description, Is.EqualTo("Corpo."));
+        });
+    }
+
+    [Test]
+    public void Frontmatter_SemNewlineAposFechamento_CorpoVazio()
+    {
+        // "---" final é a última linha do arquivo — body fica vazio e a
+        // descrição cai no fallback de string vazia.
+        WriteFile(".claude/skills/semcorpo/SKILL.md",
+            "---\nname: semcorpo\ndescription: só meta\n---");
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scan.Skills[0].Name, Is.EqualTo("semcorpo"));
+            Assert.That(scan.Skills[0].Description, Is.EqualTo("só meta"));
+        });
+    }
+
+    [Test]
+    public void Descricao_CaiNaPrimeiraLinhaDoCorpo()
+    {
+        WriteFile(".claude/skills/sem-desc/SKILL.md",
+            "---\nname: sem-desc\n---\n\n# Título grande\n\nTexto depois.");
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.That(scan.Skills[0].Description, Is.EqualTo("Título grande"));
+    }
+
+    [Test]
+    public void Descricao_PrimeiraLinhaLonga_TruncadaEm160()
+    {
+        var linhaLonga = new string('a', 200);
+        WriteFile(".claude/skills/longa/SKILL.md",
+            "---\nname: longa\n---\n\n" + linhaLonga);
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.That(scan.Skills[0].Description, Has.Length.EqualTo(160));
+    }
+
+    [Test]
+    public void Subtask_VariantesAgenteESubagent()
+    {
+        WriteFile(".claude/skills/st-agent/SKILL.md",
+            "---\nname: st-agent\nsubtask: agent\n---\nCorpo.");
+        WriteFile(".claude/skills/st-true/SKILL.md",
+            "---\nname: st-true\nsubtask: true\n---\nCorpo.");
+        WriteFile(".claude/skills/sa-true/SKILL.md",
+            "---\nname: sa-true\nsubagent: true\n---\nCorpo.");
+        WriteFile(".claude/skills/st-no/SKILL.md",
+            "---\nname: st-no\nsubtask: no\n---\nCorpo.");
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scan.Skills.Single(s => s.Name == "st-agent").Subtask, Is.True);
+            Assert.That(scan.Skills.Single(s => s.Name == "st-true").Subtask, Is.True);
+            Assert.That(scan.Skills.Single(s => s.Name == "sa-true").Subtask, Is.True);
+            Assert.That(scan.Skills.Single(s => s.Name == "st-no").Subtask, Is.False);
+        });
+    }
+
+    [Test]
+    public void Autoinvoke_VariantesTruthy()
+    {
+        WriteFile(".claude/skills/ai-yes/SKILL.md",
+            "---\nname: ai-yes\nautoinvoke: yes\n---\nCorpo.");
+        WriteFile(".claude/skills/ai-1/SKILL.md",
+            "---\nname: ai-1\nautoinvoke: 1\n---\nCorpo.");
+        WriteFile(".claude/skills/ai-no/SKILL.md",
+            "---\nname: ai-no\nautoinvoke: no\n---\nCorpo.");
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scan.Skills.Single(s => s.Name == "ai-yes").Autoinvoke, Is.True);
+            Assert.That(scan.Skills.Single(s => s.Name == "ai-1").Autoinvoke, Is.True);
+            Assert.That(scan.Skills.Single(s => s.Name == "ai-no").Autoinvoke, Is.False);
+        });
+    }
+
+    [Test]
+    public void ParseAllowedTools_CsvEListaInline()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(SkillDiscoveryService.ParseAllowedTools(
+                new Dictionary<string, string> { ["allowed-tools"] = "Bash, Read , 'Write'" }),
+                Is.EqualTo(new[] { "bash", "read", "write" }));
+            Assert.That(SkillDiscoveryService.ParseAllowedTools(
+                new Dictionary<string, string> { ["allowed_tools"] = "[exec, ls]" }),
+                Is.EqualTo(new[] { "exec", "ls" }));
+            Assert.That(SkillDiscoveryService.ParseAllowedTools(
+                new Dictionary<string, string> { ["allowed-tools"] = " , ," }), Is.Null);
+            Assert.That(SkillDiscoveryService.ParseAllowedTools(
+                new Dictionary<string, string>()), Is.Null);
+        });
+    }
+
+    [Test]
+    public void ParseEntryContent_Remoto_UsaFallbackEFrontmatter()
+    {
+        Assert.Multiple(() =>
+        {
+            // Sem name no frontmatter → fallbackName; descrição da 1ª linha.
+            var semNome = SkillDiscoveryService.ParseEntryContent(
+                "Sem frontmatter algum.\nsegunda linha", "remota-x", "remote/x", "remote");
+            Assert.That(semNome, Is.Not.Null);
+            Assert.That(semNome!.Name, Is.EqualTo("remota-x"));
+            Assert.That(semNome.Scope, Is.EqualTo("remote"));
+            Assert.That(semNome.Description, Is.EqualTo("Sem frontmatter algum."));
+
+            // Name só whitespace nunca sobrevive ao parser de frontmatter,
+            // mas string vazia no frontmatter + fallback vazio → null.
+            var comMeta = SkillDiscoveryService.ParseEntryContent(
+                "---\nname: catalogada\nsubtask: agent\n---\nCorpo.", "fb", "remote/y", "remote");
+            Assert.That(comMeta!.Name, Is.EqualTo("catalogada"));
+            Assert.That(comMeta.Subtask, Is.True);
+        });
+    }
+
+    [Test]
+    public void Scan_EscopoGlobal_ViaHomeOverride()
+    {
+        var home = Path.Join(_dir, "fakehome");
+        WriteFile("fakehome/.agents/skills/global-skill/SKILL.md",
+            "---\nname: global-skill\ndescription: do home\n---\nCorpo global.");
+        var scan = _svc.Scan(_dir, includeGlobal: true, home: home);
+        var g = scan.Skills.SingleOrDefault(s => s.Name == "global-skill");
+        Assert.Multiple(() =>
+        {
+            Assert.That(g, Is.Not.Null);
+            Assert.That(g!.Scope, Is.EqualTo("global"));
+            // Entries globais carregam o caminho absoluto.
+            Assert.That(g.Path, Does.Contain("fakehome"));
+        });
+    }
+
+    [Test]
+    public void Invalidate_RemoveSoChavesDoWorkdir()
+    {
+        WriteFile(".claude/skills/inv/SKILL.md", "---\nname: inv\n---\nCorpo.");
+        var scan1 = _svc.Scan(_dir, includeGlobal: false);
+        Assert.That(scan1.Skills, Has.Count.EqualTo(1));
+
+        // Invalida um workdir diferente — o cache do nosso sobrevive.
+        SkillDiscoveryService.Invalidate(_dir + "-outro");
+        var aindaCache = _svc.Scan(_dir, includeGlobal: false);
+        Assert.That(ReferenceEquals(scan1, aindaCache), Is.True);
+
+        // Invalida o nosso — o próximo scan relê (objeto novo).
+        SkillDiscoveryService.Invalidate(_dir);
+        var depois = _svc.Scan(_dir, includeGlobal: false);
+        Assert.That(ReferenceEquals(scan1, depois), Is.False);
+    }
+
+    [Test]
+    public void McpJson_ParseCompleto()
+    {
+        WriteFile(".agents/mcp.json", """
+            {"mcpServers":{
+              "stdio-one":{"command":"npx","args":["-y","srv",42],"env":{"KEY":"v","IGN":42}},
+              "http-one":{"url":"https://mcp.example.com","headers":{"Authorization":"Bearer x"}}
+            }}
+            """);
+        var cfg = SkillDiscoveryService.LoadMcpServers(_dir, home: CriaHomeVazio());
+        Assert.Multiple(() =>
+        {
+            Assert.That(cfg.Servers.Select(s => s.Id), Does.Contain("stdio-one"));
+            Assert.That(cfg.Servers.Select(s => s.Id), Does.Contain("http-one"));
+            var stdio = cfg.Servers.Single(s => s.Id == "stdio-one");
+            Assert.That(stdio.Transport, Is.EqualTo("stdio"));
+            Assert.That(stdio.Args, Is.EqualTo(new[] { "-y", "srv" }));
+            Assert.That(stdio.Env["KEY"], Is.EqualTo("v"));
+            var http = cfg.Servers.Single(s => s.Id == "http-one");
+            Assert.That(http.Transport, Is.EqualTo("http"));
+            Assert.That(http.Headers["Authorization"], Is.EqualTo("Bearer x"));
+        });
+    }
+
+    [Test]
+    public void McpJson_EntradasInvalidas_ViramWarnings()
+    {
+        WriteFile(".agents/mcp.json", """
+            {"mcpServers":{
+              "nao-objeto":42,
+              "sem-nada":{"timeout":5}
+            }}
+            """);
+        var cfg = SkillDiscoveryService.LoadMcpServers(_dir, home: CriaHomeVazio());
+        Assert.Multiple(() =>
+        {
+            Assert.That(cfg.Servers, Is.Empty);
+            Assert.That(cfg.Warnings, Has.Count.EqualTo(2));
+            Assert.That(cfg.Warnings[0], Does.Contain("nao-objeto"));
+            Assert.That(cfg.Warnings[1], Does.Contain("sem-nada"));
+        });
+    }
+
+    [Test]
+    public void McpJson_InvalidoEVazio()
+    {
+        WriteFile(".agents/mcp.json", "{ json quebrado ");
+        var cfg = SkillDiscoveryService.LoadMcpServers(_dir, home: CriaHomeVazio());
+        Assert.Multiple(() =>
+        {
+            Assert.That(cfg.Servers, Is.Empty);
+            Assert.That(cfg.Warnings, Has.Count.EqualTo(1));
+            Assert.That(cfg.Warnings[0], Does.Contain("inválido"));
+        });
+
+        // Sem a chave mcpServers — zero servers, zero warnings.
+        var dir2 = Path.Join(_dir, "w2");
+        Directory.CreateDirectory(Path.Join(dir2, ".agents"));
+        File.WriteAllText(Path.Join(dir2, ".agents", "mcp.json"), """{"outra":{}}""");
+        var cfg2 = SkillDiscoveryService.LoadMcpServers(dir2, home: CriaHomeVazio());
+        Assert.Multiple(() =>
+        {
+            Assert.That(cfg2.Servers, Is.Empty);
+            Assert.That(cfg2.Warnings, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void SkillArquivoVazioOuGigante_Ignorado()
+    {
+        WriteFile(".claude/skills/vazia/SKILL.md", "");
+        WriteFile(".claude/skills/gigante/SKILL.md",
+            "---\nname: gigante\n---\n" + new string('x', 70 * 1024));
+        var scan = _svc.Scan(_dir, includeGlobal: false);
+        Assert.That(scan.Skills, Is.Empty);
+    }
 }
