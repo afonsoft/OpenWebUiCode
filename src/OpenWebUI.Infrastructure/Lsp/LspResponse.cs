@@ -140,7 +140,7 @@ public static class LspResponse
         {
             return;
         }
-        var kind = sym.TryGetProperty("kind", out var k) && k.TryGetInt32(out var kv) ? kv : 0;
+        var kind = sym.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.Number && k.TryGetInt32(out var kv) ? kv : 0;
 
         // DocumentSymbol: {range|selectionRange}; SymbolInformation: {location:{uri,range}}
         var itemPath = path;
@@ -224,7 +224,7 @@ public static class LspResponse
             return null;
         }
         var (line, col) = loc.TryGetProperty(RangeKey, out var r) ? StartPos(r) : (0, 0);
-        var kind = sym.TryGetProperty("kind", out var k) && k.TryGetInt32(out var kv) ? kv : 0;
+        var kind = sym.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.Number && k.TryGetInt32(out var kv) ? kv : 0;
         var container = sym.TryGetProperty("containerName", out var cn)
             ? cn.GetString() : null;
         return new LspSymbolItem(
@@ -271,8 +271,8 @@ public static class LspResponse
     {
         if (range.TryGetProperty("start", out var start))
         {
-            var line = start.TryGetProperty("line", out var l) && l.TryGetInt32(out var li) ? li : 0;
-            var col = start.TryGetProperty("character", out var c) && c.TryGetInt32(out var ch) ? ch : 0;
+            var line = start.TryGetProperty("line", out var l) && l.ValueKind == JsonValueKind.Number && l.TryGetInt32(out var li) ? li : 0;
+            var col = start.TryGetProperty("character", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var ch) ? ch : 0;
             return (line, col);
         }
         return (0, 0);
@@ -284,8 +284,8 @@ public static class LspResponse
         var (endLine, endCol) = (line, col);
         if (range.TryGetProperty("end", out var end))
         {
-            endLine = end.TryGetProperty("line", out var l) && l.TryGetInt32(out var li) ? li : line;
-            endCol = end.TryGetProperty("character", out var c) && c.TryGetInt32(out var ch) ? ch : col;
+            endLine = end.TryGetProperty("line", out var l) && l.ValueKind == JsonValueKind.Number && l.TryGetInt32(out var li) ? li : line;
+            endCol = end.TryGetProperty("character", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var ch) ? ch : col;
         }
         return (line, col, endLine, endCol);
     }
