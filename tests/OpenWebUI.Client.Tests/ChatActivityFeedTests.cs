@@ -387,6 +387,8 @@ public sealed class ChatActivityFeedTests
 
         Assert.Multiple(() =>
         {
+            const string expected = "[exit 0]\n{\n  \"baseRefName\": \"release/v3.8.55\",\n  \"body\": \"## Summary\\n\\n- item\",\n  \"mergeable\": \"MERGEABLE\",\n  \"commits\": 2\n}\n\n[sandbox] bwrap indisponível — execução sem confinamento.";
+            Assert.That(terminal.TextContent, Is.EqualTo(expected), "whitespace de markup não pode infiltrar o terminal pre-wrap");
             Assert.That(terminal.TextContent, Does.Contain("\"baseRefName\": \"release/v3.8.55\""));
             Assert.That(terminal.TextContent, Does.Contain("  \"body\":"));
             Assert.That(terminal.TextContent, Does.Contain("[sandbox] bwrap indisponível"));
