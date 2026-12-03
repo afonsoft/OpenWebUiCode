@@ -140,3 +140,8 @@
 - **F6 contexto do repo** (pedido): `SkillDiscoveryService.LoadProjectInstructions` passa a ler `AGENTS/CLAUDE.md` → `.cursor/rules` + `.claude/rules` → `*.md` top-level de `.agents`/`.claude` → `*/memory` → README; dedup por `LinkTarget` de symlink, dirs reparse-point ignorados, teto 32→48KB.
 - **Verificação**: build 0/0; suíte **3177 pass / 0 fail / 9 skip** (1h03 em arm64 — CI tem timeout 35min em x64; progresso da suíte serial verificável via fds `/tmp/openwebui-*.db` do testhost, `minimal` verbosity só imprime no fim); drift guards ×4 OK; secret scan limpo. Deploy: container `openwebui` (:3032) rebuildado da main, healthy, GET / 200.
 - **Gate de contexto do agente**: para o primeiro prompt enxergar AGENTS.md/rules/memórias o workdir da run precisa ser o worktree do repo (binding) — scratch sem repo não tem esses arquivos, por design.
+
+## Handoff 2026-12-02 (tool call shell em formato terminal)
+
+- **Lição**: providers/OpenAI não aceitam `:`/`/` em function names; os eventos SSE/publicados carregam builtins como `builtin_shell_exec`, enquanto partes antigas da UI comparavam só `builtin:shell_exec`. Qualquer classificação de tool no client deve passar por `ToolNameNormalizer.BareName` (`builtin:x`/`builtin/x`/`builtin_x` → `x`) em vez de split ad hoc.
+- **Lição**: `ChatRunExecutor` trunca previews de args/resultado em 2KB. JSON de saída (ex.: `gh pr view --json`) frequentemente chega cortado no meio; formatadores de preview precisam de caminho leniente que preserve conteúdo em vez de exigir `JsonDocument` válido.
