@@ -35,6 +35,13 @@ public sealed class ChatActivityFeedTests
         };
 
     [Test]
+    public void ArgsPreview_NomeBuiltinUnderscore_ResolveCampoDeResumo()
+    {
+        Assert.That(ToolArgsPreview.Summary("builtin_web_search", "{\"query\":\"release notes dotnet\"}"),
+            Is.EqualTo("release notes dotnet"));
+    }
+
+    [Test]
     public void Map_Categorias_EAlvo()
     {
         Assert.Multiple(() =>
@@ -308,7 +315,8 @@ public sealed class ChatActivityFeedTests
             Assert.That(cut.Find("button[aria-expanded]")
                 .GetAttribute("aria-expanded"), Is.EqualTo("true"));
             Assert.That(cut.Markup, Does.Contain("bg-gray-950"));
-            Assert.That(cut.Markup, Does.Contain("dotnet test"));
+            Assert.That(cut.Find("[data-testid='tool-terminal-command']").TextContent, Is.EqualTo("dotnet test"));
+            Assert.That(cut.FindAll("div[title]"), Is.Empty, "comando não deve duplicar fora do terminal aberto");
         });
 
         // Resultado chegou → painel colapsa sozinho (linha continua clicável).
@@ -340,4 +348,115 @@ public sealed class ChatActivityFeedTests
         cut.Find("button[aria-expanded]").Click();
         Assert.That(cut.Markup, Does.Not.Contain("bg-gray-950"));
     }
+
+    [Test]
+    public void Card_Shell_NomeBuiltinUnderscore_MostraComandoDecodificadoSemJson()
+    {
+        using var ctx = Setup();
+        const string command = "git remote -v && git fetch origin fix/20528-stream-masked-200-content-exhaustion && git fetch upstream release/v3.8.55 main --depth=50";
+        const string args = "{\"command\":\"git remote -v \\u0026\\u0026 git fetch origin fix/20528-stream-masked-200-content-exhaustion \\u0026\\u0026 git fetch upstream release/v3.8.55 main --depth=50\"}";
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_shell_exec")
+            .Add(c => c.ArgsPreview, args)
+            .Add(c => c.Running, true));
+
+        Assert.Multiple(() =>
+        {
+            var terminalCommand = cut.Find("[data-testid='tool-terminal-command']").TextContent;
+            Assert.That(terminalCommand, Is.EqualTo(command));
+            Assert.That(terminalCommand, Does.Not.Contain("{\"command\""));
+            Assert.That(terminalCommand, Does.Not.Contain("\\u0026"));
+            Assert.That(cut.FindAll("[data-command-token='operator']"), Has.Count.GreaterThanOrEqualTo(2));
+            Assert.That(cut.FindAll("[data-command-token='flag']"), Has.Count.GreaterThanOrEqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Card_Shell_ResultadoJson_PrettyPrintaColorindoEPreservaFooter()
+    {
+        using var ctx = Setup();
+        const string output = "[exit 0]\n{\"baseRefName\":\"release/v3.8.55\",\"body\":\"## Summary\\n\\n- item\",\"mergeable\":\"MERGEABLE\",\"commits\":2}\n\n[sandbox] bwrap indisponível — execução sem confinamento.";
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_shell_exec")
+            .Add(c => c.ArgsPreview, "{\"command\":\"gh pr view 20530 --json title,body\"}")
+            .Add(c => c.ResultPreview, output)
+            .Add(c => c.Ok, true));
+
+        cut.Find("button[aria-expanded]").Click();
+        var terminal = cut.Find("[data-testid='tool-terminal-output']");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(terminal.TextContent, Does.Contain("\"baseRefName\": \"release/v3.8.55\""));
+            Assert.That(terminal.TextContent, Does.Contain("  \"body\":"));
+            Assert.That(terminal.TextContent, Does.Contain("[sandbox] bwrap indisponível"));
+            Assert.That(cut.FindAll("[data-json-token='key']"), Has.Count.GreaterThanOrEqualTo(4));
+            Assert.That(cut.FindAll("[data-json-token='string']"), Has.Count.GreaterThanOrEqualTo(3));
+            Assert.That(cut.Find("[data-testid='tool-exit-status']").GetAttribute("data-status-kind"),
+                Is.EqualTo("success"));
+        });
+    }
+
+    [Test]
+    public void ShellFormatter_JsonComUnicode_PreservaFooterAposJsonSemDuplicar()
+    {
+        const string footer = "[sandbox] bwrap indisponível — execução sem confinamento.";
+        var output = ShellTerminalFormatter.ParseOutput(
+            "[exit 0]\n{\"body\":\"conteúdo\"}\n\n" + footer);
+        var text = string.Concat(output.Tokens.Select(t => t.Text));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Does.Contain("\"body\": \"conteúdo\""));
+            Assert.That(text, Does.Contain("}\n\n" + footer));
+            Assert.That(text.IndexOf(footer, StringComparison.Ordinal),
+                Is.EqualTo(text.LastIndexOf(footer, StringComparison.Ordinal)));
+        });
+    }
+
+    [Test]
+    public void Card_Shell_StatusTimeout_UsaIndicadorDeErro()
+    {
+        using var ctx = Setup();
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_shell_exec")
+            .Add(c => c.ArgsPreview, "{\"command\":\"git fetch upstream\"}")
+            .Add(c => c.ResultPreview, "[timeout após 60s]\norigin\thttps://github.com/afonsoft/OmniRoute.git (fetch)")
+            .Add(c => c.Ok, false));
+
+        cut.Find("button[aria-expanded]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid='tool-exit-status']").GetAttribute("data-status-kind"),
+                Is.EqualTo("error"));
+            Assert.That(cut.Find("[data-testid='tool-terminal-output']").TextContent, Does.Contain("[timeout após 60s]"));
+            Assert.That(cut.Find("[data-testid='tool-terminal-output']").TextContent, Does.Contain("origin\thttps://github.com/afonsoft/OmniRoute.git (fetch)"));
+        });
+    }
+
+    [Test]
+    public void Card_Shell_ResultadoJsonTruncado_FormataSemDescartarConteudo()
+    {
+        using var ctx = Setup();
+        const string output = "[exit 0]\n{\"baseRefName\":\"release/v3.8.55\",\"body\":\"## Summary\\n\\n- texto truncado no preview de 2KB\",\"mergeable\":\"MERGEABLE\",\"commits\":[{\"oid\":\"abc123\"";
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_shell_exec")
+            .Add(c => c.ArgsPreview, "{\"command\":\"gh pr view 20530 --json title,body\"}")
+            .Add(c => c.ResultPreview, output)
+            .Add(c => c.Ok, true));
+
+        cut.Find("button[aria-expanded]").Click();
+        var terminal = cut.Find("[data-testid='tool-terminal-output']");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(terminal.TextContent, Does.Contain("\"baseRefName\": \"release/v3.8.55\""));
+            Assert.That(terminal.TextContent, Does.Contain("  \"body\":"));
+            Assert.That(terminal.TextContent, Does.Contain("texto truncado no preview de 2KB"));
+            Assert.That(terminal.TextContent, Does.Contain("\"oid\": \"abc123\""));
+            Assert.That(cut.FindAll("[data-json-token='key']"), Has.Count.GreaterThanOrEqualTo(4));
+        });
+    }
+
 }

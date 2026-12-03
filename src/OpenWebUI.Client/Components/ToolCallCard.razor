@@ -65,25 +65,43 @@
     }
     </div>
 
-    @if (IsShell && Command is { Length: > 0 } cmd)
+    @if (!_open && IsShell && Command is { Length: > 0 } cmd)
     {
         <div class="px-3 pb-1.5 font-mono text-[0.6875rem] text-gray-500 dark:text-gray-400 truncate" title="@cmd">$ @cmd</div>
     }
 
     @if (_open && IsShell)
     {
-        @* Terminal estilo Devin: painel dark com $ comando no topo e saída
-           com scroll interno (não cresce além de ~15rem na tela). Aberto
-           sozinho enquanto roda; ao terminar o card colapsa e a linha
+        @* Terminal estilo Devin: painel dark com $ comando colorido no topo
+           e saída com scroll interno (não cresce além de ~15rem na tela).
+           Aberto sozinho enquanto roda; ao terminar o card colapsa e a linha
            fica clicável pra reabrir. *@
         <div class="border-t border-gray-200 dark:border-gray-800 bg-gray-950 px-3 py-2 font-mono text-[0.6875rem] leading-relaxed text-gray-300">
             <div class="flex items-start gap-1.5">
-                <span class="flex-none select-none text-green-500" aria-hidden="true">$</span>
-                <span class="break-all text-gray-100">@Command</span>
+                <span class="flex-none select-none text-green-400" aria-hidden="true">$</span>
+                <div class="min-w-0 flex-1 whitespace-pre-wrap break-all" data-testid="tool-terminal-command">
+                    @foreach (var token in _commandTokens)
+                    {
+                        <span data-command-token="@token.Kind" class="@CommandTokenCss(token.Kind)">@token.Text</span>
+                    }
+                </div>
             </div>
-            @if (ResultPreview is { } shellOutput)
+            @if (ResultPreview is not null)
             {
-                <div class="mt-1.5 max-h-60 overflow-y-auto whitespace-pre-wrap break-all" data-testid="tool-terminal-output">@shellOutput</div>
+                <div class="mt-1.5 max-h-60 overflow-y-auto whitespace-pre-wrap break-all" data-testid="tool-terminal-output">
+                    @if (_terminalOutput.Status is { } terminalStatus)
+                    {
+                        <span data-testid="tool-exit-status"
+                              data-status-kind="@(_terminalOutput.StatusSuccess == true ? "success" : "error")"
+                              class="@StatusCss(_terminalOutput.StatusSuccess)">@(terminalStatus + "\n")</span>
+                    }
+                    @foreach (var token in _terminalOutput.Tokens)
+                    {
+                        <span data-output-token="@token.Kind"
+                              data-json-token="@(token.IsJson ? token.Kind : null)"
+                              class="@OutputTokenCss(token)">@token.Text</span>
+                    }
+                </div>
             }
             @if (Running)
             {
@@ -200,6 +218,12 @@
         {
             _open = Running;
         }
+        _commandTokens = IsShell
+            ? ShellTerminalFormatter.TokenizeCommand(Command ?? ArgsPreview)
+            : [];
+        _terminalOutput = IsShell
+            ? ShellTerminalFormatter.ParseOutput(ResultPreview)
+            : new ShellTerminalOutput(null, null, []);
     }
 
     private void Toggle()
@@ -208,7 +232,7 @@
         _userToggled = true;
     }
 
-    private string ToolSuffix => Name.Split(':', '/', StringSplitOptions.None)[^1];
+    private string ToolSuffix => ToolNameNormalizer.BareName(Name);
 
     private bool IsShell => ToolSuffix == "shell_exec";
     private bool IsCode => ToolSuffix == "code_interpreter";
@@ -240,6 +264,39 @@
     private string? Summary => ToolArgsPreview.Summary(Name, ArgsPreview);
     private string? Command => IsShell ? ToolArgsPreview.TryGetField(ArgsPreview, "command") : null;
     private string? Code => IsCode ? ToolArgsPreview.TryGetField(ArgsPreview, "code") : null;
+
+    private IReadOnlyList<TerminalToken> _commandTokens = [];
+    private ShellTerminalOutput _terminalOutput = new(null, null, []);
+
+    private static string CommandTokenCss(string kind) => kind switch
+    {
+        "operator" => "text-yellow-300",
+        "flag" => "text-cyan-300",
+        "string" => "text-green-300",
+        "variable" => "text-fuchsia-300",
+        "url" => "text-blue-300",
+        "command" => "text-gray-50 font-semibold",
+        _ => "text-gray-100",
+    };
+
+    private static string OutputTokenCss(TerminalToken token) => token.Kind switch
+    {
+        "key" => "text-sky-300",
+        "string" => "text-green-300",
+        "number" => "text-orange-300",
+        "literal" => "text-purple-300",
+        "punctuation" => "text-gray-500",
+        "error" => "text-red-300",
+        "warning" => "text-amber-300",
+        "success" => "text-green-400",
+        "meta" => "text-gray-500 italic",
+        "whitespace" => string.Empty,
+        _ => "text-gray-300",
+    };
+
+    private static string StatusCss(bool? success) => success == true
+        ? "text-green-400 font-semibold"
+        : "text-red-300 font-semibold";
 
     private bool HasBody =>
         ArgsPreview is not null || ResultPreview is not null || ImagePath is not null;
