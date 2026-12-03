@@ -151,6 +151,47 @@ public sealed class ChatLifecycleService(
     }
 
     /// <summary>
+    /// Purga exclusiva do delete definitivo (SPEC-20261201 RF-009/RF-010):
+    /// além do histórico pesado, remove notificações do feed e dados
+    /// derivados que apontam para o chat. Archive continua usando só
+    /// <see cref="PurgeHistoryAsync"/> — arquivar não apaga o feed.
+    /// </summary>
+    public async Task PurgeDeletedChatDataAsync(string chatId, CancellationToken ct)
+    {
+        await PurgeHistoryAsync(chatId, ct);
+        var chatLink = $"/c/{chatId}";
+        await db.Notifications.Where(n => n.Link == chatLink)
+            .ExecuteDeleteAsync(ct);
+
+        // RF-010: dados derivados/pesados sem FK cascade confiável. O
+        // delete definitivo não deixa cópias de conteúdo nem vínculos
+        // navegáveis apontando para um chat inexistente; archive segue
+        // usando apenas PurgeHistoryAsync.
+        await db.RunArtifactComments
+            .Where(c => db.RunArtifacts
+                .Where(a => a.ChatId == chatId)
+                .Select(a => a.Id)
+                .Contains(c.ArtifactId))
+            .ExecuteDeleteAsync(ct);
+        await db.RunArtifacts.Where(a => a.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+        await db.ChatTaskLists.Where(t => t.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+        await db.ContextSnapshots.Where(s => s.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+        await db.ChatInsights.Where(i => i.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+        await db.Feedbacks.Where(f => f.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+        await db.ChatJobs.Where(j => j.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+        await db.AgentPersonaSessions.Where(s => s.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+        await db.GatewaySessions.Where(s => s.ChatId == chatId)
+            .ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>
     /// Purga o histórico pesado do chat (RF-002): run events, steers,
     /// runs e mensagens. <see cref="RunUsageRecord"/>s ficam — são as
     /// métricas dos relatórios.

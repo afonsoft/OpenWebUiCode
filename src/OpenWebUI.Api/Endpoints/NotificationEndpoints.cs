@@ -221,6 +221,21 @@ public static class NotificationEndpoints
         var pageNum = page is > 0 ? page.Value : 1;
         var size = pageSize is > 0 ? Math.Min(pageSize.Value, 50) : 20;
 
+        // SPEC-20261201 RF-009: limpa órfãs legadas ao abrir o feed.
+        // Linhas criadas antes do delete profundo apontavam para chats já
+        // removidos e o clique virava no-op; eventos sem link de chat ficam.
+        var chatIds = await db.Chats.AsNoTracking()
+            .Where(c => c.UserId == user.Id)
+            .Select(c => c.Id)
+            .ToListAsync(http.RequestAborted);
+        var chatLinks = chatIds.Select(id => $"/c/{id}").ToList();
+        await db.Notifications
+            .Where(n => n.UserId == user.Id
+                && n.Link != null
+                && n.Link.StartsWith("/c/")
+                && !chatLinks.Contains(n.Link))
+            .ExecuteDeleteAsync(http.RequestAborted);
+
         var baseQuery = db.Notifications.AsNoTracking().Where(n => n.UserId == user.Id);
         var filtered = unread == true ? baseQuery.Where(n => n.ReadAt == null) : baseQuery;
 
