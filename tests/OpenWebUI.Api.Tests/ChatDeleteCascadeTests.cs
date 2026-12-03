@@ -314,6 +314,7 @@ public class ChatDeleteCascadeTests
         {
             var run = new ChatRun
             {
+                Id = $"run-{chat.Id}",
                 ChatId = chat.Id, UserId = auth.User.Id, Model = "llama3",
                 Status = ChatRunStatus.Completed, RequestJson = "{}",
                 CreatedAt = now, CompletedAt = now,
@@ -369,6 +370,33 @@ public class ChatDeleteCascadeTests
                 PeerId = $"peer-{chat.Id}", ChatId = chat.Id,
                 CreatedAt = now, LastInboundAt = now,
             });
+            db.AgentTurns.Add(new AgentTurn
+            {
+                PersonaId = "persona-teste", RunId = run.Id,
+                InText = "entrada confidencial", OutText = "resposta",
+                Timestamp = now,
+            });
+            db.GatewayDeliveries.Add(new GatewayDelivery
+            {
+                ChannelId = "channel-teste", PeerId = $"peer-{chat.Id}",
+                Direction = "in", Status = "accepted", RunId = run.Id,
+                Excerpt = "trecho confidencial", CreatedAt = now,
+            });
+            db.AutomationHooks.Add(new AutomationHook
+            {
+                Id = $"hook-{chat.Id}", UserId = auth.User.Id,
+                ChatId = chat.Id, Name = "hook", CreatedAt = now,
+            });
+            db.AutomationHookDeliveries.Add(new AutomationHookDelivery
+            {
+                HookId = $"hook-{chat.Id}", RunId = run.Id,
+                Status = "accepted", ReceivedAt = now,
+            });
+            db.ConfigEntries.Add(new ConfigEntry
+            {
+                Key = $"chat:{chat.Id}:context-notes",
+                ValueJson = "\"notas confidenciais\"", UpdatedAt = now,
+            });
             db.RunUsageRecords.Add(new RunUsageRecord
             {
                 RunId = run.Id, ChatId = chat.Id, UserId = auth.User.Id,
@@ -394,6 +422,14 @@ public class ChatDeleteCascadeTests
             Jobs = await db.ChatJobs.CountAsync(j => j.ChatId == chat.Id),
             Personas = await db.AgentPersonaSessions.CountAsync(x => x.ChatId == chat.Id),
             Gateways = await db.GatewaySessions.CountAsync(x => x.ChatId == chat.Id),
+            AgentTurns = await db.AgentTurns.CountAsync(x => x.RunId == $"run-{chat.Id}"),
+            GatewayDeliveries = await db.GatewayDeliveries.CountAsync(
+                x => x.RunId == $"run-{chat.Id}" || x.PeerId == $"peer-{chat.Id}"),
+            Hooks = await db.AutomationHooks.CountAsync(x => x.ChatId == chat.Id),
+            HookDeliveries = await db.AutomationHookDeliveries.CountAsync(
+                x => x.HookId == $"hook-{chat.Id}"),
+            Configs = await db.ConfigEntries.CountAsync(
+                x => x.Key.StartsWith($"chat:{chat.Id}:")),
             Metas = await db.ChatArchiveMetas.CountAsync(m => m.ChatId == chat.Id),
             Usage = await db.RunUsageRecords.CountAsync(r => r.ChatId == chat.Id),
         });
@@ -408,6 +444,11 @@ public class ChatDeleteCascadeTests
             Assert.That(sobras.Jobs, Is.Zero);
             Assert.That(sobras.Personas, Is.Zero);
             Assert.That(sobras.Gateways, Is.Zero);
+            Assert.That(sobras.AgentTurns, Is.Zero);
+            Assert.That(sobras.GatewayDeliveries, Is.Zero);
+            Assert.That(sobras.Hooks, Is.Zero);
+            Assert.That(sobras.HookDeliveries, Is.Zero);
+            Assert.That(sobras.Configs, Is.Zero);
             Assert.That(sobras.Metas, Is.EqualTo(1), "título/resumo do lifecycle permanecem");
             Assert.That(sobras.Usage, Is.EqualTo(1), "tokens/custo permanecem para analytics");
         });

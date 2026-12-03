@@ -131,6 +131,23 @@ public class ConfigService(AppDbContext db, HybridCache cache)
             .ToList();
     }
 
+    /// <summary>
+    /// Remove entradas por prefixo e invalida o cache de configuração.
+    /// Usado pelo delete definitivo de chats para não reter cadernos,
+    /// resumos e estado compactado em chaves <c>chat:{id}:</c>.
+    /// </summary>
+    public async Task<int> DeleteByPrefixAsync(string prefix, CancellationToken ct = default)
+    {
+        var deleted = await db.ConfigEntries
+            .Where(e => e.Key.StartsWith(prefix))
+            .ExecuteDeleteAsync(ct);
+        if (deleted > 0)
+        {
+            await cache.RemoveByTagAsync("config", ct);
+        }
+        return deleted;
+    }
+
     /// <summary>Obtém a configuração de conexões com provedores de IA.</summary>
     /// <param name="ct">Token de cancelamento.</param>
     public Task<ConnectionsConfig> GetConnectionsAsync(CancellationToken ct = default) =>
