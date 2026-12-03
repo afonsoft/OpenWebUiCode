@@ -217,6 +217,243 @@ public class ChatDeleteCascadeTests
         });
     }
 
+    // ---------------- RF-009: notificações do feed ----------------
+
+    [Test]
+    public async Task Delete_PaiComFilho_RemoveNotificacoesDaFamiliaEPreservaOutras()
+    {
+        var auth = await SignUpAsync("Notif", "notif@cascade.local", "senha123");
+        UseToken(auth.Token);
+        var pai = await CriarChatAsync("Pai notificações");
+        var filho = await SeedChatAsync(auth.User.Id, pai.Id, "delegado: notificações");
+        var outro = await CriarChatAsync("Outro chat");
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await WithDbAsync(async db =>
+        {
+            db.Notifications.AddRange(
+                new Notification
+                {
+                    UserId = auth.User.Id, Kind = "run.completed",
+                    Title = "pai", Link = $"/c/{pai.Id}", CreatedAt = now,
+                },
+                new Notification
+                {
+                    UserId = auth.User.Id, Kind = "run.failed",
+                    Title = "filho", Link = $"/c/{filho.Id}",
+                    ReadAt = now, CreatedAt = now + 1,
+                },
+                new Notification
+                {
+                    UserId = auth.User.Id, Kind = "run.completed",
+                    Title = "outro", Link = $"/c/{outro.Id}", CreatedAt = now + 2,
+                },
+                new Notification
+                {
+                    UserId = auth.User.Id, Kind = "automation.reminder",
+                    Title = "sem chat", Body = "lembrete", CreatedAt = now + 3,
+                });
+            await db.SaveChangesAsync();
+        });
+
+        var deleted = await _client.DeleteAsync($"/api/v1/chats/{pai.Id}");
+        Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await deleted.Content.ReadAsStringAsync());
+
+        var restantes = await WithDbAsync(db => db.Notifications
+            .Where(n => n.UserId == auth.User.Id)
+            .OrderBy(n => n.Title)
+            .Select(n => new { n.Title, n.Link })
+            .ToListAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(restantes, Has.Count.EqualTo(2));
+            Assert.That(restantes.Select(n => n.Title),
+                Is.EqualTo(new[] { "outro", "sem chat" }));
+            Assert.That(restantes.Any(n => n.Link == $"/c/{pai.Id}"), Is.False);
+            Assert.That(restantes.Any(n => n.Link == $"/c/{filho.Id}"), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Feed_NotificacaoOrfaLegada_ERemovidaAoListar()
+    {
+        var auth = await SignUpAsync("Legacy", "legacy@cascade.local", "senha123");
+        UseToken(auth.Token);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await WithDbAsync(async db =>
+        {
+            db.Notifications.Add(new Notification
+            {
+                UserId = auth.User.Id, Kind = "run.completed",
+                Title = "órfã legada", Link = $"/c/{Guid.NewGuid()}",
+                CreatedAt = now,
+            });
+            await db.SaveChangesAsync();
+        });
+
+        var feed = await _client.GetAsync("/api/v1/notifications/");
+        Assert.That(feed.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await feed.Content.ReadAsStringAsync());
+        var restantes = await WithDbAsync(db => db.Notifications
+            .CountAsync(n => n.UserId == auth.User.Id));
+        Assert.That(restantes, Is.Zero);
+    }
+
+    // ---------------- RF-010/RF-011: dados derivados vs analytics ----------------
+
+    [Test]
+    public async Task Delete_RemoveDadosDerivadosPesadosEPreservaMetaEMetricas()
+    {
+        var auth = await SignUpAsync("Deep", "deep@cascade.local", "senha123");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync("Limpeza profunda");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        await WithDbAsync(async db =>
+        {
+            var run = new ChatRun
+            {
+                Id = $"run-{chat.Id}",
+                ChatId = chat.Id, UserId = auth.User.Id, Model = "llama3",
+                Status = ChatRunStatus.Completed, RequestJson = "{}",
+                CreatedAt = now, CompletedAt = now,
+            };
+            db.ChatRuns.Add(run);
+            var artifact = new RunArtifact
+            {
+                Id = $"artifact-{chat.Id}",
+                UserId = auth.User.Id, ChatId = chat.Id, RunId = run.Id,
+                ArtifactKey = $"plan:{chat.Id}", Title = "plano",
+                Content = "conteúdo", CreatedAt = now, UpdatedAt = now,
+            };
+            db.RunArtifacts.Add(artifact);
+            db.RunArtifactComments.Add(new RunArtifactComment
+            {
+                ArtifactId = artifact.Id, UserId = auth.User.Id,
+                Content = "comentário", CreatedAt = now,
+            });
+            db.ChatTaskLists.Add(new ChatTaskList
+            {
+                ChatId = chat.Id, RunId = run.Id, UserId = auth.User.Id,
+                Workdir = "/tmp/work", Seq = 1, ItemsJson = "[]", CreatedAt = now,
+            });
+            db.ContextSnapshots.Add(new ContextSnapshot
+            {
+                ChatId = chat.Id, Version = 1, PayloadJson = "[]",
+                TokenEstimate = 1, CreatedAt = now, CreatedByUserId = auth.User.Id,
+            });
+            db.ChatInsights.Add(new ChatInsight
+            {
+                ChatId = chat.Id, UserId = auth.User.Id,
+                AnalysisJson = "{}", UpdatedAt = now,
+            });
+            db.Feedbacks.Add(new Feedback
+            {
+                UserId = auth.User.Id, ChatId = chat.Id,
+                MessageId = $"m-{chat.Id}", Rating = 1,
+                CreatedAt = now, UpdatedAt = now,
+            });
+            db.ChatJobs.Add(new ChatJob
+            {
+                ChatId = chat.Id, UserId = auth.User.Id,
+                Command = "echo ok", WorkspacePath = "/tmp/work",
+                StartedAt = now, FinishedAt = now,
+            });
+            db.AgentPersonaSessions.Add(new AgentPersonaSession
+            {
+                PersonaId = "persona-teste", ChatKey = "default",
+                ChatId = chat.Id, UpdatedAt = now,
+            });
+            db.GatewaySessions.Add(new GatewaySession
+            {
+                PeerId = $"peer-{chat.Id}", ChatId = chat.Id,
+                CreatedAt = now, LastInboundAt = now,
+            });
+            db.AgentTurns.Add(new AgentTurn
+            {
+                PersonaId = "persona-teste", RunId = run.Id,
+                InText = "entrada confidencial", OutText = "resposta",
+                Timestamp = now,
+            });
+            db.GatewayDeliveries.Add(new GatewayDelivery
+            {
+                ChannelId = "channel-teste", PeerId = $"peer-{chat.Id}",
+                Direction = "in", Status = "accepted", RunId = run.Id,
+                Excerpt = "trecho confidencial", CreatedAt = now,
+            });
+            db.AutomationHooks.Add(new AutomationHook
+            {
+                Id = $"hook-{chat.Id}", UserId = auth.User.Id,
+                ChatId = chat.Id, Name = "hook", CreatedAt = now,
+            });
+            db.AutomationHookDeliveries.Add(new AutomationHookDelivery
+            {
+                HookId = $"hook-{chat.Id}", RunId = run.Id,
+                Status = "accepted", ReceivedAt = now,
+            });
+            db.ConfigEntries.Add(new ConfigEntry
+            {
+                Key = $"chat:{chat.Id}:context-notes",
+                ValueJson = "\"notas confidenciais\"", UpdatedAt = now,
+            });
+            db.RunUsageRecords.Add(new RunUsageRecord
+            {
+                RunId = run.Id, ChatId = chat.Id, UserId = auth.User.Id,
+                ModelId = "llama3", PromptTokens = 10, CompletionTokens = 5,
+                CostUsd = 0.01, CreatedAt = now,
+            });
+            await db.SaveChangesAsync();
+        });
+
+        var deleted = await _client.DeleteAsync($"/api/v1/chats/{chat.Id}");
+        Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await deleted.Content.ReadAsStringAsync());
+
+        var sobras = await WithDbAsync(async db => new
+        {
+            Artifacts = await db.RunArtifacts.CountAsync(a => a.ChatId == chat.Id),
+            Comments = await db.RunArtifactComments.CountAsync(
+                c => c.ArtifactId == $"artifact-{chat.Id}"),
+            Tasks = await db.ChatTaskLists.CountAsync(t => t.ChatId == chat.Id),
+            Snapshots = await db.ContextSnapshots.CountAsync(x => x.ChatId == chat.Id),
+            Insights = await db.ChatInsights.CountAsync(i => i.ChatId == chat.Id),
+            Feedbacks = await db.Feedbacks.CountAsync(f => f.ChatId == chat.Id),
+            Jobs = await db.ChatJobs.CountAsync(j => j.ChatId == chat.Id),
+            Personas = await db.AgentPersonaSessions.CountAsync(x => x.ChatId == chat.Id),
+            Gateways = await db.GatewaySessions.CountAsync(x => x.ChatId == chat.Id),
+            AgentTurns = await db.AgentTurns.CountAsync(x => x.RunId == $"run-{chat.Id}"),
+            GatewayDeliveries = await db.GatewayDeliveries.CountAsync(
+                x => x.RunId == $"run-{chat.Id}" || x.PeerId == $"peer-{chat.Id}"),
+            Hooks = await db.AutomationHooks.CountAsync(x => x.ChatId == chat.Id),
+            HookDeliveries = await db.AutomationHookDeliveries.CountAsync(
+                x => x.HookId == $"hook-{chat.Id}"),
+            Configs = await db.ConfigEntries.CountAsync(
+                x => x.Key.StartsWith($"chat:{chat.Id}:")),
+            Metas = await db.ChatArchiveMetas.CountAsync(m => m.ChatId == chat.Id),
+            Usage = await db.RunUsageRecords.CountAsync(r => r.ChatId == chat.Id),
+        });
+        Assert.Multiple(() =>
+        {
+            Assert.That(sobras.Artifacts, Is.Zero);
+            Assert.That(sobras.Comments, Is.Zero);
+            Assert.That(sobras.Tasks, Is.Zero);
+            Assert.That(sobras.Snapshots, Is.Zero);
+            Assert.That(sobras.Insights, Is.Zero);
+            Assert.That(sobras.Feedbacks, Is.Zero);
+            Assert.That(sobras.Jobs, Is.Zero);
+            Assert.That(sobras.Personas, Is.Zero);
+            Assert.That(sobras.Gateways, Is.Zero);
+            Assert.That(sobras.AgentTurns, Is.Zero);
+            Assert.That(sobras.GatewayDeliveries, Is.Zero);
+            Assert.That(sobras.Hooks, Is.Zero);
+            Assert.That(sobras.HookDeliveries, Is.Zero);
+            Assert.That(sobras.Configs, Is.Zero);
+            Assert.That(sobras.Metas, Is.EqualTo(1), "título/resumo do lifecycle permanecem");
+            Assert.That(sobras.Usage, Is.EqualTo(1), "tokens/custo permanecem para analytics");
+        });
+    }
+
     // ---------------- RF-003: idempotência / sem 500 sob concorrência ----------------
 
     [Test]

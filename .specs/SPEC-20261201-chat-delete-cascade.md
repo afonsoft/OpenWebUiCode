@@ -20,7 +20,7 @@ Bug associado (produção, `open-webui.afonsoft.dev`): `DELETE /api/v1/chats/{id
 
 ### In scope
 
-- `DELETE /api/v1/chats/{id}` apaga o chat **e todos os descendentes** (`ParentChatId`, BFS — netos incluídos), com limpeza completa por chat: meta `deleted`, disco (PTY, worktrees de run, checkpoints, workspace), attention e histórico pesado (runs/events/steers/mensagens).
+- `DELETE /api/v1/chats/{id}` apaga o chat **e todos os descendentes** (`ParentChatId`, BFS — netos incluídos), com limpeza completa por chat: meta `deleted`, disco (PTY, worktrees de run, checkpoints, workspace), attention, notificações que apontam para o chat e histórico/dados derivados pesados.
 - Delete idempotente sob concorrência: `ExecuteDeleteAsync` em lote (sem `DbUpdateConcurrencyException`) e `RecordMetaAsync` com retry-para-update no unique violation de `ChatArchiveMetas.ChatId`.
 - `workspace.parent` (kv) vira a marca universal de chat delegado: `delegate_task` e command subagent sempre registram o pai; `ResolveWorkdirAsync` sobe a cadeia até o ancestral com binding (worktree compartilhado) ou a raiz (`scratch/{raiz}`).
 - Run filha (`ParentRunId`) herda o worktree isolado do ancestral mais próximo quando existe; nunca força isolamento próprio.
@@ -47,6 +47,9 @@ Bug associado (produção, `open-webui.afonsoft.dev`): `DELETE /api/v1/chats/{id
 
 - **RF-001**: `DELETE /chats/{id}` deve remover o chat e todos os descendentes (`ParentChatId`) em cascata, devolvendo 200; descendentes nunca ficam órfãos.
 - **RF-002**: a limpeza por chat deve cobrir meta `deleted`, PTYs, worktrees de run, checkpoints, workspace/scratch, attention e histórico pesado (`PurgeHistoryAsync`); `RunUsageRecord`s são preservados.
+- **RF-009**: o delete deve remover todas as notificações do feed in-app cujo `Link` aponta para qualquer chat da família (`/c/{chatId}`), inclusive notificações já lidas; notificações de outros chats e eventos sem link de chat permanecem. O feed também remove preguiçosamente órfãs legadas (`/c/{id}` sem chat existente) ao ser listado, cobrindo linhas criadas antes desta correção.
+- **RF-010**: o delete (não o archive) deve remover dados derivados/pesados do chat que não têm FK cascade confiável: snapshots de tarefas (`ChatTaskLists`), snapshots de contexto (`ContextSnapshots`), insights materializados (`ChatInsights`), feedbacks de mensagens (`Feedbacks`), artifacts/comentários (`RunArtifacts`/`RunArtifactComments`), jobs (`ChatJobs`), hooks/entregas (`AutomationHooks`/`AutomationHookDeliveries`), auditorias com trechos ligadas às runs/sessões (`AgentTurns`, `GatewayDeliveries`), vínculos de sessão que apontam para o chat (`AgentPersonaSessions`, `GatewaySessions`) e entradas kv exclusivas `chat:{id}:` (`ConfigEntries`).
+- **RF-011**: após o delete só podem permanecer, como dados do chat, `ChatArchiveMeta` (título/resumo/status/timestamps) e `RunUsageRecord` (tokens/custo/uso para analytics). Entidades de autonomia do usuário não pertencentes ao chat (automações, tarefas de team, evals/agregados externos) não são apagadas por esse endpoint.
 - **RF-003**: DELETEs concorrentes (ou delete após archive) não podem retornar 500 — `RecordMetaAsync` converte unique violation de `ChatId` em update, e a remoção usa `ExecuteDeleteAsync`.
 - **RF-004**: chat delegado sem binding próprio resolve o workdir pela cadeia `workspace.parent`: primeiro ancestral com binding → worktree desse ancestral; cadeia sem binding → `scratch/{raiz}`.
 - **RF-005**: `delegate_task` e command subagent registram `workspace.parent` sempre; `repo:` explícito continua vencendo (binding próprio do filho precede a cadeia).
@@ -67,6 +70,8 @@ Sem mudança de contrato: `DELETE /api/v1/chats/{id}` → `200 StatusResponse(tr
 - **Given** pai sem repo (scratch), **when** filho resolve workdir, **then** o workdir é `scratch/{raiz}` — a mesma pasta do pai.
 - **Given** `delegate_task` com `repo:` explícito, **when** filho resolve workdir, **then** o worktree próprio do filho vence a cadeia.
 - **Given** run com `ParentRunId` cujo ancestral isolou worktree, **when** `BuildToolContextAsync` executa, **then** `WorkspacePath` é o worktree do ancestral.
+- **Given** notificações lidas/não lidas apontando para pai e filho, **when** DELETE no pai, **then** todas saem do feed; uma notificação de outro chat e uma sem link permanecem.
+- **Given** dados derivados de um chat (tarefas, snapshots, insight, feedback, artifact, job e sessões), **when** DELETE, **then** todos saem do banco; meta `deleted` e `RunUsageRecord` permanecem.
 
 ## 7. Task Plan
 
@@ -76,7 +81,7 @@ Sem mudança de contrato: `DELETE /api/v1/chats/{id}` → `200 StatusResponse(tr
 4. `ChatRunExecutor`: `SpawnCommandSubagentAsync` marca `workspace.parent`; `BuildToolContextAsync` herda worktree do ancestral e nunca força isolamento de run filha.
 5. `ChatEndpoints`: `LoadChatFamilyAsync` (BFS), `DeleteChatFamilyAsync` (limpeza filho→pai + `ExecuteDeleteAsync`), `DeleteChatAsync`/`DeleteAllChatsAsync` reescritos sobre o helper.
 6. `Sidebar.razor`: conjunto de descendentes antes do delete → `NavigateTo("/")` se um deles estiver aberto.
-7. Testes NUnit (endpoint cascade + workdir chain) → red → green.
+7. Testes NUnit (endpoint cascade + workdir chain + notificações/dados derivados) → red → green.
 8. `dotnet build` + `dotnet test` + drift guards → commit + push + PR.
 
 ## 8. Organization Guardrails

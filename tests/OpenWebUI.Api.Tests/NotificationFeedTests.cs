@@ -94,7 +94,10 @@ public sealed class NotificationFeedTests
             Kind = "run.completed",
             Title = title,
             Body = $"body {title}",
-            Link = "/c/abc",
+            // Sem link de chat propositalmente: `/c/{id}` sem chat real
+            // agora é órfão legítimo e sai do feed. A remoção dessas
+            // linhas é coberta em ChatDeleteCascadeTests.
+            Link = null,
             ReadAt = read ? 1700000001 : null,
             CreatedAt = createdAt ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         };

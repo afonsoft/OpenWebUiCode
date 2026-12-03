@@ -929,9 +929,9 @@ public static class ChatEndpoints
             // de checkpoint) — liberação de espaço imediata.
             await ReleaseChatDiskAsync(deps, userId, chat.Id, ct);
             await AttentionService.RemoveForChatAsync(deps.Db, chat.Id, ct);
-            // Run events/steers/runs/mensagens não têm FK cascade —
-            // sem a purga virariam órfãos invisíveis no banco.
-            await deps.Lifecycle.PurgeHistoryAsync(chat.Id, ct);
+            // Run events/steers/runs/mensagens/notificações não têm FK
+            // cascade — sem a purga virariam órfãos invisíveis no banco.
+            await deps.Lifecycle.PurgeDeletedChatDataAsync(chat.Id, ct);
         }
 
         var ids = family.Select(c => c.Id).ToList();
