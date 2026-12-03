@@ -534,23 +534,49 @@ public static class ShellTerminalFormatter
     {
         var tokens = new List<TerminalToken>();
         var start = 0;
+        var inDiff = false;
         while (start < text.Length)
         {
             var newline = text.IndexOf('\n', start);
             var end = newline >= 0 ? newline + 1 : text.Length;
             var line = text[start..end];
-            tokens.Add(new TerminalToken(line, ClassifyPlainLine(line)));
+            var kind = ClassifyPlainLine(line, inDiff);
+            tokens.Add(new TerminalToken(line, kind));
+            if (line.StartsWith("diff --git ", StringComparison.Ordinal)
+                || line.StartsWith("@@ ", StringComparison.Ordinal))
+            {
+                inDiff = true;
+            }
             start = end;
         }
         return tokens;
     }
 
-    private static string ClassifyPlainLine(string line)
+    private static string ClassifyPlainLine(string line, bool inDiff)
     {
         var trimmed = line.TrimStart();
         if (trimmed.Length == 0)
         {
             return "plain";
+        }
+        if (trimmed.StartsWith("# ", StringComparison.Ordinal))
+        {
+            return "heading";
+        }
+        if (line.StartsWith("diff --git ", StringComparison.Ordinal)
+            || line.StartsWith("@@ ", StringComparison.Ordinal)
+            || inDiff && line.StartsWith("+++", StringComparison.Ordinal)
+            || inDiff && line.StartsWith("---", StringComparison.Ordinal))
+        {
+            return "diff-meta";
+        }
+        if (inDiff && line.StartsWith('+'))
+        {
+            return "diff-add";
+        }
+        if (inDiff && line.StartsWith('-'))
+        {
+            return "diff-remove";
         }
         if (trimmed.StartsWith("[sandbox]", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("(nota", StringComparison.OrdinalIgnoreCase)
@@ -562,6 +588,7 @@ public static class ShellTerminalFormatter
             || trimmed.Contains("erro", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains("fatal", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains("failed", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("failure", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains("falha", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains("denied", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains("negado", StringComparison.OrdinalIgnoreCase))

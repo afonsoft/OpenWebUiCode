@@ -461,4 +461,97 @@ public sealed class ChatActivityFeedTests
         });
     }
 
+    [Test]
+    public void Card_GhView_NomeBuiltinUnderscore_MostraComandoSemJson()
+    {
+        using var ctx = Setup();
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_gh_view")
+            .Add(c => c.ArgsPreview, "{\"number\":485}")
+            .Add(c => c.ResultPreview, "# afonsoft/EAF PR #485: Bump node-forge\nautor: @dependabot[bot]")
+            .Add(c => c.Ok, true));
+
+        cut.Find("button[aria-expanded]").Click();
+        var command = cut.Find("[data-testid='tool-terminal-command']").TextContent;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(command, Is.EqualTo("gh pr view 485"));
+            Assert.That(command, Does.Not.Contain("{\"number\""));
+            Assert.That(cut.Find("[data-testid='tool-terminal-output']").TextContent,
+                Does.Contain("# afonsoft/EAF PR #485"));
+        });
+    }
+
+    [Test]
+    public void Card_GhPulls_SaidaLista_PreservaTextoEColoreCabecalhoEStatus()
+    {
+        using var ctx = Setup();
+        const string output = "# afonsoft/EAF — 2 PR(s) aberto(s)\n- #485 Bump node-forge @dependabot[bot] (branch) ci:success\n- #445 Bump Azure.Storage.Blobs @dependabot[bot] (branch) ci:failure\n";
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_gh_pulls")
+            .Add(c => c.ArgsPreview, "{}")
+            .Add(c => c.ResultPreview, output)
+            .Add(c => c.Ok, true));
+
+        cut.Find("button[aria-expanded]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid='tool-terminal-command']").TextContent,
+                Is.EqualTo("gh pr list --state open"));
+            Assert.That(cut.Find("[data-testid='tool-terminal-output']").TextContent, Is.EqualTo(output));
+            Assert.That(cut.FindAll("[data-output-token='heading']"), Has.Count.GreaterThanOrEqualTo(1));
+            Assert.That(cut.FindAll("[data-output-token='success']"), Has.Count.GreaterThanOrEqualTo(1));
+            Assert.That(cut.FindAll("[data-output-token='error']"), Has.Count.GreaterThanOrEqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Card_GhComment_BodyMultilinha_ViraPseudoComandoLegivel()
+    {
+        using var ctx = Setup();
+        const string args = "{\"number\":476,\"body\":\"Olá! Estou fechando este PR.\\n\\nMotivo: incompatível.\"}";
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_gh_comment")
+            .Add(c => c.ArgsPreview, args)
+            .Add(c => c.ResultPreview, "Comentário criado em afonsoft/EAF PR #476: https://github.com/afonsoft/EAF/pull/476#issuecomment-1")
+            .Add(c => c.Ok, true));
+
+        cut.Find("button[aria-expanded]").Click();
+        var command = cut.Find("[data-testid='tool-terminal-command']").TextContent;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(command, Does.StartWith("gh pr comment 476 --body "));
+            Assert.That(command, Does.Contain("Olá! Estou fechando este PR."));
+            Assert.That(command, Does.Contain("Motivo: incompatível."));
+            Assert.That(command, Does.Not.Contain("\"body\""));
+            Assert.That(command, Does.Not.Contain("\\n"));
+        });
+    }
+
+    [Test]
+    public void Card_GhDiff_SaidaUnificada_ColoreLinhasDeDiff()
+    {
+        using var ctx = Setup();
+        const string output = "# diff de afonsoft/EAF PR #485\n\ndiff --git a/a.csproj b/a.csproj\n@@ -1,2 +1,2 @@\n-old\n+new\n";
+        var cut = ctx.Render<ToolCallCard>(p => p
+            .Add(c => c.Name, "builtin_gh_diff")
+            .Add(c => c.ArgsPreview, "{\"number\":485}")
+            .Add(c => c.ResultPreview, output)
+            .Add(c => c.Ok, true));
+
+        cut.Find("button[aria-expanded]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid='tool-terminal-command']").TextContent,
+                Is.EqualTo("gh pr diff 485"));
+            Assert.That(cut.FindAll("[data-output-token='diff-remove']"), Has.Count.GreaterThanOrEqualTo(1));
+            Assert.That(cut.FindAll("[data-output-token='diff-add']"), Has.Count.GreaterThanOrEqualTo(1));
+            Assert.That(cut.FindAll("[data-output-token='diff-meta']"), Has.Count.GreaterThanOrEqualTo(1));
+        });
+    }
+
 }
