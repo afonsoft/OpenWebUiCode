@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using Microsoft.Extensions.Caching.Memory;
 using System.Text;
 using System.Text.Json;
 using OpenWebUI.Infrastructure.Lsp;
@@ -343,7 +343,7 @@ public sealed class LspRenameFileBuiltinTool(LspService lsp, WorkspaceRepoServic
 public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoService repos)
     : LspBuiltinToolBase(lsp, repos)
 {
-    private static readonly ConcurrentDictionary<string, JsonElement[]> ListedActions = new(StringComparer.Ordinal);
+    private static readonly MemoryCache ListedActions = new(new MemoryCacheOptions { SizeLimit = 256 });
     /// <inheritdoc />
     public override string Name => "lsp_code_actions";
 
@@ -445,7 +445,7 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
             var cacheKey = string.Join('|', context.WorkspacePath, full, line, col,
                 args.TryGetProperty("end_line", out _) ? Position(args, "end_line") : line,
                 args.TryGetProperty("end_col", out _) ? Position(args, "end_col") : col);
-            ListedActions[cacheKey] = actions.Select(a => a.Clone()).ToArray();
+            ListedActions.Set(cacheKey, actions.Select(a => a.Clone()).ToArray(), new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = TimeSpan.FromMinutes(10) });
             if (!args.TryGetProperty("apply", out var applyEl))
             {
                 var list = new StringBuilder("Code actions executáveis:");
@@ -464,8 +464,9 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
                 return new BuiltinToolResult(
                     $"'apply' precisa estar entre 1 e {actions.Count} para as actions listadas.");
             }
-            var candidates = ListedActions.TryGetValue(cacheKey, out var cachedActions) ? cachedActions : actions.ToArray();
+            var candidates = ListedActions.TryGetValue(cacheKey, out JsonElement[]? cachedActions) ? cachedActions! : actions.ToArray();
             var selected = candidates[apply - 1];
+            ListedActions.Remove(cacheKey);
             var title = selected.TryGetProperty("title", out var titleEl)
                 ? titleEl.GetString() ?? "code action" : "code action";
             return await LspMutationTooling.ApplyAndFormatAsync(

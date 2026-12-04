@@ -137,10 +137,12 @@ internal static class LspWorkspaceEditApplier
             backups[path] = File.Exists(path) ? await File.ReadAllBytesAsync(path, ct) : null;
         }
 
+        var touched = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             foreach (var path in changed)
             {
+                touched.Add(path);
                 if (state[path] is null)
                 {
                     if (File.Exists(path))
@@ -157,7 +159,7 @@ internal static class LspWorkspaceEditApplier
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             var rollbackErrors = new List<string>();
-            foreach (var (path, bytes) in backups)
+            foreach (var (path, bytes) in backups.Where(kv => touched.Contains(kv.Key)))
             {
                 try
                 {
