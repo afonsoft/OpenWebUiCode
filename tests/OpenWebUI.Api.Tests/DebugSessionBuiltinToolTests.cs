@@ -152,6 +152,20 @@ public class DebugSessionBuiltinToolTests
     }
 
     [Test]
+    public async Task DebugSession_AdapterSemResposta_RetornaTimeoutSemCancelarRun()
+    {
+        // Covers RF-002: timeout vira erro da tool, não cancelamento da run.
+        await using var service = new DebugSessionService(TimeSpan.FromMilliseconds(250));
+        var tool = new DebugSessionBuiltinTool(service);
+        var r = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/bin/sh","launch":{"program":"x"}}"""), Ctx(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Refused, Is.True);
+            Assert.That(r.Text, Does.Contain("timeout"));
+        });
+    }
+
+    [Test]
     public async Task DebugSession_Validacoes_FalhamAntesDeExecutar()
     {
         // Covers RF-001/RF-005/AC-08.

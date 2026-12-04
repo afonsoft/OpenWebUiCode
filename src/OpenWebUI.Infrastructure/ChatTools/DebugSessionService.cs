@@ -24,15 +24,17 @@ public sealed class DebugSessionService : IAsyncDisposable
 {
     private const int MaxSessions = 16;
     private static readonly TimeSpan IdleTtl = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(10);
+    private readonly TimeSpan _requestTimeout;
     private readonly ConcurrentDictionary<string, DebugSession> _sessions = new();
     private readonly CancellationTokenSource _cleanupCts = new();
     private readonly Task _cleanupLoop;
     private bool _disposed;
 
     /// <summary>Inicia cleanup periódico de sessões idle.</summary>
-    public DebugSessionService()
+    public DebugSessionService(TimeSpan? requestTimeout = null)
     {
+        _requestTimeout = requestTimeout ?? DefaultRequestTimeout;
         _cleanupLoop = Task.Run(CleanupLoopAsync);
     }
 
@@ -51,7 +53,7 @@ public sealed class DebugSessionService : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         CleanupIdle();
-        var session = _sessions.GetOrAdd(key, _ => new DebugSession());
+        var session = _sessions.GetOrAdd(key, _ => new DebugSession(_requestTimeout));
         await session.Gate.WaitAsync(ct);
         try
         {
@@ -213,7 +215,7 @@ public sealed class DebugSessionService : IAsyncDisposable
         _sessions.Clear();
     }
 
-    internal sealed class DebugSession : IAsyncDisposable
+    internal sealed class DebugSession(TimeSpan requestTimeout) : IAsyncDisposable
     {
         private readonly StringBuilder _output = new();
         private DapClient? _client;
@@ -228,7 +230,7 @@ public sealed class DebugSessionService : IAsyncDisposable
         public int? FrameId { get; internal set; }
         public string State { get; private set; } = "initializing";
         public string? Warning { get; private set; }
-        public TimeSpan Timeout => RequestTimeout;
+        public TimeSpan Timeout => requestTimeout;
 
         public void Touch() => LastUsed = DateTimeOffset.UtcNow;
 
@@ -264,7 +266,7 @@ public sealed class DebugSessionService : IAsyncDisposable
                 pathFormat = "path",
                 supportsVariableType = true,
                 supportsEvaluateForHovers = false,
-            }, RequestTimeout, ct);
+            }, requestTimeout, ct);
             var launchArguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(launch.GetRawText())
                 ?? new Dictionary<string, JsonElement>();
             var requestKind = launchArguments.TryGetValue("request", out var requestEl)
@@ -276,12 +278,12 @@ public sealed class DebugSessionService : IAsyncDisposable
             {
                 throw new InvalidOperationException("launch.request deve ser 'launch' ou 'attach'");
             }
-            await client.RequestAsync(requestKind, launchArguments, RequestTimeout, ct);
+            await client.RequestAsync(requestKind, launchArguments, requestTimeout, ct);
             if (initialize.TryGetProperty("body", out var capabilities)
                 && capabilities.TryGetProperty("supportsConfigurationDoneRequest", out var supported)
                 && supported.GetBoolean())
             {
-                await client.RequestAsync("configurationDone", null, RequestTimeout, ct);
+                await client.RequestAsync("configurationDone", null, requestTimeout, ct);
             }
             if (State == "initializing")
             {
@@ -305,7 +307,7 @@ public sealed class DebugSessionService : IAsyncDisposable
             {
                 return ThreadId.Value;
             }
-            var response = await client.RequestAsync("threads", null, RequestTimeout, ct);
+            var response = await client.RequestAsync("threads", null, requestTimeout, ct);
             if (response.TryGetProperty("body", out var body)
                 && body.TryGetProperty("threads", out var threads)
                 && threads.GetArrayLength() > 0)

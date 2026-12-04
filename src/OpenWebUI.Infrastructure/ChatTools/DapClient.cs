@@ -72,6 +72,10 @@ internal sealed class DapClient : IAsyncDisposable
                 ? m.GetString() : "request DAP falhou";
             throw new InvalidOperationException(message ?? "request DAP falhou");
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException($"timeout no request DAP '{command}'");
+        }
         finally
         {
             _pending.TryRemove(seq, out _);
