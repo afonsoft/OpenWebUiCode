@@ -13,10 +13,12 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// </summary>
 public sealed class DebugSessionBuiltinTool(
     DebugSessionService? sessions = null,
-    ConfigService? config = null) : IBuiltinChatTool
+    ConfigService? config = null,
+    AgentSecretsEnvService? agentEnv = null) : IBuiltinChatTool
 {
     private readonly DebugSessionService _sessions = sessions ?? new DebugSessionService();
     private readonly ConfigService? _config = config;
+    private readonly AgentSecretsEnvService? _agentEnv = agentEnv;
 
     public string Name => "debug_session";
     public string Description =>
@@ -73,6 +75,9 @@ public sealed class DebugSessionBuiltinTool(
         var key = DebugSessionService.KeyFor(
             context.UserId, context.ChatId, context.RunId,
             context.WorkspacePath, sessionName);
+        var secrets = _agentEnv is null
+            ? null
+            : (await _agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
 
         try
         {
@@ -85,7 +90,7 @@ public sealed class DebugSessionBuiltinTool(
                     {
                         stderr = session.IsTerminal
                             ? string.Empty
-                            : SecretScrubber.Scrub((await session.ClientAsync()).ConsumeStderr()),
+                            : SecretScrubber.Scrub((await session.ClientAsync()).ConsumeStderr(), secrets),
                     }, ct, allowTerminal: true),
                 "output" => await _sessions.ExecuteAsync(key,
                     async (session, token) =>
@@ -93,20 +98,20 @@ public sealed class DebugSessionBuiltinTool(
                         var client = await session.ClientAsync();
                         return new
                         {
-                            output = Limit(SecretScrubber.Scrub(session.ReadOutput()) ?? string.Empty),
-                            stderr = Limit(SecretScrubber.Scrub(client.ConsumeStderr()) ?? string.Empty),
+                            output = Limit(SecretScrubber.Scrub(session.ReadOutput(), secrets) ?? string.Empty),
+                            stderr = Limit(SecretScrubber.Scrub(client.ConsumeStderr(), secrets) ?? string.Empty),
                         };
                     }, ct, allowTerminal: true),
-                "breakpoints" => await BreakpointsAsync(args, context, key, ct),
-                "stack" => await StackAsync(key, ct),
-                "variables" => await VariablesAsync(args, key, ct),
-                "evaluate" => await EvaluateAsync(args, key, ct),
+                "breakpoints" => await BreakpointsAsync(args, context, key, secrets, ct),
+                "stack" => await StackAsync(key, secrets, ct),
+                "variables" => await VariablesAsync(args, key, secrets, ct),
+                "evaluate" => await EvaluateAsync(args, key, secrets, ct),
                 "continue" or "pause" or "step_over" or "step_into" or "step_out" =>
-                    await ControlAsync(action, key, ct),
+                    await ControlAsync(action, key, secrets, ct),
                 _ => new DebugActionOutcome("error", false, null, null, null,
                     $"action '{action}' desconhecida"),
             };
-            return BuildResult(action, sessionName, outcome);
+            return BuildResult(action, sessionName, outcome, secrets);
         }
         catch (ArgumentException ex)
         {
@@ -208,7 +213,8 @@ public sealed class DebugSessionBuiltinTool(
         "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
     private async Task<DebugActionOutcome> BreakpointsAsync(
-        JsonElement args, BuiltinToolContext context, string key, CancellationToken ct)
+        JsonElement args, BuiltinToolContext context, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
     {
         var rawPath = ReadString(args, "path")
             ?? throw new ArgumentException("breakpoints exige 'path'.");
@@ -259,11 +265,12 @@ public sealed class DebugSessionBuiltinTool(
                 source = new { path },
                 breakpoints,
             }, session.Timeout, token);
-            return ScrubJson(Body(response));
+            return ScrubJson(Body(response), secrets);
         }, ct);
     }
 
-    private async Task<DebugActionOutcome> StackAsync(string key, CancellationToken ct) =>
+    private async Task<DebugActionOutcome> StackAsync(
+        string key, IReadOnlyCollection<string>? secrets, CancellationToken ct) =>
         await _sessions.ExecuteAsync(key, async (session, token) =>
         {
             var client = await session.ClientAsync();
@@ -281,11 +288,12 @@ public sealed class DebugSessionBuiltinTool(
             {
                 session.FrameId = id.GetInt32();
             }
-            return ScrubJson(body);
+            return ScrubJson(body, secrets);
         }, ct);
 
     private async Task<DebugActionOutcome> VariablesAsync(
-        JsonElement args, string key, CancellationToken ct)
+        JsonElement args, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
     {
         var depth = ReadInt(args, "depth") ?? 1;
         if (depth is < 0 or > 3)
@@ -313,13 +321,14 @@ public sealed class DebugSessionBuiltinTool(
                 }
                 reference = scopeArray[0].GetProperty("variablesReference").GetInt32();
             }
-            var variables = await ExpandVariablesAsync(client, reference.Value, depth, session.Timeout, token);
+            var variables = await ExpandVariablesAsync(client, reference.Value, depth, session.Timeout, secrets, token);
             return new { variables };
         }, ct);
     }
 
     private static async Task<List<object?>> ExpandVariablesAsync(
-        DapClient client, int reference, int depth, TimeSpan timeout, CancellationToken ct)
+        DapClient client, int reference, int depth, TimeSpan timeout,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
     {
         var response = await client.RequestAsync("variables", new { variablesReference = reference }, timeout, ct);
         var body = Body(response);
@@ -330,7 +339,7 @@ public sealed class DebugSessionBuiltinTool(
         var result = new List<object?>();
         foreach (var variable in vars.EnumerateArray().Take(80))
         {
-            var item = ScrubJson(variable);
+            var item = ScrubJson(variable, secrets);
             if (depth > 0
                 && item is Dictionary<string, object?> fields
                 && variable.TryGetProperty("variablesReference", out var childRef)
@@ -341,7 +350,7 @@ public sealed class DebugSessionBuiltinTool(
                         && indexed.GetInt32() > 0)))
             {
                 fields["children"] = await ExpandVariablesAsync(
-                    client, childRef.GetInt32(), depth - 1, timeout, ct);
+                    client, childRef.GetInt32(), depth - 1, timeout, secrets, ct);
             }
             result.Add(item);
         }
@@ -349,7 +358,8 @@ public sealed class DebugSessionBuiltinTool(
     }
 
     private async Task<DebugActionOutcome> EvaluateAsync(
-        JsonElement args, string key, CancellationToken ct)
+        JsonElement args, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
     {
         var expression = ReadString(args, "expression")
             ?? throw new ArgumentException("evaluate exige 'expression'.");
@@ -368,12 +378,13 @@ public sealed class DebugSessionBuiltinTool(
                 arguments["context"] = context;
             }
             var response = await client.RequestAsync("evaluate", arguments, session.Timeout, token);
-            return ScrubJson(Body(response));
+            return ScrubJson(Body(response), secrets);
         }, ct);
     }
 
     private async Task<DebugActionOutcome> ControlAsync(
-        string action, string key, CancellationToken ct) =>
+        string action, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct) =>
         await _sessions.ExecuteAsync(key, async (session, token) =>
         {
             var client = await session.ClientAsync();
@@ -388,11 +399,12 @@ public sealed class DebugSessionBuiltinTool(
                 _ => throw new InvalidOperationException("ação inválida"),
             };
             var response = await client.RequestAsync(command, new { threadId = thread }, session.Timeout, token);
-            return ScrubJson(Body(response));
+            return ScrubJson(Body(response), secrets);
         }, ct);
 
     private static BuiltinToolResult BuildResult(
-        string action, string sessionName, DebugActionOutcome outcome)
+        string action, string sessionName, DebugActionOutcome outcome,
+        IReadOnlyCollection<string>? secrets)
     {
         var payload = new
         {
@@ -406,7 +418,7 @@ public sealed class DebugSessionBuiltinTool(
             error = outcome.Error,
         };
         var text = outcome.Error is not null
-            ? $"debug_session {action}: erro — {SecretScrubber.Scrub(outcome.Error)}"
+            ? $"debug_session {action}: erro — {SecretScrubber.Scrub(outcome.Error, secrets)}"
             : $"debug_session {action}: {outcome.State}";
         return new BuiltinToolResult(text, payload, Refused: outcome.Error is not null);
     }
@@ -453,17 +465,18 @@ public sealed class DebugSessionBuiltinTool(
     private static string Limit(string value) =>
         value.Length > 16_000 ? value[..16_000] : value;
 
-    private static object? ScrubJson(JsonElement element)
+    private static object? ScrubJson(
+        JsonElement element, IReadOnlyCollection<string>? secrets)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
                 return element.EnumerateObject().ToDictionary(
-                    x => x.Name, x => ScrubJson(x.Value));
+                    x => x.Name, x => ScrubJson(x.Value, secrets));
             case JsonValueKind.Array:
-                return element.EnumerateArray().Select(ScrubJson).ToList();
+                return element.EnumerateArray().Select(x => ScrubJson(x, secrets)).ToList();
             case JsonValueKind.String:
-                return Limit(SecretScrubber.Scrub(element.GetString()) ?? string.Empty);
+                return Limit(SecretScrubber.Scrub(element.GetString(), secrets) ?? string.Empty);
             case JsonValueKind.Number:
                 return element.TryGetInt64(out var i) ? i : element.GetDouble();
             case JsonValueKind.True:
