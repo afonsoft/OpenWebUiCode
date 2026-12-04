@@ -90,6 +90,30 @@ public class SandboxCoverageTests
         });
     }
 
+    /// <summary>Predicado dinâmico permite concessões posteriores sem
+    /// reiniciar o proxy — base do shell persistente confinado.</summary>
+    [Test]
+    public async Task Proxy_DynamicAllow_ConcessaoPosteriorSemRestart()
+    {
+        var granted = false;
+        await using var proxy = SandboxProxyServer.Start(
+            [], host => granted && host == "later.com");
+
+        async Task<string> ConnectOnce()
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync("127.0.0.1", proxy.Port);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                "GET http://later.com/x HTTP/1.1\r\nHost: later.com\r\n\r\n"));
+            return await ReadAllAsync(stream);
+        }
+
+        Assert.That(await ConnectOnce(), Does.Contain("403"));
+        granted = true;
+        Assert.That(await ConnectOnce(), Does.Contain("501"));
+    }
+
     /// <summary>CONNECT localhost para um servidor local real →
     /// 200 Connection Established e o túnel repassa bytes nos dois
     /// sentidos.</summary>

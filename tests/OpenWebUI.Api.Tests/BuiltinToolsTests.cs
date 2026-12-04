@@ -373,6 +373,211 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task ShellExec_PersistenteDefault_PreservaExportECwd()
+    {
+        // Covers RF-001/AC-01/AC-02: sessão default preserva variáveis e cwd.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var setup = await tool.ExecuteAsync(
+            Args("{\"command\":\"export OWUI_PERSIST=ok; mkdir -p subdir; cd subdir\"}"),
+            Ctx(), default);
+        Assert.That(setup.Refused, Is.False);
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf '%s@%s' $OWUI_PERSIST $PWD\"}"),
+            Ctx(), default);
+        Assert.That(r.Text, Does.Contain($"ok@{Path.Join(_workspace, "subdir")}"));
+    }
+
+    [Test]
+    public async Task ShellExec_SessoesNomeadas_NaoCompartilhamEstado()
+    {
+        // Covers RF-003/AC-03: nomes distintos na mesma run são isolados.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"export VALOR=um\",\"session\":\"alpha\"}"), Ctx(), default);
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"export VALOR=dois\",\"session\":\"beta\"}"), Ctx(), default);
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf '%s' $VALOR\",\"session\":\"alpha\"}"), Ctx(), default);
+        Assert.That(r.Text, Does.Contain("um").And.Not.Contain("dois"));
+    }
+
+    [Test]
+    public async Task ShellExec_RunsDistintas_NaoCompartilhamEstado()
+    {
+        // Covers RF-003/AC-04: a chave inclui run.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"export VALOR_RUN=isolado\"}"), Ctx(), default);
+
+        var outraRun = Ctx() with { RunId = "r2" };
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf '<%s>' $VALOR_RUN\"}"), outraRun, default);
+        Assert.That(r.Text, Does.Contain("<>").And.Not.Contain("isolado"));
+    }
+
+    [Test]
+    public async Task ShellExec_PersistentFalse_MantemComportamentoOneShot()
+    {
+        // Covers RF-006/AC-05: opt-out preserva o processo por chamada.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"export SEM_PERSIST=nao\",\"persistent\":false}"), Ctx(), default);
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf '<%s>' $SEM_PERSIST\",\"persistent\":false}"), Ctx(), default);
+        Assert.That(r.Text, Does.Contain("<>").And.Not.Contain("nao"));
+    }
+
+    [Test]
+    public async Task ShellExec_ResetTrue_DescartaEstadoAnterior()
+    {
+        // Covers RF-005/AC-06: reset recria o shell antes do comando.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"export RESETAVEL=cheio\"}"), Ctx(), default);
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf '<%s>' $RESETAVEL\",\"reset\":true}"), Ctx(), default);
+        var meta = JsonDocument.Parse(JsonSerializer.Serialize(r.Result!)).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("<>").And.Not.Contain("cheio"));
+            Assert.That(meta.GetProperty("shellReset").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ComandoInvalidoDepoisComandoValido_SessaoSobrevive()
+    {
+        // Covers RF-004/AC-07: erro de sintaxe/exit não contamina a próxima chamada.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var bad = await tool.ExecuteAsync(
+            Args("{\"command\":\"if then fi\"}"), Ctx(), default);
+        var ok = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo depois-do-erro\"}"), Ctx(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bad.Text, Does.Not.Contain("depois-do-erro"));
+            Assert.That(ok.Text, Does.Contain("depois-do-erro").And.Contain("exit 0"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ChamadasConcorrentesNaMesmaSessao_SaoSerializadas()
+    {
+        // Covers RF-004/AC-08: gate por sessão serializa comandos paralelos.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        var t1 = tool.ExecuteAsync(
+            Args("{\"command\":\"printf A; sleep 1; printf ZEND\"}"), Ctx(), default);
+        var t2 = tool.ExecuteAsync(
+            Args("{\"command\":\"printf B\"}"), Ctx(), default);
+        var results = await Task.WhenAll(t1, t2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(results[0].Text, Does.Contain("AZEND").And.Contain("exit 0"));
+            Assert.That(results[1].Text, Does.Contain("B").And.Contain("exit 0"));
+            Assert.That(results[0].Text, Does.Not.Contain("__OWUI_DONE"));
+            Assert.That(results[1].Text, Does.Not.Contain("__OWUI_DONE"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_Timeout_MataShellEProximaChamadaRecria()
+    {
+        // Covers RF-005/AC-09: timeout não finge preservação de estado.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"export TIMEOUT_STATE=perdido\"}"), Ctx(), default);
+        var timeout = await tool.ExecuteAsync(
+            Args("{\"command\":\"sleep 10\",\"timeout_seconds\":1}"), Ctx(), default);
+        var next = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf '<%s>' $TIMEOUT_STATE\"}"), Ctx(), default);
+        var meta = JsonDocument.Parse(JsonSerializer.Serialize(next.Result!)).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(timeout.Text, Does.Contain("timeout"));
+            Assert.That(next.Text, Does.Contain("<>").And.Not.Contain("perdido"));
+            Assert.That(meta.GetProperty("shellReused").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_BackgroundComSessionOuReset_RetornaErroAntesDeCriarJob()
+    {
+        // Covers RF-002/AC-10: modos duráveis não ignoram parâmetros persistentes.
+        var jobs = NewJobService();
+        var tool = new ShellExecBuiltinTool(jobs);
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"background\":true,\"session\":\"alpha\"}"), Ctx(), default);
+        var spawned = await jobs.ListAsync("u1", "c1", true, default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("background/wait_for"));
+            Assert.That(spawned, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ExitEncerraShellEProximaChamadaRecria()
+    {
+        // Covers RF-005: exit do shell é detectado sem derrubar a aplicação.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var exited = await tool.ExecuteAsync(
+            Args("{\"command\":\"exit 7\"}"), Ctx(), default);
+        var next = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo shell-novo\"}"), Ctx(), default);
+        var exitedMeta = JsonDocument.Parse(JsonSerializer.Serialize(exited.Result!)).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitedMeta.GetProperty("exitCode").GetInt32(), Is.EqualTo(7));
+            Assert.That(exitedMeta.GetProperty("shellExited").GetBoolean(), Is.True);
+            Assert.That(next.Text, Does.Contain("shell-novo").And.Contain("exit 0"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ComandoSemStdinNaoConsomeProtocoloInterno()
+    {
+        // Regression: cat sem args recebe /dev/null e não engole o sentinela.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"cat; echo depois\"}"), Ctx(), default);
+        Assert.That(r.Text, Does.Contain("depois").And.Contain("exit 0"));
+    }
+
+    [Test]
+    public async Task ShellExec_SessionInvalida_RetornaErroSemExecutar()
+    {
+        // Covers RF-002: nome inválido falha antes de executar.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo nao-deve-rodar\",\"session\":\"../ruim\"}"), Ctx(), default);
+        Assert.That(r.Text, Does.Contain("session' inválido")
+            .And.Not.Contain("nao-deve-rodar"));
+    }
+
+    [Test]
+    public async Task ShellExec_TiposInvalidosDePersistentSessionReset_RetornamErroSemExecutar()
+    {
+        // Covers RF-002: coerção silenciosa de tipos JSON não é permitida.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        foreach (var json in new[]
+        {
+            "{\"command\":\"echo nao-deve-rodar\",\"persistent\":\"true\"}",
+            "{\"command\":\"echo nao-deve-rodar\",\"session\":42}",
+            "{\"command\":\"echo nao-deve-rodar\",\"reset\":\"false\"}",
+        })
+        {
+            var r = await tool.ExecuteAsync(Args(json), Ctx(), default);
+            Assert.That(r.Text, Does.Contain("inválido")
+                .And.Not.Contain("nao-deve-rodar"), json);
+        }
+    }
+
+    [Test]
     public async Task ShellExec_SudoExecuta_ComPermissaoTotal()
     {
         var tool = new ShellExecBuiltinTool(NewJobService());

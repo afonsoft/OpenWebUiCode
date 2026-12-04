@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-persistent-shell-sessions` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -110,26 +110,26 @@ tests/OpenWebUI.Api.Tests/
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** uma run com sessão default **when** o primeiro comando exporta uma variável e o segundo a lê **then** o valor é retornado sem reexportar
-- [ ] **Given** uma sessão default **when** um comando faz `cd` para subdiretório e o seguinte roda `pwd` **then** o cwd persistido é retornado
-- [ ] **Given** duas sessões nomeadas distintas na mesma run **when** cada uma define valores diferentes **then** não há vazamento de estado entre elas
-- [ ] **Given** duas runs ou dois workspaces distintos **when** comandos usam o mesmo nome de sessão **then** os estados permanecem isolados
-- [ ] **Given** `persistent=false` **when** um comando exporta uma variável e o seguinte a lê **then** o comportamento legado one-shot é preservado
-- [ ] **Given** `reset=true` **when** uma sessão já possuía cwd/variáveis **then** a sessão é recriada e o estado anterior é descartado
-- [ ] **Given** um comando com erro de sintaxe ou exit code não-zero **when** outro comando é executado depois **then** a sessão continua utilizável e o exit code correto é retornado em cada chamada
-- [ ] **Given** duas chamadas paralelas para a mesma sessão **when** ambas executam comandos com saídas distintas **then** a execução é serializada e os resultados não misturam delimitadores/exit codes
-- [ ] **Given** um comando que excede timeout **when** a chamada termina **then** retorna timeout e a próxima chamada recria o shell sem afirmar que o estado persistiu
-- [ ] **Given** `background=true` ou `wait_for` **when** usados como antes **then** o fluxo de jobs duráveis permanece compatível e não altera a sessão foreground
-- [ ] **Given** sandbox habilitada **when** comandos persistentes executam **then** o confinamento/avisos permanecem consistentes com o fluxo one-shot
+- [x] **Given** uma run com sessão default **when** o primeiro comando exporta uma variável e o segundo a lê **then** o valor é retornado sem reexportar
+- [x] **Given** uma sessão default **when** um comando faz `cd` para subdiretório e o seguinte roda `pwd` **then** o cwd persistido é retornado
+- [x] **Given** duas sessões nomeadas distintas na mesma run **when** cada uma define valores diferentes **then** não há vazamento de estado entre elas
+- [x] **Given** duas runs ou dois workspaces distintos **when** comandos usam o mesmo nome de sessão **then** os estados permanecem isolados
+- [x] **Given** `persistent=false` **when** um comando exporta uma variável e o seguinte a lê **then** o comportamento legado one-shot é preservado
+- [x] **Given** `reset=true` **when** uma sessão já possuía cwd/variáveis **then** a sessão é recriada e o estado anterior é descartado
+- [x] **Given** um comando com erro de sintaxe ou exit code não-zero **when** outro comando é executado depois **then** a sessão continua utilizável e o exit code correto é retornado em cada chamada
+- [x] **Given** duas chamadas paralelas para a mesma sessão **when** ambas executam comandos com saídas distintas **then** a execução é serializada e os resultados não misturam delimitadores/exit codes
+- [x] **Given** um comando que excede timeout **when** a chamada termina **then** retorna timeout e a próxima chamada recria o shell sem afirmar que o estado persistiu
+- [x] **Given** `background=true` ou `wait_for` **when** usados como antes **then** o fluxo de jobs duráveis permanece compatível e não altera a sessão foreground
+- [x] **Given** sandbox habilitada **when** comandos persistentes executam **then** o confinamento/avisos permanecem consistentes com o fluxo one-shot
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** confirmar lifecycle de `BuiltinToolContext`, sandbox e testes existentes de `shell_exec`.
-- [ ] **T2 — Session service:** implementar serviço interno de sessões persistentes com sentinel, serialização, timeout e cleanup.
-- [ ] **T3 — Tool contract:** adicionar `persistent`/`session`/`reset`, validação e integração no resultado estruturado.
-- [ ] **T4 — Sandbox:** adaptar o mínimo necessário para shell vivo confinado e concessões dinâmicas de domínio.
-- [ ] **T5 — Tests:** cobrir critérios e edge cases com NUnit, sem depender de provider real.
-- [ ] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
+- [x] **T1 — Discovery:** confirmar lifecycle de `BuiltinToolContext`, sandbox e testes existentes de `shell_exec`.
+- [x] **T2 — Session service:** implementar serviço interno de sessões persistentes com sentinel, serialização, timeout e cleanup.
+- [x] **T3 — Tool contract:** adicionar `persistent`/`session`/`reset`, validação e integração no resultado estruturado.
+- [x] **T4 — Sandbox:** adaptar o mínimo necessário para shell vivo confinado e concessões dinâmicas de domínio.
+- [x] **T5 — Tests:** cobrir critérios e edge cases com NUnit, sem depender de provider real.
+- [x] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
 - [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.

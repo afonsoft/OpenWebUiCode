@@ -15,8 +15,10 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 public sealed class ShellExecBuiltinTool(
     ChatJobService jobs,
     AgentSecretsEnvService? agentEnv = null,
-    ConfigService? config = null) : IBuiltinChatTool
+    ConfigService? config = null,
+    PersistentShellService? shells = null) : IBuiltinChatTool
 {
+    private readonly PersistentShellService _shells = shells ?? new PersistentShellService();
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan MaxTimeout = TimeSpan.FromSeconds(300);
 
@@ -43,6 +45,21 @@ public sealed class ShellExecBuiltinTool(
             "wait_for": {
               "type": "string",
               "description": "Regex: command starts detached as a job and the call returns as soon as output matches (readiness), the job exits, or timeout hits. Process survives — poll job_output, kill job_kill."
+            },
+            "persistent": {
+              "type": "boolean",
+              "description": "true (default): run in a persistent shell session for this run/workspace, preserving cd, exports, sourced environments and shell functions. false: use the legacy one-shot process.",
+              "default": true
+            },
+            "session": {
+              "type": "string",
+              "description": "Optional persistent shell session name within this run/workspace (default 'default'); use separate names only for intentionally isolated shell state.",
+              "default": "default"
+            },
+            "reset": {
+              "type": "boolean",
+              "description": "true: kill and recreate the persistent shell session before running the command, discarding prior shell state.",
+              "default": false
             }
           },
           "required": ["command"]
@@ -89,13 +106,38 @@ public sealed class ShellExecBuiltinTool(
             return branchRefuse;
         }
 
-        var background = args.TryGetProperty("background", out var b)
-            && b.ValueKind is JsonValueKind.True;
-        if (background)
+        var hasPersistent = args.TryGetProperty("persistent", out var persistentEl);
+        if (hasPersistent && persistentEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
         {
-            return await RunInBackgroundAsync(command, context, ct);
+            return new BuiltinToolResult(
+                "Parâmetro 'persistent' inválido: esperado boolean.");
+        }
+        var persistent = !hasPersistent || persistentEl.ValueKind is JsonValueKind.True;
+        var hasSession = args.TryGetProperty("session", out var sessionEl);
+        if (hasSession && sessionEl.ValueKind != JsonValueKind.String)
+        {
+            return new BuiltinToolResult(
+                "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
+        }
+        var sessionName = hasSession
+            ? sessionEl.GetString() ?? string.Empty
+            : "default";
+        var hasReset = args.TryGetProperty("reset", out var resetEl);
+        if (hasReset && resetEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return new BuiltinToolResult(
+                "Parâmetro 'reset' inválido: esperado boolean.");
+        }
+        var reset = hasReset && resetEl.ValueKind is JsonValueKind.True;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(
+                sessionName, "^[A-Za-z0-9._-]{1,64}$"))
+        {
+            return new BuiltinToolResult(
+                "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
         }
 
+        var background = args.TryGetProperty("background", out var b)
+            && b.ValueKind is JsonValueKind.True;
         var timeout = ResolveTimeout(args);
 
         // SPEC-20261124-devin-parity-batch2 RF-001 (Devin wait_for):
@@ -105,6 +147,20 @@ public sealed class ShellExecBuiltinTool(
         var waitFor = args.TryGetProperty("wait_for", out var w)
             && w.ValueKind == JsonValueKind.String
             ? w.GetString() : null;
+        if ((background || !string.IsNullOrEmpty(waitFor)) && (hasSession || hasReset))
+        {
+            return new BuiltinToolResult(
+                "Parâmetros 'session'/'reset' não se aplicam a background/wait_for; use jobs duráveis sem esses parâmetros.");
+        }
+        if (!persistent && (hasSession || hasReset))
+        {
+            return new BuiltinToolResult(
+                "Parâmetros 'session'/'reset' exigem persistent=true.");
+        }
+        if (background)
+        {
+            return await RunInBackgroundAsync(command, context, ct);
+        }
         if (!string.IsNullOrEmpty(waitFor))
         {
             return await RunAndWaitForAsync(command, waitFor, context, timeout, ct);
@@ -112,12 +168,53 @@ public sealed class ShellExecBuiltinTool(
 
         Directory.CreateDirectory(context.WorkspacePath);
 
-        var (prepared, stdin) = PrepareSudo(command, args);
         // Secrets user∪global ∪ managed GitHub entram na env do processo e
         // são mascarados na saída (SPEC-20261017-agent-secrets-env RF-005/007).
         var env = agentEnv is null
             ? AgentEnv.Empty
             : await agentEnv.BuildAsync(context.UserId, ct);
+
+        if (persistent)
+        {
+            var sudoPassword = args.TryGetProperty("sudo_password", out var sp)
+                ? sp.GetString() : null;
+            var sandboxFingerprint = await SandboxFingerprintAsync(context, ct);
+            var shellOutcome = await _shells.ExecuteAsync(
+                PersistentShellService.KeyFor(
+                    context.UserId, context.ChatId, context.RunId,
+                    context.WorkspacePath, sessionName) + "\n" + sandboxFingerprint,
+                command, sudoPassword, timeout, env.Vars, env.SecretsToScrub,
+                launchCt => CreatePersistentLaunchAsync(context, env.Vars, launchCt),
+                reset, ct);
+            var processOutcome = new ProcessOutcome(
+                shellOutcome.ExitCode, shellOutcome.Output,
+                shellOutcome.Truncated, shellOutcome.TimedOut);
+            var persistentResult = BuildResult(processOutcome, timeout, assessment);
+            if (shellOutcome.Warnings.Count > 0)
+            {
+                persistentResult = persistentResult with
+                {
+                    Text = persistentResult.Text + "\n" + string.Join("\n", shellOutcome.Warnings),
+                };
+            }
+            return persistentResult with
+            {
+                Result = new
+                {
+                    exitCode = shellOutcome.ExitCode,
+                    timedOut = shellOutcome.TimedOut,
+                    truncated = shellOutcome.Truncated,
+                    risk = assessment.Level.ToString(),
+                    persistent = true,
+                    session = sessionName,
+                    shellReused = shellOutcome.ShellReused,
+                    shellReset = shellOutcome.ShellReset,
+                    shellExited = shellOutcome.ShellExited,
+                },
+            };
+        }
+
+        var (prepared, stdin) = PrepareSudo(command, args);
         var runOptions = new ChatProcessRunner.RunOptions(
             Stdin: stdin, Env: env.Vars,
             SecretsToScrub: env.SecretsToScrub);
@@ -139,6 +236,99 @@ public sealed class ShellExecBuiltinTool(
             result = result with { Text = result.Text + "\n" + footer };
         }
         return result;
+    }
+
+    /// <summary>
+    /// Fingerprint da política estática de sandbox. A concessão dinâmica de
+    /// domínios por request_scope fica de fora: o proxy da sessão viva consulta
+    /// os grants atuais sem exigir recriação; mudanças de configuração base,
+    /// filesystem ou exclusão criam uma sessão nova em vez de reutilizar um
+    /// confinamento obsoleto.
+    /// </summary>
+    private async Task<string> SandboxFingerprintAsync(
+        BuiltinToolContext context, CancellationToken ct)
+    {
+        if (config is null || !await SandboxExec.EnabledAsync(config, ct))
+        {
+            return "sandbox:disabled";
+        }
+        var sessionKey = context.RunId ?? context.ChatId ?? context.UserId;
+        var scope = await SandboxScope.LoadAsync(config, sessionKey, ct);
+        var grants = SandboxScope.GrantedDomains(sessionKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var baseDomains = scope.AllowedDomains
+            .Where(d => !grants.Contains(d))
+            .OrderBy(d => d, StringComparer.OrdinalIgnoreCase);
+        return string.Join('|',
+            "sandbox:enabled",
+            scope.NetworkEnabled,
+            scope.IsExcluded(Name),
+            string.Join(',', scope.WriteScopes.Order()),
+            string.Join(',', scope.DenyReads.Order()),
+            string.Join(',', baseDomains),
+            string.Join(',', scope.ExcludedTools.Order(StringComparer.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Cria o shell persistente plain ou confinado conforme a sandbox atual.</summary>
+    private async Task<PersistentShellLaunch> CreatePersistentLaunchAsync(
+        BuiltinToolContext context,
+        IReadOnlyDictionary<string, string> env,
+        CancellationToken ct)
+    {
+        const string degradedWarning =
+            "[sandbox] bwrap indisponível — execução sem confinamento.";
+        System.Diagnostics.ProcessStartInfo PlainPsi() => new()
+        {
+            FileName = "/bin/sh",
+            WorkingDirectory = context.WorkspacePath,
+        };
+
+        if (config is null || !await SandboxExec.EnabledAsync(config, ct))
+        {
+            return new PersistentShellLaunch(PlainPsi());
+        }
+
+        var sessionKey = context.RunId ?? context.ChatId ?? context.UserId;
+        var scope = await SandboxScope.LoadAsync(config, sessionKey, ct);
+        if (scope.IsExcluded(Name))
+        {
+            return new PersistentShellLaunch(
+                PlainPsi(), Warning: degradedWarning
+                + $"\ntool '{Name}' excluída do sandbox (sandbox.excluded)");
+        }
+
+        var bwrap = BwrapBuilder.FindBwrap();
+        if (bwrap is null)
+        {
+            return new PersistentShellLaunch(PlainPsi(), Warning: degradedWarning);
+        }
+
+        SandboxProxyServer? proxy = null;
+        try
+        {
+            int? proxyPort = null;
+            if (scope.NetworkEnabled)
+            {
+                proxy = SandboxProxyServer.Start(
+                    scope.AllowedDomains,
+                    host => DomainAllowlist.IsAllowed(
+                        host, SandboxScope.GrantedDomains(sessionKey).ToArray()));
+                proxyPort = proxy.Port;
+            }
+            var psi = BwrapBuilder.Build(
+                bwrap, "exec /bin/sh", context.WorkspacePath, scope,
+                proxyPort, env);
+            return new PersistentShellLaunch(
+                psi, proxy, proxy is null ? null : () => proxy.DeniedHosts().ToArray());
+        }
+        catch
+        {
+            if (proxy is not null)
+            {
+                await proxy.DisposeAsync();
+            }
+            throw;
+        }
     }
 
     /// <summary>

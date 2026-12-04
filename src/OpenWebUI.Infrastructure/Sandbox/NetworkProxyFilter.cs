@@ -58,6 +58,7 @@ public static class DomainAllowlist
 public sealed class SandboxProxyServer : IAsyncDisposable
 {
     private readonly IReadOnlyList<string> _allowlist;
+    private readonly Func<string, bool>? _dynamicAllow;
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
 
@@ -70,18 +71,22 @@ public sealed class SandboxProxyServer : IAsyncDisposable
 
     public int Port { get; }
 
-    private SandboxProxyServer(IReadOnlyList<string> allowlist, int port)
+    private SandboxProxyServer(
+        IReadOnlyList<string> allowlist, int port,
+        Func<string, bool>? dynamicAllow = null)
     {
         _allowlist = allowlist;
+        _dynamicAllow = dynamicAllow;
         _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
     }
 
     /// <summary>Sobe o proxy em porta efêmera do loopback.</summary>
-    public static SandboxProxyServer Start(IReadOnlyList<string> allowlist)
+    public static SandboxProxyServer Start(
+        IReadOnlyList<string> allowlist, Func<string, bool>? dynamicAllow = null)
     {
-        var server = new SandboxProxyServer(allowlist, 0);
+        var server = new SandboxProxyServer(allowlist, 0, dynamicAllow);
         _ = Task.Run(() => server.AcceptLoopAsync(server._stop.Token));
         return server;
     }
@@ -140,7 +145,9 @@ public sealed class SandboxProxyServer : IAsyncDisposable
             }
 
             var host = ExtractHost(parts[1], request);
-            if (host is null || !DomainAllowlist.IsAllowed(host, _allowlist))
+            if (host is null
+                || (!DomainAllowlist.IsAllowed(host, _allowlist)
+                    && _dynamicAllow?.Invoke(host) != true))
             {
                 if (host is not null)
                 {
