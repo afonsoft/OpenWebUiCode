@@ -35,7 +35,7 @@ public sealed class ScmLoopBuiltinTool(
         try
         {
             secrets = agentEnv is null ? null : (await agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
-            var workdir = await repos.ResolveWorkdirAsync(context.UserId, context.ChatId, ct);
+            var workdir = context.WorkspacePath;
             var (binding, _) = await repos.ResolveBindingAsync(context.UserId, context.ChatId, ct);
             object? outcome = action switch
             {

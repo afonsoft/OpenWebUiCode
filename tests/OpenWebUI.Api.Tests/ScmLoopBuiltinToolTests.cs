@@ -80,6 +80,25 @@ public class ScmLoopBuiltinToolTests
     }
 
     [Test]
+    public async Task ScmLoop_UsaWorkspaceDaRunIsolada()
+    {
+        var dir = Path.Join(_root, "run-worktree");
+        Directory.CreateDirectory(dir);
+        Git(dir, "init", "-b", "main");
+        Git(dir, "config", "user.email", "t@t");
+        Git(dir, "config", "user.name", "T");
+        File.WriteAllText(Path.Join(dir, "README.md"), "x");
+        Git(dir, "add", "README.md");
+        Git(dir, "commit", "-m", "init");
+        var result = await Tool().ExecuteAsync(Args("""{"action":"prepare_branch","slug":"run"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(CurrentBranch(dir), Does.StartWith("feature/agent-"));
+        });
+    }
+
+    [Test]
     public async Task ScmLoop_HookFalhando_ImpedeCommit()
     {
         var dir = await NewRepoAsync();
