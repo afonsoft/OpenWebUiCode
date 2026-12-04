@@ -234,11 +234,24 @@ public sealed class DebugSessionService : IAsyncDisposable
 
         public async Task StartAsync(DebugLaunch processLaunch, JsonElement launch, CancellationToken ct)
         {
-            var client = new DapClient(processLaunch.StartInfo);
-            client.EventReceived += OnEvent;
-            _client = client;
             _companion = processLaunch.Companion;
             Warning = processLaunch.Warning;
+            DapClient client;
+            try
+            {
+                client = new DapClient(processLaunch.StartInfo);
+            }
+            catch
+            {
+                if (_companion is not null)
+                {
+                    await _companion.DisposeAsync();
+                    _companion = null;
+                }
+                throw;
+            }
+            client.EventReceived += OnEvent;
+            _client = client;
             _terminated = 0;
             State = "initializing";
             var initialize = await client.RequestAsync("initialize", new
