@@ -75,6 +75,7 @@ public static class PermissionRuleset
         "worktree_diff", "specs",
         "lsp_diagnostics", "lsp_symbols", "lsp_workspace_symbols",
         "lsp_definition", "lsp_references", "lsp_hover",
+        "lsp_implementation", "lsp_type_definition",
         "notebook_read", "code_search", "repo_map",
     };
 
@@ -134,6 +135,8 @@ public static class PermissionRuleset
         "specs",
         "lsp_diagnostics", "lsp_symbols", "lsp_workspace_symbols",
         "lsp_definition", "lsp_references", "lsp_hover",
+        "lsp_implementation", "lsp_type_definition",
+        "lsp_rename", "lsp_rename_file", "lsp_code_actions",
         "notebook_read", "notebook_edit", "tool_install",
         "code_search", "agent_validate", "dev_pipeline", "run_workflow",
         "pipeline_board",
@@ -149,6 +152,8 @@ public static class PermissionRuleset
         "worktree_diff", "worktree_merge", "specs",
         "lsp_diagnostics", "lsp_symbols", "lsp_workspace_symbols",
         "lsp_definition", "lsp_references", "lsp_hover",
+        "lsp_implementation", "lsp_type_definition",
+        "lsp_rename", "lsp_rename_file", "lsp_code_actions",
         "agent_validate", "dev_pipeline", "run_workflow",
     };
 

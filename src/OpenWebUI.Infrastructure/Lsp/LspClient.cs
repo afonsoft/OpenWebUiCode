@@ -53,6 +53,26 @@ public sealed class LspClient : IAsyncDisposable
     public LspServerSpec Spec { get; }
     public LspServerState State { get; private set; } = LspServerState.NotStarted;
 
+    private JsonElement _serverCapabilities;
+
+    /// <summary>Se o servidor anunciou <c>workspace.fileOperations.willRename</c>.</summary>
+    public bool SupportsWillRenameFiles
+    {
+        get
+        {
+            if (_serverCapabilities.ValueKind != JsonValueKind.Object
+                || !_serverCapabilities.TryGetProperty("workspace", out var workspace)
+                || workspace.ValueKind != JsonValueKind.Object
+                || !workspace.TryGetProperty("fileOperations", out var fileOperations)
+                || fileOperations.ValueKind != JsonValueKind.Object
+                || !fileOperations.TryGetProperty("willRename", out var willRename))
+            {
+                return false;
+            }
+            return willRename.ValueKind is not JsonValueKind.False and not JsonValueKind.Null;
+        }
+    }
+
     /// <summary>Motivo da indisponibilidade (spawn/init/restarts esgotados).</summary>
     public string? Error => _initError;
 
@@ -325,7 +345,7 @@ public sealed class LspClient : IAsyncDisposable
         try
         {
             var timeout = TimeSpan.FromSeconds(_options.RequestTimeoutSeconds);
-            await peer.RequestAsync("initialize", new
+            var initializeResult = await peer.RequestAsync("initialize", new
             {
                 processId = Environment.ProcessId,
                 rootUri,
@@ -336,6 +356,10 @@ public sealed class LspClient : IAsyncDisposable
                         synchronization = new { didSave = true },
                         publishDiagnostics = new { },
                         definition = new { },
+                        implementation = new { },
+                        typeDefinition = new { },
+                        rename = new { },
+                        codeAction = new { },
                         references = new { },
                         hover = new { contentFormat = new[] { "markdown", "plaintext" } },
                         documentSymbol = new
@@ -348,11 +372,25 @@ public sealed class LspClient : IAsyncDisposable
                     {
                         workspaceFolders = true,
                         symbol = new { },
+                        workspaceEdit = new
+                        {
+                            documentChanges = true,
+                            resourceOperations = new[] { "create", "rename", "delete" },
+                        },
+                        fileOperations = new
+                        {
+                            willRename = true,
+                            didRename = true,
+                        },
                     },
                 },
                 workspaceFolders = new[] { new { uri = rootUri, name = Path.GetFileName(Workdir) } },
                 initializationOptions = new { },
             }, timeout, ct);
+            _serverCapabilities = initializeResult.ValueKind == JsonValueKind.Object
+                && initializeResult.TryGetProperty("capabilities", out var capabilities)
+                ? capabilities.Clone()
+                : default;
             await peer.NotifyAsync("initialized", new { }, ct);
         }
         catch (Exception ex) when (ex is not LspUnavailableException)

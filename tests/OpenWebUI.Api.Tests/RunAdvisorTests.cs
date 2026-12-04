@@ -104,6 +104,10 @@ public class RunAdvisorTests
             Assert.That(RunAdvisorService.IsAdvisorTool("file_grep"), Is.True);
             Assert.That(RunAdvisorService.IsAdvisorTool("file_glob"), Is.True);
             Assert.That(RunAdvisorService.IsAdvisorTool("lsp_definition"), Is.True);
+            Assert.That(RunAdvisorService.IsAdvisorTool("lsp_implementation"), Is.True);
+            Assert.That(RunAdvisorService.IsAdvisorTool("lsp_rename"), Is.False);
+            Assert.That(RunAdvisorService.IsAdvisorTool("lsp_rename_file"), Is.False);
+            Assert.That(RunAdvisorService.IsAdvisorTool("lsp_code_actions"), Is.False);
             Assert.That(RunAdvisorService.IsAdvisorTool("file_write"), Is.False);
             Assert.That(RunAdvisorService.IsAdvisorTool("shell_exec"), Is.False);
             Assert.That(RunAdvisorService.IsAdvisorTool("file_list"), Is.False);

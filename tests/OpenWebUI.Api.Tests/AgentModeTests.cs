@@ -70,9 +70,21 @@ public class AgentModeTests
     [TestCase("lsp_definition")]
     [TestCase("lsp_references")]
     [TestCase("lsp_hover")]
+    [TestCase("lsp_implementation")]
+    [TestCase("lsp_type_definition")]
     public void Evaluate_Plan_LeituraEstrutural_Allow(string name) =>
         Assert.That(PermissionRuleset.Evaluate("plan", name),
             Is.EqualTo(PermissionDecision.Allow));
+
+
+    // Mutations LSP são write-tier: ficam fora do modo plan mesmo quando
+    // o alvo seria um arquivo dentro do workspace.
+    [TestCase("lsp_rename")]
+    [TestCase("lsp_rename_file")]
+    [TestCase("lsp_code_actions")]
+    public void Evaluate_Plan_LspMutations_Deny(string name) =>
+        Assert.That(PermissionRuleset.Evaluate("plan", name),
+            Is.EqualTo(PermissionDecision.Deny));
 
     // Escrita em modo plan só em artefatos de planejamento: *.md e as
     // pastas de SPECs/planos — decidido pelo path dos args.
@@ -195,6 +207,11 @@ public class AgentModeTests
     [TestCase("lsp_definition")]
     [TestCase("lsp_references")]
     [TestCase("lsp_hover")]
+    [TestCase("lsp_implementation")]
+    [TestCase("lsp_type_definition")]
+    [TestCase("lsp_rename")]
+    [TestCase("lsp_rename_file")]
+    [TestCase("lsp_code_actions")]
     public void Evaluate_Chat_WorkspaceTools_SeguePreset(string name) =>
         // Antes de SPEC-20261027: Deny (sem repo não havia onde trabalhar).
         Assert.That(PermissionRuleset.Evaluate("chat", name),
