@@ -80,14 +80,14 @@ public sealed class ScmLoopBuiltinTool(
         int ahead = 0, behind = 0;
         if (upstream.Ok)
         {
-            var counts = (await Git(workdir, ct, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")).Out.Trim().Split('\t');
+            var counts = (await Git(workdir, ct, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")).Out.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (counts.Length == 2) { int.TryParse(counts[0], out ahead); int.TryParse(counts[1], out behind); }
         }
         var remote = SanitizeRemote((await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim());
         var slug = GitHubSlug(remote);
         return new ScmOutcome(true, new
         {
-            isRepo = true, branch, protectedBranch = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch),
+            isRepo = true, branch, detached = branch == "HEAD", protectedBranch = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch),
             dirty, ahead, behind, remote, remoteSlug = slug, defaultBranch }, Branch: branch,
             ProtectedBranch: ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch));
     }
@@ -98,7 +98,7 @@ public sealed class ScmLoopBuiltinTool(
         if (!status.Success) return status;
         var branch = status.Branch!;
         var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
-        if (!protectedSet.Contains(branch))
+        if (branch != "HEAD" && !protectedSet.Contains(branch))
             return new ScmOutcome(true, new { branch, created = false, reused = true }, Branch: branch);
         var clean = Regex.Replace(slug.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
         if (clean.Length == 0) clean = "task";
@@ -120,6 +120,8 @@ public sealed class ScmLoopBuiltinTool(
         if (!status.Success) return status;
         if (status.ProtectedBranch)
             return new ScmOutcome(false, Branch: status.Branch, Error: "branch protegida — execute prepare_branch antes de commitar");
+        if (status.Branch == "HEAD")
+            return new ScmOutcome(false, Branch: status.Branch, Error: "HEAD detached — execute prepare_branch antes de commitar");
         var files = ReadStringArray(args, "files");
         var all = !args.TryGetProperty("all", out var allEl) || allEl.ValueKind != JsonValueKind.False;
         if (files.Count > 0)
@@ -146,6 +148,8 @@ public sealed class ScmLoopBuiltinTool(
         if (!status.Success) return status;
         if (status.ProtectedBranch)
             return new ScmOutcome(false, Branch: status.Branch, Error: "push em branch protegida recusado");
+        if (status.Branch == "HEAD")
+            return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
         var setUpstream = !args.TryGetProperty("setUpstream", out var su) || su.ValueKind != JsonValueKind.False;
         var push = setUpstream
             ? await Git(workdir, ct, "push", "-u", "origin", "HEAD")
@@ -194,7 +198,9 @@ public sealed class ScmLoopBuiltinTool(
             if (checks is null) return new ScmOutcome(false, PrNumber: pr!.Number, PrUrl: pr.Url, Error: "checks indisponíveis ou token ausente");
             if (checks.State != "pending" || DateTimeOffset.UtcNow >= deadline) break;
             waited = true;
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            var remaining = deadline - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero) break;
+            await Task.Delay(remaining < TimeSpan.FromSeconds(2) ? remaining : TimeSpan.FromSeconds(2), ct);
         } while (!ct.IsCancellationRequested);
         return new ScmOutcome(true, new
         {
@@ -297,7 +303,7 @@ public sealed class ScmLoopBuiltinTool(
         }
         catch (OperationCanceledException ex)
         {
-            try { if (process is not null && !process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            try { if (process is not null && !process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception cleanup) when (cleanup is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception) { }
             if (ct.IsCancellationRequested) throw;
             return new GitOut(false, "", $"timeout ao executar git: {ex.Message}");
         }
@@ -323,8 +329,7 @@ public sealed class ScmLoopBuiltinTool(
     private static bool SamePath(string a, string b) => string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal);
     private static void ValidateInside(string root, string input)
     {
-        var full = Path.GetFullPath(Path.IsPathRooted(input) ? input : Path.Join(root, input));
-        if (!full.StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (WorkspaceFiles.ResolveInsideFinal(root, input, out _) is null)
             throw new ArgumentException("path fora do workspace.");
     }
     private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"(https?://)[^/@\s]+@", "$1");

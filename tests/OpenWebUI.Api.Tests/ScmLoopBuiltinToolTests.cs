@@ -149,6 +149,7 @@ public class ScmLoopBuiltinToolTests
             Assert.That(Meta(created).GetProperty("prNumber").GetInt32(), Is.EqualTo(7));
             Assert.That(Meta(reused).GetProperty("data").GetProperty("createdReused").GetBoolean(), Is.True);
             Assert.That(http.Requests.Count(r => r.Method == "POST"), Is.EqualTo(1));
+            Assert.That(http.Requests.Single(r => r.Method == "POST").Body, Does.Contain("\"head\":\"" + branch + "\""));
         });
     }
 
@@ -228,6 +229,40 @@ public class ScmLoopBuiltinToolTests
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("fora do workspace"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_Commit_SymlinkForaDoWorkspace_Erre()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Ignore("symlink sem privilege no Windows");
+        var dir = await NewRepoAsync();
+        var outside = Path.Join(_root, "outside-secret.txt");
+        File.WriteAllText(outside, "fora");
+        File.CreateSymbolicLink(Path.Join(dir, "link-outside.txt"), outside);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        var result = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","files":["link-outside.txt"]}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("fora do workspace"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_HeadDetached_PrepareCriaBranchECommitDiretoRecusa()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "checkout", "--detach", "HEAD");
+        var tool = Tool();
+        var commit = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
+        Assert.That(commit.Refused, Is.True);
+        var prepare = await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"detached"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(prepare.Refused, Is.False, prepare.Text);
+            Assert.That(CurrentBranch(dir), Does.StartWith("feature/agent-"));
         });
     }
 
