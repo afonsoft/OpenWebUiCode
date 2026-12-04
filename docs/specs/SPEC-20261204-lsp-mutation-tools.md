@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-lsp-mutation-tools` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -70,18 +70,18 @@ tests/OpenWebUI.Api.Tests/
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um símbolo C# é renomeado **when** rename é aprovado **then** todas as references no workspace são atualizadas
-- [ ] **Given** servidor não suporta rename de arquivo **when** rename_file é chamado **then** erro claro sem mutação parcial
-- [ ] **Given** uma code action com WorkspaceEdit é aplicada **when** execution ocorre **then** arquivos alterados são reportados
-- [ ] **Given** target fora do workspace é retornado **when** WorkspaceEdit é validado **then** operação é rejeitada antes de escrever
+- [x] **Given** um símbolo C# é renomeado **when** rename é aprovado **then** todas as references no workspace são atualizadas
+- [x] **Given** servidor não suporta rename de arquivo **when** rename_file é chamado **then** erro claro sem mutação parcial
+- [x] **Given** uma code action com WorkspaceEdit é aplicada **when** execution ocorre **then** arquivos alterados são reportados
+- [x] **Given** target fora do workspace é retornado **when** WorkspaceEdit é validado **then** operação é rejeitada antes de escrever
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** confirmar APIs/contratos existentes.
-- [ ] **T2 — Implementation:** implementar o mínimo completo da SPEC.
-- [ ] **T3 — Tests:** adicionar testes NUnit cobrindo critérios e edge cases.
-- [ ] **T4 — Validation:** `dotnet build OpenWebUI.slnx` e `dotnet test tests/OpenWebUI.Api.Tests` verdes.
-- [ ] **T5 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
+- [x] **T1 — Discovery:** confirmar APIs/contratos existentes.
+- [x] **T2 — Implementation:** implementar o mínimo completo da SPEC.
+- [x] **T3 — Tests:** adicionar testes NUnit cobrindo critérios e edge cases.
+- [x] **T4 — Validation:** `dotnet build OpenWebUI.slnx` e `dotnet test tests/OpenWebUI.Api.Tests` verdes.
+- [x] **T5 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
@@ -94,13 +94,18 @@ tests/OpenWebUI.Api.Tests/
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma. Direção aprovada pelo usuário em 2026-12-04.
+
+## Delivered
+
+- [PR #832](https://github.com/afonsoft/OpenWebUiCode/pull/832) merged into `main`.
+
