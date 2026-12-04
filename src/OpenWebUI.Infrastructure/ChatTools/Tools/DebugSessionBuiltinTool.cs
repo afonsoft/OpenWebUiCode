@@ -1,0 +1,509 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using OpenWebUI.Infrastructure.Sandbox;
+using OpenWebUI.Infrastructure.Services;
+
+namespace OpenWebUI.Infrastructure.ChatTools.Tools;
+
+/// <summary>
+/// Controla sessões reais de debugging via Debug Adapter Protocol
+/// (SPEC-20261204-dap-debugger). O adapter é explícito e a sessão é efêmera,
+/// isolada por usuário/run/workspace/nome.
+/// </summary>
+public sealed class DebugSessionBuiltinTool(
+    DebugSessionService? sessions = null,
+    ConfigService? config = null,
+    AgentSecretsEnvService? agentEnv = null) : IBuiltinChatTool
+{
+    private readonly DebugSessionService _sessions = sessions ?? new DebugSessionService();
+    private readonly ConfigService? _config = config;
+    private readonly AgentSecretsEnvService? _agentEnv = agentEnv;
+
+    public string Name => "debug_session";
+    public string Description =>
+        "Control real debugging sessions through the Debug Adapter Protocol: start/stop/status, breakpoints, stepping, stack, variables, evaluate and debuggee output.";
+    public ApprovalTier Tier => ApprovalTier.Exec;
+
+    public string ParametersJson => """
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["start", "stop", "status", "continue", "pause", "step_over", "step_into", "step_out", "breakpoints", "stack", "variables", "evaluate", "output"]
+            },
+            "session": { "type": "string", "default": "default" },
+            "adapterCommand": { "type": "string" },
+            "adapterArgs": { "type": "array", "items": { "type": "string" } },
+            "launch": { "type": "object" },
+            "path": { "type": "string" },
+            "lines": { "type": "array", "items": { "type": "integer" } },
+            "breakpoints": { "type": "array", "items": { "type": "object" } },
+            "threadId": { "type": "integer" },
+            "frameId": { "type": "integer" },
+            "variablesReference": { "type": "integer" },
+            "depth": { "type": "integer", "default": 1 },
+            "expression": { "type": "string" },
+            "context": { "type": "string" }
+          },
+          "required": ["action"]
+        }
+        """;
+
+    public async Task<BuiltinToolResult> ExecuteAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    {
+        if (!args.TryGetProperty("action", out var actionEl)
+            || actionEl.ValueKind != JsonValueKind.String)
+        {
+            return new BuiltinToolResult("Parâmetro 'action' inválido.");
+        }
+        var action = actionEl.GetString() ?? string.Empty;
+        if (args.TryGetProperty("session", out var sessionEl)
+            && sessionEl.ValueKind != JsonValueKind.String)
+        {
+            return new BuiltinToolResult(
+                "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
+        }
+        var sessionName = ReadString(args, "session") ?? "default";
+        if (!Regex.IsMatch(sessionName, "^[A-Za-z0-9._-]{1,64}$"))
+        {
+            return new BuiltinToolResult(
+                "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
+        }
+        var key = DebugSessionService.KeyFor(
+            context.UserId, context.ChatId, context.RunId,
+            context.WorkspacePath, sessionName);
+        var secrets = _agentEnv is null
+            ? null
+            : (await _agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
+
+        try
+        {
+            var outcome = action switch
+            {
+                "start" => await StartAsync(args, context, key, ct),
+                "stop" => await _sessions.StopAsync(key, ct),
+                "status" => await _sessions.ExecuteAsync(key,
+                    async (session, token) => new
+                    {
+                        stderr = session.IsTerminal
+                            ? string.Empty
+                            : SecretScrubber.Scrub((await session.ClientAsync()).ConsumeStderr(), secrets),
+                    }, ct, allowTerminal: true),
+                "output" => await _sessions.ExecuteAsync(key,
+                    async (session, token) =>
+                    {
+                        var client = await session.ClientAsync();
+                        return new
+                        {
+                            output = Limit(SecretScrubber.Scrub(session.ReadOutput(), secrets) ?? string.Empty),
+                            stderr = Limit(SecretScrubber.Scrub(client.ConsumeStderr(), secrets) ?? string.Empty),
+                        };
+                    }, ct, allowTerminal: true),
+                "breakpoints" => await BreakpointsAsync(args, context, key, secrets, ct),
+                "stack" => await StackAsync(key, secrets, ct),
+                "variables" => await VariablesAsync(args, key, secrets, ct),
+                "evaluate" => await EvaluateAsync(args, key, secrets, ct),
+                "continue" or "pause" or "step_over" or "step_into" or "step_out" =>
+                    await ControlAsync(action, key, secrets, ct),
+                _ => new DebugActionOutcome("error", false, null, null, null,
+                    $"action '{action}' desconhecida"),
+            };
+            return BuildResult(action, sessionName, outcome, secrets);
+        }
+        catch (ArgumentException ex)
+        {
+            return new BuiltinToolResult(ex.Message);
+        }
+    }
+
+    private async Task<DebugActionOutcome> StartAsync(
+        JsonElement args, BuiltinToolContext context, string key, CancellationToken ct)
+    {
+        var adapterCommand = ReadString(args, "adapterCommand")
+            ?? throw new ArgumentException("start exige 'adapterCommand'.");
+        if (!args.TryGetProperty("launch", out var launch) || launch.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("start exige objeto 'launch'.");
+        }
+        ValidateLaunchPaths(launch, context.WorkspacePath);
+        var adapterArgs = ReadStringArray(args, "adapterArgs");
+        var commandLine = string.Join(' ', new[] { adapterCommand }.Concat(adapterArgs));
+        var risk = CommandRiskClassifier.Classify(commandLine, context.WorkspacePath);
+        if (!risk.Allowed)
+        {
+            throw new ArgumentException($"adapterCommand recusado: {risk.Reason}");
+        }
+        return await _sessions.StartAsync(
+            key,
+            launchCt => CreateLaunchAsync(context, adapterCommand, adapterArgs, launchCt),
+            launch.Clone(), ct);
+    }
+
+    /// <summary>Cria o adapter plain ou confinado conforme a sandbox atual.</summary>
+    private async Task<DebugLaunch> CreateLaunchAsync(
+        BuiltinToolContext context, string adapterCommand,
+        IReadOnlyList<string> adapterArgs, CancellationToken ct)
+    {
+        const string degradedWarning =
+            "[sandbox] bwrap indisponível — debug adapter sem confinamento.";
+        ProcessStartInfo PlainPsi() => new()
+        {
+            FileName = adapterCommand,
+            WorkingDirectory = context.WorkspacePath,
+        };
+        ProcessStartInfo CreatePlainPsi()
+        {
+            var psi = PlainPsi();
+            foreach (var arg in adapterArgs)
+            {
+                psi.ArgumentList.Add(arg);
+            }
+            return psi;
+        }
+
+        if (_config is null || !await SandboxExec.EnabledAsync(_config, ct))
+        {
+            return new DebugLaunch(CreatePlainPsi());
+        }
+        var sessionKey = context.RunId ?? context.ChatId ?? context.UserId;
+        var scope = await SandboxScope.LoadAsync(_config, sessionKey, ct);
+        if (scope.IsExcluded(Name))
+        {
+            return new DebugLaunch(CreatePlainPsi(),
+                Warning: $"tool '{Name}' excluída do sandbox (sandbox.excluded)");
+        }
+        var bwrap = BwrapBuilder.FindBwrap();
+        if (bwrap is null)
+        {
+            return new DebugLaunch(CreatePlainPsi(), Warning: degradedWarning);
+        }
+
+        SandboxProxyServer? proxy = null;
+        try
+        {
+            int? proxyPort = null;
+            if (scope.NetworkEnabled)
+            {
+                proxy = SandboxProxyServer.Start(
+                    scope.AllowedDomains,
+                    host => DomainAllowlist.IsAllowed(
+                        host, SandboxScope.GrantedDomains(sessionKey).ToArray()));
+                proxyPort = proxy.Port;
+            }
+            var command = string.Join(' ',
+                new[] { adapterCommand }.Concat(adapterArgs).Select(ShellQuote));
+            var psi = BwrapBuilder.Build(
+                bwrap, "exec " + command, context.WorkspacePath, scope,
+                proxyPort, env: null);
+            return new DebugLaunch(psi, proxy);
+        }
+        catch
+        {
+            if (proxy is not null)
+            {
+                await proxy.DisposeAsync();
+            }
+            throw;
+        }
+    }
+
+    private static string ShellQuote(string value) =>
+        "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+
+    private async Task<DebugActionOutcome> BreakpointsAsync(
+        JsonElement args, BuiltinToolContext context, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
+    {
+        var rawPath = ReadString(args, "path")
+            ?? throw new ArgumentException("breakpoints exige 'path'.");
+        var path = WorkspacePath(rawPath, context.WorkspacePath);
+        List<Dictionary<string, object?>> breakpoints;
+        if (args.TryGetProperty("breakpoints", out var bps) && bps.ValueKind == JsonValueKind.Array)
+        {
+            breakpoints = bps.EnumerateArray().Select(bp =>
+            {
+                if (bp.ValueKind != JsonValueKind.Object
+                    || !bp.TryGetProperty("line", out var line)
+                    || line.ValueKind != JsonValueKind.Number)
+                {
+                    throw new ArgumentException("cada breakpoint exige line numérica.");
+                }
+                var item = new Dictionary<string, object?> { ["line"] = line.GetInt32() };
+                if (bp.TryGetProperty("column", out var col) && col.ValueKind == JsonValueKind.Number)
+                {
+                    item["column"] = col.GetInt32();
+                }
+                if (bp.TryGetProperty("condition", out var cond) && cond.ValueKind == JsonValueKind.String)
+                {
+                    item["condition"] = cond.GetString();
+                }
+                return item;
+            }).ToList();
+        }
+        else if (args.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+        {
+            breakpoints = lines.EnumerateArray().Select(line =>
+            {
+                if (line.ValueKind != JsonValueKind.Number)
+                {
+                    throw new ArgumentException("lines deve conter apenas números.");
+                }
+                return new Dictionary<string, object?> { ["line"] = line.GetInt32() };
+            }).ToList();
+        }
+        else
+        {
+            throw new ArgumentException("breakpoints exige 'lines' ou 'breakpoints'.");
+        }
+        return await _sessions.ExecuteAsync(key, async (session, token) =>
+        {
+            var client = await session.ClientAsync();
+            var response = await client.RequestAsync("setBreakpoints", new
+            {
+                source = new { path },
+                breakpoints,
+            }, session.Timeout, token);
+            return ScrubJson(Body(response), secrets);
+        }, ct);
+    }
+
+    private async Task<DebugActionOutcome> StackAsync(
+        string key, IReadOnlyCollection<string>? secrets, CancellationToken ct) =>
+        await _sessions.ExecuteAsync(key, async (session, token) =>
+        {
+            var client = await session.ClientAsync();
+            var thread = await session.RequireThreadAsync(client, token);
+            var response = await client.RequestAsync("stackTrace", new
+            {
+                threadId = thread,
+                startFrame = 0,
+                levels = 30,
+            }, session.Timeout, token);
+            var body = Body(response);
+            if (body.TryGetProperty("stackFrames", out var frames)
+                && frames.GetArrayLength() > 0
+                && frames[0].TryGetProperty("id", out var id))
+            {
+                session.FrameId = id.GetInt32();
+            }
+            return ScrubJson(body, secrets);
+        }, ct);
+
+    private async Task<DebugActionOutcome> VariablesAsync(
+        JsonElement args, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
+    {
+        var depth = ReadInt(args, "depth") ?? 1;
+        if (depth is < 0 or > 3)
+        {
+            throw new ArgumentException("depth deve ficar entre 0 e 3.");
+        }
+        return await _sessions.ExecuteAsync(key, async (session, token) =>
+        {
+            var client = await session.ClientAsync();
+            var reference = ReadInt(args, "variablesReference");
+            var frameId = ReadInt(args, "frameId") ?? session.FrameId;
+            if (reference is null)
+            {
+                if (frameId is null)
+                {
+                    throw new InvalidOperationException("sem frame selecionado; execute stack ou informe frameId/variablesReference");
+                }
+                var scopes = await client.RequestAsync("scopes", new { frameId },
+                    session.Timeout, token);
+                var scopesBody = Body(scopes);
+                if (!scopesBody.TryGetProperty("scopes", out var scopeArray)
+                    || scopeArray.GetArrayLength() == 0)
+                {
+                    throw new InvalidOperationException("adapter não retornou scopes");
+                }
+                reference = scopeArray[0].GetProperty("variablesReference").GetInt32();
+            }
+            var variables = await ExpandVariablesAsync(client, reference.Value, depth, session.Timeout, secrets, token);
+            return new { variables };
+        }, ct);
+    }
+
+    private static async Task<List<object?>> ExpandVariablesAsync(
+        DapClient client, int reference, int depth, TimeSpan timeout,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
+    {
+        var response = await client.RequestAsync("variables", new { variablesReference = reference }, timeout, ct);
+        var body = Body(response);
+        if (!body.TryGetProperty("variables", out var vars))
+        {
+            return [];
+        }
+        var result = new List<object?>();
+        foreach (var variable in vars.EnumerateArray().Take(80))
+        {
+            var item = ScrubJson(variable, secrets);
+            if (depth > 0
+                && item is Dictionary<string, object?> fields
+                && variable.TryGetProperty("variablesReference", out var childRef)
+                && childRef.GetInt32() > 0
+                && ((variable.TryGetProperty("namedVariables", out var named)
+                        && named.GetInt32() > 0)
+                    || (variable.TryGetProperty("indexedVariables", out var indexed)
+                        && indexed.GetInt32() > 0)))
+            {
+                fields["children"] = await ExpandVariablesAsync(
+                    client, childRef.GetInt32(), depth - 1, timeout, secrets, ct);
+            }
+            result.Add(item);
+        }
+        return result;
+    }
+
+    private async Task<DebugActionOutcome> EvaluateAsync(
+        JsonElement args, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct)
+    {
+        var expression = ReadString(args, "expression")
+            ?? throw new ArgumentException("evaluate exige 'expression'.");
+        return await _sessions.ExecuteAsync(key, async (session, token) =>
+        {
+            var client = await session.ClientAsync();
+            var arguments = new Dictionary<string, object?> { ["expression"] = expression };
+            var frameId = ReadInt(args, "frameId") ?? session.FrameId;
+            if (frameId is not null)
+            {
+                arguments["frameId"] = frameId;
+            }
+            var context = ReadString(args, "context");
+            if (context is not null)
+            {
+                arguments["context"] = context;
+            }
+            var response = await client.RequestAsync("evaluate", arguments, session.Timeout, token);
+            return ScrubJson(Body(response), secrets);
+        }, ct);
+    }
+
+    private async Task<DebugActionOutcome> ControlAsync(
+        string action, string key,
+        IReadOnlyCollection<string>? secrets, CancellationToken ct) =>
+        await _sessions.ExecuteAsync(key, async (session, token) =>
+        {
+            var client = await session.ClientAsync();
+            var thread = await session.RequireThreadAsync(client, token);
+            var command = action switch
+            {
+                "continue" => "continue",
+                "pause" => "pause",
+                "step_over" => "next",
+                "step_into" => "stepIn",
+                "step_out" => "stepOut",
+                _ => throw new InvalidOperationException("ação inválida"),
+            };
+            var response = await client.RequestAsync(command, new { threadId = thread }, session.Timeout, token);
+            return ScrubJson(Body(response), secrets);
+        }, ct);
+
+    private static BuiltinToolResult BuildResult(
+        string action, string sessionName, DebugActionOutcome outcome,
+        IReadOnlyCollection<string>? secrets)
+    {
+        var payload = new
+        {
+            action,
+            session = sessionName,
+            state = outcome.State,
+            sessionReused = outcome.SessionReused,
+            threadId = outcome.ThreadId,
+            frameId = outcome.FrameId,
+            data = outcome.Data,
+            warning = outcome.Warning,
+            error = outcome.Error,
+        };
+        var text = outcome.Error is not null
+            ? $"debug_session {action}: erro — {SecretScrubber.Scrub(outcome.Error, secrets)}"
+            : $"debug_session {action}: {outcome.State}";
+        if (!string.IsNullOrEmpty(outcome.Warning))
+        {
+            text += "\n" + outcome.Warning;
+        }
+        return new BuiltinToolResult(text, payload, Refused: outcome.Error is not null);
+    }
+
+    private static void ValidateLaunchPaths(JsonElement launch, string workspace)
+    {
+        foreach (var property in launch.EnumerateObject())
+        {
+            if (property.Name is not ("program" or "cwd")
+                || property.Value.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+            WorkspacePath(property.Value.GetString() ?? string.Empty, workspace);
+        }
+    }
+
+    private static string WorkspacePath(string input, string workspace)
+    {
+        var root = Path.GetFullPath(workspace);
+        var full = Path.GetFullPath(Path.IsPathRooted(input) ? input : Path.Join(root, input));
+        if (!full.Equals(root, StringComparison.Ordinal)
+            && !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("path fora do workspace.");
+        }
+        return full;
+    }
+
+    private static JsonElement Body(JsonElement response) =>
+        response.TryGetProperty("body", out var body) ? body : default;
+
+    private static string? ReadString(JsonElement args, string name) =>
+        args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
+            ? el.GetString() : null;
+
+    private static int? ReadInt(JsonElement args, string name) =>
+        args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number
+            ? el.GetInt32() : null;
+
+    private static IReadOnlyList<string> ReadStringArray(JsonElement args, string name)
+    {
+        if (!args.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return el.EnumerateArray().Select(x =>
+        {
+            if (x.ValueKind != JsonValueKind.String)
+            {
+                throw new ArgumentException($"parâmetro '{name}' deve conter apenas strings.");
+            }
+            return x.GetString() ?? string.Empty;
+        }).ToArray();
+    }
+
+    private static string Limit(string value) =>
+        value.Length > 16_000 ? value[..16_000] : value;
+
+    private static object? ScrubJson(
+        JsonElement element, IReadOnlyCollection<string>? secrets)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                return element.EnumerateObject().ToDictionary(
+                    x => x.Name, x => ScrubJson(x.Value, secrets));
+            case JsonValueKind.Array:
+                return element.EnumerateArray().Select(x => ScrubJson(x, secrets)).ToList();
+            case JsonValueKind.String:
+                return Limit(SecretScrubber.Scrub(element.GetString(), secrets) ?? string.Empty);
+            case JsonValueKind.Number:
+                return element.TryGetInt64(out var i) ? i : element.GetDouble();
+            case JsonValueKind.True:
+                return true;
+            case JsonValueKind.False:
+                return false;
+            default:
+                return null;
+        }
+    }
+}
