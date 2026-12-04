@@ -100,7 +100,7 @@ public static class SandboxedProcessRunner
                 psi, timeout, options, ct);
             // Falha de spawn do bwrap (exit 1 imediato + erro de args) →
             // fallback sem sandbox com aviso.
-            if (outcome is { ExitCode: -1 })
+            if (outcome is { ExitCode: -1, TimedOut: false } && !ct.IsCancellationRequested)
             {
                 var fallback = await ChatProcessRunner.RunAsync(
                     command, workspacePath, timeout, options, ct);
