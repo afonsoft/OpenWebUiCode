@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-resilient-edit-matching` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -69,18 +69,18 @@ tests/OpenWebUI.Api.Tests/
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** whitespace final difere **when** edit ocorre **then** fallback aplica exatamente uma substituição
-- [ ] **Given** duas regiões candidatas existem **when** fallback é necessário **then** erro de ambiguidade sem mutação
-- [ ] **Given** match exato existe **when** edit ocorre **then** estratégia reportada é exact
-- [ ] **Given** nenhuma região existe **when** edit ocorre **then** erro preserva diagnóstico útil
+- [x] **Given** whitespace final difere **when** edit ocorre **then** fallback aplica exatamente uma substituição
+- [x] **Given** duas regiões candidatas existem **when** fallback é necessário **then** erro de ambiguidade sem mutação
+- [x] **Given** match exato existe **when** edit ocorre **then** estratégia reportada é exact
+- [x] **Given** nenhuma região existe **when** edit ocorre **then** erro preserva diagnóstico útil
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** confirmar APIs/contratos existentes.
-- [ ] **T2 — Implementation:** implementar o mínimo completo da SPEC.
-- [ ] **T3 — Tests:** adicionar testes NUnit cobrindo critérios e edge cases.
-- [ ] **T4 — Validation:** `dotnet build OpenWebUI.slnx` e `dotnet test tests/OpenWebUI.Api.Tests` verdes.
-- [ ] **T5 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
+- [x] **T1 — Discovery:** confirmar APIs/contratos existentes.
+- [x] **T2 — Implementation:** implementar o mínimo completo da SPEC.
+- [x] **T3 — Tests:** adicionar testes NUnit cobrindo critérios e edge cases.
+- [x] **T4 — Validation:** `dotnet build OpenWebUI.slnx` e `dotnet test tests/OpenWebUI.Api.Tests` verdes.
+- [x] **T5 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
@@ -93,13 +93,17 @@ tests/OpenWebUI.Api.Tests/
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma. Direção aprovada pelo usuário em 2026-12-04.
+
+## Delivered
+
+- [PR #830](https://github.com/afonsoft/OpenWebUiCode/pull/830) merged into `main`.
