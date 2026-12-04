@@ -279,6 +279,32 @@ public class ScmLoopBuiltinToolTests
     }
 
     [Test]
+    public async Task ScmLoop_MergePr_SemNumero_BuscaDetalheAntesDoGate()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
+        await Tool().ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        await _config.SetAsync("Scm:AutoMerge", true, default);
+        var branch = CurrentBranch(dir);
+        var listPr = PrJson(branch).Replace(",\"mergeable\":true", string.Empty);
+        var detailPr = PrJson(branch);
+        var http = new StubHttpHandler();
+        http.Enqueue(HttpStatusCode.OK, $"[{listPr}]");
+        http.Enqueue(HttpStatusCode.OK, detailPr);
+        http.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"success"}]}""");
+        http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
+        http.Enqueue(HttpStatusCode.OK, """{"merged":true,"sha":"abc123","message":"Merged"}""");
+        var result = await Tool(http).ExecuteAsync(
+            Args("""{"action":"merge_pr","confirm":true}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(http.Requests.Count(r => r.Method == "GET" && r.Url.Contains("/pulls/7")), Is.EqualTo(1));
+            Assert.That(http.Requests.Any(r => r.Method == "PUT"), Is.True);
+        });
+    }
+
+    [Test]
     public async Task ScmLoop_PrepareBranch_NomeExistente_UsaSufixoDeterministico()
     {
         var dir = await NewRepoAsync();

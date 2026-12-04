@@ -248,6 +248,8 @@ public sealed class ScmLoopBuiltinTool(
         var resolved = await ResolvePrAsync(workdir, binding, args, userId, ct);
         if (resolved.Error is not null) return new ScmOutcome(false, Error: resolved.Error);
         var (owner, repo, pr, _) = resolved;
+        if (!args.TryGetProperty("number", out _))
+            pr = await github.GetScmPullAsync(userId, owner, repo, pr!.Number, ct) ?? pr;
         if (pr!.Draft) return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "PR draft não pode ser mergeado");
         if (!pr.Mergeable) return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "PR não está mergeable");
         var checks = await github.GetChecksAsync(userId, owner, repo, pr.HeadSha, ct);
