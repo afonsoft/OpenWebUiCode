@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-scm-loop-automation` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -117,28 +117,28 @@ Não expõe endpoints HTTP novos. A interface é a built-in tool `scm_loop` cons
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um repo local limpo **when** `status` é chamado **then** branch, dirty e remote sanitizado são retornados sem token/userinfo.
-- [ ] **Given** HEAD em `main` **when** `prepare_branch` é chamado **then** uma branch `feature/agent-*` é criada e HEAD deixa de ser protegida.
-- [ ] **Given** HEAD em branch feature existente **when** `prepare_branch` é chamado **then** a branch é reutilizada sem renomear/resetar.
-- [ ] **Given** mudanças no workspace **when** `commit` é chamado **then** commit acontece sem `--no-verify`, respeitando hooks e retornando sha.
-- [ ] **Given** hook de pre-commit que falha **when** `commit` é chamado **then** erro é retornado e nenhum commit é criado.
-- [ ] **Given** branch protegida **when** `commit` ou `push` é chamado diretamente **then** a ação é recusada antes de mutar.
-- [ ] **Given** remote fake/local **when** `push` é chamado **then** upstream é configurado e force-push não aparece nos argumentos.
-- [ ] **Given** API GitHub fake sem PR existente **when** `open_pr` é chamado **then** POST correto é feito e number/url são retornados.
-- [ ] **Given** PR aberto existente para head/base **when** `open_pr` é chamado **then** o PR existente é reutilizado sem duplicar.
-- [ ] **Given** checks inicialmente pendentes e depois verdes **when** `checks` usa `waitSeconds` **then** polling termina em `success` dentro do limite.
-- [ ] **Given** checks falhando ou pending além do limite **when** `merge_pr` é chamado **then** merge é recusado e nada é mutado.
-- [ ] **Given** `Scm:AutoMerge` desabilitado ou `confirm` ausente **when** `merge_pr` é chamado **then** recusa ocorre antes de chamar a API de merge.
-- [ ] **Given** PR mergeable verde e política habilitada **when** `merge_pr` é chamado com squash **then** API de merge recebe método squash e branch só é deletada quando solicitado/após sucesso.
-- [ ] **Given** remote ou erro da API contendo token/userinfo **when** retornado **then** texto e payload ficam scrubbed.
+- [x] **Given** um repo local limpo **when** `status` é chamado **then** branch, dirty e remote sanitizado são retornados sem token/userinfo.
+- [x] **Given** HEAD em `main` **when** `prepare_branch` é chamado **then** uma branch `feature/agent-*` é criada e HEAD deixa de ser protegida.
+- [x] **Given** HEAD em branch feature existente **when** `prepare_branch` é chamado **then** a branch é reutilizada sem renomear/resetar.
+- [x] **Given** mudanças no workspace **when** `commit` é chamado **then** commit acontece sem `--no-verify`, respeitando hooks e retornando sha.
+- [x] **Given** hook de pre-commit que falha **when** `commit` é chamado **then** erro é retornado e nenhum commit é criado.
+- [x] **Given** branch protegida **when** `commit` ou `push` é chamado diretamente **then** a ação é recusada antes de mutar.
+- [x] **Given** remote fake/local **when** `push` é chamado **then** upstream é configurado e force-push não aparece nos argumentos.
+- [x] **Given** API GitHub fake sem PR existente **when** `open_pr` é chamado **then** POST correto é feito e number/url são retornados.
+- [x] **Given** PR aberto existente para head/base **when** `open_pr` é chamado **then** o PR existente é reutilizado sem duplicar.
+- [x] **Given** checks inicialmente pendentes e depois verdes **when** `checks` usa `waitSeconds` **then** polling termina em `success` dentro do limite.
+- [x] **Given** checks falhando ou pending além do limite **when** `merge_pr` é chamado **then** merge é recusado e nada é mutado.
+- [x] **Given** `Scm:AutoMerge` desabilitado ou `confirm` ausente **when** `merge_pr` é chamado **then** recusa ocorre antes de chamar a API de merge.
+- [x] **Given** PR mergeable verde e política habilitada **when** `merge_pr` é chamado com squash **then** API de merge recebe método squash e branch só é deletada quando solicitado/após sucesso.
+- [x] **Given** remote ou erro da API contendo token/userinfo **when** retornado **then** texto e payload ficam scrubbed.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** mapear exatamente os métodos git/GitHub existentes reutilizáveis e contratos de binding.
-- [ ] **T2 — Git local:** estender helpers para status/ahead/behind, branch, commit sem bypass e push seguro.
-- [ ] **T3 — GitHub API:** adicionar create/find/update/merge PR e polling de checks reutilizando autenticação/scrubbing.
-- [ ] **T4 — Tool:** implementar `scm_loop` com validação, tier, payload estruturado e integração DI.
-- [ ] **T5 — Tests:** criar testes NUnit para todos os acceptance criteria com repo local e GitHub fake.
+- [x] **T1 — Discovery:** mapear exatamente os métodos git/GitHub existentes reutilizáveis e contratos de binding.
+- [x] **T2 — Git local:** estender helpers para status/ahead/behind, branch, commit sem bypass e push seguro.
+- [x] **T3 — GitHub API:** adicionar create/find/update/merge PR e polling de checks reutilizando autenticação/scrubbing.
+- [x] **T4 — Tool:** implementar `scm_loop` com validação, tier, payload estruturado e integração DI.
+- [x] **T5 — Tests:** criar testes NUnit para todos os acceptance criteria com repo local e GitHub fake.
 - [ ] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
 - [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
