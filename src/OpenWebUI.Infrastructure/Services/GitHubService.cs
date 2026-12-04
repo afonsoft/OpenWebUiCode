@@ -790,7 +790,10 @@ public sealed class GitHubService(
         GetNestedString(pr, "base", "ref") ?? string.Empty,
         pr.TryGetProperty("draft", out var d) && d.GetBoolean(),
         pr.TryGetProperty("mergeable", out var m) && m.ValueKind == JsonValueKind.True,
-        GetString(pr, "title") ?? string.Empty);
+        GetString(pr, "title") ?? string.Empty,
+        pr.TryGetProperty("head", out var head) && head.ValueKind == JsonValueKind.Object
+            ? GetNestedString(head, "repo", "full_name") ?? string.Empty
+            : string.Empty);
 
     private async Task<(HttpStatusCode Status, string? Text)> SendTextAsync(
         string token, HttpMethod method, string uri, CancellationToken ct, HttpContent? content = null)
@@ -837,4 +840,4 @@ public sealed class GitHubService(
 /// <summary>Metadados mínimos de PR para automação SCM.</summary>
 public sealed record ScmPullInfo(
     int Number, string Url, string HeadRef, string HeadSha, string BaseRef,
-    bool Draft, bool Mergeable, string Title);
+    bool Draft, bool Mergeable, string Title, string HeadRepoFullName);

@@ -178,7 +178,7 @@ public sealed class ScmLoopBuiltinTool(
             ? await Git(workdir, ct, "push", "-u", "origin", "HEAD")
             : await Git(workdir, ct, "push", "origin", "HEAD");
         return push.Ok
-            ? new ScmOutcome(true, new { branch = status.Branch, pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
+            ? new ScmOutcome(true, new { remote = "origin", branch = status.Branch, refspec = $"HEAD:{status.Branch}", pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
             : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
     }
 
@@ -252,12 +252,17 @@ public sealed class ScmLoopBuiltinTool(
         var checks = await github.GetChecksAsync(userId, owner, repo, pr.HeadSha, ct);
         if (checks?.State != "success")
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, CiState: checks?.State, Error: $"checks não estão verdes ({checks?.State ?? "indisponível"})");
+        var deleteRequested = args.TryGetProperty("deleteBranch", out var db) && db.ValueKind == JsonValueKind.True;
+        var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
+        if (deleteRequested && protectedSet.Contains(pr.HeadRef))
+            return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "deleteBranch recusado para branch protegida");
         var merged = await github.MergePullAsync(userId, owner, repo, pr.Number, method, ct);
         if (!merged.Merged)
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: merged.Message ?? $"GitHub status {(int)merged.Status}");
-        var delete = args.TryGetProperty("deleteBranch", out var db) && db.ValueKind == JsonValueKind.True;
-        var deleted = delete && await github.DeleteBranchAsync(userId, owner, repo, pr.HeadRef, ct);
-        return new ScmOutcome(true, new { merged = true, sha = merged.Sha, method, deleted, message = merged.Message, prNumber = pr.Number, prUrl = pr.Url },
+        var delete = deleteRequested;
+        var sameRepoHead = string.Equals(pr.HeadRepoFullName, $"{owner}/{repo}", StringComparison.OrdinalIgnoreCase);
+        var deleted = delete && sameRepoHead && await github.DeleteBranchAsync(userId, owner, repo, pr.HeadRef, ct);
+        return new ScmOutcome(true, new { merged = true, sha = merged.Sha, method, deleted, forkHead = delete && !sameRepoHead, message = merged.Message, prNumber = pr.Number, prUrl = pr.Url },
             Branch: pr.HeadRef, PrNumber: pr.Number, PrUrl: pr.Url, Sha: merged.Sha);
     }
 
