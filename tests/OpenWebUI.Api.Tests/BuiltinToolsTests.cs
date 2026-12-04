@@ -2679,7 +2679,7 @@ public class BuiltinToolsTests
         var (_, wtDir, wt) = PrepararWorktreeDeRun("r-wt4");
         File.WriteAllText(Path.Join(wtDir, "a.txt"), "pendente\n");
 
-        var tool = new RunResultBuiltinTool(NewDb(), wt);
+        var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
             Args("""{"run_id":"r-wt4"}"""), Ctx(), default);
 
@@ -2945,7 +2945,7 @@ public class BuiltinToolsTests
     public async Task RunResult_Completed_DevolveConteudo()
     {
         var run = await SeedRunAsync(ChatRunStatus.Completed, content: "resposta do filho");
-        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService())
+        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
             .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
         Assert.That(result.Text, Does.Contain("resposta do filho"));
     }
@@ -2954,7 +2954,7 @@ public class BuiltinToolsTests
     public async Task RunResult_RunDeOutroUsuario_NotFound()
     {
         var run = await SeedRunAsync(ChatRunStatus.Completed, userId: "u2");
-        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService())
+        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
             .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
         Assert.That(result.Text, Does.Contain("não encontrada"));
     }
@@ -2963,7 +2963,7 @@ public class BuiltinToolsTests
     public async Task RunResult_AindaRodando_DevolveStatusSemConteudo()
     {
         var run = await SeedRunAsync(ChatRunStatus.Running);
-        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService())
+        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
             .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
         Assert.That(result.Text, Does.Contain("running"));
     }
@@ -2971,7 +2971,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task RunResult_SemRunId_PedeParametro()
     {
-        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService())
+        var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
             .ExecuteAsync(Args("{}"), Ctx(), default);
         Assert.That(result.Text, Does.Contain("run_id"));
     }
@@ -3253,4 +3253,279 @@ public class BuiltinToolsTests
             Args("""{"scope":"repo"}"""), Ctx(), default);
         Assert.That(r.Text, Does.Contain("nada a refletir"));
     }
+
+    // ---------------- delegate_task structured output (SPEC-20261204) ----------------
+
+    private const string StructuredSchemaJson = "{\"type\":\"object\",\"properties\":{\"summary\":{\"type\":\"string\"}},\"required\":[\"summary\"],\"additionalProperties\":false}";
+
+    private ChatRun SeedStructuredRun(
+        string id, string content, string schemaMode, int attempt = 0)
+    {
+        using var seedDb = NewDb();
+        var run = new ChatRun
+        {
+            Id = id,
+            ChatId = "c1",
+            UserId = "u1",
+            Model = "m/x",
+            Status = ChatRunStatus.Completed,
+            PartialContent = content,
+            RequestJson = JsonSerializer.Serialize(
+                new ChatCompletionRequest("m/x",
+                    [new ChatCompletionMessage("user", "produza json")],
+                    Stream: true, ToolIds: ["builtin:delegate_task"])),
+            CreatedAt = 1,
+        };
+        StructuredOutput.AttachContract(run,
+            new StructuredOutputContract(StructuredSchemaJson, schemaMode, attempt));
+        seedDb.ChatRuns.Add(run);
+        seedDb.SaveChanges();
+        return run;
+    }
+
+    [Test]
+    public async Task Delegate_OutputSchemaValido_InjetaContratoNoPromptEMetadata()
+    {
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args($$"""{"prompt":"resuma","wait":false,"output_schema":{{StructuredSchemaJson}},"schema_mode":"strict"}"""),
+            Ctx(), default);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
+            filha.RequestJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        var contract = StructuredOutput.ReadContract(filha.MetaJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(req.Messages[0].Content,
+                Does.Contain("Structured output contract"));
+            Assert.That(req.Messages[0].Content,
+                Does.Contain("Return no Markdown, no code fences"));
+            Assert.That(contract, Is.Not.Null);
+            Assert.That(contract!.Mode, Is.EqualTo("strict"));
+            Assert.That(contract.SchemaJson, Does.Contain("summary"));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_OutputSchemaInvalido_NaoCriaRunFilha()
+    {
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"output_schema":{"type":"object","properties":{"x":{"const":1}}}}"""),
+            Ctx(), default);
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("fora do subconjunto"));
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_ResumeChatId_ComOutputSchema_AnexaContratoNaRunRetomada()
+    {
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-structured", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args($$"""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-structured","output_schema":{{StructuredSchemaJson}}}"""),
+            Ctx(), default);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var run = db.ChatRuns.Single(r => r.Id == _fakeDispatcher.Enqueued[0]);
+        var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
+            run.RequestJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        var contract = StructuredOutput.ReadContract(run.MetaJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ChatId, Is.EqualTo("alvo-structured"));
+            Assert.That(contract, Is.Not.Null);
+            Assert.That(req.Messages[0].Content,
+                Does.Contain("Structured output contract"));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_WaitTrue_OutputValido_DevolveStructuredOutput()
+    {
+        SeedParentChatRun();
+        var pending = NovaDelegateTool().ExecuteAsync(
+            Args($$"""{"prompt":"resuma","wait":true,"output_schema":{{StructuredSchemaJson}}}"""),
+            Ctx(), default);
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
+        while (!_fakeDispatcher.Enqueued.Any() && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.That(_fakeDispatcher.Enqueued, Is.Not.Empty);
+
+        using (var db = NewDb())
+        {
+            var filha = db.ChatRuns.Single(r => r.Id == _fakeDispatcher.Enqueued[0]);
+            filha.Status = ChatRunStatus.Completed;
+            filha.PartialContent = """{"summary":"ok"}""";
+            db.SaveChanges();
+        }
+
+        var res = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        var payload = JsonSerializer.SerializeToElement(res.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("valid"));
+            Assert.That(payload.GetProperty("structured_output")
+                .GetProperty("summary").GetString(), Is.EqualTo("ok"));
+            Assert.That(payload.GetProperty("outputRunId").GetString(),
+                Is.EqualTo(payload.GetProperty("childRunId").GetString()));
+            Assert.That(res.Text, Does.Contain("structured output validado"));
+        });
+    }
+
+    [Test]
+    public async Task RunResult_OutputValidoEmWaitFalse_DevolveStructuredOutput()
+    {
+        var run = SeedStructuredRun(
+            "rs-valid", """{"summary":"ok"}""", "strict");
+        var res = await new RunResultBuiltinTool(
+                NewDb(), NovaWorktreeService(), _fakeDispatcher)
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+        var payload = JsonSerializer.SerializeToElement(res.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("valid"));
+            Assert.That(payload.GetProperty("structured_output")
+                .GetProperty("summary").GetString(), Is.EqualTo("ok"));
+            Assert.That(res.Text.Trim(), Is.EqualTo("""{"summary":"ok"}"""));
+        });
+    }
+
+    [Test]
+    public async Task RunResult_OutputInvalidoStrict_RetryFalhaObjetivamente()
+    {
+        var run = SeedStructuredRun("rs-invalid", "```json\n{}\n```", "strict");
+        var tool = new RunResultBuiltinTool(
+            NewDb(), NovaWorktreeService(), _fakeDispatcher);
+        var first = await tool.ExecuteAsync(
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+        var firstPayload = JsonSerializer.SerializeToElement(first.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstPayload.GetProperty("validation_status").GetString(),
+                Is.EqualTo("correcting"));
+            Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        });
+
+        var retryId = _fakeDispatcher.Enqueued[0];
+        using (var db = NewDb())
+        {
+            var retry = db.ChatRuns.Single(r => r.Id == retryId);
+            var retryRequest = JsonSerializer.Deserialize<ChatCompletionRequest>(
+                retry.RequestJson,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(retryRequest.Messages.Select(m => m.Role),
+                    Is.EqualTo(new[] { "user", "assistant", "user" }));
+                Assert.That(retryRequest.Messages[1].Content, Is.EqualTo("```json\n{}\n```"));
+                Assert.That(retryRequest.Messages[2].Content,
+                    Does.Contain("Validation error"));
+                Assert.That(retryRequest.Messages[2].Content,
+                    Does.Contain("Return only corrected JSON"));
+            });
+            retry.Status = ChatRunStatus.Completed;
+            retry.PartialContent = "ainda prosa";
+            db.SaveChanges();
+        }
+
+        var second = await tool.ExecuteAsync(
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+        var payload = JsonSerializer.SerializeToElement(second.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("invalid"));
+            Assert.That(payload.GetProperty("structured_output").ValueKind,
+                Is.EqualTo(JsonValueKind.Null));
+            Assert.That(payload.GetProperty("schema_mode").GetString(), Is.EqualTo("strict"));
+            Assert.That(second.Text, Does.Contain("Structured output validation failed"));
+        });
+    }
+
+    [Test]
+    public async Task RunResult_OutputInvalido_ColheitasConcorrentes_CriamNoMaximoUmRetry()
+    {
+        var run = SeedStructuredRun("rs-race", "prosa inválida", "strict");
+        var calls = Enumerable.Range(0, 2).Select(_ =>
+            new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
+                .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default));
+        await Task.WhenAll(calls);
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+            Assert.That(db.ChatRuns.Count(), Is.EqualTo(2),
+                "somente a run original + uma retentativa corretiva");
+        });
+    }
+
+    [Test]
+    public async Task RunResult_OutputInvalidoPermissive_RetryFalhaComWarningETextoOriginal()
+    {
+        var run = SeedStructuredRun("rs-permissive", "texto original", "permissive");
+        var tool = new RunResultBuiltinTool(
+            NewDb(), NovaWorktreeService(), _fakeDispatcher);
+        await tool.ExecuteAsync(
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+        var retryId = _fakeDispatcher.Enqueued[0];
+        using (var db = NewDb())
+        {
+            var retry = db.ChatRuns.Single(r => r.Id == retryId);
+            retry.Status = ChatRunStatus.Completed;
+            retry.PartialContent = "retry inválido";
+            db.SaveChanges();
+        }
+
+        var res = await tool.ExecuteAsync(
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+        var payload = JsonSerializer.SerializeToElement(res.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("invalid"));
+            Assert.That(payload.GetProperty("structured_output").ValueKind,
+                Is.EqualTo(JsonValueKind.Null));
+            Assert.That(res.Text, Does.Contain("texto original"));
+            Assert.That(res.Text, Does.Contain("structured output validation failed"));
+        });
+    }
+
+    [Test]
+    public async Task RunResult_SemSchema_MantemPayloadLegado()
+    {
+        var run = await SeedRunAsync(ChatRunStatus.Completed, content: "texto legado");
+        var res = await new RunResultBuiltinTool(
+                NewDb(), NovaWorktreeService(), _fakeDispatcher)
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+        var payload = JsonSerializer.SerializeToElement(res.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.TryGetProperty("structured_output", out _), Is.False);
+            Assert.That(payload.TryGetProperty("validation_status", out _), Is.False);
+            Assert.That(res.Text, Is.EqualTo("texto legado"));
+        });
+    }
+
 }
