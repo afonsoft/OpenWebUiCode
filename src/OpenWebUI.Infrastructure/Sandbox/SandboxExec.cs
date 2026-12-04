@@ -28,7 +28,8 @@ public static class SandboxExec
         ConfigService config,
         TimeSpan timeout,
         ChatProcessRunner.RunOptions? options = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<string>? extraWriteScopes = null)
     {
         if (!await EnabledAsync(config, ct))
         {
@@ -39,6 +40,13 @@ public static class SandboxExec
 
         var sessionKey = context.RunId ?? context.ChatId ?? context.UserId;
         var scope = await SandboxScope.LoadAsync(config, sessionKey, ct);
+        if (extraWriteScopes is { Count: > 0 })
+        {
+            scope = scope with
+            {
+                WriteScopes = scope.WriteScopes.Concat(extraWriteScopes).Distinct().ToArray(),
+            };
+        }
         if (scope.IsExcluded(toolName))
         {
             var plain = await ChatProcessRunner.RunAsync(

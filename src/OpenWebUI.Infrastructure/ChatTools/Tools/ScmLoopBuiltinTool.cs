@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Sandbox;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools.Tools;
@@ -34,15 +35,16 @@ public sealed class ScmLoopBuiltinTool(
         IReadOnlyCollection<string>? secrets = null;
         try
         {
-            secrets = agentEnv is null ? null : (await agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
-            var workdir = await repos.ResolveWorkdirAsync(context.UserId, context.ChatId, ct);
+            var agent = agentEnv is null ? AgentEnv.Empty : await agentEnv.BuildAsync(context.UserId, ct);
+            secrets = agent.SecretsToScrub;
+            var workdir = context.WorkspacePath;
             var (binding, _) = await repos.ResolveBindingAsync(context.UserId, context.ChatId, ct);
             object? outcome = action switch
             {
                 "status" => await StatusAsync(workdir, binding?.Branch, ct),
                 "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
-                "commit" => await CommitAsync(workdir, args, ct),
-                "push" => await PushAsync(workdir, args, ct),
+                "commit" => await CommitAsync(workdir, args, context, ct),
+                "push" => await PushAsync(workdir, args, agent.Vars, ct),
                 "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
                 "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
                 "merge_pr" => await MergePrAsync(workdir, binding, args, context.UserId, ct),
@@ -135,7 +137,7 @@ public sealed class ScmLoopBuiltinTool(
             : new ScmOutcome(false, Branch: branch, Error: checkout.Err);
     }
 
-    private async Task<ScmOutcome> CommitAsync(string workdir, JsonElement args, CancellationToken ct)
+    private async Task<ScmOutcome> CommitAsync(string workdir, JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var message = ReadString(args, "message");
         if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("commit exige 'message'.");
@@ -151,22 +153,74 @@ public sealed class ScmLoopBuiltinTool(
         if (files.Count > 0)
         {
             foreach (var file in files) ValidateInside(workdir, file);
+            if (files.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretFile)
+                return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretFile));
+        }
+        if (await SecretStagedAsync(workdir, ct) is { } secretStaged)
+            return new ScmOutcome(false, Branch: status.Branch, Error: secretStaged);
+        if (files.Count > 0)
+        {
             var addArgs = new List<string> { "add", "--" }.Concat(files).ToArray();
             var add = await Git(workdir, ct, addArgs);
             if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
         }
         else if (all)
         {
+            var candidates = (await Git(workdir, ct, "ls-files", "--modified", "--others", "--exclude-standard")).Out
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (candidates.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretCandidate)
+                return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretCandidate));
             var add = await Git(workdir, ct, "add", "-A");
             if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
         }
-        var commit = await Git(workdir, ct, "-c", "user.name=OpenWebUI Agent", "-c", "user.email=agent@openwebui.local", "commit", "-m", message);
+        if (await SecretStagedAsync(workdir, ct) is { } secretAfterAdd)
+            return new ScmOutcome(false, Branch: status.Branch, Error: secretAfterAdd);
+        var commit = await CommitInSandboxAsync(workdir, context, message, ct);
         if (!commit.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: Limit(commit.Err + commit.Out));
         var sha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
         return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
     }
 
-    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, CancellationToken ct)
+    private static async Task<string?> SecretStagedAsync(string workdir, CancellationToken ct)
+    {
+        var scan = await Git(workdir, ct, "diff", "--cached", "--name-only", "-z");
+        if (scan.Out.Length >= 16_000)
+            return "lista staged grande demais para verificação segura de segredos — use files explícitos";
+        var secret = scan.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(SecretPathGuard.IsSecretPath);
+        return secret is null ? null : SecretPathGuard.BlockMessage(secret) + " O arquivo está staged.";
+    }
+
+    private async Task<GitOut> CommitInSandboxAsync(string workdir, BuiltinToolContext context, string message, CancellationToken ct)
+    {
+        var gitCommon = (await Git(workdir, ct, "rev-parse", "--git-common-dir")).Out.Trim();
+        var commonDir = Path.GetFullPath(Path.IsPathRooted(gitCommon) ? gitCommon : Path.Join(workdir, gitCommon));
+        var workspaceRoot = Path.GetFullPath(repos.WorkspaceRoot(context.UserId));
+        if (!IsUnder(commonDir, workdir) && !IsUnder(commonDir, workspaceRoot))
+            throw new ArgumentException("metadados git fora do workspace autorizado.");
+        var gitArgs = new[]
+        {
+            "-c", "user.name=OpenWebUI Agent", "-c", "user.email=agent@openwebui.local",
+            "commit", "-m", message,
+        };
+        if (!BwrapBuilder.IsAvailable)
+            return await Git(workdir, ct, gitArgs);
+        var argv = new[] { ExecutableResolver.Resolve("git"), "-c", "safe.directory=*" }.Concat(gitArgs).ToArray();
+        var command = string.Join(' ', argv.Select(ShellQuote));
+        var boxed = await SandboxExec.RunAsync(
+            Name, command, context, config, TimeSpan.FromSeconds(30),
+            extraWriteScopes: [commonDir], ct: ct);
+        return new GitOut(boxed.Outcome.ExitCode == 0, string.Empty, boxed.Outcome.Output);
+    }
+
+    private static bool IsUnder(string path, string root) =>
+        Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        || SamePath(path, root);
+
+    private static string ShellQuote(string value) =>
+        "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
+
+    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, IReadOnlyDictionary<string, string> env, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
         if (!status.Success) return status;
@@ -176,8 +230,8 @@ public sealed class ScmLoopBuiltinTool(
             return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
         var setUpstream = ReadBool(args, "setUpstream", true);
         var push = setUpstream
-            ? await Git(workdir, ct, "push", "-u", "origin", "HEAD")
-            : await Git(workdir, ct, "push", "origin", "HEAD");
+            ? await GitWithEnv(workdir, ct, env, "push", "-u", "origin", "HEAD")
+            : await GitWithEnv(workdir, ct, env, "push", "origin", "HEAD");
         return push.Ok
             ? new ScmOutcome(true, new { remote = "origin", branch = status.Branch, refspec = $"HEAD:{status.Branch}", pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
             : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
@@ -248,6 +302,8 @@ public sealed class ScmLoopBuiltinTool(
         var resolved = await ResolvePrAsync(workdir, binding, args, userId, ct);
         if (resolved.Error is not null) return new ScmOutcome(false, Error: resolved.Error);
         var (owner, repo, pr, _) = resolved;
+        if (!args.TryGetProperty("number", out _))
+            pr = await github.GetScmPullAsync(userId, owner, repo, pr!.Number, ct) ?? pr;
         if (pr!.Draft) return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "PR draft não pode ser mergeado");
         if (!pr.Mergeable) return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "PR não está mergeable");
         var checks = await github.GetChecksAsync(userId, owner, repo, pr.HeadSha, ct);
@@ -257,7 +313,7 @@ public sealed class ScmLoopBuiltinTool(
         var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
         if (deleteRequested && protectedSet.Contains(pr.HeadRef))
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "deleteBranch recusado para branch protegida");
-        var merged = await github.MergePullAsync(userId, owner, repo, pr.Number, method, ct);
+        var merged = await github.MergePullAsync(userId, owner, repo, pr.Number, method, pr.HeadSha, ct);
         if (!merged.Merged)
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: merged.Message ?? $"GitHub status {(int)merged.Status}");
         var delete = deleteRequested;
@@ -324,10 +380,17 @@ public sealed class ScmLoopBuiltinTool(
         string? Error = null, bool ProtectedBranch = false, string? DefaultBranch = null);
     private sealed record GitOut(bool Ok, string Out, string Err);
 
-    private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args)
+    private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args) =>
+        await GitWithEnv(workdir, ct, null, args);
+
+    private static async Task<GitOut> GitWithEnv(string workdir, CancellationToken ct, IReadOnlyDictionary<string, string>? env, params string[] args)
     {
         var psi = new ProcessStartInfo { FileName = ExecutableResolver.Resolve("git"), WorkingDirectory = workdir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("safe.directory=*");
+        if (env is not null)
+        {
+            foreach (var (key, value) in env) psi.Environment[key] = value;
+        }
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         Process? process = null;
         try

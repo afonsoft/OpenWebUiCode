@@ -80,6 +80,25 @@ public class ScmLoopBuiltinToolTests
     }
 
     [Test]
+    public async Task ScmLoop_UsaWorkspaceDaRunIsolada()
+    {
+        var dir = Path.Join(_root, "run-worktree");
+        Directory.CreateDirectory(dir);
+        Git(dir, "init", "-b", "main");
+        Git(dir, "config", "user.email", "t@t");
+        Git(dir, "config", "user.name", "T");
+        File.WriteAllText(Path.Join(dir, "README.md"), "x");
+        Git(dir, "add", "README.md");
+        Git(dir, "commit", "-m", "init");
+        var result = await Tool().ExecuteAsync(Args("""{"action":"prepare_branch","slug":"run"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(CurrentBranch(dir), Does.StartWith("feature/agent-"));
+        });
+    }
+
+    [Test]
     public async Task ScmLoop_HookFalhando_ImpedeCommit()
     {
         var dir = await NewRepoAsync();
@@ -93,6 +112,24 @@ public class ScmLoopBuiltinToolTests
         {
             Assert.That(commit.Refused, Is.True);
             Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_Commit_RecusaArquivosSecretos()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, ".env"), "TOKEN=secret");
+        var before = Git(dir, "rev-parse", "HEAD");
+        var result = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("credenciais"));
+            Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
+            Assert.That(Git(dir, "status", "--porcelain"), Does.Contain("?? .env"));
         });
     }
 
@@ -254,8 +291,34 @@ public class ScmLoopBuiltinToolTests
         {
             Assert.That(merged.Refused, Is.False, merged.Text);
             Assert.That(Meta(merged).GetProperty("sha").GetString(), Is.EqualTo("abc123"));
-            Assert.That(http.Requests.Any(r => r.Method == "PUT" && r.Body.Contains("squash")), Is.True);
+            Assert.That(http.Requests.Any(r => r.Method == "PUT" && r.Body.Contains("squash") && r.Body.Contains("\"sha\":\"abc\"")), Is.True);
             Assert.That(http.Requests.Any(r => r.Method == "DELETE" && r.Url.Contains("refs/heads/" + branch)), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_MergePr_SemNumero_BuscaDetalheAntesDoGate()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
+        await Tool().ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        await _config.SetAsync("Scm:AutoMerge", true, default);
+        var branch = CurrentBranch(dir);
+        var listPr = PrJson(branch).Replace(",\"mergeable\":true", string.Empty);
+        var detailPr = PrJson(branch);
+        var http = new StubHttpHandler();
+        http.Enqueue(HttpStatusCode.OK, $"[{listPr}]");
+        http.Enqueue(HttpStatusCode.OK, detailPr);
+        http.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"success"}]}""");
+        http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
+        http.Enqueue(HttpStatusCode.OK, """{"merged":true,"sha":"abc123","message":"Merged"}""");
+        var result = await Tool(http).ExecuteAsync(
+            Args("""{"action":"merge_pr","confirm":true}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(http.Requests.Count(r => r.Method == "GET" && r.Url.Contains("/pulls/7")), Is.EqualTo(1));
+            Assert.That(http.Requests.Any(r => r.Method == "PUT"), Is.True);
         });
     }
 
