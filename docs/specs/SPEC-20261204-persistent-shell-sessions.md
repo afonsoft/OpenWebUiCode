@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-persistent-shell-sessions` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -130,7 +130,7 @@ tests/OpenWebUI.Api.Tests/
 - [x] **T4 — Sandbox:** adaptar o mínimo necessário para shell vivo confinado e concessões dinâmicas de domínio.
 - [x] **T5 — Tests:** cobrir critérios e edge cases com NUnit, sem depender de provider real.
 - [x] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
-- [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
+- [x] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
@@ -145,13 +145,17 @@ tests/OpenWebUI.Api.Tests/
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma. Direção e prioridade aprovadas pelo usuário na sequência da análise comparativa de coding agents em 2026-12-04.
+
+## Delivered
+
+- PR #840 merged into `main` on 2026-12-04.
