@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-post-edit-lsp-diagnostics` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -27,6 +27,7 @@
 - Sincronizar arquivos alterados com o LSP e aguardar diagnostics curtos após `file_write`, `file_edit` e `apply_patch`.
 - Incluir no output/Details um bloco compacto por arquivo com severity, range e mensagem.
 - Timeout/failure do LSP degrada sem bloquear a edição bem-sucedida.
+- Arquivos sem linguagem LSP mapeada não emitem ruído de indisponibilidade.
 
 **Out of scope:**
 - Auto-fix sem ação do modelo.
@@ -73,9 +74,9 @@ tests/OpenWebUI.Api.Tests/
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** confirmar APIs/contratos existentes.
-- [ ] **T2 — Implementation:** implementar o mínimo completo da SPEC.
-- [ ] **T3 — Tests:** adicionar testes NUnit cobrindo critérios e edge cases.
+- [x] **T1 — Discovery:** confirmar APIs/contratos existentes.
+- [x] **T2 — Implementation:** implementar o mínimo completo da SPEC.
+- [x] **T3 — Tests:** adicionar testes NUnit cobrindo critérios e edge cases.
 - [ ] **T4 — Validation:** `dotnet build OpenWebUI.slnx` e `dotnet test tests/OpenWebUI.Api.Tests` verdes.
 - [ ] **T5 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 

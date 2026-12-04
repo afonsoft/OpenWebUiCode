@@ -37,6 +37,12 @@ public sealed record LspDiagnostic(
     string? Source,
     string Message);
 
+/// <summary>Resultado da coleta pós-edição de diagnostics de um arquivo.</summary>
+public sealed record LspDiagnosticsBatch(
+    string Path,
+    IReadOnlyList<LspDiagnostic> Diagnostics,
+    bool TimedOut);
+
 /// <summary>Localização (definition/references) — path relativo + range.</summary>
 public sealed record LspLocation(
     string Path, int Line, int Col, int EndLine, int EndCol);

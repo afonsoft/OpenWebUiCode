@@ -199,6 +199,40 @@ public sealed class LspService : IAsyncDisposable
         }
     }
 
+
+    /// <summary>
+    /// Sincroniza um arquivo recém-escrito e aguarda o próximo publishDiagnostics
+    /// dele. Retorna null quando não há linguagem/servidor disponível; falhas do
+    /// servidor degradam sem propagar para a mutação que acionou a coleta.
+    /// </summary>
+    public async Task<LspDiagnosticsBatch?> CollectFileDiagnosticsAsync(
+        string workdir, string absolutePath, TimeSpan timeout, CancellationToken ct)
+    {
+        try
+        {
+            if (!File.Exists(absolutePath))
+            {
+                return null;
+            }
+            var client = await TryClientAsync(workdir, absolutePath, ct);
+            if (client is null)
+            {
+                return null;
+            }
+            var text = await File.ReadAllTextAsync(absolutePath, ct);
+            await client.DidChangeAsync(absolutePath, text, ct);
+            var published = await client.AwaitDiagnosticsAsync(absolutePath, timeout, ct);
+            var diagnostics = Diagnostics(workdir, absolutePath, out _).Distinct().ToList();
+            return new LspDiagnosticsBatch(absolutePath, diagnostics, !published);
+        }
+        catch (Exception ex) when (ex is IOException or LspUnavailableException
+            or LspRequestException or InvalidOperationException or OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Coleta LSP pós-edição falhou para {Path}", absolutePath);
+            return null;
+        }
+    }
+
     /// <summary>didSave pós-PUT do editor (lê do disco).</summary>
     public async Task NotifyFileSavedAsync(
         string workdir, string absolutePath, CancellationToken ct)

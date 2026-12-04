@@ -187,6 +187,9 @@ public sealed class LspClient : IAsyncDisposable
         }
 
         var version = doc.Version + 1;
+        // Diagnostics cacheados pertencem à versão anterior; remover antes do
+        // didChange impede que uma leitura pós-edição devolva erro já corrigido.
+        _diagnostics.TryRemove(uri, out _);
         await NotifyAsync("textDocument/didChange", new
         {
             textDocument = new { uri, version },

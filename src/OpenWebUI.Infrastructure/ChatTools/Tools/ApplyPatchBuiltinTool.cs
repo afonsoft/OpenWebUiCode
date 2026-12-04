@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using OpenWebUI.Infrastructure.Lsp;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools.Tools;
@@ -16,7 +17,9 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// hook — falha vira warning, nunca erro. Mutável → gate de aprovação.
 /// </summary>
 /// <param name="formatHook">Format hook pós-patch (RF-004).</param>
-public sealed class ApplyPatchBuiltinTool(FormatHookService? formatHook = null) : IBuiltinChatTool
+public sealed class ApplyPatchBuiltinTool(
+    FormatHookService? formatHook = null,
+    LspService? lsp = null) : IBuiltinChatTool
 {
     /// <inheritdoc />
     public string Name => "apply_patch";
@@ -75,7 +78,12 @@ public sealed class ApplyPatchBuiltinTool(FormatHookService? formatHook = null) 
             context.UserId, context.WorkspacePath,
             results.Select(r => r.Path).ToList(), ct, context.ChatId);
 
-        return BuildResult(results, formatWarning);
+        (string Text, object Details)? lspFeedback = lsp is null ? null : await PostEditLspDiagnostics.CollectAsync(
+            lsp, context.WorkspacePath,
+            results.Where(r => r.Action != "delete")
+                .Select(r => Path.GetFullPath(Path.Combine(context.WorkspacePath, r.Path))), ct);
+
+        return BuildResult(results, formatWarning, lspFeedback);
     }
 
     /// <summary>Fase 1: valida e pré-calcula cada arquivo (nada é escrito).</summary>
@@ -267,7 +275,8 @@ public sealed class ApplyPatchBuiltinTool(FormatHookService? formatHook = null) 
     /// <summary>Resumo textual + payload estruturado (files[] com diff truncado).</summary>
     private static BuiltinToolResult BuildResult(
         List<(string Path, string Action, UnifiedDiff.Result Diff)> results,
-        string? formatWarning)
+        string? formatWarning,
+        (string Text, object Details)? lspFeedback = null)
     {
         var sb = new StringBuilder($"Patch aplicado: {results.Count} arquivo(s).");
         foreach (var (path, action, diff) in results)
@@ -277,6 +286,10 @@ public sealed class ApplyPatchBuiltinTool(FormatHookService? formatHook = null) 
         if (formatWarning is not null)
         {
             sb.Append($"\n[format] {formatWarning}");
+        }
+        if (!string.IsNullOrEmpty(lspFeedback?.Text))
+        {
+            sb.Append('\n').Append(lspFeedback.Value.Text);
         }
 
         return new BuiltinToolResult(sb.ToString(), new
@@ -291,6 +304,7 @@ public sealed class ApplyPatchBuiltinTool(FormatHookService? formatHook = null) 
             }).ToList(),
             filesChanged = results.Count,
             formatWarning,
+            lspDiagnostics = lspFeedback?.Details,
         });
     }
 
