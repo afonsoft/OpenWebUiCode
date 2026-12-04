@@ -28,10 +28,10 @@ public abstract class LspBuiltinToolBase(LspService lsp, WorkspaceRepoService re
         JsonElement args, BuiltinToolContext context, CancellationToken ct);
 
     /// <inheritdoc />
-    public ApprovalTier Tier => ApprovalTier.Read;
+    public virtual ApprovalTier Tier => ApprovalTier.Read;
 
     /// <inheritdoc />
-    public bool SafeInParallel => true;
+    public virtual bool SafeInParallel => true;
 
     protected LspService Lsp { get; } = lsp;
 

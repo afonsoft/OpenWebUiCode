@@ -176,7 +176,9 @@ public sealed class RunAdvisorService(
     /// </summary>
     public static bool IsAdvisorTool(string name) =>
         name is "file_read" or "file_grep" or "file_glob"
-        || name.StartsWith("lsp_", StringComparison.OrdinalIgnoreCase);
+            or "lsp_diagnostics" or "lsp_symbols" or "lsp_workspace_symbols"
+            or "lsp_definition" or "lsp_references" or "lsp_hover"
+            or "lsp_implementation" or "lsp_type_definition";
 
     /// <summary>Severidades conhecidas do advisor v2 (oh-my-pi style).</summary>
     internal static readonly HashSet<string> Severities = new(StringComparer.OrdinalIgnoreCase)
