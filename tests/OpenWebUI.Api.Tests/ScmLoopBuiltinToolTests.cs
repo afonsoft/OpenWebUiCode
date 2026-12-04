@@ -358,6 +358,21 @@ public class ScmLoopBuiltinToolTests
         });
     }
 
+    [Test]
+    public async Task ScmLoop_OpenPr_BranchProtegida_NaoChamaApi()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
+        var http = new StubHttpHandler();
+        var result = await Tool(http).ExecuteAsync(Args("""{"action":"open_pr","title":"T"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("protegida"));
+            Assert.That(http.Requests, Is.Empty);
+        });
+    }
+
     private async Task<string> NewRepoAsync()
     {
         var dir = await _repos.ResolveWorkdirAsync("u1", "c1", default);

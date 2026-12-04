@@ -31,9 +31,10 @@ public sealed class ScmLoopBuiltinTool(
     public async Task<BuiltinToolResult> ExecuteAsync(JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var action = ReadString(args, "action") ?? string.Empty;
-        var secrets = agentEnv is null ? null : (await agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
+        IReadOnlyCollection<string>? secrets = null;
         try
         {
+            secrets = agentEnv is null ? null : (await agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
             var workdir = await repos.ResolveWorkdirAsync(context.UserId, context.ChatId, ct);
             var (binding, _) = await repos.ResolveBindingAsync(context.UserId, context.ChatId, ct);
             object? outcome = action switch
@@ -85,11 +86,12 @@ public sealed class ScmLoopBuiltinTool(
         }
         var remote = SanitizeRemote((await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim());
         var slug = GitHubSlug(remote);
+        var isProtected = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch);
         return new ScmOutcome(true, new
         {
-            isRepo = true, branch, detached = branch == "HEAD", protectedBranch = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch),
+            isRepo = true, branch, detached = branch == "HEAD", protectedBranch = isProtected,
             dirty, ahead, behind, remote, remoteSlug = slug, defaultBranch }, Branch: branch,
-            ProtectedBranch: ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch));
+            ProtectedBranch: isProtected);
     }
 
     private async Task<ScmOutcome> PrepareBranchAsync(string workdir, string slug, CancellationToken ct)
@@ -168,6 +170,8 @@ public sealed class ScmLoopBuiltinTool(
         if (slug?.Split('/') is not [var owner, var repo]) return new ScmOutcome(false, Error: "repo GitHub não identificado no binding/remote");
         var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? "main";
         var head = status.Branch!;
+        if (status.ProtectedBranch) return new ScmOutcome(false, Branch: head, Error: "open_pr em branch protegida recusado — execute prepare_branch");
+        if (head == "HEAD") return new ScmOutcome(false, Branch: head, Error: "open_pr com HEAD detached recusado — execute prepare_branch");
         var existing = await github.FindOpenPullAsync(userId, owner, repo, head, baseBranch, ct);
         if (existing is not null)
             return new ScmOutcome(true, Pr(existing, true), Branch: head, PrNumber: existing.Number, PrUrl: existing.Url);
@@ -240,6 +244,7 @@ public sealed class ScmLoopBuiltinTool(
         string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, binding?.Branch, ct);
+        if (!status.Success) return ("", "", null, status.Error ?? "workdir não é repositório git");
         var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
         var slug = binding?.Repo ?? GitHubSlug(SanitizeRemote(remote));
         if (slug?.Split('/') is not [var owner, var repo]) return ("", "", null, "repo GitHub não identificado");
@@ -317,7 +322,13 @@ public sealed class ScmLoopBuiltinTool(
 
     private static HashSet<string> ProtectedSet(string? csv) => ProtectedBranchGuard.ParseSet(csv);
     private static string? ReadString(JsonElement args, string name) => args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
-    private static int? ReadInt(JsonElement args, string name) => args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number ? el.GetInt32() : null;
+    private static int? ReadInt(JsonElement args, string name)
+    {
+        if (!args.TryGetProperty(name, out var el)) return null;
+        return el.ValueKind == JsonValueKind.Number
+            ? el.GetInt32()
+            : throw new ArgumentException($"parâmetro '{name}' deve ser inteiro.");
+    }
     private static IReadOnlyList<string> ReadStringArray(JsonElement args, string name)
     {
         if (!args.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.Array) return [];
