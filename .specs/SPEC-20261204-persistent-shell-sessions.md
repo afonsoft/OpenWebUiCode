@@ -129,7 +129,7 @@ tests/OpenWebUI.Api.Tests/
 - [x] **T3 — Tool contract:** adicionar `persistent`/`session`/`reset`, validação e integração no resultado estruturado.
 - [x] **T4 — Sandbox:** adaptar o mínimo necessário para shell vivo confinado e concessões dinâmicas de domínio.
 - [x] **T5 — Tests:** cobrir critérios e edge cases com NUnit, sem depender de provider real.
-- [ ] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
+- [x] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
 - [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
