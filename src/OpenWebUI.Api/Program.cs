@@ -252,6 +252,7 @@ builder.Services.AddSingleton<PersistentShellService>();
 builder.Services.AddSingleton<DebugSessionService>();
 builder.Services.AddScoped<IBuiltinChatTool, ShellExecBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, DebugSessionBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, ScmLoopBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobListBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobOutputBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobKillBuiltinTool>();

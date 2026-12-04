@@ -1,0 +1,400 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Services;
+
+namespace OpenWebUI.Infrastructure.ChatTools.Tools;
+
+/// <summary>Fecha o ciclo SCM do agente com operações git/GitHub estruturadas.</summary>
+public sealed class ScmLoopBuiltinTool(
+    WorkspaceRepoService repos,
+    GitHubService github,
+    ConfigService config,
+    AgentSecretsEnvService? agentEnv = null) : IBuiltinChatTool
+{
+    public string Name => "scm_loop";
+    public string Description =>
+        "Run the structured source-control loop: status, prepare_branch, commit, push, open_pr, checks and merge_pr. Never force-pushes or bypasses hooks; autonomous merge requires explicit configuration.";
+    public ApprovalTier Tier => ApprovalTier.Exec;
+    public string ParametersJson => """
+        {"type":"object","properties":{
+          "action":{"type":"string","enum":["status","prepare_branch","commit","push","open_pr","checks","merge_pr"]},
+          "slug":{"type":"string"},"message":{"type":"string"},
+          "files":{"type":"array","items":{"type":"string"}},"all":{"type":"boolean"},
+          "title":{"type":"string"},"body":{"type":"string"},"base":{"type":"string"},"draft":{"type":"boolean"},
+          "number":{"type":"integer"},"waitSeconds":{"type":"integer"},
+          "method":{"type":"string","enum":["merge","squash","rebase"]},"deleteBranch":{"type":"boolean"},"confirm":{"type":"boolean"},"setUpstream":{"type":"boolean"}
+        },"required":["action"]}
+        """;
+
+    public async Task<BuiltinToolResult> ExecuteAsync(JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    {
+        var action = ReadString(args, "action") ?? string.Empty;
+        IReadOnlyCollection<string>? secrets = null;
+        try
+        {
+            secrets = agentEnv is null ? null : (await agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
+            var workdir = await repos.ResolveWorkdirAsync(context.UserId, context.ChatId, ct);
+            var (binding, _) = await repos.ResolveBindingAsync(context.UserId, context.ChatId, ct);
+            object? outcome = action switch
+            {
+                "status" => await StatusAsync(workdir, binding?.Branch, ct),
+                "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
+                "commit" => await CommitAsync(workdir, args, ct),
+                "push" => await PushAsync(workdir, args, ct),
+                "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
+                "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
+                "merge_pr" => await MergePrAsync(workdir, binding, args, context.UserId, ct),
+                _ => new ScmOutcome(false, Error: $"action '{action}' desconhecida"),
+            };
+            return Result(action, (ScmOutcome)outcome, secrets);
+        }
+        catch (ArgumentException ex)
+        {
+            var validationError = ScrubText(ex.Message, secrets);
+            return new BuiltinToolResult(validationError ?? ex.Message, new { action, success = false, error = validationError }, Refused: true);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            return new BuiltinToolResult(
+                $"scm_loop {action}: erro — timeout ou operação cancelada internamente",
+                new { action, success = false, error = ex.Message },
+                Refused: true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException)
+        {
+            return new BuiltinToolResult(
+                $"scm_loop {action}: erro — {ScrubText(ex.Message, secrets)}",
+                new { action, success = false, error = ScrubText(ex.Message, secrets) },
+                Refused: true);
+        }
+    }
+
+    private async Task<ScmOutcome> StatusAsync(string workdir, string? defaultBranch, CancellationToken ct)
+    {
+        var probe = await Git(workdir, ct, "rev-parse", "--show-toplevel");
+        if (!probe.Ok || !SamePath(probe.Out.Trim(), workdir))
+            return new ScmOutcome(false, new
+            {
+                isRepo = false, branch = (string?)null, detached = false, protectedBranch = false,
+                dirty = false, ahead = 0, behind = 0, remote = (string?)null,
+                remoteSlug = (string?)null, defaultBranch
+            }, Error: "workdir não é raiz de repositório git");
+        defaultBranch ??= await InferDefaultBranchAsync(workdir, ct);
+        var branch = (await Git(workdir, ct, "rev-parse", "--abbrev-ref", "HEAD")).Out.Trim();
+        var dirty = !string.IsNullOrWhiteSpace((await Git(workdir, ct, "status", "--porcelain")).Out);
+        var upstream = await Git(workdir, ct, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
+        int ahead = 0, behind = 0;
+        if (upstream.Ok)
+        {
+            var counts = (await Git(workdir, ct, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")).Out.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (counts.Length == 2) { int.TryParse(counts[0], out ahead); int.TryParse(counts[1], out behind); }
+        }
+        var remote = SanitizeRemote((await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim());
+        var slug = GitHubSlug(remote);
+        var isProtected = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch);
+        return new ScmOutcome(true, new
+        {
+            isRepo = true, branch, detached = branch == "HEAD", protectedBranch = isProtected,
+            dirty, ahead, behind, remote, remoteSlug = slug, defaultBranch }, Branch: branch,
+            ProtectedBranch: isProtected, DefaultBranch: defaultBranch);
+    }
+
+    private static async Task<string?> InferDefaultBranchAsync(string workdir, CancellationToken ct)
+    {
+        var remoteHead = await Git(workdir, ct, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
+        if (remoteHead.Ok && remoteHead.Out.Trim().StartsWith("origin/", StringComparison.Ordinal))
+            return remoteHead.Out.Trim()["origin/".Length..];
+        foreach (var candidate in new[] { "main", "master" })
+        {
+            if ((await Git(workdir, ct, "rev-parse", "--verify", "--quiet", $"refs/heads/{candidate}")).Ok)
+                return candidate;
+        }
+        var configured = await Git(workdir, ct, "config", "--get", "init.defaultBranch");
+        return configured.Ok && !string.IsNullOrWhiteSpace(configured.Out) ? configured.Out.Trim() : "main";
+    }
+
+    private async Task<ScmOutcome> PrepareBranchAsync(string workdir, string slug, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        var branch = status.Branch!;
+        var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
+        if (branch != "HEAD" && !protectedSet.Contains(branch))
+            return new ScmOutcome(true, new { branch, created = false, reused = true }, Branch: branch);
+        var clean = Regex.Replace(slug.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        if (clean.Length == 0) clean = "task";
+        var baseName = $"feature/agent-{DateTime.UtcNow:yyyyMMdd}-{clean[..Math.Min(40, clean.Length)]}";
+        var name = baseName;
+        for (var i = 2; await Git(workdir, ct, "rev-parse", "--verify", "--quiet", $"refs/heads/{name}") is { Ok: true }; i++)
+            name = $"{baseName}-{i}";
+        var checkout = await Git(workdir, ct, "checkout", "-b", name);
+        return checkout.Ok
+            ? new ScmOutcome(true, new { branch = name, created = true, reused = false, previous = branch }, Branch: name)
+            : new ScmOutcome(false, Branch: branch, Error: checkout.Err);
+    }
+
+    private async Task<ScmOutcome> CommitAsync(string workdir, JsonElement args, CancellationToken ct)
+    {
+        var message = ReadString(args, "message");
+        if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("commit exige 'message'.");
+        if (message.Length > 240) throw new ArgumentException("message deve ter no máximo 240 caracteres.");
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        if (status.ProtectedBranch)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "branch protegida — execute prepare_branch antes de commitar");
+        if (status.Branch == "HEAD")
+            return new ScmOutcome(false, Branch: status.Branch, Error: "HEAD detached — execute prepare_branch antes de commitar");
+        var files = ReadStringArray(args, "files");
+        var all = ReadBool(args, "all", true);
+        if (files.Count > 0)
+        {
+            foreach (var file in files) ValidateInside(workdir, file);
+            var addArgs = new List<string> { "add", "--" }.Concat(files).ToArray();
+            var add = await Git(workdir, ct, addArgs);
+            if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
+        }
+        else if (all)
+        {
+            var add = await Git(workdir, ct, "add", "-A");
+            if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
+        }
+        var commit = await Git(workdir, ct, "-c", "user.name=OpenWebUI Agent", "-c", "user.email=agent@openwebui.local", "commit", "-m", message);
+        if (!commit.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: Limit(commit.Err + commit.Out));
+        var sha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
+    }
+
+    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        if (status.ProtectedBranch)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "push em branch protegida recusado");
+        if (status.Branch == "HEAD")
+            return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
+        var setUpstream = ReadBool(args, "setUpstream", true);
+        var push = setUpstream
+            ? await Git(workdir, ct, "push", "-u", "origin", "HEAD")
+            : await Git(workdir, ct, "push", "origin", "HEAD");
+        return push.Ok
+            ? new ScmOutcome(true, new { remote = "origin", branch = status.Branch, refspec = $"HEAD:{status.Branch}", pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
+            : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
+    }
+
+    private async Task<ScmOutcome> OpenPrAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, binding?.Branch, ct);
+        if (!status.Success) return status;
+        var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
+        var slug = binding?.Repo ?? GitHubSlug(SanitizeRemote(remote));
+        if (slug?.Split('/') is not [var owner, var repo]) return new ScmOutcome(false, Error: "repo GitHub não identificado no binding/remote");
+        var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? status.DefaultBranch ?? "main";
+        var head = status.Branch!;
+        if (status.ProtectedBranch) return new ScmOutcome(false, Branch: head, Error: "open_pr em branch protegida recusado — execute prepare_branch");
+        if (head == "HEAD") return new ScmOutcome(false, Branch: head, Error: "open_pr com HEAD detached recusado — execute prepare_branch");
+        var existing = await github.FindOpenPullAsync(userId, owner, repo, head, baseBranch, ct);
+        if (existing is not null)
+            return new ScmOutcome(true, Pr(existing, true), Branch: head, PrNumber: existing.Number, PrUrl: existing.Url);
+        var title = ReadString(args, "title") ?? (await Git(workdir, ct, "log", "-1", "--pretty=%s")).Out.Trim();
+        if (string.IsNullOrWhiteSpace(title)) title = head;
+        var body = ReadString(args, "body") ?? string.Empty;
+        if (title.Length > 240 || body.Length > 32_000) return new ScmOutcome(false, Error: "title/body excedem limite");
+        var draft = ReadBool(args, "draft", false);
+        var created = await github.CreatePullAsync(userId, owner, repo, Limit(title), body, head, baseBranch, draft, ct);
+        return created.Pull is not null
+            ? new ScmOutcome(true, Pr(created.Pull, false, true), Branch: head, PrNumber: created.Pull.Number, PrUrl: created.Pull.Url)
+            : new ScmOutcome(false, Branch: head, Error: created.Error ?? $"GitHub status {(int)created.Status}");
+    }
+
+    private async Task<ScmOutcome> ChecksAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
+    {
+        var resolved = await ResolvePrAsync(workdir, binding, args, userId, ct);
+        if (resolved.Error is not null) return new ScmOutcome(false, Error: resolved.Error);
+        var (owner, repo, pr, _) = resolved;
+        var wait = ReadInt(args, "waitSeconds") ?? 0;
+        if (wait is < 0 or > 600) throw new ArgumentException("waitSeconds deve ficar entre 0 e 600.");
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(wait);
+        WorkspacePrChecksResponse? checks = null;
+        var waited = false;
+        do
+        {
+            checks = await github.GetChecksAsync(userId, owner, repo, pr!.HeadSha, ct);
+            if (checks is null) return new ScmOutcome(false, PrNumber: pr!.Number, PrUrl: pr.Url, Error: "checks indisponíveis ou token ausente");
+            if (checks.State != "pending" || DateTimeOffset.UtcNow >= deadline) break;
+            waited = true;
+            var remaining = deadline - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero) break;
+            await Task.Delay(remaining < TimeSpan.FromSeconds(2) ? remaining : TimeSpan.FromSeconds(2), ct);
+        } while (!ct.IsCancellationRequested);
+        return new ScmOutcome(true, new
+        {
+            checks.State, checks.Total, checks.Passing, checks.Failing, checks.Pending,
+            waited, timeout = checks.State == "pending" && wait > 0, headSha = pr!.HeadSha,
+            prNumber = pr.Number, prUrl = pr.Url
+        }, Branch: pr!.HeadRef, PrNumber: pr.Number, PrUrl: pr.Url, CiState: checks.State);
+    }
+
+    private async Task<ScmOutcome> MergePrAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
+    {
+        var enabled = await config.GetAsync<bool?>("Scm:AutoMerge", null, ct) == true
+            || await config.GetAsync<bool?>("scm.auto_merge", null, ct) == true;
+        if (!enabled) return new ScmOutcome(false, Error: "merge autônomo desabilitado — configure Scm:AutoMerge/scm.auto_merge");
+        if (!args.TryGetProperty("confirm", out var c) || c.ValueKind != JsonValueKind.True)
+            return new ScmOutcome(false, Error: "merge_pr exige confirm=true");
+        var method = ReadString(args, "method") ?? "squash";
+        if (method is not ("merge" or "squash" or "rebase")) throw new ArgumentException("method inválido.");
+        var resolved = await ResolvePrAsync(workdir, binding, args, userId, ct);
+        if (resolved.Error is not null) return new ScmOutcome(false, Error: resolved.Error);
+        var (owner, repo, pr, _) = resolved;
+        if (pr!.Draft) return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "PR draft não pode ser mergeado");
+        if (!pr.Mergeable) return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "PR não está mergeable");
+        var checks = await github.GetChecksAsync(userId, owner, repo, pr.HeadSha, ct);
+        if (checks?.State != "success")
+            return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, CiState: checks?.State, Error: $"checks não estão verdes ({checks?.State ?? "indisponível"})");
+        var deleteRequested = ReadBool(args, "deleteBranch", false);
+        var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
+        if (deleteRequested && protectedSet.Contains(pr.HeadRef))
+            return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "deleteBranch recusado para branch protegida");
+        var merged = await github.MergePullAsync(userId, owner, repo, pr.Number, method, ct);
+        if (!merged.Merged)
+            return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: merged.Message ?? $"GitHub status {(int)merged.Status}");
+        var delete = deleteRequested;
+        var sameRepoHead = string.Equals(pr.HeadRepoFullName, $"{owner}/{repo}", StringComparison.OrdinalIgnoreCase);
+        var deleted = delete && sameRepoHead && await github.DeleteBranchAsync(userId, owner, repo, pr.HeadRef, ct);
+        return new ScmOutcome(true, new { merged = true, sha = merged.Sha, method, deleted, forkHead = delete && !sameRepoHead, message = merged.Message, prNumber = pr.Number, prUrl = pr.Url },
+            Branch: pr.HeadRef, PrNumber: pr.Number, PrUrl: pr.Url, Sha: merged.Sha);
+    }
+
+    private async Task<(string Owner, string Repo, ScmPullInfo? Pull, string? Error)> ResolvePrAsync(
+        string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, binding?.Branch, ct);
+        if (!status.Success) return ("", "", null, status.Error ?? "workdir não é repositório git");
+        var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
+        var slug = binding?.Repo ?? GitHubSlug(SanitizeRemote(remote));
+        if (slug?.Split('/') is not [var owner, var repo]) return ("", "", null, "repo GitHub não identificado");
+        var number = ReadInt(args, "number");
+        if (number is <= 0) throw new ArgumentException("number deve ser positivo.");
+        ScmPullInfo? pull;
+        if (number is not null)
+        {
+            pull = await github.GetScmPullAsync(userId, owner, repo, number.Value, ct);
+        }
+        else
+        {
+            var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? status.DefaultBranch ?? "main";
+            pull = await github.FindOpenPullAsync(userId, owner, repo, status.Branch ?? "", baseBranch, ct);
+        }
+        return pull is null ? (owner, repo, null, "PR não encontrado ou token ausente") : (owner, repo, pull, null);
+    }
+
+    private static object Pr(ScmPullInfo pr, bool reused, bool created = false) => new
+    {
+        number = pr.Number, url = pr.Url, createdReused = reused, created, head = pr.HeadRef, @base = pr.BaseRef, draft = pr.Draft
+    };
+
+    private static string? ScrubText(string? value, IReadOnlyCollection<string>? secrets)
+    {
+        var scrubbed = SecretScrubber.Scrub(value, secrets);
+        return scrubbed is null ? null : Regex.Replace(scrubbed, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
+    }
+
+    private static BuiltinToolResult Result(string action, ScmOutcome outcome, IReadOnlyCollection<string>? secrets)
+    {
+        var error = ScrubText(outcome.Error, secrets) is { } e ? Limit(e) : null;
+        var payload = new { action, success = outcome.Success, branch = outcome.Branch, sha = outcome.Sha, prNumber = outcome.PrNumber, prUrl = outcome.PrUrl, ciState = outcome.CiState, data = outcome.Data, error };
+        var details = string.Join(' ', new[]
+        {
+            outcome.Branch is null ? null : $"branch={outcome.Branch}",
+            outcome.Sha is null ? null : $"sha={outcome.Sha[..Math.Min(12, outcome.Sha.Length)]}",
+            outcome.PrNumber is null ? null : $"pr=#{outcome.PrNumber}",
+            outcome.PrUrl is null ? null : $"url={outcome.PrUrl}",
+            outcome.CiState is null ? null : $"ci={outcome.CiState}",
+        }.Where(x => x is not null));
+        var text = outcome.Success
+            ? $"scm_loop {action}: ok{(details.Length > 0 ? " — " + details : string.Empty)}"
+            : $"scm_loop {action}: erro — {error}";
+        return new BuiltinToolResult(text, payload, Refused: !outcome.Success);
+    }
+
+    private sealed record ScmOutcome(bool Success, object? Data = null, string? Branch = null,
+        string? Sha = null, int? PrNumber = null, string? PrUrl = null, string? CiState = null,
+        string? Error = null, bool ProtectedBranch = false, string? DefaultBranch = null);
+    private sealed record GitOut(bool Ok, string Out, string Err);
+
+    private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args)
+    {
+        var psi = new ProcessStartInfo { FileName = ExecutableResolver.Resolve("git"), WorkingDirectory = workdir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("safe.directory=*");
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
+        Process? process = null;
+        try
+        {
+            process = Process.Start(psi)!;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            return new GitOut(process.ExitCode == 0, Limit(await stdout), Limit(await stderr));
+        }
+        catch (OperationCanceledException ex)
+        {
+            try { if (process is not null && !process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception cleanup) when (cleanup is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception) { }
+            if (ct.IsCancellationRequested) throw;
+            return new GitOut(false, "", $"timeout ao executar git: {ex.Message}");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        { return new GitOut(false, "", ex.Message); }
+        finally
+        {
+            process?.Dispose();
+        }
+    }
+
+    private static HashSet<string> ProtectedSet(string? csv) => ProtectedBranchGuard.ParseSet(csv);
+    private static string? ReadString(JsonElement args, string name) => args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+    private static bool ReadBool(JsonElement args, string name, bool defaultValue)
+    {
+        if (!args.TryGetProperty(name, out var el)) return defaultValue;
+        return el.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw new ArgumentException($"parâmetro '{name}' deve ser booleano."),
+        };
+    }
+
+    private static int? ReadInt(JsonElement args, string name)
+    {
+        if (!args.TryGetProperty(name, out var el)) return null;
+        return el.ValueKind == JsonValueKind.Number
+            ? el.GetInt32()
+            : throw new ArgumentException($"parâmetro '{name}' deve ser inteiro.");
+    }
+    private static IReadOnlyList<string> ReadStringArray(JsonElement args, string name)
+    {
+        if (!args.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.Array) return [];
+        return el.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String
+            ? x.GetString()!
+            : throw new ArgumentException($"parâmetro '{name}' deve conter apenas strings.")).ToArray();
+    }
+    private static string Limit(string value) => value.Length > 16_000 ? value[..16_000] : value;
+    private static bool SamePath(string a, string b) => string.Equals(
+        Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+        Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    private static void ValidateInside(string root, string input)
+    {
+        if (WorkspaceFiles.ResolveInsideFinal(root, input, out _) is null)
+            throw new ArgumentException("path fora do workspace.");
+    }
+    private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
+    private static string? GitHubSlug(string remote)
+    {
+        var m = Regex.Match(remote, @"github\.com[:/](?<slug>[^/]+/[^/]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase);
+        return m.Success ? m.Groups["slug"].Value : null;
+    }
+}
