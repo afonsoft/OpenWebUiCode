@@ -98,7 +98,7 @@ public sealed class ScmLoopBuiltinTool(
         {
             isRepo = true, branch, detached = branch == "HEAD", protectedBranch = isProtected,
             dirty, ahead, behind, remote, remoteSlug = slug, defaultBranch }, Branch: branch,
-            ProtectedBranch: isProtected);
+            ProtectedBranch: isProtected, DefaultBranch: defaultBranch);
     }
 
     private static async Task<string?> InferDefaultBranchAsync(string workdir, CancellationToken ct)
@@ -190,7 +190,7 @@ public sealed class ScmLoopBuiltinTool(
         var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
         var slug = binding?.Repo ?? GitHubSlug(SanitizeRemote(remote));
         if (slug?.Split('/') is not [var owner, var repo]) return new ScmOutcome(false, Error: "repo GitHub não identificado no binding/remote");
-        var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? "main";
+        var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? status.DefaultBranch ?? "main";
         var head = status.Branch!;
         if (status.ProtectedBranch) return new ScmOutcome(false, Branch: head, Error: "open_pr em branch protegida recusado — execute prepare_branch");
         if (head == "HEAD") return new ScmOutcome(false, Branch: head, Error: "open_pr com HEAD detached recusado — execute prepare_branch");
@@ -284,7 +284,7 @@ public sealed class ScmLoopBuiltinTool(
         }
         else
         {
-            var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? "main";
+            var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? status.DefaultBranch ?? "main";
             pull = await github.FindOpenPullAsync(userId, owner, repo, status.Branch ?? "", baseBranch, ct);
         }
         return pull is null ? (owner, repo, null, "PR não encontrado ou token ausente") : (owner, repo, pull, null);
@@ -321,7 +321,7 @@ public sealed class ScmLoopBuiltinTool(
 
     private sealed record ScmOutcome(bool Success, object? Data = null, string? Branch = null,
         string? Sha = null, int? PrNumber = null, string? PrUrl = null, string? CiState = null,
-        string? Error = null, bool ProtectedBranch = false);
+        string? Error = null, bool ProtectedBranch = false, string? DefaultBranch = null);
     private sealed record GitOut(bool Ok, string Out, string Err);
 
     private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args)

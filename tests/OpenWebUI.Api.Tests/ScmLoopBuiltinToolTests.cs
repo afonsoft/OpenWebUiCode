@@ -165,6 +165,27 @@ public class ScmLoopBuiltinToolTests
     }
 
     [Test]
+    public async Task ScmLoop_OpenPr_UsaDefaultBranchInferida()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "branch", "-M", "master");
+        Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"x"}"""), Ctx(dir), default);
+        var branch = CurrentBranch(dir);
+        var http = new StubHttpHandler();
+        http.Enqueue(HttpStatusCode.OK, "[]");
+        http.Enqueue(HttpStatusCode.Created, PrJson(branch));
+        var result = await Tool(http).ExecuteAsync(Args("""{"action":"open_pr","title":"T"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(http.Requests[0].Url, Does.Contain("base=master"));
+            Assert.That(http.Requests.Single(r => r.Method == "POST").Body, Does.Contain("\"base\":\"master\""));
+        });
+    }
+
+    [Test]
     public async Task ScmLoop_Push_ErroComUserInfoFicaScrubbed()
     {
         var dir = await NewRepoAsync();
