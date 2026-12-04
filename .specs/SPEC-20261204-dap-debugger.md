@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-dap-debugger` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -97,24 +97,24 @@ tests/OpenWebUI.Api.Tests/
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um adapter DAP fake **when** `start` é chamado **then** initialize/launch/configurationDone ocorrem na ordem esperada e a sessão fica `running` ou `stopped` conforme eventos
-- [ ] **Given** duas sessões nomeadas ou runs distintas **when** adapters são iniciados **then** estados e processos permanecem isolados
-- [ ] **Given** um adapter fake **when** breakpoints são enviados **then** o request DAP correto é observado e respostas verificadas são retornadas
-- [ ] **Given** evento `stopped` com thread **when** `stack` é chamado **then** frames estruturados são retornados
-- [ ] **Given** frames fake **when** `variables` e `evaluate` são chamados **then** valores estruturados e truncados são retornados sem secrets
-- [ ] **Given** chamadas concorrentes na mesma sessão **when** requests são enviados **then** são serializadas sem respostas cruzadas
-- [ ] **Given** adapter que morre **when** a próxima ação é chamada **then** retorna erro claro e limpa a sessão sem derrubar a aplicação
-- [ ] **Given** nome inválido/path fora do workspace/args perigosos **when** validados **then** erro ocorre antes de iniciar processo
-- [ ] **Given** `stop` **when** uma sessão existe **then** adapter e processos filhos são encerrados e status seguinte não reutiliza estado morto
-- [ ] **Given** output grande do debuggee **when** `output` é chamado **then** é truncado e scrubbed sem framing DAP cru
+- [x] **Given** um adapter DAP fake **when** `start` é chamado **then** initialize/launch/configurationDone ocorrem na ordem esperada e a sessão fica `running` ou `stopped` conforme eventos
+- [x] **Given** duas sessões nomeadas ou runs distintas **when** adapters são iniciados **then** estados e processos permanecem isolados
+- [x] **Given** um adapter fake **when** breakpoints são enviados **then** o request DAP correto é observado e respostas verificadas são retornadas
+- [x] **Given** evento `stopped` com thread **when** `stack` é chamado **then** frames estruturados são retornados
+- [x] **Given** frames fake **when** `variables` e `evaluate` são chamados **then** valores estruturados e truncados são retornados sem secrets
+- [x] **Given** chamadas concorrentes na mesma sessão **when** requests são enviados **then** são serializadas sem respostas cruzadas
+- [x] **Given** adapter que morre **when** a próxima ação é chamada **then** retorna erro claro e limpa a sessão sem derrubar a aplicação
+- [x] **Given** nome inválido/path fora do workspace/args perigosos **when** validados **then** erro ocorre antes de iniciar processo
+- [x] **Given** `stop` **when** uma sessão existe **then** adapter e processos filhos são encerrados e status seguinte não reutiliza estado morto
+- [x] **Given** output grande do debuggee **when** `output` é chamado **then** é truncado e scrubbed sem framing DAP cru
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** mapear subset DAP, guards e modelo de lifecycle consistente com shell sessions.
-- [ ] **T2 — DAP client:** implementar framing, correlação request/response, eventos e serialização.
-- [ ] **T3 — Session service:** implementar lifecycle, isolamento, timeout/cancelamento, cleanup e cap.
-- [ ] **T4 — Tool contract:** implementar `debug_session`, validação, payload estruturado e scrubbing.
-- [ ] **T5 — Tests:** criar adapter fake orientado por script e cobrir acceptance criteria.
+- [x] **T1 — Discovery:** mapear subset DAP, guards e modelo de lifecycle consistente com shell sessions.
+- [x] **T2 — DAP client:** implementar framing, correlação request/response, eventos e serialização.
+- [x] **T3 — Session service:** implementar lifecycle, isolamento, timeout/cancelamento, cleanup e cap.
+- [x] **T4 — Tool contract:** implementar `debug_session`, validação, payload estruturado e scrubbing.
+- [x] **T5 — Tests:** criar adapter fake orientado por script e cobrir acceptance criteria.
 - [ ] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
 - [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 

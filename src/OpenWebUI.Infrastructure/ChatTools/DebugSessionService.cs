@@ -1,0 +1,393 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+
+namespace OpenWebUI.Infrastructure.ChatTools;
+
+/// <summary>Resultado estrutural de uma ação de debugging.</summary>
+internal sealed record DebugActionOutcome(
+    string State,
+    bool SessionReused,
+    int? ThreadId,
+    int? FrameId,
+    object? Data,
+    string? Error = null);
+
+/// <summary>Processo do adapter e recursos auxiliares do confinamento.</summary>
+internal sealed record DebugLaunch(
+    System.Diagnostics.ProcessStartInfo StartInfo,
+    IAsyncDisposable? Companion = null,
+    string? Warning = null);
+
+/// <summary>Lifecycle efêmero de sessões Debug Adapter Protocol.</summary>
+public sealed class DebugSessionService : IAsyncDisposable
+{
+    private const int MaxSessions = 16;
+    private static readonly TimeSpan IdleTtl = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
+    private readonly ConcurrentDictionary<string, DebugSession> _sessions = new();
+    private readonly CancellationTokenSource _cleanupCts = new();
+    private readonly Task _cleanupLoop;
+    private bool _disposed;
+
+    /// <summary>Inicia cleanup periódico de sessões idle.</summary>
+    public DebugSessionService()
+    {
+        _cleanupLoop = Task.Run(CleanupLoopAsync);
+    }
+
+    internal static string KeyFor(
+        string userId, string? chatId, string? runId, string workspacePath, string sessionName)
+    {
+        var owner = runId is not null ? $"run:{runId}"
+            : chatId is not null ? $"chat:{chatId}"
+            : $"user:{userId}";
+        return string.Join('\n', userId, owner, Path.GetFullPath(workspacePath), sessionName);
+    }
+
+    internal async Task<DebugActionOutcome> StartAsync(
+        string key, Func<CancellationToken, Task<DebugLaunch>> launchFactory,
+        JsonElement launch, CancellationToken ct)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        CleanupIdle();
+        var session = _sessions.GetOrAdd(key, _ => new DebugSession());
+        await session.Gate.WaitAsync(ct);
+        try
+        {
+            if (session.IsAlive)
+            {
+                return session.Outcome(null, sessionReused: true);
+            }
+            await session.StopAsync();
+            var processLaunch = await launchFactory(ct);
+            await session.StartAsync(processLaunch, launch, ct);
+            EnforceCap();
+            var data = session.Warning is null ? null : new { warning = session.Warning };
+            return session.Outcome(data, sessionReused: false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException or System.ComponentModel.Win32Exception)
+        {
+            await session.StopAsync();
+            return new DebugActionOutcome("error", false, null, null, null, ex.Message);
+        }
+        finally
+        {
+            session.Gate.Release();
+        }
+    }
+
+    internal async Task<DebugActionOutcome> ExecuteAsync(
+        string key, Func<DebugSession, CancellationToken, Task<object?>> action,
+        CancellationToken ct, bool allowTerminal = false)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_sessions.TryGetValue(key, out var session))
+        {
+            return new DebugActionOutcome("error", false, null, null, null, "sessão de debug inexistente ou encerrada");
+        }
+        await session.Gate.WaitAsync(ct);
+        try
+        {
+            if (!session.IsAlive && !(allowTerminal && session.IsTerminal))
+            {
+                await session.StopAsync();
+                if (!session.IsTerminal)
+                {
+                    _sessions.TryRemove(key, out _);
+                }
+                return new DebugActionOutcome("error", false, null, null, null, "adaptador DAP encerrado");
+            }
+            var data = await action(session, ct);
+            session.Touch();
+            return session.Outcome(data, sessionReused: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException)
+        {
+            if (!session.IsAlive)
+            {
+                await session.StopAsync();
+                if (!session.IsTerminal)
+                {
+                    _sessions.TryRemove(key, out _);
+                }
+            }
+            return new DebugActionOutcome("error", true, session.ThreadId, session.FrameId, null, ex.Message);
+        }
+        finally
+        {
+            session.Gate.Release();
+        }
+    }
+
+    internal async Task<DebugActionOutcome> StopAsync(string key, CancellationToken ct)
+    {
+        if (!_sessions.TryRemove(key, out var session))
+        {
+            return new DebugActionOutcome("terminated", false, null, null, null);
+        }
+        await session.Gate.WaitAsync(ct);
+        try
+        {
+            var outcome = session.Outcome(null, sessionReused: true) with { State = "terminated" };
+            await session.StopAsync();
+            return outcome;
+        }
+        finally
+        {
+            session.Gate.Release();
+        }
+    }
+
+    private void CleanupIdle()
+    {
+        var cutoff = DateTimeOffset.UtcNow - IdleTtl;
+        foreach (var (key, session) in _sessions)
+        {
+            if (session.LastUsed < cutoff && _sessions.TryRemove(key, out var removed))
+            {
+                _ = DisposeWhenFreeAsync(removed);
+            }
+        }
+    }
+
+    private void EnforceCap()
+    {
+        while (_sessions.Count > MaxSessions)
+        {
+            var victim = _sessions.OrderBy(x => x.Value.LastUsed).FirstOrDefault();
+            if (victim.Key is null || !_sessions.TryRemove(victim.Key, out var removed))
+            {
+                return;
+            }
+            _ = DisposeWhenFreeAsync(removed);
+        }
+    }
+
+    private static async Task DisposeWhenFreeAsync(DebugSession session)
+    {
+        try
+        {
+            await session.Gate.WaitAsync();
+            try
+            {
+                await session.StopAsync();
+            }
+            finally
+            {
+                session.Gate.Release();
+            }
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task CleanupLoopAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cleanupCts.Token))
+            {
+                CleanupIdle();
+            }
+        }
+        catch (OperationCanceledException) when (_cleanupCts.IsCancellationRequested)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        await _cleanupCts.CancelAsync();
+        try { await _cleanupLoop; } catch (OperationCanceledException) { }
+        _cleanupCts.Dispose();
+        foreach (var session in _sessions.Values)
+        {
+            await session.StopAsync();
+        }
+        _sessions.Clear();
+    }
+
+    internal sealed class DebugSession : IAsyncDisposable
+    {
+        private readonly StringBuilder _output = new();
+        private DapClient? _client;
+        private IAsyncDisposable? _companion;
+        private int _terminated;
+
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public DateTimeOffset LastUsed { get; private set; } = DateTimeOffset.UtcNow;
+        public bool IsAlive => _client?.IsAlive == true && _terminated == 0;
+        public bool IsTerminal => State is "terminated" or "exited" || _terminated != 0;
+        public int? ThreadId { get; internal set; }
+        public int? FrameId { get; internal set; }
+        public string State { get; private set; } = "initializing";
+        public string? Warning { get; private set; }
+        public TimeSpan Timeout => RequestTimeout;
+
+        public void Touch() => LastUsed = DateTimeOffset.UtcNow;
+
+        public async Task StartAsync(DebugLaunch processLaunch, JsonElement launch, CancellationToken ct)
+        {
+            var client = new DapClient(processLaunch.StartInfo);
+            client.EventReceived += OnEvent;
+            _client = client;
+            _companion = processLaunch.Companion;
+            Warning = processLaunch.Warning;
+            _terminated = 0;
+            State = "initializing";
+            var initialize = await client.RequestAsync("initialize", new
+            {
+                clientID = "openwebui-dotnet",
+                clientName = "OpenWebUI Code",
+                adapterID = "generic",
+                linesStartAt1 = true,
+                columnsStartAt1 = true,
+                pathFormat = "path",
+                supportsVariableType = true,
+                supportsEvaluateForHovers = false,
+            }, RequestTimeout, ct);
+            var launchArguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(launch.GetRawText())
+                ?? new Dictionary<string, JsonElement>();
+            var requestKind = launchArguments.TryGetValue("request", out var requestEl)
+                && requestEl.ValueKind == JsonValueKind.String
+                    ? requestEl.GetString() ?? "launch"
+                    : launchArguments.ContainsKey("program") ? "launch" : "attach";
+            launchArguments.Remove("request");
+            if (requestKind is not ("launch" or "attach"))
+            {
+                throw new InvalidOperationException("launch.request deve ser 'launch' ou 'attach'");
+            }
+            await client.RequestAsync(requestKind, launchArguments, RequestTimeout, ct);
+            if (initialize.TryGetProperty("body", out var capabilities)
+                && capabilities.TryGetProperty("supportsConfigurationDoneRequest", out var supported)
+                && supported.GetBoolean())
+            {
+                await client.RequestAsync("configurationDone", null, RequestTimeout, ct);
+            }
+            if (State == "initializing")
+            {
+                State = "running";
+            }
+            Touch();
+        }
+
+        public async Task<DapClient> ClientAsync()
+        {
+            await Task.CompletedTask;
+            return _client ?? throw new InvalidOperationException("sessão DAP não iniciada");
+        }
+
+        public DebugActionOutcome Outcome(object? data, bool sessionReused) =>
+            new(State, sessionReused, ThreadId, FrameId, data);
+
+        public async Task<int> RequireThreadAsync(DapClient client, CancellationToken ct)
+        {
+            if (ThreadId is not null)
+            {
+                return ThreadId.Value;
+            }
+            var response = await client.RequestAsync("threads", null, RequestTimeout, ct);
+            if (response.TryGetProperty("body", out var body)
+                && body.TryGetProperty("threads", out var threads)
+                && threads.GetArrayLength() > 0)
+            {
+                ThreadId = threads[0].GetProperty("id").GetInt32();
+                return ThreadId.Value;
+            }
+            throw new InvalidOperationException("adapter não retornou threads");
+        }
+
+        public void AppendOutput(string text)
+        {
+            lock (_output)
+            {
+                if (_output.Length < 64_000)
+                {
+                    _output.Append(text);
+                }
+            }
+        }
+
+        public string ReadOutput()
+        {
+            lock (_output)
+            {
+                return _output.ToString();
+            }
+        }
+
+        private void OnEvent(JsonElement evt)
+        {
+            if (!evt.TryGetProperty("event", out var name))
+            {
+                return;
+            }
+            switch (name.GetString())
+            {
+                case "stopped":
+                    State = "stopped";
+                    if (evt.TryGetProperty("body", out var stopped)
+                        && stopped.TryGetProperty("threadId", out var thread))
+                    {
+                        ThreadId = thread.GetInt32();
+                    }
+                    FrameId = null;
+                    break;
+                case "continued":
+                    State = "running";
+                    break;
+                case "terminated":
+                    State = "terminated";
+                    Interlocked.Exchange(ref _terminated, 1);
+                    break;
+                case "exited":
+                    State = "exited";
+                    Interlocked.Exchange(ref _terminated, 1);
+                    break;
+                case "output":
+                    if (evt.TryGetProperty("body", out var body)
+                        && body.TryGetProperty("output", out var output))
+                    {
+                        AppendOutput(output.GetString() ?? string.Empty);
+                    }
+                    break;
+            }
+        }
+
+        public async Task StopAsync()
+        {
+            var client = _client;
+            _client = null;
+            if (client is null)
+            {
+                return;
+            }
+            try
+            {
+                if (client.IsAlive)
+                {
+                    await client.RequestAsync("disconnect", new { terminateDebuggee = true },
+                        TimeSpan.FromSeconds(2), CancellationToken.None);
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or OperationCanceledException)
+            {
+            }
+            await client.DisposeAsync();
+            if (_companion is not null)
+            {
+                await _companion.DisposeAsync();
+                _companion = null;
+            }
+            Warning = null;
+        }
+
+        public async ValueTask DisposeAsync() => await StopAsync();
+    }
+}
