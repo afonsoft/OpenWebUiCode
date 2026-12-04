@@ -8,7 +8,7 @@
 - **Repository**: `afonsoft/OpenWebUiCode`
 - **Branch de implementação futura**: `feature/Devin-20261128-artifact-review-loop`
 - **Ticket**: `[A DEFINIR]`
-- **Status**: `In implementation`
+- **Status**: `Completed`
 
 ## 1. User Story
 
@@ -125,3 +125,7 @@ Erros: `401` não autenticado, `403` sem acesso ao chat/run, `404` artifact inex
 - [ ] Feedback humano integrado à run ativa ou follow-up documentado.
 - [ ] Build/testes/coverage/drift verdes.
 - [ ] PR aberto para `main` com template.
+
+## Delivered
+
+- PR #814 merged; implementation and regression tests are in `main`.

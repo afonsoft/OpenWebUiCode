@@ -1,6 +1,6 @@
 # SPEC-20261128-auto-parallel — `delegate_task` em paralelo
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano item P1.15, omp `auto-parallel`).
+**Status**: `Completed`auto-parallel`).
 
 ## Objetivo
 
@@ -20,3 +20,7 @@ num único round (auto-parallel por paths/módulos, estilo omp/Devin).
 - Detector automático de unidades independentes (a decisão de
   parallelizar já é do modelo via emissão de calls contíguas — o
   mecanismo de merge/ordenação do loop permanece).
+
+## Delivered
+
+- PR #798 merged; implementation and regression tests are in `main`.

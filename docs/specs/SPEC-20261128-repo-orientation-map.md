@@ -8,7 +8,7 @@
 - **Repository**: `afonsoft/OpenWebUiCode`
 - **Branch de implementação futura**: `feature/Devin-20261128-repo-orientation-map`
 - **Ticket**: `[A DEFINIR]`
-- **Status**: `In implementation`
+- **Status**: `Completed`
 
 ## 1. User Story
 
@@ -125,3 +125,7 @@ Sem endpoint público obrigatório. A tool builtin deve retornar JSON estruturad
 - [ ] Drift guards aplicáveis verdes.
 - [ ] Coverage gate não regride.
 - [ ] PR aberto para `main` com template do repo.
+
+## Delivered
+
+- PR #812 merged; implementation and regression tests are in `main`.

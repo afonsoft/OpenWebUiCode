@@ -8,7 +8,7 @@
 - **Repository**: `afonsoft/OpenWebUiCode`
 - **Branch de implementação futura**: `feature/Devin-20261128-browser-verification-artifacts`
 - **Ticket**: `[A DEFINIR]`
-- **Status**: `In implementation`
+- **Status**: `Completed`
 
 ## 1. User Story
 
@@ -133,3 +133,7 @@ Resultado estruturado:
 - [ ] Evidência manual ou automatizada em app local documentada no PR.
 - [ ] Build/testes/drift/coverage verdes.
 - [ ] PR para `main` com template do repo.
+
+## Delivered
+
+- PR #813 merged; implementation and regression tests are in `main`.
