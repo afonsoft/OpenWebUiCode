@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using OpenWebUI.Infrastructure.Lsp;
@@ -69,15 +70,24 @@ internal static class LspMutationTooling
         JsonElement args, BuiltinToolContext context, out string? error)
     {
         var path = args.TryGetProperty("path", out var p) ? p.GetString() : null;
-        var full = WorkspaceFiles.ResolveInsideFinal(context.WorkspacePath, path, out error);
-        if (full is null)
+        var full = WorkspaceFiles.ResolveInside(context.WorkspacePath, path, out error);
+        var resolved = WorkspaceFiles.ResolveInsideFinal(context.WorkspacePath, path, out var resolveError);
+        if (full is null || resolved is null)
         {
+            error = full is null ? error : resolveError;
             return null;
         }
         var relative = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
-        if (SecretPathGuard.IsSecretPath(relative))
+        var resolvedRelative = WorkspaceFiles.RelativeOf(context.WorkspacePath, resolved);
+        if (SecretPathGuard.IsSecretPath(relative) || SecretPathGuard.IsSecretPath(resolvedRelative))
         {
-            error = SecretPathGuard.BlockMessage(relative);
+            error = SecretPathGuard.BlockMessage(
+                SecretPathGuard.IsSecretPath(relative) ? relative : resolvedRelative);
+            return null;
+        }
+        if (!string.Equals(full, resolved, StringComparison.Ordinal))
+        {
+            error = $"Arquivo '{path}' é um link simbólico — mutations LSP exigem o caminho real.";
             return null;
         }
         if (!File.Exists(full))
@@ -333,6 +343,7 @@ public sealed class LspRenameFileBuiltinTool(LspService lsp, WorkspaceRepoServic
 public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoService repos)
     : LspBuiltinToolBase(lsp, repos)
 {
+    private static readonly ConcurrentDictionary<string, JsonElement[]> ListedActions = new(StringComparer.Ordinal);
     /// <inheritdoc />
     public override string Name => "lsp_code_actions";
 
@@ -431,6 +442,10 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
             {
                 return new BuiltinToolResult("Nenhuma code action com WorkspaceEdit executável.");
             }
+            var cacheKey = string.Join('|', context.WorkspacePath, full, line, col,
+                args.TryGetProperty("end_line", out _) ? Position(args, "end_line") : line,
+                args.TryGetProperty("end_col", out _) ? Position(args, "end_col") : col);
+            ListedActions[cacheKey] = actions.Select(a => a.Clone()).ToArray();
             if (!args.TryGetProperty("apply", out var applyEl))
             {
                 var list = new StringBuilder("Code actions executáveis:");
@@ -449,7 +464,8 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
                 return new BuiltinToolResult(
                     $"'apply' precisa estar entre 1 e {actions.Count} para as actions listadas.");
             }
-            var selected = actions[apply - 1];
+            var candidates = ListedActions.TryGetValue(cacheKey, out var cachedActions) ? cachedActions : actions.ToArray();
+            var selected = candidates[apply - 1];
             var title = selected.TryGetProperty("title", out var titleEl)
                 ? titleEl.GetString() ?? "code action" : "code action";
             return await LspMutationTooling.ApplyAndFormatAsync(

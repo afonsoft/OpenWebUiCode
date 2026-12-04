@@ -154,7 +154,7 @@ internal static class LspWorkspaceEditApplier
                 await File.WriteAllTextAsync(path, state[path]!, ct);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             var rollbackErrors = new List<string>();
             foreach (var (path, bytes) in backups)
@@ -183,6 +183,10 @@ internal static class LspWorkspaceEditApplier
             var suffix = rollbackErrors.Count == 0
                 ? "rollback concluído."
                 : "rollback parcial: " + string.Join("; ", rollbackErrors);
+            if (ex is OperationCanceledException)
+            {
+                throw;
+            }
             throw new LspWorkspaceEditException(
                 $"Falha ao materializar WorkspaceEdit ({ex.Message}); {suffix}");
         }
@@ -326,8 +330,14 @@ internal static class LspWorkspaceEditApplier
         {
             throw new LspWorkspaceEditException(SecretPathGuard.BlockMessage(relative));
         }
-        return WorkspaceFiles.ResolveInsideFinal(root, relative, out var error)
+        var resolved = WorkspaceFiles.ResolveInsideFinal(root, relative, out var error)
             ?? throw new LspWorkspaceEditException(error);
+        var resolvedRelative = Path.GetRelativePath(root, resolved);
+        if (SecretPathGuard.IsSecretPath(resolvedRelative))
+        {
+            throw new LspWorkspaceEditException(SecretPathGuard.BlockMessage(resolvedRelative));
+        }
+        return resolved;
     }
 
     private static async Task<string?> ReadVirtualAsync(string path, CancellationToken ct)

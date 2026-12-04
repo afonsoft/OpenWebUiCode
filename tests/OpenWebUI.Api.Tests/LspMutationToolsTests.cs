@@ -390,6 +390,45 @@ public sealed class LspMutationToolsTests
         });
     }
 
+
+    [Test]
+    public async Task WorkspaceEdit_SecretAtrasDeSymlink_ERejeitado()
+    {
+        Write(".env", "TOKEN=secret\n");
+        Write("a.py", "old = 1\n");
+        var link = Path.Join(_workdir, "alias.py");
+        File.CreateSymbolicLink(link, Path.Join(_workdir, ".env"));
+        var edit = JsonSerializer.SerializeToElement(new
+        {
+            changes = new Dictionary<string, object[]>
+            {
+                [LspClient.UriForPath(link)] =
+                    [new { range = Range(0, 0, 0, 3), newText = "bad" }],
+            },
+        });
+
+        await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
+            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, default));
+        Assert.That(Read(".env"), Is.EqualTo("TOKEN=secret\n"));
+    }
+
+    [Test]
+    public async Task RenameFile_Symlink_ERejeitadoSemMoverAlvo()
+    {
+        await BindAsync();
+        Write("real.py", "old = 1\n");
+        File.CreateSymbolicLink(Path.Join(_workdir, "link.py"), Path.Join(_workdir, "real.py"));
+        var result = await new LspRenameFileBuiltinTool(_lsp, _repos).ExecuteAsync(
+            Args("""{"path":"link.py","new_path":"moved.py"}"""), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("link simbólico"));
+            Assert.That(File.Exists(Path.Join(_workdir, "real.py")), Is.True);
+            Assert.That(File.Exists(Path.Join(_workdir, "moved.py")), Is.False);
+        });
+    }
+
     private static object Range(int sl, int sc, int el, int ec) => new
     {
         start = new { line = sl, character = sc },
