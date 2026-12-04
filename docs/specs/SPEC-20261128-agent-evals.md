@@ -8,7 +8,7 @@
 - **Repository**: `afonsoft/OpenWebUiCode`
 - **Branch de implementação futura**: `feature/Devin-20261128-agent-evals`
 - **Ticket**: `[A DEFINIR]`
-- **Status**: `In implementation`
+- **Status**: `Completed`
 
 ## 1. User Story
 
@@ -135,3 +135,7 @@ Relatório:
 - [ ] Build/testes existentes seguem verdes.
 - [ ] Documentação clara de como adicionar novo eval.
 - [ ] PR para `main` com template.
+
+## Delivered
+
+- PR #811 merged; implementation and regression tests are in `main`.
