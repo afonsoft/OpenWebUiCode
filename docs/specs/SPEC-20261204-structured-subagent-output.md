@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-structured-subagent-output` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -91,22 +91,22 @@ tests/OpenWebUI.Api.Tests/
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um schema simples de objeto **when** a child responde JSON válido **then** o pai recebe `structured_output` validado e `validation_status="valid"`
-- [ ] **Given** uma resposta com Markdown/prosa **when** strict mode é usado **then** o harness executa retry corretivo e falha objetivamente se continuar inválida
-- [ ] **Given** uma resposta inválida em permissive mode **when** retry também falha **then** o pai recebe warning estruturado sem confundir texto inválido com JSON válido
-- [ ] **Given** `wait=false` **when** `run_result` colhe uma child concluída **then** o contrato estruturado é aplicado da mesma forma
-- [ ] **Given** um schema fora do subconjunto suportado **when** `delegate_task` é chamado **then** nenhum chat/run filho é criado e o erro explica a limitação
-- [ ] **Given** delegação sem schema **when** executada **then** texto e payload seguem compatíveis com o comportamento anterior
+- [x] **Given** um schema simples de objeto **when** a child responde JSON válido **then** o pai recebe `structured_output` validado e `validation_status="valid"`
+- [x] **Given** uma resposta com Markdown/prosa **when** strict mode é usado **then** o harness executa retry corretivo e falha objetivamente se continuar inválida
+- [x] **Given** uma resposta inválida em permissive mode **when** retry também falha **then** o pai recebe warning estruturado sem confundir texto inválido com JSON válido
+- [x] **Given** `wait=false` **when** `run_result` colhe uma child concluída **then** o contrato estruturado é aplicado da mesma forma
+- [x] **Given** um schema fora do subconjunto suportado **when** `delegate_task` é chamado **then** nenhum chat/run filho é criado e o erro explica a limitação
+- [x] **Given** delegação sem schema **when** executada **then** texto e payload seguem compatíveis com o comportamento anterior
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** confirmar ciclo de `ChatRun`/result persistence e pontos de retry em child chats.
-- [ ] **T2 — Validation helper:** implementar parser/validator do subconjunto JSON Schema com testes unitários.
-- [ ] **T3 — delegate_task:** adicionar parâmetros, prompt contratual, validação e retry sync.
-- [ ] **T4 — async:** persistir/recuperar contrato e integrar `run_result`.
-- [ ] **T5 — Regression:** cobrir compatibilidade sem schema, fork/persistent e erros de schema.
-- [ ] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
-- [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
+- [x] **T1 — Discovery:** confirmar ciclo de `ChatRun`/result persistence e pontos de retry em child chats.
+- [x] **T2 — Validation helper:** implementar parser/validator do subconjunto JSON Schema com testes unitários.
+- [x] **T3 — delegate_task:** adicionar parâmetros, prompt contratual, validação e retry sync.
+- [x] **T4 — async:** persistir/recuperar contrato e integrar `run_result`.
+- [x] **T5 — Regression:** cobrir compatibilidade sem schema, fork/persistent e erros de schema.
+- [x] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
+- [x] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
@@ -120,13 +120,17 @@ tests/OpenWebUI.Api.Tests/
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
 
 ## Open Questions / Pending Ambiguity
 
-- Persistência do contrato async: escolher o mecanismo compatível existente durante T1 sem migration nova.
+- Nenhuma. Contrato async persistido em `ChatRun.MetaJson`, sem migration nova.
+
+## Delivered
+
+- [PR #837](https://github.com/afonsoft/OpenWebUiCode/pull/837) merged into `main`.
