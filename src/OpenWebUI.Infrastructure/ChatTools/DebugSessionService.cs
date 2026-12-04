@@ -11,7 +11,8 @@ internal sealed record DebugActionOutcome(
     int? ThreadId,
     int? FrameId,
     object? Data,
-    string? Error = null);
+    string? Error = null,
+    string? Warning = null);
 
 /// <summary>Processo do adapter e recursos auxiliares do confinamento.</summary>
 internal sealed record DebugLaunch(
@@ -299,7 +300,7 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
 
         public DebugActionOutcome Outcome(object? data, bool sessionReused) =>
-            new(State, sessionReused, ThreadId, FrameId, data);
+            new(State, sessionReused, ThreadId, FrameId, data, Warning: Warning);
 
         public async Task<int> RequireThreadAsync(DapClient client, CancellationToken ct)
         {

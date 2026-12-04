@@ -128,6 +128,7 @@ public sealed class DebugSessionBuiltinTool(
         {
             throw new ArgumentException("start exige objeto 'launch'.");
         }
+        ValidateLaunchPaths(launch, context.WorkspacePath);
         var adapterArgs = ReadStringArray(args, "adapterArgs");
         var commandLine = string.Join(' ', new[] { adapterCommand }.Concat(adapterArgs));
         var risk = CommandRiskClassifier.Classify(commandLine, context.WorkspacePath);
@@ -415,12 +416,30 @@ public sealed class DebugSessionBuiltinTool(
             threadId = outcome.ThreadId,
             frameId = outcome.FrameId,
             data = outcome.Data,
+            warning = outcome.Warning,
             error = outcome.Error,
         };
         var text = outcome.Error is not null
             ? $"debug_session {action}: erro — {SecretScrubber.Scrub(outcome.Error, secrets)}"
             : $"debug_session {action}: {outcome.State}";
+        if (!string.IsNullOrEmpty(outcome.Warning))
+        {
+            text += "\n" + outcome.Warning;
+        }
         return new BuiltinToolResult(text, payload, Refused: outcome.Error is not null);
+    }
+
+    private static void ValidateLaunchPaths(JsonElement launch, string workspace)
+    {
+        foreach (var property in launch.EnumerateObject())
+        {
+            if (property.Name is not ("program" or "cwd")
+                || property.Value.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+            WorkspacePath(property.Value.GetString() ?? string.Empty, workspace);
+        }
     }
 
     private static string WorkspacePath(string input, string workspace)
