@@ -206,6 +206,7 @@ public class DebugSessionBuiltinToolTests
         public const string Source = """
 import sys, json
 seq = 0
+pending_launch = None
 
 def read_msg():
     length = None
@@ -244,11 +245,15 @@ while True:
     if cmd == 'initialize':
         response(req, {'supportsConfigurationDoneRequest': True, 'supportsEvaluateForHovers': False})
     elif cmd == 'launch':
-        response(req, {})
-        send({'type':'event','event':'output','body':{'category':'stdout','output':'program started\n' + ('A' * 17000) + 'ENDSHOULDNOTAPPEAR\n'}})
-        send({'type':'event','event':'stopped','body':{'reason':'breakpoint','threadId':1,'allThreadsStopped':True}})
+        pending_launch = req
+        send({'type':'event','event':'initialized','body':{}})
     elif cmd == 'configurationDone':
         response(req, {})
+        if pending_launch is not None:
+            response(pending_launch, {})
+            pending_launch = None
+            send({'type':'event','event':'output','body':{'category':'stdout','output':'program started\n' + ('A' * 17000) + 'ENDSHOULDNOTAPPEAR\n'}})
+            send({'type':'event','event':'stopped','body':{'reason':'breakpoint','threadId':1,'allThreadsStopped':True}})
     elif cmd == 'setBreakpoints':
         bps = req.get('arguments', {}).get('breakpoints', [])
         response(req, {'breakpoints':[{'verified':True,'line':bp.get('line')} for bp in bps]})

@@ -221,6 +221,7 @@ public sealed class DebugSessionService : IAsyncDisposable
         private readonly StringBuilder _output = new();
         private DapClient? _client;
         private IAsyncDisposable? _companion;
+        private TaskCompletionSource<bool> _initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _terminated;
 
         public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -256,6 +257,7 @@ public sealed class DebugSessionService : IAsyncDisposable
             client.EventReceived += OnEvent;
             _client = client;
             _terminated = 0;
+            _initialized = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             State = "initializing";
             var initialize = await client.RequestAsync("initialize", new
             {
@@ -279,13 +281,26 @@ public sealed class DebugSessionService : IAsyncDisposable
             {
                 throw new InvalidOperationException("launch.request deve ser 'launch' ou 'attach'");
             }
-            await client.RequestAsync(requestKind, launchArguments, requestTimeout, ct);
+            var launchResponse = client.RequestAsync(requestKind, launchArguments, requestTimeout, ct);
             if (initialize.TryGetProperty("body", out var capabilities)
                 && capabilities.TryGetProperty("supportsConfigurationDoneRequest", out var supported)
                 && supported.GetBoolean())
             {
+                try
+                {
+                    var ready = await Task.WhenAny(_initialized.Task, launchResponse)
+                        .WaitAsync(TimeSpan.FromSeconds(2), ct);
+                    if (ready == launchResponse)
+                    {
+                        await launchResponse;
+                    }
+                }
+                catch (TimeoutException)
+                {
+                }
                 await client.RequestAsync("configurationDone", null, requestTimeout, ct);
             }
+            await launchResponse;
             if (State == "initializing")
             {
                 State = "running";
@@ -346,6 +361,9 @@ public sealed class DebugSessionService : IAsyncDisposable
             }
             switch (name.GetString())
             {
+                case "initialized":
+                    _initialized.TrySetResult(true);
+                    break;
                 case "stopped":
                     State = "stopped";
                     if (evt.TryGetProperty("body", out var stopped)
