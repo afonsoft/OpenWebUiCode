@@ -52,7 +52,8 @@ public sealed class ScmLoopBuiltinTool(
         }
         catch (ArgumentException ex)
         {
-            return new BuiltinToolResult(ex.Message, new { action, success = false, error = ex.Message }, Refused: true);
+            var validationError = ScrubText(ex.Message, secrets);
+            return new BuiltinToolResult(validationError ?? ex.Message, new { action, success = false, error = validationError }, Refused: true);
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
@@ -64,8 +65,8 @@ public sealed class ScmLoopBuiltinTool(
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException)
         {
             return new BuiltinToolResult(
-                $"scm_loop {action}: erro — {SecretScrubber.Scrub(ex.Message, secrets)}",
-                new { action, success = false, error = SecretScrubber.Scrub(ex.Message, secrets) },
+                $"scm_loop {action}: erro — {ScrubText(ex.Message, secrets)}",
+                new { action, success = false, error = ScrubText(ex.Message, secrets) },
                 Refused: true);
         }
     }
@@ -74,7 +75,13 @@ public sealed class ScmLoopBuiltinTool(
     {
         var probe = await Git(workdir, ct, "rev-parse", "--show-toplevel");
         if (!probe.Ok || !SamePath(probe.Out.Trim(), workdir))
-            return new ScmOutcome(false, Error: "workdir não é raiz de repositório git");
+            return new ScmOutcome(false, new
+            {
+                isRepo = false, branch = (string?)null, detached = false, protectedBranch = false,
+                dirty = false, ahead = 0, behind = 0, remote = (string?)null,
+                remoteSlug = (string?)null, defaultBranch
+            }, Error: "workdir não é raiz de repositório git");
+        defaultBranch ??= await InferDefaultBranchAsync(workdir, ct);
         var branch = (await Git(workdir, ct, "rev-parse", "--abbrev-ref", "HEAD")).Out.Trim();
         var dirty = !string.IsNullOrWhiteSpace((await Git(workdir, ct, "status", "--porcelain")).Out);
         var upstream = await Git(workdir, ct, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
@@ -92,6 +99,20 @@ public sealed class ScmLoopBuiltinTool(
             isRepo = true, branch, detached = branch == "HEAD", protectedBranch = isProtected,
             dirty, ahead, behind, remote, remoteSlug = slug, defaultBranch }, Branch: branch,
             ProtectedBranch: isProtected);
+    }
+
+    private static async Task<string?> InferDefaultBranchAsync(string workdir, CancellationToken ct)
+    {
+        var remoteHead = await Git(workdir, ct, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
+        if (remoteHead.Ok && remoteHead.Out.Trim().StartsWith("origin/", StringComparison.Ordinal))
+            return remoteHead.Out.Trim()["origin/".Length..];
+        foreach (var candidate in new[] { "main", "master" })
+        {
+            if ((await Git(workdir, ct, "rev-parse", "--verify", "--quiet", $"refs/heads/{candidate}")).Ok)
+                return candidate;
+        }
+        var configured = await Git(workdir, ct, "config", "--get", "init.defaultBranch");
+        return configured.Ok && !string.IsNullOrWhiteSpace(configured.Out) ? configured.Out.Trim() : "main";
     }
 
     private async Task<ScmOutcome> PrepareBranchAsync(string workdir, string slug, CancellationToken ct)
@@ -267,9 +288,15 @@ public sealed class ScmLoopBuiltinTool(
         number = pr.Number, url = pr.Url, createdReused = reused, created, head = pr.HeadRef, @base = pr.BaseRef, draft = pr.Draft
     };
 
+    private static string? ScrubText(string? value, IReadOnlyCollection<string>? secrets)
+    {
+        var scrubbed = SecretScrubber.Scrub(value, secrets);
+        return scrubbed is null ? null : Regex.Replace(scrubbed, @"(https?://)[^/@\s]+@", "$1");
+    }
+
     private static BuiltinToolResult Result(string action, ScmOutcome outcome, IReadOnlyCollection<string>? secrets)
     {
-        var error = SecretScrubber.Scrub(outcome.Error, secrets);
+        var error = ScrubText(outcome.Error, secrets) is { } e ? Limit(e) : null;
         var payload = new { action, success = outcome.Success, branch = outcome.Branch, sha = outcome.Sha, prNumber = outcome.PrNumber, prUrl = outcome.PrUrl, ciState = outcome.CiState, data = outcome.Data, error };
         var details = string.Join(' ', new[]
         {

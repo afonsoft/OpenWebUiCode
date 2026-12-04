@@ -761,8 +761,9 @@ public sealed class GitHubService(
         try
         {
             using var doc = JsonDocument.Parse(text);
+            var success2xx = (int)status is >= 200 and <= 299;
             return (status,
-                doc.RootElement.TryGetProperty("merged", out var m) && m.GetBoolean(),
+                success2xx && doc.RootElement.TryGetProperty("merged", out var m) && m.GetBoolean(),
                 GetString(doc.RootElement, "sha"), GetString(doc.RootElement, "message"));
         }
         catch (JsonException) { return (status, false, null, text); }

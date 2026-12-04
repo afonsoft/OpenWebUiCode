@@ -154,6 +154,25 @@ public class ScmLoopBuiltinToolTests
     }
 
     [Test]
+    public async Task ScmLoop_Push_ErroComUserInfoFicaScrubbed()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, "x.txt"), "x");
+        await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
+        Git(dir, "remote", "add", "origin", "https://tokenuser:secret123@github.invalid/acme/repo.git");
+        var result = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), default);
+        var json = JsonSerializer.Serialize(result.Result) + result.Text;
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(json, Does.Not.Contain("tokenuser"));
+            Assert.That(json, Does.Not.Contain("secret123"));
+        });
+    }
+
+    [Test]
     public async Task ScmLoop_Checks_PollingAteSucesso()
     {
         var dir = await NewRepoAsync();
@@ -370,6 +389,49 @@ public class ScmLoopBuiltinToolTests
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("protegida"));
             Assert.That(http.Requests, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_MergePr_CorpoMergedEmErroHttp_NaoAssumeSucesso()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
+        await Tool().ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        await _config.SetAsync("Scm:AutoMerge", true, default);
+        var pr = PrJson(CurrentBranch(dir));
+        var http = new StubHttpHandler();
+        http.Enqueue(HttpStatusCode.OK, pr);
+        http.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"success"}]}""");
+        http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
+        http.Enqueue(HttpStatusCode.MethodNotAllowed, """{"merged":true,"sha":"bad","message":"Method Not Allowed"}""");
+        var result = await Tool(http).ExecuteAsync(Args("""{"action":"merge_pr","number":7,"confirm":true,"deleteBranch":true}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(Meta(result).GetProperty("success").GetBoolean(), Is.False);
+            Assert.That(http.Requests.Any(r => r.Method == "DELETE"), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_Status_InferDefaultBranchENaoRepoEstruturado()
+    {
+        var dir = await NewRepoAsync();
+        var status = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(status.Refused, Is.False, status.Text);
+            Assert.That(Meta(status).GetProperty("data").GetProperty("defaultBranch").GetString(), Is.EqualTo("main"));
+        });
+
+        var outside = Path.Join(_root, "not-repo");
+        Directory.CreateDirectory(outside);
+        var notRepo = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), new BuiltinToolContext("u2", null, null, outside, Path.Join(outside, "uploads")), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(notRepo.Refused, Is.True);
+            Assert.That(Meta(notRepo).GetProperty("data").GetProperty("isRepo").GetBoolean(), Is.False);
         });
     }
 
