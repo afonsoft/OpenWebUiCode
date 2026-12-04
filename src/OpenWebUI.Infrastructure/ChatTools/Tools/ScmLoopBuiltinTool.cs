@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenWebUI.Application.Contracts;
@@ -36,7 +35,8 @@ public sealed class ScmLoopBuiltinTool(
         IReadOnlyCollection<string>? secrets = null;
         try
         {
-            secrets = agentEnv is null ? null : (await agentEnv.BuildAsync(context.UserId, ct)).SecretsToScrub;
+            var agent = agentEnv is null ? AgentEnv.Empty : await agentEnv.BuildAsync(context.UserId, ct);
+            secrets = agent.SecretsToScrub;
             var workdir = context.WorkspacePath;
             var (binding, _) = await repos.ResolveBindingAsync(context.UserId, context.ChatId, ct);
             object? outcome = action switch
@@ -44,7 +44,7 @@ public sealed class ScmLoopBuiltinTool(
                 "status" => await StatusAsync(workdir, binding?.Branch, ct),
                 "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
                 "commit" => await CommitAsync(workdir, args, context, ct),
-                "push" => await PushAsync(workdir, args, context.UserId, ct),
+                "push" => await PushAsync(workdir, args, agent.Vars, ct),
                 "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
                 "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
                 "merge_pr" => await MergePrAsync(workdir, binding, args, context.UserId, ct),
@@ -208,7 +208,7 @@ public sealed class ScmLoopBuiltinTool(
     private static string ShellQuote(string value) =>
         "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
 
-    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, string userId, CancellationToken ct)
+    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, IReadOnlyDictionary<string, string> env, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
         if (!status.Success) return status;
@@ -217,10 +217,9 @@ public sealed class ScmLoopBuiltinTool(
         if (status.Branch == "HEAD")
             return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
         var setUpstream = ReadBool(args, "setUpstream", true);
-        var token = await github.GetTokenAsync(userId, ct);
         var push = setUpstream
-            ? await GitWithToken(workdir, ct, token, "push", "-u", "origin", "HEAD")
-            : await GitWithToken(workdir, ct, token, "push", "origin", "HEAD");
+            ? await GitWithEnv(workdir, ct, env, "push", "-u", "origin", "HEAD")
+            : await GitWithEnv(workdir, ct, env, "push", "origin", "HEAD");
         return push.Ok
             ? new ScmOutcome(true, new { remote = "origin", branch = status.Branch, refspec = $"HEAD:{status.Branch}", pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
             : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
@@ -370,17 +369,15 @@ public sealed class ScmLoopBuiltinTool(
     private sealed record GitOut(bool Ok, string Out, string Err);
 
     private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args) =>
-        await GitWithToken(workdir, ct, null, args);
+        await GitWithEnv(workdir, ct, null, args);
 
-    private static async Task<GitOut> GitWithToken(string workdir, CancellationToken ct, string? token, params string[] args)
+    private static async Task<GitOut> GitWithEnv(string workdir, CancellationToken ct, IReadOnlyDictionary<string, string>? env, params string[] args)
     {
         var psi = new ProcessStartInfo { FileName = ExecutableResolver.Resolve("git"), WorkingDirectory = workdir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("safe.directory=*");
-        if (token is not null)
+        if (env is not null)
         {
-            psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add("http.https://github.com/.extraheader=AUTHORIZATION: basic "
-                + Convert.ToBase64String(Encoding.ASCII.GetBytes($"x-access-token:{token}")));
+            foreach (var (key, value) in env) psi.Environment[key] = value;
         }
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         Process? process = null;
