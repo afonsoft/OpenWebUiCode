@@ -58,6 +58,12 @@ public sealed class DebugSessionBuiltinTool(
             return new BuiltinToolResult("Parâmetro 'action' inválido.");
         }
         var action = actionEl.GetString() ?? string.Empty;
+        if (args.TryGetProperty("session", out var sessionEl)
+            && sessionEl.ValueKind != JsonValueKind.String)
+        {
+            return new BuiltinToolResult(
+                "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
+        }
         var sessionName = ReadString(args, "session") ?? "default";
         if (!Regex.IsMatch(sessionName, "^[A-Za-z0-9._-]{1,64}$"))
         {
@@ -233,7 +239,13 @@ public sealed class DebugSessionBuiltinTool(
         else if (args.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
         {
             breakpoints = lines.EnumerateArray().Select(line =>
-                new Dictionary<string, object?> { ["line"] = line.GetInt32() }).ToList();
+            {
+                if (line.ValueKind != JsonValueKind.Number)
+                {
+                    throw new ArgumentException("lines deve conter apenas números.");
+                }
+                return new Dictionary<string, object?> { ["line"] = line.GetInt32() };
+            }).ToList();
         }
         else
         {
@@ -320,6 +332,7 @@ public sealed class DebugSessionBuiltinTool(
         {
             var item = ScrubJson(variable);
             if (depth > 0
+                && item is Dictionary<string, object?> fields
                 && variable.TryGetProperty("variablesReference", out var childRef)
                 && childRef.GetInt32() > 0
                 && ((variable.TryGetProperty("namedVariables", out var named)
@@ -327,11 +340,8 @@ public sealed class DebugSessionBuiltinTool(
                     || (variable.TryGetProperty("indexedVariables", out var indexed)
                         && indexed.GetInt32() > 0)))
             {
-                item = new
-                {
-                    item,
-                    children = await ExpandVariablesAsync(client, childRef.GetInt32(), depth - 1, timeout, ct),
-                };
+                fields["children"] = await ExpandVariablesAsync(
+                    client, childRef.GetInt32(), depth - 1, timeout, ct);
             }
             result.Add(item);
         }
@@ -430,7 +440,14 @@ public sealed class DebugSessionBuiltinTool(
         {
             return [];
         }
-        return el.EnumerateArray().Select(x => x.GetString() ?? string.Empty).ToArray();
+        return el.EnumerateArray().Select(x =>
+        {
+            if (x.ValueKind != JsonValueKind.String)
+            {
+                throw new ArgumentException($"parâmetro '{name}' deve conter apenas strings.");
+            }
+            return x.GetString() ?? string.Empty;
+        }).ToArray();
     }
 
     private static string Limit(string value) =>
