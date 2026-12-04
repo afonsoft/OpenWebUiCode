@@ -796,12 +796,6 @@ public sealed class FileWriteBuiltinTool(
         var oldText = existed ? await File.ReadAllTextAsync(full, ct) : null;
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         await File.WriteAllTextAsync(full, content, ct);
-        // LSP didChange — best-effort (SPEC S8): o servidor vê conteúdo real.
-        if (lsp is not null)
-        {
-            await lsp.NotifyFileWrittenAsync(context.WorkspacePath, full, ct);
-        }
-
         var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
         var diff = UnifiedDiff.Compute(rel, oldText, content);
         var lines = content.Replace("\r\n", "\n").Split('\n').Length;
@@ -821,6 +815,13 @@ public sealed class FileWriteBuiltinTool(
             text += $"\n[format] {formatWarning}";
         }
 
+        (string Text, object Details)? lspFeedback = lsp is null ? null : await PostEditLspDiagnostics.CollectAsync(
+            lsp, context.WorkspacePath, [full], ct);
+        if (!string.IsNullOrEmpty(lspFeedback?.Text))
+        {
+            text += "\n" + lspFeedback.Value.Text;
+        }
+
         return new BuiltinToolResult(text, new
         {
             path = rel,
@@ -829,6 +830,7 @@ public sealed class FileWriteBuiltinTool(
             removed = diff.Removed,
             diff = Truncate(diff.Text, 8192),
             formatWarning,
+            lspDiagnostics = lspFeedback?.Details,
         });
     }
 
@@ -917,12 +919,6 @@ public sealed class FileEditBuiltinTool(
             ? oldText.Replace(oldString, newString, StringComparison.Ordinal)
             : ReplaceFirst(oldText, oldString, newString);
         await File.WriteAllTextAsync(full, newText, ct);
-        // LSP didChange — best-effort (SPEC S8).
-        if (lsp is not null)
-        {
-            await lsp.NotifyFileWrittenAsync(context.WorkspacePath, full, ct);
-        }
-
         return await BuildResultAsync(context, full, oldText, newText, occurrences, ct);
     }
 
@@ -967,6 +963,13 @@ public sealed class FileEditBuiltinTool(
             text += $"\n[format] {formatWarning}";
         }
 
+        (string Text, object Details)? lspFeedback = lsp is null ? null : await PostEditLspDiagnostics.CollectAsync(
+            lsp, context.WorkspacePath, [full], ct);
+        if (!string.IsNullOrEmpty(lspFeedback?.Text))
+        {
+            text += "\n" + lspFeedback.Value.Text;
+        }
+
         return new BuiltinToolResult(text, new
         {
             path = rel,
@@ -975,6 +978,7 @@ public sealed class FileEditBuiltinTool(
             occurrences,
             diff = FileWriteBuiltinTool.Truncate(diff.Text, 8192),
             formatWarning,
+            lspDiagnostics = lspFeedback?.Details,
         });
     }
 
