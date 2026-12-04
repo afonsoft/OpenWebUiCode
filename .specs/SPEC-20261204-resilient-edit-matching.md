@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-resilient-edit-matching` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -60,8 +60,9 @@ tests/OpenWebUI.Api.Tests/
 ### RF-002: Line-trimmed fallback
 - **Description:** quando exact falha, comparar linhas com trim de pontas e exigir exatamente um match estrutural.
 - **Input → Output:** old_string com whitespace divergente → replace aplicado preservando indentação atual quando possível.
+- **Rules:** fallback só é usado quando exact falha e existe exatamente uma região candidata, independentemente de `replace_all`.
 ### RF-003: Block-anchor fallback
-- **Description:** para blocos multi-linha, primeira/última linha não vazia devem ancorar exatamente uma região candidata; conteúdo interno deve ter correspondência linha-a-linha após trim.
+- **Description:** para blocos multi-linha, primeira/última linha não vazia devem ancorar exatamente uma região candidata; conteúdo interno não-vazio deve ter correspondência linha-a-linha após trim; linhas whitespace-only podem variar.
 - **Rules:** zero ou múltiplos matches → erro explicando ambiguidade/ausência.
 ### RF-004: Observabilidade mínima
 - **Description:** output/Details deve informar `match_strategy` (`exact`, `line_trimmed`, `block_anchor`).

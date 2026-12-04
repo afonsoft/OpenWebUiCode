@@ -857,7 +857,7 @@ public sealed class FileEditBuiltinTool(
 
     /// <inheritdoc />
     public string Description =>
-        "Replace exact text in a file — call for targeted edits.";
+        "Replace text in a file — exact-first with whitespace-tolerant fallback.";
 
     /// <inheritdoc />
     public string ParametersJson => """
@@ -865,7 +865,7 @@ public sealed class FileEditBuiltinTool(
           "type": "object",
           "properties": {
             "path": { "type": "string", "description": "Path relative to the workspace." },
-            "old_string": { "type": "string", "description": "Exact snippet to replace." },
+            "old_string": { "type": "string", "description": "Snippet to replace; exact match wins, then deterministic whitespace fallbacks." },
             "new_string": { "type": "string", "description": "Replacement snippet." },
             "replace_all": { "type": "boolean", "description": "true = replace every occurrence.", "default": false }
           },
@@ -909,29 +909,53 @@ public sealed class FileEditBuiltinTool(
         var occurrences = Occurrences(oldText, oldString);
         var replaceAll = args.TryGetProperty("replace_all", out var ra)
             && ra.ValueKind is JsonValueKind.True;
-        var guard = CheckOccurrences(occurrences, replaceAll, path);
-        if (guard is not null)
+        var newText = string.Empty;
+        var replaced = occurrences;
+        var strategy = "exact";
+        if (occurrences > 0)
         {
-            return guard;
+            var guard = CheckOccurrences(occurrences, replaceAll, path);
+            if (guard is not null)
+            {
+                return guard;
+            }
+
+            newText = replaceAll
+                ? oldText.Replace(oldString, newString, StringComparison.Ordinal)
+                : ReplaceFirst(oldText, oldString, newString);
+        }
+        else
+        {
+            var fallback = ResilientEditMatcher.Find(oldText, oldString, path);
+            if (fallback.Error is not null)
+            {
+                return new BuiltinToolResult(fallback.Error);
+            }
+            if (fallback.Match is null)
+            {
+                return new BuiltinToolResult(
+                    $"'old_string' não encontrado em '{path}' — sem match exato nem fallback "
+                    + "line_trimmed/block_anchor. Releia com file_read e ajuste o trecho "
+                    + "(atenção a indentação, contexto e quebras de linha).");
+            }
+
+            strategy = fallback.Match.Strategy;
+            replaced = 1;
+            var replacement = ResilientEditMatcher.PreserveIndentation(
+                oldText, oldString, newString, fallback.Match);
+            newText = string.Concat(
+                oldText.AsSpan(0, fallback.Match.Start),
+                replacement,
+                oldText.AsSpan(fallback.Match.End));
         }
 
-        var newText = replaceAll
-            ? oldText.Replace(oldString, newString, StringComparison.Ordinal)
-            : ReplaceFirst(oldText, oldString, newString);
         await File.WriteAllTextAsync(full, newText, ct);
-        return await BuildResultAsync(context, full, oldText, newText, occurrences, ct);
+        return await BuildResultAsync(context, full, oldText, newText, replaced, strategy, ct);
     }
 
-    /// <summary>Guarda de ocorrências: 0 → erro de não-achado; &gt;1 sem replace_all → erro de ambiguidade.</summary>
+    /// <summary>Guarda exact-first: &gt;1 ocorrência sem replace_all → erro de ambiguidade.</summary>
     private static BuiltinToolResult? CheckOccurrences(int occurrences, bool replaceAll, string path)
     {
-        if (occurrences == 0)
-        {
-            return new BuiltinToolResult(
-                $"'old_string' não encontrado em '{path}' — releia com file_read e tente "
-                + "um trecho exato (atenção a indentação e quebras de linha).");
-        }
-
         if (occurrences > 1 && !replaceAll)
         {
             return new BuiltinToolResult(
@@ -945,11 +969,11 @@ public sealed class FileEditBuiltinTool(
     /// <summary>Diff + format hook + resultado estruturado da edição.</summary>
     private async Task<BuiltinToolResult> BuildResultAsync(
         BuiltinToolContext context, string full, string oldText, string newText,
-        int occurrences, CancellationToken ct)
+        int occurrences, string matchStrategy, CancellationToken ct)
     {
         var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
         var diff = UnifiedDiff.Compute(rel, oldText, newText);
-        var text = $"Arquivo '{rel}' editado (+{diff.Added}/-{diff.Removed} linhas).";
+        var text = $"Arquivo '{rel}' editado (+{diff.Added}/-{diff.Removed} linhas); match_strategy={matchStrategy}.";
         if (diff.Text.Length > 0)
         {
             text += "\n" + FileWriteBuiltinTool.Truncate(diff.Text, 8192);
@@ -976,6 +1000,7 @@ public sealed class FileEditBuiltinTool(
             added = diff.Added,
             removed = diff.Removed,
             occurrences,
+            match_strategy = matchStrategy,
             diff = FileWriteBuiltinTool.Truncate(diff.Text, 8192),
             formatWarning,
             lspDiagnostics = lspFeedback?.Details,
