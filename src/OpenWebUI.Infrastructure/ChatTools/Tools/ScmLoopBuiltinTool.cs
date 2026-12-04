@@ -257,7 +257,7 @@ public sealed class ScmLoopBuiltinTool(
         var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
         if (deleteRequested && protectedSet.Contains(pr.HeadRef))
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "deleteBranch recusado para branch protegida");
-        var merged = await github.MergePullAsync(userId, owner, repo, pr.Number, method, ct);
+        var merged = await github.MergePullAsync(userId, owner, repo, pr.Number, method, pr.HeadSha, ct);
         if (!merged.Merged)
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: merged.Message ?? $"GitHub status {(int)merged.Status}");
         var delete = deleteRequested;

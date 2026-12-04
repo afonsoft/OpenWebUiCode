@@ -750,11 +750,11 @@ public sealed class GitHubService(
 
     /// <summary>Merge de PR pela API. Devolve status e mensagem textual sanitizada pela tool.</summary>
     public async Task<(HttpStatusCode Status, bool Merged, string? Sha, string? Message)> MergePullAsync(
-        string userId, string owner, string repo, int number, string method, CancellationToken ct)
+        string userId, string owner, string repo, int number, string method, string? expectedHeadSha, CancellationToken ct)
     {
         var token = await GetTokenAsync(userId, ct);
         if (token is null) return (HttpStatusCode.Unauthorized, false, null, "token GitHub ausente");
-        using var content = JsonContent.Create(new { merge_method = method });
+        using var content = JsonContent.Create(new { merge_method = method, sha = expectedHeadSha });
         var (status, text) = await SendTextAsync(token, HttpMethod.Put,
             $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/merge", ct, content);
         if (text is null) return (status, false, null, null);

@@ -273,7 +273,7 @@ public class ScmLoopBuiltinToolTests
         {
             Assert.That(merged.Refused, Is.False, merged.Text);
             Assert.That(Meta(merged).GetProperty("sha").GetString(), Is.EqualTo("abc123"));
-            Assert.That(http.Requests.Any(r => r.Method == "PUT" && r.Body.Contains("squash")), Is.True);
+            Assert.That(http.Requests.Any(r => r.Method == "PUT" && r.Body.Contains("squash") && r.Body.Contains("\"sha\":\"abc\"")), Is.True);
             Assert.That(http.Requests.Any(r => r.Method == "DELETE" && r.Url.Contains("refs/heads/" + branch)), Is.True);
         });
     }
