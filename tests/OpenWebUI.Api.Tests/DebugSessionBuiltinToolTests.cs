@@ -41,7 +41,8 @@ public class DebugSessionBuiltinToolTests
         var start = await tool.ExecuteAsync(Args(startJson), Ctx(), default);
         Assert.That(start.Refused, Is.False, start.Text);
         var startMeta = Meta(start);
-        Assert.That(startMeta.GetProperty("state").GetString(), Is.EqualTo("stopped"));
+        Assert.That(startMeta.GetProperty("state").GetString(), Is.AnyOf("running", "stopped"));
+        await WaitForStateAsync(tool, "stopped");
 
         var bp = await tool.ExecuteAsync(Args("""{"action":"breakpoints","path":"app.py","lines":[3,7]}"""), Ctx(), default);
         Assert.That(bp.Refused, Is.False, bp.Text);
@@ -56,6 +57,7 @@ public class DebugSessionBuiltinToolTests
         var varsJson = JsonSerializer.Serialize(vars.Result);
         Assert.That(varsJson, Does.Contain("token").And.Contain("[REDACTED_SECRET]"));
         Assert.That(varsJson, Does.Not.Contain("sk-debugsecret1234567890"));
+        Assert.That(varsJson, Does.Not.Contain("ENDLONGSHOULDNOTAPPEAR"));
 
         var eval = await tool.ExecuteAsync(Args("""{"action":"evaluate","expression":"1+1"}"""), Ctx(), default);
         Assert.That(JsonSerializer.Serialize(eval.Result), Does.Contain("\"result\":\"2\""));
@@ -63,11 +65,16 @@ public class DebugSessionBuiltinToolTests
         var output = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
         var outputJson = JsonSerializer.Serialize(output.Result);
         Assert.That(outputJson, Does.Contain("program started"));
+        Assert.That(outputJson, Does.Contain("[REDACTED_SECRET]"));
+        Assert.That(outputJson, Does.Not.Contain("sk-debugsecret1234567890"));
         Assert.That(outputJson, Does.Not.Contain("Content-Length"));
         Assert.That(outputJson, Does.Not.Contain("ENDSHOULDNOTAPPEAR"));
 
         var stop = await tool.ExecuteAsync(Args("""{"action":"stop"}"""), Ctx(), default);
         Assert.That(Meta(stop).GetProperty("state").GetString(), Is.EqualTo("terminated"));
+        var afterStop = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
+        Assert.That(afterStop.Refused, Is.True);
+        Assert.That(afterStop.Text, Does.Contain("inexistente ou encerrada"));
     }
 
     [Test]
@@ -172,11 +179,30 @@ public class DebugSessionBuiltinToolTests
         var tool = new DebugSessionBuiltinTool(new DebugSessionService());
         var invalidSession = await tool.ExecuteAsync(Args("""{"action":"status","session":"../bad"}"""), Ctx(), default);
         var outside = await tool.ExecuteAsync(Args("""{"action":"breakpoints","path":"../outside.py","lines":[1]}"""), Ctx(), default);
+        var outsideLaunch = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/bin/sh","launch":{"program":"../outside.py"}}"""), Ctx(), default);
+        var forbiddenAdapter = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/sbin/shutdown","launch":{"program":"x.py"}}"""), Ctx(), default);
         Assert.Multiple(() =>
         {
             Assert.That(invalidSession.Text, Does.Contain("session' inválido"));
             Assert.That(outside.Text, Does.Contain("fora do workspace"));
+            Assert.That(outsideLaunch.Text, Does.Contain("fora do workspace"));
+            Assert.That(forbiddenAdapter.Text, Does.Contain("recusado"));
         });
+    }
+
+    private async Task WaitForStateAsync(DebugSessionBuiltinTool tool, string expected)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var status = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
+            if (!status.Refused && Meta(status).GetProperty("state").GetString() == expected)
+            {
+                return;
+            }
+            await Task.Delay(20);
+        }
+        Assert.Fail($"estado '{expected}' não observado");
     }
 
     private async Task<string> WriteFakeAdapterAsync()
@@ -252,7 +278,7 @@ while True:
         if pending_launch is not None:
             response(pending_launch, {})
             pending_launch = None
-            send({'type':'event','event':'output','body':{'category':'stdout','output':'program started\n' + ('A' * 17000) + 'ENDSHOULDNOTAPPEAR\n'}})
+            send({'type':'event','event':'output','body':{'category':'stdout','output':'program started token=sk-debugsecret1234567890\n' + ('A' * 17000) + 'ENDSHOULDNOTAPPEAR\n'}})
             send({'type':'event','event':'stopped','body':{'reason':'breakpoint','threadId':1,'allThreadsStopped':True}})
     elif cmd == 'setBreakpoints':
         bps = req.get('arguments', {}).get('breakpoints', [])
@@ -264,7 +290,7 @@ while True:
     elif cmd == 'scopes':
         response(req, {'scopes':[{'name':'Locals','variablesReference':200,'expensive':False}]})
     elif cmd == 'variables':
-        response(req, {'variables':[{'name':'token','value':'sk-debugsecret1234567890','variablesReference':0},{'name':'items','value':'list(2)','variablesReference':201,'namedVariables':2}]})
+        response(req, {'variables':[{'name':'token','value':'sk-debugsecret1234567890','variablesReference':0},{'name':'long','value':'B' * 17000 + 'ENDLONGSHOULDNOTAPPEAR','variablesReference':0},{'name':'items','value':'list(2)','variablesReference':201,'namedVariables':2}]})
     elif cmd == 'evaluate':
         response(req, {'result':'2','variablesReference':0})
     elif cmd in ('continue','pause','next','stepIn','stepOut'):
