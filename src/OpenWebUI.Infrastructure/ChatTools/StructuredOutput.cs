@@ -284,20 +284,8 @@ internal static class StructuredOutput
         var invalidOutput = run.PartialContent ?? string.Empty;
         var correction = BuildCorrectionPrompt(
             contract.SchemaJson, validationError, invalidOutput);
-        // A retentativa herda o histórico visível da mesma chat filha —
-        // inclusive tool messages — em vez de reiniciar só do prompt inicial.
-        // Seeds de teste/legados sem mensagens caem no snapshot original.
-        var messages = BranchService.WalkPath(chat)
-            .Where(m => m.Role is "system" or "user" or "assistant" or "tool")
-            .Select(m => new ChatCompletionMessage(
-                m.Role, m.Content, m.ToolCallId, m.ToolCallsJson))
-            .ToList();
-        if (messages.Count == 0)
-        {
-            messages.AddRange(request.Messages);
-        }
-        if (invalidOutput.Length > 0
-            && messages.LastOrDefault(m => m.Role == "assistant")?.Content != invalidOutput)
+        var messages = request.Messages.ToList();
+        if (invalidOutput.Length > 0)
         {
             messages.Add(new ChatCompletionMessage("assistant", invalidOutput));
         }
@@ -310,7 +298,7 @@ internal static class StructuredOutput
             UserId = run.UserId,
             Model = run.Model,
             RequestJson = JsonSerializer.Serialize(
-                request with { Messages = messages }, JsonOptions),
+                request with { Messages = messages, ToolIds = [] }, JsonOptions),
             ParentRunId = run.ParentRunId,
             CreatedAt = now,
         };
@@ -321,6 +309,21 @@ internal static class StructuredOutput
             RetryRunId = null,
         });
         db.ChatRuns.Add(retry);
+
+        // Constraints de delegação são por run: sem copiar o prefixo kv, a
+        // retentativa ficaria mais permissiva que a execução que falhou.
+        var constraints = await db.ConfigEntries.AsNoTracking()
+            .Where(e => e.Key.StartsWith($"r:{run.Id}:agent."))
+            .ToListAsync(ct);
+        foreach (var constraint in constraints)
+        {
+            db.ConfigEntries.Add(new ConfigEntry
+            {
+                Key = $"r:{retry.Id}:agent.{constraint.Key[($"r:{run.Id}:agent.".Length)..]}",
+                ValueJson = constraint.ValueJson,
+                UpdatedAt = now,
+            });
+        }
 
         var correctionMessage = new ChatMessage
         {

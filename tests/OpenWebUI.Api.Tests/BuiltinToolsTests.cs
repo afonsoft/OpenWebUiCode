@@ -3417,6 +3417,18 @@ public class BuiltinToolsTests
     public async Task RunResult_OutputInvalidoStrict_RetryFalhaObjetivamente()
     {
         var run = SeedStructuredRun("rs-invalid", "```json\n{}\n```", "strict");
+        using (var seedDb = NewDb())
+        {
+            seedDb.ConfigEntries.Add(new ConfigEntry
+            {
+                Key = "r:rs-invalid:agent.depth", ValueJson = "0", UpdatedAt = 1,
+            });
+            seedDb.ConfigEntries.Add(new ConfigEntry
+            {
+                Key = "r:rs-invalid:agent.fork", ValueJson = "true", UpdatedAt = 1,
+            });
+            seedDb.SaveChanges();
+        }
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
         var first = await tool.ExecuteAsync(
@@ -3445,6 +3457,12 @@ public class BuiltinToolsTests
                     Does.Contain("Validation error"));
                 Assert.That(retryRequest.Messages[2].Content,
                     Does.Contain("Return only corrected JSON"));
+                Assert.That(retryRequest.ToolIds, Is.Empty,
+                    "retentativa corretiva não precisa de tools nem worktree novo");
+                Assert.That(db.ConfigEntries.Any(e =>
+                    e.Key == $"r:{retryId}:agent.depth" && e.ValueJson == "0"), Is.True);
+                Assert.That(db.ConfigEntries.Any(e =>
+                    e.Key == $"r:{retryId}:agent.fork" && e.ValueJson == "true"), Is.True);
             });
             retry.Status = ChatRunStatus.Completed;
             retry.PartialContent = "ainda prosa";
