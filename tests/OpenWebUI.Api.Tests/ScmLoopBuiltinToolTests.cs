@@ -116,6 +116,24 @@ public class ScmLoopBuiltinToolTests
     }
 
     [Test]
+    public async Task ScmLoop_Commit_RecusaArquivosSecretos()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, ".env"), "TOKEN=secret");
+        var before = Git(dir, "rev-parse", "HEAD");
+        var result = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("credenciais"));
+            Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
+            Assert.That(Git(dir, "status", "--porcelain"), Does.Contain("?? .env"));
+        });
+    }
+
+    [Test]
     public async Task ScmLoop_BranchProtegida_RecusaCommitEPush()
     {
         var dir = await NewRepoAsync();

@@ -151,12 +151,23 @@ public sealed class ScmLoopBuiltinTool(
         if (files.Count > 0)
         {
             foreach (var file in files) ValidateInside(workdir, file);
+            if (files.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretFile)
+                return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretFile));
+        }
+        if ((await Git(workdir, ct, "diff", "--cached", "--name-only")).Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretStaged)
+            return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretStaged) + " O arquivo está staged.");
+        if (files.Count > 0)
+        {
             var addArgs = new List<string> { "add", "--" }.Concat(files).ToArray();
             var add = await Git(workdir, ct, addArgs);
             if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
         }
         else if (all)
         {
+            var candidates = (await Git(workdir, ct, "ls-files", "--modified", "--others", "--exclude-standard")).Out
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (candidates.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretCandidate)
+                return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretCandidate));
             var add = await Git(workdir, ct, "add", "-A");
             if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
         }
