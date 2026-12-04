@@ -687,6 +687,120 @@ public sealed class GitHubService(
     }
 
     /// <summary>Chamada autenticada à API do GitHub; null em não-2xx/timeout.</summary>
+
+    /// <summary>PR aberto existente para head/base, usado pelo scm_loop.</summary>
+    public async Task<ScmPullInfo?> FindOpenPullAsync(
+        string userId, string owner, string repo, string head, string baseBranch, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null) return null;
+        var (status, text) = await SendTextAsync(token, HttpMethod.Get,
+            $"{ApiBase}/repos/{owner}/{repo}/pulls?state=open&head={Uri.EscapeDataString(owner + ":" + head)}&base={Uri.EscapeDataString(baseBranch)}", ct);
+        if (status != HttpStatusCode.OK || text is null) return null;
+        using var doc = JsonDocument.Parse(text);
+        return doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0
+            ? ParseScmPull(doc.RootElement[0]) : null;
+    }
+
+    /// <summary>Cria PR pela API e devolve metadados essenciais.</summary>
+    public async Task<(HttpStatusCode Status, ScmPullInfo? Pull, string? Error)> CreatePullAsync(
+        string userId, string owner, string repo, string title, string body,
+        string head, string baseBranch, bool draft, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null) return (HttpStatusCode.Unauthorized, null, "token GitHub ausente");
+        using var content = JsonContent.Create(new { title, body, head, @base = baseBranch, draft });
+        var (status, text) = await SendTextAsync(token, HttpMethod.Post,
+            $"{ApiBase}/repos/{owner}/{repo}/pulls", ct, content);
+        ScmPullInfo? pull = null;
+        string? error = null;
+        if (text is not null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                if (status is HttpStatusCode.Created or HttpStatusCode.OK) pull = ParseScmPull(doc.RootElement);
+                else error = GetString(doc.RootElement, "message") ?? text;
+            }
+            catch (JsonException) { error = text; }
+        }
+        return (status, pull, error);
+    }
+
+    /// <summary>Detalhe de PR para os gates do scm_loop.</summary>
+    public async Task<ScmPullInfo?> GetScmPullAsync(
+        string userId, string owner, string repo, int number, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null) return null;
+        var (status, text) = await SendTextAsync(token, HttpMethod.Get,
+            $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}", ct);
+        if (status != HttpStatusCode.OK || text is null) return null;
+        using var doc = JsonDocument.Parse(text);
+        return ParseScmPull(doc.RootElement);
+    }
+
+    /// <summary>Rollup público de checks de um sha para o scm_loop.</summary>
+    public async Task<WorkspacePrChecksResponse?> GetChecksAsync(
+        string userId, string owner, string repo, string sha, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        return token is null ? null : await FetchChecksAsync(token, owner, repo, sha, ct);
+    }
+
+    /// <summary>Merge de PR pela API. Devolve status e mensagem textual sanitizada pela tool.</summary>
+    public async Task<(HttpStatusCode Status, bool Merged, string? Sha, string? Message)> MergePullAsync(
+        string userId, string owner, string repo, int number, string method, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null) return (HttpStatusCode.Unauthorized, false, null, "token GitHub ausente");
+        using var content = JsonContent.Create(new { merge_method = method });
+        var (status, text) = await SendTextAsync(token, HttpMethod.Put,
+            $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/merge", ct, content);
+        if (text is null) return (status, false, null, null);
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            return (status,
+                doc.RootElement.TryGetProperty("merged", out var m) && m.GetBoolean(),
+                GetString(doc.RootElement, "sha"), GetString(doc.RootElement, "message"));
+        }
+        catch (JsonException) { return (status, false, null, text); }
+    }
+
+    /// <summary>Remove branch remota depois de merge bem-sucedido.</summary>
+    public async Task<bool> DeleteBranchAsync(
+        string userId, string owner, string repo, string branch, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null) return false;
+        var (status, _) = await SendTextAsync(token, HttpMethod.Delete,
+            $"{ApiBase}/repos/{owner}/{repo}/git/refs/heads/{Uri.EscapeDataString(branch)}", ct);
+        return status is HttpStatusCode.NoContent or HttpStatusCode.OK;
+    }
+
+    private static ScmPullInfo ParseScmPull(JsonElement pr) => new(
+        GetInt(pr, "number"), GetString(pr, "html_url") ?? string.Empty,
+        GetNestedString(pr, "head", "ref") ?? string.Empty,
+        GetNestedString(pr, "head", "sha") ?? string.Empty,
+        GetNestedString(pr, "base", "ref") ?? string.Empty,
+        pr.TryGetProperty("draft", out var d) && d.GetBoolean(),
+        pr.TryGetProperty("mergeable", out var m) && m.ValueKind == JsonValueKind.True,
+        GetString(pr, "title") ?? string.Empty);
+
+    private async Task<(HttpStatusCode Status, string? Text)> SendTextAsync(
+        string token, HttpMethod method, string uri, CancellationToken ct, HttpContent? content = null)
+    {
+        var client = httpFactory.CreateClient(HttpClientName);
+        using var request = new HttpRequestMessage(method, uri);
+        request.Content = content;
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        request.Headers.UserAgent.ParseAdd("OpenWebUI-NET");
+        using var response = await client.SendAsync(request, ct);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+    }
+
     private async Task<JsonDocument?> SendAsync(
         string token, HttpMethod method, string uri, CancellationToken ct)
     {
@@ -715,3 +829,8 @@ public sealed class GitHubService(
             await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct));
     }
 }
+
+/// <summary>Metadados mínimos de PR para automação SCM.</summary>
+public sealed record ScmPullInfo(
+    int Number, string Url, string HeadRef, string HeadSha, string BaseRef,
+    bool Draft, bool Mergeable, string Title);
