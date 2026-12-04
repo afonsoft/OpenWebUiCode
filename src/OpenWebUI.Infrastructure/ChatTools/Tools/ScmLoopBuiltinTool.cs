@@ -137,7 +137,8 @@ public sealed class ScmLoopBuiltinTool(
 
     private async Task<ScmOutcome> CommitAsync(string workdir, JsonElement args, CancellationToken ct)
     {
-        var message = ReadString(args, "message") ?? throw new ArgumentException("commit exige 'message'.");
+        var message = ReadString(args, "message");
+        if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("commit exige 'message'.");
         if (message.Length > 240) throw new ArgumentException("message deve ter no máximo 240 caracteres.");
         var status = await StatusAsync(workdir, null, ct);
         if (!status.Success) return status;
@@ -146,7 +147,7 @@ public sealed class ScmLoopBuiltinTool(
         if (status.Branch == "HEAD")
             return new ScmOutcome(false, Branch: status.Branch, Error: "HEAD detached — execute prepare_branch antes de commitar");
         var files = ReadStringArray(args, "files");
-        var all = !args.TryGetProperty("all", out var allEl) || allEl.ValueKind != JsonValueKind.False;
+        var all = ReadBool(args, "all", true);
         if (files.Count > 0)
         {
             foreach (var file in files) ValidateInside(workdir, file);
@@ -173,7 +174,7 @@ public sealed class ScmLoopBuiltinTool(
             return new ScmOutcome(false, Branch: status.Branch, Error: "push em branch protegida recusado");
         if (status.Branch == "HEAD")
             return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
-        var setUpstream = !args.TryGetProperty("setUpstream", out var su) || su.ValueKind != JsonValueKind.False;
+        var setUpstream = ReadBool(args, "setUpstream", true);
         var push = setUpstream
             ? await Git(workdir, ct, "push", "-u", "origin", "HEAD")
             : await Git(workdir, ct, "push", "origin", "HEAD");
@@ -200,7 +201,7 @@ public sealed class ScmLoopBuiltinTool(
         if (string.IsNullOrWhiteSpace(title)) title = head;
         var body = ReadString(args, "body") ?? string.Empty;
         if (title.Length > 240 || body.Length > 32_000) return new ScmOutcome(false, Error: "title/body excedem limite");
-        var draft = args.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True;
+        var draft = ReadBool(args, "draft", false);
         var created = await github.CreatePullAsync(userId, owner, repo, Limit(title), body, head, baseBranch, draft, ct);
         return created.Pull is not null
             ? new ScmOutcome(true, Pr(created.Pull, false, true), Branch: head, PrNumber: created.Pull.Number, PrUrl: created.Pull.Url)
@@ -252,7 +253,7 @@ public sealed class ScmLoopBuiltinTool(
         var checks = await github.GetChecksAsync(userId, owner, repo, pr.HeadSha, ct);
         if (checks?.State != "success")
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, CiState: checks?.State, Error: $"checks não estão verdes ({checks?.State ?? "indisponível"})");
-        var deleteRequested = args.TryGetProperty("deleteBranch", out var db) && db.ValueKind == JsonValueKind.True;
+        var deleteRequested = ReadBool(args, "deleteBranch", false);
         var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
         if (deleteRequested && protectedSet.Contains(pr.HeadRef))
             return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "deleteBranch recusado para branch protegida");
@@ -275,6 +276,7 @@ public sealed class ScmLoopBuiltinTool(
         var slug = binding?.Repo ?? GitHubSlug(SanitizeRemote(remote));
         if (slug?.Split('/') is not [var owner, var repo]) return ("", "", null, "repo GitHub não identificado");
         var number = ReadInt(args, "number");
+        if (number is <= 0) throw new ArgumentException("number deve ser positivo.");
         ScmPullInfo? pull;
         if (number is not null)
         {
@@ -296,7 +298,7 @@ public sealed class ScmLoopBuiltinTool(
     private static string? ScrubText(string? value, IReadOnlyCollection<string>? secrets)
     {
         var scrubbed = SecretScrubber.Scrub(value, secrets);
-        return scrubbed is null ? null : Regex.Replace(scrubbed, @"(https?://)[^/@\s]+@", "$1");
+        return scrubbed is null ? null : Regex.Replace(scrubbed, @"(https?://)[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
     }
 
     private static BuiltinToolResult Result(string action, ScmOutcome outcome, IReadOnlyCollection<string>? secrets)
@@ -354,6 +356,17 @@ public sealed class ScmLoopBuiltinTool(
 
     private static HashSet<string> ProtectedSet(string? csv) => ProtectedBranchGuard.ParseSet(csv);
     private static string? ReadString(JsonElement args, string name) => args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+    private static bool ReadBool(JsonElement args, string name, bool defaultValue)
+    {
+        if (!args.TryGetProperty(name, out var el)) return defaultValue;
+        return el.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw new ArgumentException($"parâmetro '{name}' deve ser booleano."),
+        };
+    }
+
     private static int? ReadInt(JsonElement args, string name)
     {
         if (!args.TryGetProperty(name, out var el)) return null;
@@ -369,13 +382,16 @@ public sealed class ScmLoopBuiltinTool(
             : throw new ArgumentException($"parâmetro '{name}' deve conter apenas strings.")).ToArray();
     }
     private static string Limit(string value) => value.Length > 16_000 ? value[..16_000] : value;
-    private static bool SamePath(string a, string b) => string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal);
+    private static bool SamePath(string a, string b) => string.Equals(
+        Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+        Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     private static void ValidateInside(string root, string input)
     {
         if (WorkspaceFiles.ResolveInsideFinal(root, input, out _) is null)
             throw new ArgumentException("path fora do workspace.");
     }
-    private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"(https?://)[^/@\s]+@", "$1");
+    private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"(https?://)[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
     private static string? GitHubSlug(string remote)
     {
         var m = Regex.Match(remote, @"github\.com[:/](?<slug>[^/]+/[^/]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase);

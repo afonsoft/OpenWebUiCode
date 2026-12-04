@@ -525,6 +525,25 @@ public class ScmLoopBuiltinToolTests
         });
     }
 
+    [Test]
+    public async Task ScmLoop_Commit_InputInvalido_ValidaAntesDeMutar()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, "x.txt"), "x");
+        var before = Git(dir, "rev-parse", "HEAD");
+        var empty = await tool.ExecuteAsync(Args("""{"action":"commit","message":"  "}"""), Ctx(dir), default);
+        var wrongType = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","all":"yes"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(empty.Refused, Is.True);
+            Assert.That(wrongType.Refused, Is.True);
+            Assert.That(wrongType.Text, Does.Contain("booleano"));
+            Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
+        });
+    }
+
     private async Task<string> NewRepoAsync()
     {
         var dir = await _repos.ResolveWorkdirAsync("u1", "c1", default);
