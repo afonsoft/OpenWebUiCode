@@ -775,9 +775,12 @@ public sealed class GitHubService(
         var token = await GetTokenAsync(userId, ct);
         if (token is null) return false;
         var (status, _) = await SendTextAsync(token, HttpMethod.Delete,
-            $"{ApiBase}/repos/{owner}/{repo}/git/refs/heads/{Uri.EscapeDataString(branch)}", ct);
+            $"{ApiBase}/repos/{owner}/{repo}/git/refs/heads/{EscapeGitRef(branch)}", ct);
         return status is HttpStatusCode.NoContent or HttpStatusCode.OK;
     }
+
+    private static string EscapeGitRef(string gitRef) =>
+        string.Join('/', gitRef.Split('/').Select(Uri.EscapeDataString));
 
     private static ScmPullInfo ParseScmPull(JsonElement pr) => new(
         GetInt(pr, "number"), GetString(pr, "html_url") ?? string.Empty,

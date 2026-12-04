@@ -24,7 +24,7 @@ public sealed class ScmLoopBuiltinTool(
           "files":{"type":"array","items":{"type":"string"}},"all":{"type":"boolean"},
           "title":{"type":"string"},"body":{"type":"string"},"base":{"type":"string"},"draft":{"type":"boolean"},
           "number":{"type":"integer"},"waitSeconds":{"type":"integer"},
-          "method":{"type":"string","enum":["merge","squash","rebase"]},"deleteBranch":{"type":"boolean"},"confirm":{"type":"boolean"}
+          "method":{"type":"string","enum":["merge","squash","rebase"]},"deleteBranch":{"type":"boolean"},"confirm":{"type":"boolean"},"setUpstream":{"type":"boolean"}
         },"required":["action"]}
         """;
 
@@ -41,7 +41,7 @@ public sealed class ScmLoopBuiltinTool(
                 "status" => await StatusAsync(workdir, binding?.Branch, ct),
                 "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
                 "commit" => await CommitAsync(workdir, args, ct),
-                "push" => await PushAsync(workdir, ct),
+                "push" => await PushAsync(workdir, args, ct),
                 "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
                 "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
                 "merge_pr" => await MergePrAsync(workdir, binding, args, context.UserId, ct),
@@ -52,6 +52,13 @@ public sealed class ScmLoopBuiltinTool(
         catch (ArgumentException ex)
         {
             return new BuiltinToolResult(ex.Message, new { action, success = false, error = ex.Message }, Refused: true);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            return new BuiltinToolResult(
+                $"scm_loop {action}: erro — timeout ou operação cancelada internamente",
+                new { action, success = false, error = ex.Message },
+                Refused: true);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException)
         {
@@ -133,15 +140,18 @@ public sealed class ScmLoopBuiltinTool(
         return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
     }
 
-    private async Task<ScmOutcome> PushAsync(string workdir, CancellationToken ct)
+    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
         if (!status.Success) return status;
         if (status.ProtectedBranch)
             return new ScmOutcome(false, Branch: status.Branch, Error: "push em branch protegida recusado");
-        var push = await Git(workdir, ct, "push", "-u", "origin", "HEAD");
+        var setUpstream = !args.TryGetProperty("setUpstream", out var su) || su.ValueKind != JsonValueKind.False;
+        var push = setUpstream
+            ? await Git(workdir, ct, "push", "-u", "origin", "HEAD")
+            : await Git(workdir, ct, "push", "origin", "HEAD");
         return push.Ok
-            ? new ScmOutcome(true, new { branch = status.Branch, pushed = true, upstream = $"origin/{status.Branch}" }, Branch: status.Branch)
+            ? new ScmOutcome(true, new { branch = status.Branch, pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
             : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
     }
 
@@ -274,23 +284,29 @@ public sealed class ScmLoopBuiltinTool(
         var psi = new ProcessStartInfo { FileName = ExecutableResolver.Resolve("git"), WorkingDirectory = workdir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("safe.directory=*");
         foreach (var arg in args) psi.ArgumentList.Add(arg);
+        Process? process = null;
         try
         {
-            using var p = Process.Start(psi)!;
+            process = Process.Start(psi)!;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
-            var stdout = p.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderr = p.StandardError.ReadToEndAsync(timeout.Token);
-            await p.WaitForExitAsync(timeout.Token);
-            return new GitOut(p.ExitCode == 0, Limit(await stdout), Limit(await stderr));
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            return new GitOut(process.ExitCode == 0, Limit(await stdout), Limit(await stderr));
         }
         catch (OperationCanceledException ex)
         {
+            try { if (process is not null && !process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             if (ct.IsCancellationRequested) throw;
             return new GitOut(false, "", $"timeout ao executar git: {ex.Message}");
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         { return new GitOut(false, "", ex.Message); }
+        finally
+        {
+            process?.Dispose();
+        }
     }
 
     private static HashSet<string> ProtectedSet(string? csv) => ProtectedBranchGuard.ParseSet(csv);

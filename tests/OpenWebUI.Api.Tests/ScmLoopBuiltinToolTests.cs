@@ -203,7 +203,7 @@ public class ScmLoopBuiltinToolTests
             Assert.That(merged.Refused, Is.False, merged.Text);
             Assert.That(Meta(merged).GetProperty("sha").GetString(), Is.EqualTo("abc123"));
             Assert.That(http.Requests.Any(r => r.Method == "PUT" && r.Body.Contains("squash")), Is.True);
-            Assert.That(http.Requests.Any(r => r.Method == "DELETE" && r.Url.Contains("refs/heads/")), Is.True);
+            Assert.That(http.Requests.Any(r => r.Method == "DELETE" && r.Url.Contains("refs/heads/" + branch)), Is.True);
         });
     }
 
@@ -267,6 +267,29 @@ public class ScmLoopBuiltinToolTests
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(Meta(result).GetProperty("ciState").GetString(), Is.EqualTo("pending"));
             Assert.That(Meta(result).GetProperty("data").GetProperty("timeout").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_Checks_PendingAposEspera_RetornaTimeoutTrue()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
+        await Tool().ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        var pr = PrJson(CurrentBranch(dir));
+        var http = new StubHttpHandler();
+        http.Enqueue(HttpStatusCode.OK, $"[{pr}]");
+        for (var i = 0; i < 2; i++)
+        {
+            http.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"pending"}]}""");
+            http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
+        }
+        var result = await Tool(http).ExecuteAsync(Args("""{"action":"checks","waitSeconds":1}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(Meta(result).GetProperty("ciState").GetString(), Is.EqualTo("pending"));
+            Assert.That(Meta(result).GetProperty("data").GetProperty("timeout").GetBoolean(), Is.True);
         });
     }
 
