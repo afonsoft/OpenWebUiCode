@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-scm-loop-automation` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -140,7 +140,7 @@ Não expõe endpoints HTTP novos. A interface é a built-in tool `scm_loop` cons
 - [x] **T4 — Tool:** implementar `scm_loop` com validação, tier, payload estruturado e integração DI.
 - [x] **T5 — Tests:** criar testes NUnit para todos os acceptance criteria com repo local e GitHub fake.
 - [x] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
-- [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
+- [x] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
