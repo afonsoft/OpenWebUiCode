@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-dap-debugger` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -115,8 +115,8 @@ tests/OpenWebUI.Api.Tests/
 - [x] **T3 — Session service:** implementar lifecycle, isolamento, timeout/cancelamento, cleanup e cap.
 - [x] **T4 — Tool contract:** implementar `debug_session`, validação, payload estruturado e scrubbing.
 - [x] **T5 — Tests:** criar adapter fake orientado por script e cobrir acceptance criteria.
-- [ ] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
-- [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
+- [x] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
+- [x] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
@@ -131,12 +131,16 @@ tests/OpenWebUI.Api.Tests/
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
+
+## Delivered
+
+- Implementado em [PR #843](https://github.com/afonsoft/OpenWebUiCode/pull/843).
 
 ## Open Questions / Pending Ambiguity
 
