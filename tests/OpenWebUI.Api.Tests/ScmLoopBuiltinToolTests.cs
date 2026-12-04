@@ -126,6 +126,15 @@ public class ScmLoopBuiltinToolTests
             Assert.That(json, Does.Not.Contain("tokenuser"));
             Assert.That(json, Does.Not.Contain("secret123"));
         });
+
+        Git(dir, "remote", "set-url", "origin", "ssh://tokenuser:secret123@github.com/acme/repo.git");
+        var sshStatus = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        var sshJson = JsonSerializer.Serialize(sshStatus.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sshJson, Does.Not.Contain("tokenuser"));
+            Assert.That(sshJson, Does.Not.Contain("secret123"));
+        });
     }
 
     [Test]

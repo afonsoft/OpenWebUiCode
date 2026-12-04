@@ -298,7 +298,7 @@ public sealed class ScmLoopBuiltinTool(
     private static string? ScrubText(string? value, IReadOnlyCollection<string>? secrets)
     {
         var scrubbed = SecretScrubber.Scrub(value, secrets);
-        return scrubbed is null ? null : Regex.Replace(scrubbed, @"(https?://)[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
+        return scrubbed is null ? null : Regex.Replace(scrubbed, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
     }
 
     private static BuiltinToolResult Result(string action, ScmOutcome outcome, IReadOnlyCollection<string>? secrets)
@@ -391,7 +391,7 @@ public sealed class ScmLoopBuiltinTool(
         if (WorkspaceFiles.ResolveInsideFinal(root, input, out _) is null)
             throw new ArgumentException("path fora do workspace.");
     }
-    private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"(https?://)[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
+    private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
     private static string? GitHubSlug(string remote)
     {
         var m = Regex.Match(remote, @"github\.com[:/](?<slug>[^/]+/[^/]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase);
