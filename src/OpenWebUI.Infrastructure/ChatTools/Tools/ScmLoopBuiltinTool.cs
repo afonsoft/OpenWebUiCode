@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Sandbox;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools.Tools;
@@ -42,7 +43,7 @@ public sealed class ScmLoopBuiltinTool(
             {
                 "status" => await StatusAsync(workdir, binding?.Branch, ct),
                 "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
-                "commit" => await CommitAsync(workdir, args, ct),
+                "commit" => await CommitAsync(workdir, args, context, ct),
                 "push" => await PushAsync(workdir, args, context.UserId, ct),
                 "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
                 "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
@@ -136,7 +137,7 @@ public sealed class ScmLoopBuiltinTool(
             : new ScmOutcome(false, Branch: branch, Error: checkout.Err);
     }
 
-    private async Task<ScmOutcome> CommitAsync(string workdir, JsonElement args, CancellationToken ct)
+    private async Task<ScmOutcome> CommitAsync(string workdir, JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var message = ReadString(args, "message");
         if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("commit exige 'message'.");
@@ -172,11 +173,31 @@ public sealed class ScmLoopBuiltinTool(
             var add = await Git(workdir, ct, "add", "-A");
             if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
         }
-        var commit = await Git(workdir, ct, "-c", "user.name=OpenWebUI Agent", "-c", "user.email=agent@openwebui.local", "commit", "-m", message);
+        var commit = await CommitInSandboxAsync(workdir, context, message, ct);
         if (!commit.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: Limit(commit.Err + commit.Out));
         var sha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
         return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
     }
+
+    private async Task<GitOut> CommitInSandboxAsync(string workdir, BuiltinToolContext context, string message, CancellationToken ct)
+    {
+        var gitCommon = (await Git(workdir, ct, "rev-parse", "--git-common-dir")).Out.Trim();
+        var commonDir = Path.GetFullPath(Path.IsPathRooted(gitCommon) ? gitCommon : Path.Join(workdir, gitCommon));
+        var argv = new[]
+        {
+            ExecutableResolver.Resolve("git"), "-c", "safe.directory=*",
+            "-c", "user.name=OpenWebUI Agent", "-c", "user.email=agent@openwebui.local",
+            "commit", "-m", message,
+        };
+        var command = string.Join(' ', argv.Select(ShellQuote));
+        var boxed = await SandboxExec.RunAsync(
+            Name, command, context, config, TimeSpan.FromSeconds(30),
+            extraWriteScopes: [commonDir], ct: ct);
+        return new GitOut(boxed.Outcome.ExitCode == 0, string.Empty, boxed.Outcome.Output);
+    }
+
+    private static string ShellQuote(string value) =>
+        "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
 
     private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, string userId, CancellationToken ct)
     {
