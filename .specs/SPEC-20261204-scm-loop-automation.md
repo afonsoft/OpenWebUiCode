@@ -139,7 +139,7 @@ Não expõe endpoints HTTP novos. A interface é a built-in tool `scm_loop` cons
 - [x] **T3 — GitHub API:** adicionar create/find/update/merge PR e polling de checks reutilizando autenticação/scrubbing.
 - [x] **T4 — Tool:** implementar `scm_loop` com validação, tier, payload estruturado e integração DI.
 - [x] **T5 — Tests:** criar testes NUnit para todos os acceptance criteria com repo local e GitHub fake.
-- [ ] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
+- [x] **T6 — Validation:** `dotnet build OpenWebUI.slnx` e testes NUnit focados/regressão verdes.
 - [ ] **T7 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
@@ -156,12 +156,12 @@ Não expõe endpoints HTTP novos. A interface é a built-in tool `scm_loop` cons
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
 
 ## Open Questions / Pending Ambiguity
 
