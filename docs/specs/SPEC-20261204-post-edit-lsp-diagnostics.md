@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261204-post-edit-lsp-diagnostics` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -77,8 +77,8 @@ tests/OpenWebUI.Api.Tests/
 - [x] **T1 — Discovery:** confirmar APIs/contratos existentes.
 - [x] **T2 — Implementation:** implementar o mínimo completo da SPEC.
 - [x] **T3 — Tests:** adicionar testes NUnit cobrindo critérios e edge cases.
-- [ ] **T4 — Validation:** `dotnet build OpenWebUI.slnx` e `dotnet test tests/OpenWebUI.Api.Tests` verdes.
-- [ ] **T5 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
+- [x] **T4 — Validation:** `dotnet build OpenWebUI.slnx` e `dotnet test tests/OpenWebUI.Api.Tests` verdes.
+- [x] **T5 — PR:** abrir PR dedicado e atualizar a SPEC conforme entrega.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
@@ -91,13 +91,17 @@ tests/OpenWebUI.Api.Tests/
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma. Direção aprovada pelo usuário em 2026-12-04.
+
+## Delivered
+
+- [PR #828](https://github.com/afonsoft/OpenWebUiCode/pull/828) merged into `main`.
