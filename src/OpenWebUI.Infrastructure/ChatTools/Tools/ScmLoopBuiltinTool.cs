@@ -183,18 +183,27 @@ public sealed class ScmLoopBuiltinTool(
     {
         var gitCommon = (await Git(workdir, ct, "rev-parse", "--git-common-dir")).Out.Trim();
         var commonDir = Path.GetFullPath(Path.IsPathRooted(gitCommon) ? gitCommon : Path.Join(workdir, gitCommon));
-        var argv = new[]
+        var workspaceRoot = Path.GetFullPath(repos.WorkspaceRoot(context.UserId));
+        if (!IsUnder(commonDir, workdir) && !IsUnder(commonDir, workspaceRoot))
+            throw new ArgumentException("metadados git fora do workspace autorizado.");
+        var gitArgs = new[]
         {
-            ExecutableResolver.Resolve("git"), "-c", "safe.directory=*",
             "-c", "user.name=OpenWebUI Agent", "-c", "user.email=agent@openwebui.local",
             "commit", "-m", message,
         };
+        if (!BwrapBuilder.IsAvailable)
+            return await Git(workdir, ct, gitArgs);
+        var argv = new[] { ExecutableResolver.Resolve("git"), "-c", "safe.directory=*" }.Concat(gitArgs).ToArray();
         var command = string.Join(' ', argv.Select(ShellQuote));
         var boxed = await SandboxExec.RunAsync(
             Name, command, context, config, TimeSpan.FromSeconds(30),
             extraWriteScopes: [commonDir], ct: ct);
         return new GitOut(boxed.Outcome.ExitCode == 0, string.Empty, boxed.Outcome.Output);
     }
+
+    private static bool IsUnder(string path, string root) =>
+        Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        || SamePath(path, root);
 
     private static string ShellQuote(string value) =>
         "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
