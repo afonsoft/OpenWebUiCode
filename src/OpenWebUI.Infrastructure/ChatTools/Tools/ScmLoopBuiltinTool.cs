@@ -156,8 +156,8 @@ public sealed class ScmLoopBuiltinTool(
             if (files.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretFile)
                 return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretFile));
         }
-        if ((await Git(workdir, ct, "diff", "--cached", "--name-only")).Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretStaged)
-            return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretStaged) + " O arquivo está staged.");
+        if (await SecretStagedAsync(workdir, ct) is { } secretStaged)
+            return new ScmOutcome(false, Branch: status.Branch, Error: secretStaged);
         if (files.Count > 0)
         {
             var addArgs = new List<string> { "add", "--" }.Concat(files).ToArray();
@@ -173,10 +173,22 @@ public sealed class ScmLoopBuiltinTool(
             var add = await Git(workdir, ct, "add", "-A");
             if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
         }
+        if (await SecretStagedAsync(workdir, ct) is { } secretAfterAdd)
+            return new ScmOutcome(false, Branch: status.Branch, Error: secretAfterAdd);
         var commit = await CommitInSandboxAsync(workdir, context, message, ct);
         if (!commit.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: Limit(commit.Err + commit.Out));
         var sha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
         return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
+    }
+
+    private static async Task<string?> SecretStagedAsync(string workdir, CancellationToken ct)
+    {
+        var scan = await Git(workdir, ct, "diff", "--cached", "--name-only", "-z");
+        if (scan.Out.Length >= 16_000)
+            return "lista staged grande demais para verificação segura de segredos — use files explícitos";
+        var secret = scan.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(SecretPathGuard.IsSecretPath);
+        return secret is null ? null : SecretPathGuard.BlockMessage(secret) + " O arquivo está staged.";
     }
 
     private async Task<GitOut> CommitInSandboxAsync(string workdir, BuiltinToolContext context, string message, CancellationToken ct)
