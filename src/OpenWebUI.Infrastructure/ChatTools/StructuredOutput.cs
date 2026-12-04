@@ -1,0 +1,715 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using OpenWebUI.Application.Contracts;
+using OpenWebUI.Application.Interfaces;
+using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
+
+namespace OpenWebUI.Infrastructure.ChatTools;
+
+/// <summary>Contrato estruturado persistido em <see cref="ChatRun.MetaJson"/>.</summary>
+internal sealed record StructuredOutputContract(
+    string SchemaJson, string Mode, int Attempt = 0,
+    string? RetryOf = null, string? RetryRunId = null);
+
+/// <summary>Resultado da extração/validação do output final.</summary>
+internal sealed record StructuredValidation(
+    bool IsValid, JsonElement? Output, string? Error, string? CanonicalJson);
+
+/// <summary>
+/// Parser/validator local do contrato <c>output_schema</c> de subagentes
+/// (SPEC-20261204-structured-subagent-output). Implementa apenas o subset
+/// auditável declarado na SPEC — sem executar código nem resolver refs.
+/// </summary>
+internal static class StructuredOutput
+{
+    public const string Permissive = "permissive";
+    public const string Strict = "strict";
+    public const string ContractMetaKey = "structuredOutputContract";
+
+    private static readonly HashSet<string> SupportedKeys = new(StringComparer.Ordinal)
+    {
+        "type", "properties", "required", "items", "enum",
+        "additionalProperties", "nullable", "anyOf", "oneOf",
+        "$schema", "title", "description", "default", "examples",
+    };
+
+    private static readonly HashSet<string> SupportedTypes = new(StringComparer.Ordinal)
+    {
+        "object", "array", "string", "number", "integer", "boolean", "null",
+    };
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Lê <c>output_schema</c>/<c>schema_mode</c> dos args da tool.</summary>
+    public static bool TryReadContract(
+        JsonElement args, out StructuredOutputContract? contract, out string? error)
+    {
+        contract = null;
+        error = null;
+        var hasSchema = args.TryGetProperty("output_schema", out var schema);
+        var hasMode = args.TryGetProperty("schema_mode", out var modeEl);
+        if (!hasSchema)
+        {
+            if (hasMode)
+            {
+                error = "schema_mode exige output_schema.";
+                return false;
+            }
+            return true;
+        }
+        if (schema.ValueKind != JsonValueKind.Object)
+        {
+            error = "output_schema deve ser um objeto JSON Schema.";
+            return false;
+        }
+
+        var mode = Permissive;
+        if (hasMode)
+        {
+            if (modeEl.ValueKind != JsonValueKind.String)
+            {
+                error = "schema_mode deve ser 'permissive' ou 'strict'.";
+                return false;
+            }
+            mode = modeEl.GetString()?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (mode is not (Permissive or Strict))
+            {
+                error = "schema_mode deve ser 'permissive' ou 'strict'.";
+                return false;
+            }
+        }
+
+        if (!ValidateSchemaSubset(schema, "$", out error))
+        {
+            return false;
+        }
+
+        contract = new StructuredOutputContract(
+            JsonSerializer.Serialize(schema, JsonOptions), mode);
+        return true;
+    }
+
+    /// <summary>Instrução anexada ao prompt do filho quando há schema.</summary>
+    public static string BuildPromptContract(string schemaJson) => $$"""
+
+        ## Structured output contract
+        Your final answer must be only JSON conforming to the schema below.
+        Return no Markdown, no code fences, no explanation and no prose before
+        or after the JSON. If the task cannot be completed, still return JSON
+        that satisfies the schema and explain the failure inside the schema's
+        own fields.
+
+        Schema:
+        {{schemaJson}}
+        """;
+
+    /// <summary>Prompt curto da única tentativa corretiva interna.</summary>
+    public static string BuildCorrectionPrompt(
+        string schemaJson, string validationError, string previousOutput)
+    {
+        var previous = previousOutput.Length <= 2_000
+            ? previousOutput
+            : previousOutput[..2_000] + "…";
+        return $$"""
+            Your previous final answer did not satisfy the structured output contract.
+            Validation error: {{validationError}}
+
+            Return only corrected JSON conforming to the schema below. Return no
+            Markdown, no code fences, no explanation and no prose.
+
+            Schema:
+            {{schemaJson}}
+
+            Previous answer:
+            {{previous}}
+            """;
+    }
+
+    /// <summary>Extrai e valida o JSON final contra o subset da SPEC.</summary>
+    public static StructuredValidation Validate(string? content, string schemaJson)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return new StructuredValidation(
+                false, null, "output vazio — JSON ausente", null);
+        }
+
+        JsonDocument outputDoc;
+        try
+        {
+            outputDoc = JsonDocument.Parse(content.Trim());
+        }
+        catch (JsonException ex)
+        {
+            return new StructuredValidation(
+                false, null, $"output não é JSON válido: {ex.Message}", null);
+        }
+
+        using (outputDoc)
+        {
+            using var schemaDoc = JsonDocument.Parse(schemaJson);
+            var errors = new List<string>();
+            ValidateValue(schemaDoc.RootElement, outputDoc.RootElement, "$", errors);
+            if (errors.Count > 0)
+            {
+                return new StructuredValidation(
+                    false, null,
+                    string.Join("; ", errors.Take(5)), null);
+            }
+
+            return new StructuredValidation(
+                true, outputDoc.RootElement.Clone(), null,
+                JsonSerializer.Serialize(outputDoc.RootElement, JsonOptions));
+        }
+    }
+
+    /// <summary>Grava o contrato no MetaJson da run, preservando demais chaves.</summary>
+    public static void AttachContract(ChatRun run, StructuredOutputContract contract)
+    {
+        var meta = ReadMetaObject(run.MetaJson);
+        meta[ContractMetaKey] = ContractToNode(contract);
+        run.MetaJson = meta.ToJsonString();
+    }
+
+    /// <summary>Lê o contrato do MetaJson; ausente/corrompido = null.</summary>
+    public static StructuredOutputContract? ReadContract(string? metaJson)
+    {
+        if (string.IsNullOrWhiteSpace(metaJson))
+        {
+            return null;
+        }
+        try
+        {
+            if (JsonNode.Parse(metaJson) is not JsonObject meta
+                || meta[ContractMetaKey] is not JsonObject node
+                || node["schema"] is not { } schemaNode)
+            {
+                return null;
+            }
+            var mode = node["mode"]?.GetValue<string>() ?? Permissive;
+            var attempt = node["attempt"]?.GetValue<int>() ?? 0;
+            return new StructuredOutputContract(
+                schemaNode.ToJsonString(), mode, attempt,
+                node["retryOf"]?.GetValue<string>(),
+                node["retryRunId"]?.GetValue<string>());
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Marca a run corretiva no contrato da run original.</summary>
+    public static void AttachRetryRunId(ChatRun run, string retryRunId)
+    {
+        var contract = ReadContract(run.MetaJson);
+        if (contract is null)
+        {
+            return;
+        }
+        AttachContract(run, contract with { RetryRunId = retryRunId });
+    }
+
+    private static readonly SemaphoreSlim RetryGate = new(1, 1);
+
+    /// <summary>
+    /// Cria (ou reutiliza) a única run corretiva de uma child cujo output não
+    /// validou. A correção fica no mesmo chat e preserva as mensagens do
+    /// request original + o output inválido, sem depender de migration.
+    /// </summary>
+    public static async Task<ChatRun?> GetOrCreateRetryAsync(
+        AppDbContext db, IChatRunDispatcher dispatcher, string runId,
+        string validationError, CancellationToken ct)
+    {
+        // Max-one-retry também sob colheitas concorrentes; a criação é rara
+        // e curta, então um gate global simples evita corrida sem reter mapas.
+        await RetryGate.WaitAsync(ct);
+        try
+        {
+            return await GetOrCreateRetryCoreAsync(
+                db, dispatcher, runId, validationError, ct);
+        }
+        finally
+        {
+            RetryGate.Release();
+        }
+    }
+
+    private static async Task<ChatRun?> GetOrCreateRetryCoreAsync(
+        AppDbContext db, IChatRunDispatcher dispatcher, string runId,
+        string validationError, CancellationToken ct)
+    {
+        var run = await db.ChatRuns
+            .FirstOrDefaultAsync(r => r.Id == runId, ct);
+        if (run is null)
+        {
+            return null;
+        }
+        var contract = ReadContract(run.MetaJson);
+        if (contract is null || contract.Attempt > 0)
+        {
+            return null;
+        }
+        if (contract.RetryRunId is { } existing)
+        {
+            return await db.ChatRuns.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == existing, ct);
+        }
+
+        ChatCompletionRequest? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<ChatCompletionRequest>(
+                run.RequestJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        if (request is null)
+        {
+            return null;
+        }
+
+        var chat = await db.Chats.Include(c => c.Messages)
+            .FirstOrDefaultAsync(c => c.Id == run.ChatId, ct);
+        if (chat is null)
+        {
+            return null;
+        }
+
+        var invalidOutput = run.PartialContent ?? string.Empty;
+        var correction = BuildCorrectionPrompt(
+            contract.SchemaJson, validationError, invalidOutput);
+        var messages = request.Messages.ToList();
+        if (invalidOutput.Length > 0)
+        {
+            messages.Add(new ChatCompletionMessage("assistant", invalidOutput));
+        }
+        messages.Add(new ChatCompletionMessage("user", correction));
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var retry = new ChatRun
+        {
+            ChatId = run.ChatId,
+            UserId = run.UserId,
+            Model = run.Model,
+            RequestJson = JsonSerializer.Serialize(
+                request with { Messages = messages, ToolIds = [] }, JsonOptions),
+            ParentRunId = run.ParentRunId,
+            CreatedAt = now,
+        };
+        AttachContract(retry, contract with
+        {
+            Attempt = contract.Attempt + 1,
+            RetryOf = run.Id,
+            RetryRunId = null,
+        });
+        db.ChatRuns.Add(retry);
+
+        // Constraints de delegação são por run: sem copiar o prefixo kv, a
+        // retentativa ficaria mais permissiva que a execução que falhou.
+        var constraints = await db.ConfigEntries.AsNoTracking()
+            .Where(e => e.Key.StartsWith($"r:{run.Id}:agent."))
+            .ToListAsync(ct);
+        foreach (var constraint in constraints)
+        {
+            db.ConfigEntries.Add(new ConfigEntry
+            {
+                Key = $"r:{retry.Id}:agent.{constraint.Key[($"r:{run.Id}:agent.".Length)..]}",
+                ValueJson = constraint.ValueJson,
+                UpdatedAt = now,
+            });
+        }
+
+        var correctionMessage = new ChatMessage
+        {
+            ChatId = chat.Id,
+            Role = "user",
+            Content = correction,
+            Position = chat.Messages.Count == 0
+                ? 0 : chat.Messages.Max(m => m.Position) + 1,
+            Timestamp = now,
+            ParentId = BranchService.ResolveLeaf(chat)?.Id,
+        };
+        chat.Messages.Add(correctionMessage);
+        chat.LeafMessageId = correctionMessage.Id;
+        chat.UpdatedAt = now;
+        AttachRetryRunId(run, retry.Id);
+        await db.SaveChangesAsync(ct);
+
+        if (!dispatcher.Enqueue(retry.Id))
+        {
+            retry.Status = ChatRunStatus.Failed;
+            retry.Error = "fila de runs cheia";
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+        return retry;
+    }
+
+    private static JsonObject ReadMetaObject(string? metaJson)
+    {
+        if (!string.IsNullOrWhiteSpace(metaJson))
+        {
+            try
+            {
+                if (JsonNode.Parse(metaJson) is JsonObject existing)
+                {
+                    return existing;
+                }
+            }
+            catch (JsonException)
+            {
+                // Meta corrompido não pode derrubar a finalização da run.
+            }
+        }
+        return new JsonObject();
+    }
+
+    private static JsonObject ContractToNode(StructuredOutputContract contract)
+    {
+        var node = new JsonObject
+        {
+            ["schema"] = JsonNode.Parse(contract.SchemaJson),
+            ["mode"] = contract.Mode,
+            ["attempt"] = contract.Attempt,
+        };
+        if (contract.RetryOf is not null)
+        {
+            node["retryOf"] = contract.RetryOf;
+        }
+        if (contract.RetryRunId is not null)
+        {
+            node["retryRunId"] = contract.RetryRunId;
+        }
+        return node;
+    }
+
+    private static bool ValidateSchemaSubset(
+        JsonElement schema, string path, out string? error)
+    {
+        error = null;
+        if (schema.ValueKind != JsonValueKind.Object)
+        {
+            error = $"{path}: schema deve ser objeto.";
+            return false;
+        }
+
+        foreach (var prop in schema.EnumerateObject())
+        {
+            if (!SupportedKeys.Contains(prop.Name))
+            {
+                error = $"{path}: keyword '{prop.Name}' fora do subconjunto suportado.";
+                return false;
+            }
+        }
+
+        if (schema.TryGetProperty("type", out var type)
+            && !ValidateTypeKeyword(type, path, out error))
+        {
+            return false;
+        }
+        if (schema.TryGetProperty("nullable", out var nullable)
+            && nullable.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            error = $"{path}.nullable: deve ser boolean.";
+            return false;
+        }
+        if (schema.TryGetProperty("required", out var required)
+            && !ValidateStringArray(required, $"{path}.required", out error))
+        {
+            return false;
+        }
+        if (schema.TryGetProperty("enum", out var enumEl)
+            && (enumEl.ValueKind != JsonValueKind.Array
+                || !enumEl.EnumerateArray().Any()))
+        {
+            error = $"{path}.enum: deve ser array não vazio.";
+            return false;
+        }
+        if (schema.TryGetProperty("properties", out var properties))
+        {
+            if (properties.ValueKind != JsonValueKind.Object)
+            {
+                error = $"{path}.properties: deve ser objeto.";
+                return false;
+            }
+            foreach (var child in properties.EnumerateObject())
+            {
+                if (!ValidateSchemaSubset(
+                    child.Value, $"{path}.properties.{child.Name}", out error))
+                {
+                    return false;
+                }
+            }
+        }
+        if (schema.TryGetProperty("items", out var items)
+            && !ValidateSchemaSubset(items, $"{path}.items", out error))
+        {
+            return false;
+        }
+        if (schema.TryGetProperty("additionalProperties", out var additional)
+            && additional.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+            && !ValidateSchemaSubset(additional, $"{path}.additionalProperties", out error))
+        {
+            return false;
+        }
+        foreach (var key in new[] { "anyOf", "oneOf" })
+        {
+            if (!schema.TryGetProperty(key, out var composition))
+            {
+                continue;
+            }
+            if (composition.ValueKind != JsonValueKind.Array
+                || !composition.EnumerateArray().Any())
+            {
+                error = $"{path}.{key}: deve ser array não vazio.";
+                return false;
+            }
+            var index = 0;
+            foreach (var child in composition.EnumerateArray())
+            {
+                if (!ValidateSchemaSubset(child, $"{path}.{key}[{index++}]", out error))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool ValidateTypeKeyword(
+        JsonElement type, string path, out string? error)
+    {
+        error = null;
+        if (type.ValueKind == JsonValueKind.String)
+        {
+            if (SupportedTypes.Contains(type.GetString() ?? string.Empty))
+            {
+                return true;
+            }
+            error = $"{path}.type: tipo não suportado.";
+            return false;
+        }
+        if (type.ValueKind == JsonValueKind.Array
+            && type.EnumerateArray().Any()
+            && type.EnumerateArray().All(x =>
+                x.ValueKind == JsonValueKind.String
+                && SupportedTypes.Contains(x.GetString() ?? string.Empty)))
+        {
+            return true;
+        }
+        error = $"{path}.type: deve ser string ou array de tipos suportados.";
+        return false;
+    }
+
+    private static bool ValidateStringArray(
+        JsonElement value, string path, out string? error)
+    {
+        error = null;
+        if (value.ValueKind == JsonValueKind.Array
+            && value.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String))
+        {
+            return true;
+        }
+        error = $"{path}: deve ser array de strings.";
+        return false;
+    }
+
+    private static void ValidateValue(
+        JsonElement schema, JsonElement value, string path, List<string> errors)
+    {
+        if (Nullable(schema) && value.ValueKind == JsonValueKind.Null)
+        {
+            return;
+        }
+        foreach (var key in new[] { "anyOf", "oneOf" })
+        {
+            if (!schema.TryGetProperty(key, out var composition))
+            {
+                continue;
+            }
+            var matches = 0;
+            foreach (var child in composition.EnumerateArray())
+            {
+                var childErrors = new List<string>();
+                ValidateValue(child, value, path, childErrors);
+                if (childErrors.Count == 0)
+                {
+                    matches++;
+                }
+            }
+            if (key == "anyOf" && matches == 0)
+            {
+                errors.Add($"{path}: não corresponde a nenhum schema de anyOf");
+            }
+            if (key == "oneOf" && matches != 1)
+            {
+                errors.Add($"{path}: corresponde a {matches} schemas de oneOf (esperado 1)");
+            }
+        }
+
+        if (schema.TryGetProperty("type", out var type)
+            && !TypeMatches(type, value, Nullable(schema)))
+        {
+            errors.Add($"{path}: tipo '{Describe(value)}' não corresponde ao schema");
+            return;
+        }
+        if (schema.TryGetProperty("enum", out var enumEl)
+            && !enumEl.EnumerateArray().Any(x => JsonDeepEquals(x, value)))
+        {
+            errors.Add($"{path}: valor não está em enum");
+        }
+
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            ValidateObject(schema, value, path, errors);
+        }
+        if (value.ValueKind == JsonValueKind.Array
+            && schema.TryGetProperty("items", out var items))
+        {
+            var index = 0;
+            foreach (var item in value.EnumerateArray())
+            {
+                ValidateValue(items, item, $"{path}[{index++}]", errors);
+            }
+        }
+    }
+
+    private static void ValidateObject(
+        JsonElement schema, JsonElement value, string path, List<string> errors)
+    {
+        var present = value.EnumerateObject().Select(p => p.Name).ToHashSet();
+        if (schema.TryGetProperty("required", out var required))
+        {
+            foreach (var name in required.EnumerateArray().Select(x => x.GetString()!))
+            {
+                if (!present.Contains(name))
+                {
+                    errors.Add($"{path}: propriedade required '{name}' ausente");
+                }
+            }
+        }
+
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        if (schema.TryGetProperty("properties", out var properties))
+        {
+            foreach (var prop in properties.EnumerateObject())
+            {
+                declared.Add(prop.Name);
+                if (value.TryGetProperty(prop.Name, out var child))
+                {
+                    ValidateValue(prop.Value, child, $"{path}.{prop.Name}", errors);
+                }
+            }
+        }
+
+        if (!schema.TryGetProperty("additionalProperties", out var additional))
+        {
+            return;
+        }
+        foreach (var prop in value.EnumerateObject())
+        {
+            if (declared.Contains(prop.Name))
+            {
+                continue;
+            }
+            if (additional.ValueKind == JsonValueKind.False)
+            {
+                errors.Add($"{path}.{prop.Name}: additionalProperties não permitida");
+            }
+            else if (additional.ValueKind == JsonValueKind.Object)
+            {
+                ValidateValue(additional, prop.Value, $"{path}.{prop.Name}", errors);
+            }
+        }
+    }
+
+    private static bool Nullable(JsonElement schema) =>
+        schema.TryGetProperty("nullable", out var nullable)
+        && nullable.ValueKind == JsonValueKind.True;
+
+    private static bool TypeMatches(JsonElement type, JsonElement value, bool nullable)
+    {
+        var types = type.ValueKind == JsonValueKind.Array
+            ? type.EnumerateArray().Select(x => x.GetString()!).ToList()
+            : [type.GetString()!];
+        if (nullable && value.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+        return types.Any(t => t switch
+        {
+            "object" => value.ValueKind == JsonValueKind.Object,
+            "array" => value.ValueKind == JsonValueKind.Array,
+            "string" => value.ValueKind == JsonValueKind.String,
+            "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+            "null" => value.ValueKind == JsonValueKind.Null,
+            "number" => value.ValueKind == JsonValueKind.Number,
+            "integer" => value.ValueKind == JsonValueKind.Number && IsInteger(value),
+            _ => false,
+        });
+    }
+
+    private static bool IsInteger(JsonElement value) =>
+        value.TryGetDecimal(out var number) && number == decimal.Truncate(number);
+
+    private static string Describe(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => "object",
+        JsonValueKind.Array => "array",
+        JsonValueKind.String => "string",
+        JsonValueKind.Number => "number",
+        JsonValueKind.True => "boolean",
+        JsonValueKind.False => "boolean",
+        JsonValueKind.Null => "null",
+        _ => "undefined",
+    };
+
+    private static bool JsonDeepEquals(JsonElement left, JsonElement right)
+    {
+        if (left.ValueKind == JsonValueKind.Number
+            && right.ValueKind == JsonValueKind.Number
+            && left.TryGetDecimal(out var ln)
+            && right.TryGetDecimal(out var rn))
+        {
+            return ln == rn;
+        }
+        if (left.ValueKind != right.ValueKind)
+        {
+            return false;
+        }
+        return left.ValueKind switch
+        {
+            JsonValueKind.Object => ObjectDeepEquals(left, right),
+            JsonValueKind.Array => left.EnumerateArray().SequenceEqual(
+                right.EnumerateArray(), new JsonElementComparer()),
+            JsonValueKind.String => left.GetString() == right.GetString(),
+            JsonValueKind.Number => left.GetRawText() == right.GetRawText(),
+            _ => true,
+        };
+    }
+
+    private static bool ObjectDeepEquals(JsonElement left, JsonElement right)
+    {
+        var leftProps = left.EnumerateObject().ToList();
+        var rightProps = right.EnumerateObject().ToList();
+        if (leftProps.Count != rightProps.Count)
+        {
+            return false;
+        }
+        return leftProps.All(lp => rightProps.Any(rp =>
+            rp.Name == lp.Name && JsonDeepEquals(lp.Value, rp.Value)));
+    }
+
+    private sealed class JsonElementComparer : IEqualityComparer<JsonElement>
+    {
+        public bool Equals(JsonElement x, JsonElement y) => JsonDeepEquals(x, y);
+        public int GetHashCode(JsonElement obj) =>
+            StringComparer.Ordinal.GetHashCode(obj.GetRawText());
+    }
+}

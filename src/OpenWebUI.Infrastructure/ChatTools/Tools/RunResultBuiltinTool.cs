@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -10,9 +11,14 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// <c>builtin:run_result</c> — lê o status/resultado de uma run
 /// (SPEC-20261010-async-delegate): companheira do
 /// <c>delegate_task wait=false</c>, que devolve <c>childRunId</c> na hora
-/// e deixa a colheita para depois. Read-only e owner-scoped — sem aprovação.
+/// e deixa a colheita para depois. Owner-scoped: a leitura em si é
+/// read-only; quando há contrato estruturado inválido, a retentativa
+/// corretiva herda a autoridade da delegação original já aprovada.
+/// Runs com <c>output_schema</c> aplicam o contrato estruturado na colheita
+/// (SPEC-20261204), inclusive a única tentativa corretiva interna.
 /// </summary>
-public sealed class RunResultBuiltinTool(AppDbContext db, WorktreeService worktrees)
+public sealed class RunResultBuiltinTool(
+    AppDbContext db, WorktreeService worktrees, IChatRunDispatcher dispatcher)
     : IBuiltinChatTool
 {
     /// <summary>Cap de caracteres do conteúdo devolvido.</summary>
@@ -43,8 +49,7 @@ public sealed class RunResultBuiltinTool(AppDbContext db, WorktreeService worktr
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
     /// <inheritdoc />
-    public bool SafeInParallel => true;
-
+    public bool SafeInParallel => false;
 
     /// <inheritdoc />
     public async Task<BuiltinToolResult> ExecuteAsync(
@@ -59,13 +64,7 @@ public sealed class RunResultBuiltinTool(AppDbContext db, WorktreeService worktr
             return new BuiltinToolResult("Parâmetro 'run_id' é obrigatório.");
         }
 
-        var run = await db.ChatRuns.AsNoTracking()
-            .Where(r => r.Id == runId && r.UserId == context.UserId)
-            .Select(r => new
-            {
-                r.Id, r.ChatId, r.Status, r.PartialContent, r.Error,
-            })
-            .FirstOrDefaultAsync(ct);
+        var run = await LoadRunAsync(runId, context.UserId, ct);
         if (run is null)
         {
             return new BuiltinToolResult(
@@ -85,6 +84,30 @@ public sealed class RunResultBuiltinTool(AppDbContext db, WorktreeService worktr
                 + "builtin_worktree_merge]"
             : string.Empty;
 
+        return StructuredOutput.ReadContract(run.MetaJson) is null
+            ? LegacyResult(run, hasChanges, reviewHint)
+            : await StructuredResultAsync(run, hasChanges, reviewHint, ct);
+    }
+
+    private async Task<RunSnapshot?> LoadRunAsync(
+        string runId, string userId, CancellationToken ct)
+    {
+        var run = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == runId && r.UserId == userId)
+            .Select(r => new
+            {
+                r.Id, r.ChatId, r.Status, r.PartialContent, r.Error, r.MetaJson,
+            })
+            .FirstOrDefaultAsync(ct);
+        return run is null
+            ? null
+            : new RunSnapshot(run.Id, run.ChatId, run.Status,
+                run.PartialContent, run.Error, run.MetaJson);
+    }
+
+    private static BuiltinToolResult LegacyResult(
+        RunSnapshot run, bool hasChanges, string reviewHint)
+    {
         var payload = new
         {
             runId = run.Id, chatId = run.ChatId, status = run.Status,
@@ -105,6 +128,101 @@ public sealed class RunResultBuiltinTool(AppDbContext db, WorktreeService worktr
                 payload),
         };
     }
+
+    private async Task<BuiltinToolResult> StructuredResultAsync(
+        RunSnapshot initial, bool hasChanges, string reviewHint, CancellationToken ct)
+    {
+        var current = initial;
+        string? firstInvalidOutput = null;
+        string? firstValidationError = null;
+        for (var hop = 0; hop < 4; hop++)
+        {
+            var contract = StructuredOutput.ReadContract(current.MetaJson);
+            if (contract is null)
+            {
+                return LegacyResult(current, hasChanges, reviewHint);
+            }
+            if (current.Status is ChatRunStatus.Queued or ChatRunStatus.Running or ChatRunStatus.Paused)
+            {
+                var runningPayload = Payload(initial, current, hasChanges,
+                    null, contract.RetryOf is null ? "pending" : "correcting",
+                    null, contract.Mode);
+                return new BuiltinToolResult(
+                    $"Run ainda '{current.Status}' — chame builtin_run_result novamente mais tarde.",
+                    runningPayload);
+            }
+            if (current.Status != ChatRunStatus.Completed)
+            {
+                var failedPayload = Payload(initial, current, hasChanges,
+                    null, "unavailable", current.Error, contract.Mode);
+                return new BuiltinToolResult(
+                    $"Run terminou como '{current.Status}'"
+                        + (current.Error is { } e ? $": {Truncate(e, 500)}" : string.Empty),
+                    failedPayload);
+            }
+
+            var validation = StructuredOutput.Validate(
+                current.PartialContent, contract.SchemaJson);
+            if (validation.IsValid)
+            {
+                var validPayload = Payload(initial, current, hasChanges,
+                    validation.Output, "valid", null, contract.Mode);
+                return new BuiltinToolResult(
+                    Truncate(validation.CanonicalJson ?? "{}", MaxResultChars)
+                        + reviewHint,
+                    validPayload);
+            }
+
+            firstInvalidOutput ??= current.PartialContent ?? string.Empty;
+            firstValidationError ??= validation.Error;
+            if (contract.Attempt == 0)
+            {
+                var retry = await StructuredOutput.GetOrCreateRetryAsync(
+                    db, dispatcher, current.Id, validation.Error!, ct);
+                if (retry is not null)
+                {
+                    current = new RunSnapshot(
+                        retry.Id, retry.ChatId, retry.Status,
+                        retry.PartialContent, retry.Error, retry.MetaJson);
+                    continue;
+                }
+            }
+
+            var invalidPayload = Payload(initial, current, hasChanges,
+                null, "invalid", validation.Error, contract.Mode);
+            var invalidText = contract.Mode == StructuredOutput.Strict
+                ? $"Structured output validation failed: {validation.Error}"
+                : $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
+                    + $"⚠️ structured output validation failed: {validation.Error}";
+            return new BuiltinToolResult(invalidText + reviewHint, invalidPayload);
+        }
+
+        var fallback = Payload(initial, current, hasChanges,
+            null, "invalid", firstValidationError ?? "retry chain inválida", StructuredOutput.Permissive);
+        return new BuiltinToolResult(
+            $"Structured output validation failed: {firstValidationError}",
+            fallback);
+    }
+
+    private static object Payload(
+        RunSnapshot original, RunSnapshot outputRun, bool hasChanges,
+        object? structuredOutput, string validationStatus,
+        string? validationError, string schemaMode) => new
+        {
+            runId = original.Id,
+            chatId = original.ChatId,
+            status = outputRun.Status,
+            outputRunId = outputRun.Id,
+            hasWorktreeChanges = hasChanges,
+            structured_output = structuredOutput,
+            validation_status = validationStatus,
+            validation_error = validationError,
+            schema_mode = schemaMode,
+        };
+
+    private sealed record RunSnapshot(
+        string Id, string ChatId, string Status,
+        string? PartialContent, string? Error, string? MetaJson);
 
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";

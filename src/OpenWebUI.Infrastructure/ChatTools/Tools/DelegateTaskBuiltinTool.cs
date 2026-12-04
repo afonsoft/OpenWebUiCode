@@ -96,6 +96,15 @@ public sealed class DelegateTaskBuiltinTool(
               "type": "string",
               "description": "Optional extra context (paths, decisions, constraints) appended to the prompt."
             },
+            "output_schema": {
+              "type": "object",
+              "description": "Optional JSON Schema object for the child final answer. The child is instructed to return only JSON; the result is validated and exposed as structured_output."
+            },
+            "schema_mode": {
+              "type": "string",
+              "enum": ["permissive", "strict"],
+              "description": "permissive (default): after one failed corrective retry, return the original text with a structured warning. strict: return an objective validation error instead."
+            },
             "wait": {
               "type": "boolean",
               "description": "true (default): block until the child finishes. false: return childRunId immediately — collect later with builtin_run_result."
@@ -165,6 +174,18 @@ public sealed class DelegateTaskBuiltinTool(
 
         var fullPrompt = BuildFullPrompt(args, prompt);
 
+        // SPEC-20261204-structured-subagent-output RF-001/RF-002: schema
+        // inválido falha antes de criar qualquer chat/run filho; schema
+        // válido vira contrato explícito no prompt e no MetaJson da run.
+        if (!StructuredOutput.TryReadContract(args, out var outputContract, out var schemaError))
+        {
+            return new BuiltinToolResult(schemaError!);
+        }
+        if (outputContract is not null)
+        {
+            fullPrompt += StructuredOutput.BuildPromptContract(outputContract.SchemaJson);
+        }
+
         // SPEC-20261103-subagent-fork RF-001: `subagent_type` escolhe o
         // modo do filho — fresh (default, comportamento atual), fork
         // (herda o transcript do pai) ou fork-background (fork + wait=false).
@@ -212,7 +233,8 @@ public sealed class DelegateTaskBuiltinTool(
 
         return await RouteDispatchAsync(
             new DispatchRoute(args, scope, db, config, context, agentName,
-                personaSkill, prompt, fullPrompt, subagentType), ct);
+                personaSkill, prompt, fullPrompt, subagentType,
+                outputContract), ct);
     }
 
     private static string BuildFullPrompt(JsonElement args, string prompt)
@@ -272,7 +294,7 @@ public sealed class DelegateTaskBuiltinTool(
             return await ResumeInExistingChatAsync(
                 new ResumeRequest(r.Scope, r.Db, r.Context, parentRun,
                     flags.ResumeChatId, r.FullPrompt, flags.WaitExplicit ?? true,
-                    flags.JoinTeam), ct);
+                    flags.JoinTeam, r.OutputContract), ct);
         }
 
         var dispatch = await CreateDispatchAsync(
@@ -349,7 +371,7 @@ public sealed class DelegateTaskBuiltinTool(
         JsonElement Args, IServiceScope Scope, AppDbContext Db,
         ConfigService Config, BuiltinToolContext Context, string? AgentName,
         Skill? PersonaSkill, string Prompt, string FullPrompt,
-        string SubagentType);
+        string SubagentType, StructuredOutputContract? OutputContract);
 
     /// <summary>Parâmetros do dispatch do sidekick (S107).</summary>
     private sealed record SidekickDispatch(
@@ -390,10 +412,11 @@ public sealed class DelegateTaskBuiltinTool(
             var existingChat = await config.GetAsync<string?>(kvKey, null, ct);
             if (existingChat is not null)
             {
+                StructuredOutput.TryReadContract(args, out var outputContract, out _);
                 return await ResumeInExistingChatAsync(
                     new ResumeRequest(scope, db, context, parentRun,
                         existingChat, fullPrompt, waitExplicit ?? true,
-                        joinTeam), ct);
+                        joinTeam, outputContract), ct);
             }
             var created = await CreateDispatchAsync(
                 new DispatchRequest(args, config, agent, fullPrompt,
@@ -496,6 +519,11 @@ public sealed class DelegateTaskBuiltinTool(
             ParentRunId = parentRun.Id,
             CreatedAt = now,
         };
+        if (StructuredOutput.TryReadContract(args, out var outputContract, out _)
+            && outputContract is not null)
+        {
+            StructuredOutput.AttachContract(childRun, outputContract);
+        }
         db.ChatRuns.Add(childRun);
         await db.SaveChangesAsync(ct);
 
@@ -563,7 +591,7 @@ public sealed class DelegateTaskBuiltinTool(
 
         var waitResult = await WaitForChildAsync(
             new ChildWait(db, scope, context, childChat, childRun,
-                autoMerge, link), ct);
+                autoMerge, link, dispatcher), ct);
         if (isFork && events is not null && context.RunId is { } doneRunId)
         {
             await events.AppendAsync(doneRunId, RunEventWriter.Types.Note,
@@ -1096,7 +1124,7 @@ public sealed class DelegateTaskBuiltinTool(
     private sealed record ResumeRequest(
         IServiceScope Scope, AppDbContext Db, BuiltinToolContext Context,
         ChatRun ParentRun, string ResumeChatId, string FullPrompt,
-        bool Wait, bool JoinTeam);
+        bool Wait, bool JoinTeam, StructuredOutputContract? OutputContract);
 
     private async Task<BuiltinToolResult> ResumeInExistingChatAsync(
         ResumeRequest r, CancellationToken ct)
@@ -1151,6 +1179,10 @@ public sealed class DelegateTaskBuiltinTool(
             ParentRunId = parentRun.Id,
             CreatedAt = now,
         };
+        if (r.OutputContract is not null)
+        {
+            StructuredOutput.AttachContract(childRun, r.OutputContract);
+        }
         db.ChatRuns.Add(childRun);
         await db.SaveChangesAsync(ct);
         dispatcher.Enqueue(childRun.Id);
@@ -1171,7 +1203,7 @@ public sealed class DelegateTaskBuiltinTool(
         }
         return await WaitForChildAsync(
             new ChildWait(db, scope, context, target, childRun,
-                AutoMerge: false, link), ct);
+                AutoMerge: false, link, dispatcher), ct);
     }
 
     /// <summary>
@@ -1225,21 +1257,24 @@ public sealed class DelegateTaskBuiltinTool(
 
     private sealed record ChildWait(
         AppDbContext Db, IServiceScope Scope, BuiltinToolContext Context,
-        Chat ChildChat, ChatRun ChildRun, bool AutoMerge, string Link);
+        Chat ChildChat, ChatRun ChildRun, bool AutoMerge, string Link,
+        IChatRunDispatcher Dispatcher);
 
     private static async Task<BuiltinToolResult> WaitForChildAsync(
         ChildWait w, CancellationToken ct)
     {
         var db = w.Db; var scope = w.Scope; var context = w.Context;
-        var childChat = w.ChildChat; var childRun = w.ChildRun;
+        var childChat = w.ChildChat; var initialRun = w.ChildRun;
         var autoMerge = w.AutoMerge; var link = w.Link;
+        var currentRun = initialRun;
+        string? firstInvalidOutput = null;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(TimeoutSeconds);
         while (DateTimeOffset.UtcNow < deadline)
         {
             await Task.Delay(PollMs, ct);
             var status = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == childRun.Id)
-                .Select(r => new { r.Status, r.PartialContent, r.Error })
+                .Where(r => r.Id == currentRun.Id)
+                .Select(r => new { r.Status, r.PartialContent, r.Error, r.MetaJson })
                 .FirstOrDefaultAsync(ct);
             if (status is null || status.Status
                     is ChatRunStatus.Queued or ChatRunStatus.Running or ChatRunStatus.Paused)
@@ -1247,10 +1282,71 @@ public sealed class DelegateTaskBuiltinTool(
                 continue;
             }
 
+            var contract = StructuredOutput.ReadContract(status.MetaJson);
+            if (status.Status == ChatRunStatus.Completed && contract is not null)
+            {
+                var validation = StructuredOutput.Validate(
+                    status.PartialContent, contract.SchemaJson);
+                if (validation.IsValid)
+                {
+                    var validResult = new
+                    {
+                        childChatId = childChat.Id,
+                        childRunId = initialRun.Id,
+                        outputRunId = currentRun.Id,
+                        status = status.Status,
+                        structured_output = validation.Output,
+                        validation_status = "valid",
+                        validation_error = (string?)null,
+                        schema_mode = contract.Mode,
+                    };
+                    return new BuiltinToolResult(
+                        $"{Truncate(validation.CanonicalJson ?? "{}", MaxResultChars)}\n\n"
+                            + $"(subtarefa concluída com structured output validado — chat filho: {link})"
+                            + await AutoMergeNoteAsync(
+                                autoMerge, scope, context, childChat, initialRun, ct),
+                        validResult);
+                }
+
+                firstInvalidOutput ??= status.PartialContent ?? string.Empty;
+                if (contract.Attempt == 0)
+                {
+                    var retry = await StructuredOutput.GetOrCreateRetryAsync(
+                        db, w.Dispatcher, currentRun.Id, validation.Error!, ct);
+                    if (retry is not null)
+                    {
+                        currentRun = retry;
+                        continue;
+                    }
+                }
+
+                var invalidResult = new
+                {
+                    childChatId = childChat.Id,
+                    childRunId = initialRun.Id,
+                    outputRunId = currentRun.Id,
+                    status = status.Status,
+                    structured_output = (object?)null,
+                    validation_status = "invalid",
+                    validation_error = validation.Error,
+                    schema_mode = contract.Mode,
+                };
+                var invalidText = contract.Mode == StructuredOutput.Strict
+                    ? $"Structured output validation failed: {validation.Error}"
+                        + $" — chat filho: {link}"
+                    : $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
+                        + $"⚠️ structured output validation failed: {validation.Error}"
+                        + $" — chat filho: {link}";
+                return new BuiltinToolResult(
+                    invalidText + await AutoMergeNoteAsync(
+                        autoMerge, scope, context, childChat, initialRun, ct),
+                    invalidResult);
+            }
+
             var result = new
             {
                 childChatId = childChat.Id,
-                childRunId = childRun.Id,
+                childRunId = initialRun.Id,
                 status = status.Status,
             };
             return status.Status switch
@@ -1259,7 +1355,7 @@ public sealed class DelegateTaskBuiltinTool(
                     $"{Truncate(status.PartialContent ?? "(sem conteúdo)", MaxResultChars)}\n\n"
                         + $"(subtarefa concluída — chat filho: {link})"
                         + await AutoMergeNoteAsync(
-                            autoMerge, scope, context, childChat, childRun, ct),
+                            autoMerge, scope, context, childChat, initialRun, ct),
                     result),
                 _ => new BuiltinToolResult(
                     $"Subtarefa terminou como '{status.Status}'"
@@ -1272,7 +1368,7 @@ public sealed class DelegateTaskBuiltinTool(
         return new BuiltinToolResult(
             $"Subtarefa ainda em andamento após {TimeoutSeconds}s — continua em "
                 + $"background; acompanhe o resultado no chat filho: {link}",
-            new { childChatId = childChat.Id, childRunId = childRun.Id, status = "running" });
+            new { childChatId = childChat.Id, childRunId = initialRun.Id, status = "running" });
     }
 
     /// <summary>
