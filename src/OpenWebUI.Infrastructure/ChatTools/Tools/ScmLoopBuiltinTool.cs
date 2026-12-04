@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenWebUI.Application.Contracts;
@@ -42,7 +43,7 @@ public sealed class ScmLoopBuiltinTool(
                 "status" => await StatusAsync(workdir, binding?.Branch, ct),
                 "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
                 "commit" => await CommitAsync(workdir, args, ct),
-                "push" => await PushAsync(workdir, args, ct),
+                "push" => await PushAsync(workdir, args, context.UserId, ct),
                 "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
                 "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
                 "merge_pr" => await MergePrAsync(workdir, binding, args, context.UserId, ct),
@@ -177,7 +178,7 @@ public sealed class ScmLoopBuiltinTool(
         return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
     }
 
-    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, CancellationToken ct)
+    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, string userId, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
         if (!status.Success) return status;
@@ -186,9 +187,10 @@ public sealed class ScmLoopBuiltinTool(
         if (status.Branch == "HEAD")
             return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
         var setUpstream = ReadBool(args, "setUpstream", true);
+        var token = await github.GetTokenAsync(userId, ct);
         var push = setUpstream
-            ? await Git(workdir, ct, "push", "-u", "origin", "HEAD")
-            : await Git(workdir, ct, "push", "origin", "HEAD");
+            ? await GitWithToken(workdir, ct, token, "push", "-u", "origin", "HEAD")
+            : await GitWithToken(workdir, ct, token, "push", "origin", "HEAD");
         return push.Ok
             ? new ScmOutcome(true, new { remote = "origin", branch = status.Branch, refspec = $"HEAD:{status.Branch}", pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
             : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
@@ -337,10 +339,19 @@ public sealed class ScmLoopBuiltinTool(
         string? Error = null, bool ProtectedBranch = false, string? DefaultBranch = null);
     private sealed record GitOut(bool Ok, string Out, string Err);
 
-    private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args)
+    private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args) =>
+        await GitWithToken(workdir, ct, null, args);
+
+    private static async Task<GitOut> GitWithToken(string workdir, CancellationToken ct, string? token, params string[] args)
     {
         var psi = new ProcessStartInfo { FileName = ExecutableResolver.Resolve("git"), WorkingDirectory = workdir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("safe.directory=*");
+        if (token is not null)
+        {
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("http.https://github.com/.extraheader=AUTHORIZATION: basic "
+                + Convert.ToBase64String(Encoding.ASCII.GetBytes($"x-access-token:{token}")));
+        }
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         Process? process = null;
         try
