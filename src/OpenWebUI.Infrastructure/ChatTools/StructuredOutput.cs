@@ -238,6 +238,9 @@ internal static class StructuredOutput
         }
     }
 
+    /// <summary>
+    /// Obtém os dados de or criação retry core de forma assíncrona.
+    /// </summary>
     private static async Task<ChatRun?> GetOrCreateRetryCoreAsync(
         AppDbContext db, IChatRunDispatcher dispatcher, string runId,
         string validationError, CancellationToken ct)
@@ -351,6 +354,9 @@ internal static class StructuredOutput
         return retry;
     }
 
+    /// <summary>
+    /// Lê os dados de meta object.
+    /// </summary>
     private static JsonObject ReadMetaObject(string? metaJson)
     {
         if (!string.IsNullOrWhiteSpace(metaJson))
@@ -370,6 +376,9 @@ internal static class StructuredOutput
         return new JsonObject();
     }
 
+    /// <summary>
+    /// Converte um contrato de saída estruturada em nó de schema.
+    /// </summary>
     private static JsonObject ContractToNode(StructuredOutputContract contract)
     {
         var node = new JsonObject
@@ -389,6 +398,9 @@ internal static class StructuredOutput
         return node;
     }
 
+    /// <summary>
+    /// Valida esquema subset.
+    /// </summary>
     private static bool ValidateSchemaSubset(
         JsonElement schema, string path, out string? error)
     {
@@ -482,6 +494,9 @@ internal static class StructuredOutput
         return true;
     }
 
+    /// <summary>
+    /// Valida tipo keyword.
+    /// </summary>
     private static bool ValidateTypeKeyword(
         JsonElement type, string path, out string? error)
     {
@@ -507,6 +522,9 @@ internal static class StructuredOutput
         return false;
     }
 
+    /// <summary>
+    /// Valida cadeia de caracteres array.
+    /// </summary>
     private static bool ValidateStringArray(
         JsonElement value, string path, out string? error)
     {
@@ -520,6 +538,9 @@ internal static class StructuredOutput
         return false;
     }
 
+    /// <summary>
+    /// Valida valor.
+    /// </summary>
     private static void ValidateValue(
         JsonElement schema, JsonElement value, string path, List<string> errors)
     {
@@ -580,6 +601,9 @@ internal static class StructuredOutput
         }
     }
 
+    /// <summary>
+    /// Valida object.
+    /// </summary>
     private static void ValidateObject(
         JsonElement schema, JsonElement value, string path, List<string> errors)
     {
@@ -629,10 +653,16 @@ internal static class StructuredOutput
         }
     }
 
+    /// <summary>
+    /// Verifica a condição associada a nullable.
+    /// </summary>
     private static bool Nullable(JsonElement schema) =>
         schema.TryGetProperty("nullable", out var nullable)
         && nullable.ValueKind == JsonValueKind.True;
 
+    /// <summary>
+    /// Verifica a condição associada a tipo matches.
+    /// </summary>
     private static bool TypeMatches(JsonElement type, JsonElement value, bool nullable)
     {
         var types = type.ValueKind == JsonValueKind.Array
@@ -655,9 +685,15 @@ internal static class StructuredOutput
         });
     }
 
+    /// <summary>
+    /// Verifica se integer atende à condição esperada.
+    /// </summary>
     private static bool IsInteger(JsonElement value) =>
         value.TryGetDecimal(out var number) && number == decimal.Truncate(number);
 
+    /// <summary>
+    /// Descreve a operação.
+    /// </summary>
     private static string Describe(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Object => "object",
@@ -670,6 +706,9 @@ internal static class StructuredOutput
         _ => "undefined",
     };
 
+    /// <summary>
+    /// Verifica a condição associada a JSON deep equals.
+    /// </summary>
     private static bool JsonDeepEquals(JsonElement left, JsonElement right)
     {
         if (left.ValueKind == JsonValueKind.Number
@@ -694,6 +733,9 @@ internal static class StructuredOutput
         };
     }
 
+    /// <summary>
+    /// Verifica a condição associada a object deep equals.
+    /// </summary>
     private static bool ObjectDeepEquals(JsonElement left, JsonElement right)
     {
         var leftProps = left.EnumerateObject().ToList();
@@ -708,7 +750,13 @@ internal static class StructuredOutput
 
     private sealed class JsonElementComparer : IEqualityComparer<JsonElement>
     {
+        /// <summary>
+        /// Determina se a instância atual é igual ao objeto informado.
+        /// </summary>
         public bool Equals(JsonElement x, JsonElement y) => JsonDeepEquals(x, y);
+        /// <summary>
+        /// Retorna o código hash da instância.
+        /// </summary>
         public int GetHashCode(JsonElement obj) =>
             StringComparer.Ordinal.GetHashCode(obj.GetRawText());
     }

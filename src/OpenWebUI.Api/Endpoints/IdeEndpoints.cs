@@ -26,12 +26,18 @@ public static class IdeEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Obtém um valor de configuração de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ConfigGetAsync(
         HttpContext http, ConfigService config, IConfiguration configuration,
         CancellationToken ct) =>
         FeatureFlagEndpoints.GetAsync(
             http, config, configuration, FeatureFlagEndpoints.Ide, ct);
 
+    /// <summary>
+    /// Atualiza um valor de configuração de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ConfigPutAsync(
         HttpContext http, ConfigService config, CancellationToken ct) =>
         FeatureFlagEndpoints.PutAsync(http, config, FeatureFlagEndpoints.Ide, ct);

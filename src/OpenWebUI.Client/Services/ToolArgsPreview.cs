@@ -73,6 +73,9 @@ public static class ToolArgsPreview
         return match.Success ? Unescape(match.Groups[1].Value) : null;
     }
 
+    /// <summary>
+    /// Reverte o escape de a operação.
+    /// </summary>
     private static string Unescape(string raw)
     {
         try
@@ -85,6 +88,9 @@ public static class ToolArgsPreview
         }
     }
 
+    /// <summary>
+    /// Retorna a expressão regular usada para localizar campos.
+    /// </summary>
     private static Regex FieldRegex(string field) =>
         new($"\"{Regex.Escape(field)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
             RegexOptions.Compiled, RegexDefaults.MatchTimeout);

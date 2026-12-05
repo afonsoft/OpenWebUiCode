@@ -29,6 +29,9 @@ public static class VideoEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Obtém a configuração atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetConfigAsync(
         HttpContext http, VideoGenerationService videos, CancellationToken ct)
     {
@@ -41,6 +44,9 @@ public static class VideoEndpoints
         return Results.Ok(Masked(config));
     }
 
+    /// <summary>
+    /// Atualiza a configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateConfigAsync(
         VideoConfig request, HttpContext http, VideoGenerationService videos,
         CancellationToken ct)
@@ -71,11 +77,17 @@ public static class VideoEndpoints
         return Results.Ok(Masked(updated));
     }
 
+    /// <summary>
+    /// Lista os dados de engines de forma assíncrona.
+    /// </summary>
     private static IResult ListEnginesAsync(HttpContext http) =>
         !http.User.IsInRole(UserRoles.Admin)
             ? Results.Forbid()
             : Results.Ok(VideoEngineFactory.Engines);
 
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> TestAsync(
         HttpContext http, VideoGenerationService videos, CancellationToken ct)
     {
@@ -94,6 +106,9 @@ public static class VideoEndpoints
         }
     }
 
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GenerateAsync(
         VideoGenerationRequest request, HttpContext http,
         VideoGenerationService videos, AppDbContext db, IWebHostEnvironment env,
@@ -139,6 +154,9 @@ public static class VideoEndpoints
         }
     }
 
+    /// <summary>
+    /// Retorna valor mascarado de o item.
+    /// </summary>
     private static VideoConfig Masked(VideoConfig config) =>
         string.IsNullOrEmpty(config.ApiKey)
             ? config

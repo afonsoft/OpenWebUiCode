@@ -133,6 +133,9 @@ public static class ModelFilterService
         };
     }
 
+    /// <summary>
+    /// Valida system inject.
+    /// </summary>
     private static string? ValidateSystemInject(bool hasConfig, JsonElement cfg, int i) =>
         !hasConfig
             || !cfg.TryGetProperty("text", out var text)
@@ -141,6 +144,9 @@ public static class ModelFilterService
             ? $"Filtro {i} (system_inject) exige config.text."
             : null;
 
+    /// <summary>
+    /// Valida expressão regular redact.
+    /// </summary>
     private static string? ValidateRegexRedact(bool hasConfig, JsonElement cfg, int i)
     {
         if (!hasConfig
@@ -160,6 +166,9 @@ public static class ModelFilterService
         }
     }
 
+    /// <summary>
+    /// Valida máximo tokens cap.
+    /// </summary>
     private static string? ValidateMaxTokensCap(bool hasConfig, JsonElement cfg, int i) =>
         !hasConfig
             || !cfg.TryGetProperty("max_tokens", out var cap)
@@ -320,6 +329,9 @@ public static class ModelFilterService
             .ToList();
     }
 
+    /// <summary>
+    /// Tenta executar outlet regra e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static (Regex, string)? TryOutletRule(ParsedModelFilter filter) =>
         filter.Type == RegexRedact
         && RedactStage(filter.Config) is not "inlet"

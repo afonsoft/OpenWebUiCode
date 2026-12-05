@@ -371,6 +371,9 @@ public class RagService(
         return Rerank(query, ranked);
     }
 
+    /// <summary>
+    /// Retorna os blocos de scoped.
+    /// </summary>
     private IAsyncEnumerable<EmbeddingChunk> ScopedChunks(
         string userId, IReadOnlyList<string>? fileIds)
     {
@@ -382,6 +385,9 @@ public class RagService(
         return query.AsAsyncEnumerable();
     }
 
+    /// <summary>
+    /// Constrói context.
+    /// </summary>
     private string BuildContext(List<(EmbeddingChunk chunk, double score)> ranked, int topK)
     {
         var sb = new StringBuilder("Contexto recuperado por similaridade:");
@@ -396,6 +402,9 @@ public class RagService(
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Divide o conteúdo em tokens.
+    /// </summary>
     private static List<string> Tokenize(string text) => text
         .ToLowerInvariant()
         .Split([' ', '\t', '\n', '\r', ',', '.', ';', ':', '?', '!'], StringSplitOptions.RemoveEmptyEntries)

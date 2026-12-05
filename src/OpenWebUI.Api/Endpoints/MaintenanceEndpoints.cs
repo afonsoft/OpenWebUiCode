@@ -22,11 +22,17 @@ public static class MaintenanceEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static MaintenanceCycleResponse ToResponse(
         Infrastructure.Services.MaintenanceCycleResult r, bool dryRun = false) => new(
         r.StartedAt, r.FinishedAt, r.ChatsPurged, r.MemoriesSynthesized,
         r.OpsPurged, r.Vacuumed, r.ChatDays, dryRun);
 
+    /// <summary>
+    /// Obtém o status atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> StatusAsync(
         HttpContext http, AppDbContext db, RetentionService retention, CancellationToken ct)
     {
@@ -42,6 +48,9 @@ public static class MaintenanceEndpoints
             status.ChatDays, status.NextRunAt, status.DbSizeBytes));
     }
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> RunAsync(
         MaintenanceRunRequest request,
         HttpContext http, AppDbContext db, RetentionService retention, CancellationToken ct)
@@ -72,6 +81,9 @@ public static class MaintenanceEndpoints
         }
     }
 
+    /// <summary>
+    /// Define um valor de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetConfigAsync(
         MaintenanceConfigRequest request,
         HttpContext http, AppDbContext db, ConfigService config, CancellationToken ct)

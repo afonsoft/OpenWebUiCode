@@ -216,6 +216,9 @@ public class AuthService(
     /// <summary>Token da sessão atual, se houver.</summary>
     public string? Token => _token;
 
+    /// <summary>
+    /// Envia get de forma assíncrona.
+    /// </summary>
     private async Task<T?> SendGetAsync<T>(string uri)
     {
         try
@@ -233,6 +236,9 @@ public class AuthService(
         }
     }
 
+    /// <summary>
+    /// Persiste or erro de forma assíncrona.
+    /// </summary>
     private async Task<string?> PersistOrErrorAsync(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)

@@ -48,6 +48,9 @@ public static class GatewayEndpoints
         return app;
     }
 
+    /// <summary>
+    /// Lista os dados de canais de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListChannelsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -63,6 +66,9 @@ public static class GatewayEndpoints
         return Results.Ok(channels.Select(ToResponse));
     }
 
+    /// <summary>
+    /// Cria canal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateChannelAsync(
         HttpContext http, AppDbContext db, UserSecretsService secrets,
         GatewayChannelCreateRequest? request, CancellationToken ct)
@@ -114,6 +120,9 @@ public static class GatewayEndpoints
         return Results.Ok(ToResponse(channel));
     }
 
+    /// <summary>
+    /// Atualiza os dados de canal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateChannelAsync(
         HttpContext http, AppDbContext db, UserSecretsService secrets,
         string id, GatewayChannelUpdateRequest? request, CancellationToken ct)
@@ -182,6 +191,9 @@ public static class GatewayEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Remove os dados de canal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteChannelAsync(
         HttpContext http, AppDbContext db, UserSecretsService secrets,
         string id, CancellationToken ct)
@@ -239,6 +251,9 @@ public static class GatewayEndpoints
         return Results.Ok(deliveries);
     }
 
+    /// <summary>
+    /// Lista os dados de peers de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListPeersAsync(
         HttpContext http, AppDbContext db, string? channelId, CancellationToken ct)
     {
@@ -268,6 +283,9 @@ public static class GatewayEndpoints
         }));
     }
 
+    /// <summary>
+    /// Atualiza os dados de peer de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdatePeerAsync(
         HttpContext http, AppDbContext db, string id,
         GatewayPeerUpdateRequest? request, CancellationToken ct)
@@ -425,6 +443,9 @@ public static class GatewayEndpoints
         return total > maxChars ? null : new string(buffer, 0, total);
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static object ToResponse(GatewayChannel c) => new
     {
         c.Id, c.Platform, c.SecretRef, webhookSecret = c.WebhookSecret,
@@ -437,6 +458,9 @@ public static class GatewayEndpoints
             : null,
     };
 
+    /// <summary>
+    /// Obtém o usuário autenticado atual de forma assíncrona.
+    /// </summary>
     private static Task<User?> CurrentUserAsync(
         HttpContext http, AppDbContext db, CancellationToken ct) =>
         AuthEndpoints.FindUserAsync(http, db, ct);

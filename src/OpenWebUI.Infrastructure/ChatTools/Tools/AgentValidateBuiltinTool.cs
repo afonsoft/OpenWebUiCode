@@ -48,7 +48,9 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

@@ -7,7 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Instincts : Migration
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações aplicadas quando a migration é executada.
+       /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -45,7 +47,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                 columns: new[] { "UserId", "Status" });
         }
 
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações executadas para reverter a migration.
+       /// </summary>
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(

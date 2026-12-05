@@ -31,6 +31,9 @@ public static class RetrievalEndpoints
         group.MapPost("/reset/{target}", ResetAsync);
     }
 
+    /// <summary>
+    /// Executa a operação de arquivo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ProcessFileAsync(
         [FromBody] ProcessFileRequest request,
         HttpContext http, AppDbContext db, RagService rag, CancellationToken ct)
@@ -59,6 +62,9 @@ public static class RetrievalEndpoints
         return Results.Ok(new ProcessResponse(file.Id, file.Filename, chunks));
     }
 
+    /// <summary>
+    /// Executa a operação de texto de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ProcessTextAsync(
         [FromBody] ProcessTextRequest request,
         HttpContext http, AppDbContext db, RagService rag, CancellationToken ct)
@@ -97,6 +103,9 @@ public static class RetrievalEndpoints
         return Results.Ok(new ProcessResponse(file.Id, file.Filename, chunks));
     }
 
+    /// <summary>
+    /// Executa a operação de URL de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ProcessUrlAsync(
         [FromBody] ProcessUrlRequest request,
         HttpContext http, AppDbContext db,
@@ -145,6 +154,9 @@ public static class RetrievalEndpoints
         return Results.Ok(new ProcessResponse(file.Id, file.Filename, chunks));
     }
 
+    /// <summary>
+    /// Executa a operação de youtube de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ProcessYoutubeAsync(
         [FromBody] ProcessYoutubeRequest request,
         HttpContext http, AppDbContext db,
@@ -189,6 +201,9 @@ public static class RetrievalEndpoints
         return Results.Ok(new ProcessResponse(file.Id, file.Filename, chunks));
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de web busca.
+    /// </summary>
     private static async Task<IResult> WebSearchAsync(
         [FromBody] WebSearchRequest request,
         HttpContext http, AppDbContext db,
@@ -256,6 +271,9 @@ public static class RetrievalEndpoints
         return Results.Ok(new { results = dedup, processed });
     }
 
+    /// <summary>
+    /// Obtém a configuração atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetConfigAsync(
         HttpContext http, AppDbContext db, ConfigService config, CancellationToken ct)
     {
@@ -268,6 +286,9 @@ public static class RetrievalEndpoints
         return Results.Ok(cfg.Masked());
     }
 
+    /// <summary>
+    /// Atualiza a configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateConfigAsync(
         [FromBody] RetrievalConfig request,
         HttpContext http, AppDbContext db, ConfigService config, CancellationToken ct)
@@ -289,6 +310,9 @@ public static class RetrievalEndpoints
         return Results.Ok(merged.Masked());
     }
 
+    /// <summary>
+    /// Verifica se válido atende à condição esperada.
+    /// </summary>
     private static bool IsValid(RetrievalConfig request) =>
         request.Engine is "none" or "auto" or "searxng" or "duckduckgo" or "tavily"
             or "brave" or "google_pse" or "jina" or "exa" or "kagi" or "perplexity"
@@ -318,6 +342,9 @@ public static class RetrievalEndpoints
     private static string? KeepOrTake(string? fromRequest, string? persisted) =>
         fromRequest is null or MaskedSecret ? persisted : fromRequest;
 
+    /// <summary>
+    /// Redefine a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ResetAsync(
         string target, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -341,6 +368,9 @@ public static class RetrievalEndpoints
         }
     }
 
+    /// <summary>
+    /// Vincula collection de forma assíncrona.
+    /// </summary>
     private static async Task LinkCollectionAsync(
         string? collectionId, string fileId, string userId, AppDbContext db, CancellationToken ct)
     {
@@ -370,6 +400,9 @@ public static class RetrievalEndpoints
         }
     }
 
+    /// <summary>
+    /// Verifica se o usuário atual possui perfil de administrador.
+    /// </summary>
     private static async Task<bool> IsAdminAsync(HttpContext http, AppDbContext db, CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);

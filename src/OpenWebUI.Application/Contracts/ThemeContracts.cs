@@ -181,6 +181,9 @@ public static partial class ThemeValidator
         return true;
     }
 
+    /// <summary>
+    /// Tenta executar leitura palette e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryReadPalette(
         JsonElement root, string prop,
         out Dictionary<string, string> palette,
@@ -220,24 +223,45 @@ public static partial class ThemeValidator
         return true;
     }
 
+    /// <summary>
+    /// Retorna a expressão regular usada para hex cor.
+    /// </summary>
     [GeneratedRegex(@"^#[0-9a-fA-F]{3,8}$")]
     private static partial Regex HexColorRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para rgb cor.
+    /// </summary>
     [GeneratedRegex(@"^rgba?\(\s*\d{1,3}\s*[, ]\s*\d{1,3}\s*[, ]\s*\d{1,3}\s*([, /]\s*[\d.]+%?\s*)?\)$")]
     private static partial Regex RgbColorRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para variável referência.
+    /// </summary>
     [GeneratedRegex(@"^var\(\s*--[A-Za-z0-9_-]+\s*(,\s*(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*[, ]\s*\d{1,3}\s*[, ]\s*\d{1,3}\s*([, /]\s*[\d.]+%?\s*)?\)))?\s*\)$")]
     private static partial Regex VarRefRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para css variável nome.
+    /// </summary>
     [GeneratedRegex(@"^--[A-Za-z0-9_-]+$")]
     private static partial Regex CssVarNameRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para tema identificador.
+    /// </summary>
     [GeneratedRegex(@"^[a-z0-9][a-z0-9-]{0,63}$")]
     private static partial Regex ThemeIdRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para non slug char.
+    /// </summary>
     [GeneratedRegex(@"[^a-z0-9]+")]
     private static partial Regex NonSlugCharRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para multi dash.
+    /// </summary>
     [GeneratedRegex(@"-{2,}")]
     private static partial Regex MultiDashRegex();
 }
@@ -264,6 +288,9 @@ public static partial class ThemeCssBuilder
         return css.ToString();
     }
 
+    /// <summary>
+    /// Grava palette.
+    /// </summary>
     private static void WritePalette(
         StringBuilder css, string scope,
         IReadOnlyDictionary<string, string> palette,
@@ -324,6 +351,9 @@ public static partial class ThemeCssBuilder
     }
 
     // Sem âncoras completas, aplica tokens diretamente nas posições-chave.
+    /// <summary>
+    /// Grava chave positions.
+    /// </summary>
     private static void WriteKeyPositions(
         StringBuilder css, IReadOnlyDictionary<string, string> palette, bool dark)
     {
@@ -344,6 +374,9 @@ public static partial class ThemeCssBuilder
         }
     }
 
+    /// <summary>
+    /// Grava white variável.
+    /// </summary>
     private static void WriteWhiteVar(
         StringBuilder css, IReadOnlyDictionary<string, string> palette, bool dark)
     {
@@ -359,6 +392,9 @@ public static partial class ThemeCssBuilder
         }
     }
 
+    /// <summary>
+    /// Grava ramp.
+    /// </summary>
     private static void WriteRamp(StringBuilder css, Rgb bg, Rgb surface, Rgb text, bool dark)
     {
         // Claro: 50≈surface (mais claro) → 950≈text (mais escuro).
@@ -384,12 +420,21 @@ public static partial class ThemeCssBuilder
         }
     }
 
+    /// <summary>
+    /// Grava variável.
+    /// </summary>
     private static void WriteVar(StringBuilder css, string name, string value) =>
         css.Append("  ").Append(name).Append(": ").Append(value).Append(";\n");
 
+    /// <summary>
+    /// Grava variável.
+    /// </summary>
     private static void WriteVar(StringBuilder css, string name, Rgb color) =>
         WriteVar(css, name, color.ToCss());
 
+    /// <summary>
+    /// Tenta obter os dados de cor e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryGetColor(
         IReadOnlyDictionary<string, string> palette, string token, out Rgb color)
     {
@@ -408,8 +453,14 @@ public static partial class ThemeCssBuilder
         public byte G { get; }
         public byte B { get; }
 
+        /// <summary>
+        /// Inicializa uma nova instância da classe Rgb.
+        /// </summary>
         private Rgb(byte r, byte g, byte b) => (R, G, B) = (r, g, b);
 
+        /// <summary>
+        /// Tenta executar análise e indica se a operação foi bem-sucedida.
+        /// </summary>
         public static bool TryParse(string value, out Rgb color)
         {
             color = default;
@@ -458,13 +509,22 @@ public static partial class ThemeCssBuilder
             return false;
         }
 
+        /// <summary>
+        /// Retorna os dados de lerp.
+        /// </summary>
         public static Rgb Lerp(Rgb a, Rgb b, double t) => new(
             (byte)Math.Round(a.R + ((b.R - a.R) * t)),
             (byte)Math.Round(a.G + ((b.G - a.G) * t)),
             (byte)Math.Round(a.B + ((b.B - a.B) * t)));
 
+        /// <summary>
+        /// Converte o objeto atual para css.
+        /// </summary>
         public string ToCss() => $"#{R:x2}{G:x2}{B:x2}";
 
+        /// <summary>
+        /// Retorna a expressão regular usada para interpretar funções RGB.
+        /// </summary>
         [GeneratedRegex(@"^rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})")]
         private static partial Regex RgbFuncRegex();
     }

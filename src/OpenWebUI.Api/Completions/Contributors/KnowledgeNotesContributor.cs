@@ -25,7 +25,9 @@ public sealed class KnowledgeNotesContributor(
     /// <summary>Teto total do bloco de conhecimento (chars).</summary>
     public const int MaxBlockChars = 4000;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var disabled = await overlay.GetKnowledgeDisabledAsync(ctx.User.Id, ctx.Ct);

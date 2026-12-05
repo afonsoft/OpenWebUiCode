@@ -88,6 +88,9 @@ public static class RepoSkillEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Obtém os dados de skill de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetSkillAsync(
         string name, string? chatId, HttpContext http, AppDbContext db, WorkspaceRepoService repos,
         SkillDiscoveryService skills, CancellationToken ct)
@@ -106,6 +109,9 @@ public static class RepoSkillEndpoints
                 entry.Name, entry.Description, "skill", entry.Path, entry.Body, entry.Scope));
     }
 
+    /// <summary>
+    /// Lista os dados de comandos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListCommandsAsync(
         string? chatId, string? scope, HttpContext http, AppDbContext db, WorkspaceRepoService repos,
         SkillDiscoveryService skills, CancellationToken ct)
@@ -124,6 +130,9 @@ public static class RepoSkillEndpoints
             .ToList());
     }
 
+    /// <summary>
+    /// Obtém os dados de comando de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetCommandAsync(
         string name, string? chatId, HttpContext http, AppDbContext db, WorkspaceRepoService repos,
         SkillDiscoveryService skills, CancellationToken ct)

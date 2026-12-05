@@ -40,6 +40,9 @@ public static class TestCommandDetector
         return null;
     }
 
+    /// <summary>
+    /// Verifica se algum item atende à condição esperada.
+    /// </summary>
     private static bool HasAny(string dir, string pattern) =>
         Directory.Exists(dir) && Directory.EnumerateFiles(dir, pattern).Any();
 }
@@ -158,39 +161,75 @@ public static partial class TestRunOutputParser
         return null;
     }
 
+    /// <summary>
+    /// Retorna número de o item.
+    /// </summary>
     private static int? Num(string text, string pattern) =>
         Regex.Match(text, pattern, RegexOptions.None, RegexDefaults.MatchTimeout) is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
 
+    /// <summary>
+    /// Retorna a expressão regular usada para dotnet resumo.
+    /// </summary>
     [GeneratedRegex(@"Failed:\s*(\d+)\s*,\s*Passed:\s*(\d+)\s*,\s*Skipped:\s*(\d+)")]
     private static partial Regex DotnetSummaryRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para pytest resumo.
+    /// </summary>
     [GeneratedRegex(@"=+\s*([\d,\s\w]+?)\s+in\s+[\d.]+s\s*=+")]
     private static partial Regex PytestSummaryRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para jest resumo.
+    /// </summary>
     [GeneratedRegex(@"Tests:\s*(.+?)\s+total", RegexOptions.Multiline)]
     private static partial Regex JestSummaryRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para bun pass.
+    /// </summary>
     [GeneratedRegex(@"^\s*(\d+)\s+pass\b", RegexOptions.Multiline)]
     private static partial Regex BunPassRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para bun fail.
+    /// </summary>
     [GeneratedRegex(@"^\s*(\d+)\s+fail\b", RegexOptions.Multiline)]
     private static partial Regex BunFailRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para identificar testes Bun ignorados.
+    /// </summary>
     [GeneratedRegex(@"^\s*(\d+)\s+skip\b", RegexOptions.Multiline)]
     private static partial Regex BunSkipRegex();
 
+    /// <summary>
+    /// Navega para pass expressão regular.
+    /// </summary>
     [GeneratedRegex(@"^---\s+PASS:", RegexOptions.Multiline)]
     private static partial Regex GoPassRegex();
 
+    /// <summary>
+    /// Navega para tally fail expressão regular.
+    /// </summary>
     [GeneratedRegex(@"^---\s+FAIL:", RegexOptions.Multiline)]
     private static partial Regex GoTallyFailRegex();
 
+    /// <summary>
+    /// Navega para skip expressão regular.
+    /// </summary>
     [GeneratedRegex(@"^---\s+SKIP:", RegexOptions.Multiline)]
     private static partial Regex GoSkipRegex();
 
+    /// <summary>
+    /// Navega para package expressão regular.
+    /// </summary>
     [GeneratedRegex(@"^(?:ok|FAIL)\s+\S+", RegexOptions.Multiline)]
     private static partial Regex GoPackageRegex();
 
+    /// <summary>
+    /// Navega para fail expressão regular.
+    /// </summary>
     [GeneratedRegex(@"^FAIL\s+\S+", RegexOptions.Multiline)]
     private static partial Regex GoFailRegex();
 }

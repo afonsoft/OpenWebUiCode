@@ -150,6 +150,9 @@ public static class HookConfigLoader
         }
     }
 
+    /// <summary>
+    /// Adiciona hook.
+    /// </summary>
     private static void AddHook(
         List<HookDefinition> hooks, string evName, string? matcher,
         JsonElement h, string source, ILogger? log)
@@ -178,6 +181,9 @@ public static class HookConfigLoader
             timeout, source));
     }
 
+    /// <summary>
+    /// Verifica se válido expressão regular atende à condição esperada.
+    /// </summary>
     private static bool IsValidRegex(string pattern)
     {
         try
@@ -192,6 +198,9 @@ public static class HookConfigLoader
         }
     }
 
+    /// <summary>
+    /// Converte o valor para texto.
+    /// </summary>
     private static string? Str(JsonElement el, string name) =>
         el.ValueKind == JsonValueKind.Object
         && el.TryGetProperty(name, out var v)

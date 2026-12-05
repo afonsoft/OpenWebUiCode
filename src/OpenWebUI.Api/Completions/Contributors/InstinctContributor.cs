@@ -29,7 +29,9 @@ public sealed class InstinctContributor(
     /// <summary>Arquivos inspecionados no workdir para detectar a stack.</summary>
     private const int MaxFilesScanned = 200;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var repoSlug = (await ctx.GetRepoBindingAsync())?.Repo;
@@ -101,6 +103,9 @@ public sealed class InstinctContributor(
         return domains;
     }
 
+    /// <summary>
+    /// Classifica arquivo.
+    /// </summary>
     private static string? ClassifyFile(string name) =>
         name.ToLowerInvariant() switch
         {

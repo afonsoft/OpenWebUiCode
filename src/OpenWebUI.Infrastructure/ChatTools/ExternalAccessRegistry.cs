@@ -16,6 +16,9 @@ public sealed class ExternalAccessRegistry
     private readonly ConcurrentDictionary<string, byte> _allowed =
         new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gera a chave de identificação do item.
+    /// </summary>
     private static string Key(string? runId, string path) => $"{runId}|{path}";
 
     /// <summary>Libera o path absoluto para a run.</summary>

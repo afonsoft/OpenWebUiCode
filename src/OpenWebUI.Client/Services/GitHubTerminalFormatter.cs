@@ -22,6 +22,9 @@ public static class GitHubTerminalFormatter
         };
     }
 
+    /// <summary>
+    /// Constrói comment comando.
+    /// </summary>
     private static string BuildCommentCommand(string number, string? argsJson)
     {
         var body = ToolArgsPreview.TryGetField(argsJson, "body");
@@ -30,6 +33,9 @@ public static class GitHubTerminalFormatter
             : $"gh pr comment {number} --body {QuoteShell(body)}";
     }
 
+    /// <summary>
+    /// Verifica se positive integer atende à condição esperada.
+    /// </summary>
     private static bool IsPositiveInteger(string? value) =>
         int.TryParse(value, out var number) && number > 0;
 

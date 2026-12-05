@@ -107,6 +107,9 @@ public sealed class LocalizationService(HttpClient http, IJSRuntime js)
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Aplica as alterações necessárias de forma assíncrona.
+    /// </summary>
     private async Task ApplyAsync(string? language)
     {
         var lang = Languages.Any(l => l.Code == language) ? language! : DefaultLanguage;
@@ -152,6 +155,9 @@ public sealed class LocalizationService(HttpClient http, IJSRuntime js)
 
     private sealed record LocalesManifest(List<LocaleEntry> Locales);
 
+    /// <summary>
+    /// Carrega os dados necessários de forma assíncrona.
+    /// </summary>
     private async Task<Dictionary<string, string>> LoadAsync(string language)
     {
         try

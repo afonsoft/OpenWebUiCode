@@ -63,7 +63,9 @@ public class ChatHub(AppDbContext db, AccessControlService access) : Hub
     public static IReadOnlyList<string> ConnectedUserIds() =>
         ConnectionsPerUser.Keys.ToArray();
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa o evento de connected de forma assíncrona.
+    /// </summary>
     public override async Task OnConnectedAsync()
     {
         var userId = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -96,7 +98,9 @@ public class ChatHub(AppDbContext db, AccessControlService access) : Hub
         await base.OnConnectedAsync();
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa o evento de disconnected de forma assíncrona.
+    /// </summary>
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         // Remove a conexão dos rosters de notas colaborativas.
@@ -250,6 +254,9 @@ public class ChatHub(AppDbContext db, AccessControlService access) : Hub
         }
     }
 
+    /// <summary>
+    /// Transmite nota presença.
+    /// </summary>
     private async Task BroadcastNotePresence(string noteId)
     {
         var roster = NotePresenceMap.TryGetValue(noteId, out var members)
@@ -259,12 +266,18 @@ public class ChatHub(AppDbContext db, AccessControlService access) : Hub
             .SendAsync("note:presence", noteId, roster);
     }
 
+    /// <summary>
+    /// Retorna os dados de cursor cor.
+    /// </summary>
     private static string CursorColor(string userId)
     {
         var hash = userId.Aggregate(17, (acc, c) => acc * 31 + c);
         return CollabPalette[Math.Abs(hash) % CollabPalette.Length];
     }
 
+    /// <summary>
+    /// Obtém o usuário autenticado atual de forma assíncrona.
+    /// </summary>
     private async Task<User?> CurrentUserAsync()
     {
         var userId = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);

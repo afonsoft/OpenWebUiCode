@@ -174,9 +174,15 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         _ => false,
     };
 
+    /// <summary>
+    /// Verifica a condição associada a in cooldown.
+    /// </summary>
     private static bool InCooldown(string provider)
         => CooldownUntil(provider) is { } until && until > Now();
 
+    /// <summary>
+    /// Retorna o instante limite de cooldown.
+    /// </summary>
     private static DateTimeOffset? CooldownUntil(string provider)
     {
         if (Cooldowns.TryGetValue(provider, out var until))
@@ -186,6 +192,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return null;
     }
 
+    /// <summary>
+    /// Converte propriedade para texto.
+    /// </summary>
     private static string StrProp(JsonElement item, string key)
     {
         if (item.TryGetProperty(key, out var v))
@@ -250,6 +259,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, ct);
     }
 
+    /// <summary>
+    /// Obtém os dados de JSON de forma assíncrona.
+    /// </summary>
     private static async Task<JsonElement> GetJsonAsync(
         HttpClient client, string provider, string url, CancellationToken ct)
     {
@@ -257,6 +269,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return await SendJsonAsync(client, provider, request, ct);
     }
 
+    /// <summary>
+    /// Executa a busca web usando SearxNG de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> SearxngAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {
@@ -279,6 +294,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return results;
     }
 
+    /// <summary>
+    /// Executa a busca web usando DuckDuckGo de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> DuckDuckGoAsync(
         HttpClient client, string query, int count, CancellationToken ct)
     {
@@ -329,6 +347,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         }
     }
 
+    /// <summary>
+    /// Executa a busca web usando Tavily de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> TavilyAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {
@@ -356,6 +377,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return results;
     }
 
+    /// <summary>
+    /// Executa a busca web usando Brave de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> BraveAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {
@@ -382,6 +406,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return results;
     }
 
+    /// <summary>
+    /// Executa a busca web usando Google PSE de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> GooglePseAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {
@@ -407,6 +434,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return results;
     }
 
+    /// <summary>
+    /// Executa a busca web usando o provedor Jina de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> JinaAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {
@@ -442,6 +472,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
             StrProp(item, TitleKey), StrProp(item, "url"), desc);
     }
 
+    /// <summary>
+    /// Executa a busca web usando Exa de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> ExaAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {
@@ -479,6 +512,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
             snippet.Length > 500 ? snippet[..500] : snippet);
     }
 
+    /// <summary>
+    /// Executa a busca web usando Kagi de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> KagiAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {
@@ -507,6 +543,9 @@ public class WebSearchService(IHttpClientFactory httpFactory, ConfigService conf
         return results.Take(count).ToList();
     }
 
+    /// <summary>
+    /// Executa a busca web usando Perplexity de forma assíncrona.
+    /// </summary>
     private static async Task<List<WebSearchResult>> PerplexityAsync(
         HttpClient client, RetrievalConfig cfg, string query, int count, CancellationToken ct)
     {

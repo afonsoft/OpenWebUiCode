@@ -185,6 +185,9 @@ public class SamlService(ConfigService config)
         return attributes;
     }
 
+    /// <summary>
+    /// Valida assinatura.
+    /// </summary>
     private static bool ValidateSignature(XmlDocument doc, string certPem)
     {
         if (string.IsNullOrWhiteSpace(certPem))
@@ -220,6 +223,9 @@ public class SamlService(ConfigService config)
         catch (InvalidOperationException) { return false; }
     }
 
+    /// <summary>
+    /// Carrega secure XML.
+    /// </summary>
     private static XmlDocument LoadSecureXml(string xml)
     {
         var settings = new XmlReaderSettings
@@ -233,11 +239,17 @@ public class SamlService(ConfigService config)
         return doc;
     }
 
+    /// <summary>
+    /// Analisa os dados de instant.
+    /// </summary>
     private static DateTime? ParseInstant(string value) =>
         DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
             ? parsed.ToUniversalTime() : null;
 
+    /// <summary>
+    /// Seleciona o primeiro item de valor.
+    /// </summary>
     private static string? FirstValue(Dictionary<string, string> attrs, params string[] keys)
     {
         foreach (var key in keys)
@@ -251,6 +263,9 @@ public class SamlService(ConfigService config)
         return null;
     }
 
+    /// <summary>
+    /// Escapa a operação.
+    /// </summary>
     private static string Escape(string value) =>
         value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
             .Replace("\"", "&quot;");

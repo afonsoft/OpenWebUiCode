@@ -115,6 +115,9 @@ public class ImageGenerationService(
         return await engine.TestAsync(images, ct);
     }
 
+    /// <summary>
+    /// Persiste os dados informados de forma assíncrona.
+    /// </summary>
     private async Task<List<FileEntry>> PersistAsync(
         IReadOnlyList<byte[]> images, string userId, string uploadDir, CancellationToken ct)
     {

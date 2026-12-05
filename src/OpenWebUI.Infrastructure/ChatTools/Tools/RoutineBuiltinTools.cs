@@ -81,7 +81,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -103,6 +105,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         };
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private async Task<BuiltinToolResult> ListAsync(BuiltinToolContext context, CancellationToken ct)
     {
         var items = await db.Automations.AsNoTracking()
@@ -135,6 +140,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
             });
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private async Task<BuiltinToolResult> CreateAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -179,6 +187,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
             new { automation.Id, automation.NextRunAt });
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private async Task<BuiltinToolResult> UpdateAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -221,6 +232,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         return new BuiltinToolResult($"Rotina `{automation.Id}` atualizada.");
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private async Task<BuiltinToolResult> DeleteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -235,6 +249,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         return new BuiltinToolResult($"Rotina `{automation.Id}` removida.");
     }
 
+    /// <summary>
+    /// Atualiza os dados de habilitado de forma assíncrona.
+    /// </summary>
     private async Task<BuiltinToolResult> SetEnabledAsync(
         JsonElement args, BuiltinToolContext context, bool enabled, CancellationToken ct)
     {
@@ -252,6 +269,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
             $"Rotina `{automation.Id}` {(enabled ? "habilitada" : "desabilitada")}.");
     }
 
+    /// <summary>
+    /// Executa imediatamente a rotina ou automação de forma assíncrona.
+    /// </summary>
     private async Task<BuiltinToolResult> RunNowAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -269,6 +289,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
             : new BuiltinToolResult($"Execução falhou: {run.Error}");
     }
 
+    /// <summary>
+    /// Localiza um registro pertencente ao usuário de forma assíncrona.
+    /// </summary>
     private async Task<(Automation? Automation, BuiltinToolResult? NotFound)> FindOwnedAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -300,6 +323,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         };
     }
 
+    /// <summary>
+    /// Aplica once.
+    /// </summary>
     private static string? ApplyOnce(Automation automation, JsonElement args)
     {
         var now = DateTimeOffset.UtcNow;
@@ -318,6 +344,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         return null;
     }
 
+    /// <summary>
+    /// Aplica interval.
+    /// </summary>
     private static string? ApplyInterval(Automation automation, JsonElement args)
     {
         if (ReadLong(args, "interval_minutes") is long interval && interval > 0)
@@ -328,6 +357,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         return null;
     }
 
+    /// <summary>
+    /// Aplica daily weekly.
+    /// </summary>
     private static string? ApplyDailyWeekly(
         Automation automation, JsonElement args, bool weekly)
     {
@@ -346,6 +378,9 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         return weekly ? ApplyWeekday(automation, args) : null;
     }
 
+    /// <summary>
+    /// Aplica weekday.
+    /// </summary>
     private static string? ApplyWeekday(Automation automation, JsonElement args)
     {
         if (ReadLong(args, "weekday") is { } dow)
@@ -373,11 +408,17 @@ public sealed class RoutineBuiltinTool(AppDbContext db, AutomationService automa
         return run?.Model;
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string name) =>
         args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
             ? el.GetString()
             : null;
 
+    /// <summary>
+    /// Lê os dados de long.
+    /// </summary>
     private static long? ReadLong(JsonElement args, string name)
     {
         if (!args.TryGetProperty(name, out var el))
@@ -441,7 +482,9 @@ public sealed class ReminderBuiltinTool(AppDbContext db) : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

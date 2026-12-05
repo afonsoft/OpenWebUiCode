@@ -106,7 +106,9 @@ public sealed class IdeTestRunService(ApiService api) : IDisposable
     /// <summary>Para o polling do run atual (não mata o job no servidor).</summary>
     public void StopPolling() => _pollCts?.Cancel();
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Libera os recursos utilizados pela instância.
+    /// </summary>
     public void Dispose()
     {
         _pollCts?.Cancel();
@@ -114,6 +116,9 @@ public sealed class IdeTestRunService(ApiService api) : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>
+    /// Consulta periodicamente o status da operação de forma assíncrona.
+    /// </summary>
     private async Task PollAsync(string jobId, CancellationToken ct)
     {
         try

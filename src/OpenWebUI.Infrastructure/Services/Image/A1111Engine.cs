@@ -14,7 +14,9 @@ public sealed class A1111Engine(IHttpClientFactory httpClientFactory) : ImageEng
     /// <inheritdoc />
     public override bool SupportsEdit => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     public override async Task<IReadOnlyList<byte[]>> GenerateAsync(
         ImagesConfig config, string prompt, int n, string? size, CancellationToken ct)
     {
@@ -39,7 +41,9 @@ public sealed class A1111Engine(IHttpClientFactory httpClientFactory) : ImageEng
         return DecodeImages(json);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Edita o registro informado de forma assíncrona.
+    /// </summary>
     public override async Task<byte[]> EditAsync(
         ImagesConfig config, byte[] sourceImage, string prompt, string? size, CancellationToken ct)
     {
@@ -60,7 +64,9 @@ public sealed class A1111Engine(IHttpClientFactory httpClientFactory) : ImageEng
             : throw new InvalidOperationException("Resposta img2img sem imagens.");
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     public override async Task<(bool Ok, string Detail)> TestAsync(ImagesConfig config, CancellationToken ct)
     {
         try
@@ -74,6 +80,9 @@ public sealed class A1111Engine(IHttpClientFactory httpClientFactory) : ImageEng
         catch (TaskCanceledException ex) { return (false, ex.Message); }
     }
 
+    /// <summary>
+    /// Decodifica imagens.
+    /// </summary>
     private static List<byte[]> DecodeImages(JsonNode? json)
     {
         return (json?["images"]?.AsArray() ?? [])

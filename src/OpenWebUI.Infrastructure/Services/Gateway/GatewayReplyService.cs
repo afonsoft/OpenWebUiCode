@@ -21,7 +21,9 @@ public sealed class GatewayReplyService(
     GatewayInboundService inbound,
     ILogger<GatewayReplyService> logger) : IChatRunNotifier
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa a conclusão da execução de forma assíncrona.
+    /// </summary>
     public async Task RunCompletedAsync(
         ChatRunFinished run, CancellationToken cancellationToken)
     {
@@ -90,6 +92,9 @@ public sealed class GatewayReplyService(
                 send.Error), cancellationToken);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de último assistant texto.
+    /// </summary>
     private async Task<string?> LastAssistantTextAsync(
         string chatId, CancellationToken ct) =>
         await db.ChatMessages.AsNoTracking()

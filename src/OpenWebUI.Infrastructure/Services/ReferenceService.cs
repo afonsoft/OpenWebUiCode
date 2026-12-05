@@ -224,6 +224,9 @@ public class ReferenceService(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Resolve Git de forma assíncrona.
+    /// </summary>
     private async Task<ResolvedReference?> ResolveGitAsync(
         ReferenceEntry entry, CancellationToken ct)
     {
@@ -271,10 +274,16 @@ public class ReferenceService(
         return new ResolvedReference(entry, dir, warning);
     }
 
+    /// <summary>
+    /// Verifica a condição associada a stale.
+    /// </summary>
     private static bool Stale(ReferenceEntry entry) =>
         DateTimeOffset.UtcNow.ToUnixTimeSeconds() - entry.LastFetchedAt
             > (long)RefreshAfter.TotalSeconds;
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para cache.
+    /// </summary>
     private static string CacheKey(ReferenceEntry entry)
     {
         var hash = Convert.ToHexString(
@@ -284,6 +293,9 @@ public class ReferenceService(
         return $"{entry.Alias}-{hash[..12]}";
     }
 
+    /// <summary>
+    /// Clona args.
+    /// </summary>
     private static List<string> CloneArgs(string source, string? branch, string dir)
     {
         var args = new List<string> { "clone", "--depth", "1" };
@@ -295,11 +307,17 @@ public class ReferenceService(
         return args;
     }
 
+    /// <summary>
+    /// Busca args.
+    /// </summary>
     private static List<string> FetchArgs(string? branch) =>
         branch is null
             ? ["fetch", "--depth", "1", "origin"]
             : ["fetch", "--depth", "1", "origin", branch];
 
+    /// <summary>
+    /// Atualiza o timestamp de fetched de forma assíncrona.
+    /// </summary>
     private async Task TouchFetchedAsync(ReferenceEntry entry, CancellationToken ct)
     {
         try
@@ -315,6 +333,9 @@ public class ReferenceService(
         }
     }
 
+    /// <summary>
+    /// Remove espaços ou excesso de a operação.
+    /// </summary>
     private static string Trim(string output) =>
         output.Length <= 200 ? output : output[..200];
 
@@ -350,6 +371,9 @@ public class ReferenceService(
             "git não encontrado no PATH nem nos paths padrão de container.");
     }
 
+    /// <summary>
+    /// Executa um comando Git de forma assíncrona.
+    /// </summary>
     private static async Task<(bool Ok, string Output)> RunGitAsync(
         string? workdir, List<string> args, CancellationToken ct, int timeoutSec)
     {

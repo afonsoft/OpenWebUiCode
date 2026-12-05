@@ -14,6 +14,9 @@ public static class AnalyticsEndpoints
         group.MapGet("/", GetAsync);
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         HttpContext http, AppDbContext db, int days = 30, CancellationToken ct = default)
     {

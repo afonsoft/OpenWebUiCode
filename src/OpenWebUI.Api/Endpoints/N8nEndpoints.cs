@@ -29,6 +29,9 @@ public static class N8nEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Obtém um valor de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ConfigGetAsync(
         HttpContext http, N8nService n8n, AppDbContext db, CancellationToken ct)
     {
@@ -49,6 +52,9 @@ public static class N8nEndpoints
             await n8n.GetApiKeyAsync(ct) is not null));
     }
 
+    /// <summary>
+    /// Atualiza um valor de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ConfigPutAsync(
         HttpContext http, N8nService n8n, ConfigService config,
         AppDbContext db, CancellationToken ct)
@@ -96,6 +102,9 @@ public static class N8nEndpoints
             await n8n.GetApiKeyAsync(ct) is not null));
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de workflows get.
+    /// </summary>
     private static async Task<IResult> WorkflowsGetAsync(
         HttpContext http, N8nService n8n, AppDbContext db, CancellationToken ct)
     {
@@ -128,6 +137,9 @@ public static class N8nEndpoints
         }
     }
 
+    /// <summary>
+    /// Obtém o usuário autenticado atual de forma assíncrona.
+    /// </summary>
     private static Task<User?> CurrentUserAsync(
         HttpContext http, AppDbContext db, CancellationToken ct) =>
         AuthEndpoints.FindUserAsync(http, db, ct);

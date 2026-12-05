@@ -52,7 +52,9 @@ public sealed class HashlineEditBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -155,6 +157,9 @@ public sealed class HashlineEditBuiltinTool(
         });
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string name) =>
         args.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String
             ? value.GetString() : null;
@@ -168,6 +173,9 @@ public sealed class HashlineEditBuiltinTool(
         string? Text,
         int Order);
 
+    /// <summary>
+    /// Analisa os dados de operations.
+    /// </summary>
     private static (List<Operation>? Operations, string? Error) ParseOperations(JsonElement element)
     {
         if (element.GetArrayLength() == 0)
@@ -220,10 +228,16 @@ public sealed class HashlineEditBuiltinTool(
         return (operations, null);
     }
 
+    /// <summary>
+    /// Lê um valor inteiro da fonte atual.
+    /// </summary>
     private static int? ReadInt(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.TryGetInt32(out var number)
             ? number : null;
 
+    /// <summary>
+    /// Aplica operations.
+    /// </summary>
     private static (string? NewText, string? Error) ApplyOperations(
         string oldText, IReadOnlyList<Operation> operations)
     {
@@ -348,6 +362,9 @@ public sealed class HashlineEditBuiltinTool(
         return (joined, null);
     }
 
+    /// <summary>
+    /// Valida intervalo.
+    /// </summary>
     private static bool ValidateRange(Operation op, int lineCount, out string? error)
     {
         error = null;
@@ -361,6 +378,9 @@ public sealed class HashlineEditBuiltinTool(
         return true;
     }
 
+    /// <summary>
+    /// Tenta executar boundary e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryBoundary(
         Operation op, int lineCount, out int boundary, out string? error)
     {
@@ -376,10 +396,16 @@ public sealed class HashlineEditBuiltinTool(
         return true;
     }
 
+    /// <summary>
+    /// Verifica a condição associada a boundary inside algum item intervalo.
+    /// </summary>
     private static bool BoundaryInsideAnyRange(
         int boundary, IReadOnlyList<(int Start, int End, int Order)> ranges) =>
         ranges.Any(r => boundary > r.Start - 1 && boundary < r.End);
 
+    /// <summary>
+    /// Adiciona insertion.
+    /// </summary>
     private static void AddInsertion(
         Dictionary<int, List<(int Order, string[] Lines)>> insertions,
         int boundary, int order, string[] lines)

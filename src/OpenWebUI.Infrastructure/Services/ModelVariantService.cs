@@ -166,6 +166,9 @@ public static class ModelVariantService
         }
     }
 
+    /// <summary>
+    /// Tenta executar análise e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryParse(string? metaJson, out JsonObject? meta)
     {
         meta = null;

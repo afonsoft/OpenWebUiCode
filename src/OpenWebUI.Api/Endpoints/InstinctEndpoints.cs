@@ -111,6 +111,9 @@ public static class InstinctEndpoints
             });
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static object ToResponse(Instinct i) => new
     {
         i.Id,

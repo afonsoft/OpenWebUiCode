@@ -47,7 +47,9 @@ public sealed class RepoMapBuiltinTool(RepoOrientationService? orientation = nul
     /// <inheritdoc />
     public bool SafeInParallel => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

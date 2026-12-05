@@ -236,6 +236,9 @@ public sealed class BudgetPolicyService(
         }
     }
 
+    /// <summary>
+    /// Retorna os dados de mínimo or null.
+    /// </summary>
     private static T? MinOrNull<T>(IEnumerable<T?> values)
         where T : struct, IComparable<T>
     {
@@ -243,6 +246,9 @@ public sealed class BudgetPolicyService(
         return list.Count == 0 ? null : list.Min();
     }
 
+    /// <summary>
+    /// Retorna valor mínimo de o item.
+    /// </summary>
     private static int? Min(int? a, int? b) =>
         (a, b) switch
         {

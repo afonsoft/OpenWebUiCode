@@ -291,6 +291,9 @@ public static class InsightsEndpoints
             ModelId: model,
             GeneratedAt: DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
+    /// <summary>
+    /// Converte listagem para texto.
+    /// </summary>
     private static List<string> StrList(JsonElement doc, string name) =>
         doc.TryGetProperty(name, out var arr) && arr.ValueKind == JsonValueKind.Array
             ? arr.EnumerateArray()
@@ -298,6 +301,9 @@ public static class InsightsEndpoints
                 .Where(s => s.Length > 0).ToList()
             : [];
 
+    /// <summary>
+    /// Desserializa os dados informados.
+    /// </summary>
     private static T? Deserialize<T>(string json)
     {
         try
@@ -310,6 +316,9 @@ public static class InsightsEndpoints
         }
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static ChatInsightResponse ToResponse(ChatInsight insight) => new(
         insight.SizeClass,
         insight.Category,

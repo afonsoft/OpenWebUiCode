@@ -29,7 +29,9 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
     /// <inheritdoc />
     public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Retorna assinatura de verify.
+    /// </summary>
     public bool VerifySignature(
         GatewayChannel channel, string? headerValue, string rawBody)
     {
@@ -44,7 +46,9 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
             && CryptographicOperations.FixedTimeEquals(expected, actual);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Analisa os dados de inbound.
+    /// </summary>
     public GatewayInboundMessage? ParseInbound(string rawBody)
     {
         try
@@ -80,11 +84,17 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
         }
     }
 
+    /// <summary>
+    /// Lê os dados de nested identificador.
+    /// </summary>
     private static string? ReadNestedId(JsonElement msg, string prop) =>
         msg.TryGetProperty(prop, out var el)
         && el.TryGetProperty("id", out var id)
             ? id.ToString() : null;
 
+    /// <summary>
+    /// Lê os dados de sender nome.
+    /// </summary>
     private static string? ReadSenderName(JsonElement msg)
     {
         if (!msg.TryGetProperty("from", out var from))
@@ -101,7 +111,9 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
             ? fn.GetString() : null;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Envia resposta de forma assíncrona.
+    /// </summary>
     public async Task<GatewaySendResult> SendReplyAsync(
         GatewayChannel channel, GatewayPeer peer, string text,
         string botToken, CancellationToken ct)
@@ -136,6 +148,9 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
             : new GatewaySendResult(false, lastError);
     }
 
+    /// <summary>
+    /// Envia chunk de forma assíncrona.
+    /// </summary>
     private static async Task<(bool Ok, string? Error)> SendChunkAsync(
         HttpClient client, string url, string chatId, string chunk,
         bool useMarkdown, CancellationToken ct)

@@ -214,6 +214,9 @@ public sealed class ComboService(AppDbContext db)
         }
     }
 
+    /// <summary>
+    /// Verifica se o instante atual está dentro da janela configurada.
+    /// </summary>
     private static void CheckWindow(ModelCombo combo, DateTimeOffset now)
     {
         if (combo.RequestsPerMinute is null && combo.TokensPerMinute is null)
@@ -230,6 +233,9 @@ public sealed class ComboService(AppDbContext db)
         }
     }
 
+    /// <summary>
+    /// Retorna as contagens de janela.
+    /// </summary>
     private static (int Requests, long Tokens) WindowCounts(string comboId, DateTimeOffset now)
     {
         lock (WindowLock)
@@ -244,28 +250,46 @@ public sealed class ComboService(AppDbContext db)
         }
     }
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para cooldown.
+    /// </summary>
     private static string CooldownKey(string comboId, string modelId) => $"{comboId}|{modelId}";
 
+    /// <summary>
+    /// Retorna o instante limite de cooldown.
+    /// </summary>
     private static DateTimeOffset CooldownUntil(string comboId, string modelId) =>
         Cooldowns.TryGetValue(CooldownKey(comboId, modelId), out var until) ? until : DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// Verifica a condição associada a in cooldown.
+    /// </summary>
     private static bool InCooldown(string comboId, string modelId, DateTimeOffset now) =>
         CooldownUntil(comboId, modelId) > now;
 
     // priority-round-robin: rotaciona dentro do grupo de menor Position
     // disponível; o cursor avança por resolve (persistido na entidade).
+    /// <summary>
+    /// Retorna os dados de round robin in grupo.
+    /// </summary>
     private static string RoundRobinInGroup(ModelCombo combo, List<string> available)
     {
         var group = FirstGroup(combo, available);
         return group[(combo.RoundRobinCursor % group.Count)];
     }
 
+    /// <summary>
+    /// Retorna os dados de peek round robin in grupo.
+    /// </summary>
     private static ModelComboItem PeekRoundRobinInGroup(ModelCombo combo, List<ModelComboItem> available)
     {
         var group = FirstGroupItems(available);
         return group[(combo.RoundRobinCursor % group.Count)];
     }
 
+    /// <summary>
+    /// Seleciona o primeiro item de grupo.
+    /// </summary>
     private static List<string> FirstGroup(ModelCombo combo, List<string> available)
     {
         var positions = combo.Items
@@ -276,6 +300,9 @@ public sealed class ComboService(AppDbContext db)
             .OrderBy(i => i.ModelId).Select(i => i.ModelId).ToList();
     }
 
+    /// <summary>
+    /// Seleciona o primeiro item de grupo itens.
+    /// </summary>
     private static List<ModelComboItem> FirstGroupItems(List<ModelComboItem> available)
     {
         var first = available.Min(i => i.Position);

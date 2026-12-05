@@ -23,7 +23,9 @@ public abstract class LspBuiltinToolBase(LspService lsp, WorkspaceRepoService re
     /// <inheritdoc />
     public abstract string ParametersJson { get; }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public abstract Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct);
 
@@ -96,6 +98,9 @@ public abstract class LspBuiltinToolBase(LspService lsp, WorkspaceRepoService re
         return Math.Max(0, v - 1);
     }
 
+    /// <summary>
+    /// Retorna os dados de texto doc.
+    /// </summary>
     protected static JsonElement TextDoc(string absolutePath) =>
         JsonSerializer.SerializeToElement(new
         {
@@ -140,6 +145,9 @@ public abstract class LspBuiltinToolBase(LspService lsp, WorkspaceRepoService re
             LspOptions.ResultCap);
     }
 
+    /// <summary>
+    /// Retorna os dados de severidade nome.
+    /// </summary>
     protected static string SeverityName(int severity) => severity switch
     {
         1 => "error",
@@ -197,7 +205,9 @@ public sealed class LspDiagnosticsBuiltinTool(LspService lsp, WorkspaceRepoServi
         }
         """;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -260,7 +270,9 @@ public sealed class LspSymbolsBuiltinTool(LspService lsp, WorkspaceRepoService r
         }
         """;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -327,7 +339,9 @@ public sealed class LspWorkspaceSymbolsBuiltinTool(LspService lsp, WorkspaceRepo
         }
         """;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -396,7 +410,9 @@ public sealed class LspDefinitionBuiltinTool(LspService lsp, WorkspaceRepoServic
         }
         """;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
         new(await PositionRequestAsync(context, args, "textDocument/definition", ct));
@@ -428,7 +444,9 @@ public sealed class LspReferencesBuiltinTool(LspService lsp, WorkspaceRepoServic
         }
         """;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
         new(await PositionRequestAsync(context, args, "textDocument/references", ct));
@@ -460,7 +478,9 @@ public sealed class LspHoverBuiltinTool(LspService lsp, WorkspaceRepoService rep
         }
         """;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

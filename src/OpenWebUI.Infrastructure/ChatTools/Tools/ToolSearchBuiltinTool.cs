@@ -38,6 +38,9 @@ public sealed class ToolSearchBuiltinTool(
 
     public bool SafeInParallel => true;
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

@@ -96,10 +96,16 @@ public static class ConfigEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Verifica se o usuário possui perfil de administrador.
+    /// </summary>
     private static bool IsAdmin(HttpContext http) => http.User.IsInRole(UserRoles.Admin);
 
     // ---------------- Banners ----------------
 
+    /// <summary>
+    /// Lista os dados de banners de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListBannersAsync(AppDbContext db, CancellationToken ct)
     {
         var banners = await db.Banners.AsNoTracking()
@@ -110,6 +116,9 @@ public static class ConfigEndpoints
         return Results.Ok(banners);
     }
 
+    /// <summary>
+    /// Cria banner de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateBannerAsync(
         BannerRequest request, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -134,6 +143,9 @@ public static class ConfigEndpoints
         return Results.Ok(ToResponse(banner));
     }
 
+    /// <summary>
+    /// Atualiza os dados de banner de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateBannerAsync(
         string id, BannerRequest request, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -159,6 +171,9 @@ public static class ConfigEndpoints
         return Results.Ok(ToResponse(banner));
     }
 
+    /// <summary>
+    /// Remove os dados de banner de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteBannerAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -177,21 +192,36 @@ public static class ConfigEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Verifica se válido tipo atende à condição esperada.
+    /// </summary>
     private static bool IsValidType(string type) =>
         type is "info" or "warning" or "error" or "success";
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static BannerResponse ToResponse(Banner banner) =>
         new(banner.Id, banner.Type, banner.Title, banner.Content, banner.Dismissible, banner.Timestamp);
 
     // ---------------- Models (defaults + sugestões) ----------------
 
+    /// <summary>
+    /// Obtém os dados de modelos configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetModelsConfigAsync(ConfigService config, CancellationToken ct) =>
         Results.Ok(await GetModelsConfigInternalAsync(config, ct));
 
+    /// <summary>
+    /// Obtém os dados de modelos configuração interno de forma assíncrona.
+    /// </summary>
     internal static async Task<ModelsConfig> GetModelsConfigInternalAsync(
         ConfigService config, CancellationToken ct) =>
         await config.GetAsync("ui.models", ModelsConfig.Empty, ct);
 
+    /// <summary>
+    /// Atualiza os dados de modelos configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateModelsConfigAsync(
         ModelsConfig request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -257,11 +287,17 @@ public static class ConfigEndpoints
         return Results.Ok(updated);
     }
 
+    /// <summary>
+    /// Obtém os dados de usuário conexões toggle de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetUserConnectionsToggleAsync(
         ConfigService config, CancellationToken ct) =>
         Results.Ok(new FeatureToggle(await config.GetAsync(
             UserConfigOverlayService.UserConnectionsFlag, false, ct)));
 
+    /// <summary>
+    /// Atualiza os dados de usuário conexões toggle de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateUserConnectionsToggleAsync(
         FeatureToggle request, HttpContext http, ConfigService config,
         CancellationToken ct)
@@ -277,12 +313,18 @@ public static class ConfigEndpoints
 
     // ---------------- Toggles ----------------
 
+    /// <summary>
+    /// Obtém os dados de signup de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetSignupAsync(ConfigService config, CancellationToken ct)
     {
         var admin = await config.GetAdminConfigAsync(ct);
         return Results.Ok(new SignupConfig(admin.EnableSignup, admin.DefaultUserRole));
     }
 
+    /// <summary>
+    /// Atualiza os dados de signup de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateSignupAsync(
         SignupConfig request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -302,12 +344,18 @@ public static class ConfigEndpoints
         return Results.Ok(new SignupConfig(updated.EnableSignup, updated.DefaultUserRole));
     }
 
+    /// <summary>
+    /// Obtém os dados de API chave toggle de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetApiKeyToggleAsync(ConfigService config, CancellationToken ct)
     {
         var admin = await config.GetAdminConfigAsync(ct);
         return Results.Ok(new FeatureToggle(admin.EnableApiKeys));
     }
 
+    /// <summary>
+    /// Atualiza os dados de API chave toggle de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateApiKeyToggleAsync(
         FeatureToggle request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -320,9 +368,15 @@ public static class ConfigEndpoints
         return Results.Ok(request);
     }
 
+    /// <summary>
+    /// Obtém os dados de canais toggle de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetChannelsToggleAsync(ConfigService config, CancellationToken ct) =>
         Results.Ok(new FeatureToggle(await config.GetAsync("features.channels", true, ct)));
 
+    /// <summary>
+    /// Atualiza os dados de canais toggle de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateChannelsToggleAsync(
         FeatureToggle request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -334,9 +388,15 @@ public static class ConfigEndpoints
         return Results.Ok(request);
     }
 
+    /// <summary>
+    /// Obtém os dados de direct conexões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetDirectConnectionsAsync(ConfigService config, CancellationToken ct) =>
         Results.Ok(new FeatureToggle(await config.GetAsync(FeatureDirectConnectionsKey, false, ct)));
 
+    /// <summary>
+    /// Atualiza os dados de direct conexões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateDirectConnectionsAsync(
         FeatureToggle request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -348,11 +408,17 @@ public static class ConfigEndpoints
         return Results.Ok(request);
     }
 
+    /// <summary>
+    /// Obtém os dados de código execution de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetCodeExecutionAsync(ConfigService config, CancellationToken ct) =>
         Results.Ok(new CodeExecutionConfig(
             await config.GetAsync("code_execution.engines", new List<string> { "pyodide" }, ct),
             await config.GetAsync(FeatureDirectConnectionsKey, false, ct)));
 
+    /// <summary>
+    /// Atualiza os dados de código execution de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateCodeExecutionAsync(
         CodeExecutionConfig request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -367,9 +433,15 @@ public static class ConfigEndpoints
         return Results.Ok(new CodeExecutionConfig(engines, request.DirectConnections));
     }
 
+    /// <summary>
+    /// Obtém os dados de JWT expiry de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetJwtExpiryAsync(ConfigService config, CancellationToken ct) =>
         Results.Ok(new JwtExpiryConfig(await config.GetAsync("webui.jwt.expires_in", "7d", ct)));
 
+    /// <summary>
+    /// Atualiza os dados de JWT expiry de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateJwtExpiryAsync(
         JwtExpiryConfig request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -790,9 +862,15 @@ public static class ConfigEndpoints
 
     // ---------------- Rate limiting ----------------
 
+    /// <summary>
+    /// Obtém os dados de rate limite de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetRateLimitAsync(ConfigService config, CancellationToken ct) =>
         Results.Ok(await config.GetAsync("ratelimit", RateLimitConfig.Default, ct));
 
+    /// <summary>
+    /// Atualiza os dados de rate limite de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateRateLimitAsync(
         RateLimitConfig request, HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -811,6 +889,9 @@ public static class ConfigEndpoints
         return Results.Ok(sanitized);
     }
 
+    /// <summary>
+    /// Redefine login bloqueio de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ResetLoginLockoutAsync(
         LoginLockoutResetRequest request, HttpContext http, RateLimitService limits)
     {

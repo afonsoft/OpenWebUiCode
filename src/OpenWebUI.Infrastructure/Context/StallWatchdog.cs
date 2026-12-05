@@ -67,6 +67,9 @@ public sealed class StallWatchdog
     public int StreakOf(string runId) =>
         _runs.TryGetValue(runId, out var s) ? s.Streak : 0;
 
+    /// <summary>
+    /// Calcula o hash de conteúdo informado.
+    /// </summary>
     private static string Hash(string tool, string? args, string output)
     {
         var bytes = SHA256.HashData(

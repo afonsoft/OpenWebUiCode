@@ -19,6 +19,9 @@ public static class SandboxEndpoints
         group.MapGet("/sandbox", GetAsync);
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {

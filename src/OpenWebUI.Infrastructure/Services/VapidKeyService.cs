@@ -86,9 +86,15 @@ public sealed class VapidKeyService(
         }
     }
 
+    /// <summary>
+    /// Lê os dados de ambiente.
+    /// </summary>
     private static string? ReadEnv(string name) =>
         Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
 
+    /// <summary>
+    /// Gera o conteúdo solicitado.
+    /// </summary>
     private static (string PublicKey, string PrivateKey) Generate()
     {
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);

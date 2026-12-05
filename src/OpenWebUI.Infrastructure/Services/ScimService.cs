@@ -197,6 +197,9 @@ public class ScimService(AppDbContext db, ConfigService config)
                 Iso(user.CreatedAt), Iso(user.UpdatedAt)));
     }
 
+    /// <summary>
+    /// Converte o objeto atual para SCIM grupo.
+    /// </summary>
     private static ScimGroup ToScimGroup(Group group, string baseUrl) =>
         new(
             ["urn:ietf:params:scim:schemas:core:2.0:Group"],
@@ -205,6 +208,9 @@ public class ScimService(AppDbContext db, ConfigService config)
             new ScimMeta("Group", $"{baseUrl}/Groups/{group.Id}",
                 Iso(group.CreatedAt), Iso(group.UpdatedAt)));
 
+    /// <summary>
+    /// Aplica attributes.
+    /// </summary>
     private static void ApplyAttributes(User user, ScimUser input)
     {
         var email = (input.Emails?.FirstOrDefault()?.Value ?? input.UserName)?.Trim().ToLowerInvariant();
@@ -217,6 +223,9 @@ public class ScimService(AppDbContext db, ConfigService config)
         ApplyActive(user, input.Active);
     }
 
+    /// <summary>
+    /// Aplica ativo.
+    /// </summary>
     private static void ApplyActive(User user, bool active)
     {
         // pending = não autentica; reativar volta a "user" (admin nunca é rebaixado por SCIM).
@@ -230,6 +239,9 @@ public class ScimService(AppDbContext db, ConfigService config)
         }
     }
 
+    /// <summary>
+    /// Resolve display nome.
+    /// </summary>
     private static string ResolveDisplayName(ScimUser input, string fallback)
     {
         var name = input.DisplayName ?? input.Name?.Formatted
@@ -238,6 +250,9 @@ public class ScimService(AppDbContext db, ConfigService config)
         return string.IsNullOrEmpty(name) ? fallback : name;
     }
 
+    /// <summary>
+    /// Analisa os dados de usuário nome filter.
+    /// </summary>
     private static string? ParseUserNameFilter(string? filter)
     {
         // Formato suportado: userName eq "valor"
@@ -255,9 +270,15 @@ public class ScimService(AppDbContext db, ConfigService config)
         return filter[prefix.Length..^1];
     }
 
+    /// <summary>
+    /// Normaliza o nome do papel informado.
+    /// </summary>
     private static string NormalizeRole(string? role) =>
         role is UserRoles.Admin or UserRoles.User ? role : UserRoles.Pending;
 
+    /// <summary>
+    /// Retorna os dados de iso.
+    /// </summary>
     private static string Iso(long epoch) =>
         DateTimeOffset.FromUnixTimeSeconds(epoch).ToString("o");
 }

@@ -37,7 +37,9 @@ public sealed class ContextSaveBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -133,7 +135,9 @@ public sealed class ContextRecoveryBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -211,7 +215,9 @@ public sealed class ContextCompactBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

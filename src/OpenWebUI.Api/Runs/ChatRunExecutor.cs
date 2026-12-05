@@ -398,6 +398,9 @@ public sealed class ChatRunExecutor(
         List<(Regex Regex, string Replacement)> OutletRules,
         RunLoopCheckpoint? ResumeSeed, RunStreamState State);
 
+    /// <summary>
+    /// Executa a operação de attempt de forma assíncrona.
+    /// </summary>
     private async Task ExecuteAttemptAsync(
         AttemptCtx a, CancellationToken ct)
     {
@@ -974,6 +977,9 @@ public sealed class ChatRunExecutor(
             await SaveAsync(config, chatId, ct);
         }
 
+        /// <summary>
+        /// Salva os dados informados de forma assíncrona.
+        /// </summary>
         private async Task SaveAsync(
             ConfigService config, string chatId, CancellationToken ct)
         {
@@ -1468,6 +1474,9 @@ public sealed class ChatRunExecutor(
         List<(Regex Regex, string Replacement)> OutletRules,
         BuiltinToolContext BuiltinContext, RunStreamState State);
 
+    /// <summary>
+    /// Constrói ferramenta loop callbacks.
+    /// </summary>
     private ChatPipeline.ToolLoopCallbacks BuildToolLoopCallbacks(
         CallbackDeps d)
     {
@@ -1944,6 +1953,9 @@ public sealed class ChatRunExecutor(
         IReadOnlyList<ChatCompletionMessage>? ToolMessages,
         string? ComboRef, Stopwatch Sw);
 
+    /// <summary>
+    /// Conclui execução de forma assíncrona.
+    /// </summary>
     private async Task CompleteRunAsync(RunCompletion c, CancellationToken ct)
     {
         var (run, request, user, content, loopOutcome, toolMessages,
@@ -1996,6 +2008,9 @@ public sealed class ChatRunExecutor(
     private sealed record FailureDecision(
         bool Retry, int ComboAttemptsLeft, int? NextChainPos);
 
+    /// <summary>
+    /// Processa execução failure de forma assíncrona.
+    /// </summary>
     private async Task<FailureDecision> HandleRunFailureAsync(
         RunFailure f)
     {
@@ -2075,6 +2090,9 @@ public sealed class ChatRunExecutor(
     private static readonly string[] ProviderFailurePrefixes =
         ["server-error:", "rate-limit:", "provider-timeout:", "context-overflow:"];
 
+    /// <summary>
+    /// Verifica se provedor failure atende à condição esperada.
+    /// </summary>
     internal static bool IsProviderFailure(Exception ex) =>
         ex is HttpRequestException or TaskCanceledException or TimeoutException
             or ProviderHttpException
@@ -2933,6 +2951,9 @@ public sealed class ChatRunExecutor(
             : gated;
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de gate ferramenta chamada.
+    /// </summary>
     private async Task<ToolGateDecision> GateToolCallAsync(
         ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
         BuiltinToolContext builtinContext, CancellationToken ct)
@@ -3503,6 +3524,9 @@ public sealed class ChatRunExecutor(
         string RunId, string ChatId, string CallId, string ToolName,
         string ArgPattern, object? AskedPayload, string? UserId);
 
+    /// <summary>
+    /// Aguarda approval de forma assíncrona.
+    /// </summary>
     private async Task<ChatRunApprovals.ApprovalResult> WaitApprovalAsync(
         ApprovalWait w, CancellationToken ct)
     {
@@ -4338,6 +4362,9 @@ public sealed class ChatRunExecutor(
         return null;
     }
 
+    /// <summary>
+    /// Finaliza a operação de forma assíncrona.
+    /// </summary>
     private async Task FinishAsync(
         ChatRun run, string content, string? status = null,
         IReadOnlyList<ChatCompletionMessage>? toolMessages = null)
@@ -4636,6 +4663,9 @@ public sealed class ChatRunExecutor(
         RunStreamState State, ProviderToolCall Call, string Output,
         JsonElement? Result, bool Denied);
 
+    /// <summary>
+    /// Processa o evento de ferramenta resultado de forma assíncrona.
+    /// </summary>
     private async Task OnToolResultAsync(ToolResultEvent e, CancellationToken t)
     {
         var (run, evtTools, builtinContext, state, call, output, result,
@@ -4712,6 +4742,9 @@ public sealed class ChatRunExecutor(
         }
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
 

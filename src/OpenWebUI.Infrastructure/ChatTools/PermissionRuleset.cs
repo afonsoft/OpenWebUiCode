@@ -157,6 +157,9 @@ public static class PermissionRuleset
         "agent_validate", "dev_pipeline", "run_workflow",
     };
 
+    /// <summary>
+    /// Avalia a operação.
+    /// </summary>
     public static PermissionDecision Evaluate(
         string? mode, string toolName, bool isBuiltin = true, string? argsSummary = null)
     {

@@ -13,7 +13,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     [Migration("20261116132034_AutomationObservability")]
     partial class AutomationObservability
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Constrói o modelo alvo da migration.
+       /// </summary>
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

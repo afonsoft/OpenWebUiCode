@@ -39,7 +39,9 @@ public sealed class CheckpointBuiltinTool(ContextBoundaryService boundaries) : I
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -104,7 +106,9 @@ public sealed class RewindBuiltinTool(ContextBoundaryService boundaries) : IBuil
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

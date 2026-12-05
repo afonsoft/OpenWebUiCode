@@ -105,9 +105,15 @@ public static class WorkspaceFileEndpoints
         return (user.Id, await repos.ResolveWorkdirAsync(user.Id, chatId, ct), null);
     }
 
+    /// <summary>
+    /// Retorna os dados de unbound.
+    /// </summary>
     private static IResult Unbound() =>
         Results.NotFound(new { detail = "Nenhum repositório vinculado.", bound = false });
 
+    /// <summary>
+    /// Cria o resultado de not found.
+    /// </summary>
     private static IResult NotFoundResult() =>
         Results.NotFound(new { ok = false, error = "Caminho não encontrado." });
 
@@ -152,6 +158,9 @@ public static class WorkspaceFileEndpoints
 
     // ---------- GET /tree ----------
 
+    /// <summary>
+    /// Retorna árvore de o item de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> TreeAsync(
         string? path, int? depth, string? cursor, string? chatId,
         HttpContext http, [AsParameters] WorkspaceFileDeps deps, CancellationToken ct)
@@ -251,6 +260,9 @@ public static class WorkspaceFileEndpoints
 
     // ---------- GET /file ----------
 
+    /// <summary>
+    /// Lê os dados de fonte atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ReadAsync(
         string? path, int? startLine, int? maxLines, string? chatId,
         HttpContext http, [AsParameters] WorkspaceFileDeps deps, CancellationToken ct)
@@ -304,6 +316,9 @@ public static class WorkspaceFileEndpoints
 
     // ---------- PUT /file ----------
 
+    /// <summary>
+    /// Grava os dados informados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> WriteAsync(
         WorkspaceFileWriteRequest request, [FromQuery] string? chatId,
         HttpContext http, [AsParameters] WorkspaceFileDeps deps, CancellationToken ct)
@@ -363,6 +378,9 @@ public static class WorkspaceFileEndpoints
 
     // ---------- POST /mkdir ----------
 
+    /// <summary>
+    /// Cria o diretório de destino de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> MkdirAsync(
         WorkspaceFileMkdirRequest request, [FromQuery] string? chatId,
         HttpContext http, AppDbContext db, WorkspaceRepoService repos,
@@ -393,6 +411,9 @@ public static class WorkspaceFileEndpoints
 
     // ---------- POST /rename ----------
 
+    /// <summary>
+    /// Renomeia a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> RenameAsync(
         WorkspaceFileRenameRequest request, [FromQuery] string? chatId,
         HttpContext http, AppDbContext db, WorkspaceRepoService repos,
@@ -472,6 +493,9 @@ public static class WorkspaceFileEndpoints
 
     // ---------- POST /delete ----------
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         WorkspaceFileDeleteRequest request, [FromQuery] string? chatId,
         HttpContext http, AppDbContext db, WorkspaceRepoService repos,

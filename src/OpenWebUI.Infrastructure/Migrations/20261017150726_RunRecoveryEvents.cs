@@ -7,7 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class RunRecoveryEvents : Migration
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações aplicadas quando a migration é executada.
+       /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<long>(
@@ -44,7 +46,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                 columns: new[] { "RunId", "Seq" });
         }
 
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações executadas para reverter a migration.
+       /// </summary>
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(

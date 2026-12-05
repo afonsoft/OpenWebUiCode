@@ -72,7 +72,9 @@ public sealed class PipelineBoardBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -140,6 +142,9 @@ public sealed class PipelineBoardBuiltinTool(
         return new BuiltinToolResult($"op '{op}' inválido — post|read.");
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string name) =>
         args.TryGetProperty(name, out var el)
             && el.ValueKind == JsonValueKind.String

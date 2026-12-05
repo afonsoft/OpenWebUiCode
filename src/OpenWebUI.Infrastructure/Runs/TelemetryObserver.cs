@@ -18,7 +18,9 @@ public sealed class TelemetryObserver(ILogger<TelemetryObserver> logger)
     private int _toolCalls;
     private readonly Dictionary<string, long> _toolStartedAt = new();
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa um evento da execução de forma assíncrona.
+    /// </summary>
     public Task OnRunEventAsync(AgentRunEvent e, CancellationToken ct)
     {
         try
@@ -65,6 +67,9 @@ public sealed class TelemetryObserver(ILogger<TelemetryObserver> logger)
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Tenta executar get e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryGet(string payloadJson, string property, out string? value)
     {
         value = null;

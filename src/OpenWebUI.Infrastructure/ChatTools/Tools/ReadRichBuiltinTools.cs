@@ -45,7 +45,9 @@ public sealed class ReadArchiveBuiltinTool : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -159,7 +161,9 @@ public sealed class ReadSqliteBuiltinTool : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -299,7 +303,9 @@ public sealed class ReadPdfBuiltinTool : IBuiltinChatTool
     /// <inheritdoc />
     public bool SafeInParallel => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -348,6 +354,9 @@ public sealed class ReadPdfBuiltinTool : IBuiltinChatTool
         }
     }
 
+    /// <summary>
+    /// Extrai as informações necessárias.
+    /// </summary>
     private static BuiltinToolResult Extract(string full, string relative, int startPage)
     {
         using var document = PdfDocument.Open(full);

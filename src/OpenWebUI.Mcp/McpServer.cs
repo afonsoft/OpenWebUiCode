@@ -69,6 +69,9 @@ public sealed class McpServer
         return result;
     }
 
+    /// <summary>
+    /// Cria o resultado de inicialização do servidor MCP.
+    /// </summary>
     private static JsonObject InitializeResult() => new()
     {
         ["protocolVersion"] = ProtocolVersion,
@@ -83,6 +86,9 @@ public sealed class McpServer
         },
     };
 
+    /// <summary>
+    /// Cria a resposta de listagem de ferramentas MCP.
+    /// </summary>
     private static JsonObject ToolsList() => new()
     {
         ["tools"] = new JsonArray(
@@ -133,6 +139,9 @@ public sealed class McpServer
                 Schema(new JsonObject()))),
     };
 
+    /// <summary>
+    /// Retorna ferramenta de o item.
+    /// </summary>
     private static JsonObject Tool(
         string name, string description, JsonObject inputSchema) => new()
     {
@@ -141,6 +150,9 @@ public sealed class McpServer
         ["inputSchema"] = inputSchema,
     };
 
+    /// <summary>
+    /// Retorna esquema de o item.
+    /// </summary>
     private static JsonObject Schema(
         JsonObject properties, string[]? required = null) => new()
     {
@@ -151,12 +163,18 @@ public sealed class McpServer
             : new JsonArray([.. required.Select(r => (JsonNode)r)]),
     };
 
+    /// <summary>
+    /// Obtém o valor de uma propriedade do objeto informado.
+    /// </summary>
     private static JsonObject Prop(string type, string description) => new()
     {
         ["type"] = type,
         ["description"] = description,
     };
 
+    /// <summary>
+    /// Executa uma chamada de ferramenta MCP de forma assíncrona.
+    /// </summary>
     private async Task<string> ToolsCallAsync(
         JsonNode? id, JsonNode? @params, OwuiApiClient api, CancellationToken ct)
     {
@@ -208,6 +226,9 @@ public sealed class McpServer
             : Ok(id, CallText(body ?? "null")));
     }
 
+    /// <summary>
+    /// Converte o valor para texto.
+    /// </summary>
     private static string? Str(JsonNode? args, string key) =>
         args?[key]?.GetValue<string>();
 
@@ -216,6 +237,9 @@ public sealed class McpServer
     private static string Req(JsonNode? args, string key) =>
         Str(args, key) ?? $"__missing_{key}__";
 
+    /// <summary>
+    /// Extrai o texto retornado por uma chamada de ferramenta.
+    /// </summary>
     private static JsonObject CallText(string text) => new()
     {
         [ContentKey] = new JsonArray(new JsonObject
@@ -225,6 +249,9 @@ public sealed class McpServer
         }),
     };
 
+    /// <summary>
+    /// Extrai o erro retornado por uma chamada de ferramenta.
+    /// </summary>
     private static JsonObject CallError(string message) => new()
     {
         [ContentKey] = new JsonArray(new JsonObject
@@ -235,6 +262,9 @@ public sealed class McpServer
         ["isError"] = true,
     };
 
+    /// <summary>
+    /// Retorna os dados de ok.
+    /// </summary>
     private static string Ok(JsonNode? id, JsonObject result) =>
         new JsonObject
         {
@@ -243,6 +273,9 @@ public sealed class McpServer
             ["result"] = result,
         }.ToJsonString(Json);
 
+    /// <summary>
+    /// Retorna erro de o item.
+    /// </summary>
     private static string Error(JsonNode? id, int code, string message) =>
         new JsonObject
         {
@@ -255,5 +288,8 @@ public sealed class McpServer
             },
         }.ToJsonString(Json);
 
+    /// <summary>
+    /// Serializa os dados informados.
+    /// </summary>
     private static string Serialize(string json) => json;
 }

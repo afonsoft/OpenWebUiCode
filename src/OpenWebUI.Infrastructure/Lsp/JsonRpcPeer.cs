@@ -29,6 +29,9 @@ public sealed class JsonRpcPeer : IAsyncDisposable
     private Exception? _failure;
     private int _disposed;
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe JsonRpcPeer.
+    /// </summary>
     public JsonRpcPeer(Stream input, Stream output, ILogger? logger = null)
     {
         _input = input;
@@ -96,9 +99,15 @@ public sealed class JsonRpcPeer : IAsyncDisposable
         _stop.Cancel();
     }
 
+    /// <summary>
+    /// Garante que reader.
+    /// </summary>
     private void EnsureReader() =>
         _reader ??= Task.Run(ReaderLoopAsync, _stop.Token);
 
+    /// <summary>
+    /// Grava os dados informados de forma assíncrona.
+    /// </summary>
     private async Task WriteAsync(object payload, CancellationToken ct)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
@@ -118,6 +127,9 @@ public sealed class JsonRpcPeer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Executa o loop de leitura das mensagens do servidor LSP.
+    /// </summary>
     private async Task ReaderLoopAsync()
     {
         var ct = _stop.Token;
@@ -145,6 +157,9 @@ public sealed class JsonRpcPeer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Despacha a operação.
+    /// </summary>
     private void Dispatch(byte[] body)
     {
         JsonDocument doc;
@@ -266,7 +281,9 @@ public sealed class JsonRpcPeer : IAsyncDisposable
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)

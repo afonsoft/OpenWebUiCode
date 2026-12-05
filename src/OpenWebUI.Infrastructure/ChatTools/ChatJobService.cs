@@ -262,6 +262,9 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Verifica se alive atende à condição esperada.
+    /// </summary>
     private static bool IsAlive(int pid)
     {
         try
@@ -321,6 +324,9 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
         return (psi, proxy);
     }
 
+    /// <summary>
+    /// Monitora o job ou processo de forma assíncrona.
+    /// </summary>
     private async Task WatchAsync(
         string jobId, Process process, IReadOnlyList<string> secretsToScrub)
     {
@@ -402,6 +408,9 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
         await db.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Transfere continuamente os dados entre o processo e o consumidor.
+    /// </summary>
     private static async Task PumpAsync(
         StreamReader reader, StreamWriter writer, IReadOnlyList<string> secretsToScrub)
     {

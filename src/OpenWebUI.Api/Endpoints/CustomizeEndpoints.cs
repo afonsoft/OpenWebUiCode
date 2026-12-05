@@ -499,6 +499,9 @@ public static class CustomizeEndpoints
 
     // ---------------- Helpers ----------------
 
+    /// <summary>
+    /// Localiza nota de forma assíncrona.
+    /// </summary>
     private static async Task<KnowledgeNote?> FindNoteAsync(
         AppDbContext db, string id, User user, CancellationToken ct)
     {
@@ -512,6 +515,9 @@ public static class CustomizeEndpoints
         return editable ? note : null;
     }
 
+    /// <summary>
+    /// Localiza skill de forma assíncrona.
+    /// </summary>
     private static async Task<Skill?> FindSkillAsync(
         AppDbContext db, string id, User user, CancellationToken ct)
     {
@@ -525,6 +531,9 @@ public static class CustomizeEndpoints
         return editable ? skill : null;
     }
 
+    /// <summary>
+    /// Converte o objeto atual para nota resposta.
+    /// </summary>
     private static KnowledgeNoteResponse ToNoteResponse(
         KnowledgeNote n, string userId, bool isAdmin, HashSet<string> disabled)
     {
@@ -537,6 +546,9 @@ public static class CustomizeEndpoints
             n.UpdatedAt);
     }
 
+    /// <summary>
+    /// Valida nota.
+    /// </summary>
     private static string? ValidateNote(KnowledgeNoteRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Title))
@@ -556,6 +568,9 @@ public static class CustomizeEndpoints
             : null;
     }
 
+    /// <summary>
+    /// Valida skill.
+    /// </summary>
     private static string? ValidateSkill(SkillUpsertRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Name))

@@ -210,6 +210,9 @@ public static class UnifiedDiff
         public int Bi { get; set; }
     }
 
+    /// <summary>
+    /// Emite um bloco de diff unificado.
+    /// </summary>
     private static void EmitHunk(HunkCtx c, Action<HunkCtx> flush)
     {
         var oldStart = c.Ai + 1;
@@ -267,6 +270,9 @@ public static class UnifiedDiff
         return new Result(sb.ToString(), b.Length, a.Length);
     }
 
+    /// <summary>
+    /// Divide o conteúdo informado.
+    /// </summary>
     private static string[] Split(string text) =>
         text.Replace("\r\n", "\n").Split('\n');
 }

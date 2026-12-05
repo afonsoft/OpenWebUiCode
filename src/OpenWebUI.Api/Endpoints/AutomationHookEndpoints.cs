@@ -45,6 +45,9 @@ public static class AutomationHookEndpoints
         return app;
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -64,6 +67,9 @@ public static class AutomationHookEndpoints
         return Results.Ok(hooks);
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -160,6 +166,9 @@ public static class AutomationHookEndpoints
                 ? null : request.AgentMode.Trim().ToLowerInvariant(),
         };
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -590,6 +599,9 @@ public static class AutomationHookEndpoints
         string Status, string? RunId, string? Error, string? SecurityWarning,
         string? IdempotencyKey = null);
 
+    /// <summary>
+    /// Registra delivery de forma assíncrona.
+    /// </summary>
     private static async Task RecordDeliveryAsync(
         AppDbContext db, DeliveryInfo d, CancellationToken ct)
     {
@@ -608,6 +620,9 @@ public static class AutomationHookEndpoints
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Analisa os dados de filter.
+    /// </summary>
     private static HashSet<string> ParseFilter(string? eventsJson)
     {
         if (string.IsNullOrWhiteSpace(eventsJson))
@@ -628,6 +643,9 @@ public static class AutomationHookEndpoints
         }
     }
 
+    /// <summary>
+    /// Retorna os dados de or null.
+    /// </summary>
     private static string? OrNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;
 
@@ -683,6 +701,9 @@ public static class AutomationHookEndpoints
         }
     }
 
+    /// <summary>
+    /// Seleciona o primeiro modelo disponível.
+    /// </summary>
     private static string? FirstModel(string modelsJson)
     {
         try
@@ -696,9 +717,15 @@ public static class AutomationHookEndpoints
         }
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string value, int max = MaxPromptChars) =>
         value.Length <= max ? value : value[..max] + "…";
 
+    /// <summary>
+    /// Obtém o usuário autenticado atual de forma assíncrona.
+    /// </summary>
     private static Task<User?> CurrentUserAsync(
         HttpContext http, AppDbContext db, CancellationToken ct) =>
         AuthEndpoints.FindUserAsync(http, db, ct);

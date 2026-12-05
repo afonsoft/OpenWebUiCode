@@ -282,6 +282,9 @@ public sealed class CheckpointService(
         }
     }
 
+    /// <summary>
+    /// Remove checkpoints antigos quando o prazo de retenção vence.
+    /// </summary>
     private async Task PruneIfDueAsync(string workdir, CancellationToken ct)
     {
         var key = Path.GetFullPath(workdir);
@@ -320,11 +323,17 @@ public sealed class CheckpointService(
 
     // ==================== Backend git ====================
 
+    /// <summary>
+    /// Verifica se Git workdir atende à condição esperada.
+    /// </summary>
     private static bool IsGitWorkdir(string workdir) =>
         // Em linked worktrees `.git` é um arquivo apontando pro gitdir real.
         Directory.Exists(Path.Join(workdir, ".git"))
         || File.Exists(Path.Join(workdir, ".git"));
 
+    /// <summary>
+    /// Executa a operação Git de diretório for.
+    /// </summary>
     private string GitDirFor(string workdir) =>
         Path.Join(DataRoot, "repo", HashPath(workdir));
 
@@ -341,6 +350,9 @@ public sealed class CheckpointService(
         TryDeleteDir(FallbackRootFor(workdir));
     }
 
+    /// <summary>
+    /// Calcula o hash de caminho.
+    /// </summary>
     private static string HashPath(string path) => Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path))))[..16].ToLowerInvariant();
 
@@ -445,6 +457,9 @@ public sealed class CheckpointService(
             "add", "--all", "--sparse", "--pathspec-from-file=-", "--pathspec-file-nul");
     }
 
+    /// <summary>
+    /// Executa a operação Git de snapshot de forma assíncrona.
+    /// </summary>
     private async Task<CheckpointInfo?> GitSnapshotAsync(
         string workdir, string runId, int turn, CancellationToken ct)
     {
@@ -502,6 +517,9 @@ public sealed class CheckpointService(
             commit, files, turn, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
     }
 
+    /// <summary>
+    /// Executa a operação Git de revert de forma assíncrona.
+    /// </summary>
     private async Task<RevertResult> GitRevertAsync(
         string workdir, string hash, bool force, CancellationToken ct)
     {
@@ -587,6 +605,9 @@ public sealed class CheckpointService(
         return fields is [_, "blob", var sha, ..] ? sha : null;
     }
 
+    /// <summary>
+    /// Verifica se o objeto existe na árvore Git de forma assíncrona.
+    /// </summary>
     private static async Task<bool> ExistsInTreeAsync(
         string workdir, string gitdir, string treeish, string rel, CancellationToken ct) =>
         (await RunGitAsync(workdir, gitdir, ct, "ls-tree", treeish, "--", rel))?
@@ -594,6 +615,9 @@ public sealed class CheckpointService(
 
     // ==================== Backend manifesto (sem git) ====================
 
+    /// <summary>
+    /// Executa o caminho alternativo de root for.
+    /// </summary>
     private string FallbackRootFor(string workdir) =>
         Path.Join(DataRoot, "files", HashPath(workdir));
 
@@ -601,6 +625,9 @@ public sealed class CheckpointService(
     private sealed record Manifest(
         int Turn, long CreatedAt, string Base, Dictionary<string, ManifestEntry> Files);
 
+    /// <summary>
+    /// Executa o caminho alternativo de snapshot de forma assíncrona.
+    /// </summary>
     private async Task<CheckpointInfo?> FallbackSnapshotAsync(
         string workdir, int turn, CancellationToken ct)
     {
@@ -653,6 +680,9 @@ public sealed class CheckpointService(
             turn, manifest.CreatedAt);
     }
 
+    /// <summary>
+    /// Executa o caminho alternativo de patch.
+    /// </summary>
     private IReadOnlyList<string> FallbackPatch(string workdir, string hash)
     {
         var root = FallbackRootFor(workdir);
@@ -676,6 +706,9 @@ public sealed class CheckpointService(
         return diff;
     }
 
+    /// <summary>
+    /// Executa o caminho alternativo de revert de forma assíncrona.
+    /// </summary>
     private async Task<RevertResult> FallbackRevertAsync(
         string workdir, string hash, bool force)
     {
@@ -738,6 +771,9 @@ public sealed class CheckpointService(
         return RevertOutcome.Reverted;
     }
 
+    /// <summary>
+    /// Executa o caminho alternativo de listagem.
+    /// </summary>
     private IReadOnlyList<CheckpointSummary> FallbackList(string workdir, int take)
     {
         var root = FallbackRootFor(workdir);
@@ -762,6 +798,9 @@ public sealed class CheckpointService(
             .ToList();
     }
 
+    /// <summary>
+    /// Remove checkpoints antigos usando a estratégia alternativa.
+    /// </summary>
     private void PruneFallback(string workdir)
     {
         var root = FallbackRootFor(workdir);
@@ -795,6 +834,9 @@ public sealed class CheckpointService(
         }
     }
 
+    /// <summary>
+    /// Lê os dados de manifest.
+    /// </summary>
     private static Manifest? ReadManifest(string root, string? id)
     {
         if (id is null)
@@ -812,6 +854,9 @@ public sealed class CheckpointService(
         catch (JsonException) { return null; }
     }
 
+    /// <summary>
+    /// Retorna identificador de mais recente.
+    /// </summary>
     private static string? LatestId(string root)
     {
         var marker = Path.Join(root, "latest");
@@ -826,6 +871,9 @@ public sealed class CheckpointService(
     private static int SeqOf(string? id) =>
         id is { Length: > 1 } && id[0] == 'm' && int.TryParse(id[1..], out var n) ? n : 0;
 
+    /// <summary>
+    /// Obtém o próximo item de seq.
+    /// </summary>
     private static int NextSeq(string root)
     {
         if (!Directory.Exists(root))
@@ -876,12 +924,18 @@ public sealed class CheckpointService(
         }
     }
 
+    /// <summary>
+    /// Calcula o hash de arquivo de forma assíncrona.
+    /// </summary>
     private static async Task<string> HashFileAsync(string path, CancellationToken ct)
     {
         await using var stream = File.OpenRead(path);
         return Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)).ToLowerInvariant();
     }
 
+    /// <summary>
+    /// Calcula o hash de arquivo.
+    /// </summary>
     private static string HashFile(string path)
     {
         using var stream = File.OpenRead(path);
@@ -890,6 +944,9 @@ public sealed class CheckpointService(
 
     // ==================== helpers ====================
 
+    /// <summary>
+    /// Tenta executar remoção e indica se a operação foi bem-sucedida.
+    /// </summary>
     private void TryDelete(string full)
     {
         try
@@ -906,6 +963,9 @@ public sealed class CheckpointService(
         }
     }
 
+    /// <summary>
+    /// Tenta executar remoção diretório e indica se a operação foi bem-sucedida.
+    /// </summary>
     private void TryDeleteDir(string dir)
     {
         try
@@ -922,6 +982,9 @@ public sealed class CheckpointService(
         }
     }
 
+    /// <summary>
+    /// Retorna os dados de diretório tamanho.
+    /// </summary>
     private static long DirSize(string dir)
     {
         try
@@ -933,6 +996,9 @@ public sealed class CheckpointService(
         catch (UnauthorizedAccessException) { return 0; }
     }
 
+    /// <summary>
+    /// Divide linhas.
+    /// </summary>
     private static List<string> SplitLines(string? text) => text is null
         ? []
         : text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

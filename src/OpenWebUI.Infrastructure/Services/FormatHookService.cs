@@ -266,9 +266,15 @@ public sealed class FormatHookService(
     /// <summary>Aspas simples POSIX — paths vêm do jail, sem newline.</summary>
     private static string Quote(string path) => "'" + path.Replace("'", "'\\''") + "'";
 
+    /// <summary>
+    /// Seleciona o primeiro item de non vazio.
+    /// </summary>
     private static string FirstNonEmpty(string a, string b) =>
         !string.IsNullOrWhiteSpace(a) ? a : b;
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string text)
     {
         var trimmed = text.Trim();

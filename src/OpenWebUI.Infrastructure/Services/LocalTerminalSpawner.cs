@@ -33,6 +33,9 @@ public sealed class LocalTerminalSpawner : IDisposable
 
     private sealed record LocalServer(TerminalServerConfig Resolved, Process Process);
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe LocalTerminalSpawner.
+    /// </summary>
     public LocalTerminalSpawner(
         IConfiguration configuration, IHttpClientFactory httpClientFactory,
         IServiceProvider? services = null, IHostApplicationLifetime? lifetime = null)
@@ -92,6 +95,9 @@ public sealed class LocalTerminalSpawner : IDisposable
         }
     }
 
+    /// <summary>
+    /// Inicia o processo de a operação de forma assíncrona.
+    /// </summary>
     private async Task<TerminalServerConfig> SpawnAsync(TerminalServerConfig server, CancellationToken ct)
     {
         var port = FreePort();
@@ -204,6 +210,9 @@ public sealed class LocalTerminalSpawner : IDisposable
             $"Terminal local '{serverId}' não respondeu em {SpawnTimeout.TotalSeconds}s após o spawn.");
     }
 
+    /// <summary>
+    /// Retorna os dados de livre porta.
+    /// </summary>
     private static int FreePort()
     {
         using var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -213,6 +222,9 @@ public sealed class LocalTerminalSpawner : IDisposable
         return port;
     }
 
+    /// <summary>
+    /// Interrompe quietly.
+    /// </summary>
     private static void KillQuietly(Process process)
     {
         try

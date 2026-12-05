@@ -24,6 +24,9 @@ public static class ImageEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Obtém a configuração atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetConfigAsync(
         HttpContext http, ImageGenerationService images, CancellationToken ct)
     {
@@ -36,6 +39,9 @@ public static class ImageEndpoints
         return Results.Ok(Masked(config));
     }
 
+    /// <summary>
+    /// Atualiza a configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateConfigAsync(
         ImagesConfig request, HttpContext http, ImageGenerationService images, CancellationToken ct)
     {
@@ -65,6 +71,9 @@ public static class ImageEndpoints
         return Results.Ok(Masked(updated));
     }
 
+    /// <summary>
+    /// Lista os dados de engines de forma assíncrona.
+    /// </summary>
     private static IResult ListEnginesAsync(HttpContext http)
     {
         if (!http.User.IsInRole(UserRoles.Admin))
@@ -74,6 +83,9 @@ public static class ImageEndpoints
         return Results.Ok(ImageEngineFactory.Engines);
     }
 
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> TestAsync(
         HttpContext http, ImageGenerationService images, CancellationToken ct)
     {
@@ -92,6 +104,9 @@ public static class ImageEndpoints
         }
     }
 
+    /// <summary>
+    /// Edita o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> EditAsync(
         ImageEditRequest request,
         HttpContext http,
@@ -135,6 +150,9 @@ public static class ImageEndpoints
         }
     }
 
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GenerateAsync(
         ImageGenerationRequest request,
         HttpContext http,
@@ -183,6 +201,9 @@ public static class ImageEndpoints
         }
     }
 
+    /// <summary>
+    /// Retorna valor mascarado de o item.
+    /// </summary>
     private static ImagesConfig Masked(ImagesConfig config) =>
         string.IsNullOrEmpty(config.ApiKey)
             ? config

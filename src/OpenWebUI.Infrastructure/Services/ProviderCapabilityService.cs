@@ -170,6 +170,9 @@ public class ProviderCapabilityService(
             entries.Max(e => e.DetectedAt));
     }
 
+    /// <summary>
+    /// Persiste detected de forma assíncrona.
+    /// </summary>
     private async Task PersistDetectedAsync(
         string type, int index, DetectedCapabilities detected, CancellationToken ct)
     {
@@ -178,6 +181,9 @@ public class ProviderCapabilityService(
         await config.SetAsync(DetectedConnectionsKey, map, ct);
     }
 
+    /// <summary>
+    /// Detecta as capacidades do provider de forma assíncrona.
+    /// </summary>
     private async Task DetectAsync(
         string baseUrl, string? apiKey, CancellationToken ct, int index)
     {
@@ -326,6 +332,9 @@ public class ProviderCapabilityService(
 
     // ---------------- Catálogo ----------------
 
+    /// <summary>
+    /// Busca catalog de forma assíncrona.
+    /// </summary>
     private async Task<List<CatalogEntry>> FetchCatalogAsync(
         string baseUrl, string? apiKey, CancellationToken ct)
     {
@@ -356,6 +365,9 @@ public class ProviderCapabilityService(
         return entries;
     }
 
+    /// <summary>
+    /// Retorna modalidades de o item.
+    /// </summary>
     private static HashSet<string> Modalities(JsonNode? node) =>
         (node as JsonArray ?? [])
             .Select(m => m?.GetValue<string>() ?? string.Empty)
@@ -425,6 +437,9 @@ public class ProviderCapabilityService(
     // ---------------- Seleção + probes ----------------
 
     // Candidatos por capacidade — modalidade primeiro, heurística de id depois.
+    /// <summary>
+    /// Retorna os candidatos de tts.
+    /// </summary>
     private static List<string> TtsCandidates(List<CatalogEntry> catalog) =>
         catalog
             .Where(m => m.Outputs.Contains("audio") || TtsHint.IsMatch(m.Id))
@@ -434,6 +449,9 @@ public class ProviderCapabilityService(
             .ThenBy(id => id.Length)
             .ToList();
 
+    /// <summary>
+    /// Retorna os candidatos de stt.
+    /// </summary>
     private static List<string> SttCandidates(List<CatalogEntry> catalog) =>
         catalog
             .Where(m => m.Inputs.Contains("audio") || SttHint.IsMatch(m.Id))
@@ -441,6 +459,9 @@ public class ProviderCapabilityService(
             .OrderBy(id => id.Length)
             .ToList();
 
+    /// <summary>
+    /// Retorna os candidatos de imagem.
+    /// </summary>
     private static List<string> ImageCandidates(List<CatalogEntry> catalog) =>
         catalog
             .Where(m => m.Outputs.Contains("image") || ImageHint.IsMatch(m.Id))
@@ -449,6 +470,9 @@ public class ProviderCapabilityService(
             .ThenBy(id => id.Length)
             .ToList();
 
+    /// <summary>
+    /// Retorna os candidatos de vídeo.
+    /// </summary>
     private static List<string> VideoCandidates(List<CatalogEntry> catalog) =>
         catalog
             .Where(m => m.Outputs.Contains("video") || VideoHint.IsMatch(m.Id))
@@ -456,6 +480,9 @@ public class ProviderCapabilityService(
             .OrderBy(id => id.Length)
             .ToList();
 
+    /// <summary>
+    /// Retorna os candidatos de embed.
+    /// </summary>
     private static List<string> EmbedCandidates(List<CatalogEntry> catalog) =>
         catalog
             .Where(m => EmbedHint.IsMatch(m.Id))
@@ -593,6 +620,9 @@ public class ProviderCapabilityService(
         }
     }
 
+    /// <summary>
+    /// Cria uma nova instância de solicitação.
+    /// </summary>
     private static HttpRequestMessage NewRequest(
         HttpMethod method, string url, string? apiKey)
     {
@@ -615,7 +645,9 @@ public class ProviderCapabilityBootstrapper(IServiceScopeFactory scopeFactory)
 {
     private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(5);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

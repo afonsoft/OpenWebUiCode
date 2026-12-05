@@ -33,12 +33,18 @@ public static class ComboEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static ComboResponse ToResponse(ModelCombo c) => new(
         c.Id, c.Name, c.UserId, c.Strategy, c.RequestsPerMinute,
         c.TokensPerMinute, c.Enabled,
         [.. c.Items.OrderBy(i => i.Position).Select(i => i.ModelId)],
         c.CreatedAt, c.UpdatedAt);
 
+    /// <summary>
+    /// Valida os dados informados.
+    /// </summary>
     private static string? Validate(ComboUpsertRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Name))
@@ -60,6 +66,9 @@ public static class ComboEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -103,6 +112,9 @@ public static class ComboEndpoints
             : $"Modelo '{invalid}' não está no catálogo disponível.";
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         ComboUpsertRequest request,
         HttpContext http, [AsParameters] ComboDeps deps, CancellationToken ct)
@@ -158,6 +170,9 @@ public static class ComboEndpoints
         return Results.Created($"/api/v1/combos/{combo.Id}", ToResponse(combo));
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -169,6 +184,9 @@ public static class ComboEndpoints
         return combo is null ? Results.NotFound() : Results.Ok(ToResponse(combo));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, ComboUpsertRequest request,
         HttpContext http, [AsParameters] ComboDeps deps, CancellationToken ct)
@@ -214,6 +232,9 @@ public static class ComboEndpoints
         return Results.Ok(ToResponse(combo));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -232,6 +253,9 @@ public static class ComboEndpoints
         return Results.Ok(true);
     }
 
+    /// <summary>
+    /// Obtém o status atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> StatusAsync(
         string id, HttpContext http, AppDbContext db,
         ComboService combos, CancellationToken ct)

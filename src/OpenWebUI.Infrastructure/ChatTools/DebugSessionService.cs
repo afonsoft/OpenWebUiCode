@@ -45,6 +45,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         _cleanupLoop = Task.Run(CleanupLoopAsync);
     }
 
+    /// <summary>
+    /// Gera a chave de for.
+    /// </summary>
     internal static string KeyFor(
         string userId, string? chatId, string? runId, string workspacePath, string sessionName)
     {
@@ -54,6 +57,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         return string.Join('\n', userId, owner, Path.GetFullPath(workspacePath), sessionName);
     }
 
+    /// <summary>
+    /// Inicia a operação de forma assíncrona.
+    /// </summary>
     internal async Task<DebugActionOutcome> StartAsync(
         string key, Func<CancellationToken, Task<DebugLaunch>> launchFactory,
         JsonElement launch, CancellationToken ct,
@@ -92,6 +98,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     internal async Task<DebugActionOutcome> ExecuteAsync(
         string key, Func<DebugSession, CancellationToken, Task<object?>> action,
         CancellationToken ct, bool allowTerminal = false)
@@ -135,6 +144,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Interrompe a operação de forma assíncrona.
+    /// </summary>
     internal async Task<DebugActionOutcome> StopAsync(string key, CancellationToken ct)
     {
         if (!_sessions.TryRemove(key, out var session))
@@ -154,6 +166,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Limpa ocioso.
+    /// </summary>
     private void CleanupIdle()
     {
         var cutoff = DateTimeOffset.UtcNow - IdleTtl;
@@ -166,6 +181,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Aplica o limite de sessões ou recursos.
+    /// </summary>
     private void EnforceCap(string currentKey)
     {
         var currentUser = currentKey.Split('\n')[0];
@@ -186,6 +204,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Descarta o recurso assim que ele ficar livre.
+    /// </summary>
     private static async Task DisposeWhenFreeAsync(DebugSession session)
     {
         try
@@ -203,6 +224,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         catch (ObjectDisposedException) { }
     }
 
+    /// <summary>
+    /// Limpa loop de forma assíncrona.
+    /// </summary>
     private async Task CleanupLoopAsync()
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
@@ -218,6 +242,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -253,8 +280,14 @@ public sealed class DebugSessionService : IAsyncDisposable
         public string? Warning { get; private set; }
         public TimeSpan Timeout => requestTimeout;
 
+        /// <summary>
+        /// Atualiza o timestamp de a operação.
+        /// </summary>
         public void Touch() => LastUsed = DateTimeOffset.UtcNow;
 
+        /// <summary>
+        /// Inicia a operação de forma assíncrona.
+        /// </summary>
         public async Task StartAsync(DebugLaunch processLaunch, JsonElement launch, CancellationToken ct, DebugInitialBreakpoints? initialBreakpoints = null)
         {
             _companion = processLaunch.Companion;
@@ -339,15 +372,24 @@ public sealed class DebugSessionService : IAsyncDisposable
             Touch();
         }
 
+        /// <summary>
+        /// Obtém o cliente da sessão de depuração de forma assíncrona.
+        /// </summary>
         public async Task<DapClient> ClientAsync()
         {
             await Task.CompletedTask;
             return _client ?? throw new InvalidOperationException("sessão DAP não iniciada");
         }
 
+        /// <summary>
+        /// Retorna resultado de o item.
+        /// </summary>
         public DebugActionOutcome Outcome(object? data, bool sessionReused) =>
             new(State, sessionReused, ThreadId, FrameId, data, Warning: Warning);
 
+        /// <summary>
+        /// Exige thread de forma assíncrona.
+        /// </summary>
         public async Task<int> RequireThreadAsync(DapClient client, CancellationToken ct)
         {
             if (ThreadId is not null)
@@ -365,12 +407,18 @@ public sealed class DebugSessionService : IAsyncDisposable
             throw new InvalidOperationException("adapter não retornou threads");
         }
 
+        /// <summary>
+        /// Marca running.
+        /// </summary>
         public void MarkRunning()
         {
             State = "running";
             FrameId = null;
         }
 
+        /// <summary>
+        /// Acrescenta saída.
+        /// </summary>
         public void AppendOutput(string text)
         {
             lock (_output)
@@ -382,6 +430,9 @@ public sealed class DebugSessionService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Lê os dados de saída.
+        /// </summary>
         public string ReadOutput()
         {
             lock (_output)
@@ -392,6 +443,9 @@ public sealed class DebugSessionService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Processa o evento de evento.
+        /// </summary>
         private void OnEvent(JsonElement evt)
         {
             if (!evt.TryGetProperty("event", out var name))
@@ -433,6 +487,9 @@ public sealed class DebugSessionService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Interrompe a operação de forma assíncrona.
+        /// </summary>
         public async Task StopAsync()
         {
             var client = _client;
@@ -461,6 +518,9 @@ public sealed class DebugSessionService : IAsyncDisposable
             Warning = null;
         }
 
+        /// <summary>
+        /// Libera os recursos assíncronos utilizados pela instância.
+        /// </summary>
         public async ValueTask DisposeAsync() => await StopAsync();
     }
 }

@@ -278,6 +278,9 @@ public sealed class ExternalAgentService(ConfigService config)
     /// <summary>PATH walk sem spawn (RF-002): executável presente em algum dir do PATH.</summary>
     private static bool FoundOnPath(string bin) => FindOnPath(bin) is not null;
 
+    /// <summary>
+    /// Localiza on caminho.
+    /// </summary>
     private static string? FindOnPath(string bin)
     {
         lock (DetectLock)
@@ -336,6 +339,9 @@ public sealed class ExternalAgentService(ConfigService config)
         return null;
     }
 
+    /// <summary>
+    /// Remove e retorna os itens acumulados do buffer de forma assíncrona.
+    /// </summary>
     private static async Task DrainAsync(
         StreamReader reader, StringBuilder sink, int cap)
     {

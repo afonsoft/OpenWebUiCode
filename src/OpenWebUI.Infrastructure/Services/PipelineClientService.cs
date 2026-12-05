@@ -113,6 +113,9 @@ public class PipelineClientService(AppDbContext db, IHttpClientFactory httpFacto
         }
     }
 
+    /// <summary>
+    /// Cria uma nova instância de solicitação.
+    /// </summary>
     private static HttpRequestMessage NewRequest(HttpMethod method, PipelineServer server, string path)
     {
         var request = new HttpRequestMessage(
@@ -125,6 +128,9 @@ public class PipelineClientService(AppDbContext db, IHttpClientFactory httpFacto
         return request;
     }
 
+    /// <summary>
+    /// Cria uma nova instância de cliente.
+    /// </summary>
     private HttpClient NewClient()
     {
         var client = httpFactory.CreateClient();

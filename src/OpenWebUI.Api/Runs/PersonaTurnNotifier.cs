@@ -17,7 +17,9 @@ public sealed class PersonaTurnNotifier(AppDbContext db) : IChatRunNotifier
     /// <summary>Máximo de turnos auditados por persona.</summary>
     public const int MaxTurnsPerPersona = 200;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa a conclusão da execução de forma assíncrona.
+    /// </summary>
     public async Task RunCompletedAsync(ChatRunFinished run, CancellationToken cancellationToken)
     {
         var turns = await db.AgentTurns

@@ -113,6 +113,9 @@ public class PermissionService(AppDbContext db)
         }
     }
 
+    /// <summary>
+    /// Converte o objeto atual para camel caso.
+    /// </summary>
     private static string ToCamelCase(string snake) =>
         string.Concat(snake.Split('_').Select((part, i) =>
             i == 0 ? part : char.ToUpperInvariant(part[0]) + part[1..]));

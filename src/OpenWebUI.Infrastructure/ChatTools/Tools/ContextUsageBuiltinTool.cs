@@ -46,7 +46,9 @@ public sealed class ContextUsageBuiltinTool(AppDbContext db, ConfigService confi
     /// do <see cref="ContextCompactionService"/>).</summary>
     private const int DefaultThresholdTokens = 224_000;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

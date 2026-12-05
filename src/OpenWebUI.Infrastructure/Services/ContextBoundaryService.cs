@@ -32,8 +32,17 @@ public sealed class ContextBoundaryService(AppDbContext db, ConfigService config
     /// <summary>Cap do notebook por escrita (RF-003).</summary>
     internal const int MaxNoteChars = 8_000;
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para boundaries.
+    /// </summary>
     private static string BoundariesKey(string chatId) => $"chat:{chatId}:context-boundaries";
+    /// <summary>
+    /// Retorna a chave de cache ou estado para notas.
+    /// </summary>
     private static string NotesKey(string chatId) => $"chat:{chatId}:context-notes";
+    /// <summary>
+    /// Cria uma nova instância de context chave.
+    /// </summary>
     private static string NewContextKey(string runId) => $"run:{runId}:new-context";
 
     /// <summary>
@@ -218,6 +227,9 @@ public sealed class ContextBoundaryService(AppDbContext db, ConfigService config
         return true;
     }
 
+    /// <summary>
+    /// Remove notas de forma assíncrona.
+    /// </summary>
     private Task RemoveNotesAsync(string chatId, CancellationToken ct) =>
         config.SetAsync<string?>(NotesKey(chatId), null, ct);
 

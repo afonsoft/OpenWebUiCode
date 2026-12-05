@@ -173,6 +173,9 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
         }
     }
 
+    /// <summary>
+    /// Converte o valor para texto.
+    /// </summary>
     private static string? Str(JsonElement el, string name) =>
         el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
             ? v.GetString()

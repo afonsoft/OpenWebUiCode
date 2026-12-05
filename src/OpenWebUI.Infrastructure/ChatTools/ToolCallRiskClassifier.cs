@@ -75,6 +75,9 @@ public static class ToolCallRiskClassifier
         };
     }
 
+    /// <summary>
+    /// Classifica builtin.
+    /// </summary>
     private static ToolCallRisk ClassifyBuiltin(
         string name, string argumentsJson, string workspacePath) => name switch
     {
@@ -86,6 +89,9 @@ public static class ToolCallRiskClassifier
         _ => ToolCallRisk.High,
     };
 
+    /// <summary>
+    /// Classifica shell.
+    /// </summary>
     private static ToolCallRisk ClassifyShell(string argumentsJson, string workspacePath)
     {
         if (TryGetBool(argumentsJson, "background"))
@@ -107,6 +113,9 @@ public static class ToolCallRiskClassifier
         };
     }
 
+    /// <summary>
+    /// Tenta obter os dados de cadeia de caracteres e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static string? TryGetString(string json, string field)
     {
         try
@@ -127,6 +136,9 @@ public static class ToolCallRiskClassifier
         }
     }
 
+    /// <summary>
+    /// Tenta obter os dados de valor booleano e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryGetBool(string json, string field)
     {
         try

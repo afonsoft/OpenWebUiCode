@@ -299,7 +299,9 @@ public class RetentionScheduler(
     /// <inheritdoc />
     protected override TimeSpan InitialDelay => TimeSpan.FromMinutes(5);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação de tick de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteTickAsync(CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();

@@ -14,6 +14,9 @@ internal sealed class DapClient : IAsyncDisposable
     private int _seq;
     private bool _disposed;
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe DapClient.
+    /// </summary>
     public DapClient(ProcessStartInfo psi)
     {
         psi.RedirectStandardInput = true;
@@ -30,6 +33,9 @@ internal sealed class DapClient : IAsyncDisposable
     public bool IsAlive => !_process.HasExited;
     public int? ExitCode => _process.HasExited ? _process.ExitCode : null;
 
+    /// <summary>
+    /// Envia uma requisição JSON-RPC e aguarda sua resposta.
+    /// </summary>
     public async Task<JsonElement> RequestAsync(
         string command, object? arguments, TimeSpan timeout, CancellationToken ct)
     {
@@ -82,6 +88,9 @@ internal sealed class DapClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Consome stderr.
+    /// </summary>
     public string ConsumeStderr()
     {
         lock (_stderr)
@@ -92,6 +101,9 @@ internal sealed class DapClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Lê os dados de loop de forma assíncrona.
+    /// </summary>
     private async Task ReadLoopAsync()
     {
         try
@@ -133,6 +145,9 @@ internal sealed class DapClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Lê os dados de conteúdo length de forma assíncrona.
+    /// </summary>
     private async Task<int?> ReadContentLengthAsync()
     {
         var stream = _process.StandardOutput.BaseStream;
@@ -160,6 +175,9 @@ internal sealed class DapClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Lê os dados de ascii linha de forma assíncrona.
+    /// </summary>
     private static async Task<string?> ReadAsciiLineAsync(Stream stream)
     {
         var bytes = new List<byte>(64);
@@ -185,6 +203,9 @@ internal sealed class DapClient : IAsyncDisposable
         throw new InvalidOperationException("header DAP grande demais");
     }
 
+    /// <summary>
+    /// Lê os dados de exact de forma assíncrona.
+    /// </summary>
     private async Task ReadExactAsync(byte[] buffer)
     {
         var stream = _process.StandardOutput.BaseStream;
@@ -200,6 +221,9 @@ internal sealed class DapClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Lê os dados de stderr de forma assíncrona.
+    /// </summary>
     private async Task ReadStderrAsync()
     {
         var chars = new char[1024];
@@ -226,6 +250,9 @@ internal sealed class DapClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (_disposed)

@@ -131,6 +131,9 @@ public sealed class ReasoningMarkupFilter
     /// </summary>
     public static string Strip(string text) => Extract(text).Text;
 
+    /// <summary>
+    /// Remove e retorna os itens acumulados do buffer.
+    /// </summary>
     private string Drain(bool flush)
     {
         var text = _pending.ToString();

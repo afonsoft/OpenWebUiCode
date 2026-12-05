@@ -23,7 +23,9 @@ public abstract class PeriodicBackgroundService(ILogger logger) : BackgroundServ
     /// <summary>Corpo de um tick — exceções são capturadas e logadas.</summary>
     protected abstract Task ExecuteTickAsync(CancellationToken ct);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

@@ -7,7 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddSkillAllowedTools : Migration
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações aplicadas quando a migration é executada.
+       /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -17,7 +19,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                 nullable: true);
         }
 
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações executadas para reverter a migration.
+       /// </summary>
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(

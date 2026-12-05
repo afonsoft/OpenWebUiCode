@@ -47,6 +47,9 @@ internal static class ContextSnapshotCompactor
         IContextSummarizer? Summarizer, string? Model, string? UserId,
         string ChatId, TimeSpan SummaryTimeout);
 
+    /// <summary>
+    /// Aplica a estratégia de compactação e o budget de tokens sobre uma cópia dos itens.
+    /// </summary>
     public static async Task<(
         List<ContextSnapshotService.SnapshotItem> Items,
         CompactionStats Stats)> ApplyBudgetAsync(
@@ -160,6 +163,9 @@ internal static class ContextSnapshotCompactor
         }
     }
 
+    /// <summary>
+    /// Converte o objeto atual para mensagem.
+    /// </summary>
     private static ChatCompletionMessage ToMessage(
         ContextSnapshotService.SnapshotItem item) =>
         new(item.Kind == "tool_output" ? "tool" : "user",

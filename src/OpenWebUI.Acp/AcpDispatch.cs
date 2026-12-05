@@ -56,6 +56,9 @@ public static class AcpDispatch
         }
     }
 
+    /// <summary>
+    /// Processa a inicialização do protocolo.
+    /// </summary>
     private static void HandleInitialize(
         JsonElement? id, string? token,
         Action<JsonElement?, object> reply,
@@ -128,6 +131,9 @@ public static class AcpDispatch
         }
     }
 
+/// <summary>
+/// Extrai o prompt dos parâmetros recebidos.
+/// </summary>
 internal static string? ExtractPrompt(JsonElement? parms)
 {
     if (parms is not { } p
@@ -150,6 +156,9 @@ internal static string? ExtractPrompt(JsonElement? parms)
 }
 
 // Relê o stream SSE da run e reemite deltas como session/update.
+/// <summary>
+/// Encaminha eventos da execução de forma assíncrona.
+/// </summary>
 internal static async Task<string> RelayRunAsync(
     HttpClient http, Action<object> send,
     Func<string, object?, CancellationToken, Task<JsonElement?>> rpcAsync,
@@ -222,6 +231,9 @@ private static string? DispatchSseLine(
     }
 }
 
+/// <summary>
+/// Envia uma alteração incremental.
+/// </summary>
 private static void SendDelta(
     Action<object> send, string sessionId, string text)
 {
@@ -241,6 +253,9 @@ private static void SendDelta(
     });
 }
 
+/// <summary>
+/// Consulta o status da execução de forma assíncrona.
+/// </summary>
 private static async Task<string> PollRunStatusAsync(
     Func<string, object?, CancellationToken, Task<JsonElement?>> rpcAsync,
     string runId, CancellationToken ct)

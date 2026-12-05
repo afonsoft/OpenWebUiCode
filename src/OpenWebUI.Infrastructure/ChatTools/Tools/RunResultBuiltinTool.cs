@@ -51,7 +51,9 @@ public sealed class RunResultBuiltinTool(
     /// <inheritdoc />
     public bool SafeInParallel => false;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -89,6 +91,9 @@ public sealed class RunResultBuiltinTool(
             : await StructuredResultAsync(run, hasChanges, reviewHint, ct);
     }
 
+    /// <summary>
+    /// Carrega execução de forma assíncrona.
+    /// </summary>
     private async Task<RunSnapshot?> LoadRunAsync(
         string runId, string userId, CancellationToken ct)
     {
@@ -105,6 +110,9 @@ public sealed class RunResultBuiltinTool(
                 run.PartialContent, run.Error, run.MetaJson);
     }
 
+    /// <summary>
+    /// Cria o resultado de legacy.
+    /// </summary>
     private static BuiltinToolResult LegacyResult(
         RunSnapshot run, bool hasChanges, string reviewHint)
     {
@@ -129,6 +137,9 @@ public sealed class RunResultBuiltinTool(
         };
     }
 
+    /// <summary>
+    /// Cria o resultado de estruturado.
+    /// </summary>
     private async Task<BuiltinToolResult> StructuredResultAsync(
         RunSnapshot initial, bool hasChanges, string reviewHint, CancellationToken ct)
     {
@@ -204,6 +215,9 @@ public sealed class RunResultBuiltinTool(
             fallback);
     }
 
+    /// <summary>
+    /// Retorna carga de o item.
+    /// </summary>
     private static object Payload(
         RunSnapshot original, RunSnapshot outputRun, bool hasChanges,
         object? structuredOutput, string validationStatus,
@@ -224,6 +238,9 @@ public sealed class RunResultBuiltinTool(
         string Id, string ChatId, string Status,
         string? PartialContent, string? Error, string? MetaJson);
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
 }

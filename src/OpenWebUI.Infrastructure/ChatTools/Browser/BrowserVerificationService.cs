@@ -245,6 +245,9 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         return report;
     }
 
+    /// <summary>
+    /// Executa a operação de step de forma assíncrona.
+    /// </summary>
     private static async Task RunStepAsync(IPage page, JsonElement step, string action, int stepTimeoutMs)
     {
         var selector = Prop(step, "selector");
@@ -278,6 +281,9 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         }
     }
 
+    /// <summary>
+    /// Avalia assertion de forma assíncrona.
+    /// </summary>
     private static async Task<BrowserAssertionResult> EvaluateAssertionAsync(
         IPage page, JsonElement assertion,
         IReadOnlyList<BrowserConsoleEntry> console,
@@ -331,6 +337,9 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         }
     }
 
+    /// <summary>
+    /// Captura captura de tela de forma assíncrona.
+    /// </summary>
     private static async Task<string?> CaptureScreenshotAsync(
         IPage page, string absDir, string relDir, string name)
     {
@@ -386,6 +395,9 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         return redacted;
     }
 
+    /// <summary>
+    /// Adiciona console.
+    /// </summary>
     private static void AddConsole(List<BrowserConsoleEntry> entries, string type, string text)
     {
         if (entries.Count < 200)
@@ -394,6 +406,9 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         }
     }
 
+    /// <summary>
+    /// Retorna Markdown de o item.
+    /// </summary>
     private static string Markdown(BrowserVerificationReport report)
     {
         var sb = new StringBuilder();
@@ -422,26 +437,44 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Obtém o valor de uma propriedade do objeto informado.
+    /// </summary>
     private static string? Prop(JsonElement el, string name) =>
         el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var p)
             && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
+    /// <summary>
+    /// Retorna número de o item.
+    /// </summary>
     private static int? Num(JsonElement el, string name) =>
         el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var p)
             && p.TryGetInt32(out var v) ? v : null;
 
+    /// <summary>
+    /// Verifica a condição associada a valor booleano.
+    /// </summary>
     private static bool Bool(JsonElement el, string name, bool defaultValue) =>
         el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var p)
             && p.ValueKind is JsonValueKind.True or JsonValueKind.False
                 ? p.GetBoolean() : defaultValue;
 
+    /// <summary>
+    /// Retorna os dados de clip.
+    /// </summary>
     private static string Clip(string? value, int max = MaxEntryChars) =>
         string.IsNullOrEmpty(value) ? string.Empty
             : value.Length <= max ? value.ReplaceLineEndings(" ")
             : value[..max].ReplaceLineEndings(" ") + "…";
 
+    /// <summary>
+    /// Produz uma versão segura de valor informado.
+    /// </summary>
     private static string Safe(string value) =>
         string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
 
+    /// <summary>
+    /// Normaliza o valor informado.
+    /// </summary>
     private static string Normalize(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 }

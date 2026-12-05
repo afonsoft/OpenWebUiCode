@@ -112,6 +112,9 @@ public sealed class AttentionInboxState(ApiService api) : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Consulta periodicamente loop de forma assíncrona.
+    /// </summary>
     private async Task PollLoopAsync(CancellationToken ct)
     {
         try
@@ -132,7 +135,9 @@ public sealed class AttentionInboxState(ApiService api) : IAsyncDisposable
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public ValueTask DisposeAsync()
     {
         _loop?.Cancel();

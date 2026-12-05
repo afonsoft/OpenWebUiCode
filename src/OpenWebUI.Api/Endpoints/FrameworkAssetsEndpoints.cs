@@ -13,9 +13,15 @@ namespace OpenWebUI.Api.Endpoints;
 /// </summary>
 public static partial class FrameworkAssetsEndpoints
 {
+    /// <summary>
+    /// Valida nome.
+    /// </summary>
     [GeneratedRegex("^[A-Za-z0-9._-]+$")]
     private static partial Regex ValidName();
 
+    /// <summary>
+    /// Valida ext.
+    /// </summary>
     [GeneratedRegex("^[a-z0-9]{1,10}$")]
     private static partial Regex ValidExt();
 
@@ -34,6 +40,9 @@ public static partial class FrameworkAssetsEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Atende a operação.
+    /// </summary>
     private static IResult Serve(string stem, string ext, HttpContext http, IWebHostEnvironment env)
     {
         if (stem.Contains("..", StringComparison.Ordinal)
@@ -75,6 +84,9 @@ public static partial class FrameworkAssetsEndpoints
         return Results.File(file.CreateReadStream(), ContentType(ext));
     }
 
+    /// <summary>
+    /// Retorna os dados de conteúdo tipo.
+    /// </summary>
     private static string ContentType(string ext) => ext switch
     {
         "wasm" => "application/wasm",
@@ -83,6 +95,9 @@ public static partial class FrameworkAssetsEndpoints
         _ => "application/octet-stream"
     };
 
+    /// <summary>
+    /// Tenta executar compressed e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static IFileInfo? TryCompressed(
         IFileProvider root, string fileName, string acceptEncoding, out string encoding)
     {

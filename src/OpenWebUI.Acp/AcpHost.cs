@@ -19,6 +19,9 @@ internal sealed class AcpHost
     /// <summary>Token Bearer exigido a los clientes (OPENWEBUI_ACP_TOKEN).</summary>
     public string? Token { get; }
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe AcpHost.
+    /// </summary>
     public AcpHost(string baseUrl, string? token)
     {
         Token = token;
@@ -40,9 +43,15 @@ internal sealed class AcpHost
         }
     }
 
+    /// <summary>
+    /// Envia uma resposta de sucesso.
+    /// </summary>
     public void Reply(JsonElement? id, object result) =>
         Send(new { jsonrpc = "2.0", id, result });
 
+    /// <summary>
+    /// Envia uma resposta de erro.
+    /// </summary>
     public void ReplyError(JsonElement? id, int code, string message) =>
         Send(new { jsonrpc = "2.0", id, error = new { code, message } });
 

@@ -90,6 +90,9 @@ public sealed partial class ToolCallView
         return names;
     }
 
+    /// <summary>
+    /// Cria o resultado de delegate.
+    /// </summary>
     private static JsonElement? DelegateResult(ChatMessageModel m, string name)
     {
         if (!name.EndsWith("delegate_task", StringComparison.Ordinal)
@@ -103,6 +106,9 @@ public sealed partial class ToolCallView
             : null;
     }
 
+    /// <summary>
+    /// Retorna os dados de child conversa link.
+    /// </summary>
     [GeneratedRegex(@"/c/([A-Za-z0-9_-]+)")]
     private static partial Regex ChildChatLink();
 }

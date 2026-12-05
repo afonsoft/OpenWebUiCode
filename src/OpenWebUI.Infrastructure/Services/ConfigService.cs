@@ -41,6 +41,9 @@ public class ConfigService(AppDbContext db, HybridCache cache)
         return result is null ? defaultValue : result;
     }
 
+    /// <summary>
+    /// Obtém os dados de from db de forma assíncrona.
+    /// </summary>
     private async Task<T> GetFromDbAsync<T>(string key, T defaultValue, CancellationToken ct)
     {
         var entry = await db.ConfigEntries.AsNoTracking()
@@ -62,6 +65,9 @@ public class ConfigService(AppDbContext db, HybridCache cache)
 
     // Nullable<T> e T compartilham o slot — um SetAsync("k", false) deve
     // invalidar o GetAsync<bool?>("k") (mesmo valor serializado no DB).
+    /// <summary>
+    /// Retorna a chave de cache ou estado para cache.
+    /// </summary>
     private static string CacheKey<T>(string key) =>
         $"cfg:{key}:{(Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T)).FullName}";
 
@@ -198,6 +204,9 @@ public class ConfigService(AppDbContext db, HybridCache cache)
         return secret;
     }
 
+    /// <summary>
+    /// Retorna os bytes de random number generator.
+    /// </summary>
     private static byte[] RandomNumberGeneratorBytes(int length)
     {
         var bytes = new byte[length];

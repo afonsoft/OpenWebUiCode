@@ -26,6 +26,19 @@ estilo VS Code e pipeline de revisão em worktree.
 
 > **English version:** [README.md](README.md)
 
+## Visão
+
+**Visão de negócio:** transformar o Open WebUI em uma control plane confiável para
+agentes de codificação, tanto para uso individual quanto em equipe: cada execução de
+código fica isolada em sua própria worktree de repositório, auditável por eventos
+duráveis, revisável antes do merge e segura por meio de limites explícitos de permissão.
+
+**Visão técnica:** preservar a paridade com o Open WebUI upstream enquanto o fork .NET
+evolui como um runtime modular de agentes. Domínio e contratos de aplicação permanecem
+independentes de framework; a infraestrutura concentra persistência, providers, sandbox
+e integrações externas; a API hospeda a orquestração durável; o cliente Blazor permanece
+como uma interface operacional fina.
+
 ## Open WebUI (original) vs opencode vs oh-my-pi vs este fork
 
 O roadmap de agente foi benchmarked contra o [opencode](https://github.com/sst/opencode)
@@ -297,6 +310,22 @@ Detalhes por funcionalidade (com screenshots): [docs/pt/RECURSOS-AGENTE.md](docs
 - **RAG, Knowledge, Arena, Canais/Notas/Calendário, Admin (usuários, conexões,
   servidores MCP, integrações), i18n em 8 locales, shell PWA offline**
 
+## Estrutura do repositório
+
+| Caminho | Responsabilidade |
+|---|---|
+| `src/OpenWebUI.Domain` | Entidades e estado de domínio independentes de framework |
+| `src/OpenWebUI.Application` | DTOs, contratos e interfaces de serviço compartilhados entre API/cliente |
+| `src/OpenWebUI.Infrastructure` | EF Core/SQLite, providers, tools de agente, SCM/worktrees, sandbox, memória, automações e serviços operacionais |
+| `src/OpenWebUI.Api` | Minimal APIs, orquestração durável de runs, SSE/SignalR, autenticação e hosting do WASM |
+| `src/OpenWebUI.Client` | UI Blazor WebAssembly, painéis de workspace, streaming de chat e telas de configuração |
+| `src/OpenWebUI.Acp` | Host ACP stdio para integração com editores |
+| `src/OpenWebUI.Mcp` | Servidor MCP que expõe capacidades do Open WebUI a agentes externos |
+| `tests/` | Testes NUnit de API/infraestrutura e testes bUnit do cliente |
+| `docs/` | Arquitetura, deploy, CI/CD, recursos de agente, análises e SPECs entregues |
+| `.specs/` | SPECs SDD em andamento; SPECs entregues são arquivadas em `docs/specs/` |
+| `tools/`, `scripts/` | Drift guards de CI, verificações de qualidade, harnesses de performance e utilitários de manutenção |
+
 ## Início rápido
 
 ```bash
@@ -330,6 +359,13 @@ dotnet test OpenWebUI.slnx   # 3000+ testes de API + testes de cliente (NUnit)
 ```
 
 Gate de cobertura via Coverlet + ratchet (`.ci/coverage-baseline.txt` só sobe).
+
+| Suíte | Escala | Medição de cobertura |
+|---|---:|---|
+| API + infraestrutura | 3.500+ testes NUnit | XML do Coverlet, excluindo cliente/testes/migrations/código gerado |
+| Cliente WASM | 184 testes bUnit/NUnit | Executada na mesma solução; o assembly do cliente fica fora do gate de linha |
+| Baseline do gate | ratchetado para cima na `main` | 89,87% linha / 77,82% branch no baseline atual |
+
 
 ## Qualidade e CI
 

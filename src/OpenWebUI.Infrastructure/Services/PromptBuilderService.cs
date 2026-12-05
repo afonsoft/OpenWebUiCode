@@ -90,6 +90,9 @@ public static class PromptBuilderService
         return prompt.Length <= MaxPromptChars ? prompt : prompt[..MaxPromptChars];
     }
 
+    /// <summary>
+    /// Acrescenta persona.
+    /// </summary>
     private static void AppendPersona(StringBuilder sb, GenerationContext ctx)
     {
         if (ctx.Persona == "custom")
@@ -102,6 +105,9 @@ public static class PromptBuilderService
         }
     }
 
+    /// <summary>
+    /// Acrescenta style.
+    /// </summary>
     private static void AppendStyle(StringBuilder sb, GenStyle style)
     {
         if (StyleDirectives.TryGetValue(style.Preset, out var directive))
@@ -128,6 +134,9 @@ public static class PromptBuilderService
         }
     }
 
+    /// <summary>
+    /// Acrescenta projects.
+    /// </summary>
     private static void AppendProjects(StringBuilder sb, GenerationContext ctx)
     {
         if (ctx.Projects is not { Count: > 0 } projects)
@@ -155,6 +164,9 @@ public static class PromptBuilderService
         }
     }
 
+    /// <summary>
+    /// Acrescenta integrations.
+    /// </summary>
     private static void AppendIntegrations(StringBuilder sb, GenerationContext ctx)
     {
         if (ctx.Integrations is not { Count: > 0 } integrations)

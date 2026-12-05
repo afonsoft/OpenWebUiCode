@@ -302,10 +302,16 @@ public sealed class WorktreeService(
         }
     }
 
+    /// <summary>
+    /// Resolve o caminho de base metadados.
+    /// </summary>
     private static string BaseMetadataPath(string worktreePath) =>
         worktreePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + BaseMetadataSuffix;
 
+    /// <summary>
+    /// Resolve diff base de forma assíncrona.
+    /// </summary>
     private static async Task<string?> ResolveDiffBaseAsync(
         string worktreePath, string? mainWorkdir, CancellationToken ct)
     {
@@ -332,10 +338,16 @@ public sealed class WorktreeService(
         return mergeBase is not null && IsGitSha(mergeBase) ? mergeBase : null;
     }
 
+    /// <summary>
+    /// Verifica se o commit existe no repositório de forma assíncrona.
+    /// </summary>
     private static async Task<bool> CommitExistsAsync(
         string worktreePath, string sha, CancellationToken ct) =>
         await RunGitAsync(worktreePath, ct, "cat-file", "-e", sha + "^{commit}") is not null;
 
+    /// <summary>
+    /// Tenta executar resolve fluxo principal workdir e indica se a operação foi bem-sucedida de forma assíncrona.
+    /// </summary>
     private static async Task<string?> TryResolveMainWorkdirAsync(
         string worktreePath, CancellationToken ct)
     {
@@ -357,6 +369,9 @@ public sealed class WorktreeService(
             : null;
     }
 
+    /// <summary>
+    /// Lê os dados de recorded base de forma assíncrona.
+    /// </summary>
     private static async Task<string?> ReadRecordedBaseAsync(
         string worktreePath, CancellationToken ct)
     {
@@ -377,9 +392,15 @@ public sealed class WorktreeService(
         }
     }
 
+    /// <summary>
+    /// Verifica se Git sha atende à condição esperada.
+    /// </summary>
     private static bool IsGitSha(string value) =>
         value.Length is 40 or 64 && value.All(Uri.IsHexDigit);
 
+    /// <summary>
+    /// Tenta executar remoção e indica se a operação foi bem-sucedida.
+    /// </summary>
     private void TryDelete(string dir)
     {
         try
@@ -392,6 +413,9 @@ public sealed class WorktreeService(
         }
     }
 
+    /// <summary>
+    /// Tenta executar remoção arquivo e indica se a operação foi bem-sucedida.
+    /// </summary>
     private void TryDeleteFile(string path)
     {
         try
@@ -547,6 +571,9 @@ public sealed class WorktreeService(
         }
     }
 
+    /// <summary>
+    /// Executa um comando Git de forma assíncrona.
+    /// </summary>
     private static async Task<string?> RunGitAsync(string workdir, CancellationToken ct, params string[] args)
     {
         var (code, stdout, _) = await RunGitInputAsync(workdir, null, ct, args);
@@ -611,6 +638,9 @@ public sealed class WorktreeService(
         }
     }
 
+    /// <summary>
+    /// Seleciona o primeiro item de linha.
+    /// </summary>
     private static string FirstLine(string text)
     {
         var line = text.Split('\n')
@@ -619,6 +649,9 @@ public sealed class WorktreeService(
         return line.Length > MaxErrorChars ? line[..MaxErrorChars] : line;
     }
 
+    /// <summary>
+    /// Remove ou substitui conteúdo inseguro do valor informado.
+    /// </summary>
     private static string Sanitize(string id)
     {
         var chars = id.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_');

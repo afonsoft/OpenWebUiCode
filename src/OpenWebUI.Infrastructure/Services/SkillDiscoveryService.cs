@@ -239,12 +239,18 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         return budget;
     }
 
+    /// <summary>
+    /// Verifica skills.
+    /// </summary>
     private static IReadOnlyList<RepoEntry> ScanSkills(
         string? workdir, bool includeGlobal, string? home) =>
         ScanRoots(RootsInPrecedenceOrder(
             workdir, SkillRoots, includeGlobal ? GlobalSkillRoots : null, home),
             "SKILL.md", filePerEntry: true);
 
+    /// <summary>
+    /// Verifica comandos.
+    /// </summary>
     private static IReadOnlyList<RepoEntry> ScanCommands(
         string? workdir, bool includeGlobal, string? home) =>
         ScanRoots(RootsInPrecedenceOrder(
@@ -289,6 +295,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     /// </summary>
     internal static Func<string?>? HomeResolver { get; set; }
 
+    /// <summary>
+    /// Resolve home.
+    /// </summary>
     private static string? ResolveHome(string? home)
     {
         if (!string.IsNullOrWhiteSpace(home))
@@ -389,6 +398,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         return new AgentsMcpConfig(servers.Values.ToList(), warnings);
     }
 
+    /// <summary>
+    /// Analisa os dados de mcp JSON.
+    /// </summary>
     private static List<AgentsMcpServer> ParseMcpJson(string file, List<string> warnings)
     {
         var parsed = new List<AgentsMcpServer>();
@@ -653,6 +665,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         return map;
     }
 
+    /// <summary>
+    /// Acrescenta arquivo.
+    /// </summary>
     private static int AppendFile(StringBuilder sb, string full, string rel, int budget)
     {
         FileInfo info;
@@ -691,6 +706,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         return take + rel.Length + 16;
     }
 
+    /// <summary>
+    /// Verifica se reparse point atende à condição esperada.
+    /// </summary>
     private static bool IsReparsePoint(string path)
     {
         try
@@ -701,9 +719,15 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         catch (UnauthorizedAccessException) { return true; }
     }
 
+    /// <summary>
+    /// Retorna os dados de relative.
+    /// </summary>
     private static string Relative(string workdir, string full) =>
         Path.GetRelativePath(workdir, full).Replace(Path.DirectorySeparatorChar, '/');
 
+    /// <summary>
+    /// Seleciona o primeiro item de linha.
+    /// </summary>
     private static string? FirstLine(string body)
     {
         foreach (var line in body.Split('\n'))

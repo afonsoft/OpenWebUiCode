@@ -75,6 +75,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         private readonly Subscriber _subscriber;
         private bool _disposed;
 
+        /// <summary>
+        /// Inicializa uma nova instância da classe SessionHandle.
+        /// </summary>
         internal SessionHandle(
             Entry entry, Subscriber subscriber,
             string scrollback)
@@ -99,7 +102,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         /// <summary>Redimensiona o PTY.</summary>
         public Task ResizeAsync(int cols, int rows) => _entry.Session.ResizeAsync(cols, rows);
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Libera os recursos utilizados pela instância.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -296,6 +301,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         return true;
     }
 
+    /// <summary>
+    /// Processa o evento de saída.
+    /// </summary>
     private void OnOutput(Entry entry, string chunk)
     {
         lock (entry.Scrollback)
@@ -319,6 +327,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Processa o evento de exit.
+    /// </summary>
     private void OnExit(string id, Entry entry, int code)
     {
         entry.ExitCode = code;
@@ -338,6 +349,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         _ = RaiseTerminalAttentionAsync(id, entry);
     }
 
+    /// <summary>
+    /// Sinaliza que o terminal requer atenção do usuário de forma assíncrona.
+    /// </summary>
     private async Task RaiseTerminalAttentionAsync(string id, Entry entry)
     {
         if (_scopes is null || entry.SkipAttention)
@@ -360,6 +374,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Produz uma versão segura de invoke de forma assíncrona.
+    /// </summary>
     private async Task SafeInvokeAsync(Func<string, Task> fn, string arg)
     {
         try
@@ -372,6 +389,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Produz uma versão segura de invoke de forma assíncrona.
+    /// </summary>
     private async Task SafeInvokeAsync(Func<int, Task> fn, int arg)
     {
         try
@@ -385,6 +405,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
     }
 
     // Loop de varredura com timing real de processo — não determinístico em CI.
+    /// <summary>
+    /// Executa o loop de limpeza periódica das sessões de terminal.
+    /// </summary>
     [ExcludeFromCodeCoverage]
     private async Task SweepLoopAsync()
     {
@@ -417,7 +440,9 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         }
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         await _sweepCts.CancelAsync().ConfigureAwait(false);

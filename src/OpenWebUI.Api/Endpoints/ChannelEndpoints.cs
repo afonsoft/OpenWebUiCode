@@ -41,6 +41,9 @@ public static class ChannelEndpoints
         channels.MapGet("/{id}/pinned", ListPinnedAsync);
     }
 
+    /// <summary>
+    /// Lista os dados de canais de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListChannelsAsync(
         HttpContext http, AppDbContext db, AccessControlService access, CancellationToken ct)
     {
@@ -94,6 +97,9 @@ public static class ChannelEndpoints
             unreadByChannel[c.Id], c.CreatedAt)));
     }
 
+    /// <summary>
+    /// Cria canal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateChannelAsync(
         [FromBody] CreateChannelRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -142,6 +148,9 @@ public static class ChannelEndpoints
             channel.Members.Count, AdminRole, 0, channel.CreatedAt));
     }
 
+    /// <summary>
+    /// Obtém os dados de canal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetChannelAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -167,6 +176,9 @@ public static class ChannelEndpoints
             myRole, channel.CreatedAt, membership));
     }
 
+    /// <summary>
+    /// Atualiza os dados de canal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateChannelAsync(
         string id, [FromBody] UpdateChannelRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -198,6 +210,9 @@ public static class ChannelEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Remove os dados de canal de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteChannelAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -220,6 +235,9 @@ public static class ChannelEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Lista os dados de mensagens de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListMessagesAsync(
         string id, HttpContext http, AppDbContext db,
         [FromQuery] int skip = 0, [FromQuery] int take = 0, CancellationToken ct = default)
@@ -261,6 +279,9 @@ public static class ChannelEndpoints
             reactions.GetValueOrDefault(m.Id, []), m.CreatedAt)));
     }
 
+    /// <summary>
+    /// Publica mensagem de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> PostMessageAsync(
         string id, [FromBody] CreateChannelMessageRequest request,
         HttpContext http, AppDbContext db,
@@ -328,6 +349,9 @@ public static class ChannelEndpoints
         return Results.Ok(response);
     }
 
+    /// <summary>
+    /// Adiciona members de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> AddMembersAsync(
         string id, [FromBody] AddChannelMembersRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -364,6 +388,9 @@ public static class ChannelEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Remove member de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> RemoveMemberAsync(
         string id, string userId,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -510,6 +537,9 @@ public static class ChannelEndpoints
             reactions.GetValueOrDefault(m.Id, []), m.CreatedAt)));
     }
 
+    /// <summary>
+    /// Alterna o estado de reaction de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ToggleReactionAsync(
         string id, string mid, string emoji, bool add,
         HttpContext http, ChannelReactionDeps deps, CancellationToken ct)
@@ -560,16 +590,25 @@ public static class ChannelEndpoints
         return Results.Ok(aggregate);
     }
 
+    /// <summary>
+    /// Adiciona reaction de forma assíncrona.
+    /// </summary>
     private static Task<IResult> AddReactionAsync(
         string id, string mid, string emoji,
         HttpContext http, AppDbContext db, IHubContext<ChatHub> hub, CancellationToken ct) =>
         ToggleReactionAsync(id, mid, emoji, true, http, new ChannelReactionDeps(db, hub), ct);
 
+    /// <summary>
+    /// Remove reaction de forma assíncrona.
+    /// </summary>
     private static Task<IResult> RemoveReactionAsync(
         string id, string mid, string emoji,
         HttpContext http, AppDbContext db, IHubContext<ChatHub> hub, CancellationToken ct) =>
         ToggleReactionAsync(id, mid, emoji, false, http, new ChannelReactionDeps(db, hub), ct);
 
+    /// <summary>
+    /// Atualiza os dados de pinned de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetPinnedAsync(
         string id, string mid, bool pinned,
         HttpContext http, AppDbContext db,
@@ -599,11 +638,17 @@ public static class ChannelEndpoints
         return Results.Ok(new { status = true, is_pinned = pinned });
     }
 
+    /// <summary>
+    /// Fixa mensagem de forma assíncrona.
+    /// </summary>
     private static Task<IResult> PinMessageAsync(
         string id, string mid,
         HttpContext http, AppDbContext db, IHubContext<ChatHub> hub, CancellationToken ct) =>
         SetPinnedAsync(id, mid, true, http, db, hub, ct);
 
+    /// <summary>
+    /// Desafixa mensagem de forma assíncrona.
+    /// </summary>
     private static Task<IResult> UnpinMessageAsync(
         string id, string mid,
         HttpContext http, AppDbContext db, IHubContext<ChatHub> hub, CancellationToken ct) =>
@@ -761,6 +806,9 @@ public static class ChannelEndpoints
         }
     }
 
+    /// <summary>
+    /// Carrega membership de forma assíncrona.
+    /// </summary>
     private static async Task<(User? user, Channel? channel)> LoadMembershipAsync(
         HttpContext http, string channelId, AppDbContext db, CancellationToken ct)
     {
@@ -786,6 +834,9 @@ public static class ChannelEndpoints
         return (user, channel);
     }
 
+    /// <summary>
+    /// Carrega with papel de forma assíncrona.
+    /// </summary>
     private static async Task<(User? user, Channel? channel, string? role)> LoadWithRoleAsync(
         HttpContext http, string channelId, AppDbContext db, CancellationToken ct)
     {
@@ -802,6 +853,9 @@ public static class ChannelEndpoints
         return (user, channel, role);
     }
 
+    /// <summary>
+    /// Obtém as permissões de acesso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAccessAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -820,6 +874,9 @@ public static class ChannelEndpoints
         return Results.Ok(new { access_grants = AccessControlService.Parse(channel.AccessGrantsJson) });
     }
 
+    /// <summary>
+    /// Atualiza as permissões de acesso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAccessAsync(
         string id, [FromBody] AccessUpdateRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -858,9 +915,15 @@ public static class ChannelEndpoints
             is not AccessControlService.None;
     }
 
+    /// <summary>
+    /// Verifica se o usuário é administrador do canal.
+    /// </summary>
     private static bool IsChannelAdmin(User user, string? role) =>
         user.Role == AdminRole || role == AdminRole;
 
+    /// <summary>
+    /// Obtém o usuário autenticado atual de forma assíncrona.
+    /// </summary>
     private static async Task<User?> CurrentUserAsync(
         HttpContext http, AppDbContext db, CancellationToken ct) =>
         await AuthEndpoints.FindUserAsync(http, db, ct);

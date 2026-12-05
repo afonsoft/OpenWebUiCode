@@ -50,6 +50,9 @@ public class WebLoaderService(IHttpClientFactory httpFactory)
         return isHtml ? HtmlToText(raw) : raw;
     }
 
+    /// <summary>
+    /// Lê os dados de bounded de forma assíncrona.
+    /// </summary>
     private async Task<string> ReadBoundedAsync(HttpContent content, CancellationToken ct)
     {
         await using var stream = await content.ReadAsStreamAsync(ct);
@@ -127,6 +130,9 @@ public class WebLoaderService(IHttpClientFactory httpFactory)
         return sb.ToString().Trim();
     }
 
+    /// <summary>
+    /// Extrai vídeo identificador.
+    /// </summary>
     private static string? ExtractVideoId(string url)
     {
         var m = Regex.Match(url,

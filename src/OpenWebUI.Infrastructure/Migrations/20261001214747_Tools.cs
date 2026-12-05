@@ -7,7 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Tools : Migration
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações aplicadas quando a migration é executada.
+       /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -48,7 +50,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                 column: "UserId");
         }
 
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações executadas para reverter a migration.
+       /// </summary>
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(

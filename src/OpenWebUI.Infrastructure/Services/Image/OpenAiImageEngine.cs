@@ -15,7 +15,9 @@ public sealed class OpenAiImageEngine(IHttpClientFactory httpClientFactory) : Im
     /// <inheritdoc />
     public override bool SupportsEdit => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     public override async Task<IReadOnlyList<byte[]>> GenerateAsync(
         ImagesConfig config, string prompt, int n, string? size, CancellationToken ct)
     {
@@ -47,7 +49,9 @@ public sealed class OpenAiImageEngine(IHttpClientFactory httpClientFactory) : Im
         return images;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Edita o registro informado de forma assíncrona.
+    /// </summary>
     public override async Task<byte[]> EditAsync(
         ImagesConfig config, byte[] sourceImage, string prompt, string? size, CancellationToken ct)
     {
@@ -72,7 +76,9 @@ public sealed class OpenAiImageEngine(IHttpClientFactory httpClientFactory) : Im
         return bytes ?? throw new InvalidOperationException("Resposta de edição sem imagem.");
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     public override async Task<(bool Ok, string Detail)> TestAsync(ImagesConfig config, CancellationToken ct)
     {
         try
@@ -86,6 +92,9 @@ public sealed class OpenAiImageEngine(IHttpClientFactory httpClientFactory) : Im
         catch (TaskCanceledException ex) { return (false, ex.Message); }
     }
 
+    /// <summary>
+    /// Resolve bytes de forma assíncrona.
+    /// </summary>
     private async Task<byte[]?> ResolveBytesAsync(JsonNode? item, ImagesConfig config, CancellationToken ct)
     {
         var b64 = item?["b64_json"]?.GetValue<string>();

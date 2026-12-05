@@ -86,6 +86,9 @@ public static class ChatPipeline
         WebSearchService WebSearch, WorkspaceRepoService Repos,
         IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors);
 
+    /// <summary>
+    /// Executa a operação assíncrona de enriquecimento solicitação.
+    /// </summary>
     public static async Task<ChatCompletionRequest> EnrichRequestAsync(
         ChatCompletionRequest request,
         User user,
@@ -574,6 +577,9 @@ public static class ChatPipeline
         RunLoopCheckpoint? Resume = null,
         TimeSpan? ToolProgressInterval = null);
 
+    /// <summary>
+    /// Executa a operação de ferramenta loop de forma assíncrona.
+    /// </summary>
     public static async Task<ToolLoopOutcome?> RunToolLoopAsync(
         ChatCompletionRequest effective,
         IReadOnlyList<Tool> tools,
@@ -1023,6 +1029,9 @@ public static class ChatPipeline
         ProviderService Providers, ToolLoopCallbacks? Callbacks,
         Microsoft.Extensions.Logging.ILogger? Log);
 
+    /// <summary>
+    /// Resolve retry de forma assíncrona.
+    /// </summary>
     private static async Task<int?> ResolveRetryAsync(
         ToolLoopMutable state, RetryCtx ctx,
         Exception ex, int attempt, int timeouts, CancellationToken ct)
@@ -1335,6 +1344,9 @@ public static class ChatPipeline
     /// n/max da série de nudges da run).</summary>
     private sealed record TurnGuardNudge(string Reminder, int N, int Max);
 
+    /// <summary>
+    /// Executa a operação assíncrona de inject turn guard nudge.
+    /// </summary>
     private static async Task InjectTurnGuardNudgeAsync(
         ToolLoopMutable state, ProviderCompletion step, TurnGuardNudge nudge,
         ToolLoopCallbacks? callbacks,
@@ -1630,6 +1642,9 @@ public static class ChatPipeline
         Microsoft.Extensions.Logging.ILogger? Log,
         TimeSpan? ToolProgressInterval);
 
+    /// <summary>
+    /// Executa as chamadas de ferramenta de forma assíncrona.
+    /// </summary>
     private static async Task RunToolCallsAsync(
         ToolCallLoopCtx ctx, IReadOnlyList<ProviderToolCall> calls,
         CancellationToken ct)
@@ -1889,6 +1904,9 @@ public static class ChatPipeline
         WorkspaceRepoService Repos,
         IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor>? PromptContributors = null);
 
+    /// <summary>
+    /// Tenta executar a operação de arena e indica se foi bem-sucedida de forma assíncrona.
+    /// </summary>
     public static async Task<bool> TryRunArenaAsync(
         ChatCompletionRequest request,
         string modelKey,

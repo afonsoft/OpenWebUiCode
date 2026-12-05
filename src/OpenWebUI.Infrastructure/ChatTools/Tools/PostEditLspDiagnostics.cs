@@ -84,6 +84,9 @@ internal static class PostEditLspDiagnostics
         return files.Count == 0 ? null : (text.ToString().TrimEnd(), new { files });
     }
 
+    /// <summary>
+    /// Retorna os dados de severidade nome.
+    /// </summary>
     private static string SeverityName(int severity) => severity switch
     {
         1 => "error",

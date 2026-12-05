@@ -296,6 +296,9 @@ public partial class McpClientService(
         }
     }
 
+    /// <summary>
+    /// Lê os dados de resource core de forma assíncrona.
+    /// </summary>
     private static async Task<string> ReadResourceCoreAsync(
         McpClient client, string uri, CancellationToken ct)
     {
@@ -523,6 +526,9 @@ public partial class McpClientService(
         return env;
     }
 
+    /// <summary>
+    /// Constrói spec JSON.
+    /// </summary>
     private static string BuildSpecJson(McpServer server, McpClientTool tool)
     {
         var spec = new Dictionary<string, object?>
@@ -540,6 +546,9 @@ public partial class McpClientService(
         return JsonSerializer.Serialize(spec, JsonOptions);
     }
 
+    /// <summary>
+    /// Analisa os dados de argumentos.
+    /// </summary>
     private static IReadOnlyDictionary<string, object?> ParseArguments(string argumentsJson)
     {
         var args = new Dictionary<string, object?>();
@@ -562,6 +571,9 @@ public partial class McpClientService(
         return args;
     }
 
+    /// <summary>
+    /// Serializa resultado.
+    /// </summary>
     private static string SerializeResult(CallToolResult result)
     {
         var parts = new List<string>();
@@ -728,6 +740,9 @@ public partial class McpClientService(
             : value;
     }
 
+    /// <summary>
+    /// Retorna a expressão regular usada para ambiente referência.
+    /// </summary>
     [GeneratedRegex(@"^\$\{(?<v>[A-Za-z_][A-Za-z0-9_]*)\}$|^\{env:(?<v>[A-Za-z_][A-Za-z0-9_]*)\}$|^\$(?<v>[A-Za-z_][A-Za-z0-9_]*)$")]
     private static partial Regex EnvRefRegex();
 
@@ -751,16 +766,28 @@ public partial class McpClientService(
             tags: ["mcp"],
             cancellationToken: ct).AsTask();
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para ferramentas cache.
+    /// </summary>
     private static string ToolsCacheKey(string serverId) => $"mcp-tools:{serverId}";
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para prompts cache.
+    /// </summary>
     private static string PromptsCacheKey(string serverId) => $"mcp-prompts:{serverId}";
 
+    /// <summary>
+    /// Gera um identificador textual normalizado.
+    /// </summary>
     private static string Slug(string value)
     {
         var slug = SlugRegex().Replace(value, "_");
         return string.IsNullOrEmpty(slug) ? "x" : slug;
     }
 
+    /// <summary>
+    /// Gera o slug de expressão regular.
+    /// </summary>
     [GeneratedRegex("[^a-zA-Z0-9_-]+")]
     private static partial Regex SlugRegex();
 }

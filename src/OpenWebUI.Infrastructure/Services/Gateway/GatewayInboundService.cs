@@ -267,6 +267,9 @@ public sealed class GatewayInboundService(
         GatewayChannel Channel, GatewayPeer Peer, Chat Chat, string Model,
         string Content, GatewayInboundMessage Inbound, long Now);
 
+    /// <summary>
+    /// Enfileira execução de forma assíncrona.
+    /// </summary>
     private async Task EnqueueRunAsync(InboundRun r, CancellationToken ct)
     {
         var (channel, peer, chat, model, content, inbound, now) = r;
@@ -346,6 +349,9 @@ public sealed class GatewayInboundService(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Retorna trecho de o item.
+    /// </summary>
     private static string? Excerpt(string? text) =>
         text switch
         {
@@ -354,6 +360,9 @@ public sealed class GatewayInboundService(
             _ => text[..200],
         };
 
+    /// <summary>
+    /// Seleciona o primeiro modelo disponível.
+    /// </summary>
     private static string? FirstModel(string modelsJson)
     {
         try

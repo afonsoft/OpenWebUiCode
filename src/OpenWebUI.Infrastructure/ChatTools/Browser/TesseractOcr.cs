@@ -98,6 +98,9 @@ public sealed class TesseractOcr(ILogger<TesseractOcr> logger)
             : ((left.Value + right!.Value) / 2, (top!.Value + bottom!.Value) / 2);
     }
 
+    /// <summary>
+    /// Resolve a referência necessária.
+    /// </summary>
     private void Resolve()
     {
         if (_resolved)
@@ -126,6 +129,9 @@ public sealed class TesseractOcr(ILogger<TesseractOcr> logger)
     }
 
     // Spawn do binário tesseract — depende do host; CI pode não ter.
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     [ExcludeFromCodeCoverage]
     private async Task<string?> RunAsync(string pngPath, string[] extra, CancellationToken ct)
     {

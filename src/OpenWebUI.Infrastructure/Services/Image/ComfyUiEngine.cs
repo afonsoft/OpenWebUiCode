@@ -13,7 +13,9 @@ public sealed class ComfyUiEngine(IHttpClientFactory httpClientFactory) : ImageE
     /// <inheritdoc />
     public override string Name => "comfyui";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     public override async Task<IReadOnlyList<byte[]>> GenerateAsync(
         ImagesConfig config, string prompt, int n, string? size, CancellationToken ct)
     {
@@ -87,7 +89,9 @@ public sealed class ComfyUiEngine(IHttpClientFactory httpClientFactory) : ImageE
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     public override async Task<(bool Ok, string Detail)> TestAsync(ImagesConfig config, CancellationToken ct)
     {
         try

@@ -31,6 +31,9 @@ public static class GitHubEndpoints
         wrepo.MapPost("/merge-worktree", MergeWorktreeAsync);
     }
 
+    /// <summary>
+    /// Obtém a configuração atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetConfigAsync(
         HttpContext http, AppDbContext db, GitHubService github, CancellationToken ct)
     {
@@ -67,6 +70,9 @@ public static class GitHubEndpoints
         return Results.Ok(new GitHubConfigResponse(true, login));
     }
 
+    /// <summary>
+    /// Limpa token de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ClearTokenAsync(
         HttpContext http, AppDbContext db, GitHubService github, CancellationToken ct)
     {
@@ -80,6 +86,9 @@ public static class GitHubEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Lista os dados de repos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListReposAsync(
         HttpContext http, AppDbContext db, GitHubService github, CancellationToken ct)
     {
@@ -92,6 +101,9 @@ public static class GitHubEndpoints
         return Results.Ok(await github.ListReposAsync(user.Id, ct));
     }
 
+    /// <summary>
+    /// Lista os dados de branches de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListBranchesAsync(
         string owner, string repo,
         HttpContext http, AppDbContext db, GitHubService github, CancellationToken ct)
@@ -108,6 +120,9 @@ public static class GitHubEndpoints
             : Results.Ok(branches);
     }
 
+    /// <summary>
+    /// Obtém os dados de binding de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetBindingAsync(
         HttpContext http, AppDbContext db, WorkspaceRepoService repos, CancellationToken ct)
     {
@@ -202,6 +217,9 @@ public static class GitHubEndpoints
             result.Merged, result.Applied, result.Conflicts, result.Error));
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de unbind repo.
+    /// </summary>
     private static async Task<IResult> UnbindRepoAsync(
         HttpContext http, AppDbContext db, WorkspaceRepoService repos, CancellationToken ct)
     {

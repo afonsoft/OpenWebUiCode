@@ -35,6 +35,9 @@ public static class McpEndpoints
         group.MapGet("/{id}/tools", ListToolsAsync);
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, HybridCache cache, CancellationToken ct)
     {
@@ -57,6 +60,9 @@ public static class McpEndpoints
         return Results.Ok(servers.Select(ToResponse));
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         [FromBody] McpServerUpsertRequest request,
         HttpContext http, AppDbContext db, HybridCache cache, CancellationToken ct)
@@ -93,6 +99,9 @@ public static class McpEndpoints
         return Results.Ok(ToResponse(server));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, [FromBody] McpServerUpsertRequest request,
         HttpContext http, AppDbContext db, HybridCache cache, CancellationToken ct)
@@ -154,6 +163,9 @@ public static class McpEndpoints
         return Results.Ok(ToResponse(server));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db, HybridCache cache, CancellationToken ct)
     {
@@ -178,6 +190,9 @@ public static class McpEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de atualização.
+    /// </summary>
     private static async Task<IResult> RefreshAsync(
         string id, HttpContext http, AppDbContext db,
         McpClientService mcp, HybridCache cache, CancellationToken ct)
@@ -205,6 +220,9 @@ public static class McpEndpoints
         }
     }
 
+    /// <summary>
+    /// Lista os dados de ferramentas de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListToolsAsync(
         string id, HttpContext http, AppDbContext db, HybridCache cache, CancellationToken ct)
     {
@@ -266,6 +284,9 @@ public static class McpEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Exige que o usuário atual seja administrador de forma assíncrona.
+    /// </summary>
     private static async Task<User?> RequireAdminAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -273,6 +294,9 @@ public static class McpEndpoints
         return user?.Role == UserRoles.Admin ? user : null;
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static McpServerResponse ToResponse(McpServer s) =>
         new(
             s.Id,
@@ -287,6 +311,9 @@ public static class McpEndpoints
             s.LastError,
             s.CreatedAt);
 
+    /// <summary>
+    /// Analisa os dados de headers.
+    /// </summary>
     private static Dictionary<string, string> ParseHeaders(string? json) =>
         McpClientService.ParseHeaders(json);
 }

@@ -37,7 +37,9 @@ public sealed class FileListBuiltinTool(ExternalAccessRegistry? external = null)
     public bool SafeInParallel => true;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -134,6 +136,9 @@ public sealed class FileListBuiltinTool(ExternalAccessRegistry? external = null)
 
     private const int WorkspaceEntriesCap = WorkspaceFiles.MaxEntries;
 
+    /// <summary>
+    /// Formata tamanho.
+    /// </summary>
     private static string FormatSize(long bytes) => bytes switch
     {
         < 1024 => $"{bytes} B",
@@ -204,7 +209,9 @@ public sealed class FileReadBuiltinTool(
     private const int MaxBatchChars = 256 * 1024;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -461,7 +468,9 @@ public sealed class FileGrepBuiltinTool(
     public bool SafeInParallel => true;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -636,6 +645,9 @@ public sealed class FileGrepBuiltinTool(
         return (matches, scanned);
     }
 
+    /// <summary>
+    /// Lê os dados de linhas de forma assíncrona.
+    /// </summary>
     private static async IAsyncEnumerable<string> ReadLinesAsync(
         string path, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
@@ -680,7 +692,9 @@ public sealed class FileGlobBuiltinTool(ReferenceService? refs = null,
     public bool SafeInParallel => true;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -778,7 +792,9 @@ public sealed class FileWriteBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -853,6 +869,9 @@ public sealed class FileWriteBuiltinTool(
         });
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     internal static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "\n[diff truncado]";
 }
@@ -896,7 +915,9 @@ public sealed class FileEditBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -1041,6 +1062,9 @@ public sealed class FileEditBuiltinTool(
         });
     }
 
+    /// <summary>
+    /// Retorna os dados de ocorrências.
+    /// </summary>
     private static int Occurrences(string haystack, string needle)
     {
         if (needle.Length == 0)
@@ -1059,6 +1083,9 @@ public sealed class FileEditBuiltinTool(
         return count;
     }
 
+    /// <summary>
+    /// Substitui primeiro.
+    /// </summary>
     private static string ReplaceFirst(string text, string oldValue, string newValue)
     {
         var i = text.IndexOf(oldValue, StringComparison.Ordinal);

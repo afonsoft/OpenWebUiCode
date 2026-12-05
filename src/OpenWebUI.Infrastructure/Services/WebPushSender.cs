@@ -15,7 +15,9 @@ public sealed class WebPushSender(
     IHttpClientFactory httpClientFactory,
     ILogger<WebPushSender> logger) : IWebPushSender
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// Envia os dados informados de forma assíncrona.
+    /// </summary>
     public async Task<IWebPushSender.Result> SendAsync(
         string endpoint, string p256dh, string auth,
         string payloadJson, CancellationToken cancellationToken = default)
@@ -52,6 +54,9 @@ public sealed class WebPushSender(
         }
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string endpoint) =>
         endpoint.Length <= 60 ? endpoint : endpoint[..57] + "...";
 }

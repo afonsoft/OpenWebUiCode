@@ -71,7 +71,9 @@ public sealed class ShellExecBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -372,6 +374,9 @@ public sealed class ShellExecBuiltinTool(
     private static BuiltinToolResult PolicyRefusal(string message) =>
         new(message, Refused: true, RefuseReason: message);
 
+    /// <summary>
+    /// Executa a operação Git de segredo staging check de forma assíncrona.
+    /// </summary>
     internal static async Task<BuiltinToolResult?> GitSecretStagingCheckAsync(
         string command, string workdir, CancellationToken ct)
     {

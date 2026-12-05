@@ -57,6 +57,9 @@ public static class NotificationEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(HttpContext http, AppDbContext db, bool global)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, http.RequestAborted);
@@ -67,6 +70,9 @@ public static class NotificationEndpoints
         return webhook is null ? Results.NotFound() : Results.Ok(Map(webhook));
     }
 
+    /// <summary>
+    /// Salva os dados informados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SaveAsync(HttpContext http, AppDbContext db, bool global)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, http.RequestAborted);
@@ -101,6 +107,9 @@ public static class NotificationEndpoints
         return Results.Ok(Map(webhook));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(HttpContext http, AppDbContext db, bool global)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, http.RequestAborted);
@@ -114,6 +123,9 @@ public static class NotificationEndpoints
         return Results.Ok(new { ok = true });
     }
 
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> TestAsync(
         HttpContext http, AppDbContext db, NotificationService notifications, bool global)
     {
@@ -129,6 +141,9 @@ public static class NotificationEndpoints
         return Results.Ok(new WebhookTestResponse(status, status is >= 200 and < 300));
     }
 
+    /// <summary>
+    /// Obtém os dados de vapid chave de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetVapidKeyAsync(
         HttpContext http, AppDbContext db, VapidKeyService vapid)
     {
@@ -141,6 +156,9 @@ public static class NotificationEndpoints
             : Results.Ok(new VapidPublicKeyResponse(publicKey));
     }
 
+    /// <summary>
+    /// Salva push subscription de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SavePushSubscriptionAsync(HttpContext http, AppDbContext db)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, http.RequestAborted);
@@ -186,6 +204,9 @@ public static class NotificationEndpoints
         return Results.Ok(new { subscribed = true });
     }
 
+    /// <summary>
+    /// Remove os dados de push subscription de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeletePushSubscriptionAsync(
         HttpContext http, AppDbContext db, string endpoint)
     {
@@ -212,6 +233,9 @@ public static class NotificationEndpoints
         return Results.Ok(new { subscribed = false });
     }
 
+    /// <summary>
+    /// Lista os dados de feed de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListFeedAsync(
         HttpContext http, AppDbContext db, int? page, int? pageSize, bool? unread)
     {
@@ -248,6 +272,9 @@ public static class NotificationEndpoints
         return Results.Ok(new NotificationPageResponse(items, total, unreadCount, pageNum));
     }
 
+    /// <summary>
+    /// Marca feed leitura de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> MarkFeedReadAsync(
         HttpContext http, AppDbContext db, string id)
     {
@@ -265,6 +292,9 @@ public static class NotificationEndpoints
         return Results.Ok(new { ok = true });
     }
 
+    /// <summary>
+    /// Marca todos feed leitura de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> MarkAllFeedReadAsync(HttpContext http, AppDbContext db)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, http.RequestAborted);
@@ -278,10 +308,16 @@ public static class NotificationEndpoints
         return Results.Ok(new { ok = true, read = updated });
     }
 
+    /// <summary>
+    /// Localiza os dados solicitados de forma assíncrona.
+    /// </summary>
     private static Task<NotificationWebhook?> FindAsync(AppDbContext db, User user, bool global, CancellationToken ct) =>
         db.NotificationWebhooks.FirstOrDefaultAsync(
             w => global ? w.OwnerId == null : w.OwnerId == user.Id, ct);
 
+    /// <summary>
+    /// Mapeia os elementos correspondentes.
+    /// </summary>
     private static NotificationWebhookResponse Map(NotificationWebhook w) => new(
         w.Id, w.Url,
         w.Events.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),

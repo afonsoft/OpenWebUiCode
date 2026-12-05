@@ -30,6 +30,9 @@ public static class KnowledgeEndpoints
         knowledge.MapGet("/{id}/access", GetAccessAsync);
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, AccessControlService access, CancellationToken ct)
     {
@@ -55,6 +58,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(collections);
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         [FromBody] CreateKnowledgeRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -93,6 +99,9 @@ public static class KnowledgeEndpoints
             collection.Id, collection.Name, collection.Description, 0, collection.CreatedAt));
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         string id, HttpContext http, AppDbContext db,
         AccessControlService access, CancellationToken ct)
@@ -120,6 +129,9 @@ public static class KnowledgeEndpoints
             collection.CreatedAt, files));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, [FromBody] UpdateKnowledgeRequest request,
         HttpContext http, AppDbContext db,
@@ -157,6 +169,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db,
         AccessControlService access, CancellationToken ct)
@@ -178,6 +193,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Reindexa a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ReindexAsync(
         string id, HttpContext http, AppDbContext db, RagService rag,
         AccessControlService access, CancellationToken ct)
@@ -225,6 +243,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(new { status = true, indexed, failed });
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de batch remoção.
+    /// </summary>
     private static async Task<IResult> BatchDeleteAsync(
         [FromBody] BatchKnowledgeRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -250,6 +271,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(new { deleted = owned.Count });
     }
 
+    /// <summary>
+    /// Adiciona arquivo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> AddFileAsync(
         string id, [FromBody] AddKnowledgeFileRequest request,
         HttpContext http, AppDbContext db, RagService rag,
@@ -293,6 +317,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(new { status = true, indexed });
     }
 
+    /// <summary>
+    /// Remove arquivo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> RemoveFileAsync(
         string id, string fileId,
         HttpContext http, AppDbContext db,
@@ -322,6 +349,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Carrega os dados necessários de forma assíncrona.
+    /// </summary>
     private static async Task<(User? user, KnowledgeCollection? collection)> LoadAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -336,6 +366,9 @@ public static class KnowledgeEndpoints
         return (user, collection);
     }
 
+    /// <summary>
+    /// Atualiza as permissões de acesso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAccessAsync(
         string id, [FromBody] AccessUpdateRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -364,6 +397,9 @@ public static class KnowledgeEndpoints
         return Results.Ok(new { status = true, access_grants = request.AccessGrants });
     }
 
+    /// <summary>
+    /// Obtém as permissões de acesso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAccessAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {

@@ -16,6 +16,9 @@ namespace OpenWebUI.Acp;
 /// <c>Program</c> global do OpenWebUI.Api.</summary>
 internal static class Program
 {
+    /// <summary>
+    /// Executa o fluxo principal da aplicação.
+    /// </summary>
     private static async Task Main()
     {
         // S1075 won't-fix: default local documentado, sobrescrito por OPENWEBUI_URL.

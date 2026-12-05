@@ -46,7 +46,9 @@ public sealed class ApplyPatchBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -175,6 +177,9 @@ public sealed class ApplyPatchBuiltinTool(
         _ => (null, $"Operação desconhecida '{op.Kind}'."),
     };
 
+    /// <summary>
+    /// Calcula add texto.
+    /// </summary>
     private static (string? NewText, string? Error) ComputeAddText(
         PatchOp op, string rel, bool exists)
     {
@@ -190,6 +195,9 @@ public sealed class ApplyPatchBuiltinTool(
         return (newText, null);
     }
 
+    /// <summary>
+    /// Calcula atualização texto.
+    /// </summary>
     private static (string? NewText, string? Error) ComputeUpdateText(
         PatchOp op, string rel, bool exists, string? oldText,
         string? fullMove, string? relMove)
@@ -222,6 +230,9 @@ public sealed class ApplyPatchBuiltinTool(
         return (newText, null);
     }
 
+    /// <summary>
+    /// Calcula remoção texto.
+    /// </summary>
     private static (string? NewText, string? Error) ComputeDeleteText(string rel, bool exists) =>
         exists
             ? (null, null)

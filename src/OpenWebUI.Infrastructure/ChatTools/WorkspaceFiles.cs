@@ -220,12 +220,18 @@ public static class WorkspaceFiles
         };
     }
 
+    /// <summary>
+    /// Acrescenta and próximo.
+    /// </summary>
     private static int AppendAndNext(StringBuilder sb, string text, int next)
     {
         sb.Append(text);
         return next;
     }
 
+    /// <summary>
+    /// Acrescenta glob star.
+    /// </summary>
     private static int AppendGlobStar(StringBuilder sb, string pattern, int i)
     {
         if (i + 1 < pattern.Length && pattern[i + 1] == '*')
@@ -246,6 +252,9 @@ public static class WorkspaceFiles
         return i + 1;
     }
 
+    /// <summary>
+    /// Acrescenta char class.
+    /// </summary>
     private static int AppendCharClass(StringBuilder sb, string pattern, int i)
     {
         var end = pattern.IndexOf(']', i + 1);
@@ -270,6 +279,9 @@ public static class WorkspaceFiles
         return end + 1;
     }
 
+    /// <summary>
+    /// Acrescenta alternation.
+    /// </summary>
     private static int AppendAlternation(StringBuilder sb, string pattern, int i)
     {
         var close = pattern.IndexOf('}', i + 1);
@@ -335,6 +347,9 @@ public static class WorkspaceFiles
         }
     }
 
+    /// <summary>
+    /// Empilha um subdiretório durante a travessia do workspace.
+    /// </summary>
     private static void PushSubDir(
         Stack<(string Dir, int Depth)> stack, string entry, int depth, int maxDepth)
     {

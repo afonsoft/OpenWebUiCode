@@ -32,6 +32,9 @@ public static class AutomationEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static AutomationResponse ToResponse(Automation a) => new(
         a.Id, a.Name, a.Prompt, a.ModelId, a.ScheduleKind,
         a.IntervalMinutes, a.TimeOfDay, a.Weekday, a.Enabled,
@@ -40,6 +43,9 @@ public static class AutomationEndpoints
         a.MisfirePolicy, a.ConsecutiveFailures,
         a.TimeZoneId, a.CronExpression, a.ApprovalPreset);
 
+    /// <summary>
+    /// Valida os dados informados.
+    /// </summary>
     internal static string? Validate(AutomationUpsertRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Name)) return "Nome obrigatório.";
@@ -105,6 +111,9 @@ public static class AutomationEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Aplica as alterações necessárias.
+    /// </summary>
     private static void Apply(Automation a, AutomationUpsertRequest r)
     {
         a.Name = r.Name.Trim();
@@ -132,6 +141,9 @@ public static class AutomationEndpoints
         }
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -145,6 +157,9 @@ public static class AutomationEndpoints
         return Results.Ok(items.Select(ToResponse));
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -154,6 +169,9 @@ public static class AutomationEndpoints
         return Results.Ok(ToResponse(automation));
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         AutomationUpsertRequest request,
         HttpContext http, AppDbContext db,
@@ -174,6 +192,9 @@ public static class AutomationEndpoints
         return Results.Ok(ToResponse(automation));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, AutomationUpsertRequest request,
         HttpContext http, AppDbContext db,
@@ -192,6 +213,9 @@ public static class AutomationEndpoints
         return Results.Ok(ToResponse(automation));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -204,6 +228,9 @@ public static class AutomationEndpoints
         return Results.Ok(true);
     }
 
+    /// <summary>
+    /// Lista os dados de execuções de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListRunsAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -219,6 +246,9 @@ public static class AutomationEndpoints
         return Results.Ok(runs.Select(r => ToRunResponse(r, automation.Name)));
     }
 
+    /// <summary>
+    /// Lista os dados de execuções in intervalo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListRunsInRangeAsync(
         long from, long to,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -283,6 +313,9 @@ public static class AutomationEndpoints
                 .Select(r => ToRunResponse(r, automation.Name)).ToList()));
     }
 
+    /// <summary>
+    /// Executa imediatamente a rotina ou automação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> RunNowAsync(
         string id, HttpContext http, AppDbContext db,
         AutomationService service, CancellationToken ct)
@@ -297,10 +330,16 @@ public static class AutomationEndpoints
         return Results.Ok(ToRunResponse(run, automation.Name));
     }
 
+    /// <summary>
+    /// Converte o objeto atual para execução resposta.
+    /// </summary>
     private static AutomationRunResponse ToRunResponse(AutomationRun r, string name) => new(
         r.Id, r.AutomationId, name, r.Status, r.Error, r.ChatId, r.StartedAt, r.FinishedAt,
         r.ActionKind, r.Output, r.Missed, r.RunId);
 
+    /// <summary>
+    /// Localiza um registro pertencente ao usuário de forma assíncrona.
+    /// </summary>
     private static async Task<(User?, Automation?)> FindOwnedAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {

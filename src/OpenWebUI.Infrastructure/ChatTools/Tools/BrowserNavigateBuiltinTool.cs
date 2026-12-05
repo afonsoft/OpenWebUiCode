@@ -42,7 +42,9 @@ public sealed class BrowserNavigateBuiltinTool(
     /// <inheritdoc />
     public override ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -81,6 +83,9 @@ public sealed class BrowserNavigateBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Encurta a operação.
+    /// </summary>
     private static string Short(PlaywrightException ex) =>
         ex.Message.Length > 200 ? ex.Message[..200] : ex.Message;
 }

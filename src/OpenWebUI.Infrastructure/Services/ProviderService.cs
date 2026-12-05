@@ -120,6 +120,9 @@ public class ProviderService(
             cancellationToken: ct);
     }
 
+    /// <summary>
+    /// Busca todos modelos de forma assíncrona.
+    /// </summary>
     private async Task<List<ModelInfo>> FetchAllModelsAsync(
         ConnectionsConfig connections, CancellationToken ct)
     {
@@ -149,6 +152,9 @@ public class ProviderService(
         return models;
     }
 
+    /// <summary>
+    /// Busca typed modelos de forma assíncrona.
+    /// </summary>
     private async Task<List<ModelInfo>> FetchTypedModelsAsync(
         ProviderConnection provider, CancellationToken ct) =>
         provider.Type switch
@@ -160,6 +166,9 @@ public class ProviderService(
             _ => [],
         };
 
+    /// <summary>
+    /// Retorna os dados de conexões impressão digital.
+    /// </summary>
     private static string ConnectionsFingerprint(ConnectionsConfig c)
     {
         var raw = string.Join('\n', c.OllamaBaseUrls) + '|'
@@ -562,6 +571,9 @@ public class ProviderService(
                 .Concat(global.ProvidersOrEmpty).Concat(synthTyped).ToList());
     }
 
+    /// <summary>
+    /// Mescla names.
+    /// </summary>
     private static IReadOnlyList<string>? MergeNames(
         IReadOnlyList<string>? first, IReadOnlyList<string>? second) =>
         (first is { Count: > 0 } || second is { Count: > 0 })
@@ -706,6 +718,9 @@ public class ProviderService(
         return models.Select(m => m.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Move índice to front.
+    /// </summary>
     private static IReadOnlyList<T> MoveIndexToFront<T>(IReadOnlyList<T> list, int i)
     {
         var copy = list.ToList();
@@ -715,6 +730,9 @@ public class ProviderService(
         return copy;
     }
 
+    /// <summary>
+    /// Move índice to front or null.
+    /// </summary>
     private static IReadOnlyList<T>? MoveIndexToFrontOrNull<T>(
         IReadOnlyList<T>? list, int i) =>
         list is { Count: > 0 } && i < list.Count ? MoveIndexToFront(list, i) : list;
@@ -1346,6 +1364,9 @@ public class ProviderService(
         return streamed;
     }
 
+    /// <summary>
+    /// Constrói open IA solicitação.
+    /// </summary>
     private HttpRequestMessage BuildOpenAiRequest(
         ChatCompletionRequest request,
         ConnectionsConfig connections,
@@ -1776,6 +1797,9 @@ public class ProviderService(
     /// <summary>Diagnóstico acumulado do round streamed OpenAI.</summary>
     private sealed class OpenAiStreamDiag
     {
+        /// <summary>
+        /// Inicializa uma nova instância da classe OpenAiStreamDiag.
+        /// </summary>
         public OpenAiStreamDiag()
         {
             // Diagnóstico do round: contadores estruturais alimentam o
@@ -1877,15 +1901,18 @@ public class ProviderService(
         /// <summary>Calls já extraídas de blocos completos.</summary>
         public IReadOnlyList<ProviderToolCall> Calls => _calls;
 
-        /// <summary>Alimenta um pedaço; devolve só o que é seguro exibir.</summary>
+        /// <summary>
+        /// Retorna feed de o item.
+        /// </summary>
         public string Feed(string piece)
         {
             _pending.Append(piece);
             return Drain(flush: false);
         }
 
-        /// <summary>Fim do stream: devolve o resto seguro; bloco truncado
-        /// ainda entrega os invokes completos que couberem.</summary>
+        /// <summary>
+        /// Descarrega a operação.
+        /// </summary>
         public string Flush() => Drain(flush: true);
 
         /// <summary>Uso one-shot (resposta buffered): limpa o texto e coleta
@@ -1897,6 +1924,9 @@ public class ProviderService(
             return (visible, [.. filter.Calls]);
         }
 
+        /// <summary>
+        /// Remove e retorna os itens acumulados do buffer.
+        /// </summary>
         private string Drain(bool flush)
         {
             var text = _pending.ToString();
@@ -2178,6 +2208,9 @@ public class ProviderService(
         Dictionary<int, (string Id, string Name, StringBuilder Args)> OpenTools,
         ProviderStreamCtx Sink);
 
+    /// <summary>
+    /// Executa a operação de ollama linha de forma assíncrona.
+    /// </summary>
     private static async Task<(ProviderUsage? Usage, string? DoneReason)> ProcessOllamaLineAsync(
         JsonNode? node,
         ProviderUsage? usage,
@@ -2329,12 +2362,18 @@ public class ProviderService(
     private const string SseDoneLine = "data: [DONE]";
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// Localiza typed connection.
+    /// </summary>
     private static ProviderConnection FindTypedConnection(
         ConnectionsConfig connections, string type) =>
         connections.ProvidersOrEmpty.FirstOrDefault(p =>
             string.Equals(p.Type, type, StringComparison.OrdinalIgnoreCase))
         ?? throw new InvalidOperationException($"Nenhuma conexão '{type}' configurada.");
 
+    /// <summary>
+    /// Cria uma nova instância de anthropic solicitação.
+    /// </summary>
     private static HttpRequestMessage NewAnthropicRequest(
         ProviderConnection connection, JsonObject payload,
         ChatCompletionRequest? request = null)
@@ -2712,6 +2751,9 @@ public class ProviderService(
         MarkLastAnthropicUserMessage(payload);
     }
 
+    /// <summary>
+    /// Retorna o marcador de ephemeral.
+    /// </summary>
     private static JsonObject EphemeralMarker() =>
         new() { ["type"] = "ephemeral" };
 
@@ -2743,6 +2785,9 @@ public class ProviderService(
         }
     }
 
+    /// <summary>
+    /// Converte o objeto atual para JSON node.
+    /// </summary>
     private static JsonNode? ToJsonNode(object? value) => value switch
     {
         JsonElement e => JsonNode.Parse(e.GetRawText()),
@@ -2817,6 +2862,9 @@ public class ProviderService(
             FinishReason: Str(Prop(json, "stop_reason")));
     }
 
+    /// <summary>
+    /// Conclui anthropic de forma assíncrona.
+    /// </summary>
     private async Task<string> CompleteAnthropicAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
@@ -2830,6 +2878,9 @@ public class ProviderService(
         return ParseAnthropicResponse(json).Content;
     }
 
+    /// <summary>
+    /// Conclui anthropic with ferramentas de forma assíncrona.
+    /// </summary>
     private async Task<ProviderCompletion> CompleteAnthropicWithToolsAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
@@ -3027,6 +3078,9 @@ public class ProviderService(
         public int? CacheReadTokens { get; set; }
         public int? CacheWriteTokens { get; set; }
 
+        /// <summary>
+        /// Converte o objeto atual para uso.
+        /// </summary>
         public ProviderUsage? ToUsage() =>
             InputTokens is null && OutputTokens is null
             && CacheReadTokens is null && CacheWriteTokens is null
@@ -3185,6 +3239,9 @@ public class ProviderService(
         }
     }
 
+    /// <summary>
+    /// Emite texto no formato de streaming da Anthropic.
+    /// </summary>
     private static async Task EmitAnthropicTextAsync(
         JsonNode? delta,
         StringBuilder content,
@@ -3235,6 +3292,9 @@ public class ProviderService(
 
     // ---------------- Google AI Studio (Gemini API) ----------------
 
+    /// <summary>
+    /// Cria uma nova instância de Google solicitação.
+    /// </summary>
     private static HttpRequestMessage NewGoogleRequest(
         ProviderConnection connection, string model, bool stream, JsonObject payload,
         ChatCompletionRequest? request = null)
@@ -3689,6 +3749,9 @@ public class ProviderService(
                 ? Str(Prop(fc[0], "finishReason")) : null);
     }
 
+    /// <summary>
+    /// Conclui Google de forma assíncrona.
+    /// </summary>
     private async Task<string> CompleteGoogleAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
@@ -3708,6 +3771,9 @@ public class ProviderService(
         return ParseGoogleResponse(json).Content;
     }
 
+    /// <summary>
+    /// Conclui Google with ferramentas de forma assíncrona.
+    /// </summary>
     private async Task<ProviderCompletion> CompleteGoogleWithToolsAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
@@ -3824,6 +3890,9 @@ public class ProviderService(
         return delta.Count > 0 ? delta : null;
     }
 
+    /// <summary>
+    /// Constrói Google tail alteração incremental.
+    /// </summary>
     private static JsonObject? BuildGoogleTailDelta(
         ReasoningMarkupFilter markupContent,
         ReasoningMarkupFilter markupReasoning)
@@ -3842,6 +3911,9 @@ public class ProviderService(
         return delta.Count > 0 ? delta : null;
     }
 
+    /// <summary>
+    /// Cria uma nova instância de chunk alteração incremental.
+    /// </summary>
     private static JsonObject NewChunkDelta(JsonObject delta) => new()
     {
         [ObjectKey] = "chat.completion.chunk",
@@ -4073,6 +4145,9 @@ public class ProviderService(
         Func<string, CancellationToken, Task>? OnDelta,
         Func<string, CancellationToken, Task>? OnReasoning);
 
+    /// <summary>
+    /// Emite uma parte de texto no formato de streaming do Google.
+    /// </summary>
     private static async Task EmitGoogleTextPartAsync(
         JsonNode? part,
         string text,
@@ -4579,6 +4654,9 @@ public class ProviderService(
             ReasoningTokens: thought, CachedTokens: cached);
     }
 
+    /// <summary>
+    /// Conclui Google interactions de forma assíncrona.
+    /// </summary>
     private async Task<string> CompleteGoogleInteractionsAsync(
         ChatCompletionRequest request, ProviderConnection connection,
         CancellationToken ct)
@@ -4591,6 +4669,9 @@ public class ProviderService(
         return ParseGoogleInteractionsResponse(json).Content;
     }
 
+    /// <summary>
+    /// Conclui Google interactions with ferramentas de forma assíncrona.
+    /// </summary>
     private async Task<ProviderCompletion> CompleteGoogleInteractionsWithToolsAsync(
         ChatCompletionRequest request, ProviderConnection connection,
         CancellationToken ct)
@@ -5179,6 +5260,9 @@ public class ProviderService(
         }
     }
 
+    /// <summary>
+    /// Seleciona o primeiro item de base URL.
+    /// </summary>
     private static string? FirstBaseUrl(ConnectionsConfig connections) =>
         connections.OllamaBaseUrls.FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
 
@@ -5187,6 +5271,9 @@ public class ProviderService(
     private static bool IsOmniroute(string? baseUrl) =>
         baseUrl?.Contains("omniroute", StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>
+    /// Conclui ollama de forma assíncrona.
+    /// </summary>
     private async Task<string> CompleteOllamaAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
@@ -5227,6 +5314,9 @@ public class ProviderService(
         return content;
     }
 
+    /// <summary>
+    /// Conclui open IA de forma assíncrona.
+    /// </summary>
     private async Task<string> CompleteOpenAiAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
@@ -5275,6 +5365,9 @@ public class ProviderService(
         return content;
     }
 
+    /// <summary>
+    /// Executa o streaming de respostas do Ollama.
+    /// </summary>
     private async IAsyncEnumerable<string> StreamOllamaAsync(
         ChatCompletionRequest request,
         ConnectionsConfig connections,
@@ -5436,12 +5529,18 @@ public class ProviderService(
         };
     }
 
+    /// <summary>
+    /// Mapeia ollama param.
+    /// </summary>
     private static string MapOllamaParam(string key) => key switch
     {
         MaxTokensKey => "num_predict",
         _ => key,
     };
 
+    /// <summary>
+    /// Executa o streaming de respostas OpenAI-compatíveis.
+    /// </summary>
     private async IAsyncEnumerable<string> StreamOpenAiAsync(
         ChatCompletionRequest request,
         ConnectionsConfig connections,
@@ -5520,6 +5619,9 @@ public class ProviderService(
     /// </summary>
     private sealed class DeltaFilterChain
     {
+        /// <summary>
+        /// Inicializa uma nova instância da classe DeltaFilterChain.
+        /// </summary>
         public DeltaFilterChain(bool forReasoning = false) =>
             Markup = new ReasoningMarkupFilter(keepInnerText: forReasoning);
 
@@ -5530,8 +5632,14 @@ public class ProviderService(
         /// com tools — sem tools viram apenas markup removido).</summary>
         public IReadOnlyList<ProviderToolCall> Calls => Dsml.Calls;
 
+        /// <summary>
+        /// Retorna feed de o item.
+        /// </summary>
         public string Feed(string piece) => Markup.Feed(Dsml.Feed(piece));
 
+        /// <summary>
+        /// Descarrega a operação.
+        /// </summary>
         public string Flush() => Markup.Feed(Dsml.Flush()) + Markup.Flush();
     }
 
@@ -5620,6 +5728,9 @@ public class ProviderService(
         return $"data: {chunk.ToJsonString(JsonOptions)}";
     }
 
+    /// <summary>
+    /// Seleciona o primeiro item de open IA connection.
+    /// </summary>
     private static (int Index, string BaseUrl) FirstOpenAiConnection(ConnectionsConfig connections)
     {
         for (var i = 0; i < connections.OpenAiBaseUrls.Count; i++)
@@ -5633,6 +5744,9 @@ public class ProviderService(
         throw new InvalidOperationException("Nenhuma conexão OpenAI configurada.");
     }
 
+    /// <summary>
+    /// Remove espaços ou excesso de slash.
+    /// </summary>
     private static string TrimSlash(string url) => url.TrimEnd('/');
 
     /// <summary>

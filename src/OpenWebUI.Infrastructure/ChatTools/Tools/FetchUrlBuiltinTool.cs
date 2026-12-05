@@ -43,7 +43,9 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
     public bool SafeInParallel => true;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -115,6 +117,9 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
         });
     }
 
+    /// <summary>
+    /// Resolve encoding.
+    /// </summary>
     private static Encoding ResolveEncoding(string? charset)
     {
         if (!string.IsNullOrWhiteSpace(charset))
@@ -144,22 +149,37 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
         return text.Trim();
     }
 
+    /// <summary>
+    /// Retorna a expressão regular usada para drop blocks.
+    /// </summary>
     [GeneratedRegex(
         @"<(script|style|noscript|template|svg|head)[\s>][\s\S]*?</\1\s*>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex DropBlocksRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para block to newline.
+    /// </summary>
     [GeneratedRegex(
         @"</?(p|div|br|hr|li|ul|ol|tr|table|section|article|header|footer|h[1-6]|blockquote|pre|form|figure|figcaption|nav|aside|main|dl|dt|dd)[^>]*>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex BlockToNewlineRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para algum item tag.
+    /// </summary>
     [GeneratedRegex(@"<[^>]+>", RegexOptions.Compiled)]
     private static partial Regex AnyTagRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para collapse espaço em branco.
+    /// </summary>
     [GeneratedRegex(@"[^\S\n]+", RegexOptions.Compiled)]
     private static partial Regex CollapseWhitespaceRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para collapse newlines.
+    /// </summary>
     [GeneratedRegex(@"\n{3,}", RegexOptions.Compiled)]
     private static partial Regex CollapseNewlinesRegex();
 }

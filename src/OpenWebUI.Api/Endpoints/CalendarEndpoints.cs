@@ -28,6 +28,9 @@ public static class CalendarEndpoints
         group.MapDelete("/events/{eventId}", DeleteEventAsync);
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, AccessControlService access, CancellationToken ct)
     {
@@ -46,6 +49,9 @@ public static class CalendarEndpoints
         return Results.Ok(items);
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         [FromBody] CreateCalendarRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -74,6 +80,9 @@ public static class CalendarEndpoints
         return Results.Ok(ToResponse(calendar));
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         string id, HttpContext http, AppDbContext db,
         AccessControlService access, CancellationToken ct)
@@ -93,6 +102,9 @@ public static class CalendarEndpoints
         return Results.Ok(ToResponse(calendar));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, [FromBody] UpdateCalendarRequest request,
         HttpContext http, AppDbContext db,
@@ -123,6 +135,9 @@ public static class CalendarEndpoints
         return Results.Ok(ToResponse(calendar));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -144,6 +159,9 @@ public static class CalendarEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Atualiza as permissões de acesso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAccessAsync(
         string id, [FromBody] AccessUpdateRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -169,6 +187,9 @@ public static class CalendarEndpoints
         return Results.Ok(new { status = true, access_grants = request.AccessGrants });
     }
 
+    /// <summary>
+    /// Lista os dados de eventos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListEventsAsync(
         HttpContext http, AppDbContext db, AccessControlService access,
         [FromQuery] long? from = null, [FromQuery] long? to = null,
@@ -189,6 +210,9 @@ public static class CalendarEndpoints
         return Results.Ok(filtered);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de busca eventos.
+    /// </summary>
     private static async Task<IResult> SearchEventsAsync(
         HttpContext http, AppDbContext db, AccessControlService access,
         [FromQuery] string? query = null, CancellationToken ct = default)
@@ -211,6 +235,9 @@ public static class CalendarEndpoints
         return Results.Ok(filtered);
     }
 
+    /// <summary>
+    /// Cria evento de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateEventAsync(
         [FromBody] CreateEventRequest request,
         HttpContext http, AppDbContext db,
@@ -251,6 +278,9 @@ public static class CalendarEndpoints
         return Results.Ok(ToResponse(ev));
     }
 
+    /// <summary>
+    /// Atualiza os dados de evento de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateEventAsync(
         string eventId, [FromBody] UpdateEventRequest request,
         HttpContext http, AppDbContext db,
@@ -294,6 +324,9 @@ public static class CalendarEndpoints
         return Results.Ok(ToResponse(ev));
     }
 
+    /// <summary>
+    /// Remove os dados de evento de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteEventAsync(
         string eventId, HttpContext http, AppDbContext db,
         AccessControlService access, CancellationToken ct)
@@ -315,6 +348,9 @@ public static class CalendarEndpoints
         return Results.Ok(new { status = true });
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de readable eventos.
+    /// </summary>
     private static async Task<List<CalendarEvent>> ReadableEventsAsync(
         User user, AppDbContext db, AccessControlService access, CancellationToken ct)
     {
@@ -329,6 +365,9 @@ public static class CalendarEndpoints
             .ToListAsync(ct);
     }
 
+    /// <summary>
+    /// Carrega os dados necessários de forma assíncrona.
+    /// </summary>
     private static async Task<(User? user, Calendar? calendar)> LoadAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -342,6 +381,9 @@ public static class CalendarEndpoints
         return (user, calendar);
     }
 
+    /// <summary>
+    /// Carrega evento de forma assíncrona.
+    /// </summary>
     private static async Task<(User? user, CalendarEvent? ev)> LoadEventAsync(
         HttpContext http, string eventId, AppDbContext db, CancellationToken ct)
     {
@@ -357,15 +399,24 @@ public static class CalendarEndpoints
         return (user, ev);
     }
 
+    /// <summary>
+    /// Valida grants.
+    /// </summary>
     private static bool ValidGrants(List<AccessGrant> grants) =>
         grants.All(g =>
             g.PrincipalType is "user" or "group"
             && !string.IsNullOrWhiteSpace(g.PrincipalId)
             && g.Permission is "read" or "write");
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static CalendarResponse ToResponse(Calendar c) =>
         new(c.Id, c.Name, c.Color, AccessControlService.Parse(c.AccessGrantsJson), c.CreatedAt);
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static CalendarEventResponse ToResponse(CalendarEvent e) =>
         new(e.Id, e.CalendarId, e.Title, e.StartTs, e.EndTs, e.Color, e.Notes, e.CreatedAt);
 }

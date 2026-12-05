@@ -28,6 +28,9 @@ public static class ThemeEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Lista os dados de themes de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListThemesAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -57,6 +60,9 @@ public static class ThemeEndpoints
         });
     }
 
+    /// <summary>
+    /// Cria tema de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateThemeAsync(
         JsonElement request, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -99,6 +105,9 @@ public static class ThemeEndpoints
         return Results.Ok(new UserThemeResponse(row.Id, row.ThemeId, row.Name, row.Active, theme));
     }
 
+    /// <summary>
+    /// Atualiza os dados de ativo tema de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetActiveThemeAsync(
         SetActiveThemeRequest request, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -144,6 +153,9 @@ public static class ThemeEndpoints
         return Results.Ok(new { themeId, mode });
     }
 
+    /// <summary>
+    /// Remove os dados de tema de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteThemeAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -196,6 +208,9 @@ public static class ThemeEndpoints
         }
     }
 
+    /// <summary>
+    /// Lê os dados de selection.
+    /// </summary>
     private static (string ThemeId, string Mode) ReadSelection(User user)
     {
         try
@@ -220,6 +235,9 @@ public static class ThemeEndpoints
         return ("default", "system");
     }
 
+    /// <summary>
+    /// Grava selection.
+    /// </summary>
     private static void WriteSelection(User user, string themeId, string mode)
     {
         Dictionary<string, JsonElement> settings;
@@ -237,6 +255,9 @@ public static class ThemeEndpoints
         user.SettingsJson = JsonSerializer.Serialize(settings);
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static UserThemeResponse? ToResponse(UserTheme row)
     {
         try

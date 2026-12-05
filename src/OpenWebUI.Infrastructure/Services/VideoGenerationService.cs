@@ -90,6 +90,9 @@ public class VideoGenerationService(
         return await engine.TestAsync(video, ct);
     }
 
+    /// <summary>
+    /// Persiste os dados informados de forma assíncrona.
+    /// </summary>
     private async Task<List<FileEntry>> PersistAsync(
         IReadOnlyList<VideoResult> videos, string userId, string uploadDir, CancellationToken ct)
     {

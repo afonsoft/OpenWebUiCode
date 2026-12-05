@@ -199,6 +199,9 @@ internal static class LspWorkspaceEditApplier
             operations.Select(o => o.Description).ToList());
     }
 
+    /// <summary>
+    /// Analisa os dados de entrada.
+    /// </summary>
     private static List<Operation> Parse(JsonElement edit, string root)
     {
         if (edit.ValueKind != JsonValueKind.Object)
@@ -231,6 +234,9 @@ internal static class LspWorkspaceEditApplier
         return operations;
     }
 
+    /// <summary>
+    /// Analisa os dados de documento change.
+    /// </summary>
     private static Operation ParseDocumentChange(JsonElement item, string root)
     {
         if (item.ValueKind == JsonValueKind.Object
@@ -275,6 +281,9 @@ internal static class LspWorkspaceEditApplier
         return new Operation(null, resource, description);
     }
 
+    /// <summary>
+    /// Analisa os dados de texto edits.
+    /// </summary>
     private static IReadOnlyList<TextEditOp> ParseTextEdits(JsonElement edits, string path, string root)
     {
         if (edits.ValueKind != JsonValueKind.Array)
@@ -300,6 +309,9 @@ internal static class LspWorkspaceEditApplier
         return list;
     }
 
+    /// <summary>
+    /// Retorna posição de o item.
+    /// </summary>
     private static int Pos(JsonElement range, string side, string name)
     {
         if (!range.TryGetProperty(side, out var position)
@@ -312,6 +324,9 @@ internal static class LspWorkspaceEditApplier
         return number;
     }
 
+    /// <summary>
+    /// Converte uma URI de workspace do LSP em caminho de arquivo.
+    /// </summary>
     private static string PathForWorkspaceUri(string? uri, string root)
     {
         var path = LspClient.PathForUri(uri);
@@ -342,6 +357,9 @@ internal static class LspWorkspaceEditApplier
         return resolved;
     }
 
+    /// <summary>
+    /// Lê os dados de virtual de forma assíncrona.
+    /// </summary>
     private static async Task<string?> ReadVirtualAsync(string path, CancellationToken ct)
     {
         if (Directory.Exists(path))
@@ -351,6 +369,9 @@ internal static class LspWorkspaceEditApplier
         return File.Exists(path) ? await File.ReadAllTextAsync(path, ct) : null;
     }
 
+    /// <summary>
+    /// Aplica resource.
+    /// </summary>
     private static void ApplyResource(
         Dictionary<string, string?> state, ResourceEdit resource, string root)
     {
@@ -405,6 +426,9 @@ internal static class LspWorkspaceEditApplier
         }
     }
 
+    /// <summary>
+    /// Aplica texto edits.
+    /// </summary>
     private static string ApplyTextEdits(
         string text, IReadOnlyList<TextEditOp> edits, string path, string root)
     {
@@ -438,6 +462,9 @@ internal static class LspWorkspaceEditApplier
         return text;
     }
 
+    /// <summary>
+    /// Retorna deslocamento de o item.
+    /// </summary>
     private static int Offset(string text, int line, int character, string path, string root)
     {
         var start = 0;
@@ -466,6 +493,9 @@ internal static class LspWorkspaceEditApplier
         return start + character;
     }
 
+    /// <summary>
+    /// Retorna os dados de relative.
+    /// </summary>
     private static string Relative(string root, string path) =>
         WorkspaceFiles.RelativeOf(root, path);
 }

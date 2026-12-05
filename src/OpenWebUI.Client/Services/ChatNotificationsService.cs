@@ -35,6 +35,9 @@ public sealed class ChatNotificationsService : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _started;
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe ChatNotificationsService.
+    /// </summary>
     public ChatNotificationsService(
         RealtimeService realtime,
         NavigationManager nav,
@@ -184,6 +187,9 @@ public sealed class ChatNotificationsService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Processa execução concluído.
+    /// </summary>
     private async void HandleRunCompleted(RealtimeService.RunCompletedInfo info)
     {
         try
@@ -219,7 +225,9 @@ public sealed class ChatNotificationsService : IAsyncDisposable
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public ValueTask DisposeAsync()
     {
         _realtime.OnRunCompleted -= HandleRunCompleted;

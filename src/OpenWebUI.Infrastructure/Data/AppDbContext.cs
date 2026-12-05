@@ -231,7 +231,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Auditoria de entregas in/out do gateway.</summary>
     public DbSet<GatewayDelivery> GatewayDeliveries => Set<GatewayDelivery>();
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa o evento de modelo creating.
+    /// </summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>

@@ -71,6 +71,9 @@ public sealed class GeminiContextCacheService(
         }
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private async Task<string?> CreateAsync(
         ProviderConnection connection,
         string model,
@@ -119,6 +122,9 @@ public sealed class GeminiContextCacheService(
         return name;
     }
 
+    /// <summary>
+    /// Atualiza o tempo de vida do cache de contexto.
+    /// </summary>
     private async Task RefreshTtlAsync(
         ProviderConnection connection, string name, CancellationToken ct)
     {
@@ -172,6 +178,9 @@ public sealed class GeminiContextCacheService(
         _entries.Clear();
     }
 
+    /// <summary>
+    /// Envia os dados informados de forma assíncrona.
+    /// </summary>
     private async Task<HttpResponseMessage> SendAsync(
         ProviderConnection connection, HttpMethod method, string url,
         JsonObject? body, CancellationToken ct)
@@ -188,19 +197,34 @@ public sealed class GeminiContextCacheService(
         return await httpClientFactory.CreateClient().SendAsync(request, ct);
     }
 
+    /// <summary>
+    /// Calcula o hash de conteúdo informado.
+    /// </summary>
     private static string Hash(string baseUrl, string model, string systemText) =>
         Convert.ToHexString(
             SHA256.HashData(
                 Encoding.UTF8.GetBytes($"{baseUrl}|{model}|{systemText}")));
 
+    /// <summary>
+    /// Remove espaços ou excesso de slash.
+    /// </summary>
     private static string TrimSlash(string url) => url.TrimEnd('/');
 
+    /// <summary>
+    /// Obtém o valor de uma propriedade do objeto informado.
+    /// </summary>
     private static JsonNode? Prop(JsonNode? node, string name) =>
         node is JsonObject obj ? obj[name] : null;
 
+    /// <summary>
+    /// Converte o valor para texto.
+    /// </summary>
     private static string? Str(JsonNode? node) =>
         node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
+    /// <summary>
+    /// Lê o corpo da resposta respeitando o limite de tamanho.
+    /// </summary>
     private static async Task<string> TruncatedBodyAsync(
         HttpResponseMessage response, CancellationToken ct)
     {

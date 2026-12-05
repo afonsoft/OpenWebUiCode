@@ -7,7 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class ChannelsV2 : Migration
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações aplicadas quando a migration é executada.
+       /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -57,7 +59,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                 column: "ChannelMessageId");
         }
 
-        /// <inheritdoc />
+       /// <summary>
+       /// Define as alterações executadas para reverter a migration.
+       /// </summary>
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(

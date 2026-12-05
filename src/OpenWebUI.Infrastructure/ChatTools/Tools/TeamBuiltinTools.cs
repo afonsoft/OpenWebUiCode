@@ -87,7 +87,9 @@ public sealed class TeamTaskBuiltinTool(IServiceScopeFactory scopeFactory)
     /// <inheritdoc />
     public bool SafeInParallel => false;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -116,6 +118,9 @@ public sealed class TeamTaskBuiltinTool(IServiceScopeFactory scopeFactory)
         };
     }
 
+    /// <summary>
+    /// Lista os dados de tarefas de forma assíncrona.
+    /// </summary>
     private static async Task<BuiltinToolResult> ListTasksAsync(
         AppDbContext db, string teamId, CancellationToken ct)
     {
@@ -136,6 +141,9 @@ public sealed class TeamTaskBuiltinTool(IServiceScopeFactory scopeFactory)
             new { tasks });
     }
 
+    /// <summary>
+    /// Cria tarefa de forma assíncrona.
+    /// </summary>
     private static async Task<BuiltinToolResult> CreateTaskAsync(
         AppDbContext db, JsonElement args, BuiltinToolContext context,
         string teamId, long now, CancellationToken ct)
@@ -167,6 +175,9 @@ public sealed class TeamTaskBuiltinTool(IServiceScopeFactory scopeFactory)
         AppDbContext Db, JsonElement Args, BuiltinToolContext Context,
         string TeamId, string? TaskId, string Op, long Now);
 
+    /// <summary>
+    /// Altera tarefa de forma assíncrona.
+    /// </summary>
     private static async Task<BuiltinToolResult> MutateTaskAsync(
         TaskMutation m, CancellationToken ct)
     {
@@ -279,7 +290,9 @@ public sealed class TeamMessageBuiltinTool(IServiceScopeFactory scopeFactory)
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -438,7 +451,9 @@ public sealed class TeamStatusBuiltinTool(IServiceScopeFactory scopeFactory)
     /// <inheritdoc />
     public bool SafeInParallel => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

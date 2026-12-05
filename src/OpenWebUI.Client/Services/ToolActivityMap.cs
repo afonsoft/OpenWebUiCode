@@ -31,6 +31,9 @@ public static class ToolActivityMap
     /// <summary>Somente a chave i18n da atividade (para o chip de status).</summary>
     public static string KeyFor(string toolName) => Map(toolName, null).Key;
 
+    /// <summary>
+    /// Gera a chave de for.
+    /// </summary>
     private static string KeyFor(ReadOnlySpan<char> suffix)
     {
         var name = suffix.ToString().ToLowerInvariant();
@@ -95,6 +98,9 @@ public static class ToolActivityMap
         };
     }
 
+    /// <summary>
+    /// Verifica se o item está presente.
+    /// </summary>
     private static bool Contains(string name, params string[] keywords) =>
         keywords.Any(k => name.Contains(k, StringComparison.OrdinalIgnoreCase));
 

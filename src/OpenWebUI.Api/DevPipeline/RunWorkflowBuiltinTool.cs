@@ -137,7 +137,9 @@ public sealed class RunWorkflowBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -474,6 +476,9 @@ public sealed class RunWorkflowBuiltinTool(
         return null;
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string name) =>
         args.TryGetProperty(name, out var el)
             && el.ValueKind == JsonValueKind.String

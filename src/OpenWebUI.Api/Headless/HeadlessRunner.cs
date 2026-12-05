@@ -159,6 +159,9 @@ public static class HeadlessRunner
         return final.Status == ChatRunStatus.Completed ? 0 : 1;
     }
 
+    /// <summary>
+    /// Retorna argumento de o item.
+    /// </summary>
     private static string? Arg(string[] args, string name)
     {
         for (var i = 0; i < args.Length - 1; i++)
@@ -171,6 +174,9 @@ public static class HeadlessRunner
         return null;
     }
 
+    /// <summary>
+    /// Seleciona o primeiro modelo disponível.
+    /// </summary>
     private static string? FirstModel(string? modelsJson)
     {
         try

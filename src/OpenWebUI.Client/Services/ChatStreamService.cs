@@ -138,6 +138,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         string? Command = null,
         string? CommandArgs = null);
 
+    /// <summary>
+    /// Enfileira execução de forma assíncrona.
+    /// </summary>
     public async Task<ChatRunResponse> EnqueueRunAsync(
         string chatId,
         string? content,
@@ -448,9 +451,8 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         return !line.StartsWith(DataPrefix, StringComparison.Ordinal);
     }
 
-    /// Parser SSE: lê pares `event:`/`data:` e produz
-    /// <see cref="ChatStreamEvent"/>s — `data:` sem `event:` segue o
-    /// formato OpenAI (deltas, erro, arena); `data: [DONE]` encerra.
+    /// <summary>
+    /// Lê os dados de eventos de forma assíncrona.
     /// </summary>
     private async IAsyncEnumerable<ChatStreamEvent> ReadEventsAsync(
         Stream stream, [EnumeratorCancellation] CancellationToken ct)
@@ -558,6 +560,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         return evt is null ? ParseOpenAiChunk(node) : null;
     }
 
+    /// <summary>
+    /// Analisa os dados de ferramenta chamada.
+    /// </summary>
     private static ChatStreamEvent ParseToolCall(JsonNode node) =>
         new ChatStreamEvent.ToolCall(
             new RunToolCallEvent(
@@ -565,6 +570,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                 node["name"]?.GetValue<string>() ?? "tool",
                 node["argsPreview"]?.GetValue<string>()));
 
+    /// <summary>
+    /// Analisa os dados de ferramenta resultado.
+    /// </summary>
     private static ChatStreamEvent ParseToolResult(JsonNode node) =>
         new ChatStreamEvent.ToolResult(
             new RunToolResultEvent(
@@ -579,6 +587,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                     : null,
                 node["videoPath"]?.GetValue<string>()));
 
+    /// <summary>
+    /// Analisa os dados de question asked.
+    /// </summary>
     private static ChatStreamEvent ParseQuestionAsked(JsonNode node)
     {
         RunQuestionItem[]? questions = null;
@@ -607,6 +618,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                 node["tool"]?.GetValue<string>()));
     }
 
+    /// <summary>
+    /// Analisa os dados de decision auto.
+    /// </summary>
     private static ChatStreamEvent ParseDecisionAuto(JsonNode node) =>
         new ChatStreamEvent.DecisionAuto(
             new RunDecisionAutoEvent(
@@ -615,6 +629,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                 node["chosen"]?.GetValue<string>() ?? string.Empty,
                 node["reason"]?.GetValue<string>() ?? "recommended_option"));
 
+    /// <summary>
+    /// Analisa os dados de approval asked.
+    /// </summary>
     private static ChatStreamEvent ParseApprovalAsked(JsonNode node) =>
         new ChatStreamEvent.ApprovalAsked(
             new RunApprovalAskedEvent(
@@ -623,6 +640,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                 node["kind"]?.GetValue<string>() ?? "http",
                 node["argsPreview"]?.GetValue<string>()));
 
+    /// <summary>
+    /// Analisa os dados de mode.
+    /// </summary>
     private static ChatStreamEvent ParseMode(JsonNode node) =>
         new ChatStreamEvent.Mode(
             new RunModeEvent(
@@ -636,6 +656,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                 node["trigger"]?.GetValue<string>() ?? string.Empty,
                 node["severity"]?.GetValue<string>()));
 
+    /// <summary>
+    /// Analisa os dados de tarefas.
+    /// </summary>
     private static ChatStreamEvent ParseTasks(JsonNode node)
     {
         var arr = node as JsonArray ?? node["tasks"] as JsonArray;
@@ -648,6 +671,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         return new ChatStreamEvent.Tasks(new RunTasksEvent(items));
     }
 
+    /// <summary>
+    /// Analisa os dados de changes.
+    /// </summary>
     private static ChatStreamEvent ParseChanges(JsonNode node)
     {
         var arr = node["changes"] as JsonArray ?? node as JsonArray ?? [];
@@ -661,6 +687,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         return new ChatStreamEvent.Changes(new RunChangesEvent(items));
     }
 
+    /// <summary>
+    /// Analisa os dados de checkpoint.
+    /// </summary>
     private static ChatStreamEvent ParseCheckpoint(JsonNode node)
     {
         var files = (node["files"] as JsonArray ?? [])
@@ -673,6 +702,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
             node["turn"]?.GetValue<int>() ?? 0));
     }
 
+    /// <summary>
+    /// Analisa os dados de status.
+    /// </summary>
     private static ChatStreamEvent? ParseStatus(JsonNode node)
     {
         // Fases do executor usam "phase"; transições de estado da
@@ -768,6 +800,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         return null;
     }
 
+    /// <summary>
+    /// Garante que success de forma assíncrona.
+    /// </summary>
     private static async Task EnsureSuccessAsync(
         HttpResponseMessage response, string action, CancellationToken ct)
     {

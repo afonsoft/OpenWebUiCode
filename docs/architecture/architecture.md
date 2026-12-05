@@ -76,9 +76,25 @@ flowchart LR
 |--------|---------|----------|------------|
 | Domain | `src/OpenWebUI.Domain` | Entidades EF (User, Chat, Channel, Knowledge, Tool, Automation…) | — |
 | Application | `src/OpenWebUI.Application` | Contracts/DTOs e interfaces de serviço | Domain |
-| Infrastructure | `src/OpenWebUI.Infrastructure` | `AppDbContext`, EF Migrations, serviços (JWT, providers, embeddings, imagens, automations, LDAP) | Application |
+| Infrastructure | `src/OpenWebUI.Infrastructure` | `AppDbContext`, EF Migrations, serviços (JWT, providers, embeddings, imagens, automations, LDAP), agent tools, shell/eval/debug kernels, SCM/worktrees e sandbox | Application |
 | Api | `src/OpenWebUI.Api` | Host, endpoints mínimos, SignalR, hosting do WASM | Infrastructure |
 | Client | `src/OpenWebUI.Client` | Blazor WASM (pages, components, ApiService, LocalizationService) | Application |
+
+## Runtime do agente de codificação
+
+Além das camadas clássicas, a infraestrutura contém um runtime de agente composto por:
+
+- **Chat tools builtin** (`src/OpenWebUI.Infrastructure/ChatTools`) para arquivos, shell,
+  SCM, LSP, eval, debug, browser e workflows. Cada tool declara tier de aprovação
+  (`Read`/`Write`/`Exec`) e passa por políticas de workspace/permissions.
+- **Worktrees por chat** (`WorkspaceRepoService`/`WorktreeService`) isolando alterações
+  paralelas em branches e diretórios próprios, com merge/review explícitos.
+- **Execução confinada** (`Sandbox`) usando bubblewrap quando disponível, fake HOME,
+  binds read-only, proxy com allowlist e `/dev` mínimo.
+- **Loops persistentes** para shell, eval Python e debug DAP, mantendo estado entre
+  chamadas sem vazar credenciais removidas nem permitir eviction cross-user.
+- **Pipeline durável de runs** na API, com eventos persistidos, steering/queue,
+  checkpoint/replay, heartbeat ownership e recuperação após restart.
 
 ## Sequência — chat completion com RAG + tools
 

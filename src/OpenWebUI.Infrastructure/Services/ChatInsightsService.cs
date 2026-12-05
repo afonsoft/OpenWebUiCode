@@ -263,10 +263,16 @@ public sealed class ChatInsightsService(AppDbContext db, WorkspaceRepoService re
         return Truncate(payload, 40);
     }
 
+    /// <summary>
+    /// Verifica se algum item está presente.
+    /// </summary>
     private static bool ContainsAny(string? haystack, params string[] needles) =>
         haystack is not null && needles.Any(n =>
             haystack.Contains(n, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string s, int max) =>
         s.Length <= max ? s : s[..max];
 

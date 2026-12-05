@@ -165,6 +165,9 @@ public sealed class ToolIndexService(IConfiguration cfg)
             .ToList();
     }
 
+    /// <summary>
+    /// Retorna os dados de haystack.
+    /// </summary>
     private static string Haystack(Tool tool)
     {
         var name = ToolExecutor.FunctionName(tool) ?? tool.Name;
@@ -207,6 +210,9 @@ public sealed class ToolIndexService(IConfiguration cfg)
             .Where(p => p.Length > 2));
     }
 
+    /// <summary>
+    /// Converte o texto para uma única linha.
+    /// </summary>
     private static string OneLine(string text) =>
         text.ReplaceLineEndings(" ").Trim();
 }

@@ -196,6 +196,9 @@ public sealed class ModelRoleResolver(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Analisa os dados de entrada.
+    /// </summary>
     private static Dictionary<string, List<string>> Parse(string? settingsJson)
     {
         var roles = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);

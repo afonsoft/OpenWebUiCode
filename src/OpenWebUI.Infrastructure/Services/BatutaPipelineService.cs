@@ -14,6 +14,9 @@ public sealed class BatutaPipelineService
 {
     private readonly ConcurrentDictionary<string, BatutaPipelineDto> _cache = new();
 
+    /// <summary>
+    /// Cria pipeline.
+    /// </summary>
     public BatutaPipelineDto CreatePipeline(string workspacePath, string pipelineId, string title, IEnumerable<string> taskTitles)
     {
         var batutaDir = Path.Join(workspacePath, ".batuta", pipelineId);
@@ -39,6 +42,9 @@ public sealed class BatutaPipelineService
         return dto;
     }
 
+    /// <summary>
+    /// Obtém os dados de pipeline.
+    /// </summary>
     public BatutaPipelineDto? GetPipeline(string workspacePath, string pipelineId)
     {
         if (_cache.TryGetValue(pipelineId, out var cached))
@@ -54,6 +60,9 @@ public sealed class BatutaPipelineService
         return dto;
     }
 
+    /// <summary>
+    /// Atualiza os dados de tarefa status.
+    /// </summary>
     public BatutaPipelineDto UpdateTaskStatus(string workspacePath, string pipelineId, string taskId, string status, string? worker = null, string? worktree = null)
     {
         var pipeline = GetPipeline(workspacePath, pipelineId) ?? throw new InvalidOperationException($"Pipeline {pipelineId} not found.");
