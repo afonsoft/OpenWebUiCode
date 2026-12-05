@@ -637,6 +637,314 @@ public class ScmLoopBuiltinToolTests
         });
     }
 
+    [Test]
+    public async Task ScmLoop_SyncBranch_UpToDate_NaoAlteraSha()
+    {
+        var dir = await NewRepoAsync();
+        AddBareRemote(dir);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        var before = Git(dir, "rev-parse", "HEAD").Trim();
+
+        var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(Meta(result).GetProperty("data").GetProperty("alreadyUpToDate").GetBoolean(), Is.True);
+            Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SyncBranch_FastForwardAtualizaBranchAtrasada()
+    {
+        var dir = await NewRepoAsync();
+        var bare = AddBareRemote(dir);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        AdvanceRemoteMain(bare, "remote change");
+        var before = Git(dir, "rev-parse", "HEAD").Trim();
+
+        var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(Meta(result).GetProperty("data").GetProperty("alreadyUpToDate").GetBoolean(), Is.False);
+            Assert.That(Meta(result).GetProperty("data").GetProperty("afterSha").GetString(), Is.Not.EqualTo(before));
+            Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.Not.EqualTo(before));
+            Assert.That(File.ReadAllText(Path.Join(dir, "remote.txt")), Is.EqualTo("remote change\n"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SyncBranch_DirtyOuProtegida_RecusaAntesDeMutar()
+    {
+        var dir = await NewRepoAsync();
+        AddBareRemote(dir);
+        var tool = Tool();
+        var protectedResult = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
+        Assert.That(protectedResult.Refused, Is.True);
+        Assert.That(protectedResult.Text, Does.Contain("protegida"));
+
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, "dirty.txt"), "dirty");
+        var before = Git(dir, "rev-parse", "HEAD").Trim();
+        var dirty = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(dirty.Refused, Is.True);
+            Assert.That(dirty.Text, Does.Contain("dirty").Or.Contain("suja"));
+            Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SyncBranch_FfOnlyDivergente_NaoFazMergeOuRebaseImplicito()
+    {
+        var dir = await NewRepoAsync();
+        var bare = AddBareRemote(dir);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, "local.txt"), "local");
+        Git(dir, "add", "local.txt");
+        Git(dir, "commit", "-m", "local");
+        AdvanceRemoteMain(bare, "remote");
+        var before = Git(dir, "rev-parse", "HEAD").Trim();
+
+        var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"ff-only"}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("ff-only").Or.Contain("diverg"));
+            Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
+            Assert.That(Git(dir, "status", "--porcelain"), Does.Not.Contain("UU"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_RebaseConflito_FinishAbortEConflictStatus()
+    {
+        var dir = await NewRepoAsync();
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "base\n");
+        Git(dir, "add", "conflict.txt");
+        Git(dir, "commit", "-m", "base conflict");
+        var bare = AddBareRemote(dir);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "local\n");
+        Git(dir, "add", "conflict.txt");
+        Git(dir, "commit", "-m", "local conflict");
+        var before = Git(dir, "rev-parse", "HEAD").Trim();
+        AdvanceRemoteMain(bare, "unused", "conflict.txt", "remote\n");
+
+        var sync = await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"rebase"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sync.Refused, Is.True);
+            Assert.That(JsonSerializer.Serialize(sync.Result), Does.Contain("conflicted"));
+        });
+
+        var status = await tool.ExecuteAsync(Args("""{"action":"conflict_status"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(status.Refused, Is.False, status.Text);
+            Assert.That(Meta(status).GetProperty("data").GetProperty("inProgress").GetBoolean(), Is.True);
+            Assert.That(Meta(status).GetProperty("data").GetProperty("operation").GetString(), Is.EqualTo("rebase"));
+            Assert.That(Meta(status).GetProperty("data").GetProperty("files")[0].GetProperty("path").GetString(), Is.EqualTo("conflict.txt"));
+        });
+
+        var earlyFinish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
+        Assert.That(earlyFinish.Refused, Is.True);
+
+        var abortSemConfirm = await tool.ExecuteAsync(Args("""{"action":"abort_sync"}"""), Ctx(dir), default);
+        Assert.That(abortSemConfirm.Refused, Is.True);
+        Assert.That(Git(dir, "status", "--porcelain"), Does.Contain("UU"));
+
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "resolved\n");
+        Git(dir, "add", "conflict.txt");
+        var finish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(finish.Refused, Is.False, finish.Text);
+            Assert.That(File.ReadAllText(Path.Join(dir, "conflict.txt")), Is.EqualTo("resolved\n"));
+            Assert.That(Git(dir, "status", "--porcelain"), Does.Not.Contain("UU"));
+        });
+
+        var sync2 = await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"rebase"}"""), Ctx(dir), default);
+        Assert.That(sync2.Refused, Is.False, sync2.Text);
+        var afterSecond = Git(dir, "rev-parse", "HEAD").Trim();
+        Assert.That(afterSecond, Is.Not.EqualTo(before));
+    }
+
+    [Test]
+    public async Task ScmLoop_AbortSync_ComConfirm_VoltaAoShaAnterior()
+    {
+        var dir = await NewRepoAsync();
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "base\n");
+        Git(dir, "add", "conflict.txt");
+        Git(dir, "commit", "-m", "base conflict");
+        var bare = AddBareRemote(dir);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "local\n");
+        Git(dir, "add", "conflict.txt");
+        Git(dir, "commit", "-m", "local conflict");
+        var before = Git(dir, "rev-parse", "HEAD").Trim();
+        AdvanceRemoteMain(bare, "unused", "conflict.txt", "remote\n");
+        await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"rebase"}"""), Ctx(dir), default);
+
+        var aborted = await tool.ExecuteAsync(Args("""{"action":"abort_sync","confirm":true}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(aborted.Refused, Is.False, aborted.Text);
+            Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
+            Assert.That(File.ReadAllText(Path.Join(dir, "conflict.txt")), Is.EqualTo("local\n"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_MergeConflitoExterno_StatusFinishDetectaMerge()
+    {
+        var dir = await NewRepoAsync();
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "base\n");
+        Git(dir, "add", "conflict.txt");
+        Git(dir, "commit", "-m", "base conflict");
+        var bare = AddBareRemote(dir);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"merge"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "local\n");
+        Git(dir, "add", "conflict.txt");
+        Git(dir, "commit", "-m", "local conflict");
+        AdvanceRemoteMain(bare, "unused", "conflict.txt", "remote\n");
+        Git(dir, "fetch", "origin", "main");
+        var merge = new ProcessStartInfo("git", new[] { "merge", "origin/main" }) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
+        var process = Process.Start(merge)!;
+        process.WaitForExit(10_000);
+        Assert.That(process.ExitCode, Is.Not.EqualTo(0));
+
+        var status = await tool.ExecuteAsync(Args("""{"action":"conflict_status"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(status.Refused, Is.False, status.Text);
+            Assert.That(Meta(status).GetProperty("data").GetProperty("operation").GetString(), Is.EqualTo("merge"));
+            Assert.That(Meta(status).GetProperty("data").GetProperty("files")[0].GetProperty("path").GetString(), Is.EqualTo("conflict.txt"));
+        });
+
+        File.WriteAllText(Path.Join(dir, "conflict.txt"), "resolved\n");
+        Git(dir, "add", "conflict.txt");
+        var finish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(finish.Refused, Is.False, finish.Text);
+            Assert.That(Git(dir, "status", "--porcelain"), Does.Not.Contain("UU"));
+            Assert.That(Git(dir, "rev-list", "--parents", "-n", "1", "HEAD").Trim().Split(' '), Has.Length.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_FinishAbortSync_BranchProtegidaRecusaAntesDeMutar()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+
+        var finish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
+        var abort = await tool.ExecuteAsync(Args("""{"action":"abort_sync","confirm":true}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(finish.Refused, Is.True);
+            Assert.That(finish.Text, Does.Contain("branch protegida"));
+            Assert.That(abort.Refused, Is.True);
+            Assert.That(abort.Text, Does.Contain("branch protegida"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SplitPlan_GruposExplicitosRetornaUnmatchedSemMutar()
+    {
+        var dir = await NewRepoAsync();
+        Directory.CreateDirectory(Path.Join(dir, "src"));
+        Directory.CreateDirectory(Path.Join(dir, "tests"));
+        File.WriteAllText(Path.Join(dir, "src", "a.cs"), "a");
+        File.WriteAllText(Path.Join(dir, "tests", "b.cs"), "b");
+        var before = Git(dir, "status", "--porcelain", "--untracked-files=all");
+
+        var result = await Tool().ExecuteAsync(Args("""{"action":"split_plan","groups":[{"name":"backend","files":["src/a.cs"]}]}"""), Ctx(dir), default);
+
+        var data = Meta(result).GetProperty("data");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(data.GetProperty("groups")[0].GetProperty("name").GetString(), Is.EqualTo("backend"));
+            Assert.That(data.GetProperty("unmatched")[0].GetString(), Is.EqualTo("tests/b.cs"));
+            Assert.That(Git(dir, "status", "--porcelain", "--untracked-files=all"), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SplitPlan_GruposExplicitosComArquivoDuplicadoRecusa()
+    {
+        var dir = await NewRepoAsync();
+        Directory.CreateDirectory(Path.Join(dir, "src"));
+        File.WriteAllText(Path.Join(dir, "src", "a.cs"), "a");
+
+        var result = await Tool().ExecuteAsync(Args("""{"action":"split_plan","groups":[{"name":"one","files":["src/a.cs"]},{"name":"two","files":["src/a.cs"]}]}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("arquivo duplicado"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SplitPlan_AgrupaPorAreaSemMutarWorktree()
+    {
+        var dir = await NewRepoAsync();
+        Directory.CreateDirectory(Path.Join(dir, "src"));
+        Directory.CreateDirectory(Path.Join(dir, "tests"));
+        File.WriteAllText(Path.Join(dir, "src", "a.cs"), "a");
+        File.WriteAllText(Path.Join(dir, "tests", "b.cs"), "b");
+        File.WriteAllText(Path.Join(dir, "root.txt"), "r");
+        var before = Git(dir, "status", "--porcelain", "--untracked-files=all");
+
+        var result = await Tool().ExecuteAsync(Args("""{"action":"split_plan"}"""), Ctx(dir), default);
+
+        var data = Meta(result).GetProperty("data");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(data.GetProperty("dryRun").GetBoolean(), Is.True);
+            Assert.That(data.GetProperty("groups").GetArrayLength(), Is.EqualTo(3));
+            Assert.That(JsonSerializer.Serialize(data), Does.Contain("src"));
+            Assert.That(JsonSerializer.Serialize(data), Does.Contain("tests"));
+            Assert.That(Git(dir, "status", "--porcelain", "--untracked-files=all"), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SyncBranch_ErroComCredencialFicaScrubbed()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        Git(dir, "remote", "add", "origin", "https://tokenuser:secret123@github.invalid/acme/repo.git");
+
+        var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
+        var json = JsonSerializer.Serialize(result.Result) + result.Text;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(json, Does.Not.Contain("tokenuser"));
+            Assert.That(json, Does.Not.Contain("secret123"));
+        });
+    }
+
     private async Task<string> NewRepoAsync()
     {
         var dir = await _repos.ResolveWorkdirAsync("u1", "c1", default);
@@ -647,6 +955,31 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "commit", "-m", "init");
         Git(dir, "branch", "-M", "main");
         return dir;
+    }
+
+    private string AddBareRemote(string dir)
+    {
+        var bare = Path.Join(_root, $"remote-{Guid.NewGuid():N}.git");
+        Git(_root, "init", "--bare", bare);
+        Git(dir, "remote", "add", "origin", bare);
+        Git(dir, "push", "-u", "origin", "main");
+        return bare;
+    }
+
+    private void AdvanceRemoteMain(string bare, string content, string file = "remote.txt", string? fileContent = null)
+    {
+        var seed = Path.Join(_root, $"seed-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(seed);
+        Git(seed, "init");
+        Git(seed, "remote", "add", "origin", bare);
+        Git(seed, "fetch", "origin", "main");
+        Git(seed, "checkout", "-b", "main", "FETCH_HEAD");
+        Git(seed, "config", "user.email", "t@t");
+        Git(seed, "config", "user.name", "T");
+        File.WriteAllText(Path.Join(seed, file), fileContent ?? content + "\n");
+        Git(seed, "add", file);
+        Git(seed, "commit", "-m", "remote advance");
+        Git(seed, "push", "origin", "HEAD:main");
     }
 
     private ScmLoopBuiltinTool Tool(StubHttpHandler? http = null)
