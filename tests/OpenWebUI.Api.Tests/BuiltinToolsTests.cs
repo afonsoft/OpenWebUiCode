@@ -2850,7 +2850,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task WorktreeDiff_RunComMudancas_MostraStatEPatch()
     {
-        var (repo, wtDir, wt) = await PrepararWorktreeDeRun("r-wt1");
+        var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt1");
         File.WriteAllText(Path.Join(wtDir, "a.txt"), "alterado\n");
         File.WriteAllText(Path.Join(wtDir, "novo.txt"), "n\n");
 

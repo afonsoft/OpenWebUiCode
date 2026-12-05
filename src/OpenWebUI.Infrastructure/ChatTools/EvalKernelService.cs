@@ -34,6 +34,25 @@ public sealed record EvalKernelRunResult(
     IReadOnlyList<EvalKernelBridgeAudit> Bridge,
     long DurationMs);
 
+/// <summary>Diagnóstico best-effort de falhas não fatais durante cleanup de kernels.</summary>
+internal static class EvalKernelCleanupDiagnostics
+{
+    private static int _count;
+
+    /// <summary>Quantidade de falhas de cleanup registradas no processo.</summary>
+    internal static int Count => Volatile.Read(ref _count);
+
+    /// <summary>Registra a falha sem alterar a semântica best-effort do cleanup.</summary>
+    internal static void Record(string operation, Exception exception)
+    {
+        Interlocked.Increment(ref _count);
+        Trace.WriteLine($"eval-kernel cleanup '{operation}': {exception.GetType().Name}: {exception.Message}");
+    }
+
+    /// <summary>Zera o contador entre testes.</summary>
+    internal static void ResetCountForTests() => Interlocked.Exchange(ref _count, 0);
+}
+
 /// <summary>Configuração de sandbox efetiva para novos processos kernel.</summary>
 public sealed record EvalKernelLaunchOptions(
     string SessionKey, Sandbox.SandboxScope Scope);
@@ -357,7 +376,10 @@ public sealed class EvalKernelService : IDisposable
                 {
                     AppendProcessStderr(await _process.StandardError.ReadToEndAsync());
                 }
-                catch (Exception) when (_dead || _process.HasExited) { }
+                catch (Exception ex) when (_dead || _process.HasExited)
+                {
+                    EvalKernelCleanupDiagnostics.Record("stderr-reader", ex);
+                }
             });
 
             using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -479,9 +501,9 @@ public sealed class EvalKernelService : IDisposable
                     KillRecordedTree(_process);
                 }
             }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-            catch (NotSupportedException) { }
+            catch (InvalidOperationException ex) { EvalKernelCleanupDiagnostics.Record("kernel-kill", ex); }
+            catch (System.ComponentModel.Win32Exception ex) { EvalKernelCleanupDiagnostics.Record("kernel-kill", ex); }
+            catch (NotSupportedException ex) { EvalKernelCleanupDiagnostics.Record("kernel-kill", ex); }
         }
 
         /// <summary>
@@ -499,8 +521,8 @@ public sealed class EvalKernelService : IDisposable
             {
                 root.Kill(entireProcessTree: true);
             }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
+            catch (InvalidOperationException ex) { EvalKernelCleanupDiagnostics.Record("root-kill", ex); }
+            catch (System.ComponentModel.Win32Exception ex) { EvalKernelCleanupDiagnostics.Record("root-kill", ex); }
             foreach (var pid in pids.OrderDescending())
             {
                 if (pid == root.Id)
@@ -515,10 +537,10 @@ public sealed class EvalKernelService : IDisposable
                         child.Kill();
                     }
                 }
-                catch (ArgumentException) { }
-                catch (InvalidOperationException) { }
-                catch (System.ComponentModel.Win32Exception) { }
-                catch (NotSupportedException) { }
+                catch (ArgumentException ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
+                catch (InvalidOperationException ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
+                catch (System.ComponentModel.Win32Exception ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
+                catch (NotSupportedException ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
             }
         }
 
