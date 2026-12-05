@@ -376,6 +376,120 @@ public sealed class HashlineEditingTests
         });
     }
 
+    [Test]
+    public async Task HashlineEdit_RejeicoesDeEntrada_NaoEscrevem()
+    {
+        Write("bin.txt", "a\0b");
+        var tool = new HashlineEditBuiltinTool();
+        var missing = await tool.ExecuteAsync(
+            JsonDocument.Parse("{}").RootElement,
+            new BuiltinToolContext("u", "c", "r", _workdir, _workdir),
+            CancellationToken.None);
+        var reference = await HashlineEdit("ref://docs/a.txt", "snapshot", [new { op = "delete", start = 1, end = 1 }]);
+        var absent = await HashlineEdit("missing.txt", "snapshot", [new { op = "delete", start = 1, end = 1 }]);
+        var binary = await HashlineEdit("bin.txt", "snapshot", [new { op = "delete", start = 1, end = 1 }]);
+        var outside = await HashlineEdit("../outside.txt", "snapshot", [new { op = "delete", start = 1, end = 1 }]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(missing.Text, Does.Contain("obrigatórios"));
+            Assert.That(reference.Text, Does.Contain("somente-leitura"));
+            Assert.That(absent.Text, Does.Contain("não existe"));
+            Assert.That(binary.Text, Does.Contain("binário"));
+            Assert.That(outside.Text, Does.Not.Contain("editado"));
+        });
+    }
+
+    [Test]
+    public async Task HashlineEdit_ArquivoGrandeDemais_ERejeitadoAntesDeLer()
+    {
+        var path = Path.Join(_workdir, "large.txt");
+        await using (var stream = new FileStream(path, FileMode.Create))
+        {
+            stream.SetLength(WorkspaceFiles.MaxFileBytes + 1);
+        }
+        var result = await HashlineEdit("large.txt", "snapshot", [new { op = "delete", start = 1, end = 1 }]);
+        Assert.That(result.Text, Does.Contain("excede"));
+    }
+
+    [Test]
+    public async Task HashlineEdit_FormaDeOperacoesInvalidas_ERejeitadaSemEscrever()
+    {
+        const string original = "one\ntwo\nthree\n";
+        Write("a.txt", original);
+        var snapshot = SnapshotOf(await Read("a.txt", hashline: true))!;
+        var cases = new (object[] Operations, string Expected)[]
+        {
+            ([], "operations' vazio"),
+            (["bad"], "objeto esperado"),
+            ([new { op = "bad" }], "inválida"),
+            ([new { op = "replace", start = 1, text = "x" }], "exige start/end"),
+            ([new { op = "insert", before = 1, start = 1, text = "x" }], "não aceita start/end"),
+            ([new { op = "insert", text = "x" }], "exige before ou after"),
+            ([new { op = "replace", start = 1, end = 1 }], "exige text"),
+        };
+        foreach (var (operations, expected) in cases)
+        {
+            var result = await HashlineEdit("a.txt", snapshot, operations);
+            Assert.That(result.Text, Does.Contain(expected), expected);
+        }
+        Assert.That(ReadText("a.txt"), Is.EqualTo(original));
+    }
+
+    [Test]
+    public async Task HashlineEdit_LimitesLogicosInvalidos_NaoEscrevem()
+    {
+        const string original = "one\ntwo\nthree\n";
+        Write("a.txt", original);
+        var snapshot = SnapshotOf(await Read("a.txt", hashline: true))!;
+        var cases = new (object[] Operations, string Expected)[]
+        {
+            ([new { op = "delete", start = 0, end = 1 }], "fora do arquivo"),
+            ([new { op = "delete", start = 3, end = 2 }], "start deve ser <= end"),
+            ([new { op = "insert", before = 4, text = "x" }], "âncora 4 fora do arquivo"),
+            ([new { op = "move", start = 1, end = 1, after = 4 }], "âncora 4 fora do arquivo"),
+            ([new { op = "delete", start = 2, end = 3 }, new { op = "insert", before = 3, text = "x" }], "destino do insert dentro"),
+        };
+        foreach (var (operations, expected) in cases)
+        {
+            var result = await HashlineEdit("a.txt", snapshot, operations);
+            Assert.That(result.Text, Does.Contain(expected), expected);
+        }
+        Assert.That(ReadText("a.txt"), Is.EqualTo(original));
+    }
+
+    [Test]
+    public async Task HashlineEdit_ArquivoVazioRejeitaEInsercoesNaMesmaBordaPreservamOrdem()
+    {
+        Write("empty.txt", string.Empty);
+        var emptySnapshot = HashlineSnapshot.Compute(string.Empty);
+        var empty = await HashlineEdit("empty.txt", emptySnapshot,
+            [new { op = "insert", before = 1, text = "x" }]);
+        Assert.That(empty.Text, Does.Contain("arquivo vazio"));
+
+        Write("a.txt", "one\ntwo\n");
+        var snapshot = SnapshotOf(await Read("a.txt", hashline: true))!;
+        await HashlineEdit("a.txt", snapshot,
+        [
+            new { op = "insert", before = 2, text = "first" },
+            new { op = "insert", before = 2, text = "second" },
+        ]);
+        Assert.That(ReadText("a.txt"), Is.EqualTo("one\nfirst\nsecond\ntwo\n"));
+    }
+
+    [Test]
+    public async Task HashlineEdit_ArquivoSecretoERejeitadoAntesDeLer()
+    {
+        Write(".env", "TOKEN=secret");
+        var result = await HashlineEdit(".env", "qualquer",
+            [new { op = "replace", start = 1, end = 1, text = "x" }]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("credenciais").Or.Contain("secret"));
+            Assert.That(ReadText(".env"), Is.EqualTo("TOKEN=secret"));
+        });
+    }
+
     private void Write(string path, string content) =>
         File.WriteAllText(Path.Join(_workdir, path), content);
 

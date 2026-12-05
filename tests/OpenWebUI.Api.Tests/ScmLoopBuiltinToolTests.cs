@@ -945,6 +945,177 @@ public class ScmLoopBuiltinToolTests
         });
     }
 
+    [Test]
+    public async Task ScmLoop_ActionDesconhecidaEMetodoInvalido_RetornamErroEstruturado()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        var unknown = await tool.ExecuteAsync(Args("""{"action":"explode"}"""), Ctx(dir), default);
+        await _config.SetAsync("Scm:AutoMerge", true, default);
+        var method = await tool.ExecuteAsync(Args("""{"action":"merge_pr","confirm":true,"method":"bad"}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(unknown.Refused, Is.True);
+            Assert.That(unknown.Text, Does.Contain("desconhecida"));
+            Assert.That(method.Refused, Is.True);
+            Assert.That(method.Text, Does.Contain("method inválido"));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_Commit_EdgesDeArquivosSecretosStagedESemMudancas()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        File.WriteAllText(Path.Join(dir, ".env"), "TOKEN=secret");
+        var tooLongJson = JsonSerializer.Serialize(new { action = "commit", message = new string('x', 241) });
+        var tooLong = await tool.ExecuteAsync(Args(tooLongJson), Ctx(dir), default);
+        var explicitSecret = await tool.ExecuteAsync(
+            Args("""{"action":"commit","message":"x","files":[".env"]}"""), Ctx(dir), default);
+        var missingFile = await tool.ExecuteAsync(
+            Args("""{"action":"commit","message":"x","files":["missing.txt"]}"""), Ctx(dir), default);
+
+        Git(dir, "add", ".env");
+        var stagedSecret = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
+        Git(dir, "reset");
+        var nothingStaged = await tool.ExecuteAsync(
+            Args("""{"action":"commit","message":"x","all":false}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tooLong.Text, Does.Contain("240"));
+            Assert.That(explicitSecret.Text, Does.Contain("credenciais").Or.Contain("secret"));
+            Assert.That(missingFile.Refused, Is.True);
+            Assert.That(stagedSecret.Text, Does.Contain("staged"));
+            Assert.That(nothingStaged.Refused, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SyncBranch_EntradasInvalidasEDetachedSemMutar()
+    {
+        var dir = await NewRepoAsync();
+        AddBareRemote(dir);
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
+        var before = Git(dir, "rev-parse", "HEAD").Trim();
+
+        var invalidMode = await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"merge"}"""), Ctx(dir), default);
+        var invalidOntoDash = await tool.ExecuteAsync(Args("""{"action":"sync_branch","onto":"-bad"}"""), Ctx(dir), default);
+        var invalidOntoSpace = await tool.ExecuteAsync(Args("""{"action":"sync_branch","onto":"bad branch"}"""), Ctx(dir), default);
+        var missingOnto = await tool.ExecuteAsync(Args("""{"action":"sync_branch","onto":"missing"}"""), Ctx(dir), default);
+        var finishSemSync = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
+        var abortSemSync = await tool.ExecuteAsync(Args("""{"action":"abort_sync","confirm":true}"""), Ctx(dir), default);
+
+        Git(dir, "checkout", "--detach", "HEAD");
+        var detached = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invalidMode.Text, Does.Contain("mode inválido"));
+            Assert.That(invalidOntoDash.Text, Does.Contain("onto inválido"));
+            Assert.That(invalidOntoSpace.Text, Does.Contain("onto inválido"));
+            Assert.That(missingOnto.Text, Does.Contain("não existe"));
+            Assert.That(finishSemSync.Text, Does.Contain("nenhuma operação"));
+            Assert.That(abortSemSync.Text, Does.Contain("nenhuma operação"));
+            Assert.That(detached.Text, Does.Contain("detached"));
+            Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_SplitPlan_ValidacoesDeGrupoNaoMutamWorktree()
+    {
+        var dir = await NewRepoAsync();
+        Directory.CreateDirectory(Path.Join(dir, "src"));
+        File.WriteAllText(Path.Join(dir, "src", "a.cs"), "a");
+        File.WriteAllText(Path.Join(dir, "src", "b.cs"), "b");
+        var before = Git(dir, "status", "--porcelain", "--untracked-files=all");
+        var tool = Tool();
+        var cases = new[]
+        {
+            ("""{"action":"split_plan","groups":[1]}""", "obrigatórios"),
+            ("""{"action":"split_plan","groups":[{"name":"x","files":[]}]}""", "files vazio"),
+            ("""{"action":"split_plan","groups":[{"name":"x","files":["src/missing.cs"]}]}""", "não está modificado"),
+            ("""{"action":"split_plan","groups":[{"name":"bad name","files":["src/a.cs"]}]}""", "name inválido"),
+            ("""{"action":"split_plan","groups":[{"name":"x","files":["src/a.cs"]},{"name":"x","files":["src/b.cs"]}]}""", "name duplicado"),
+            ("""{"action":"split_plan","groups":[{"name":"x","files":["src/a.cs","src/a.cs"]}]}""", "arquivo duplicado"),
+        };
+        foreach (var (json, expected) in cases)
+        {
+            var result = await tool.ExecuteAsync(Args(json), Ctx(dir), default);
+            Assert.That(result.Text, Does.Contain(expected), expected);
+        }
+        var nonString = await tool.ExecuteAsync(
+            Args("""{"action":"split_plan","groups":[{"name":"x","files":[1]}]}"""), Ctx(dir), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(nonString.Text, Does.Contain("apenas strings"));
+            Assert.That(Git(dir, "status", "--porcelain", "--untracked-files=all"), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ScmLoop_Commit_ListaStagedGrandeERecusosDePushDetached()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        for (var i = 0; i < 240; i++)
+        {
+            File.WriteAllText(Path.Join(dir, new string('f', 65) + i + ".txt"), "x");
+        }
+        Git(dir, "add", "-A");
+        var large = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","all":false}"""), Ctx(dir), default);
+        Assert.That(large.Text, Does.Contain("grande demais"));
+
+        Git(dir, "reset", "--hard", "HEAD");
+        Git(dir, "checkout", "--detach", "HEAD");
+        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), default);
+        Assert.That(push.Text, Does.Contain("HEAD detached"));
+    }
+
+    [Test]
+    public async Task ScmLoop_DefaultBranch_RemoteHeadEConfiguracaoSaoInferidos()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "branch", "-M", "develop");
+        Git(dir, "config", "init.defaultBranch", "trunk");
+        var configured = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        Assert.That(Meta(configured).GetProperty("data").GetProperty("defaultBranch").GetString(), Is.EqualTo("trunk"));
+
+        Git(dir, "update-ref", "refs/remotes/origin/trunk", "HEAD");
+        Git(dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+        var remoteHead = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        Assert.That(Meta(remoteHead).GetProperty("data").GetProperty("defaultBranch").GetString(), Is.EqualTo("trunk"));
+    }
+
+    [Test]
+    public async Task ScmLoop_WorkdirNaoRepositorio_RetornaErroAntesDeMutar()
+    {
+        var dir = Path.Join(_root, "plain");
+        Directory.CreateDirectory(dir);
+        var tool = Tool();
+        var cases = new[]
+        {
+            """{"action":"prepare_branch"}""",
+            """{"action":"commit","message":"x"}""",
+            """{"action":"push"}""",
+            """{"action":"open_pr"}""",
+            """{"action":"sync_branch"}""",
+            """{"action":"conflict_status"}""",
+            """{"action":"finish_sync"}""",
+            """{"action":"abort_sync"}""",
+        };
+        foreach (var json in cases)
+        {
+            var result = await tool.ExecuteAsync(Args(json), Ctx(dir), default);
+            Assert.That(result.Text, Does.Contain("repositório git"), json);
+        }
+    }
+
     private async Task<string> NewRepoAsync()
     {
         var dir = await _repos.ResolveWorkdirAsync("u1", "c1", default);

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NUnit.Framework;
+using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 
 namespace OpenWebUI.Api.Tests;
@@ -199,4 +200,249 @@ public class StructuredSubagentOutputTests
             Assert.That(prompt, Does.Contain("\"required\""));
         });
     }
+    [Test]
+    public void TryReadContract_SubsetInvalidoEmCadaKeyword_RetornaErro()
+    {
+        var invalidSchemas = new[]
+        {
+            """{"type":"weird"}""",
+            """{"type":[]}""",
+            """{"type":[1]}""",
+            """{"type":["string","weird"]}""",
+            """{"type":"string","nullable":"yes"}""",
+            """{"type":"object","required":"name"}""",
+            """{"type":"object","required":[1]}""",
+            """{"enum":{}}""",
+            """{"enum":[]}""",
+            """{"type":"object","properties":[]}""",
+            """{"type":"object","properties":{"name":true}}""",
+            """{"type":"array","items":true}""",
+            """{"type":"object","additionalProperties":42}""",
+            """{"type":"object","additionalProperties":{"type":"weird"}}""",
+            """{"anyOf":{}}""",
+            """{"anyOf":[]}""",
+            """{"anyOf":[true]}""",
+            """{"oneOf":{}}""",
+        };
+
+        foreach (var schema in invalidSchemas)
+        {
+            using var doc = JsonDocument.Parse("{\"output_schema\":" + schema + "}");
+            Assert.That(StructuredOutput.TryReadContract(doc.RootElement, out _, out var error),
+                Is.False, schema);
+            Assert.That(error, Is.Not.Null.And.Not.Empty, schema);
+        }
+    }
+
+    [Test]
+    public void TryReadContract_FormasValidasDoSubset_SaoAceitas()
+    {
+        var validSchemas = new[]
+        {
+            """{"type":["string","null"]}""",
+            """{"type":"object","additionalProperties":true}""",
+            """{"type":"object","additionalProperties":{"type":"integer"}}""",
+            """{"anyOf":[{"type":"string"},{"type":"integer"}]}""",
+            """{"oneOf":[{"type":"string"},{"type":"integer"}]}""",
+        };
+
+        foreach (var schema in validSchemas)
+        {
+            using var doc = JsonDocument.Parse("{\"output_schema\":" + schema + "}");
+            Assert.That(StructuredOutput.TryReadContract(doc.RootElement, out _, out var error),
+                Is.True, schema + " — " + error);
+        }
+    }
+
+    [Test]
+    public void TryReadContract_SchemaRootOuModeNaoString_RetornaErro()
+    {
+        using var schemaRoot = JsonDocument.Parse("""{"output_schema":true}""");
+        using var mode = JsonDocument.Parse("""{"output_schema":{"type":"object"},"schema_mode":1}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(StructuredOutput.TryReadContract(schemaRoot.RootElement, out _, out var error1), Is.False);
+            Assert.That(error1, Does.Contain("objeto JSON Schema"));
+            Assert.That(StructuredOutput.TryReadContract(mode.RootElement, out _, out var error2), Is.False);
+            Assert.That(error2, Does.Contain("schema_mode"));
+        });
+    }
+
+    [Test]
+    public void Validate_TiposPrimitivosEAceitosCompostos_SeguemSchema()
+    {
+        const string schema = """
+            {
+              "type": "object",
+              "properties": {
+                "obj": { "type": "object" },
+                "arr": { "type": "array" },
+                "str": { "type": "string" },
+                "num": { "type": "number" },
+                "int": { "type": "integer" },
+                "bool": { "type": "boolean" },
+                "nul": { "type": "null" },
+                "either": { "type": ["string", "integer"] }
+              }
+            }
+            """;
+        var valid = StructuredOutput.Validate(
+            """{"obj":{},"arr":[],"str":"x","num":1.5,"int":2.0,"bool":false,"nul":null,"either":"x"}""",
+            schema);
+        var invalid = StructuredOutput.Validate(
+            """{"obj":[],"arr":{},"str":1,"num":"x","int":2.5,"bool":"x","nul":0,"either":true}""",
+            schema);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(valid.IsValid, Is.True, valid.Error);
+            Assert.That(invalid.IsValid, Is.False);
+            Assert.That(invalid.Error, Does.Contain("int"));
+        });
+    }
+
+    [Test]
+    public void Validate_AdditionalPropertiesObject_ValidaExtrasEPulaDeclaradas()
+    {
+        const string schema = """
+            {
+              "type": "object",
+              "properties": { "known": { "type": "string" } },
+              "additionalProperties": { "type": "integer" }
+            }
+            """;
+        var valid = StructuredOutput.Validate("""{"known":"x","extra":2}""", schema);
+        var invalid = StructuredOutput.Validate("""{"known":"x","extra":"bad"}""", schema);
+        Assert.Multiple(() =>
+        {
+            Assert.That(valid.IsValid, Is.True, valid.Error);
+            Assert.That(invalid.IsValid, Is.False);
+            Assert.That(invalid.Error, Does.Contain("extra"));
+        });
+    }
+
+    [Test]
+    public void Validate_EnumProfundoComparaObjetosArraysENumeros()
+    {
+        const string schema = """
+            {
+              "enum": [
+                { "a": [1, "x", true], "b": 2.0 },
+                "fallback"
+              ]
+            }
+            """;
+        var valid = StructuredOutput.Validate(
+            """{"b":2.00,"a":[1,"x",true]}""", schema);
+        var wrongShape = StructuredOutput.Validate(
+            """{"b":2.00,"a":[1,"x"]}""", schema);
+        var fallback = StructuredOutputValidateFallback(schema);
+        Assert.Multiple(() =>
+        {
+            Assert.That(valid.IsValid, Is.True, valid.Error);
+            Assert.That(wrongShape.IsValid, Is.False);
+            Assert.That(fallback, Is.True);
+        });
+
+        static bool StructuredOutputValidateFallback(string schema) =>
+            StructuredOutput.Validate("\"fallback\"", schema).IsValid;
+    }
+
+    [Test]
+    public void Validate_OneOfComMultiplosMatches_Erro()
+    {
+        const string schema = """
+            {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "string" }
+              ]
+            }
+            """;
+        var result = StructuredOutput.Validate("\"x\"", schema);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Error, Does.Contain("oneOf"));
+        });
+    }
+
+    [Test]
+    public void Validate_OutputVazio_RetornaJsonAusente()
+    {
+        var result = StructuredOutput.Validate(null, ObjectSchema);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Error, Does.Contain("output vazio"));
+        });
+    }
+
+    [Test]
+    public void ReadContract_MetaCorrompidoOuInvalido_RetornaNull()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(StructuredOutput.ReadContract("not-json"), Is.Null);
+            Assert.That(StructuredOutput.ReadContract("[]"), Is.Null);
+            Assert.That(StructuredOutput.ReadContract("""{"structuredOutput":{"schema":{}}}"""), Is.Null);
+        });
+    }
+
+    [Test]
+    public void AttachRetryRunId_SemContratoOuMetaCorrompido_NaoAlteraRun()
+    {
+        var semContrato = new ChatRun { MetaJson = """{"outra":1}""" };
+        StructuredOutput.AttachRetryRunId(semContrato, "retry");
+        Assert.That(semContrato.MetaJson, Does.Not.Contain("retryRunId"));
+
+        var corrompido = new ChatRun { MetaJson = "not-json" };
+        StructuredOutput.AttachContract(corrompido,
+            new StructuredOutputContract(ObjectSchema, StructuredOutput.Permissive, 0, null, null));
+        Assert.That(corrompido.MetaJson, Does.Contain("schema"));
+    }
+
+    [Test]
+    public void Validate_NullableNullEDescricaoDeTipos_SeguemSchema()
+    {
+        var nullable = StructuredOutput.Validate("null",
+            """{"type":"string","nullable":true}""");
+        var nullInvalido = StructuredOutput.Validate("null",
+            """{"type":"string"}""");
+        var booleanoInvalido = StructuredOutput.Validate("false",
+            """{"type":"string"}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(nullable.IsValid, Is.True, nullable.Error);
+            Assert.That(nullInvalido.Error, Does.Contain("null"));
+            Assert.That(booleanoInvalido.Error, Does.Contain("boolean"));
+        });
+    }
+
+    [Test]
+    public void Validate_EnumNumeroGrandeEObjetosComContagemDiferente_ComparamCorretamente()
+    {
+        var numero = StructuredOutput.Validate("1e999",
+            """{"enum":[1e999]}""");
+        var objeto = StructuredOutput.Validate("""{"a":1,"b":2}""",
+            """{"enum":[{"a":1}]}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(numero.IsValid, Is.True, numero.Error);
+            Assert.That(objeto.IsValid, Is.False);
+        });
+    }
+
+    [Test]
+    public void BuildCorrectionPrompt_OutputLongoTruncaEmDoisMil()
+    {
+        var prompt = StructuredOutput.BuildCorrectionPrompt(
+            ObjectSchema, "erro", new string('x', 2_100));
+        Assert.Multiple(() =>
+        {
+            Assert.That(prompt, Does.Contain("…"));
+            Assert.That(prompt.Length, Is.LessThan(4_000));
+        });
+    }
+
 }
