@@ -202,6 +202,40 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task Runner_Cancelamento_MataProcessoAntesDePropagar()
+    {
+        var started = $"cancel-started-{Guid.NewGuid():N}";
+        var survived = $"cancel-survived-{Guid.NewGuid():N}";
+        var startedPath = Path.Join(_workspace, started);
+        var survivedPath = Path.Join(_workspace, survived);
+        using var cts = new CancellationTokenSource();
+        var run = ChatProcessRunner.RunAsync(
+            $"echo started > {started}; /bin/sh -c 'sleep 2; echo survived > {survived}' & wait",
+            _workspace, TimeSpan.FromSeconds(30), ct: cts.Token);
+
+        for (var i = 0; i < 80 && !File.Exists(startedPath); i++)
+        {
+            await Task.Delay(25);
+        }
+        Assert.That(File.Exists(startedPath), Is.True, "processo deveria ter iniciado");
+        cts.Cancel();
+
+        var cancelled = Assert.CatchAsync<OperationCanceledException>(async () => await run);
+        Assert.That(cancelled, Is.Not.Null);
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(25);
+            if (File.Exists(survivedPath))
+            {
+                break;
+            }
+        }
+
+        Assert.That(File.Exists(survivedPath), Is.False,
+            "o processo não deveria continuar após o cancelamento");
+    }
+
+    [Test]
     public async Task Runner_SaidaComSegredoEhMascarada()
     {
         var o = await ChatProcessRunner.RunAsync(
