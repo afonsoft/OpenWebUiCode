@@ -187,6 +187,9 @@ public class RealtimeService : IAsyncDisposable
     public Task SendNotePresenceAsync(string noteId, int cursor) =>
         TryInvokeAsync("NotePresence", noteId, cursor);
 
+    /// <summary>
+    /// Tenta executar invoke e indica se a operação foi bem-sucedida de forma assíncrona.
+    /// </summary>
     private async Task TryInvokeAsync(string method, params object?[] args)
     {
         if (Connected)
@@ -255,7 +258,9 @@ public class RealtimeService : IAsyncDisposable
         [property: System.Text.Json.Serialization.JsonPropertyName("color")] string Color,
         [property: System.Text.Json.Serialization.JsonPropertyName("cursor")] int Cursor);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (_connection is not null)

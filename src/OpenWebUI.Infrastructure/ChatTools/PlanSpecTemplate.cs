@@ -103,6 +103,9 @@ public static partial class PlanSpecTemplate
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Retorna a expressão regular usada para requirement identificador.
+    /// </summary>
     [GeneratedRegex(@"RF-\d", RegexOptions.IgnoreCase)]
     private static partial Regex RequirementIdRegex();
 }

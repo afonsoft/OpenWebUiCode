@@ -162,6 +162,9 @@ public static class RunRecoveryPlanner
             checkpoint.ContinuedAnswer,
             checkpoint.PendingTodos), JsonOptions);
 
+    /// <summary>
+    /// Tenta executar leitura e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static T? TryRead<T>(string json) where T : class
     {
         try

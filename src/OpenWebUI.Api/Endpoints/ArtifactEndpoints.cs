@@ -27,6 +27,9 @@ public static class ArtifactEndpoints
         artifacts.MapPost("/{artifactId}/status", StatusAsync);
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         string chatId, string? runId, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -53,6 +56,9 @@ public static class ArtifactEndpoints
         return Results.Ok(items);
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         string artifactId, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -82,6 +88,9 @@ public static class ArtifactEndpoints
             artifact.CreatedAt, artifact.UpdatedAt, comments));
     }
 
+    /// <summary>
+    /// Comenta a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CommentAsync(
         string artifactId, RunArtifactCommentRequest request,
         HttpContext http, AppDbContext db, RunArtifactService artifacts, CancellationToken ct)
@@ -100,6 +109,9 @@ public static class ArtifactEndpoints
         return Results.Ok(new { added = true });
     }
 
+    /// <summary>
+    /// Obtém o status atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> StatusAsync(
         string artifactId, RunArtifactStatusRequest request,
         HttpContext http, AppDbContext db, RunArtifactService artifacts, CancellationToken ct)
@@ -128,6 +140,9 @@ public static class ArtifactEndpoints
         });
     }
 
+    /// <summary>
+    /// Exige conversa owner de forma assíncrona.
+    /// </summary>
     private static async Task<(User? User, IResult? Reject)> RequireChatOwnerAsync(
         HttpContext http, AppDbContext db, string chatId, CancellationToken ct)
     {
@@ -143,6 +158,9 @@ public static class ArtifactEndpoints
             : (null, Results.NotFound(new { detail = "Chat não encontrado." }));
     }
 
+    /// <summary>
+    /// Exige artefato owner de forma assíncrona.
+    /// </summary>
     private static async Task<(RunArtifact? Artifact, IResult? Reject)> RequireArtifactOwnerAsync(
         HttpContext http, AppDbContext db, string artifactId, CancellationToken ct,
         bool tracking = false)

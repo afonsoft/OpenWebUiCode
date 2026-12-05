@@ -148,6 +148,9 @@ public sealed class InstinctService(
         string UserId, string Scope, string? WorkspaceId, string Domain,
         string Trigger, string Body, string SourceRef);
 
+    /// <summary>
+    /// Cria ou atualiza um candidato de instinto de forma assíncrona.
+    /// </summary>
     public async Task<Instinct?> UpsertCandidateAsync(
         InstinctCandidate c, CancellationToken ct)
     {
@@ -426,6 +429,9 @@ public sealed class InstinctService(
         return t.Trim('.', ',', ';', ':', '!', '?', '"', '\'');
     }
 
+    /// <summary>
+    /// Mescla refs.
+    /// </summary>
     private static string MergeRefs(string existingJson, string newRef)
     {
         List<string> refs;
@@ -449,6 +455,9 @@ public sealed class InstinctService(
         return JsonSerializer.Serialize(refs);
     }
 
+    /// <summary>
+    /// Gera um identificador textual normalizado.
+    /// </summary>
     private static string Slug(string domain)
     {
         var chars = domain.Select(

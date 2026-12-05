@@ -76,7 +76,9 @@ public sealed class AskUserBuiltinTool : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
         // O gate do executor intercepta ask_user e devolve a resposta via

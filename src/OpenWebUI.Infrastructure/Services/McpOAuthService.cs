@@ -48,9 +48,21 @@ public sealed class McpOAuthService(
         return s.Length > 40 ? s[..40] : s;
     }
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para token.
+    /// </summary>
     private static string TokenKey(string serverId) => $"MCP_OAUTH_{Sanitize(serverId)}";
+    /// <summary>
+    /// Retorna a chave de cache ou estado para cliente.
+    /// </summary>
     private static string ClientKey(string serverId) => $"MCP_OAUTH_CLIENT_{Sanitize(serverId)}";
+    /// <summary>
+    /// Retorna a chave de cache ou estado para obrigatório.
+    /// </summary>
     private static string RequiredKey(string serverId) => $"MCP_OAUTH_REQUIRED_{Sanitize(serverId)}";
+    /// <summary>
+    /// Retorna a chave de cache ou estado para estado.
+    /// </summary>
     private static string StateKey(string state) => $"mcp-oauth-state:{state}";
 
     /// <summary>Estado de auth do server para a UI: none|required|authorized.</summary>
@@ -242,6 +254,9 @@ public sealed class McpOAuthService(
 
     // ---- internos ----
 
+    /// <summary>
+    /// Carrega token de forma assíncrona.
+    /// </summary>
     private async Task<StoredToken?> LoadTokenAsync(
         string userId, string serverId, CancellationToken ct)
     {
@@ -260,6 +275,9 @@ public sealed class McpOAuthService(
         }
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de atualização.
+    /// </summary>
     private async Task<StoredToken?> RefreshAsync(
         string userId, string serverId, StoredToken stored, CancellationToken ct)
     {
@@ -298,6 +316,9 @@ public sealed class McpOAuthService(
         }
     }
 
+    /// <summary>
+    /// Armazena token de forma assíncrona.
+    /// </summary>
     private async Task<StoredToken> StoreTokenAsync(
         string userId, string serverId, JsonElement token, string access,
         CancellationToken ct, StoredToken? previous = null)
@@ -391,6 +412,9 @@ public sealed class McpOAuthService(
         return origin;
     }
 
+    /// <summary>
+    /// Busca JSON de forma assíncrona.
+    /// </summary>
     private static async Task<JsonElement?> FetchJsonAsync(
         HttpClient http, string url, CancellationToken ct)
     {
@@ -417,6 +441,9 @@ public sealed class McpOAuthService(
         }
     }
 
+    /// <summary>
+    /// Retorna URL de b 64.
+    /// </summary>
     private static string B64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=')
             .Replace('+', '-').Replace('/', '_');

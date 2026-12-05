@@ -208,6 +208,9 @@ public sealed class SmartPermissionClassifier(
     public static void Clear(string sessionKey) =>
         Permitted.TryRemove(sessionKey, out _);
 
+    /// <summary>
+    /// Retorna os dados de trunc.
+    /// </summary>
     private static string Trunc(string? s, int max)
     {
         if (s is null)
@@ -217,6 +220,9 @@ public sealed class SmartPermissionClassifier(
         return s.Length <= max ? s : s[..max] + "…";
     }
 
+    /// <summary>
+    /// Carrega prompt.
+    /// </summary>
     private static string LoadPrompt()
     {
         var asm = typeof(SmartPermissionClassifier).Assembly;

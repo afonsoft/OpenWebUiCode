@@ -51,6 +51,9 @@ public sealed class DebugSessionBuiltinTool(
         }
         """;
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -119,6 +122,9 @@ public sealed class DebugSessionBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Inicia a operação de forma assíncrona.
+    /// </summary>
     private async Task<DebugActionOutcome> StartAsync(
         JsonElement args, BuiltinToolContext context, string key, CancellationToken ct)
     {
@@ -211,6 +217,9 @@ public sealed class DebugSessionBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Produz uma versão segura de ambiente.
+    /// </summary>
     private static IReadOnlyDictionary<string, string> SafeEnvironment()
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -230,6 +239,9 @@ public sealed class DebugSessionBuiltinTool(
         return result;
     }
 
+    /// <summary>
+    /// Aplica seguro ambiente.
+    /// </summary>
     private static void ApplySafeEnvironment(ProcessStartInfo psi)
     {
         psi.Environment.Clear();
@@ -239,9 +251,15 @@ public sealed class DebugSessionBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Escapa um valor para uso seguro em comando shell.
+    /// </summary>
     private static string ShellQuote(string value) =>
         "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
+    /// <summary>
+    /// Lê os dados de inicial breakpoints.
+    /// </summary>
     private static DebugInitialBreakpoints? ReadInitialBreakpoints(
         JsonElement args, string workspace)
     {
@@ -258,6 +276,9 @@ public sealed class DebugSessionBuiltinTool(
             WorkspacePath(rawPath, workspace), ReadBreakpointList(args));
     }
 
+    /// <summary>
+    /// Lê os dados de breakpoint listagem.
+    /// </summary>
     private static List<Dictionary<string, object?>> ReadBreakpointList(JsonElement args)
     {
         if (args.TryGetProperty("breakpoints", out var bps) && bps.ValueKind == JsonValueKind.Array)
@@ -296,6 +317,9 @@ public sealed class DebugSessionBuiltinTool(
         throw new ArgumentException("breakpoints exige 'lines' ou 'breakpoints'.");
     }
 
+    /// <summary>
+    /// Retorna breakpoints de o item de forma assíncrona.
+    /// </summary>
     private async Task<DebugActionOutcome> BreakpointsAsync(
         JsonElement args, BuiltinToolContext context, string key,
         IReadOnlyCollection<string>? secrets, CancellationToken ct)
@@ -316,6 +340,9 @@ public sealed class DebugSessionBuiltinTool(
         }, ct);
     }
 
+    /// <summary>
+    /// Retorna pilha de o item de forma assíncrona.
+    /// </summary>
     private async Task<DebugActionOutcome> StackAsync(
         JsonElement args, string key, IReadOnlyCollection<string>? secrets, CancellationToken ct) =>
         await _sessions.ExecuteAsync(key, async (session, token) =>
@@ -343,6 +370,9 @@ public sealed class DebugSessionBuiltinTool(
             return ScrubJson(body, secrets);
         }, ct);
 
+    /// <summary>
+    /// Retorna variáveis de o item de forma assíncrona.
+    /// </summary>
     private async Task<DebugActionOutcome> VariablesAsync(
         JsonElement args, string key,
         IReadOnlyCollection<string>? secrets, CancellationToken ct)
@@ -378,6 +408,9 @@ public sealed class DebugSessionBuiltinTool(
         }, ct);
     }
 
+    /// <summary>
+    /// Expande variáveis de forma assíncrona.
+    /// </summary>
     private static async Task<List<object?>> ExpandVariablesAsync(
         DapClient client, int reference, int depth, TimeSpan timeout,
         IReadOnlyCollection<string>? secrets, CancellationToken ct)
@@ -409,6 +442,9 @@ public sealed class DebugSessionBuiltinTool(
         return result;
     }
 
+    /// <summary>
+    /// Avalia a operação de forma assíncrona.
+    /// </summary>
     private async Task<DebugActionOutcome> EvaluateAsync(
         JsonElement args, string key,
         IReadOnlyCollection<string>? secrets, CancellationToken ct)
@@ -434,6 +470,9 @@ public sealed class DebugSessionBuiltinTool(
         }, ct);
     }
 
+    /// <summary>
+    /// Controla a operação de forma assíncrona.
+    /// </summary>
     private async Task<DebugActionOutcome> ControlAsync(
         string action, JsonElement args, string key,
         IReadOnlyCollection<string>? secrets, CancellationToken ct) =>
@@ -463,6 +502,9 @@ public sealed class DebugSessionBuiltinTool(
             return ScrubJson(Body(response), secrets);
         }, ct);
 
+    /// <summary>
+    /// Constrói resultado.
+    /// </summary>
     private static BuiltinToolResult BuildResult(
         string action, string sessionName, DebugActionOutcome outcome,
         IReadOnlyCollection<string>? secrets)
@@ -498,6 +540,9 @@ public sealed class DebugSessionBuiltinTool(
         return new BuiltinToolResult(text, payload, Refused: outcome.Error is not null);
     }
 
+    /// <summary>
+    /// Valida launch paths.
+    /// </summary>
     private static void ValidateLaunchPaths(JsonElement launch, string workspace)
     {
         foreach (var property in launch.EnumerateObject())
@@ -511,6 +556,9 @@ public sealed class DebugSessionBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Resolve o caminho de workspace.
+    /// </summary>
     private static string WorkspacePath(string input, string workspace)
     {
         var root = Path.GetFullPath(workspace);
@@ -523,17 +571,29 @@ public sealed class DebugSessionBuiltinTool(
         return full;
     }
 
+    /// <summary>
+    /// Retorna corpo de o item.
+    /// </summary>
     private static JsonElement Body(JsonElement response) =>
         response.TryGetProperty("body", out var body) ? body : default;
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string name) =>
         args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
             ? el.GetString() : null;
 
+    /// <summary>
+    /// Lê um valor inteiro da fonte atual.
+    /// </summary>
     private static int? ReadInt(JsonElement args, string name) =>
         args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number
             ? el.GetInt32() : null;
 
+    /// <summary>
+    /// Lê os dados de cadeia de caracteres array.
+    /// </summary>
     private static IReadOnlyList<string> ReadStringArray(JsonElement args, string name)
     {
         if (!args.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.Array)
@@ -550,9 +610,15 @@ public sealed class DebugSessionBuiltinTool(
         }).ToArray();
     }
 
+    /// <summary>
+    /// Retorna limite de o item.
+    /// </summary>
     private static string Limit(string value) =>
         value.Length > 16_000 ? value[..16_000] : value;
 
+    /// <summary>
+    /// Remove dados sensíveis de JSON.
+    /// </summary>
     private static object? ScrubJson(
         JsonElement element, IReadOnlyCollection<string>? secrets)
     {

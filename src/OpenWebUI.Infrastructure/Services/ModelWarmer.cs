@@ -179,7 +179,9 @@ public class ModelWarmerScheduler(IServiceScopeFactory scopeFactory, ILogger<Mod
     /// <summary>Atraso inicial — seam de teste.</summary>
     internal static TimeSpan InitialDelay { get; set; } = TimeSpan.FromMinutes(2);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

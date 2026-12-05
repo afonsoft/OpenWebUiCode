@@ -175,6 +175,9 @@ public sealed class BrowserScreenshotService(
         }
     }
 
+    /// <summary>
+    /// Localiza on caminho.
+    /// </summary>
     private static string? FindOnPath(string name)
     {
         var pathEnv = Environment.GetEnvironmentVariable("PATH");

@@ -139,6 +139,9 @@ public static class ShellTerminalFormatter
         return new ShellTerminalOutput(status, success, tokens);
     }
 
+    /// <summary>
+    /// Classifica comando word.
+    /// </summary>
     private static string ClassifyCommandWord(string word, bool expectCommand)
     {
         if (expectCommand)
@@ -152,9 +155,15 @@ public static class ShellTerminalFormatter
         return word.Contains("://", StringComparison.Ordinal) ? "url" : "text";
     }
 
+    /// <summary>
+    /// Verifica se word delimiter atende à condição esperada.
+    /// </summary>
     private static bool IsWordDelimiter(char c) =>
         char.IsWhiteSpace(c) || c is '\'' or '"' or '|' or '&' or ';' or '<' or '>' or '$';
 
+    /// <summary>
+    /// Verifica quoted.
+    /// </summary>
     private static int ScanQuoted(string command, int start)
     {
         var quote = command[start];
@@ -175,6 +184,9 @@ public static class ShellTerminalFormatter
         return command.Length;
     }
 
+    /// <summary>
+    /// Tenta executar varredura operator e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryScanOperator(string command, int index, out string op)
     {
         if (index + 1 < command.Length)
@@ -195,6 +207,9 @@ public static class ShellTerminalFormatter
         return false;
     }
 
+    /// <summary>
+    /// Tenta executar varredura variável e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryScanVariable(string command, int index, out string variable)
     {
         var i = index + 1;
@@ -221,10 +236,16 @@ public static class ShellTerminalFormatter
         return false;
     }
 
+    /// <summary>
+    /// Verifica se status linha atende à condição esperada.
+    /// </summary>
     private static bool IsStatusLine(string line) =>
         line.StartsWith("[exit ", StringComparison.Ordinal)
         || line.StartsWith("[timeout", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Tenta executar formatação leading JSON e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryFormatLeadingJson(
         string body, out List<TerminalToken> jsonTokens, out string trailing)
     {
@@ -436,6 +457,9 @@ public static class ShellTerminalFormatter
         }
     }
 
+    /// <summary>
+    /// Divide JSON em tokens.
+    /// </summary>
     private static IEnumerable<TerminalToken> TokenizeJson(string json)
     {
         var i = 0;
@@ -497,6 +521,9 @@ public static class ShellTerminalFormatter
         }
     }
 
+    /// <summary>
+    /// Verifica JSON cadeia de caracteres.
+    /// </summary>
     private static int ScanJsonString(string json, int start)
     {
         var i = start + 1;
@@ -516,6 +543,9 @@ public static class ShellTerminalFormatter
         return json.Length;
     }
 
+    /// <summary>
+    /// Tenta executar varredura JSON literal e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryScanJsonLiteral(string json, int index, out string literal)
     {
         foreach (var candidate in JsonLiterals)
@@ -530,6 +560,9 @@ public static class ShellTerminalFormatter
         return false;
     }
 
+    /// <summary>
+    /// Divide plain saída em tokens.
+    /// </summary>
     private static List<TerminalToken> TokenizePlainOutput(string text)
     {
         var tokens = new List<TerminalToken>();
@@ -552,6 +585,9 @@ public static class ShellTerminalFormatter
         return tokens;
     }
 
+    /// <summary>
+    /// Classifica plain linha.
+    /// </summary>
     private static string ClassifyPlainLine(string line, bool inDiff)
     {
         var trimmed = line.TrimStart();

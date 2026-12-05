@@ -345,6 +345,9 @@ public static class UserMcpEndpoints
         }
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static McpServerResponse ToResponse(McpServer s) =>
         new(
             s.Id, s.Name, s.Transport, s.Command,

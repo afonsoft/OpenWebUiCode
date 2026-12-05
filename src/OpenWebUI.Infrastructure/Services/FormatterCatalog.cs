@@ -57,6 +57,9 @@ public static class FormatterCatalog
     private static readonly FrozenDictionary<string, List<FormatterEntry>> ByExt =
         BuildIndex();
 
+    /// <summary>
+    /// Constrói índice.
+    /// </summary>
     private static FrozenDictionary<string, List<FormatterEntry>> BuildIndex()
     {
         var map = new Dictionary<string, List<FormatterEntry>>(StringComparer.Ordinal);

@@ -51,7 +51,9 @@ public abstract class BrowserSessionToolBase : IBuiltinChatTool
     /// <inheritdoc />
     public abstract ApprovalTier Tier { get; }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public abstract Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct);
 

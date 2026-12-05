@@ -103,6 +103,9 @@ public static class ToolArgRepair
         }
     }
 
+    /// <summary>
+    /// Verifica se parseable atende à condição esperada.
+    /// </summary>
     private static bool IsParseable(string json)
     {
         try

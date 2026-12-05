@@ -601,6 +601,9 @@ public static class ChatRunEndpoints
     /// <summary>Path + query do polling/attach de eventos da run.</summary>
     internal sealed record RunEventsQuery(string Id, string RunId, int? LastSeq);
 
+    /// <summary>
+    /// Obtém os dados de execução eventos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetRunEventsAsync(
         [AsParameters] RunEventsQuery q,
         HttpContext http,
@@ -834,6 +837,9 @@ public static class ChatRunEndpoints
     }
 
 
+    /// <summary>
+    /// Interrompe execução de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> StopRunAsync(
         string id,
         string runId,
@@ -1226,6 +1232,9 @@ public static class ChatRunEndpoints
             BaseRef: info.BaseRef, BaseSha: info.BaseSha));
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static ChatRunResponse ToResponse(ChatRun run) => new(
         run.Id, run.ChatId, run.Status, run.Model,
         run.PartialContent, run.Error,

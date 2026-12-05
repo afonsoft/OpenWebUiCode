@@ -110,6 +110,9 @@ public static class CommandRiskClassifier
             .Aggregate(worst, (w, a) => a.Level > w.Level ? a : w);
     }
 
+    /// <summary>
+    /// Classifica segment.
+    /// </summary>
     private static CommandRiskAssessment ClassifySegment(
         IReadOnlyList<string> tokens, string workspacePath)
     {
@@ -150,6 +153,9 @@ public static class CommandRiskClassifier
         };
     }
 
+    /// <summary>
+    /// Classifica Git.
+    /// </summary>
     private static CommandRiskAssessment ClassifyGit(
         IReadOnlyList<string> args, string workspacePath)
     {
@@ -177,6 +183,9 @@ public static class CommandRiskClassifier
         }
     }
 
+    /// <summary>
+    /// Classifica leitura only Git.
+    /// </summary>
     private static CommandRiskAssessment ClassifyReadOnlyGit(
         string sub, IReadOnlyList<string> args, string workspacePath)
     {
@@ -203,6 +212,9 @@ public static class CommandRiskClassifier
         return CheckPaths(args.Skip(1).ToList(), workspacePath, CommandRiskLevel.Safe);
     }
 
+    /// <summary>
+    /// Classifica dotnet.
+    /// </summary>
     private static CommandRiskAssessment ClassifyDotnet(
         IReadOnlyList<string> args, string workspacePath)
     {
@@ -222,6 +234,9 @@ public static class CommandRiskClassifier
         }
     }
 
+    /// <summary>
+    /// Classifica npm.
+    /// </summary>
     private static CommandRiskAssessment ClassifyNpm(
         IReadOnlyList<string> args, string workspacePath)
     {
@@ -238,6 +253,9 @@ public static class CommandRiskClassifier
         };
     }
 
+    /// <summary>
+    /// Classifica rm.
+    /// </summary>
     private static CommandRiskAssessment ClassifyRm(
         IReadOnlyList<string> args, string workspacePath)
     {
@@ -322,19 +340,34 @@ public static class CommandRiskClassifier
         return new(level, message);
     }
 
+    /// <summary>
+    /// Verifica se redirect atende à condição esperada.
+    /// </summary>
     private static bool IsRedirect(string arg) => arg is ">" or ">>" or "1>" or "2>" or "&>";
 
+    /// <summary>
+    /// Verifica a condição associada a redirect escapes.
+    /// </summary>
     private static bool RedirectEscapes(IReadOnlyList<string> args, int i, string workspacePath)
         => i + 1 >= args.Count || !TryResolveInsideWorkspace(args[i + 1], workspacePath);
 
+    /// <summary>
+    /// Verifica se skippable arg atende à condição esperada.
+    /// </summary>
     private static bool IsSkippableArg(string arg)
         => arg.StartsWith('-') || arg == "--" || !LooksLikePath(arg);
 
+    /// <summary>
+    /// Verifica se o valor informado parece um caminho de arquivo ou diretório.
+    /// </summary>
     private static bool LooksLikePath(string arg)
         => arg.Contains('/') || arg.Contains('\\') || arg.StartsWith('~')
             || arg.StartsWith('.') || arg.StartsWith('$')
             || arg.Contains('*') || arg.Contains('?');
 
+    /// <summary>
+    /// Tenta executar resolve inside workspace e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryResolveInsideWorkspace(string arg, string workspacePath)
     {
         if (arg is "*" or "**" or "*.*")
@@ -391,6 +424,9 @@ public static class CommandRiskClassifier
                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Verifica se ambiente assignment atende à condição esperada.
+    /// </summary>
     private static bool IsEnvAssignment(string token)
     {
         var eq = token.IndexOf('=');
@@ -423,8 +459,14 @@ public static class CommandRiskClassifier
         private bool _inDouble;
         private int _i;
 
+        /// <summary>
+        /// Inicializa uma nova instância da classe Splitter.
+        /// </summary>
         public Splitter(string command) => _command = command;
 
+        /// <summary>
+        /// Executa a operação de execução principal.
+        /// </summary>
         public List<IReadOnlyList<string>> Run()
         {
             while (_i < _command.Length)
@@ -453,6 +495,9 @@ public static class CommandRiskClassifier
             return _segments;
         }
 
+        /// <summary>
+        /// Finaliza o token atual durante a análise do comando.
+        /// </summary>
         private void FlushToken()
         {
             if (_current.Length > 0)
@@ -462,6 +507,9 @@ public static class CommandRiskClassifier
             }
         }
 
+        /// <summary>
+        /// Finaliza o segmento atual durante a análise do comando.
+        /// </summary>
         private void FlushSegment()
         {
             FlushToken();
@@ -472,6 +520,9 @@ public static class CommandRiskClassifier
             }
         }
 
+        /// <summary>
+        /// Consome unquoted.
+        /// </summary>
         private void ConsumeUnquoted(char c)
         {
             switch (c)
@@ -509,6 +560,9 @@ public static class CommandRiskClassifier
             }
         }
 
+        /// <summary>
+        /// Consome redirect.
+        /// </summary>
         private void ConsumeRedirect(char c)
         {
             FlushToken();

@@ -23,6 +23,9 @@ public static class OAuthEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Autentica a operação de forma assíncrona.
+    /// </summary>
     private static IResult LoginAsync(
         string provider, HttpContext http, AppDbContext db)
     {
@@ -52,6 +55,9 @@ public static class OAuthEndpoints
         return Results.Redirect($"{config.AuthorizeUrl}?{query}");
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de callback.
+    /// </summary>
     private static async Task<IResult> CallbackAsync(
         string provider, string? code, string? state,
         HttpContext http, [AsParameters] OAuthCallbackDeps deps,
@@ -102,9 +108,15 @@ public static class OAuthEndpoints
         return Results.Redirect($"/?oauth_token={Uri.EscapeDataString(token.Token)}");
     }
 
+    /// <summary>
+    /// Retorna URI de callback.
+    /// </summary>
     private static string CallbackUri(HttpContext http, string provider) =>
         $"{http.Request.Scheme}://{http.Request.Host}/oauth/{provider}/callback";
 
+    /// <summary>
+    /// Retorna segredo de JWT.
+    /// </summary>
     private static string JwtSecret(AppDbContext db)
     {
         var entry = db.ConfigEntries.Find("webui.jwt.secret");
@@ -112,6 +124,9 @@ public static class OAuthEndpoints
             : JsonSerializer.Deserialize<string>(entry.ValueJson) ?? string.Empty;
     }
 
+    /// <summary>
+    /// Cria estado.
+    /// </summary>
     private static string CreateState(string secret)
     {
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -119,6 +134,9 @@ public static class OAuthEndpoints
         return $"{nonce}.{signature}";
     }
 
+    /// <summary>
+    /// Valida estado.
+    /// </summary>
     private static bool ValidateState(string? state, string secret)
     {
         if (string.IsNullOrEmpty(state))
@@ -133,10 +151,16 @@ public static class OAuthEndpoints
                 Encoding.UTF8.GetBytes(parts[1]));
     }
 
+    /// <summary>
+    /// Assina os dados informados.
+    /// </summary>
     private static string Sign(string value, string secret) =>
         Convert.ToHexString(
             HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(value)));
 
+    /// <summary>
+    /// Troca código de forma assíncrona.
+    /// </summary>
     private static async Task<JsonElement?> ExchangeCodeAsync(
         OAuthProviderConfig config, string code, string redirectUri,
         IHttpClientFactory httpFactory, CancellationToken ct)
@@ -160,6 +184,9 @@ public static class OAuthEndpoints
         return json.ValueKind == JsonValueKind.Object ? json : null;
     }
 
+    /// <summary>
+    /// Busca usuário info de forma assíncrona.
+    /// </summary>
     private static async Task<(string Subject, string? Email, string? Name)?> FetchUserInfoAsync(
         OAuthProviderConfig config, JsonElement token, IHttpClientFactory httpFactory,
         CancellationToken ct)
@@ -203,6 +230,9 @@ public static class OAuthEndpoints
         return subject is null ? null : (subject, email, name);
     }
 
+    /// <summary>
+    /// Busca github email de forma assíncrona.
+    /// </summary>
     private static async Task<string?> FetchGithubEmailAsync(
         HttpClient http, string accessToken, CancellationToken ct)
     {
@@ -230,6 +260,9 @@ public static class OAuthEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Obtém os dados de cadeia de caracteres.
+    /// </summary>
     private static string? GetString(JsonElement json, string property) =>
         json.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()

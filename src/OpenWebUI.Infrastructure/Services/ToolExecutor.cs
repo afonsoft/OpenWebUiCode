@@ -152,6 +152,9 @@ public class ToolExecutor(
         CancellationToken ct) =>
         ExecuteAsync(tools, functionName, argumentsJson, null, ct);
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<ToolExecutionOutcome> ExecuteAsync(
         IReadOnlyList<Tool> tools, string functionName, string argumentsJson,
         BuiltinToolContext? builtinContext = null,

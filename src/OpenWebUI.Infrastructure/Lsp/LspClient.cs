@@ -38,6 +38,9 @@ public sealed class LspClient : IAsyncDisposable
     /// <summary>Janela de estabilidade: crash depois dela zera o contador de restart.</summary>
     private static readonly TimeSpan StableWindow = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe LspClient.
+    /// </summary>
     public LspClient(string workdir, LspLanguage language, LspServerSpec spec,
         LspOptions options, ILogger logger)
     {
@@ -253,6 +256,9 @@ public sealed class LspClient : IAsyncDisposable
 
     private bool IsDisposed => _disposed != 0;
 
+    /// <summary>
+    /// Marca crashed.
+    /// </summary>
     private void MarkCrashed()
     {
         // Crash depois de uma janela estável não conta contra o cap —
@@ -267,6 +273,9 @@ public sealed class LspClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Lança exceção quando o cliente LSP não está disponível.
+    /// </summary>
     private void ThrowIfUnavailable()
     {
         if (State == LspServerState.Unavailable)
@@ -276,6 +285,9 @@ public sealed class LspClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Marca unavailable.
+    /// </summary>
     private void MarkUnavailable(string reason)
     {
         _initError = reason;
@@ -283,6 +295,9 @@ public sealed class LspClient : IAsyncDisposable
         _logger.LogWarning("LSP {ServerKey}@{Workdir}: {Reason}", Language.ServerKey, Workdir, reason);
     }
 
+    /// <summary>
+    /// Inicia o processo do servidor LSP e conclui o handshake inicial.
+    /// </summary>
     private async Task SpawnAndInitializeAsync(CancellationToken ct)
     {
         // Limpa restos da encarnação anterior (crash).
@@ -429,6 +444,9 @@ public sealed class LspClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Processa o evento de notificação.
+    /// </summary>
     private void OnNotification(string method, JsonElement @params)
     {
         if (method != "textDocument/publishDiagnostics")
@@ -450,6 +468,9 @@ public sealed class LspClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Analisa os dados de diagnostics.
+    /// </summary>
     private static List<LspDiagnostic> ParseDiagnostics(JsonElement @params, string uri)
     {
         var list = new List<LspDiagnostic>();
@@ -503,12 +524,18 @@ public sealed class LspClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Lê os dados de pos.
+    /// </summary>
     private static int ReadPos(JsonElement diag, string which, string field) =>
         diag.TryGetProperty("range", out var r)
         && r.TryGetProperty(which, out var pos)
         && pos.TryGetProperty(field, out var v)
         && v.TryGetInt32(out var n) ? n : 0;
 
+    /// <summary>
+    /// Interrompe quietly.
+    /// </summary>
     private static void KillQuietly(Process? process)
     {
         if (process is null)

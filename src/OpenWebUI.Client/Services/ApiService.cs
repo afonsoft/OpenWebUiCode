@@ -93,6 +93,9 @@ public class ApiService(HttpClient http, AuthService auth)
         SendAsync<List<ChatMessageVersionModel>>(
             HttpMethod.Get, $"/api/v1/chats/{chatId}/messages/{messageId}/versions");
 
+    /// <summary>
+    /// Atualiza os dados de conversa de forma assíncrona.
+    /// </summary>
     public Task<ChatResponse?> UpdateChatAsync(string id, ChatUpsertRequest request) =>
         SendAsync<ChatResponse>(HttpMethod.Post, $"/api/v1/chats/{id}", request);
 
@@ -860,6 +863,9 @@ public class ApiService(HttpClient http, AuthService auth)
     public Task<bool> DeleteThemeAsync(string id) =>
         SendStatusAsync(HttpMethod.Delete, $"/api/v1/themes/{id}");
 
+    /// <summary>
+    /// Lê os dados de erro de forma assíncrona.
+    /// </summary>
     private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
     {
         try
@@ -1923,6 +1929,9 @@ public class ApiService(HttpClient http, AuthService auth)
 
     // ---------------- Internos ----------------
 
+    /// <summary>
+    /// Envia status de forma assíncrona.
+    /// </summary>
     private async Task<bool> SendStatusAsync(HttpMethod method, string uri, object? body = null)
     {
         using var request = auth.CreateRequest(method, uri);
@@ -1979,6 +1988,9 @@ public class ApiService(HttpClient http, AuthService auth)
         SendOrErrorAsync<GenContextGenerateResponse>(
             HttpMethod.Post, "/api/v1/gen-context/generate", request);
 
+    /// <summary>
+    /// Envia os dados informados de forma assíncrona.
+    /// </summary>
     private async Task<T?> SendAsync<T>(HttpMethod method, string uri, object? body = null)
     {
         using var request = auth.CreateRequest(method, uri);

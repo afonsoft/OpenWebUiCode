@@ -28,6 +28,17 @@ Todas as mudanças notáveis deste projeto são documentadas aqui, seguindo
   de erro e borda. `coverlet.runsettings` exclui Client WASM, código gerado
   OpenAPI e assemblies de teste da medição.
 
+### Documentation
+
+- Documentação XML `<summary>` adicionada aos métodos, construtores e operadores de
+  produção que ainda não possuíam documentação, preservando documentação manual
+  existente e mantendo comentários em pt-BR conforme o padrão do repositório.
+- README em inglês e pt-BR atualizado com visão de negócio, visão técnica e mapa
+  da estrutura do repositório.
+- Documentação auxiliar atualizada com a camada de confiabilidade do loop de
+  codificação: shell persistente, debugger DAP, SCM loop v2, kernel persistente
+  de eval, correção durante stream e edição ancorada por hashline.
+
 ### Fixed
 
 - Checkout base divergente não trava mais o bind de repos: com tree limpa o

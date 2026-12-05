@@ -31,6 +31,9 @@ public static class SystemPromptContributors
         AgentDefinitionService Agents, IConfiguration Configuration,
         InstinctService? Instincts = null);
 
+    /// <summary>
+    /// Retorna valor padrão de o item.
+    /// </summary>
     public static IReadOnlyList<ISystemPromptContributor> Default(
         ContributorDeps d) =>
     [
@@ -60,7 +63,9 @@ public sealed class BaseAgentContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 0;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
         Task.FromResult<IReadOnlyList<string>>([ChatPipeline.DefaultSystemPrompt]);
 }
@@ -79,7 +84,9 @@ public sealed class AlwaysAllowContributor(AppDbContext db) : ISystemPromptContr
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (ctx.ChatId is null
@@ -138,7 +145,9 @@ public sealed class SddWorkflowContributor(IConfiguration cfg)
             + "(commit→push→'gh pr create --fill') and move to the next "
             + "Approved SPEC in the queue; keep SPEC/issue status in sync.";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var mode = cfg["Agent:Sdd"] ?? "auto";
@@ -163,6 +172,9 @@ public sealed class SddWorkflowContributor(IConfiguration cfg)
         ContainsSpecFile(Path.Combine(workdir, ".specs"))
             || ContainsSpecFile(Path.Combine(workdir, "docs", "specs"));
 
+    /// <summary>
+    /// Verifica se spec arquivo está presente.
+    /// </summary>
     private static bool ContainsSpecFile(string dir) =>
         Directory.Exists(dir)
             && Directory.EnumerateFiles(dir, "SPEC-*.md",
@@ -183,7 +195,9 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         // SPEC-20261018-model-variants RF-001: "model#variant" → resolve
@@ -342,7 +356,9 @@ public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContr
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (ctx.CustomModel?.MetaJson is null)
@@ -387,7 +403,9 @@ public sealed class FileContextContributor(AppDbContext db, RagService rag)
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var referenced = await ChatPipeline.ResolveReferenceFileIdsAsync(
@@ -421,7 +439,9 @@ public sealed class WebSearchContributor(WebSearchService webSearch)
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (ctx.Request.WebSearch != true || ctx.LastUserText.Length == 0)
@@ -463,7 +483,9 @@ public sealed class MemoriesContributor(AppDbContext db, ConfigService config)
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var adminConfig = await config.GetAdminConfigAsync(ctx.Ct);
@@ -491,7 +513,9 @@ public sealed class RepoBindingContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 70;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var repoBinding = await ctx.GetRepoBindingAsync();
@@ -536,7 +560,9 @@ public sealed class AgentMemoryContributor(AppDbContext db, ConfigService config
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var memAdminOff = await config.GetAsync<bool?>(
@@ -591,7 +617,9 @@ public sealed class DelegationPolicyContributor(
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var workdir = await ctx.GetWorkdirAsync();
@@ -649,7 +677,9 @@ public sealed class AgentDisciplineContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 86;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
         Task.FromResult<IReadOnlyList<string>>(
         [
@@ -684,7 +714,9 @@ public sealed class MentionsContributor(ReferenceService? refs = null)
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (ctx.Request.MentionPaths is not { Count: > 0 } mentionPaths)
@@ -780,7 +812,9 @@ public sealed class AgentModeContributor : ISystemPromptContributor
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (PermissionRuleset.Normalize(ctx.AgentMode) == PermissionRuleset.PlanMode)
@@ -882,7 +916,9 @@ public sealed class DeferredToolIndexContributor(
     /// <inheritdoc />
     public int Order => 84;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (ctx.ChatId is not { } chatId || !state.IsActive(chatId))
@@ -913,7 +949,9 @@ public sealed class GenContextContributor(AppDbContext db)
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (ctx.Request.Params?.TryGetValue("gen_context", out var raw) != true)

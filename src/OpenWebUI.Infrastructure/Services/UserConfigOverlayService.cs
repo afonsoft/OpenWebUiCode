@@ -33,9 +33,21 @@ public sealed record LayeredValue<T>(T? Value, ConfigSource Source);
 /// </summary>
 public sealed class UserConfigOverlayService(AppDbContext db, ConfigService config)
 {
+    /// <summary>
+    /// Retorna a chave de cache ou estado para usuário.
+    /// </summary>
     private static string UserKey(string userId, string key) => $"u:{userId}:{key}";
+    /// <summary>
+    /// Retorna a chave de cache ou estado para mcp desabilitado.
+    /// </summary>
     private static string McpDisabledKey(string userId) => $"u:{userId}:mcp-disabled";
+    /// <summary>
+    /// Retorna a chave de cache ou estado para skills desabilitado.
+    /// </summary>
     private static string SkillsDisabledKey(string userId) => $"u:{userId}:skills-disabled";
+    /// <summary>
+    /// Retorna a chave de cache ou estado para conhecimento desabilitado.
+    /// </summary>
     private static string KnowledgeDisabledKey(string userId) => $"u:{userId}:knowledge-disabled";
 
     /// <summary>Chave kv das chaves de provider do usuário (BYOK, RF-005).</summary>

@@ -82,7 +82,9 @@ public sealed partial class SpecsBuiltinTool : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -101,9 +103,15 @@ public sealed partial class SpecsBuiltinTool : IBuiltinChatTool
         };
     }
 
+    /// <summary>
+    /// Retorna argumento de nome.
+    /// </summary>
     private static string? NameArg(JsonElement args) =>
         args.TryGetProperty("name", out var nEl) ? nEl.GetString() : null;
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<BuiltinToolResult> ListAsync(
         string specDir, CancellationToken ct)
     {
@@ -128,6 +136,9 @@ public sealed partial class SpecsBuiltinTool : IBuiltinChatTool
             "SPECs ativas em .specs/:\n" + string.Join("\n", lines));
     }
 
+    /// <summary>
+    /// Obtém e apresenta os detalhes do item solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<BuiltinToolResult> ShowAsync(
         string specDir, string? name, CancellationToken ct)
     {
@@ -143,6 +154,9 @@ public sealed partial class SpecsBuiltinTool : IBuiltinChatTool
                 : content[..MaxShowChars] + "\n[conteúdo truncado]");
     }
 
+    /// <summary>
+    /// Transiciona a operação de forma assíncrona.
+    /// </summary>
     private static async Task<BuiltinToolResult> TransitionAsync(
         string workdir, string specDir, JsonElement args, CancellationToken ct)
     {
@@ -385,6 +399,9 @@ public sealed partial class SpecsBuiltinTool : IBuiltinChatTool
             : " (sync de label ignorado — gh indisponível/sem auth)";
     }
 
+    /// <summary>
+    /// Escapa a operação.
+    /// </summary>
     private static string Quote(string path) =>
         "'" + path.Replace("'", "'\\''") + "'";
 
@@ -398,10 +415,16 @@ public sealed partial class SpecsBuiltinTool : IBuiltinChatTool
         RegexOptions.Multiline)]
     private static partial Regex StatusPattern();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para spec nome.
+    /// </summary>
     [GeneratedRegex(@"^SPEC-[A-Za-z0-9][A-Za-z0-9_-]*$",
         RegexOptions.IgnoreCase)]
     private static partial Regex SpecNameRegex();
 
+    /// <summary>
+    /// Retorna a expressão regular usada para ticket.
+    /// </summary>
     [GeneratedRegex(@"issues/(\d+)")]
     private static partial Regex TicketRegex();
 }

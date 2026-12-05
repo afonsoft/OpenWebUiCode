@@ -25,7 +25,13 @@ public sealed class GitHubService(
 
     private static readonly TimeSpan PullsCacheTtl = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para token.
+    /// </summary>
     private static string TokenKey(string userId) => $"u:{userId}:github.token";
+    /// <summary>
+    /// Autentica chave.
+    /// </summary>
     private static string LoginKey(string userId) => $"u:{userId}:github.login";
 
     /// <summary>Chaves do default global do admin (SPEC-20261014-config-layers RF-003).</summary>
@@ -165,6 +171,9 @@ public sealed class GitHubService(
         }
     }
 
+    /// <summary>
+    /// Analisa os dados de repo.
+    /// </summary>
     private static GitHubRepoResponse? ParseRepo(JsonElement el)
     {
         var fullName = el.TryGetProperty("full_name", out var fn) ? fn.GetString() : null;
@@ -432,12 +441,21 @@ public sealed class GitHubService(
             : await FetchChecksAsync(token, owner, repo, sha, ct);
     }
 
+    /// <summary>
+    /// Obtém os dados de inteiro.
+    /// </summary>
     private static int GetInt(JsonElement el, string name) =>
         el.TryGetProperty(name, out var v) ? v.GetInt32() : 0;
 
+    /// <summary>
+    /// Obtém os dados de cadeia de caracteres.
+    /// </summary>
     private static string? GetString(JsonElement el, string name) =>
         el.TryGetProperty(name, out var v) ? v.GetString() : null;
 
+    /// <summary>
+    /// Obtém os dados de nested cadeia de caracteres.
+    /// </summary>
     private static string? GetNestedString(JsonElement el, string name, string nested) =>
         el.TryGetProperty(name, out var o) && o.ValueKind == JsonValueKind.Object
             && o.TryGetProperty(nested, out var v) ? v.GetString() : null;
@@ -522,6 +540,9 @@ public sealed class GitHubService(
         public int Pending { get; private set; }
         public int Total => Passing + Failing + Pending;
 
+        /// <summary>
+        /// Adiciona status.
+        /// </summary>
         public void AddStatus(string? state)
         {
             switch (state)
@@ -532,6 +553,9 @@ public sealed class GitHubService(
             }
         }
 
+        /// <summary>
+        /// Adiciona execução.
+        /// </summary>
         public void AddRun(string? runStatus, string? conclusion)
         {
             switch (runStatus == "completed" ? conclusion : null)
@@ -780,9 +804,15 @@ public sealed class GitHubService(
         return status is HttpStatusCode.NoContent or HttpStatusCode.OK;
     }
 
+    /// <summary>
+    /// Escapa Git referência.
+    /// </summary>
     private static string EscapeGitRef(string gitRef) =>
         string.Join('/', gitRef.Split('/').Select(Uri.EscapeDataString));
 
+    /// <summary>
+    /// Analisa os dados de uma pull request ou operação SCM.
+    /// </summary>
     private static ScmPullInfo ParseScmPull(JsonElement pr) => new(
         GetInt(pr, "number"), GetString(pr, "html_url") ?? string.Empty,
         GetNestedString(pr, "head", "ref") ?? string.Empty,
@@ -795,6 +825,9 @@ public sealed class GitHubService(
             ? GetNestedString(head, "repo", "full_name") ?? string.Empty
             : string.Empty);
 
+    /// <summary>
+    /// Envia texto de forma assíncrona.
+    /// </summary>
     private async Task<(HttpStatusCode Status, string? Text)> SendTextAsync(
         string token, HttpMethod method, string uri, CancellationToken ct, HttpContent? content = null)
     {
@@ -808,6 +841,9 @@ public sealed class GitHubService(
         return (response.StatusCode, await response.Content.ReadAsStringAsync(ct));
     }
 
+    /// <summary>
+    /// Envia os dados informados de forma assíncrona.
+    /// </summary>
     private async Task<JsonDocument?> SendAsync(
         string token, HttpMethod method, string uri, CancellationToken ct)
     {

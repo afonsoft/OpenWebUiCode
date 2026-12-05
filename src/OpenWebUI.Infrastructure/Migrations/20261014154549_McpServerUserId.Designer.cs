@@ -13,7 +13,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     [Migration("20261014154549_McpServerUserId")]
     partial class McpServerUserId
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Constrói o modelo alvo da migration.
+       /// </summary>
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

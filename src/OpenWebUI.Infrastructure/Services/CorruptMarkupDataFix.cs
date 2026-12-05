@@ -46,6 +46,9 @@ public static class CorruptMarkupDataFix
         return count;
     }
 
+    /// <summary>
+    /// Corrige mensagens com markup corrompido de forma assíncrona.
+    /// </summary>
     private static async Task<int> FixMessagesAsync(
         AppDbContext db, CancellationToken ct)
     {

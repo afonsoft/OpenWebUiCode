@@ -50,6 +50,9 @@ public static class WorkspaceEndpoints
 
     // -------- Prompts --------
 
+    /// <summary>
+    /// Lista os dados de prompts de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListPromptsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -67,6 +70,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(prompts.Select(ToPromptResponse).ToList());
     }
 
+    /// <summary>
+    /// Cria prompt de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreatePromptAsync(
         PromptUpsertRequest request,
         HttpContext http,
@@ -106,6 +112,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(ToPromptResponse(prompt));
     }
 
+    /// <summary>
+    /// Obtém os dados de prompt de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetPromptAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -115,6 +124,9 @@ public static class WorkspaceEndpoints
         return prompt is null ? Results.NotFound() : Results.Ok(ToPromptResponse(prompt));
     }
 
+    /// <summary>
+    /// Obtém os dados de prompt by comando de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetPromptByCommandAsync(
         string command, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -124,6 +136,9 @@ public static class WorkspaceEndpoints
         return prompt is null ? Results.NotFound() : Results.Ok(ToPromptResponse(prompt));
     }
 
+    /// <summary>
+    /// Atualiza os dados de prompt de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdatePromptAsync(
         string id,
         PromptUpsertRequest request,
@@ -147,6 +162,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(ToPromptResponse(prompt));
     }
 
+    /// <summary>
+    /// Remove os dados de prompt de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeletePromptAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -165,6 +183,9 @@ public static class WorkspaceEndpoints
 
     // -------- Folders --------
 
+    /// <summary>
+    /// Lista os dados de folders de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListFoldersAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -213,6 +234,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(result);
     }
 
+    /// <summary>
+    /// Cria pasta de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateFolderAsync(
         FolderUpsertRequest request,
         HttpContext http,
@@ -240,6 +264,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new FolderResponse(folder.Id, folder.Name, folder.ParentId, folder.CreatedAt, folder.UpdatedAt));
     }
 
+    /// <summary>
+    /// Obtém os dados de pasta de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetFolderAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -251,6 +278,9 @@ public static class WorkspaceEndpoints
             : Results.Ok(new FolderResponse(folder.Id, folder.Name, folder.ParentId, folder.CreatedAt, folder.UpdatedAt));
     }
 
+    /// <summary>
+    /// Atualiza os dados de pasta de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateFolderAsync(
         string id,
         FolderUpsertRequest request,
@@ -278,6 +308,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new FolderResponse(folder.Id, folder.Name, folder.ParentId, folder.CreatedAt, folder.UpdatedAt));
     }
 
+    /// <summary>
+    /// Remove os dados de pasta de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteFolderAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -300,6 +333,9 @@ public static class WorkspaceEndpoints
 
     // -------- Memories --------
 
+    /// <summary>
+    /// Lista os dados de memories de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListMemoriesAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -317,6 +353,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(memories.Select(m => new MemoryResponse(m.Id, m.Content, m.CreatedAt, m.UpdatedAt)).ToList());
     }
 
+    /// <summary>
+    /// Adiciona memória de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> AddMemoryAsync(
         MemoryUpsertRequest request,
         HttpContext http,
@@ -348,6 +387,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new MemoryResponse(memory.Id, memory.Content, memory.CreatedAt, memory.UpdatedAt));
     }
 
+    /// <summary>
+    /// Atualiza os dados de memória de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateMemoryAsync(
         string id,
         MemoryUpsertRequest request,
@@ -370,6 +412,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new MemoryResponse(memory.Id, memory.Content, memory.CreatedAt, memory.UpdatedAt));
     }
 
+    /// <summary>
+    /// Remove os dados de memória de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteMemoryAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -386,6 +431,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Remove os dados de todos memories de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAllMemoriesAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -401,6 +449,9 @@ public static class WorkspaceEndpoints
 
     // -------- Notes --------
 
+    /// <summary>
+    /// Lista os dados de notas de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListNotesAsync(
         HttpContext http, AppDbContext db, AccessControlService access, CancellationToken ct)
     {
@@ -418,6 +469,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(notes.Select(n => new NoteResponse(n.Id, n.Title, n.Content, n.CreatedAt, n.UpdatedAt)).ToList());
     }
 
+    /// <summary>
+    /// Cria nota de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateNoteAsync(
         NoteUpsertRequest request,
         HttpContext http,
@@ -445,6 +499,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new NoteResponse(note.Id, note.Title, note.Content, note.CreatedAt, note.UpdatedAt));
     }
 
+    /// <summary>
+    /// Obtém os dados de nota de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetNoteAsync(
         string id, HttpContext http, AppDbContext db,
         AccessControlService access, CancellationToken ct)
@@ -463,6 +520,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new NoteResponse(note.Id, note.Title, note.Content, note.CreatedAt, note.UpdatedAt));
     }
 
+    /// <summary>
+    /// Atualiza os dados de nota de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateNoteAsync(
         string id,
         NoteUpsertRequest request,
@@ -491,6 +551,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new NoteResponse(note.Id, note.Title, note.Content, note.CreatedAt, note.UpdatedAt));
     }
 
+    /// <summary>
+    /// Remove os dados de nota de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteNoteAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -510,6 +573,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Atualiza as permissões de acesso da nota de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateNoteAccessAsync(
         string id,
         [FromBody] AccessUpdateRequest request,
@@ -541,6 +607,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new { status = true, access_grants = request.AccessGrants });
     }
 
+    /// <summary>
+    /// Obtém as permissões de acesso da nota de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetNoteAccessAsync(
         string id,
         HttpContext http,
@@ -561,6 +630,9 @@ public static class WorkspaceEndpoints
         return Results.Ok(new { access_grants = AccessControlService.Parse(note.AccessGrantsJson) });
     }
 
+    /// <summary>
+    /// Converte o objeto atual para prompt resposta.
+    /// </summary>
     private static PromptResponse ToPromptResponse(Prompt p) =>
         new(p.Id, p.Command, p.Title, p.Content, p.CreatedAt, p.UpdatedAt);
 }

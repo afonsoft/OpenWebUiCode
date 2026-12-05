@@ -170,6 +170,9 @@ public sealed class WorkspacePublishService(WorkspaceRepoService repos, GitHubSe
         return (clean.TrimEnd('/'), slug, hasCredentials);
     }
 
+    /// <summary>
+    /// Divide slug.
+    /// </summary>
     private static (string Owner, string Name) SplitSlug(string slug)
     {
         var idx = slug.IndexOf('/');

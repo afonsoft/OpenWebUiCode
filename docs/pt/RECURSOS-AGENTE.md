@@ -4,6 +4,32 @@ Tudo abaixo é **camada aditiva** sobre a paridade com o upstream: nenhuma rota
 nem o core de gateway foi reestruturado. Cada item lista a superfície
 (tool/endpoint/UI), o comportamento e onde aparece na tela.
 
+## 0. Camada de confiabilidade do loop de codificação
+
+O hardening recente focou o loop interno de codificação, e não apenas a adição de novas tools:
+
+- **Sessões shell persistentes** — o `shell_exec` foreground reutiliza um shell por
+  run/workspace/sessão, preservando `cd`, exports, funções e ativação de virtualenv.
+  O runtime rastreia o cwd efetivo com `/bin/pwd`, invalida variantes de ambiente quando
+  segredos mudam, não remove sessões ocupadas durante eviction/cleanup, preserva início e
+  fim de saídas grandes, valida sintaxe antes do `eval`, usa protocolo de conclusão resistente
+  a colisões, monta um `/dev` mínimo em shells sandboxed e mascara senhas de sudo em saída/traces.
+- **Sessões de debugger DAP** — `debug_session` fala Debug Adapter Protocol com breakpoints
+  iniciais enviados antes de `configurationDone`, cursor incremental de stdout/stderr,
+  respeito a `threadId`, estado running correto após `continue`, erros estruturados com scrub,
+  ambiente allowlisted para adapters, cap ownership-aware e cleanup do adapter quando a
+  inicialização é cancelada.
+- **SCM loop v2** — a automação estruturada de SCM sincroniza trabalho protegido com segurança,
+  detecta conflitos, divide changesets grandes e aplica políticas Git no cwd efetivo do shell,
+  não apenas no workspace inicial.
+- **Kernel persistente de eval** — o kernel de eval mantém um processo Python supervisionado
+  entre chamadas, captura stdout/stderr por protocolo NDJSON, faz snapshot de processos filhos
+  para cleanup e registra falhas best-effort de cleanup em vez de engolir exceções.
+- **Correção determinística durante stream** — texto parcial ou malformado de patch/tool pode
+  ser corrigido durante o streaming sem esperar uma falha de pós-processamento.
+- **Edição ancorada por hashline** — edições de arquivo podem ancorar em hashes estáveis de linha
+  e snapshots, reduzindo aplicação destrutiva quando o conteúdo ao redor sofreu drift.
+
 ## 1. `delegate_task` — sub-agentes e sessões paralelas
 
 Cria um **chat** filho mais uma **run** server-side.

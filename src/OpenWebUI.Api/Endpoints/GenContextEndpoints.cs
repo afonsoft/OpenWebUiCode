@@ -193,11 +193,17 @@ public static class GenContextEndpoints
             value: new GenContextGenerateResponse(chat.Id, run.Id));
     }
 
+    /// <summary>
+    /// Localiza ativo de forma assíncrona.
+    /// </summary>
     private static async Task<GenerationContextEntry?> FindActiveAsync(
         AppDbContext db, string userId, CancellationToken ct) =>
         await db.GenerationContexts.AsNoTracking()
             .FirstOrDefaultAsync(g => g.UserId == userId, ct);
 
+    /// <summary>
+    /// Converte o objeto atual para visualização.
+    /// </summary>
     private static object ToView(GenerationContextEntry e) => new
     {
         id = e.Id,
@@ -206,6 +212,9 @@ public static class GenContextEndpoints
         updatedAt = e.UpdatedAt,
     };
 
+    /// <summary>
+    /// Define o título de for.
+    /// </summary>
     private static string TitleFor(GenerationContext ctx, string content)
     {
         var baseTitle = string.IsNullOrWhiteSpace(ctx.FreePrompt)

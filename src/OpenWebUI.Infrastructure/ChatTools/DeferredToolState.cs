@@ -28,6 +28,9 @@ public sealed class DeferredToolState
     private readonly ConcurrentDictionary<string, string> _chatToRun =
         new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gera a chave de identificação do item.
+    /// </summary>
     private static string Key(Tool tool) =>
         ToolExecutor.FunctionName(tool) ?? tool.Name;
 
@@ -50,6 +53,9 @@ public sealed class DeferredToolState
         }
     }
 
+    /// <summary>
+    /// Resolve o escopo associado ao identificador informado.
+    /// </summary>
     private Scope? ScopeFor(string? key)
     {
         if (key is null)

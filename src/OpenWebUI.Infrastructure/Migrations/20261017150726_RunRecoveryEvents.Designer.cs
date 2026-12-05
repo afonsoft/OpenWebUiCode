@@ -13,7 +13,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     [Migration("20261017150726_RunRecoveryEvents")]
     partial class RunRecoveryEvents
     {
-        /// <inheritdoc />
+       /// <summary>
+       /// Constrói o modelo alvo da migration.
+       /// </summary>
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

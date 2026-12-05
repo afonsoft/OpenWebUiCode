@@ -19,6 +19,9 @@ public static class PluginEndpoints
     private const string ByIdRoute = "/{id}";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Mapeia plugin endpoints.
+    /// </summary>
     public static void MapPluginEndpoints(this IEndpointRouteBuilder app)
     {
         var skills = app.MapGroup("/api/v1/skills").RequireAuthorization();
@@ -62,6 +65,9 @@ public static class PluginEndpoints
 
     // ---------------- Skills ----------------
 
+    /// <summary>
+    /// Lista os dados de skills de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListSkillsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -77,6 +83,9 @@ public static class PluginEndpoints
         return Results.Ok(skills.Select(ToSkillResponse));
     }
 
+    /// <summary>
+    /// Obtém os dados de skill de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetSkillAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -89,6 +98,9 @@ public static class PluginEndpoints
         return skill is null ? Results.NotFound() : Results.Ok(ToSkillResponse(skill));
     }
 
+    /// <summary>
+    /// Cria skill de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateSkillAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -120,6 +132,9 @@ public static class PluginEndpoints
         return Results.Ok(ToSkillResponse(skill));
     }
 
+    /// <summary>
+    /// Atualiza os dados de skill de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateSkillAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -148,6 +163,9 @@ public static class PluginEndpoints
         return Results.Ok(ToSkillResponse(skill));
     }
 
+    /// <summary>
+    /// Remove os dados de skill de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteSkillAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -166,6 +184,9 @@ public static class PluginEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Localiza um registro pertencente ao usuário de forma assíncrona.
+    /// </summary>
     private static async Task<(User? User, Skill? Skill)> FindOwnedAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -184,11 +205,17 @@ public static class PluginEndpoints
         return (user, skill);
     }
 
+    /// <summary>
+    /// Converte o objeto atual para skill resposta.
+    /// </summary>
     private static SkillResponse ToSkillResponse(Skill s) =>
         new(s.Id, s.Name, s.Description, s.Content, s.IsActive, s.CreatedAt, s.UpdatedAt);
 
     // ---------------- Functions ----------------
 
+    /// <summary>
+    /// Lista os dados de funções de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListFunctionsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -201,6 +228,9 @@ public static class PluginEndpoints
         return Results.Ok(functions.Select(ToFunctionResponse));
     }
 
+    /// <summary>
+    /// Obtém os dados de função de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetFunctionAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -213,6 +243,9 @@ public static class PluginEndpoints
         return function is null ? Results.NotFound() : Results.Ok(ToFunctionResponse(function));
     }
 
+    /// <summary>
+    /// Cria função de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateFunctionAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -244,6 +277,9 @@ public static class PluginEndpoints
         return Results.Ok(ToFunctionResponse(function));
     }
 
+    /// <summary>
+    /// Atualiza os dados de função de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateFunctionAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -273,6 +309,9 @@ public static class PluginEndpoints
         return Results.Ok(ToFunctionResponse(function));
     }
 
+    /// <summary>
+    /// Alterna o estado de função de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ToggleFunctionAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -293,6 +332,9 @@ public static class PluginEndpoints
         return Results.Ok(ToFunctionResponse(function));
     }
 
+    /// <summary>
+    /// Atualiza os dados de valves de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateValvesAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -329,6 +371,9 @@ public static class PluginEndpoints
         return Results.Ok(ToFunctionResponse(function));
     }
 
+    /// <summary>
+    /// Remove os dados de função de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteFunctionAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -348,6 +393,9 @@ public static class PluginEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Lê os dados de função solicitação de forma assíncrona.
+    /// </summary>
     private static async Task<FunctionRequest?> ReadFunctionRequestAsync(
         HttpContext http, CancellationToken ct)
     {
@@ -367,11 +415,17 @@ public static class PluginEndpoints
         return request;
     }
 
+    /// <summary>
+    /// Converte o objeto atual para função resposta.
+    /// </summary>
     private static FunctionResponse ToFunctionResponse(Function f) =>
         new(f.Id, f.Name, f.Type, f.ManifestJson, f.ValvesJson, f.Active, f.CreatedAt, f.UpdatedAt);
 
     // ---------------- Pipelines ----------------
 
+    /// <summary>
+    /// Lista os dados de servers de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListServersAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -384,6 +438,9 @@ public static class PluginEndpoints
         return Results.Ok(servers.Select(ToServerResponse));
     }
 
+    /// <summary>
+    /// Salva servidor de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SaveServerAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -422,6 +479,9 @@ public static class PluginEndpoints
         return Results.Ok(ToServerResponse(server));
     }
 
+    /// <summary>
+    /// Remove os dados de servidor de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteServerAsync(
         HttpContext http, string id, AppDbContext db, CancellationToken ct)
     {
@@ -466,13 +526,22 @@ public static class PluginEndpoints
         return Results.Ok(pipes);
     }
 
+    /// <summary>
+    /// Converte o objeto atual para servidor resposta.
+    /// </summary>
     private static PipelineServerResponse ToServerResponse(PipelineServer s) =>
         new(s.Id, s.Name, s.Url, !string.IsNullOrEmpty(s.Key), s.CreatedAt);
 
+    /// <summary>
+    /// Verifica se o usuário atual possui perfil de administrador.
+    /// </summary>
     private static async Task<bool> IsAdminAsync(
         HttpContext http, AppDbContext db, CancellationToken ct) =>
         (await AuthEndpoints.FindUserAsync(http, db, ct))?.Role == UserRoles.Admin;
 
+    /// <summary>
+    /// Executa a operação administrativa sobre o usuário de forma assíncrona.
+    /// </summary>
     private static async Task<User?> AdminUserAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {

@@ -38,6 +38,9 @@ public sealed class DialogService
         }
     }
 
+    /// <summary>
+    /// Obtém e apresenta os detalhes do item solicitado de forma assíncrona.
+    /// </summary>
     private Task<object?> ShowAsync(DialogRequest request)
     {
         Current = request;

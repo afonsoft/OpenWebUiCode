@@ -28,6 +28,9 @@ public static class AttentionEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, ChatRunApprovals approvals,
         CancellationToken ct)
@@ -59,6 +62,9 @@ public static class AttentionEndpoints
         return Results.Ok(items);
     }
 
+    /// <summary>
+    /// Marca seen de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> MarkSeenAsync(
         string key, HttpContext http, AppDbContext db, CancellationToken ct)
     {

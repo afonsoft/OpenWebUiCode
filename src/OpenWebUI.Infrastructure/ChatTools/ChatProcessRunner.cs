@@ -36,6 +36,9 @@ public static class ChatProcessRunner
         IReadOnlyDictionary<string, string>? Env = null,
         IReadOnlyCollection<string>? SecretsToScrub = null);
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public static async Task<ProcessOutcome> RunAsync(
         string command,
         string workingDirectory,

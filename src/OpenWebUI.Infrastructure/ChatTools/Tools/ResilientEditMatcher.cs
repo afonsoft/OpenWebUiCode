@@ -113,6 +113,9 @@ internal static class ResilientEditMatcher
         return string.Join(newline, replacementLines);
     }
 
+    /// <summary>
+    /// Localiza linha trimmed.
+    /// </summary>
     private static List<FallbackMatch> FindLineTrimmed(
         IReadOnlyList<FileLine> fileLines, string[] searchLines, bool includeTrailingNewline)
     {
@@ -146,6 +149,9 @@ internal static class ResilientEditMatcher
         return matches;
     }
 
+    /// <summary>
+    /// Localiza block anchored.
+    /// </summary>
     private static List<FallbackMatch> FindBlockAnchored(
         IReadOnlyList<FileLine> fileLines, string[] searchLines, bool includeTrailingNewline)
     {
@@ -207,6 +213,9 @@ internal static class ResilientEditMatcher
         return matches;
     }
 
+    /// <summary>
+    /// Cria match.
+    /// </summary>
     private static FallbackMatch CreateMatch(
         IReadOnlyList<FileLine> fileLines, int start, int end, string strategy,
         string[] searchLines, bool includeTrailingNewline)
@@ -224,21 +233,36 @@ internal static class ResilientEditMatcher
             searchIndexes.Select(i => start + i).ToArray());
     }
 
+    /// <summary>
+    /// Retorna os dados de match end.
+    /// </summary>
     private static int MatchEnd(FileLine line, bool includeTrailingNewline) =>
         includeTrailingNewline ? line.NextStart : line.End;
 
+    /// <summary>
+    /// Retorna os dados de lógico linhas.
+    /// </summary>
     private static string[] LogicalLines(string value)
     {
         var lines = LogicalLinesPreserveTerminal(value);
         return lines.Length > 0 && lines[^1].Length == 0 ? lines[..^1] : lines;
     }
 
+    /// <summary>
+    /// Retorna os dados de lógico linhas preserve terminal.
+    /// </summary>
     private static string[] LogicalLinesPreserveTerminal(string value) =>
         value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
 
+    /// <summary>
+    /// Normaliza newlines.
+    /// </summary>
     private static string NormalizeNewlines(string value, string newline) =>
         string.Join(newline, LogicalLinesPreserveTerminal(value));
 
+    /// <summary>
+    /// Retorna os dados de leading espaço em branco.
+    /// </summary>
     private static string LeadingWhitespace(string value)
     {
         var length = 0;
@@ -249,6 +273,9 @@ internal static class ResilientEditMatcher
         return value[..length];
     }
 
+    /// <summary>
+    /// Divide linhas.
+    /// </summary>
     private static List<FileLine> SplitLines(string text)
     {
         var lines = new List<FileLine>();

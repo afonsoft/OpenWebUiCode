@@ -38,7 +38,9 @@ public sealed class UnseenMessagesBuiltinTool(AppDbContext db) : IBuiltinChatToo
     /// <inheritdoc />
     public bool SafeInParallel => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -106,7 +108,9 @@ public sealed class ExtendContextBuiltinTool(
     /// <inheritdoc />
     public bool SafeInParallel => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -171,7 +175,9 @@ public sealed class InstantContextBuiltinTool(RestrictedExecRunner? runner = nul
     /// <inheritdoc />
     public bool SafeInParallel => true;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -210,6 +216,9 @@ public sealed class InstantContextBuiltinTool(RestrictedExecRunner? runner = nul
         return Task.FromResult(new BuiltinToolResult(xml.ToString()));
     }
 
+    /// <summary>
+    /// Escapa a operação.
+    /// </summary>
     private static string Escape(string text) => text
         .Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("<", "&lt;", StringComparison.Ordinal)

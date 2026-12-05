@@ -67,6 +67,9 @@ public class OAuthService(AppDbContext db, ConfigService config)
         return new OAuthLinkResult(user.Id, newUser);
     }
 
+    /// <summary>
+    /// Normaliza o nome do papel informado.
+    /// </summary>
     private static string NormalizeRole(string? role) =>
         role is UserRoles.Admin or UserRoles.User ? role : UserRoles.Pending;
 }

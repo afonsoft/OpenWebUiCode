@@ -42,6 +42,9 @@ public class ProviderProxyService(IHttpClientFactory httpClientFactory, ConfigSe
         HttpMethod Method, string Provider, string Path, int? Index,
         byte[]? Body, string? ContentType, string? QueryString);
 
+    /// <summary>
+    /// Encaminha a requisição ao provider de forma assíncrona.
+    /// </summary>
     public async Task<ProxiedResponse> ForwardAsync(
         ForwardRequest r, CancellationToken ct)
     {
@@ -91,6 +94,9 @@ public class ProviderProxyService(IHttpClientFactory httpClientFactory, ConfigSe
         return (baseUrl, apiKey);
     }
 
+    /// <summary>
+    /// Constrói solicitação.
+    /// </summary>
     private static HttpRequestMessage BuildRequest(
         HttpMethod method, string baseUrl, string path, string? queryString,
         byte[]? body, string? contentType, string? apiKey)
@@ -112,6 +118,9 @@ public class ProviderProxyService(IHttpClientFactory httpClientFactory, ConfigSe
         return request;
     }
 
+    /// <summary>
+    /// Envia upstream de forma assíncrona.
+    /// </summary>
     private async Task<(HttpResponseMessage? Upstream, string? Error)> SendUpstreamAsync(
         string provider, HttpRequestMessage request, CancellationToken ct)
     {
@@ -130,6 +139,9 @@ public class ProviderProxyService(IHttpClientFactory httpClientFactory, ConfigSe
         }
     }
 
+    /// <summary>
+    /// Seleciona a operação.
+    /// </summary>
     private static string? Pick(IReadOnlyList<string> urls, int? index)
     {
         var valid = urls.Where(u => !string.IsNullOrWhiteSpace(u)).ToList();

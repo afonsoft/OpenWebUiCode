@@ -138,6 +138,9 @@ public static class StreamInterventionRuleService
         Evaluate(toolName, argumentsJson, partial: true);
 
 
+    /// <summary>
+    /// Verifica evidência inequívoca de patch parcial.
+    /// </summary>
     private static StreamInterventionDecision? UnequivocalPartialEvidence(string tool, string args)
     {
         if (tool == "shell_exec" && ClearlyDestructive(args))
@@ -165,10 +168,16 @@ public static class StreamInterventionRuleService
         return null;
     }
 
+    /// <summary>
+    /// Verifica se critical ferramenta atende à condição esperada.
+    /// </summary>
     private static bool IsCriticalTool(string tool) => tool is
         "apply_patch" or "file_edit" or "hashline_edit" or "file_write"
         or "notebook_edit" or "shell_exec" or "scm_loop";
 
+    /// <summary>
+    /// Normaliza ferramenta nome.
+    /// </summary>
     private static string NormalizeToolName(string name)
     {
         var normalized = name;
@@ -183,6 +192,9 @@ public static class StreamInterventionRuleService
         return normalized;
     }
 
+    /// <summary>
+    /// Localiza segredo caminho.
+    /// </summary>
     private static string? FindSecretPath(JsonElement root)
     {
         foreach (var property in root.EnumerateObject())
@@ -213,12 +225,18 @@ public static class StreamInterventionRuleService
         return null;
     }
 
+    /// <summary>
+    /// Verifica se caminho propriedade atende à condição esperada.
+    /// </summary>
     private static bool IsPathProperty(string name) =>
         name.Equals("path", StringComparison.OrdinalIgnoreCase)
         || name.Equals("file", StringComparison.OrdinalIgnoreCase)
         || name.EndsWith("path", StringComparison.OrdinalIgnoreCase)
         || name.EndsWith("_path", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Verifica se o conteúdo representa um patch malformado.
+    /// </summary>
     private static StreamInterventionDecision? MalformedPatch(string patch, bool partial)
     {
         var hasBegin = patch.Contains("*** Begin Patch", StringComparison.Ordinal);
@@ -252,6 +270,9 @@ public static class StreamInterventionRuleService
         return null;
     }
 
+    /// <summary>
+    /// Verifica a condição associada a clearly destructive.
+    /// </summary>
     private static bool ClearlyDestructive(string command)
     {
         if (string.IsNullOrWhiteSpace(command))
@@ -266,6 +287,9 @@ public static class StreamInterventionRuleService
             == CommandRiskLevel.Forbidden;
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string ReadString(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty : string.Empty;

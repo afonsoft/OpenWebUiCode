@@ -190,7 +190,9 @@ public sealed class PtySession : IPtySession
     internal static string ShellQuote(string arg) =>
         "'" + arg.Replace("'", "'\"'\"'", StringComparison.Ordinal) + "'";
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Grava os dados informados de forma assíncrona.
+    /// </summary>
     public async Task WriteAsync(string data)
     {
         if (_process is null)
@@ -251,9 +253,15 @@ public sealed class PtySession : IPtySession
         public ushort YPixel;
     }
 
+    /// <summary>
+    /// Retorna os dados de ioctl.
+    /// </summary>
     [DllImport("libc", SetLastError = true)]
     private static extern int ioctl(SafeHandle fd, ulong request, ref Winsize size);
 
+    /// <summary>
+    /// Tenta executar ioctl resize e indica se a operação foi bem-sucedida.
+    /// </summary>
     private bool TryIoctlResize(int cols, int rows)
     {
         try
@@ -331,6 +339,9 @@ public sealed class PtySession : IPtySession
         return null;
     }
 
+    /// <summary>
+    /// Transfere continuamente os dados entre o processo e o consumidor.
+    /// </summary>
     private async Task PumpAsync(CancellationToken cancellationToken)
     {
         var buffer = new char[8192];
@@ -381,7 +392,9 @@ public sealed class PtySession : IPtySession
         }
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -440,6 +453,9 @@ public sealed class PtySession : IPtySession
         }
     }
 
+    /// <summary>
+    /// Localiza executable.
+    /// </summary>
     private static string? FindExecutable(string name)
     {
         var path = Environment.GetEnvironmentVariable("PATH");

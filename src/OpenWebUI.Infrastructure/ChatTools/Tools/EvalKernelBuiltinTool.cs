@@ -49,7 +49,9 @@ public sealed class EvalKernelBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -108,6 +110,9 @@ public sealed class EvalKernelBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Conecta a operação de forma assíncrona.
+    /// </summary>
     private async Task<EvalKernelBridgeResult> BridgeAsync(
         string name, string argumentsJson, BuiltinToolContext context, CancellationToken ct)
     {
@@ -147,6 +152,9 @@ public sealed class EvalKernelBuiltinTool(
         return new EvalKernelBridgeResult(true, outcome.Text, outcome.Result, false);
     }
 
+    /// <summary>
+    /// Executa a operação de resultado.
+    /// </summary>
     private static BuiltinToolResult RunResult(EvalKernelRunResult outcome)
     {
         var header = outcome.TimedOut

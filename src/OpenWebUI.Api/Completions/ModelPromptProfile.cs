@@ -73,6 +73,9 @@ public static class ModelPromptProfiles
             .FirstOrDefault() ?? Fallback;
     }
 
+    /// <summary>
+    /// Verifica se desabilitado provedor atende à condição esperada.
+    /// </summary>
     private static bool IsDisabledProvider(IConfiguration config, string provider)
     {
         var raw = config[DisabledProvidersKey];
@@ -80,6 +83,9 @@ public static class ModelPromptProfiles
             .Any(p => string.Equals(p, provider, StringComparison.OrdinalIgnoreCase)) == true;
     }
 
+    /// <summary>
+    /// Retorna os dados de provedor from modelo.
+    /// </summary>
     private static string? ProviderFromModel(string? model)
     {
         var normalized = Normalize(model);
@@ -87,6 +93,9 @@ public static class ModelPromptProfiles
         return slash > 0 ? normalized![..slash] : null;
     }
 
+    /// <summary>
+    /// Normaliza o valor informado.
+    /// </summary>
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 }

@@ -62,6 +62,9 @@ public sealed class ChatRunDispatcher(
     // local ativa apareceu stale — na N-ésima o sweep marca interrupted.
     private readonly ConcurrentDictionary<string, int> _staleSightings = new();
 
+    /// <summary>
+    /// Cria queue static.
+    /// </summary>
     private static System.Threading.Channels.Channel<string> CreateQueueStatic(IConfiguration config) =>
         System.Threading.Channels.Channel.CreateBounded<string>(new BoundedChannelOptions(
             config.GetValue("ChatRuns:QueueCapacity", QueueCapacity))
@@ -140,7 +143,9 @@ public sealed class ChatRunDispatcher(
         return false;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await SweepOrphansAsync(stoppingToken);
@@ -221,12 +226,9 @@ public sealed class ChatRunDispatcher(
     public Task SweepOrphansAsync(CancellationToken ct) =>
         SweepOrphansAsync(ct, includeQueued: true);
 
-    /// <inheritdoc cref="SweepOrphansAsync(CancellationToken)" />
-    /// <param name="includeQueued">No boot a fila em memória morre com o
-    /// processo — <c>queued</c> volta para o canal. No tick periódico a
-    /// fila está viva: toda run <c>queued</c> no banco já tem cópia no
-    /// canal e re-enfileirar duplicaria entradas no bounded channel.
-    /// </param>
+    /// <summary>
+    /// Remove itens expirados de orphans de forma assíncrona.
+    /// </summary>
     public async Task SweepOrphansAsync(CancellationToken ct, bool includeQueued)
     {
         try
@@ -385,6 +387,9 @@ public sealed class ChatRunDispatcher(
         return OrphanAction.Resumed;
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de worker.
+    /// </summary>
     private async Task WorkerAsync(CancellationToken stoppingToken)
     {
         await foreach (var runId in _queue.Reader.ReadAllAsync(stoppingToken))
@@ -405,6 +410,9 @@ public sealed class ChatRunDispatcher(
         }
     }
 
+    /// <summary>
+    /// Executa a operação de execução de forma assíncrona.
+    /// </summary>
     private async Task ExecuteRunAsync(string runId, CancellationToken stoppingToken)
     {
         using var scope = scopeFactory.CreateScope();
@@ -590,6 +598,9 @@ public sealed class ChatRunDispatcher(
         }
     }
 
+    /// <summary>
+    /// Notifica execução finished de forma assíncrona.
+    /// </summary>
     private async Task NotifyRunFinishedAsync(IServiceProvider services, ChatRun run)
     {
         var finished = new ChatRunFinished(

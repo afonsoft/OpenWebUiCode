@@ -15,6 +15,9 @@ public sealed class ProviderHttpException : HttpRequestException
     /// <summary>Teto do corpo de erro capturado para classificação.</summary>
     public const int MaxBodyChars = 1200;
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe ProviderHttpException.
+    /// </summary>
     public ProviderHttpException(
         HttpStatusCode statusCode, TimeSpan? retryAfter, string? body,
         bool midStream = false)

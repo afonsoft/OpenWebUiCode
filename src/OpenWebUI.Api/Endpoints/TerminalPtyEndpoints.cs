@@ -70,16 +70,25 @@ public static class TerminalPtyEndpoints
             TerminalMuxWsAsync(http, deps, ct))
         .RequireAuthorization();
 
+    /// <summary>
+    /// Obtém um valor de configuração de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ConfigGetAsync(
         HttpContext http, ConfigService config, IConfiguration configuration,
         CancellationToken ct) =>
         FeatureFlagEndpoints.GetAsync(
             http, config, configuration, FeatureFlagEndpoints.Terminal, ct);
 
+    /// <summary>
+    /// Atualiza um valor de configuração de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ConfigPutAsync(
         HttpContext http, ConfigService config, CancellationToken ct) =>
         FeatureFlagEndpoints.PutAsync(http, config, FeatureFlagEndpoints.Terminal, ct);
 
+    /// <summary>
+    /// Cria sessão de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateSessionAsync(
         HttpContext http, TerminalDeps deps, CancellationToken ct)
     {
@@ -161,6 +170,9 @@ public static class TerminalPtyEndpoints
             root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Lista os dados de sessões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListSessionsAsync(
         HttpContext http, TerminalSessionManager terminals,
         ConfigService config, IConfiguration configuration,
@@ -179,6 +191,9 @@ public static class TerminalPtyEndpoints
         return Results.Ok(sessions);
     }
 
+    /// <summary>
+    /// Remove os dados de sessão de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteSessionAsync(
         HttpContext http, string id, TerminalSessionManager terminals,
         ConfigService config, IConfiguration configuration,
@@ -195,6 +210,9 @@ public static class TerminalPtyEndpoints
             : Results.NotFound(new { detail = "Sessão de terminal não encontrada." });
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de terminal WebSocket.
+    /// </summary>
     private static async Task<IResult> TerminalWsAsync(
         HttpContext http, string id, TerminalSessionManager terminals,
         ConfigService config, IConfiguration configuration,
@@ -565,6 +583,9 @@ public static class TerminalPtyEndpoints
         }
     }
 
+    /// <summary>
+    /// Envia JSON de forma assíncrona.
+    /// </summary>
     private static async Task SendJsonAsync(
         WebSocket socket, SemaphoreSlim sendLock, object payload, CancellationToken ct)
     {
@@ -584,6 +605,9 @@ public static class TerminalPtyEndpoints
         }
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de authorized.
+    /// </summary>
     private static async Task<(User? User, IResult? Error)> AuthorizedAsync(
         HttpContext http, ConfigService config,
         IConfiguration configuration, CancellationToken ct)

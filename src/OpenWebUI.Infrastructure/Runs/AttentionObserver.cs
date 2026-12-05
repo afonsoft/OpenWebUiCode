@@ -20,7 +20,9 @@ public sealed class AttentionObserver(
     IServiceScopeFactory scopes,
     ILogger<AttentionObserver> logger) : IAgentRunObserver
 {
-    /// <inheritdoc/>
+    /// <summary>
+    /// Processa um evento da execução de forma assíncrona.
+    /// </summary>
     public async Task OnRunEventAsync(AgentRunEvent e, CancellationToken ct)
     {
         var kind = e.Type switch

@@ -36,7 +36,9 @@ public sealed class InstinctExtractor(
     /// <summary>Cap total do transcript enviado ao modelo.</summary>
     private const int MaxTranscriptChars = 6000;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Processa um evento da execução de forma assíncrona.
+    /// </summary>
     public async Task OnRunEventAsync(AgentRunEvent e, CancellationToken ct)
     {
         if (e.Type is not ("run.completed" or "run.failed")
@@ -153,6 +155,9 @@ public sealed class InstinctExtractor(
     private sealed record ExtractTarget(
         string UserId, string ChatId, string RunId, string? RepoSlug);
 
+    /// <summary>
+    /// Extrai as informações necessárias de forma assíncrona.
+    /// </summary>
     private async Task ExtractAsync(
         IServiceProvider sp, AppDbContext db, ExtractTarget t,
         InstinctService instincts, CancellationToken ct)
@@ -295,6 +300,9 @@ public sealed class InstinctExtractor(
             : transcript;
     }
 
+    /// <summary>
+    /// Seleciona o primeiro modelo disponível.
+    /// </summary>
     private static string? FirstModel(string modelsJson)
     {
         try

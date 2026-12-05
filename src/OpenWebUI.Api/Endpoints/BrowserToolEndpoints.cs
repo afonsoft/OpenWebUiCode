@@ -37,6 +37,9 @@ public static class BrowserToolEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Obtém um valor de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ConfigGetAsync(
         HttpContext http, ConfigService config, IConfiguration configuration,
         BrowserScreenshotService screenshots, BrowserSessionService sessions,
@@ -54,6 +57,9 @@ public static class BrowserToolEndpoints
             });
     }
 
+    /// <summary>
+    /// Atualiza um valor de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ConfigPutAsync(
         HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -88,6 +94,9 @@ public static class BrowserToolEndpoints
         return await config.GetAsync(BrowserScreenshotBuiltinTool.EnabledKey, false, ct);
     }
 
+    /// <summary>
+    /// Obtém o usuário autenticado atual de forma assíncrona.
+    /// </summary>
     private static Task<User?> CurrentUserAsync(HttpContext http, CancellationToken ct)
     {
         var db = http.RequestServices.GetRequiredService<AppDbContext>();

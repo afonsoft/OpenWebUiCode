@@ -29,6 +29,9 @@ public sealed class WorkspaceEditWatcher : IDisposable
     private readonly ConcurrentDictionary<string, byte> _changed = new();
     private readonly ConcurrentDictionary<string, DateTime> _toolWrites = new();
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe WorkspaceEditWatcher.
+    /// </summary>
     public WorkspaceEditWatcher(string workdir)
     {
         _workdir = Path.GetFullPath(workdir);
@@ -46,6 +49,9 @@ public sealed class WorkspaceEditWatcher : IDisposable
         _watcher.Error += (_, _) => { };
     }
 
+    /// <summary>
+    /// Processa o evento de evento.
+    /// </summary>
     private void OnEvent(object _, FileSystemEventArgs e) => Track(e.FullPath);
 
     /// <summary>Registra um path alterado (chamado pelo FSW; internal
@@ -119,6 +125,8 @@ public sealed class WorkspaceEditWatcher : IDisposable
         return false;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos utilizados pela instância.
+    /// </summary>
     public void Dispose() => _watcher.Dispose();
 }

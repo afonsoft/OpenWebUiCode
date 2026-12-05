@@ -26,7 +26,9 @@ public sealed class N8nListWorkflowsBuiltinTool(N8nService n8n) : IBuiltinChatTo
     public bool SafeInParallel => true;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -96,7 +98,9 @@ public sealed class N8nTriggerBuiltinTool(N8nService n8n) : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -136,6 +140,9 @@ public sealed class N8nTriggerBuiltinTool(N8nService n8n) : IBuiltinChatTool
                 $"Erro: disparo de {alvo} falhou — HTTP {result.StatusCode}: {result.Body}");
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string field) =>
         args.TryGetProperty(field, out var el) && el.ValueKind == JsonValueKind.String
             ? el.GetString()

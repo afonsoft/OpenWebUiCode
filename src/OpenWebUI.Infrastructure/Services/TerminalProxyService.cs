@@ -205,6 +205,9 @@ public class TerminalProxyService(
         }
     }
 
+    /// <summary>
+    /// Fecha os dois lados da conexão sem propagar falhas.
+    /// </summary>
     private static async Task CloseBothQuietlyAsync(
         WebSocket src, WebSocket dst, WebSocketCloseStatus? status, string? description)
     {
@@ -234,9 +237,15 @@ public class TerminalProxyService(
         }
     }
 
+    /// <summary>
+    /// Constrói URL.
+    /// </summary>
     private static string BuildUrl(TerminalServerConfig server, string path, string? queryString) =>
         $"{server.Url.TrimEnd('/')}/{path}{queryString}";
 
+    /// <summary>
+    /// Aplica autenticação.
+    /// </summary>
     private static void ApplyAuth(TerminalServerConfig server, HttpRequestHeaders headers)
     {
         if (server.AuthType is "token" or "password" && !string.IsNullOrEmpty(server.Key))

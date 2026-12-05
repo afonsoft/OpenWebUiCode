@@ -40,6 +40,9 @@ public static class DatabaseMigrator
             "PRAGMA journal_mode=WAL", cancellationToken);
     }
 
+    /// <summary>
+    /// Verifica a condição associada a tabela exists.
+    /// </summary>
     private static bool TableExists(System.Data.Common.DbConnection connection, string table)
     {
         using var command = connection.CreateCommand();
@@ -52,6 +55,9 @@ public static class DatabaseMigrator
         return Convert.ToInt64(command.ExecuteScalar()) > 0;
     }
 
+    /// <summary>
+    /// Retorna baseline de o item.
+    /// </summary>
     private static void Baseline(System.Data.Common.DbConnection connection, IEnumerable<string> migrations)
     {
         var productVersion = typeof(DbContext).Assembly.GetName().Version?.ToString(3) ?? "10.0.0";
@@ -68,6 +74,9 @@ public static class DatabaseMigrator
         }
     }
 
+    /// <summary>
+    /// Executa a operação de execução principal.
+    /// </summary>
     private static void Execute(System.Data.Common.DbConnection connection, string sql)
     {
         using var command = connection.CreateCommand();

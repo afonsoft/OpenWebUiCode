@@ -15,7 +15,9 @@ public sealed class OpenAiVideoEngine(IHttpClientFactory httpClientFactory)
     /// <inheritdoc />
     public string Name => "openai";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<VideoResult>> GenerateAsync(
         ImagesConfig config, string prompt, int? seconds, string? size, CancellationToken ct)
     {
@@ -61,7 +63,9 @@ public sealed class OpenAiVideoEngine(IHttpClientFactory httpClientFactory)
         throw new TaskCanceledException("Provider de vídeo excedeu o tempo limite.");
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     public async Task<(bool Ok, string Detail)> TestAsync(
         ImagesConfig config, CancellationToken ct)
     {
@@ -94,7 +98,9 @@ public sealed class ComfyUiVideoEngine(IHttpClientFactory httpClientFactory)
     /// <inheritdoc />
     public string Name => "comfyui";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<VideoResult>> GenerateAsync(
         ImagesConfig config, string prompt, int? seconds, string? size, CancellationToken ct)
     {
@@ -174,7 +180,9 @@ public sealed class ComfyUiVideoEngine(IHttpClientFactory httpClientFactory)
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     public async Task<(bool Ok, string Detail)> TestAsync(
         ImagesConfig config, CancellationToken ct)
     {

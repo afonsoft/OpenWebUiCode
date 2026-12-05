@@ -43,6 +43,9 @@ public sealed class RunUsageLedgerService(
         string? ModelId, int Steps, long PromptTokens, long CompletionTokens,
         long ReasoningTokens, double? CostUsd);
 
+    /// <summary>
+    /// Registra a operação de forma assíncrona.
+    /// </summary>
     public async Task RecordAsync(UsageEntry e, CancellationToken ct)
     {
         var runId = e.RunId; var chatId = e.ChatId; var userId = e.UserId;

@@ -261,6 +261,9 @@ public sealed class ChatLifecycleService(
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Acrescenta section.
+    /// </summary>
     private static void AppendSection(
         System.Text.StringBuilder sb, string title, IReadOnlyList<string> items)
     {
@@ -299,9 +302,15 @@ public sealed class ChatLifecycleService(
     /// <summary>Linha mínima do transcript para resumo.</summary>
     internal sealed record MessageLine(string Role, string Content);
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string s) =>
         s.Length <= FallbackMessageChars ? s : s[..FallbackMessageChars] + "…";
 
+    /// <summary>
+    /// Seleciona o primeiro modelo disponível.
+    /// </summary>
     private static string FirstModel(Chat chat)
     {
         try

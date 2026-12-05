@@ -194,6 +194,9 @@ public class ToolOutputService(
         return file;
     }
 
+    /// <summary>
+    /// Acrescenta linhas.
+    /// </summary>
     private static void AppendLines(
         StringBuilder sb, string[] lines, int start, int count, ref int budgetBytes)
     {
@@ -217,6 +220,9 @@ public class ToolOutputService(
         }
     }
 
+    /// <summary>
+    /// Retorna os dados de contagem omitted.
+    /// </summary>
     private static int CountOmitted(string[] lines, int head, int tail) =>
         Math.Max(0, lines.Length - head - tail);
 }

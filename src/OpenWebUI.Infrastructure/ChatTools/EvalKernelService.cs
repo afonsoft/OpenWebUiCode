@@ -135,6 +135,9 @@ public sealed class EvalKernelService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gera a chave de escopo do kernel de eval.
+    /// </summary>
     private static string ScopeKey(BuiltinToolContext context)
     {
         var scope = context.RunId is { Length: > 0 } run ? $"run:{run}" : $"chat:{context.ChatId ?? "-"}";
@@ -144,7 +147,9 @@ public sealed class EvalKernelService : IDisposable
             .ToLowerInvariant()[..16];
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos utilizados pela instância.
+    /// </summary>
     public void Dispose()
     {
         foreach (var kernel in _kernels.Values)
@@ -166,6 +171,9 @@ public sealed class EvalKernelService : IDisposable
         private int _cells;
         private bool _dead;
 
+        /// <summary>
+        /// Inicializa uma nova instância da classe Kernel.
+        /// </summary>
         public Kernel(string id, string workspace, IReadOnlyDictionary<string, string>? env,
             EvalKernelLaunchOptions? launch)
         {
@@ -179,10 +187,16 @@ public sealed class EvalKernelService : IDisposable
         public string Id { get; }
         public DateTimeOffset LastUsed { get; private set; }
 
+        /// <summary>
+        /// Obtém o status de operação.
+        /// </summary>
         public EvalKernelStatus Status() => new(
             Id, true, !_dead && _process is { HasExited: false }, _cells,
             (DateTimeOffset.UtcNow - LastUsed).TotalSeconds);
 
+        /// <summary>
+        /// Executa a operação principal de forma assíncrona.
+        /// </summary>
         public async Task<EvalKernelRunResult> RunAsync(
             string code, TimeSpan timeout, IReadOnlyCollection<string>? secretsToScrub,
             BridgeCallback bridge, CancellationToken ct)
@@ -285,6 +299,9 @@ public sealed class EvalKernelService : IDisposable
             }
         }
 
+        /// <summary>
+        /// Processa bridge de forma assíncrona.
+        /// </summary>
         private async Task HandleBridgeAsync(
             JsonElement root, BridgeCallback bridge, List<EvalKernelBridgeAudit> audits, CancellationToken ct)
         {
@@ -338,6 +355,9 @@ public sealed class EvalKernelService : IDisposable
             await _process.StandardInput.FlushAsync();
         }
 
+        /// <summary>
+        /// Garante que started de forma assíncrona.
+        /// </summary>
         private async Task EnsureStartedAsync(CancellationToken ct)
         {
             if (!_dead && _process is { HasExited: false })
@@ -400,10 +420,16 @@ public sealed class EvalKernelService : IDisposable
             }
         }
 
+        /// <summary>
+        /// Cria um resultado de erro padronizado.
+        /// </summary>
         private EvalKernelRunResult ErrorResult(string type, string message, long started) => new(
             Id, "error", string.Empty, string.Empty, message, type, false, false,
             0, [], ElapsedMs(started));
 
+        /// <summary>
+        /// Acrescenta processo stderr.
+        /// </summary>
         private void AppendProcessStderr(string value)
         {
             lock (_processStderr)
@@ -412,6 +438,9 @@ public sealed class EvalKernelService : IDisposable
             }
         }
 
+        /// <summary>
+        /// Executa a operação de stderr snapshot.
+        /// </summary>
         private string ProcessStderrSnapshot()
         {
             lock (_processStderr)
@@ -420,12 +449,18 @@ public sealed class EvalKernelService : IDisposable
             }
         }
 
+        /// <summary>
+        /// Executa a operação de stderr suffix.
+        /// </summary>
         private string ProcessStderrSuffix()
         {
             var stderr = ProcessStderrSnapshot().Trim();
             return stderr.Length == 0 ? string.Empty : " stderr: " + stderr[..Math.Min(500, stderr.Length)];
         }
 
+        /// <summary>
+        /// Cria processo start info.
+        /// </summary>
         private ProcessStartInfo CreateProcessStartInfo()
         {
             static ProcessStartInfo Direct(string workspace, IReadOnlyDictionary<string, string>? env)
@@ -474,9 +509,15 @@ public sealed class EvalKernelService : IDisposable
                 bwrap, command, _workspace, scope, proxyPort, _env);
         }
 
+        /// <summary>
+        /// Escapa um valor para uso seguro em comando shell.
+        /// </summary>
         private static string ShellQuote(string value) =>
             "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
 
+        /// <summary>
+        /// Encerra o proxy de rede descartável.
+        /// </summary>
         private void DisposeProxy()
         {
             if (_proxy is null)
@@ -487,6 +528,9 @@ public sealed class EvalKernelService : IDisposable
             _proxy = null;
         }
 
+        /// <summary>
+        /// Interrompe a operação.
+        /// </summary>
         private void Kill()
         {
             _dead = true;
@@ -544,6 +588,9 @@ public sealed class EvalKernelService : IDisposable
             }
         }
 
+        /// <summary>
+        /// Obtém os identificadores de processo da árvore informada.
+        /// </summary>
         [ExcludeFromCodeCoverage(Justification = "Varredura de /proc dependente de plataforma e corrida de processos efêmeros.")]
         private static IReadOnlyList<int> TreePids(int rootPid)
         {
@@ -598,6 +645,9 @@ public sealed class EvalKernelService : IDisposable
             return result;
         }
 
+        /// <summary>
+        /// Encerra e libera o processo informado.
+        /// </summary>
         private void DisposeProcess()
         {
             if (_process is not null)
@@ -609,22 +659,40 @@ public sealed class EvalKernelService : IDisposable
             DisposeProxy();
         }
 
+        /// <summary>
+        /// Libera os recursos utilizados pela instância.
+        /// </summary>
         public void Dispose() => DisposeProcess();
 
+        /// <summary>
+        /// Calcula o tempo decorrido em milissegundos.
+        /// </summary>
         private static long ElapsedMs(long started) =>
             (long)((Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency);
 
+        /// <summary>
+        /// Lê uma cadeia de caracteres da fonte atual.
+        /// </summary>
         private static string ReadString(JsonElement root, string name) =>
             root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
                 ? el.GetString() ?? string.Empty : string.Empty;
 
+        /// <summary>
+        /// Lê os dados de nullable cadeia de caracteres.
+        /// </summary>
         private static string? ReadNullableString(JsonElement root, string name) =>
             root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
                 ? el.GetString() : null;
 
+        /// <summary>
+        /// Lê os dados de valor booleano.
+        /// </summary>
         private static bool ReadBool(JsonElement root, string name) =>
             root.TryGetProperty(name, out var el) && el.ValueKind is JsonValueKind.True;
 
+        /// <summary>
+        /// Remove dados sensíveis de a operação.
+        /// </summary>
         private static string Scrub(string? text, IEnumerable<string>? literals) =>
             SecretScrubber.Scrub(text, literals) ?? string.Empty;
     }

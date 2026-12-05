@@ -10,7 +10,9 @@ namespace OpenWebUI.Infrastructure.Data;
 /// </summary>
 public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// Cria db context.
+    /// </summary>
     public AppDbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Default")

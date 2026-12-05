@@ -192,6 +192,9 @@ public sealed class SkillToolRestrictionService(
         }
     }
 
+    /// <summary>
+    /// Divide csv.
+    /// </summary>
     private static HashSet<string> SplitCsv(string? csv) =>
         (csv ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

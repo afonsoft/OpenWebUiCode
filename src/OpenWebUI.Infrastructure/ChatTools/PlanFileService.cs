@@ -174,6 +174,9 @@ public static partial class PlanFileService
         return null;
     }
 
+    /// <summary>
+    /// Converte um caminho absoluto em caminho relativo ao workspace.
+    /// </summary>
     private static string RelativeOf(FileInfo f, string? ws) =>
         string.IsNullOrWhiteSpace(ws)
             ? f.FullName

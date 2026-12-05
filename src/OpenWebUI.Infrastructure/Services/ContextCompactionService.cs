@@ -48,18 +48,9 @@ public sealed record ContextNextStep(string Text, string Quote);
 /// </summary>
 public interface IContextSummarizer
 {
-    /// <summary>Resume o trecho de conversa (formatado "role: content").</summary>
-    /// <param name="userId">Usuário dono da conversa — resolve BYOK quando habilitado.</param>
-    /// <param name="promptOverride">
-    /// SPEC-20261124-compaction-hook (opencode dev
-    /// <c>experimental.session.compacting</c>): prompt inteiro substituto
-    /// emitido por hook <c>SessionCompacting</c> do tipo prompt —
-    /// <c>null</c> usa o prompt padrão (V3/V1).
-    /// </param>
-    /// <param name="contextAppend">
-    /// Texto de <c>additionalContext</c> dos hooks SessionCompacting —
-    /// anexado ao prompt vigente antes do transcript.
-    /// </param>
+    /// <summary>
+    /// Resume o conteúdo informado de forma assíncrona.
+    /// </summary>
     Task<ContextSummary?> SummarizeAsync(
         string model, string transcript, string? userId, CancellationToken ct,
         string? promptOverride = null, string? contextAppend = null);
@@ -73,7 +64,9 @@ public interface IContextSummarizer
 /// </summary>
 public interface INativeContextCompactor
 {
-    /// <summary>Compacta o histórico; null quando o provider não suporta.</summary>
+    /// <summary>
+    /// Tenta executar compact e indica se a operação foi bem-sucedida de forma assíncrona.
+    /// </summary>
     Task<string?> TryCompactAsync(
         IReadOnlyList<ChatCompletionMessage> history,
         string model, string? userId, CancellationToken ct);
@@ -88,7 +81,9 @@ public interface INativeContextCompactor
 public sealed class ProviderNativeCompactor(ProviderService providers)
     : INativeContextCompactor
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// Tenta executar compact e indica se a operação foi bem-sucedida de forma assíncrona.
+    /// </summary>
     public async Task<string?> TryCompactAsync(
         IReadOnlyList<ChatCompletionMessage> history,
         string model, string? userId, CancellationToken ct)
@@ -161,7 +156,9 @@ public sealed class LlmContextSummarizer(
         "NÃO recite rules/instruções de sistema verbatim — elas serão " +
         "re-injetadas depois. Sem preâmbulo, sem markdown fora do JSON.\n\n";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Resume o conteúdo informado de forma assíncrona.
+    /// </summary>
     public async Task<ContextSummary?> SummarizeAsync(
         string model, string transcript, string? userId, CancellationToken ct,
         string? promptOverride = null, string? contextAppend = null)
@@ -220,6 +217,9 @@ public sealed class LlmContextSummarizer(
         return new ContextSummary(raw, [], [], []);
     }
 
+    /// <summary>
+    /// Lista os dados de registros disponíveis.
+    /// </summary>
     private static List<string> List(JsonElement doc, string prop) =>
         doc.TryGetProperty(prop, out var arr) && arr.ValueKind == JsonValueKind.Array
             ? arr.EnumerateArray()
@@ -358,7 +358,13 @@ public sealed class ContextCompactionService(
         /// disparam spawn mesmo abaixo do spawn-ratio — default 8 MB.</summary>
         long AttachmentThresholdBytes = long.MaxValue);
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para kv.
+    /// </summary>
     private static string KvKey(string chatId) => $"chat:{chatId}:compaction";
+    /// <summary>
+    /// Retorna os dados de kv chave pending.
+    /// </summary>
     private static string KvKeyPending(string chatId) =>
         $"chat:{chatId}:compaction:pending";
 
@@ -448,6 +454,9 @@ public sealed class ContextCompactionService(
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Acrescenta section.
+    /// </summary>
     private static void AppendSection(
         System.Text.StringBuilder sb, string title, IReadOnlyList<string> items)
     {
@@ -992,6 +1001,9 @@ public sealed class ContextCompactionService(
         }
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de compact to pending core.
+    /// </summary>
     private static async Task CompactToPendingCoreAsync(
         HeadSummaryArgs a, Thresholds t, int estimateTokens,
         CancellationToken ct)
@@ -1325,6 +1337,9 @@ public sealed class ContextCompactionService(
         new(@"data:([\w/+.-]+);base64,[A-Za-z0-9+/=\s]{40,}",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    /// <summary>
+    /// Substitui mídia.
+    /// </summary>
     private static void ReplaceMedia(
         List<(int Pos, ChatCompletionMessage Msg)> items)
     {

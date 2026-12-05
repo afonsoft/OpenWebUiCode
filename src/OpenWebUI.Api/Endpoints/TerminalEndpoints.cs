@@ -15,6 +15,9 @@ public static class TerminalEndpoints
     private static readonly TimeSpan WsIdleTimeout = TimeSpan.FromMinutes(10);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Mapeia terminal endpoints.
+    /// </summary>
     public static RouteGroupBuilder MapTerminalEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1/terminals").RequireAuthorization();
@@ -36,6 +39,9 @@ public static class TerminalEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         TerminalProxyService terminals, CancellationToken ct)
     {
@@ -44,6 +50,9 @@ public static class TerminalEndpoints
             s.Id, s.Name, s.Url, s.AuthType, s.Type, !string.IsNullOrEmpty(s.Key))).ToList());
     }
 
+    /// <summary>
+    /// Lista os dados de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListConfigAsync(
         HttpContext http, TerminalProxyService terminals, CancellationToken ct)
     {
@@ -55,6 +64,9 @@ public static class TerminalEndpoints
         return await ListAsync(terminals, ct);
     }
 
+    /// <summary>
+    /// Salva configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SaveConfigAsync(
         HttpContext http, TerminalProxyService terminals, CancellationToken ct)
     {
@@ -103,6 +115,9 @@ public static class TerminalEndpoints
             !string.IsNullOrEmpty(server.Key)));
     }
 
+    /// <summary>
+    /// Remove os dados de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteConfigAsync(
         HttpContext http, string id, TerminalProxyService terminals, CancellationToken ct)
     {
@@ -122,6 +137,9 @@ public static class TerminalEndpoints
         return Results.Ok(new { ok = true });
     }
 
+    /// <summary>
+    /// Encaminha a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ProxyAsync(
         HttpContext http, string id, string? path,
         TerminalProxyService terminals, CancellationToken ct)
@@ -186,6 +204,9 @@ public static class TerminalEndpoints
         return Results.Empty;
     }
 
+    /// <summary>
+    /// Verifica se o usuário atual possui perfil de administrador.
+    /// </summary>
     private static async Task<bool> IsAdminAsync(HttpContext http, CancellationToken ct)
     {
         var db = http.RequestServices.GetRequiredService<AppDbContext>();

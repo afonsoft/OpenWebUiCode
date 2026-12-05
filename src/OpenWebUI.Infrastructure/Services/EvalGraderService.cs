@@ -64,6 +64,9 @@ public class EvalGraderService
         };
     }
 
+    /// <summary>
+    /// Avalia exact.
+    /// </summary>
     private static EvalGrade GradeExact(EvalCase evalCase, string? answer)
     {
         var pass = string.Equals(
@@ -73,6 +76,9 @@ public class EvalGraderService
             new { expected = evalCase.Expected, answer });
     }
 
+    /// <summary>
+    /// Avalia contains.
+    /// </summary>
     private static EvalGrade GradeContains(EvalCase evalCase, string? answer)
     {
         var pass = answer is not null && evalCase.Expected is not null
@@ -81,6 +87,9 @@ public class EvalGraderService
             new { expected = evalCase.Expected, answer });
     }
 
+    /// <summary>
+    /// Avalia expressão regular.
+    /// </summary>
     private static EvalGrade GradeRegex(EvalCase evalCase, string? answer)
     {
         if (string.IsNullOrEmpty(evalCase.Expected))
@@ -103,6 +112,9 @@ public class EvalGraderService
         }
     }
 
+    /// <summary>
+    /// Avalia rubric de forma assíncrona.
+    /// </summary>
     private async Task<EvalGrade> GradeRubricAsync(
         EvalCase evalCase, string? answer, string userId, CancellationToken ct)
     {
@@ -153,6 +165,9 @@ public class EvalGraderService
         }
     }
 
+    /// <summary>
+    /// Avalia trajectory de forma assíncrona.
+    /// </summary>
     private async Task<EvalGrade> GradeTrajectoryAsync(
         EvalCase evalCase, ChatRun run, CancellationToken ct)
     {
@@ -202,6 +217,9 @@ public class EvalGraderService
         return new EvalGrade(pass, pass ? 1 : 0, new { asserts });
     }
 
+    /// <summary>
+    /// Normaliza o valor informado.
+    /// </summary>
     private static string? Normalize(string? s)
     {
         if (s is null)
@@ -212,6 +230,9 @@ public class EvalGraderService
         return t.ToLowerInvariant();
     }
 
+    /// <summary>
+    /// Retorna os dados de ferramenta nome.
+    /// </summary>
     private static string? ToolName(string payloadJson)
     {
         try
@@ -227,6 +248,9 @@ public class EvalGraderService
         }
     }
 
+    /// <summary>
+    /// Analisa os dados de listagem.
+    /// </summary>
     private static List<string> ParseList(string? json)
     {
         if (string.IsNullOrEmpty(json))
@@ -243,6 +267,9 @@ public class EvalGraderService
         }
     }
 
+    /// <summary>
+    /// Extrai JSON.
+    /// </summary>
     private static string ExtractJson(string raw)
     {
         var s = raw.IndexOf('{');

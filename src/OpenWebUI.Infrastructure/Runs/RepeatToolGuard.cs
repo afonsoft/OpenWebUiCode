@@ -35,7 +35,9 @@ public sealed class RepeatToolGuard(IConfiguration configuration) : IRunIntercep
     /// <inheritdoc />
     public int Order => 100;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa o evento de ferramenta chamada de forma assíncrona.
+    /// </summary>
     public Task<ToolCallDecision> OnToolCallAsync(
         ToolCallContext ctx, CancellationToken ct)
     {

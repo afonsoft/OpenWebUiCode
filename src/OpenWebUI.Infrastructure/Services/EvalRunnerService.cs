@@ -35,7 +35,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
     /// <summary>Chave de config: timeout por caso (minutos).</summary>
     public const string CaseTimeoutKey = "agent.evals.caseTimeoutMinutes";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Orfãs de restart: EvalRuns 'running' voltam a 'pending' (execução
@@ -64,6 +66,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
         }
     }
 
+    /// <summary>
+    /// Recupera execuções órfãs de forma assíncrona.
+    /// </summary>
     private async Task RecoverOrphansAsync(CancellationToken ct)
     {
         try
@@ -81,6 +86,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
         }
     }
 
+    /// <summary>
+    /// Executa uma iteração do agendador de avaliações.
+    /// </summary>
     private async Task TickOnceAsync(CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
@@ -158,6 +166,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
         await Task.WhenAll(tasks);
     }
 
+    /// <summary>
+    /// Executa a operação de caso de forma assíncrona.
+    /// </summary>
     private async Task ExecuteCaseAsync(
         IServiceProvider services, EvalRun evalRun, EvalCase evalCase,
         int rep, TimeSpan timeout, CancellationToken ct)
@@ -221,6 +232,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
         await StoreResultAsync(db, new ResultInfo(evalRun, evalCase, rep,             run.Id, chat.Id, finished?.PartialContent, grade), ct);
     }
 
+    /// <summary>
+    /// Aguarda a conclusão da execução de avaliação.
+    /// </summary>
     private static async Task<ChatRun?> WaitForRunAsync(
         AppDbContext db, string runId, TimeSpan timeout, CancellationToken ct)
     {
@@ -243,6 +257,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
         EvalRun EvalRun, EvalCase EvalCase, int Rep, string? ChatRunId,
         string? ChatId, string? FinalAnswer, EvalGrade Grade);
 
+    /// <summary>
+    /// Persiste o resultado da avaliação de forma assíncrona.
+    /// </summary>
     private static async Task StoreResultAsync(
         AppDbContext db, ResultInfo r, CancellationToken ct)
     {
@@ -272,6 +289,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Atualiza o progresso da avaliação de forma assíncrona.
+    /// </summary>
     private static async Task BumpProgressAsync(
         AppDbContext db, string evalRunId, CancellationToken ct)
     {
@@ -280,6 +300,9 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
                 s => s.SetProperty(r => r.DoneJobs, r => r.DoneJobs + 1), ct);
     }
 
+    /// <summary>
+    /// Analisa os dados de listagem.
+    /// </summary>
     private static List<string> ParseList(string? json)
     {
         if (string.IsNullOrEmpty(json))

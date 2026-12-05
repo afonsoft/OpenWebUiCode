@@ -162,7 +162,9 @@ public sealed class DelegateTaskBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -237,6 +239,9 @@ public sealed class DelegateTaskBuiltinTool(
                 outputContract), ct);
     }
 
+    /// <summary>
+    /// Constrói completo prompt.
+    /// </summary>
     private static string BuildFullPrompt(JsonElement args, string prompt)
     {
         var extra = ReadString(args, "context", MaxContextChars);
@@ -1126,6 +1131,9 @@ public sealed class DelegateTaskBuiltinTool(
         ChatRun ParentRun, string ResumeChatId, string FullPrompt,
         bool Wait, bool JoinTeam, StructuredOutputContract? OutputContract);
 
+    /// <summary>
+    /// Retoma in existing conversa de forma assíncrona.
+    /// </summary>
     private async Task<BuiltinToolResult> ResumeInExistingChatAsync(
         ResumeRequest r, CancellationToken ct)
     {
@@ -1260,6 +1268,9 @@ public sealed class DelegateTaskBuiltinTool(
         Chat ChildChat, ChatRun ChildRun, bool AutoMerge, string Link,
         IChatRunDispatcher Dispatcher);
 
+    /// <summary>
+    /// Aguarda for child de forma assíncrona.
+    /// </summary>
     private static async Task<BuiltinToolResult> WaitForChildAsync(
         ChildWait w, CancellationToken ct)
     {
@@ -1471,6 +1482,9 @@ public sealed class DelegateTaskBuiltinTool(
         return PermissionRuleset.BuiltinName(toolId);
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string field, int max)
     {
         if (!args.TryGetProperty(field, out var el) || el.ValueKind != JsonValueKind.String
@@ -1494,6 +1508,9 @@ public sealed class DelegateTaskBuiltinTool(
         return new BuiltinToolResult(extResult.Result);
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
 

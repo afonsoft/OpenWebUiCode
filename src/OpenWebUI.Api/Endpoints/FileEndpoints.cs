@@ -38,6 +38,9 @@ public static class FileEndpoints
     private const long MaxUploadBytes = 100L * 1024 * 1024;
     private const long MaxUploadRequestBytes = MaxUploadBytes + (1L << 20);
 
+    /// <summary>
+    /// Envia arquivo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UploadFileAsync(
         HttpContext http, AppDbContext db, IWebHostEnvironment env, CancellationToken ct)
     {
@@ -107,6 +110,9 @@ public static class FileEndpoints
         return Results.Ok(ToResponse(entry));
     }
 
+    /// <summary>
+    /// Lista os dados de arquivos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListFilesAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -124,6 +130,9 @@ public static class FileEndpoints
         return Results.Ok(files.Select(ToResponse).ToList());
     }
 
+    /// <summary>
+    /// Obtém os dados de arquivo meta de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetFileMetaAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -133,6 +142,9 @@ public static class FileEndpoints
         return file is null ? Results.NotFound() : Results.Ok(ToResponse(file));
     }
 
+    /// <summary>
+    /// Obtém os dados de arquivo conteúdo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetFileContentAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -160,6 +172,9 @@ public static class FileEndpoints
         return Results.NotFound();
     }
 
+    /// <summary>
+    /// Remove os dados de arquivo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteFileAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -212,6 +227,9 @@ public static class FileEndpoints
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static FileResponse ToResponse(FileEntry f) =>
         new(f.Id, f.Filename, f.ContentType, f.Size, f.ExtractedText is not null, f.CreatedAt);
 }

@@ -27,6 +27,9 @@ public static class McpOAuthEndpoints
         app.MapGet("/api/mcp/oauth/callback", CallbackAsync).AllowAnonymous();
     }
 
+    /// <summary>
+    /// Autoriza a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> AuthorizeAsync(
         HttpContext http, string id, AppDbContext db, McpOAuthService oauth,
         CancellationToken ct)
@@ -49,6 +52,9 @@ public static class McpOAuthEndpoints
             : Results.Ok(new { url });
     }
 
+    /// <summary>
+    /// Obtém o status atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> StatusAsync(
         HttpContext http, string id, AppDbContext db, McpOAuthService oauth,
         CancellationToken ct)
@@ -65,6 +71,9 @@ public static class McpOAuthEndpoints
             : Results.NotFound(new { error = "server não encontrado" });
     }
 
+    /// <summary>
+    /// Desconecta a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DisconnectAsync(
         HttpContext http, string id, AppDbContext db, McpOAuthService oauth,
         CancellationToken ct)
@@ -84,6 +93,9 @@ public static class McpOAuthEndpoints
         return Results.Ok(new { authState = "none" });
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de callback.
+    /// </summary>
     private static async Task<IResult> CallbackAsync(
         string? code, string? state, McpOAuthService oauth, CancellationToken ct)
     {

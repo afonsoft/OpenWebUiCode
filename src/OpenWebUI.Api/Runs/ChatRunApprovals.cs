@@ -36,6 +36,9 @@ public sealed class ChatRunApprovals
         string, ConcurrentDictionary<string, ConcurrentDictionary<string, bool>>> _remembered =
         new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gera a chave de identificação do item.
+    /// </summary>
     private static string Key(string runId, string callId) => $"{runId}:{callId}";
 
     /// <summary>

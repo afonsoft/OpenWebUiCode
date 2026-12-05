@@ -70,30 +70,51 @@ public static partial class SecretScrubber
             || AftTokenRegex().IsMatch(text));
 
     // ghp_/gho_/ghu_/ghs_/ghr_ tokens pessoais + OAuth.
+    /// <summary>
+    /// Executa a operação Git de hub token expressão regular.
+    /// </summary>
     [GeneratedRegex(@"gh[pousr]_[A-Za-z0-9_]{36,}", RegexOptions.Compiled)]
     private static partial Regex GitHubTokenRegex();
 
     // github_pat_ fine-grained PATs.
+    /// <summary>
+    /// Executa a operação Git de hub pat expressão regular.
+    /// </summary>
     [GeneratedRegex(@"github_pat_[A-Za-z0-9_]{22,}", RegexOptions.Compiled)]
     private static partial Regex GitHubPatRegex();
 
     // sk- OpenAI/Anthropic/GenAI-style API keys.
+    /// <summary>
+    /// Retorna a expressão regular usada para API chave.
+    /// </summary>
     [GeneratedRegex(@"sk-[A-Za-z0-9_-]{20,}", RegexOptions.Compiled)]
     private static partial Regex ApiKeyRegex();
 
     // AWS access key ids.
+    /// <summary>
+    /// Retorna a expressão regular usada para aws chave.
+    /// </summary>
     [GeneratedRegex(@"\b(?:AKIA|ASIA|AGPA|AIDA|AROA)[A-Z0-9]{16}\b", RegexOptions.Compiled)]
     private static partial Regex AwsKeyRegex();
 
     // Authorization: Bearer <token>.
+    /// <summary>
+    /// Retorna a expressão regular usada para bearer token.
+    /// </summary>
     [GeneratedRegex(@"Bearer\s+[A-Za-z0-9._~+/=-]{20,}", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex BearerTokenRegex();
 
     // PEM private key headers.
+    /// <summary>
+    /// Retorna a expressão regular usada para privado chave.
+    /// </summary>
     [GeneratedRegex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----", RegexOptions.Compiled)]
     private static partial Regex PrivateKeyRegex();
 
     // Chaves proprietárias aft_ (32+ hex) — SPEC-20261020-context-snapshots RF-004.
+    /// <summary>
+    /// Retorna a expressão regular usada para aft token.
+    /// </summary>
     [GeneratedRegex(@"aft_[0-9a-fA-F]{32,}", RegexOptions.Compiled)]
     private static partial Regex AftTokenRegex();
 }

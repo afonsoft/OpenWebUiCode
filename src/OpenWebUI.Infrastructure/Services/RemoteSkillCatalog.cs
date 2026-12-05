@@ -128,6 +128,9 @@ public sealed class RemoteSkillCatalog(
     /// <summary>Seam de teste: estado interno por raiz (para asserts).</summary>
     internal bool HasRoot(string root) => _roots.ContainsKey(root.TrimEnd('/'));
 
+    /// <summary>
+    /// Busca root de forma assíncrona.
+    /// </summary>
     private async Task<bool> FetchRootAsync(string root, CancellationToken ct)
     {
         var http = httpFactory.CreateClient(nameof(RemoteSkillCatalog));
@@ -210,6 +213,9 @@ public sealed class RemoteSkillCatalog(
         return items;
     }
 
+    /// <summary>
+    /// Tenta obter os dados de itens array e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryGetItemsArray(JsonElement root, out JsonElement array)
     {
         if (root.ValueKind == JsonValueKind.Array)
@@ -228,6 +234,9 @@ public sealed class RemoteSkillCatalog(
         return false;
     }
 
+    /// <summary>
+    /// Analisa os dados de item.
+    /// </summary>
     private static IndexItem? ParseItem(JsonElement item)
     {
         var name = NameOf(item);
@@ -243,6 +252,9 @@ public sealed class RemoteSkillCatalog(
         return new IndexItem(name.Trim(), description);
     }
 
+    /// <summary>
+    /// Retorna os dados de nome of.
+    /// </summary>
     private static string? NameOf(JsonElement item)
     {
         if (item.ValueKind == JsonValueKind.String)

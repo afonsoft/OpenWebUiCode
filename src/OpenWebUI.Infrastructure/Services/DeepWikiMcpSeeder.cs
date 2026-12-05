@@ -40,7 +40,9 @@ public sealed class DeepWikiMcpSeeder(
 
     private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(4);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

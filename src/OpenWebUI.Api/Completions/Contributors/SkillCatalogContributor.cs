@@ -23,7 +23,9 @@ public sealed class SkillCatalogContributor(
     /// <summary>Teto do bloco de catálogo (chars) — mantém o prompt enxuto.</summary>
     public const int MaxBlockChars = 2000;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         await remote.RefreshIfStaleAsync(config, ctx.Ct);

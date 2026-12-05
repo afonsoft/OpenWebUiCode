@@ -21,7 +21,9 @@ public sealed class WebPushChatRunNotifier(
     IWebPushSender sender,
     ILogger<WebPushChatRunNotifier> logger) : IChatRunNotifier
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa a conclusão da execução de forma assíncrona.
+    /// </summary>
     public async Task RunCompletedAsync(ChatRunFinished run, CancellationToken cancellationToken)
     {
         var title = await db.Chats.AsNoTracking()
@@ -117,6 +119,9 @@ public sealed class WebPushChatRunNotifier(
         logger.LogWarning(ex, "Falha ao gravar notificação in-app da run {RunId}.", runId);
     }
 
+    /// <summary>
+    /// Retorna trecho de o item.
+    /// </summary>
     private static string? Snippet(string? content)
     {
         if (string.IsNullOrWhiteSpace(content))

@@ -257,9 +257,15 @@ public sealed class PersonaDispatchService(
         }
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     internal static string Truncate(string text) =>
         text.Length <= AuditFieldCap ? text : text[..AuditFieldCap];
 
+    /// <summary>
+    /// Analisa os dados de ferramentas.
+    /// </summary>
     private static List<string>? ParseTools(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))

@@ -179,15 +179,27 @@ public sealed class N8nService(IHttpClientFactory httpClientFactory,
         }
     }
 
+    /// <summary>
+    /// Retorna cliente de o item.
+    /// </summary>
     private HttpClient Client() => httpClientFactory.CreateClient(HttpClientName);
 
+    /// <summary>
+    /// Retorna os dados de JSON conteúdo.
+    /// </summary>
     private static StringContent JsonContent(JsonElement element) =>
         new(element.GetRawText(), new MediaTypeHeaderValue("application/json"));
 
+    /// <summary>
+    /// Retorna os dados de JSON conteúdo.
+    /// </summary>
     private static StringContent JsonContent(object value) =>
         new(JsonSerializer.Serialize(value, JsonOptions),
             new MediaTypeHeaderValue("application/json"));
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max];
 }

@@ -14,6 +14,9 @@ public static class SamlEndpoints
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Mapeia SAML endpoints.
+    /// </summary>
     public static void MapSamlEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/saml");
@@ -45,6 +48,9 @@ public static class SamlEndpoints
                 SetScimConfigAsync(http, scim, cfg, ct));
     }
 
+    /// <summary>
+    /// Retorna metadados de o item de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> MetadataAsync(
         HttpContext http, SamlService saml, CancellationToken ct)
     {
@@ -59,6 +65,9 @@ public static class SamlEndpoints
         return Results.Text(xml, "application/samlmetadata+xml");
     }
 
+    /// <summary>
+    /// Autentica a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> LoginAsync(
         HttpContext http, SamlService saml, CancellationToken ct)
     {
@@ -72,6 +81,9 @@ public static class SamlEndpoints
             SamlService.BuildLoginRedirect(settings, SpEntityId(http, settings), AcsUrl(http)));
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de ACS.
+    /// </summary>
     private static async Task<IResult> AcsAsync(
         HttpContext http, SamlService saml, OAuthService oauth,
         AppDbContext db, JwtTokenService tokens, CancellationToken ct)
@@ -121,6 +133,9 @@ public static class SamlEndpoints
         return Results.Redirect($"/?oauth_token={Uri.EscapeDataString(token.Token)}");
     }
 
+    /// <summary>
+    /// Obtém a configuração atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetConfigAsync(
         HttpContext http, SamlService saml, CancellationToken ct)
     {
@@ -135,6 +150,9 @@ public static class SamlEndpoints
             !string.IsNullOrEmpty(s.IdpCert), s.SpEntityId, s.RoleAttribute));
     }
 
+    /// <summary>
+    /// Define um valor de configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetConfigAsync(
         HttpContext http, SamlService saml, ConfigService cfg, CancellationToken ct)
     {
@@ -175,6 +193,9 @@ public static class SamlEndpoints
         return await GetConfigAsync(http, saml, ct);
     }
 
+    /// <summary>
+    /// Obtém os dados de SCIM configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetScimConfigAsync(
         HttpContext http, ScimService scim, ConfigService cfg, CancellationToken ct)
     {
@@ -188,6 +209,9 @@ public static class SamlEndpoints
         return Results.Ok(new ScimConfigResponse(enabled, hasToken));
     }
 
+    /// <summary>
+    /// Atualiza os dados de SCIM configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetScimConfigAsync(
         HttpContext http, ScimService scim, ConfigService cfg, CancellationToken ct)
     {
@@ -212,14 +236,23 @@ public static class SamlEndpoints
         return await GetScimConfigAsync(http, scim, cfg, ct);
     }
 
+    /// <summary>
+    /// Retorna URL de ACS.
+    /// </summary>
     private static string AcsUrl(HttpContext http) =>
         $"{http.Request.Scheme}://{http.Request.Host}/saml/acs";
 
+    /// <summary>
+    /// Retorna identificador de SP entidade.
+    /// </summary>
     private static string SpEntityId(HttpContext http, SamlSettings settings) =>
         string.IsNullOrEmpty(settings.SpEntityId)
             ? $"{http.Request.Scheme}://{http.Request.Host}/saml/metadata"
             : settings.SpEntityId;
 
+    /// <summary>
+    /// Verifica se o usuário atual possui perfil de administrador.
+    /// </summary>
     private static async Task<bool> IsAdminAsync(HttpContext http, CancellationToken ct)
     {
         var db = http.RequestServices.GetRequiredService<AppDbContext>();

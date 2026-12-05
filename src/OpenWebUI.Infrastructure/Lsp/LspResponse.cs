@@ -40,6 +40,9 @@ public static class LspResponse
         return list;
     }
 
+    /// <summary>
+    /// Adiciona localização.
+    /// </summary>
     private static void AddLocation(JsonElement item, List<LspLocation> list, int cap)
     {
         if (list.Count >= cap || item.ValueKind != JsonValueKind.Object)
@@ -128,6 +131,9 @@ public static class LspResponse
         return list;
     }
 
+    /// <summary>
+    /// Normaliza um símbolo LSP em sua representação plana.
+    /// </summary>
     private static void FlattenSymbol(JsonElement sym, string path, string? container,
         List<LspSymbolItem> list, int cap)
     {
@@ -243,6 +249,9 @@ public static class LspResponse
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
 
+    /// <summary>
+    /// Extrai o texto de um conteúdo markup do LSP.
+    /// </summary>
     private static string? MarkupText(JsonElement contents) => contents.ValueKind switch
     {
         JsonValueKind.String => contents.GetString(),
@@ -267,6 +276,9 @@ public static class LspResponse
         _ => "symbol",
     };
 
+    /// <summary>
+    /// Inicia pos.
+    /// </summary>
     private static (int Line, int Col) StartPos(JsonElement range)
     {
         if (range.TryGetProperty("start", out var start))
@@ -278,6 +290,9 @@ public static class LspResponse
         return (0, 0);
     }
 
+    /// <summary>
+    /// Lê os dados de intervalo.
+    /// </summary>
     private static (int Line, int Col, int EndLine, int EndCol) ReadRange(JsonElement range)
     {
         var (line, col) = StartPos(range);

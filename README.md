@@ -26,6 +26,18 @@ pipeline.
 
 > **Versão em português:** [README.pt-BR.md](README.pt-BR.md)
 
+## Vision
+
+**Business vision:** turn Open WebUI into a dependable coding-agent control plane for
+individuals and teams: every coding run is isolated in its own repository worktree,
+auditable through durable run events, reviewable before merge and safe to operate with
+explicit permission boundaries.
+
+**Technical vision:** preserve upstream Open WebUI parity while evolving the .NET fork as
+a modular agent runtime. Domain and application contracts stay framework-independent;
+infrastructure owns persistence, providers, sandboxing and external integrations; the API
+hosts durable orchestration; the Blazor client remains a thin operational interface.
+
 ## Open WebUI (original) vs opencode vs oh-my-pi vs this fork
 
 The agent roadmap was benchmarked against [opencode](https://github.com/sst/opencode)
@@ -293,6 +305,22 @@ Full details per feature (with screenshots): [docs/en/AGENT-FEATURES.md](docs/en
 - **RAG, Knowledge, Arena, Channels/Notes/Calendar, Admin (users, connections,
   MCP servers, integrations), i18n in 8 locales, PWA offline shell**
 
+## Repository structure
+
+| Path | Responsibility |
+|---|---|
+| `src/OpenWebUI.Domain` | Framework-independent entities and domain state |
+| `src/OpenWebUI.Application` | DTOs, contracts and service interfaces shared by API/client |
+| `src/OpenWebUI.Infrastructure` | EF Core/SQLite, providers, agent tools, SCM/worktrees, sandbox, memory, automation and operational services |
+| `src/OpenWebUI.Api` | Minimal APIs, durable run orchestration, SSE/SignalR, authentication and WASM hosting |
+| `src/OpenWebUI.Client` | Blazor WebAssembly UI, workspace panels, chat streaming and settings screens |
+| `src/OpenWebUI.Acp` | ACP stdio host for editor integration |
+| `src/OpenWebUI.Mcp` | MCP server exposing Open WebUI capabilities to external agents |
+| `tests/` | NUnit API/infrastructure tests plus bUnit client tests |
+| `docs/` | Architecture, deployment, CI/CD, agent features, analyses and delivered SPECs |
+| `.specs/` | In-flight SPEC SDD documents; delivered SPECs are archived in `docs/specs/` |
+| `tools/`, `scripts/` | CI drift guards, quality checks, performance harnesses and maintenance utilities |
+
 ## Quickstart
 
 ```bash
@@ -326,6 +354,13 @@ dotnet test OpenWebUI.slnx   # 3000+ API tests + client tests (NUnit)
 ```
 
 Coverage gate via Coverlet + ratchet (`.ci/coverage-baseline.txt` only goes up).
+
+| Suite | Scale | Coverage measurement |
+|---|---:|---|
+| API + infrastructure | 3,500+ NUnit tests | Coverlet XML, excluding client/test/migration/generated code |
+| Client WASM | 184 bUnit/NUnit tests | Executed in the same solution run; client assembly is excluded from the line-rate gate |
+| Gate baseline | ratcheted upward on `main` | 89.87% line / 77.82% branch at the current baseline |
+
 
 ## Quality & CI
 

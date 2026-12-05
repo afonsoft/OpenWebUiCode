@@ -80,6 +80,9 @@ public class MemorySyncService(
         }
     }
 
+    /// <summary>
+    /// Sincroniza as memórias do usuário de forma assíncrona.
+    /// </summary>
     private async Task SyncUserAsync(string userId, CancellationToken ct)
     {
         // SPEC-20261014-memory-pipeline RF-004: config em camadas — o
@@ -202,6 +205,9 @@ public class MemorySyncService(
         return true;
     }
 
+    /// <summary>
+    /// Cria ou atualiza uma memória automática do usuário.
+    /// </summary>
     private async Task UpsertAutoMemoryAsync(
         string userId, Chat chat, string content, CancellationToken ct)
     {
@@ -246,6 +252,9 @@ public class MemorySyncService(
             + "máximo 8 linhas, sem preâmbulo nem marcadores extras. Se não houver "
             + "nada durável, responda apenas 'nada'.\n\n";
 
+    /// <summary>
+    /// Constrói transcript.
+    /// </summary>
     private static string? BuildTranscript(Chat chat)
     {
         // Caminho ativo (SPEC-20261013-chat-branching): a destilação lê o
@@ -279,6 +288,9 @@ public class MemorySyncService(
             : transcript;
     }
 
+    /// <summary>
+    /// Seleciona o primeiro modelo disponível.
+    /// </summary>
     private static string? FirstModel(string modelsJson)
     {
         try
@@ -305,6 +317,9 @@ public class MemorySyncScheduler(
     private static readonly TimeSpan Tick = TimeSpan.FromHours(1);
     private static readonly TimeSpan InitialDelay = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

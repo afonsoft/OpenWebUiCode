@@ -16,6 +16,9 @@ public static class ScimEndpoints
     private const string UserNotFoundMessage = "User não encontrado";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Mapeia SCIM endpoints.
+    /// </summary>
     public static RouteGroupBuilder MapScimEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/scim/v2");
@@ -51,6 +54,9 @@ public static class ScimEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de serviço provedor configuração.
+    /// </summary>
     private static async Task<IResult> ServiceProviderConfigAsync(
         HttpContext http, ScimService scim, CancellationToken ct)
     {
@@ -75,6 +81,9 @@ public static class ScimEndpoints
         });
     }
 
+    /// <summary>
+    /// Lista os usuários disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListUsersAsync(
         HttpContext http, ScimService scim, CancellationToken ct)
     {
@@ -91,6 +100,9 @@ public static class ScimEndpoints
         return ScimJson(result);
     }
 
+    /// <summary>
+    /// Obtém os dados do usuário informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetUserAsync(
         HttpContext http, string id, ScimService scim, CancellationToken ct)
     {
@@ -105,6 +117,9 @@ public static class ScimEndpoints
             : ScimJson(user);
     }
 
+    /// <summary>
+    /// Cria usuário de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateUserAsync(
         HttpContext http, ScimService scim, CancellationToken ct)
     {
@@ -124,6 +139,9 @@ public static class ScimEndpoints
         return ScimJson(user, 201);
     }
 
+    /// <summary>
+    /// Substitui os dados do usuário informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ReplaceUserAsync(
         HttpContext http, string id, ScimService scim, CancellationToken ct)
     {
@@ -145,6 +163,9 @@ public static class ScimEndpoints
             : ScimJson(user);
     }
 
+    /// <summary>
+    /// Atualiza parcialmente usuário de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> PatchUserAsync(
         HttpContext http, string id, ScimService scim, CancellationToken ct)
     {
@@ -165,6 +186,9 @@ public static class ScimEndpoints
             : ScimJson(user);
     }
 
+    /// <summary>
+    /// Remove o usuário informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteUserAsync(
         HttpContext http, string id, ScimService scim, CancellationToken ct)
     {
@@ -178,6 +202,9 @@ public static class ScimEndpoints
             : ScimJson(ScimError.Of(404, UserNotFoundMessage), 404);
     }
 
+    /// <summary>
+    /// Lista os dados de grupos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListGroupsAsync(
         HttpContext http, ScimService scim, CancellationToken ct)
     {
@@ -192,6 +219,9 @@ public static class ScimEndpoints
         return ScimJson(result);
     }
 
+    /// <summary>
+    /// Cria grupo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateGroupAsync(
         HttpContext http, ScimService scim, CancellationToken ct)
     {
@@ -223,13 +253,22 @@ public static class ScimEndpoints
         return await scim.ValidateTokenAsync(token, ct);
     }
 
+    /// <summary>
+    /// Retorna os dados de unauthorized or desabilitado.
+    /// </summary>
     private static IResult UnauthorizedOrDisabled() =>
         Results.Json(ScimError.Of(401, "SCIM desabilitado ou token inválido"),
             statusCode: 401, contentType: "application/scim+json");
 
+    /// <summary>
+    /// Retorna URL de base.
+    /// </summary>
     private static string BaseUrl(HttpContext http) =>
         $"{http.Request.Scheme}://{http.Request.Host}/scim/v2";
 
+    /// <summary>
+    /// Retorna os dados de SCIM JSON.
+    /// </summary>
     private static IResult ScimJson(object payload, int status = 200) =>
         Results.Json(payload, JsonOptions, statusCode: status,
             contentType: "application/scim+json");

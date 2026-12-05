@@ -12,6 +12,9 @@ public sealed class ChatRunPauses
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
 
+    /// <summary>
+    /// Retorna os dados de gate for.
+    /// </summary>
     private SemaphoreSlim GateFor(string runId) =>
         _gates.GetOrAdd(runId, _ => new SemaphoreSlim(1, 1));
 

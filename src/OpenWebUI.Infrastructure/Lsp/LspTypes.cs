@@ -154,6 +154,9 @@ public sealed class LspOptions
         };
     }
 
+    /// <summary>
+    /// Analisa os dados de valor booleano.
+    /// </summary>
     private static bool? ParseBool(IConfiguration configuration, string key, string env)
     {
         if (bool.TryParse(configuration[key], out var v))
@@ -167,6 +170,9 @@ public sealed class LspOptions
         return null;
     }
 
+    /// <summary>
+    /// Analisa os dados de inteiro.
+    /// </summary>
     private static int? ParseInt(IConfiguration configuration, string key, string env)
     {
         if (int.TryParse(configuration[key], out var v))

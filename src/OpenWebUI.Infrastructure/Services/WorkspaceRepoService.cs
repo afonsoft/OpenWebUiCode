@@ -20,6 +20,9 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     private const string WorktreeArg = "worktree";
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(3);
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para binding.
+    /// </summary>
     private static string BindingKey(string userId) => $"u:{userId}:workspace.repo";
 
     /// <summary>
@@ -554,6 +557,9 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
             binding with { FormatCommand = string.IsNullOrWhiteSpace(formatCommand) ? null : formatCommand.Trim() }, ct);
     }
 
+    /// <summary>
+    /// Clona o repositório ou workspace de forma assíncrona.
+    /// </summary>
     private static async Task<string?> CloneAsync(
         string absDir, string url, string branch, string? token, CancellationToken ct)
     {
@@ -574,6 +580,9 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
             "remote", "set-url", "origin", clean);
     }
 
+    /// <summary>
+    /// Alterna a branch do repositório de forma assíncrona.
+    /// </summary>
     private static async Task<string?> SwitchBranchAsync(
         string absDir, string branch, string? token, CancellationToken ct)
     {
@@ -621,10 +630,16 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         return $"git {args[0]}: {first}";
     }
 
+    /// <summary>
+    /// Executa um comando Git de forma assíncrona.
+    /// </summary>
     internal static Task<string?> RunGitAsync(string workdir, CancellationToken ct, params string[] args) =>
         RunAsync(workdir, ct, null, args)
             .ContinueWith(t => t.Result.ExitCode == 0 ? t.Result.Stdout : null, ct);
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     internal static async Task<(int ExitCode, string Stdout, string? Stderr)> RunAsync(
         string? workdir, CancellationToken ct, string? token, params string[] args)
     {
@@ -692,6 +707,9 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     private static bool IsGitDir(string dir) =>
         Directory.Exists(Path.Join(dir, ".git")) || File.Exists(Path.Join(dir, ".git"));
 
+    /// <summary>
+    /// Tenta executar remoção diretório e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static void TryDeleteDir(string dir)
     {
         try
@@ -705,6 +723,9 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         }
     }
 
+    /// <summary>
+    /// Verifica se válido slug atende à condição esperada.
+    /// </summary>
     private static bool IsValidSlug(string slug)
     {
         var parts = slug.Split('/');
@@ -713,6 +734,9 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
                 && p.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.'));
     }
 
+    /// <summary>
+    /// Remove ou substitui conteúdo inseguro do valor informado.
+    /// </summary>
     internal static string Sanitize(string name)
     {
         var sb = new StringBuilder(name.Length);

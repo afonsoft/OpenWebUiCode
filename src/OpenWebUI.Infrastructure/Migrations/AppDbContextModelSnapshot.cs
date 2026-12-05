@@ -11,6 +11,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
+       /// <summary>
+       /// Constrói modelo.
+       /// </summary>
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

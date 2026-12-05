@@ -149,6 +149,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             userId, owner, Path.GetFullPath(workspacePath), sessionName);
     }
 
+    /// <summary>
+    /// Finaliza a operação.
+    /// </summary>
     private static PersistentShellOutcome Finish(
         int exitCode, string rawOutput, bool timedOut,
         bool shellReused, bool shellReset, bool shellExited,
@@ -183,6 +186,9 @@ public sealed class PersistentShellService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Limpa ocioso de forma assíncrona.
+    /// </summary>
     private async Task CleanupIdleAsync(CancellationToken ct)
     {
         var cutoff = DateTimeOffset.UtcNow - IdleTtl;
@@ -200,6 +206,9 @@ public sealed class PersistentShellService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Aplica o limite de sessões ou recursos de forma assíncrona.
+    /// </summary>
     private async Task EnforceCapAsync(string currentKey, CancellationToken ct)
     {
         if (_sessions.Count <= MaxSessions)
@@ -218,6 +227,9 @@ public sealed class PersistentShellService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Descarta a sessão quando ela estiver ociosa.
+    /// </summary>
     private static async Task DisposeIfIdleAsync(
         ShellSession session, CancellationToken ct)
     {
@@ -236,6 +248,9 @@ public sealed class PersistentShellService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Descarta o recurso assim que ele ficar livre.
+    /// </summary>
     private static async Task DisposeWhenFreeAsync(ShellSession session)
     {
         try
@@ -253,6 +268,9 @@ public sealed class PersistentShellService : IAsyncDisposable
         catch (ObjectDisposedException) { }
     }
 
+    /// <summary>
+    /// Limpa loop de forma assíncrona.
+    /// </summary>
     private async Task CleanupLoopAsync()
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
@@ -269,7 +287,9 @@ public sealed class PersistentShellService : IAsyncDisposable
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -305,6 +325,9 @@ public sealed class PersistentShellService : IAsyncDisposable
         public bool Retired { get; private set; }
         public string? CurrentDirectory { get; private set; }
 
+        /// <summary>
+        /// Retira a operação.
+        /// </summary>
         public void Retire() => Retired = true;
 
         public bool IsAlive
@@ -322,8 +345,14 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Atualiza o timestamp de a operação.
+        /// </summary>
         public void Touch() => LastUsed = DateTimeOffset.UtcNow;
 
+        /// <summary>
+        /// Inicia a operação de forma assíncrona.
+        /// </summary>
         public async Task StartAsync(
             Func<CancellationToken, Task<PersistentShellLaunch>> launchFactory,
             IReadOnlyDictionary<string, string>? env,
@@ -370,6 +399,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             Touch();
         }
 
+        /// <summary>
+        /// Executa a operação de comando de forma assíncrona.
+        /// </summary>
         public async Task<RawCommandOutcome> RunCommandAsync(
             string command, string? sudoPassword, TimeSpan timeout,
             CancellationToken ct)
@@ -426,6 +458,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Retorna avisos de o item.
+        /// </summary>
         public IReadOnlyList<string> Warnings()
         {
             var warnings = new List<string>();
@@ -442,6 +477,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             return warnings;
         }
 
+        /// <summary>
+        /// Interrompe a operação de forma assíncrona.
+        /// </summary>
         public async Task StopAsync()
         {
             var process = _process;
@@ -462,8 +500,14 @@ public sealed class PersistentShellService : IAsyncDisposable
             ClearOutput();
         }
 
+        /// <summary>
+        /// Libera os recursos assíncronos utilizados pela instância.
+        /// </summary>
         public async ValueTask DisposeAsync() => await StopAsync();
 
+        /// <summary>
+        /// Lê os dados de loop de forma assíncrona.
+        /// </summary>
         private async Task ReadLoopAsync(StreamReader reader)
         {
             var chars = new char[1024];
@@ -492,6 +536,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             catch (InvalidOperationException) { }
         }
 
+        /// <summary>
+        /// Tenta executar consumo marcador e indica se a operação foi bem-sucedida.
+        /// </summary>
         private bool TryConsumeMarker(
             string marker, out RawCommandOutcome outcome)
         {
@@ -534,6 +581,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Consome todos saída.
+        /// </summary>
         private string ConsumeAllOutput()
         {
             lock (_outputSync)
@@ -544,6 +594,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Limpa a saída acumulada da sessão.
+        /// </summary>
         private void ClearOutput()
         {
             lock (_outputSync)
@@ -552,6 +605,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Constrói script.
+        /// </summary>
         private static string BuildScript(
             string command, string? sudoPassword, string marker)
         {
@@ -584,9 +640,15 @@ public sealed class PersistentShellService : IAsyncDisposable
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Escapa um valor para uso seguro em comando shell.
+        /// </summary>
         private static string ShellQuote(string value) =>
             "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
+        /// <summary>
+        /// Produz uma versão segura de exit código.
+        /// </summary>
         private static int SafeExitCode(Process process)
         {
             try
@@ -599,6 +661,9 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// Interrompe processo tree.
+        /// </summary>
         private static void KillProcessTree(Process process)
         {
             try

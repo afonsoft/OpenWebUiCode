@@ -42,6 +42,9 @@ public sealed class OwuiApiClient
         string path, object? body, CancellationToken ct) =>
         await SendAsync(HttpMethod.Post, path, body, ct);
 
+    /// <summary>
+    /// Envia os dados informados de forma assíncrona.
+    /// </summary>
     private async Task<(string? Body, string? Error)> SendAsync(
         HttpMethod method, string path, object? body, CancellationToken ct)
     {
@@ -68,6 +71,9 @@ public sealed class OwuiApiClient
         }
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string text) =>
         text.Length > 300 ? text[..300] + "…" : text;
 

@@ -30,6 +30,9 @@ public static class AudioEndpoints
         group.MapGet("/models", GetModelsAsync);
     }
 
+    /// <summary>
+    /// Obtém a configuração atual de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetConfigAsync(
         HttpContext http, AppDbContext db, AudioService audio, CancellationToken ct)
     {
@@ -60,6 +63,9 @@ public static class AudioEndpoints
         });
     }
 
+    /// <summary>
+    /// Atualiza a configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateConfigAsync(
         [FromBody] AudioConfig request,
         HttpContext http, AppDbContext db, AudioService audio, CancellationToken ct)
@@ -117,6 +123,9 @@ public static class AudioEndpoints
         }
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de fala.
+    /// </summary>
     private static async Task<IResult> SpeechAsync(
         [FromBody] SpeechRequest request,
         HttpContext http, AppDbContext db, AudioService audio, CancellationToken ct)
@@ -145,6 +154,9 @@ public static class AudioEndpoints
         }
     }
 
+    /// <summary>
+    /// Transcreve a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> TranscribeAsync(
         HttpContext http, AppDbContext db, AudioService audio, CancellationToken ct)
     {
@@ -184,6 +196,9 @@ public static class AudioEndpoints
         }
     }
 
+    /// <summary>
+    /// Obtém os dados de voices de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetVoicesAsync(
         HttpContext http, AppDbContext db, AudioService audio, CancellationToken ct)
     {
@@ -206,6 +221,9 @@ public static class AudioEndpoints
         }
     }
 
+    /// <summary>
+    /// Obtém os dados de modelos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetModelsAsync(
         HttpContext http, AppDbContext db, AudioService audio, CancellationToken ct)
     {
@@ -228,6 +246,9 @@ public static class AudioEndpoints
         }
     }
 
+    /// <summary>
+    /// Verifica se o usuário atual possui perfil de administrador.
+    /// </summary>
     private static async Task<bool> IsAdminAsync(HttpContext http, AppDbContext db, CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);

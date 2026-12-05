@@ -30,6 +30,9 @@ public sealed class UserSecretsService(ConfigService config)
     /// <summary>Chave kv dos defaults globais do admin.</summary>
     public const string GlobalKey = "secrets";
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para usuário.
+    /// </summary>
     private static string UserKey(string userId) => $"u:{userId}:secrets";
 
     private static readonly Regex NamePattern =
@@ -152,6 +155,9 @@ public sealed class UserSecretsService(ConfigService config)
     public async Task DeleteGlobalAsync(string name, CancellationToken ct) =>
         await DeleteAsync(GlobalKey, name, ct);
 
+    /// <summary>
+    /// Atualiza os dados de estado de forma assíncrona.
+    /// </summary>
     private async Task<string?> SetAsync(
         string key, string name, string value, CancellationToken ct)
     {
@@ -176,6 +182,9 @@ public sealed class UserSecretsService(ConfigService config)
         return null;
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private async Task DeleteAsync(string key, string name, CancellationToken ct)
     {
         var dict = await config.GetAsync<Dictionary<string, StoredSecret>?>(key, null, ct);

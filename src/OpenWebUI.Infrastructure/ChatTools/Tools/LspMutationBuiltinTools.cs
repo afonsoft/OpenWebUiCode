@@ -22,7 +22,9 @@ public sealed class LspImplementationBuiltinTool(LspService lsp, WorkspaceRepoSe
     /// <inheritdoc />
     public override string ParametersJson => PositionalSchema;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
         new(await PositionRequestAsync(context, args, "textDocument/implementation", ct));
@@ -56,7 +58,9 @@ public sealed class LspTypeDefinitionBuiltinTool(LspService lsp, WorkspaceRepoSe
     /// <inheritdoc />
     public override string ParametersJson => LspImplementationBuiltinTool.PositionalSchema;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
         new(await PositionRequestAsync(context, args, "textDocument/typeDefinition", ct));
@@ -66,6 +70,9 @@ public sealed class LspTypeDefinitionBuiltinTool(LspService lsp, WorkspaceRepoSe
 internal static class LspMutationTooling
 {
 
+    /// <summary>
+    /// Resolve mutation caminho.
+    /// </summary>
     internal static string? ResolveMutationPath(
         JsonElement args, BuiltinToolContext context, out string? error)
     {
@@ -97,6 +104,9 @@ internal static class LspMutationTooling
         }
         return full;
     }
+    /// <summary>
+    /// Aplica and formatação de forma assíncrona.
+    /// </summary>
     internal static async Task<BuiltinToolResult> ApplyAndFormatAsync(
         LspService lsp, BuiltinToolContext context, JsonElement edit, string action,
         CancellationToken ct, IReadOnlyList<LspFileRenameOperation>? trailingRenames = null)
@@ -180,7 +190,9 @@ public sealed class LspRenameBuiltinTool(LspService lsp, WorkspaceRepoService re
     /// <inheritdoc />
     public override bool SafeInParallel => false;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -259,7 +271,9 @@ public sealed class LspRenameFileBuiltinTool(LspService lsp, WorkspaceRepoServic
     /// <inheritdoc />
     public override bool SafeInParallel => false;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -373,7 +387,9 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
     /// <inheritdoc />
     public override bool SafeInParallel => false;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {

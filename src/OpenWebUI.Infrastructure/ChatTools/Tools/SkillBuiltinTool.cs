@@ -41,7 +41,9 @@ public sealed class SkillBuiltinTool(
     public bool SafeInParallel => true;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -78,6 +80,9 @@ public sealed class SkillBuiltinTool(
                 new { entry.Name, entry.Path });
     }
 
+    /// <summary>
+    /// Retorna os nomes de itens.
+    /// </summary>
     private static string Names(IReadOnlyList<RepoEntry> skills) =>
         skills.Count == 0
             ? "(nenhuma)"

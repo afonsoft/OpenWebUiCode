@@ -13,7 +13,9 @@ public sealed class ModelPromptVariantContributor(IConfiguration configuration)
     /// <inheritdoc />
     public int Order => 2;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         var profile = ModelPromptProfiles.Resolve(provider: null, ctx.Model, configuration);
@@ -26,6 +28,9 @@ public sealed class ModelPromptVariantContributor(IConfiguration configuration)
             profile.Modules.Select(LoadModule).ToArray());
     }
 
+    /// <summary>
+    /// Carrega módulo.
+    /// </summary>
     private static string LoadModule(string file)
     {
         using var stream = typeof(ModelPromptVariantContributor).Assembly

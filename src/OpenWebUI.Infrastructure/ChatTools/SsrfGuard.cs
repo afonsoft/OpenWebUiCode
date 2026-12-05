@@ -42,6 +42,9 @@ public static class SsrfGuard
         return addresses.Any(a => IsBlockedAddress(a, allowLoopback));
     }
 
+    /// <summary>
+    /// Verifica se blocked address atende à condição esperada.
+    /// </summary>
     private static bool IsBlockedAddress(IPAddress address, bool allowLoopback)
     {
         if (address.AddressFamily == AddressFamily.InterNetworkV6)
@@ -75,6 +78,9 @@ public static class SsrfGuard
         };
     }
 
+    /// <summary>
+    /// Verifica se in prefix atende à condição esperada.
+    /// </summary>
     private static bool IsInPrefix(IPAddress address, int prefixHighByte, int prefixBits)
     {
         var b = address.GetAddressBytes()[0];

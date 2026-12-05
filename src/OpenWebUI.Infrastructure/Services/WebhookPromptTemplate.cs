@@ -113,6 +113,9 @@ public static partial class WebhookPromptTemplate
         value.Replace("</untrusted_input>", "<\\/untrusted_input>",
             StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Retorna a expressão regular usada para placeholder.
+    /// </summary>
     [GeneratedRegex(@"\{\{\s*([^{}]+?)\s*\}\}")]
     private static partial Regex PlaceholderRegex();
 }

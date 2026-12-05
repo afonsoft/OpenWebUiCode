@@ -14,7 +14,9 @@ public sealed class JsonLinesRunObserver : IAgentRunObserver
         new(JsonSerializerDefaults.Web);
     private static readonly System.Threading.Lock Gate = new();
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Processa um evento da execução de forma assíncrona.
+    /// </summary>
     public Task OnRunEventAsync(AgentRunEvent e, CancellationToken ct)
     {
         var line = JsonSerializer.Serialize(new

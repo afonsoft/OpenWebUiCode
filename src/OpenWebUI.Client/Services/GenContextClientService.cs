@@ -149,6 +149,9 @@ public class GenContextClientService(
         freePrompt = d.FreePrompt,
     };
 
+    /// <summary>
+    /// Divide tags.
+    /// </summary>
     private static List<string>? SplitTags(string? csv)
     {
         if (string.IsNullOrWhiteSpace(csv))

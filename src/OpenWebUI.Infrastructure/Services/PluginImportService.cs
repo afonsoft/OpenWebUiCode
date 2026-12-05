@@ -310,6 +310,9 @@ public sealed partial class PluginImportService(
         };
     }
 
+    /// <summary>
+    /// Retorna os dados de cadeia de caracteres listagem of.
+    /// </summary>
     private static List<string>? StringListOf(JsonElement el, string key) =>
         el.TryGetProperty(key, out var arr) && arr.ValueKind == JsonValueKind.Array
             ? arr.EnumerateArray()
@@ -317,6 +320,9 @@ public sealed partial class PluginImportService(
                 .Select(e => e.GetString()!).ToList()
             : null;
 
+    /// <summary>
+    /// Executa a operação assíncrona de padrão branch.
+    /// </summary>
     private static async Task<string> DefaultBranchAsync(
         HttpClient http, string owner, string repo, CancellationToken ct)
     {
@@ -334,6 +340,9 @@ public sealed partial class PluginImportService(
         }
     }
 
+    /// <summary>
+    /// Busca manifest de forma assíncrona.
+    /// </summary>
     private static async Task<JsonElement> FetchManifestAsync(
         HttpClient http, string owner, string repo, string branch, CancellationToken ct)
     {
@@ -378,6 +387,9 @@ public sealed partial class PluginImportService(
         }
     }
 
+    /// <summary>
+    /// Lista os dados de arquivos de forma assíncrona.
+    /// </summary>
     private static async Task<List<string>> ListFilesAsync(
         HttpClient http, string owner, string repo, string branch, CancellationToken ct)
     {

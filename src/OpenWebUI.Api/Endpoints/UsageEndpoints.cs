@@ -265,6 +265,9 @@ public static class UsageEndpoints
             Math.Round(usage?.Cost ?? 0, 6)));
     }
 
+    /// <summary>
+    /// Lista os dados de policies de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListPoliciesAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -277,6 +280,9 @@ public static class UsageEndpoints
         return Results.Ok(policies.Select(ToResponse).ToList());
     }
 
+    /// <summary>
+    /// Cria policy de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreatePolicyAsync(
         BudgetPolicyRequest request, HttpContext http, AppDbContext db,
         CancellationToken ct)
@@ -314,6 +320,9 @@ public static class UsageEndpoints
         return Results.Ok(ToResponse(policy));
     }
 
+    /// <summary>
+    /// Atualiza os dados de policy de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdatePolicyAsync(
         string id, BudgetPolicyRequest request, HttpContext http,
         AppDbContext db, CancellationToken ct)
@@ -352,6 +361,9 @@ public static class UsageEndpoints
         return Results.Ok(ToResponse(policy));
     }
 
+    /// <summary>
+    /// Remove os dados de policy de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeletePolicyAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -369,6 +381,9 @@ public static class UsageEndpoints
         return Results.Ok(new { deleted = true });
     }
 
+    /// <summary>
+    /// Executa a operação administrativa solicitada.
+    /// </summary>
     private static async Task<User?> Admin(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -376,9 +391,15 @@ public static class UsageEndpoints
         return user is { Role: UserRoles.Admin } ? user : null;
     }
 
+    /// <summary>
+    /// Retorna os dados de forbid.
+    /// </summary>
     private static IResult Forbid() =>
         Results.Json(new { detail = "Apenas admin." }, statusCode: 403);
 
+    /// <summary>
+    /// Retorna os dados de non negative.
+    /// </summary>
     private static double? NonNegative(double? v) =>
         v is null or < 0 ? null : v;
 
@@ -434,6 +455,9 @@ public static class UsageEndpoints
         return (fromE, toE);
     }
 
+    /// <summary>
+    /// Valida os dados informados.
+    /// </summary>
     private static string? Validate(BudgetPolicyRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Subject))
@@ -454,6 +478,9 @@ public static class UsageEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static object ToResponse(BudgetPolicy p) => new
     {
         p.Id, p.Subject, p.UsdPerRun, p.UsdPerMonth,

@@ -144,6 +144,9 @@ public static class GenContextValidator
             && TryValidateFreePrompt(ctx.FreePrompt, ref error);
     }
 
+    /// <summary>
+    /// Tenta executar validação style e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryValidateStyle(GenStyle style, ref string? error)
     {
         if (!StylePresets.Contains(style.Preset))
@@ -180,6 +183,9 @@ public static class GenContextValidator
         return true;
     }
 
+    /// <summary>
+    /// Tenta executar validação projects e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryValidateProjects(
         List<GenProject>? projects, ref string? error)
     {
@@ -205,6 +211,9 @@ public static class GenContextValidator
         return true;
     }
 
+    /// <summary>
+    /// Tenta executar validação project e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryValidateProject(
         GenProject p, int i, ref string? error)
     {
@@ -224,6 +233,9 @@ public static class GenContextValidator
             && TryValidateProjectRefAndTags(p, i, ref error);
     }
 
+    /// <summary>
+    /// Tenta executar validação project URL e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryValidateProjectUrl(
         GenProject p, int i, ref string? error)
     {
@@ -247,6 +259,9 @@ public static class GenContextValidator
         return true;
     }
 
+    /// <summary>
+    /// Tenta executar validação project referência and tags e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryValidateProjectRefAndTags(
         GenProject p, int i, ref string? error)
     {
@@ -266,6 +281,9 @@ public static class GenContextValidator
         return true;
     }
 
+    /// <summary>
+    /// Tenta executar validação integrations e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryValidateIntegrations(
         List<string>? integrations, ref string? error)
     {
@@ -292,6 +310,9 @@ public static class GenContextValidator
         return true;
     }
 
+    /// <summary>
+    /// Tenta executar validação livre prompt e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryValidateFreePrompt(
         string? freePrompt, ref string? error)
     {

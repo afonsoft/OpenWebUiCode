@@ -70,6 +70,9 @@ public sealed class ModelCapabilityResolver(
         return result;
     }
 
+    /// <summary>
+    /// Remove ou substitui conteúdo inseguro do valor informado.
+    /// </summary>
     private static string[] Sanitize(IReadOnlyList<string>? caps) =>
         caps is null
             ? []
@@ -85,6 +88,9 @@ public sealed class ModelCapabilityResolver(
             TimeSpan.FromSeconds(1));
     }
 
+    /// <summary>
+    /// Carrega catalog.
+    /// </summary>
     private static List<CatalogRule> LoadCatalog(ILogger log)
     {
         try

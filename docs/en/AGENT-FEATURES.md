@@ -4,6 +4,33 @@ Everything below is an **additive layer** on top of upstream parity: no core
 gateway/route was restructured. Each item lists the surface (tool/endpoint/UI),
 the behavior, and where it shows on screen.
 
+## 0. Coding-loop reliability layer
+
+Recent hardening focused on the inner coding loop rather than adding more tools:
+
+- **Persistent shell sessions** — foreground `shell_exec` reuses a shell per
+  run/workspace/session, preserving `cd`, exports, functions and virtualenv activation.
+  The runtime tracks the effective cwd with `/bin/pwd`, invalidates environment variants
+  when secrets change, skips busy sessions during eviction/cleanup, preserves both head
+  and tail of oversized output, validates syntax before `eval`, uses a collision-resistant
+  completion protocol, mounts a minimal `/dev` in sandboxed shells and scrubs sudo
+  passwords from output/traces.
+- **DAP debugger sessions** — `debug_session` speaks the Debug Adapter Protocol with
+  initial breakpoints sent before `configurationDone`, incremental stdout/stderr cursor,
+  explicit `threadId` handling, correct running state after `continue`, scrubbed structured
+  errors, allowlisted adapter environment, ownership-aware session caps and adapter cleanup
+  when initialization is cancelled.
+- **SCM loop v2** — the structured SCM automation can sync protected work safely, detect
+  conflicts, split large change sets and apply Git policy checks in the effective shell cwd
+  rather than only the original workspace root.
+- **Persistent eval kernel** — the eval kernel keeps a supervised Python process across
+  calls, captures stdout/stderr through an NDJSON protocol, snapshots child processes for
+  cleanup and records best-effort cleanup failures instead of silently swallowing them.
+- **Deterministic stream correction** — malformed or partial patch/tool text can be
+  corrected during streaming without waiting for a failed post-processing pass.
+- **Hashline-anchored editing** — file edits can anchor against stable line hashes and
+  snapshots, reducing destructive patch application when surrounding content drifted.
+
 ## 1. `delegate_task` — sub-agents and parallel sessions
 
 Spawns a child **chat** plus a server-side **run**.

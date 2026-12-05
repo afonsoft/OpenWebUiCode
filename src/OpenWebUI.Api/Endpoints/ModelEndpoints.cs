@@ -73,6 +73,9 @@ public static class ModelEndpoints
         return Results.Ok(new CatalogModelListResponse(data));
     }
 
+    /// <summary>
+    /// Lista os dados de modelos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListModelsAsync(
         HttpContext http, AppDbContext db, AccessControlService access,
         PolicyService policies, CancellationToken ct)
@@ -97,6 +100,9 @@ public static class ModelEndpoints
         return Results.Ok(models.Select(ToResponse).ToList());
     }
 
+    /// <summary>
+    /// Cria modelo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateModelAsync(
         ModelEntryUpsertRequest request,
         HttpContext http,
@@ -147,6 +153,9 @@ public static class ModelEndpoints
         return Results.Ok(ToResponse(entry));
     }
 
+    /// <summary>
+    /// Obtém os dados de modelo by consulta de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetModelByQueryAsync(
         HttpContext http, AppDbContext db, AccessControlService access,
         CancellationToken ct, string? id = null)
@@ -184,6 +193,9 @@ public static class ModelEndpoints
         return (model, null);
     }
 
+    /// <summary>
+    /// Atualiza os dados de modelo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateModelAsync(
         ModelUpdateRequest request,
         HttpContext http,
@@ -216,6 +228,9 @@ public static class ModelEndpoints
         return Results.Ok(ToResponse(model));
     }
 
+    /// <summary>
+    /// Alterna o estado de modelo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ToggleModelAsync(
         ToggleRequest request,
         HttpContext http,
@@ -235,6 +250,9 @@ public static class ModelEndpoints
         return Results.Ok(ToResponse(model));
     }
 
+    /// <summary>
+    /// Remove os dados de modelo de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteModelAsync(
         ToggleRequest request,
         HttpContext http,
@@ -253,6 +271,9 @@ public static class ModelEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Exporta modelos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ExportModelsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -269,6 +290,9 @@ public static class ModelEndpoints
         return Results.Ok(models.Select(ToResponse).ToList());
     }
 
+    /// <summary>
+    /// Importa modelos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ImportModelsAsync(
         List<ModelEntryUpsertRequest> request,
         HttpContext http,
@@ -314,10 +338,16 @@ public static class ModelEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     internal static ModelEntryResponse ToResponse(ModelEntry m) => new(
         m.Id, m.Name, m.BaseModelId, m.SystemPrompt, m.ParamsJson, m.ProfileImageUrl,
         m.IsActive, m.CreatedAt, m.UpdatedAt, m.MetaJson, m.AccessGrantsJson);
 
+    /// <summary>
+    /// Obtém as permissões de acesso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAccessAsync(
         string id,
         HttpContext http,
@@ -338,6 +368,9 @@ public static class ModelEndpoints
         return Results.Ok(new { access_grants = AccessControlService.Parse(model.AccessGrantsJson) });
     }
 
+    /// <summary>
+    /// Atualiza as permissões de acesso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAccessAsync(
         string id,
         [FromBody] AccessUpdateRequest request,

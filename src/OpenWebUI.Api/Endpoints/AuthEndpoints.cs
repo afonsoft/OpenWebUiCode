@@ -36,6 +36,9 @@ public static class AuthEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Assina up de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SignUpAsync(
         SignUpRequest request,
         AppDbContext db,
@@ -92,6 +95,9 @@ public static class AuthEndpoints
         return await IssueAuthResponseAsync(user, tokens, ct);
     }
 
+    /// <summary>
+    /// Assina in de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SignInAsync(
         SignInRequest request,
         HttpContext http,
@@ -142,8 +148,14 @@ public static class AuthEndpoints
         return await IssueAuthResponseAsync(user, tokens, ct);
     }
 
+    /// <summary>
+    /// Assina out de forma assíncrona.
+    /// </summary>
     private static IResult SignOutAsync() => Results.Ok(new StatusResponse(true));
 
+    /// <summary>
+    /// Tenta executar LDAP assinatura in e indica se a operação foi bem-sucedida de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> TryLdapSignInAsync(
         SignInRequest request, string email, LdapDeps deps,
         string lockKey, RateLimitConfig rateConfig, CancellationToken ct)
@@ -186,6 +198,9 @@ public static class AuthEndpoints
         return await IssueAuthResponseAsync(user, deps.Tokens, ct);
     }
 
+    /// <summary>
+    /// Obtém os dados de atual usuário de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetCurrentUserAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -195,6 +210,9 @@ public static class AuthEndpoints
             : Results.Ok(ToResponse(user));
     }
 
+    /// <summary>
+    /// Atualiza os dados de perfil de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateProfileAsync(
         UpdateProfileRequest request,
         HttpContext http,
@@ -219,6 +237,9 @@ public static class AuthEndpoints
         return Results.Ok(ToResponse(user));
     }
 
+    /// <summary>
+    /// Atualiza os dados de senha de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdatePasswordAsync(
         UpdatePasswordRequest request,
         HttpContext http,
@@ -249,6 +270,9 @@ public static class AuthEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Atualiza os dados de timezone de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateTimezoneAsync(
         UpdateTimezoneRequest request,
         HttpContext http,
@@ -268,6 +292,9 @@ public static class AuthEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Cria API chave de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateApiKeyAsync(
         HttpContext http,
         AppDbContext db,
@@ -307,6 +334,9 @@ public static class AuthEndpoints
         return Results.Ok(new ApiKeyCreatedResponse(key));
     }
 
+    /// <summary>
+    /// Obtém os dados de API chave de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetApiKeyAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -323,6 +353,9 @@ public static class AuthEndpoints
             : Results.Ok(new ApiKeyInfoResponse(key.CreatedAt, key.UpdatedAt));
     }
 
+    /// <summary>
+    /// Remove os dados de API chave de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteApiKeyAsync(
         HttpContext http, AppDbContext db, HybridCache cache, CancellationToken ct)
     {
@@ -339,6 +372,9 @@ public static class AuthEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Adiciona usuário de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> AddUserAsync(
         AddUserRequest request,
         HttpContext http,
@@ -373,6 +409,9 @@ public static class AuthEndpoints
         return Results.Ok(ToResponse(user));
     }
 
+    /// <summary>
+    /// Obtém a configuração administrativa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAdminConfigAsync(
         HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -384,6 +423,9 @@ public static class AuthEndpoints
         return Results.Ok(await config.GetAdminConfigAsync(ct));
     }
 
+    /// <summary>
+    /// Atualiza a configuração administrativa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAdminConfigAsync(
         AdminConfig request,
         HttpContext http,
@@ -399,6 +441,9 @@ public static class AuthEndpoints
         return Results.Ok(request);
     }
 
+    /// <summary>
+    /// Normaliza o nome do papel informado.
+    /// </summary>
     private static string NormalizeRole(string? role) =>
         role is UserRoles.Admin or UserRoles.User ? role : UserRoles.Pending;
 
@@ -406,6 +451,9 @@ public static class AuthEndpoints
     public static string HashApiKey(string key) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
+    /// <summary>
+    /// Localiza usuário de forma assíncrona.
+    /// </summary>
     internal static async Task<User?> FindUserAsync(HttpContext http, AppDbContext db, CancellationToken ct)
     {
         var id = http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
@@ -448,9 +496,15 @@ public static class AuthEndpoints
             return error ?? await next(ctx);
         });
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     internal static UserResponse ToResponse(User user) =>
         new(user.Id, user.Name, user.Email, user.Role, user.ProfileImageUrl, user.Timezone);
 
+    /// <summary>
+    /// Executa a operação assíncrona de issue autenticação resposta.
+    /// </summary>
     private static async Task<IResult> IssueAuthResponseAsync(
         User user, JwtTokenService tokens, CancellationToken ct)
     {

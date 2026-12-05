@@ -59,12 +59,18 @@ public static class PreviewEndpoints
             .RequireAuthorization();
     }
 
+    /// <summary>
+    /// Obtém um valor de configuração de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ConfigGetAsync(
         HttpContext http, ConfigService config, IConfiguration configuration,
         CancellationToken ct) =>
         FeatureFlagEndpoints.GetAsync(
             http, config, configuration, FeatureFlagEndpoints.Preview, ct);
 
+    /// <summary>
+    /// Atualiza um valor de configuração de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ConfigPutAsync(
         HttpContext http, ConfigService config, CancellationToken ct) =>
         FeatureFlagEndpoints.PutAsync(http, config, FeatureFlagEndpoints.Preview, ct);
@@ -219,6 +225,9 @@ public static class PreviewEndpoints
     /// </summary>
     private sealed class ProxiedResult(HttpResponseMessage response, int port) : IResult
     {
+        /// <summary>
+        /// Executa a operação principal de forma assíncrona.
+        /// </summary>
         public async Task ExecuteAsync(HttpContext httpContext)
         {
             using (response)
@@ -277,6 +286,9 @@ public static class PreviewEndpoints
             return location;
         }
 
+        /// <summary>
+        /// Reescreve cookie.
+        /// </summary>
         private static string RewriteCookie(string? cookie, int port)
         {
             if (string.IsNullOrEmpty(cookie))

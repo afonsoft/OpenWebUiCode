@@ -41,6 +41,9 @@ public class AudioService(IHttpClientFactory httpFactory, ConfigService config)
     public async Task<AudioConfig> GetResolvedConfigAsync(CancellationToken ct = default) =>
         await ResolveProvidersAsync(await GetConfigAsync(ct), ct);
 
+    /// <summary>
+    /// Resolve provedores de forma assíncrona.
+    /// </summary>
     private async Task<AudioConfig> ResolveProvidersAsync(AudioConfig cfg, CancellationToken ct)
     {
         if (cfg.SttEngine != ProviderKey && cfg.TtsEngine != ProviderKey)
@@ -175,11 +178,17 @@ public class AudioService(IHttpClientFactory httpFactory, ConfigService config)
         return request;
     }
 
+    /// <summary>
+    /// Resolve a base de eleven labs.
+    /// </summary>
     private static string ElevenLabsBase(AudioConfig cfg) =>
         string.IsNullOrWhiteSpace(cfg.TtsBaseUrl)
             ? "https://api.elevenlabs.io"
             : cfg.TtsBaseUrl.TrimEnd('/');
 
+    /// <summary>
+    /// Resolve a base de azure.
+    /// </summary>
     private static string AzureBase(AudioConfig cfg) =>
         !string.IsNullOrWhiteSpace(cfg.TtsBaseUrl)
             ? cfg.TtsBaseUrl.TrimEnd('/')

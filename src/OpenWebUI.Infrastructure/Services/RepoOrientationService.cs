@@ -120,6 +120,9 @@ public sealed class RepoOrientationService
         }
     }
 
+    /// <summary>
+    /// Verifica os itens disponíveis.
+    /// </summary>
     private static (int Scanned, int Extracted) Scan(
         string root, WorkspaceState state, bool forceRefresh)
     {
@@ -206,6 +209,9 @@ public sealed class RepoOrientationService
         }
     }
 
+    /// <summary>
+    /// Verifica a condição associada a eligible.
+    /// </summary>
     private static bool Eligible(string rel)
     {
         if (SecretPathGuard.IsSecretPath(rel))
@@ -221,6 +227,9 @@ public sealed class RepoOrientationService
         return ImportantNames.Contains(name) || SourceExtensions.Contains(Path.GetExtension(name));
     }
 
+    /// <summary>
+    /// Extrai facts.
+    /// </summary>
     private static FileFacts? ExtractFacts(string root, FileInfo info, string rel)
     {
         string[] lines;
@@ -259,6 +268,9 @@ public sealed class RepoOrientationService
             importance, symbols);
     }
 
+    /// <summary>
+    /// Renderiza a operação.
+    /// </summary>
     private static Snapshot Render(
         string root, WorkspaceState state, int budget, (int Scanned, int Extracted) scan)
     {

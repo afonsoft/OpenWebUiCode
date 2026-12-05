@@ -18,7 +18,9 @@ public sealed class RepoOrientationContributor(RepoOrientationService orientatio
     /// <inheritdoc />
     public PromptCacheTier CacheTier => PromptCacheTier.Dynamic;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
         if (await ctx.GetRepoBindingAsync() is null)

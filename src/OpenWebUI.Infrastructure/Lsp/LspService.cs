@@ -24,12 +24,18 @@ public sealed class LspService : IAsyncDisposable
         new(StringComparer.Ordinal);
     private int _disposed;
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe LspService.
+    /// </summary>
     public LspService(IConfiguration configuration, ILogger<LspService> logger,
         IHostApplicationLifetime? lifetime = null)
         : this(LspOptions.Load(configuration), logger, lifetime)
     {
     }
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe LspService.
+    /// </summary>
     public LspService(LspOptions options, ILogger<LspService> logger,
         IHostApplicationLifetime? lifetime = null)
     {
@@ -44,6 +50,9 @@ public sealed class LspService : IAsyncDisposable
     /// <summary>Ligado por <c>Lsp:Enabled</c>/<c>LSP_ENABLED</c> (default on).</summary>
     public bool Enabled => Options.Enabled;
 
+    /// <summary>
+    /// Gera a chave de identificação do item.
+    /// </summary>
     private static string Key(string workdir, string serverKey) =>
         $"{Path.GetFullPath(workdir)}::{serverKey.ToLowerInvariant()}";
 
@@ -251,6 +260,9 @@ public sealed class LspService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Tenta executar cliente e indica se a operação foi bem-sucedida de forma assíncrona.
+    /// </summary>
     private async Task<LspClient?> TryClientAsync(
         string workdir, string absolutePath, CancellationToken ct)
     {

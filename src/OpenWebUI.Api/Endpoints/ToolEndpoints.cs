@@ -23,6 +23,9 @@ public static class ToolEndpoints
         tools.MapDelete("/{id}", DeleteAsync);
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, BuiltinToolRegistry builtins,
         ConfigService config, CancellationToken ct)
@@ -64,6 +67,9 @@ public static class ToolEndpoints
             tools.Select(ToResponse).Concat(builtinList.Select(ToBuiltinResponse)));
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         [FromBody] ToolUpsertRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -113,6 +119,9 @@ public static class ToolEndpoints
         return Results.Ok(ToResponse(tool));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, [FromBody] ToolUpsertRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -168,6 +177,9 @@ public static class ToolEndpoints
         return Results.Ok(ToResponse(tool));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -210,11 +222,17 @@ public static class ToolEndpoints
         }
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static ToolResponse ToResponse(Tool t) =>
         new(t.Id, t.Name, t.Description, t.SpecJson, t.Code, t.Url, t.Enabled, t.CreatedAt,
             t.Url.StartsWith(McpClientService.VirtualUrlPrefix) ? "mcp" : "user",
             t.RequiresApproval);
 
+    /// <summary>
+    /// Converte o objeto atual para builtin resposta.
+    /// </summary>
     private static ToolResponse ToBuiltinResponse(IBuiltinChatTool t) =>
         new($"{BuiltinToolRegistry.IdPrefix}{t.Name}",
             $"builtin/{t.Name}",

@@ -52,6 +52,9 @@ public static class EvalEndpoints
 
     // ---------- datasets ----------
 
+    /// <summary>
+    /// Cria dataset de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateDatasetAsync(
         HttpContext http, AppDbContext db, EvalDatasetInput input,
         CancellationToken ct)
@@ -76,6 +79,9 @@ public static class EvalEndpoints
         return Results.Ok(DatasetView(ds, 0));
     }
 
+    /// <summary>
+    /// Lista os dados de datasets de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListDatasetsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -97,6 +103,9 @@ public static class EvalEndpoints
             DatasetView(d, counts.FirstOrDefault(c => c.Key == d.Id)?.N ?? 0)));
     }
 
+    /// <summary>
+    /// Obtém os dados de dataset de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetDatasetAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -120,6 +129,9 @@ public static class EvalEndpoints
         });
     }
 
+    /// <summary>
+    /// Remove os dados de dataset de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteDatasetAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -140,6 +152,9 @@ public static class EvalEndpoints
 
     // ---------- cases ----------
 
+    /// <summary>
+    /// Cria caso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateCaseAsync(
         HttpContext http, AppDbContext db, string id,
         EvalCaseInput input, CancellationToken ct)
@@ -172,6 +187,9 @@ public static class EvalEndpoints
         return Results.Ok(CaseView(evalCase));
     }
 
+    /// <summary>
+    /// Remove os dados de caso de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteCaseAsync(
         HttpContext http, AppDbContext db, string id, string caseId,
         CancellationToken ct)
@@ -254,6 +272,9 @@ public static class EvalEndpoints
 
     // ---------- runs ----------
 
+    /// <summary>
+    /// Cria execução de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateRunAsync(
         HttpContext http, AppDbContext db, ConfigService config,
         EvalRunInput input, CancellationToken ct)
@@ -311,6 +332,9 @@ public static class EvalEndpoints
         });
     }
 
+    /// <summary>
+    /// Lista os dados de execuções de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListRunsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -331,6 +355,9 @@ public static class EvalEndpoints
         }));
     }
 
+    /// <summary>
+    /// Obtém os dados de execução de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetRunAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -346,6 +373,9 @@ public static class EvalEndpoints
         return Results.Ok(await RunViewAsync(db, run, ct));
     }
 
+    /// <summary>
+    /// Lista os dados de resultados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListResultsAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -369,6 +399,9 @@ public static class EvalEndpoints
         }));
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de compare execução.
+    /// </summary>
     private static async Task<IResult> CompareRunAsync(
         HttpContext http, AppDbContext db, string id,
         string? baseline, string? format, CancellationToken ct)
@@ -404,6 +437,9 @@ public static class EvalEndpoints
 
     // ---------- baselines ----------
 
+    /// <summary>
+    /// Cria baseline de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateBaselineAsync(
         HttpContext http, AppDbContext db, EvalBaselineInput input,
         CancellationToken ct)
@@ -443,6 +479,9 @@ public static class EvalEndpoints
         return Results.Ok(new { name = input.Name, evalRunId = run.Id });
     }
 
+    /// <summary>
+    /// Lista os dados de baselines de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListBaselinesAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -460,6 +499,9 @@ public static class EvalEndpoints
         }));
     }
 
+    /// <summary>
+    /// Remove os dados de baseline de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteBaselineAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -481,6 +523,9 @@ public static class EvalEndpoints
 
     // ---------- helpers ----------
 
+    /// <summary>
+    /// Executa a operação de visualização de forma assíncrona.
+    /// </summary>
     private static async Task<object> RunViewAsync(
         AppDbContext db, EvalRun run, CancellationToken ct)
     {
@@ -514,6 +559,9 @@ public static class EvalEndpoints
         };
     }
 
+    /// <summary>
+    /// Constrói diff de forma assíncrona.
+    /// </summary>
     private static async Task<List<EvalCaseDiff>> BuildDiffAsync(
         AppDbContext db, EvalRun run, EvalRun baseRun, CancellationToken ct)
     {
@@ -548,6 +596,9 @@ public static class EvalEndpoints
             .ToList();
     }
 
+    /// <summary>
+    /// Renderiza markdown.
+    /// </summary>
     private static string RenderMarkdown(
         EvalRun run, EvalRun baseRun, List<EvalCaseDiff> diff)
     {
@@ -565,6 +616,9 @@ public static class EvalEndpoints
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Resolve baseline de forma assíncrona.
+    /// </summary>
     private static async Task<EvalRun?> ResolveBaselineAsync(
         AppDbContext db, string userId, string? baseline, CancellationToken ct)
     {
@@ -582,6 +636,9 @@ public static class EvalEndpoints
                 r => r.Id == runId && r.UserId == userId, ct);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de own dataset.
+    /// </summary>
     private static async Task<(User? user, EvalDataset? ds)> OwnDatasetAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -596,6 +653,9 @@ public static class EvalEndpoints
         return (user, ds);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de own execução.
+    /// </summary>
     private static async Task<(User? user, EvalRun? run)> OwnRunAsync(
         HttpContext http, AppDbContext db, string id, CancellationToken ct)
     {
@@ -610,6 +670,9 @@ public static class EvalEndpoints
         return (user, run);
     }
 
+    /// <summary>
+    /// Valida caso.
+    /// </summary>
     private static string? ValidateCase(EvalCaseInput input)
     {
         if (string.IsNullOrWhiteSpace(input.Prompt))
@@ -624,6 +687,9 @@ public static class EvalEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Converte o objeto atual para caso.
+    /// </summary>
     private static EvalCase ToCase(string datasetId, EvalCaseInput input) => new()
     {
         DatasetId = datasetId,
@@ -641,6 +707,9 @@ public static class EvalEndpoints
         CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
     };
 
+    /// <summary>
+    /// Retorna os dados de dataset visualização.
+    /// </summary>
     private static object DatasetView(EvalDataset ds, int cases) => new
     {
         ds.Id, ds.Name, ds.Description, ds.CreatedAt,
@@ -648,6 +717,9 @@ public static class EvalEndpoints
         cases,
     };
 
+    /// <summary>
+    /// Retorna os dados de caso visualização.
+    /// </summary>
     private static object CaseView(EvalCase c) => new
     {
         c.Id, c.DatasetId, c.Prompt, c.Expected, c.Grader, c.Rubric,

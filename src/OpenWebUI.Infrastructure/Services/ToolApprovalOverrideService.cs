@@ -16,6 +16,9 @@ public sealed class ToolApprovalOverrideService(ConfigService config)
     public static bool IsValidAction(string action) =>
         s_validActions.Contains(action);
 
+    /// <summary>
+    /// Gera a chave de identificação do item.
+    /// </summary>
     private static string Key(string userId) => $"user:{userId}:tool-approvals";
 
     /// <summary>Lê os overrides do usuário (mapa tool → ação).</summary>

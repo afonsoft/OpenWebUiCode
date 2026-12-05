@@ -164,6 +164,9 @@ public sealed class DevPipelineService(
     public sealed record PlanItem(
         string? Id, string? Title, List<string>? Files, bool Independent);
 
+    /// <summary>
+    /// Gera a chave de identificação do item.
+    /// </summary>
     private static string Key(string id) => $"devpipeline:{id}";
 
     /// <summary>Cria o kv + chat filho (build, binding herdado) e devolve o estado inicial.</summary>
@@ -327,6 +330,9 @@ public sealed class DevPipelineService(
 
     // ---------- workflows nomeados (SPEC-20261124-named-workflows) ----------
 
+    /// <summary>
+    /// Retorna a chave de cache ou estado para wf.
+    /// </summary>
     private static string WfKey(string userId, string name) =>
         $"wf:{userId}:{name}";
 
@@ -1162,9 +1168,9 @@ public sealed class DevPipelineService(
         return true;
     }
 
-    /// worktree isolado por item, wait-all em paralelo, merge sequencial
-    /// no workdir do filho e implement-rest sequencial p/ itens fora do
-    /// lote. Conflitos de merge alimentam o fix; nunca são forçados.</summary>
+    /// <summary>
+    /// Executa a operação de fanout implement de forma assíncrona.
+    /// </summary>
     private async Task<bool> RunFanoutImplementAsync(
         State state, List<PlanItem> fanned, List<PlanItem> rest,
         CancellationToken ct)
@@ -2015,14 +2021,23 @@ public sealed class DevPipelineService(
             + "Apresente este resultado ao usuário de forma resumida.";
     }
 
+    /// <summary>
+    /// Formata execução telemetry.
+    /// </summary>
     private static string FormatRunTelemetry(string key, RunTelemetry t) =>
         $"{key}={FormatTelemetryValue(t)}";
 
+    /// <summary>
+    /// Formata telemetry valor.
+    /// </summary>
     private static string FormatTelemetryValue(RunTelemetry t) =>
         t.Status
             + (t.DurationSec is { } d ? $" {FormatDuration(d)}" : string.Empty)
             + (t.Stalls > 0 ? $" ({t.Stalls} stall{(t.Stalls > 1 ? "s" : "")})" : string.Empty);
 
+    /// <summary>
+    /// Formata duration.
+    /// </summary>
     private static string FormatDuration(long sec) =>
         sec < 60 ? $"{sec}s" : $"{sec / 60}m{sec % 60:D2}s";
 
@@ -2102,6 +2117,9 @@ public sealed class DevPipelineService(
         }
     }
 
+    /// <summary>
+    /// Analisa os dados de arquivo ids.
+    /// </summary>
     private static IReadOnlyList<string>? ParseFileIds(string? filesJson)
     {
         if (string.IsNullOrWhiteSpace(filesJson))
@@ -2118,6 +2136,9 @@ public sealed class DevPipelineService(
         }
     }
 
+    /// <summary>
+    /// Retorna os dados de tail.
+    /// </summary>
     private static string Tail(string text, int max) =>
         text.Length <= max ? text : text[^max..];
 

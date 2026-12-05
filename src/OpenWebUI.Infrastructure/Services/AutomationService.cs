@@ -52,6 +52,9 @@ public static class AutomationSchedule
         }
     }
 
+    /// <summary>
+    /// Obtém o próximo item de daily.
+    /// </summary>
     private static long? NextDaily(DateTimeOffset nowUtc, string? timeOfDay, TimeZoneInfo tz)
     {
         if (!TryParseTime(timeOfDay, out var time))
@@ -68,6 +71,9 @@ public static class AutomationSchedule
         return ToUtcEpoch(candidateLocal, tz);
     }
 
+    /// <summary>
+    /// Obtém o próximo item de weekly.
+    /// </summary>
     private static long? NextWeekly(DateTimeOffset nowUtc, int weekday, string? timeOfDay, TimeZoneInfo tz)
     {
         if (!TryParseTime(timeOfDay, out var time))
@@ -107,11 +113,17 @@ public static class AutomationSchedule
         }
     }
 
+    /// <summary>
+    /// Converte o objeto atual para utc epoch.
+    /// </summary>
     private static long ToUtcEpoch(DateTime localUnspecified, TimeZoneInfo tz) =>
         new DateTimeOffset(
             TimeZoneInfo.ConvertTimeToUtc(localUnspecified, tz),
             TimeSpan.Zero).ToUnixTimeSeconds();
 
+    /// <summary>
+    /// Tenta executar análise time e indica se a operação foi bem-sucedida.
+    /// </summary>
     private static bool TryParseTime(string? value, out TimeOnly time) =>
         TimeOnly.TryParseExact(value, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out time);
 }
@@ -732,7 +744,9 @@ public class AutomationScheduler(
     /// <inheritdoc />
     protected override TimeSpan Tick => TimeSpan.FromSeconds(15);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação de tick de forma assíncrona.
+    /// </summary>
     protected override async Task ExecuteTickAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

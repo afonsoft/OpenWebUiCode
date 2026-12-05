@@ -71,6 +71,9 @@ public sealed class SandboxProxyServer : IAsyncDisposable
 
     public int Port { get; }
 
+    /// <summary>
+    /// Inicializa uma nova instância da classe SandboxProxyServer.
+    /// </summary>
     private SandboxProxyServer(
         IReadOnlyList<string> allowlist, int port,
         Func<string, bool>? dynamicAllow = null)
@@ -91,6 +94,9 @@ public sealed class SandboxProxyServer : IAsyncDisposable
         return server;
     }
 
+    /// <summary>
+    /// Executa o loop de aceite de conexões do proxy.
+    /// </summary>
     private async Task AcceptLoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -107,6 +113,9 @@ public sealed class SandboxProxyServer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Processa a solicitação recebida de forma assíncrona.
+    /// </summary>
     private async Task HandleAsync(TcpClient client)
     {
         using (client)
@@ -170,6 +179,9 @@ public sealed class SandboxProxyServer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Extrai host.
+    /// </summary>
     private static string? ExtractHost(string target, string request)
     {
         // CONNECT host:port
@@ -189,6 +201,9 @@ public sealed class SandboxProxyServer : IAsyncDisposable
             .FirstOrDefault();
     }
 
+    /// <summary>
+    /// Encaminha uma conexão TCP pelo túnel do proxy.
+    /// </summary>
     private static async Task TunnelConnectAsync(
         NetworkStream clientStream, string host, string request,
         CancellationToken ct)
@@ -223,10 +238,15 @@ public sealed class SandboxProxyServer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Grava os dados informados de forma assíncrona.
+    /// </summary>
     private static Task WriteAsync(NetworkStream stream, string text) =>
         stream.WriteAsync(Encoding.ASCII.GetBytes(text)).AsTask();
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     public ValueTask DisposeAsync()
     {
         _stop.Cancel();

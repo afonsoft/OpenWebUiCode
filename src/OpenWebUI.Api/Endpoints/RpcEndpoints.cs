@@ -35,6 +35,9 @@ public static class RpcEndpoints
         return app;
     }
 
+    /// <summary>
+    /// Processa a solicitação recebida de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> HandleAsync(
         HttpContext http, [AsParameters] ChatRunEndpoints.EnqueueRunDeps deps,
         CancellationToken ct)
@@ -100,6 +103,9 @@ public static class RpcEndpoints
         }
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de conversas listagem.
+    /// </summary>
     private static async Task<IResult> ChatsListAsync(
         AppDbContext db, User user, JsonElement? p, JsonElement? id,
         CancellationToken ct)
@@ -117,6 +123,9 @@ public static class RpcEndpoints
         return RpcResult(id, chats);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de conversas criação.
+    /// </summary>
     private static async Task<IResult> ChatsCreateAsync(
         AppDbContext db, User user, JsonElement? p, JsonElement? id,
         CancellationToken ct)
@@ -139,6 +148,9 @@ public static class RpcEndpoints
         return RpcResult(id, new { chatId = chat.Id });
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de execuções start.
+    /// </summary>
     private static async Task<IResult> RunsStartAsync(
         HttpContext http, ChatRunEndpoints.EnqueueRunDeps deps,
         JsonElement? p, JsonElement? id, CancellationToken ct)
@@ -185,6 +197,9 @@ public static class RpcEndpoints
         return RpcResult(id, new { status = "queued" });
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de execuções get.
+    /// </summary>
     private static async Task<IResult> RunsGetAsync(
         AppDbContext db, User user, JsonElement? p, JsonElement? id,
         CancellationToken ct)
@@ -209,6 +224,9 @@ public static class RpcEndpoints
             : RpcResult(id, run);
     }
 
+    /// <summary>
+    /// Converte o valor para texto.
+    /// </summary>
     private static string? Str(JsonElement? p, string name) =>
         p is { } el && el.ValueKind == JsonValueKind.Object
         && el.TryGetProperty(name, out var v)
@@ -216,6 +234,9 @@ public static class RpcEndpoints
             ? v.GetString()
             : null;
 
+    /// <summary>
+    /// Cria o resultado de RPC.
+    /// </summary>
     private static IResult RpcResult(JsonElement? id, object result) =>
         Results.Json(new
         {
@@ -224,6 +245,9 @@ public static class RpcEndpoints
             result,
         });
 
+    /// <summary>
+    /// Retorna erro de RPC.
+    /// </summary>
     private static IResult RpcError(
         JsonElement? id, int code, string message, JsonElement? data = null) =>
         Results.Json(new

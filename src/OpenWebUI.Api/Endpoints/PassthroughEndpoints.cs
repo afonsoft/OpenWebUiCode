@@ -11,6 +11,9 @@ namespace OpenWebUI.Api.Endpoints;
 /// </summary>
 public static class PassthroughEndpoints
 {
+    /// <summary>
+    /// Mapeia passthrough endpoints.
+    /// </summary>
     public static void MapPassthroughEndpoints(this IEndpointRouteBuilder app)
     {
         var ollama = app.MapGroup("/ollama").RequireAuthorization();
@@ -112,6 +115,9 @@ public static class PassthroughEndpoints
         "api/tags", "models",
     };
 
+    /// <summary>
+    /// Encaminha a operação.
+    /// </summary>
     private static async Task<IResult> Proxy(
         HttpContext http, ProviderProxyService proxy, string provider, string path, int? index) =>
         await Proxy(http, proxy, null, provider, path, index);
@@ -208,6 +214,9 @@ public static class PassthroughEndpoints
     /// <summary>Result que replay uma resposta bufferizada do cache.</summary>
     private sealed class CachedResult(CachedProxyResponse cached) : IResult
     {
+        /// <summary>
+        /// Executa a operação principal de forma assíncrona.
+        /// </summary>
         public async Task ExecuteAsync(HttpContext httpContext)
         {
             httpContext.Response.StatusCode = cached.Status;
@@ -226,6 +235,9 @@ public static class PassthroughEndpoints
     /// <summary>Result que copia status, headers e corpo (streaming) do upstream.</summary>
     private sealed class ProxiedResult(HttpResponseMessage response) : IResult
     {
+        /// <summary>
+        /// Executa a operação principal de forma assíncrona.
+        /// </summary>
         public async Task ExecuteAsync(HttpContext httpContext)
         {
             using (response)

@@ -58,6 +58,9 @@ public sealed class RestrictedExecRunner
         return new BatchResult(snippets, errors);
     }
 
+    /// <summary>
+    /// Executa a operação de one.
+    /// </summary>
     private static IEnumerable<Snippet> RunOne(string workspace, string cmd)
     {
         var space = cmd.IndexOf(' ');
@@ -196,6 +199,9 @@ public sealed class RestrictedExecRunner
         yield return new Snippet(rel, 1, lines, sb.ToString().TrimEnd());
     }
 
+    /// <summary>
+    /// Enumera os itens da árvore de diretórios.
+    /// </summary>
     private static IEnumerable<string> EnumerateTree(string root, int depth)
     {
         if (depth < 1)
@@ -263,6 +269,9 @@ public sealed class RestrictedExecRunner
 /// <summary>Agrupa matches em blocos de linhas consecutivas.</summary>
 internal static class ConsecutiveGrouper
 {
+    /// <summary>
+    /// Agrupa itens consecutivos com a mesma classificação.
+    /// </summary>
     public static IEnumerable<List<(int Line, string Text)>> GroupConsecutive(
         this IEnumerable<(int Line, string Text)> matches)
     {

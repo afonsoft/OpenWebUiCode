@@ -76,6 +76,9 @@ public static class ChatEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Lista os dados de conversas de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListChatsAsync(
         string? folderId,
         HttpContext http,
@@ -187,6 +190,9 @@ public static class ChatEndpoints
         return Results.Ok(new AttentionCountResponse(count));
     }
 
+    /// <summary>
+    /// Lista os dados de pinned de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListPinnedAsync(
         HttpContext http, AppDbContext db,
         ChatRunApprovals approvals, CancellationToken ct)
@@ -206,6 +212,9 @@ public static class ChatEndpoints
         return Results.Ok(list.Select(c => ToSummary(c, awaiting.Contains(c.Id))).ToList());
     }
 
+    /// <summary>
+    /// Lista os dados de archived de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListArchivedAsync(
         HttpContext http, AppDbContext db,
         ChatRunApprovals approvals, CancellationToken ct)
@@ -225,6 +234,9 @@ public static class ChatEndpoints
         return Results.Ok(list.Select(c => ToSummary(c, awaiting.Contains(c.Id))).ToList());
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de contagem archived.
+    /// </summary>
     private static async Task<IResult> CountArchivedAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -238,6 +250,9 @@ public static class ChatEndpoints
         return Results.Ok(new { count });
     }
 
+    /// <summary>
+    /// Lista os dados de todos tags de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAllTagsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -261,6 +276,9 @@ public static class ChatEndpoints
         return Results.Ok(tags);
     }
 
+    /// <summary>
+    /// Lista os dados de conversas by tag de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListChatsByTagAsync(
         TagQueryRequest request,
         HttpContext http,
@@ -289,6 +307,9 @@ public static class ChatEndpoints
         return Results.Ok(filtered);
     }
 
+    /// <summary>
+    /// Lista os dados de compartilhado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListSharedAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -306,6 +327,9 @@ public static class ChatEndpoints
         return Results.Ok(list.Select(c => ToSummary(c)).ToList());
     }
 
+    /// <summary>
+    /// Obtém os dados de compartilhado conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetSharedChatAsync(
         string shareId, AppDbContext db, CancellationToken ct)
     {
@@ -337,6 +361,9 @@ public static class ChatEndpoints
         });
     }
 
+    /// <summary>
+    /// Exporta todos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ExportAllAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -359,6 +386,9 @@ public static class ChatEndpoints
         });
     }
 
+    /// <summary>
+    /// Importa conversas de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ImportChatsAsync(
         List<ChatUpsertRequest> request,
         HttpContext http,
@@ -390,6 +420,9 @@ public static class ChatEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Cria conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateChatAsync(
         ChatUpsertRequest request,
         HttpContext http,
@@ -425,6 +458,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Obtém os dados de conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetChatAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct, int? tail = null)
     {
@@ -682,6 +718,9 @@ public static class ChatEndpoints
             };
     }
 
+    /// <summary>
+    /// Atualiza os dados de conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateChatAsync(
         string id,
         ChatUpsertRequest request,
@@ -846,6 +885,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Remove os dados de conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteChatAsync(
         string id, HttpContext http,
         [AsParameters] DeleteChatDeps deps, CancellationToken ct)
@@ -939,6 +981,9 @@ public static class ChatEndpoints
             .ExecuteDeleteAsync(ct);
     }
 
+    /// <summary>
+    /// Remove os dados de todos conversas de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAllChatsAsync(
         HttpContext http,
         [AsParameters] DeleteChatDeps deps, CancellationToken ct)
@@ -1026,6 +1071,9 @@ public static class ChatEndpoints
             chat, ChatLifecycleService.StatusDeleted, summary, ct);
     }
 
+    /// <summary>
+    /// Alterna o estado de pin de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> TogglePinAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -1042,6 +1090,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Obtém os dados de pinned de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetPinnedAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -1052,6 +1103,9 @@ public static class ChatEndpoints
             : Results.Ok(new { pinned = chat.Pinned });
     }
 
+    /// <summary>
+    /// Alterna o estado de archive de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ToggleArchiveAsync(
         string id, HttpContext http, AppDbContext db,
         WorkspaceRepoService repos, ChatLifecycleService lifecycle,
@@ -1123,6 +1177,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Arquiva todos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ArchiveAllAsync(
         HttpContext http, AppDbContext db,
         WorkspaceRepoService repos, ChatLifecycleService lifecycle,
@@ -1160,6 +1217,9 @@ public static class ChatEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Desarquiva todos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UnarchiveAllAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -1179,6 +1239,9 @@ public static class ChatEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Compartilha conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ShareChatAsync(
         string id, HttpContext http, AppDbContext db, PermissionService permissions,
         CancellationToken ct)
@@ -1202,6 +1265,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Remove o compartilhamento de conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UnshareChatAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -1218,6 +1284,9 @@ public static class ChatEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Clona conversa de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CloneChatAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -1267,6 +1336,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(clone));
     }
 
+    /// <summary>
+    /// Atualiza os dados de pasta de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetFolderAsync(
         string id,
         SetFolderRequest request,
@@ -1297,6 +1369,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Obtém os dados de tags de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetTagsAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -1307,6 +1382,9 @@ public static class ChatEndpoints
             : Results.Ok(JsonSerializer.Deserialize<List<string>>(chat.TagsJson, JsonOptions) ?? []);
     }
 
+    /// <summary>
+    /// Atualiza os dados de tags de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetTagsAsync(
         string id,
         TagUpdateRequest request,
@@ -1333,6 +1411,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Remove todas as tags associadas ao item de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ClearTagsAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -1449,6 +1530,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Atualiza os dados de mensagem de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateMessageAsync(
         string id,
         string messageId,
@@ -1485,6 +1569,9 @@ public static class ChatEndpoints
         return Results.Ok(ToResponse(chat));
     }
 
+    /// <summary>
+    /// Remove os dados de mensagem de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteMessageAsync(
         string id,
         string messageId,
@@ -1564,6 +1651,9 @@ public static class ChatEndpoints
         return JsonSerializer.Serialize(versions, JsonOptions);
     }
 
+    /// <summary>
+    /// Lista todas as conversas para administração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAllChatsAdminAsync(
         HttpContext http, AppDbContext db, string? query, int page, CancellationToken ct)
     {
@@ -1600,6 +1690,9 @@ public static class ChatEndpoints
         return Results.Ok(new AdminChatListResponse(items, total));
     }
 
+    /// <summary>
+    /// Obtém os dados de mensagem versões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetMessageVersionsAsync(
         string id,
         string messageId,
@@ -1620,6 +1713,9 @@ public static class ChatEndpoints
         return Results.Ok(versions);
     }
 
+    /// <summary>
+    /// Mapeia mensagens.
+    /// </summary>
     private static List<ChatMessage> MapMessages(
         IReadOnlyList<ChatMessageModel>? models, string chatId, long now) =>
         (models ?? [])
@@ -1659,6 +1755,9 @@ public static class ChatEndpoints
         }
     }
 
+    /// <summary>
+    /// Carrega conversa de forma assíncrona.
+    /// </summary>
     private static Task<Chat?> LoadChatAsync(
         string id, string? userId, AppDbContext db, CancellationToken ct, bool tracking = false)
     {
@@ -1673,6 +1772,9 @@ public static class ChatEndpoints
             .FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId, ct);
     }
 
+    /// <summary>
+    /// Converte o objeto atual para resumo.
+    /// </summary>
     private static ChatSummaryResponse ToSummary(
         Chat chat, bool awaiting = false, int childrenCount = 0) => new(
         chat.Id,
@@ -1686,6 +1788,9 @@ public static class ChatEndpoints
         chat.ParentChatId,
         childrenCount);
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static ChatResponse ToResponse(Chat chat, string? parentTitle = null, int? tail = null)
     {
         var path = BranchService.WalkPath(chat);

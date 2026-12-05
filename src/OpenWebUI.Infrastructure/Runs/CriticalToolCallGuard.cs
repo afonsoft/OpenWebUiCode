@@ -28,7 +28,9 @@ public sealed class CriticalToolCallGuard(
     /// <inheritdoc />
     public int Order => 50;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa o evento de ferramenta chamada de forma assíncrona.
+    /// </summary>
     public async Task<ToolCallDecision> OnToolCallAsync(
         ToolCallContext ctx, CancellationToken ct)
     {
@@ -64,6 +66,9 @@ public sealed class CriticalToolCallGuard(
         return ToolCallDecision.Veto(corrective);
     }
 
+    /// <summary>
+    /// Obtém o próximo item de contagem de forma assíncrona.
+    /// </summary>
     private async Task<int> NextCountAsync(string runId, string signature, CancellationToken ct)
     {
         if (config is null)
@@ -86,6 +91,9 @@ public sealed class CriticalToolCallGuard(
         }
     }
 
+    /// <summary>
+    /// Retorna assinatura de o item.
+    /// </summary>
     private static string Signature(ToolCallContext ctx)
     {
         // SHA-256 da assinatura: suficiente para dedupe sem persistir args

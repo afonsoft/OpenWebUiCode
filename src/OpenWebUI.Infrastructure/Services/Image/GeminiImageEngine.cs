@@ -10,7 +10,9 @@ public sealed class GeminiImageEngine(IHttpClientFactory httpClientFactory) : Im
     /// <inheritdoc />
     public override string Name => "gemini";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     public override async Task<IReadOnlyList<byte[]>> GenerateAsync(
         ImagesConfig config, string prompt, int n, string? size, CancellationToken ct)
     {
@@ -43,7 +45,9 @@ public sealed class GeminiImageEngine(IHttpClientFactory httpClientFactory) : Im
         return images;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     public override async Task<(bool Ok, string Detail)> TestAsync(ImagesConfig config, CancellationToken ct)
     {
         try
@@ -63,6 +67,9 @@ public sealed class GeminiImageEngine(IHttpClientFactory httpClientFactory) : Im
         catch (TaskCanceledException ex) { return (false, ex.Message); }
     }
 
+    /// <summary>
+    /// Retorna os dados de proporção proporção.
+    /// </summary>
     private static string AspectRatio(string size)
     {
         var (w, h) = ParseSize(size, 1024);

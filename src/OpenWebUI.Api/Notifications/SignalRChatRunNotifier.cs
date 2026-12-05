@@ -20,7 +20,9 @@ public sealed class SignalRChatRunNotifier(
     /// <summary>Nome do evento enviado aos clientes conectados.</summary>
     public const string RunCompletedEvent = "run.completed";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Processa a conclusão da execução de forma assíncrona.
+    /// </summary>
     public async Task RunCompletedAsync(ChatRunFinished run, CancellationToken cancellationToken)
     {
         var title = await db.Chats.AsNoTracking()
@@ -42,6 +44,9 @@ public sealed class SignalRChatRunNotifier(
             cancellationToken);
     }
 
+    /// <summary>
+    /// Retorna trecho de o item.
+    /// </summary>
     private static string? Snippet(string? content)
     {
         if (string.IsNullOrWhiteSpace(content))

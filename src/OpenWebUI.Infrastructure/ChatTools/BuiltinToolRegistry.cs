@@ -24,6 +24,9 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
 
     private readonly Dictionary<string, IBuiltinChatTool> _byName = BuildMap(tools, configuration);
 
+    /// <summary>
+    /// Constrói map.
+    /// </summary>
     private static Dictionary<string, IBuiltinChatTool> BuildMap(
         IEnumerable<IBuiltinChatTool> tools, IConfiguration configuration)
     {

@@ -30,6 +30,9 @@ public sealed class ScmLoopBuiltinTool(
         },"required":["action"]}
         """;
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var action = ReadString(args, "action") ?? string.Empty;
@@ -79,6 +82,9 @@ public sealed class ScmLoopBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Obtém o status atual de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> StatusAsync(string workdir, string? defaultBranch, CancellationToken ct)
     {
         var probe = await Git(workdir, ct, "rev-parse", "--show-toplevel");
@@ -109,6 +115,9 @@ public sealed class ScmLoopBuiltinTool(
             ProtectedBranch: isProtected, DefaultBranch: defaultBranch);
     }
 
+    /// <summary>
+    /// Infere padrão branch de forma assíncrona.
+    /// </summary>
     private static async Task<string?> InferDefaultBranchAsync(string workdir, CancellationToken ct)
     {
         var remoteHead = await Git(workdir, ct, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
@@ -123,6 +132,9 @@ public sealed class ScmLoopBuiltinTool(
         return configured.Ok && !string.IsNullOrWhiteSpace(configured.Out) ? configured.Out.Trim() : "main";
     }
 
+    /// <summary>
+    /// Prepara branch de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> PrepareBranchAsync(string workdir, string slug, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
@@ -143,6 +155,9 @@ public sealed class ScmLoopBuiltinTool(
             : new ScmOutcome(false, Branch: branch, Error: checkout.Err);
     }
 
+    /// <summary>
+    /// Confirma a operação de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> CommitAsync(string workdir, JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var message = ReadString(args, "message");
@@ -187,6 +202,9 @@ public sealed class ScmLoopBuiltinTool(
         return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de segredo staged.
+    /// </summary>
     private static async Task<string?> SecretStagedAsync(string workdir, CancellationToken ct)
     {
         var scan = await Git(workdir, ct, "diff", "--cached", "--name-only", "-z");
@@ -197,6 +215,9 @@ public sealed class ScmLoopBuiltinTool(
         return secret is null ? null : SecretPathGuard.BlockMessage(secret) + " O arquivo está staged.";
     }
 
+    /// <summary>
+    /// Confirma in sandbox de forma assíncrona.
+    /// </summary>
     private async Task<GitOut> CommitInSandboxAsync(string workdir, BuiltinToolContext context, string message, CancellationToken ct)
     {
         var gitCommon = (await Git(workdir, ct, "rev-parse", "--git-common-dir")).Out.Trim();
@@ -219,13 +240,22 @@ public sealed class ScmLoopBuiltinTool(
         return new GitOut(boxed.Outcome.ExitCode == 0, string.Empty, boxed.Outcome.Output);
     }
 
+    /// <summary>
+    /// Verifica se under atende à condição esperada.
+    /// </summary>
     private static bool IsUnder(string path, string root) =>
         Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
         || SamePath(path, root);
 
+    /// <summary>
+    /// Escapa um valor para uso seguro em comando shell.
+    /// </summary>
     private static string ShellQuote(string value) =>
         "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
 
+    /// <summary>
+    /// Sincroniza branch de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> SyncBranchAsync(string workdir, JsonElement args, string userId, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
@@ -309,6 +339,9 @@ public sealed class ScmLoopBuiltinTool(
         }, Branch: status.Branch, Sha: afterSha);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de conflict status.
+    /// </summary>
     private async Task<ScmOutcome> ConflictStatusAsync(string workdir, string userId, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
@@ -324,6 +357,9 @@ public sealed class ScmLoopBuiltinTool(
         }, Branch: status.Branch);
     }
 
+    /// <summary>
+    /// Finaliza sincronização de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> FinishSyncAsync(string workdir, string userId, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
@@ -358,6 +394,9 @@ public sealed class ScmLoopBuiltinTool(
         }, Branch: status.Branch, Sha: afterSha);
     }
 
+    /// <summary>
+    /// Interrompe sincronização de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> AbortSyncAsync(string workdir, JsonElement args, string userId, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
@@ -382,6 +421,9 @@ public sealed class ScmLoopBuiltinTool(
         }, Branch: status.Branch, Sha: afterSha);
     }
 
+    /// <summary>
+    /// Divide plano de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> SplitPlanAsync(string workdir, JsonElement args, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
@@ -403,6 +445,9 @@ public sealed class ScmLoopBuiltinTool(
 
     private sealed record SplitGroup(string Name, string[] Files, string Reason);
 
+    /// <summary>
+    /// Lê os dados de requested grupos.
+    /// </summary>
     private static List<SplitGroup>? ReadRequestedGroups(string workdir, JsonElement args, IReadOnlyCollection<string> changed, out string? error)
     {
         error = null;
@@ -459,6 +504,9 @@ public sealed class ScmLoopBuiltinTool(
         return groups.OrderBy(g => g.Name, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>
+    /// Infere split grupos.
+    /// </summary>
     private static List<SplitGroup> InferSplitGroups(IReadOnlyCollection<string> changed) => changed
         .GroupBy(path => path.Contains('/') ? path.Split('/')[0] : "root", StringComparer.Ordinal)
         .OrderBy(g => g.Key, StringComparer.Ordinal)
@@ -468,6 +516,9 @@ public sealed class ScmLoopBuiltinTool(
             g.Key == "root" ? "arquivos na raiz do repositório" : $"agrupamento determinístico por top-level path '{g.Key}'"))
         .ToList();
 
+    /// <summary>
+    /// Executa a operação assíncrona de changed paths.
+    /// </summary>
     private static async Task<IReadOnlyCollection<string>> ChangedPathsAsync(string workdir, CancellationToken ct)
     {
         var status = await Git(workdir, ct, "status", "--porcelain=v1", "-z", "--untracked-files=all");
@@ -486,6 +537,9 @@ public sealed class ScmLoopBuiltinTool(
     private sealed record ConflictFile(string Path, string Status);
     private sealed record SyncState(bool InProgress, string? Operation, IReadOnlyList<ConflictFile> Files);
 
+    /// <summary>
+    /// Lê os dados de sincronização estado de forma assíncrona.
+    /// </summary>
     private static async Task<SyncState> ReadSyncStateAsync(string workdir, string workspaceRoot, CancellationToken ct)
     {
         var gitDirValue = (await Git(workdir, ct, "rev-parse", "--git-dir")).Out.Trim();
@@ -505,12 +559,18 @@ public sealed class ScmLoopBuiltinTool(
         return new SyncState(operation is not null, operation, files);
     }
 
+    /// <summary>
+    /// Retorna ambiente de non interactive Git.
+    /// </summary>
     private static IReadOnlyDictionary<string, string> NonInteractiveGitEnv() => new Dictionary<string, string>
     {
         ["GIT_EDITOR"] = "true",
         ["GIT_SEQUENCE_EDITOR"] = "true",
     };
 
+    /// <summary>
+    /// Publica a operação de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, IReadOnlyDictionary<string, string> env, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
@@ -528,6 +588,9 @@ public sealed class ScmLoopBuiltinTool(
             : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
     }
 
+    /// <summary>
+    /// Abre PR de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> OpenPrAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, binding?.Branch, ct);
@@ -553,6 +616,9 @@ public sealed class ScmLoopBuiltinTool(
             : new ScmOutcome(false, Branch: head, Error: created.Error ?? $"GitHub status {(int)created.Status}");
     }
 
+    /// <summary>
+    /// Retorna verificações de o item de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> ChecksAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
     {
         var resolved = await ResolvePrAsync(workdir, binding, args, userId, ct);
@@ -581,6 +647,9 @@ public sealed class ScmLoopBuiltinTool(
         }, Branch: pr!.HeadRef, PrNumber: pr.Number, PrUrl: pr.Url, CiState: checks.State);
     }
 
+    /// <summary>
+    /// Mescla PR de forma assíncrona.
+    /// </summary>
     private async Task<ScmOutcome> MergePrAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
     {
         var enabled = await config.GetAsync<bool?>("Scm:AutoMerge", null, ct) == true
@@ -614,6 +683,9 @@ public sealed class ScmLoopBuiltinTool(
             Branch: pr.HeadRef, PrNumber: pr.Number, PrUrl: pr.Url, Sha: merged.Sha);
     }
 
+    /// <summary>
+    /// Resolve PR de forma assíncrona.
+    /// </summary>
     private async Task<(string Owner, string Repo, ScmPullInfo? Pull, string? Error)> ResolvePrAsync(
         string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
     {
@@ -637,17 +709,26 @@ public sealed class ScmLoopBuiltinTool(
         return pull is null ? (owner, repo, null, "PR não encontrado ou token ausente") : (owner, repo, pull, null);
     }
 
+    /// <summary>
+    /// Retorna os dados de PR.
+    /// </summary>
     private static object Pr(ScmPullInfo pr, bool reused, bool created = false) => new
     {
         number = pr.Number, url = pr.Url, createdReused = reused, created, head = pr.HeadRef, @base = pr.BaseRef, draft = pr.Draft
     };
 
+    /// <summary>
+    /// Remove dados sensíveis de texto.
+    /// </summary>
     private static string? ScrubText(string? value, IReadOnlyCollection<string>? secrets)
     {
         var scrubbed = SecretScrubber.Scrub(value, secrets);
         return scrubbed is null ? null : Regex.Replace(scrubbed, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
     }
 
+    /// <summary>
+    /// Cria o resultado de operação.
+    /// </summary>
     private static BuiltinToolResult Result(string action, ScmOutcome outcome, IReadOnlyCollection<string>? secrets)
     {
         var error = ScrubText(outcome.Error, secrets) is { } e ? Limit(e) : null;
@@ -671,9 +752,15 @@ public sealed class ScmLoopBuiltinTool(
         string? Error = null, bool ProtectedBranch = false, string? DefaultBranch = null);
     private sealed record GitOut(bool Ok, string Out, string Err);
 
+    /// <summary>
+    /// Executa a operação Git de suporte.
+    /// </summary>
     private static async Task<GitOut> Git(string workdir, CancellationToken ct, params string[] args) =>
         await GitWithEnv(workdir, ct, null, args);
 
+    /// <summary>
+    /// Executa a operação Git de with ambiente.
+    /// </summary>
     private static async Task<GitOut> GitWithEnv(string workdir, CancellationToken ct, IReadOnlyDictionary<string, string>? env, params string[] args)
     {
         var psi = new ProcessStartInfo { FileName = ExecutableResolver.Resolve("git"), WorkingDirectory = workdir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
@@ -708,8 +795,17 @@ public sealed class ScmLoopBuiltinTool(
         }
     }
 
+    /// <summary>
+    /// Retorna os dados de protected set.
+    /// </summary>
     private static HashSet<string> ProtectedSet(string? csv) => ProtectedBranchGuard.ParseSet(csv);
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string name) => args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+    /// <summary>
+    /// Lê os dados de valor booleano.
+    /// </summary>
     private static bool ReadBool(JsonElement args, string name, bool defaultValue)
     {
         if (!args.TryGetProperty(name, out var el)) return defaultValue;
@@ -721,6 +817,9 @@ public sealed class ScmLoopBuiltinTool(
         };
     }
 
+    /// <summary>
+    /// Lê um valor inteiro da fonte atual.
+    /// </summary>
     private static int? ReadInt(JsonElement args, string name)
     {
         if (!args.TryGetProperty(name, out var el)) return null;
@@ -728,6 +827,9 @@ public sealed class ScmLoopBuiltinTool(
             ? el.GetInt32()
             : throw new ArgumentException($"parâmetro '{name}' deve ser inteiro.");
     }
+    /// <summary>
+    /// Lê os dados de cadeia de caracteres array.
+    /// </summary>
     private static IReadOnlyList<string> ReadStringArray(JsonElement args, string name)
     {
         if (!args.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.Array) return [];
@@ -735,17 +837,32 @@ public sealed class ScmLoopBuiltinTool(
             ? x.GetString()!
             : throw new ArgumentException($"parâmetro '{name}' deve conter apenas strings.")).ToArray();
     }
+    /// <summary>
+    /// Retorna limite de o item.
+    /// </summary>
     private static string Limit(string value) => value.Length > 16_000 ? value[..16_000] : value;
+    /// <summary>
+    /// Resolve o caminho de same.
+    /// </summary>
     private static bool SamePath(string a, string b) => string.Equals(
         Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
         Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    /// <summary>
+    /// Valida inside.
+    /// </summary>
     private static void ValidateInside(string root, string input)
     {
         if (WorkspaceFiles.ResolveInsideFinal(root, input, out _) is null)
             throw new ArgumentException("path fora do workspace.");
     }
+    /// <summary>
+    /// Sanitiza remoto.
+    /// </summary>
     private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
+    /// <summary>
+    /// Executa a operação Git de hub slug.
+    /// </summary>
     private static string? GitHubSlug(string remote)
     {
         var m = Regex.Match(remote, @"github\.com[:/](?<slug>[^/]+/[^/]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase);

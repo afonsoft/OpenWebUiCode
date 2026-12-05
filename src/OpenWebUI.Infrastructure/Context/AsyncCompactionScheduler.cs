@@ -63,6 +63,9 @@ public sealed class AsyncCompactionScheduler
     /// <summary>Esquece o registro do chat (a task em voo segue até o fim).</summary>
     public void Clear(string chatId) => _inFlight.TryRemove(chatId, out _);
 
+    /// <summary>
+    /// Executa a operação de and remoção de forma assíncrona.
+    /// </summary>
     private async Task RunAndEvictAsync(
         string chatId, Func<CancellationToken, Task> work)
     {

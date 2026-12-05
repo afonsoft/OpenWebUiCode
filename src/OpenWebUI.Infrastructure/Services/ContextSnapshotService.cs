@@ -241,6 +241,9 @@ public sealed class ContextSnapshotService(
         return null;
     }
 
+    /// <summary>
+    /// Verifica se control chars atende à condição esperada.
+    /// </summary>
     private static bool HasControlChars(string? s) =>
         s is not null && s.Any(c => c < 0x20 && c != '\n' && c != '\t' || c == 0x7F);
 

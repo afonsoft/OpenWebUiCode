@@ -36,6 +36,9 @@ public static class UserEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Lista os usuários disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListUsersAsync(
         HttpContext http, AppDbContext db, CancellationToken ct,
         [AsParameters] UserListQuery q)
@@ -97,6 +100,9 @@ public static class UserEndpoints
             _ => ascending ? users.OrderBy(u => u.CreatedAt) : users.OrderByDescending(u => u.CreatedAt),
         };
 
+    /// <summary>
+    /// Lista os dados de ativo de forma assíncrona.
+    /// </summary>
     private static IResult ListActiveAsync(HttpContext http)
     {
         if (!http.User.IsInRole(UserRoles.Admin))
@@ -107,6 +113,9 @@ public static class UserEndpoints
         return Results.Ok(new { ids = Hubs.ChatHub.ConnectedUserIds() });
     }
 
+    /// <summary>
+    /// Lista os dados de todos usuários de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAllUsersAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -122,6 +131,9 @@ public static class UserEndpoints
         return Results.Ok(users);
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de busca usuários.
+    /// </summary>
     private static async Task<IResult> SearchUsersAsync(
         AppDbContext db, CancellationToken ct, string? query = null)
     {
@@ -140,6 +152,9 @@ public static class UserEndpoints
         return Results.Ok(list);
     }
 
+    /// <summary>
+    /// Obtém os dados de permissões de forma assíncrona.
+    /// </summary>
     private static IResult GetPermissionsAsync() => Results.Ok(new
     {
         workspace = new
@@ -171,6 +186,9 @@ public static class UserEndpoints
         features = new { direct_tool_servers = false, web_search = false, image_generation = false, code_interpreter = false, notes = true },
     });
 
+    /// <summary>
+    /// Obtém os dados de usuário configurações de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetUserSettingsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -185,6 +203,9 @@ public static class UserEndpoints
         return Results.Ok(settings);
     }
 
+    /// <summary>
+    /// Atualiza os dados de usuário configurações de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateUserSettingsAsync(
         System.Text.Json.JsonElement request,
         HttpContext http,
@@ -270,6 +291,9 @@ public static class UserEndpoints
         return await GetToolApprovalsAsync(http, db, builtins, overrides, ct);
     }
 
+    /// <summary>
+    /// Obtém os dados do usuário informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetUserAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -282,6 +306,9 @@ public static class UserEndpoints
         return user is null ? Results.NotFound() : Results.Ok(AuthEndpoints.ToResponse(user));
     }
 
+    /// <summary>
+    /// Atualiza os dados de usuário de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateUserAsync(
         string id,
         AdminUpdateUserRequest request,
@@ -327,6 +354,9 @@ public static class UserEndpoints
         return Results.Ok(AuthEndpoints.ToResponse(user));
     }
 
+    /// <summary>
+    /// Atualiza os dados de usuário papel de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateUserRoleAsync(
         string id,
         UpdateUserRoleRequest request,
@@ -362,6 +392,9 @@ public static class UserEndpoints
         return Results.Ok(AuthEndpoints.ToResponse(user));
     }
 
+    /// <summary>
+    /// Obtém os dados de usuário permissões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetUserPermissionsAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -388,6 +421,9 @@ public static class UserEndpoints
         }
     }
 
+    /// <summary>
+    /// Atualiza as permissões do usuário de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateUserPermissionsAsync(
         string id, System.Text.Json.JsonElement permissions,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -413,6 +449,9 @@ public static class UserEndpoints
         return Results.Ok(AuthEndpoints.ToResponse(user));
     }
 
+    /// <summary>
+    /// Lista os dados de o autenticação sessões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListOAuthSessionsAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -429,6 +468,9 @@ public static class UserEndpoints
         return Results.Ok(new { sessions });
     }
 
+    /// <summary>
+    /// Revoga o autenticação sessão de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> RevokeOAuthSessionAsync(
         string id, string sessionId, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -450,6 +492,9 @@ public static class UserEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Remove o usuário informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteUserAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {

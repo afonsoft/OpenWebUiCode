@@ -27,6 +27,9 @@ public sealed record PreStepContext(
 /// </summary>
 public sealed record PreStepDecision
 {
+    /// <summary>
+    /// Inicializa uma nova instância da classe PreStepDecision.
+    /// </summary>
     private PreStepDecision(
         PreStepAction action,
         IReadOnlyList<ChatCompletionMessage>? messages,
@@ -93,6 +96,9 @@ public sealed record ToolCallContext(
 /// </summary>
 public sealed record ToolCallDecision
 {
+    /// <summary>
+    /// Inicializa uma nova instância da classe ToolCallDecision.
+    /// </summary>
     private ToolCallDecision(
         ToolCallAction action, string? argumentsJson, string? reason)
     {

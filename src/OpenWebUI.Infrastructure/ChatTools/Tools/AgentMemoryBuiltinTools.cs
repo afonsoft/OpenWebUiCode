@@ -62,7 +62,9 @@ public sealed class MemorySaveBuiltinTool(AppDbContext db, WorkspaceRepoService 
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -119,6 +121,9 @@ public sealed class MemorySaveBuiltinTool(AppDbContext db, WorkspaceRepoService 
             new { memoryId = existing.Id, scope = existing.Scope, repo = repoSlug });
     }
 
+    /// <summary>
+    /// Lê uma cadeia de caracteres da fonte atual.
+    /// </summary>
     private static string? ReadString(JsonElement args, string field, int max)
     {
         if (!args.TryGetProperty(field, out var el) || el.ValueKind != JsonValueKind.String
@@ -179,7 +184,9 @@ public sealed class MemorySearchBuiltinTool(AppDbContext db, WorkspaceRepoServic
     public bool SafeInParallel => true;
 
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -247,6 +254,9 @@ public sealed class MemorySearchBuiltinTool(AppDbContext db, WorkspaceRepoServic
         };
     }
 
+    /// <summary>
+    /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
+    /// </summary>
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
 }
@@ -296,7 +306,9 @@ public sealed class MemoryReflectBuiltinTool(AppDbContext db, WorkspaceRepoServi
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -420,7 +432,9 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Write;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -487,6 +501,9 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
         return (existing, updated);
     }
 
+    /// <summary>
+    /// Lê os dados de cadeia de caracteres field.
+    /// </summary>
     private static string? ReadStringField(JsonElement args, string field, int max)
     {
         if (!args.TryGetProperty(field, out var el) || el.ValueKind != JsonValueKind.String
@@ -497,6 +514,9 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
         return s.Length > max ? s[..max] : s;
     }
 
+    /// <summary>
+    /// Lê os dados de tags.
+    /// </summary>
     private static List<string> ReadTags(JsonElement args)
     {
         var tags = new List<string>();
@@ -528,6 +548,9 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
         return s.Length > MaxTagChars ? s[..MaxTagChars] : s;
     }
 
+    /// <summary>
+    /// Gera um identificador textual normalizado.
+    /// </summary>
     private static string Slug(string value)
     {
         var sb = new System.Text.StringBuilder(value.Length);

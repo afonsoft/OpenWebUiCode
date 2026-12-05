@@ -21,6 +21,9 @@ public static class TaskEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Gera title de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GenerateTitleAsync(
         TaskGenerationRequest request, HttpContext http, AppDbContext db,
         ProviderService providers, ModelRoleResolver roles, CancellationToken ct)
@@ -52,6 +55,9 @@ public static class TaskEndpoints
             firstLine.Length > 80 ? firstLine[..80] : firstLine));
     }
 
+    /// <summary>
+    /// Gera follow ups de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GenerateFollowUpsAsync(
         TaskGenerationRequest request, HttpContext http, AppDbContext db,
         ProviderService providers, ModelRoleResolver roles, CancellationToken ct)
@@ -74,6 +80,9 @@ public static class TaskEndpoints
         return Results.Ok(new TaskFollowUpsResponse(ParseJsonStringList(text)));
     }
 
+    /// <summary>
+    /// Gera tags de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GenerateTagsAsync(
         TaskGenerationRequest request, HttpContext http, AppDbContext db,
         ProviderService providers, ModelRoleResolver roles, CancellationToken ct)
@@ -102,6 +111,9 @@ public static class TaskEndpoints
         return Results.Ok(new TaskTagsResponse(tags));
     }
 
+    /// <summary>
+    /// Gera queries de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GenerateQueriesAsync(
         TaskGenerationRequest request, HttpContext http, AppDbContext db,
         ProviderService providers, ModelRoleResolver roles, CancellationToken ct)
@@ -152,6 +164,9 @@ public static class TaskEndpoints
             "tasks", user.Id, fallbackModel, ct), user.Id);
     }
 
+    /// <summary>
+    /// Executa a operação de tarefa de forma assíncrona.
+    /// </summary>
     private static async Task<string?> RunTaskAsync(
         ProviderService providers,
         string model,
@@ -182,6 +197,9 @@ public static class TaskEndpoints
         }
     }
 
+    /// <summary>
+    /// Analisa os dados de JSON cadeia de caracteres listagem.
+    /// </summary>
     private static List<string> ParseJsonStringList(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))

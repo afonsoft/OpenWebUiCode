@@ -203,6 +203,9 @@ public class ThemeService(
         return ok;
     }
 
+    /// <summary>
+    /// Aplica tema de forma assíncrona.
+    /// </summary>
     private async Task ApplyThemeAsync()
     {
         var theme = Catalog().FirstOrDefault(t => t.Id == ThemeId);
@@ -212,9 +215,15 @@ public class ThemeService(
         await js.InvokeVoidAsync("openwebui.setCustomTheme", theme?.Id ?? DefaultTheme, css);
     }
 
+    /// <summary>
+    /// Aplica mode de forma assíncrona.
+    /// </summary>
     private Task ApplyModeAsync() =>
         js.InvokeVoidAsync("openwebui.setTheme", Current).AsTask();
 
+    /// <summary>
+    /// Carrega presets de forma assíncrona.
+    /// </summary>
     private async Task LoadPresetsAsync()
     {
         if (http is null)

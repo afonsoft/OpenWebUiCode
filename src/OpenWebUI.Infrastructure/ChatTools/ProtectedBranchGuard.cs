@@ -112,14 +112,23 @@ public static class ProtectedBranchGuard
         return false;
     }
 
+    /// <summary>
+    /// Verifica se protected atende à condição esperada.
+    /// </summary>
     private static bool IsProtected(string? branch, ISet<string> protectedSet) =>
         branch is not null && protectedSet.Contains(branch);
 
+    /// <summary>
+    /// Retorna os dados de refusal.
+    /// </summary>
     private static string Refusal(string branch) =>
         $"git recusado: '{branch}' é branch protegida — commits e pushes "
         + "diretos nela contornam o fluxo de PR. Crie uma branch de "
         + "trabalho primeiro: `git checkout -b feature/{slug}`.";
 
+    /// <summary>
+    /// Ignora atribuições de variáveis de ambiente no início do comando.
+    /// </summary>
     private static IReadOnlyList<string> SkipEnvAssignments(IReadOnlyList<string> tokens)
     {
         var i = 0;
@@ -130,6 +139,9 @@ public static class ProtectedBranchGuard
         return i == 0 ? tokens : tokens.Skip(i).ToList();
     }
 
+    /// <summary>
+    /// Verifica se ambiente assignment atende à condição esperada.
+    /// </summary>
     private static bool IsEnvAssignment(string token)
     {
         var eq = token.IndexOf('=');

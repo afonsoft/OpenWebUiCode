@@ -40,6 +40,9 @@ public static class OAuthProviderCatalog
     private const string MicrosoftUserInfoUrl = "https://graph.microsoft.com/oidc/userinfo"; // NOSONAR
     private const string MicrosoftLoginBaseUrl = "https://login.microsoftonline.com"; // NOSONAR
 
+    /// <summary>
+    /// Retorna ambiente de o item.
+    /// </summary>
     private static string? Env(string name) =>
         Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
 
@@ -48,6 +51,9 @@ public static class OAuthProviderCatalog
         Func<string> AuthorizeUrl, Func<string> TokenUrl, Func<string> UserInfoUrl,
         string Scope, IReadOnlyDictionary<string, string>? Extra = null);
 
+    /// <summary>
+    /// Constrói o objeto necessário.
+    /// </summary>
     private static OAuthProviderConfig? Build(ProviderSpec s)
     {
         var name = s.Name; var clientIdEnv = s.ClientIdEnv;

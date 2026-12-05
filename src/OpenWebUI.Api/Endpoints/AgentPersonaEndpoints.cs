@@ -36,6 +36,9 @@ public static class AgentPersonaEndpoints
         group.MapGet("/{id}/audit", AuditAsync);
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -52,6 +55,9 @@ public static class AgentPersonaEndpoints
         return Results.Ok(personas.Select(ToResponse));
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         AgentPersonaUpsertRequest request, HttpContext http,
         AppDbContext db, CancellationToken ct)
@@ -86,6 +92,9 @@ public static class AgentPersonaEndpoints
         return Results.Created($"/api/v1/agent-personas/{persona.Id}", ToResponse(persona));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, AgentPersonaUpsertRequest request, HttpContext http,
         AppDbContext db, CancellationToken ct)
@@ -120,6 +129,9 @@ public static class AgentPersonaEndpoints
         return Results.Ok(ToResponse(persona));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -186,6 +198,9 @@ public static class AgentPersonaEndpoints
             : Results.Ok(response);
     }
 
+    /// <summary>
+    /// Audita a operação de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> AuditAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct,
         int take = 50)
@@ -212,6 +227,9 @@ public static class AgentPersonaEndpoints
             t.Id, t.Timestamp, t.ChatKey, t.Channel, t.InText, t.OutText, t.Status)));
     }
 
+    /// <summary>
+    /// Valida os dados informados.
+    /// </summary>
     private static string? Validate(AgentPersonaUpsertRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 100)
@@ -234,6 +252,9 @@ public static class AgentPersonaEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static AgentPersonaResponse ToResponse(AgentPersona p) => new(
         p.Id, p.Name, p.SystemPrompt, p.ModelId, p.GuardrailLevel,
         p.ToolsJson is null

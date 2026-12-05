@@ -102,6 +102,9 @@ public static class ApiEndpoints
         return await next(ctx);
     }
 
+    /// <summary>
+    /// Obtém os dados de app configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAppConfigAsync(
         ConfigService config, ImageGenerationService images,
         VideoGenerationService videos, AudioService audio, CancellationToken ct)
@@ -153,6 +156,9 @@ public static class ApiEndpoints
         return Results.Ok(request);
     }
 
+    /// <summary>
+    /// Lista os dados de todos modelos de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAllModelsAsync(
         HttpContext http, ProviderService providers, AppDbContext db,
         PipelineClientService pipelines, HybridCache cache,
@@ -226,6 +232,9 @@ public static class ApiEndpoints
         return set;
     }
 
+    /// <summary>
+    /// Constrói modelo listagem de forma assíncrona.
+    /// </summary>
     internal static async Task<ModelListResponse> BuildModelListAsync(
         User user, ProviderService providers, AppDbContext db,
         PipelineClientService pipelines, ModelCapabilityResolver capabilities,
@@ -304,6 +313,9 @@ public static class ApiEndpoints
         }
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de conversa completions.
+    /// </summary>
     private static async Task ChatCompletionsAsync(
         ChatCompletionRequest request,
         HttpContext http,
@@ -518,6 +530,9 @@ public static class ApiEndpoints
         WorkspaceRepoService Repos, IWebHostEnvironment Env,
         List<(System.Text.RegularExpressions.Regex Regex, string Replacement)> OutletRules);
 
+    /// <summary>
+    /// Executa a operação de open API ferramenta loop de forma assíncrona.
+    /// </summary>
     private static async Task<bool> RunOpenApiToolLoopAsync(
         OpenApiLoopDeps d, CancellationToken ct)
     {
@@ -566,6 +581,9 @@ public static class ApiEndpoints
         return true;
     }
 
+    /// <summary>
+    /// Grava sse erro de forma assíncrona.
+    /// </summary>
     private static async Task WriteSseErrorAsync(StreamWriter writer, string message, CancellationToken ct)
     {
         var error = JsonSerializer.Serialize(new { error = message });
@@ -576,6 +594,9 @@ public static class ApiEndpoints
         await writer.FlushAsync(ct);
     }
 
+    /// <summary>
+    /// Obtém os dados de conexões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetConnectionsAsync(
         HttpContext http, ConfigService config, CancellationToken ct)
     {
@@ -700,6 +721,9 @@ public static class ApiEndpoints
         return Results.Ok(new ModelListResponse(models));
     }
 
+    /// <summary>
+    /// Atualiza os dados de conexões de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateConnectionsAsync(
         ConnectionsConfig request,
         HttpContext http,
@@ -882,6 +906,9 @@ public static class ApiEndpoints
         return (typedProviders, null);
     }
 
+    /// <summary>
+    /// Exporta configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ExportConfigAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -895,6 +922,9 @@ public static class ApiEndpoints
         return Results.Ok(entries);
     }
 
+    /// <summary>
+    /// Importa configuração de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ImportConfigAsync(
         Dictionary<string, JsonElement> request,
         HttpContext http,
@@ -914,6 +944,9 @@ public static class ApiEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Verifica se o usuário possui perfil de administrador.
+    /// </summary>
     private static bool IsAdmin(HttpContext http) =>
         http.User.IsInRole(UserRoles.Admin);
 }

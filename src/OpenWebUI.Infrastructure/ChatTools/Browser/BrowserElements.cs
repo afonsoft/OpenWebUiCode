@@ -104,6 +104,9 @@ public static class BrowserElements
             .ToList();
     }
 
+    /// <summary>
+    /// Retorna pontuação de o item.
+    /// </summary>
     private static int Score(BrowserElement e, HashSet<string> tokens)
     {
         var hay = Tokenize($"{e.Name} {e.Tag} {e.Role} {e.Href}");
@@ -123,6 +126,9 @@ public static class BrowserElements
         return score;
     }
 
+    /// <summary>
+    /// Divide o conteúdo em tokens.
+    /// </summary>
     private static HashSet<string> Tokenize(string? text) =>
         string.IsNullOrWhiteSpace(text)
             ? []

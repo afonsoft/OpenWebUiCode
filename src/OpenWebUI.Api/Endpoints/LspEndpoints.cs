@@ -119,6 +119,9 @@ public static class LspEndpoints
         return new LspOutlineItem(name, detail, kind, line, col, endLine, endCol, depth);
     }
 
+    /// <summary>
+    /// Retorna posição de o item.
+    /// </summary>
     private static (int Line, int Col) Pos(JsonElement range, string key)
     {
         if (!range.TryGetProperty(key, out var p))
@@ -562,6 +565,9 @@ public static class LspEndpoints
         LocationsAsync(new LocationQuery(path, line, col, chatId, false),
             "textDocument/definition", http, deps, ct);
 
+    /// <summary>
+    /// Retorna referências de o item de forma assíncrona.
+    /// </summary>
     private static Task<IResult> ReferencesAsync(
         string? path, int? line, int? col, string? chatId, HttpContext http,
         [AsParameters] LspDeps deps, CancellationToken ct) =>
@@ -575,6 +581,9 @@ public static class LspEndpoints
     internal sealed record LspDeps(
         AppDbContext Db, WorkspaceRepoService Repos, LspService Lsp);
 
+    /// <summary>
+    /// Retorna localizações de o item de forma assíncrona.
+    /// </summary>
     private static Task<IResult> LocationsAsync(
         LocationQuery q, string method, HttpContext http, LspDeps deps,
         CancellationToken ct) =>
@@ -839,6 +848,9 @@ public static class LspEndpoints
         }
     }
 
+    /// <summary>
+    /// Analisa os dados de edits.
+    /// </summary>
     private static List<LspRenameEdit> ParseEdits(JsonElement arr)
     {
         var list = new List<LspRenameEdit>();

@@ -27,6 +27,9 @@ public static class PermissionEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Lista os dados de regras de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListRulesAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -41,6 +44,9 @@ public static class PermissionEndpoints
         return Results.Ok(rules.Select(ToRuleResponse).ToList());
     }
 
+    /// <summary>
+    /// Cria regra de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateRuleAsync(
         PermissionRuleRequest request, HttpContext http, AppDbContext db,
         CancellationToken ct)
@@ -71,6 +77,9 @@ public static class PermissionEndpoints
         return Results.Ok(ToRuleResponse(rule));
     }
 
+    /// <summary>
+    /// Atualiza os dados de regra de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateRuleAsync(
         string id, PermissionRuleRequest request, HttpContext http,
         AppDbContext db, CancellationToken ct)
@@ -98,6 +107,9 @@ public static class PermissionEndpoints
         return Results.Ok(ToRuleResponse(rule));
     }
 
+    /// <summary>
+    /// Remove os dados de regra de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteRuleAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -116,6 +128,9 @@ public static class PermissionEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>
+    /// Lista os dados de approvals de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListApprovalsAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -133,6 +148,9 @@ public static class PermissionEndpoints
         }).ToList());
     }
 
+    /// <summary>
+    /// Remove os dados de approval de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteApprovalAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -151,6 +169,9 @@ public static class PermissionEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>
+    /// Valida regra.
+    /// </summary>
     private static string? ValidateRule(PermissionRuleRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Action))
@@ -174,6 +195,9 @@ public static class PermissionEndpoints
             : null;
     }
 
+    /// <summary>
+    /// Converte o objeto atual para regra resposta.
+    /// </summary>
     private static object ToRuleResponse(UserPermissionRule r) => new
     {
         r.Id, r.Action, r.Resource, r.Effect, r.Position, r.CreatedAt,

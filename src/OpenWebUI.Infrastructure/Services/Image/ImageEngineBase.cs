@@ -17,15 +17,21 @@ public abstract class ImageEngineBase(IHttpClientFactory httpClientFactory)
     /// <inheritdoc />
     public virtual bool SupportsEdit => false;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gera o conteúdo solicitado de forma assíncrona.
+    /// </summary>
     public abstract Task<IReadOnlyList<byte[]>> GenerateAsync(
         ImagesConfig config, string prompt, int n, string? size, CancellationToken ct);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Edita o registro informado de forma assíncrona.
+    /// </summary>
     public virtual Task<byte[]> EditAsync(
         ImagesConfig config, byte[] sourceImage, string prompt, string? size, CancellationToken ct) =>
         throw new InvalidOperationException($"O motor '{Name}' não suporta edição de imagem.");
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Executa a verificação de integridade ou comportamento de forma assíncrona.
+    /// </summary>
     public abstract Task<(bool Ok, string Detail)> TestAsync(ImagesConfig config, CancellationToken ct);
 }

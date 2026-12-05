@@ -21,6 +21,9 @@ public static class ExternalAgentEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Detecta as capacidades do provider de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DetectAsync(
         HttpContext http, AppDbContext db,
         ExternalAgentService external, CancellationToken ct)
@@ -34,6 +37,9 @@ public static class ExternalAgentEndpoints
         return Results.Ok(await external.DetectAsync(user.Id, ct));
     }
 
+    /// <summary>
+    /// Define o item selecionado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SetSelectedAsync(
         string id, ExternalAgentSelectRequest request,
         HttpContext http, AppDbContext db,

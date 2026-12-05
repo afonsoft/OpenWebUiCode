@@ -157,6 +157,9 @@ public sealed class BrowserSessionService(
 
     // Launch/install glue — depende do Chromium do host, não executável em CI
     // (coberto pelo smoke test quando o bundle existe).
+    /// <summary>
+    /// Garante que browser de forma assíncrona.
+    /// </summary>
     [ExcludeFromCodeCoverage]
     private async Task<IBrowser> EnsureBrowserAsync(CancellationToken ct)
     {
@@ -206,6 +209,9 @@ public sealed class BrowserSessionService(
         }
     }
 
+    /// <summary>
+    /// Inicia a operação de forma assíncrona.
+    /// </summary>
     [ExcludeFromCodeCoverage]
     private Task<IBrowser> LaunchAsync() => _playwright!.Chromium.LaunchAsync(
         new BrowserTypeLaunchOptions
@@ -214,11 +220,17 @@ public sealed class BrowserSessionService(
             Args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
         });
 
+    /// <summary>
+    /// Verifica se missing browser atende à condição esperada.
+    /// </summary>
     [ExcludeFromCodeCoverage]
     private static bool IsMissingBrowser(PlaywrightException ex) =>
         ex.Message.Contains("Executable doesn't exist", StringComparison.OrdinalIgnoreCase)
         || ex.Message.Contains("playwright install", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Executa a operação assíncrona de dispose quietly.
+    /// </summary>
     [ExcludeFromCodeCoverage]
     private async Task DisposeQuietlyAsync(IBrowserContext? context)
     {
@@ -231,7 +243,9 @@ public sealed class BrowserSessionService(
         catch (InvalidOperationException) { /* contexto já morto */ }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Libera os recursos assíncronos utilizados pela instância.
+    /// </summary>
     [ExcludeFromCodeCoverage]
     public async ValueTask DisposeAsync()
     {

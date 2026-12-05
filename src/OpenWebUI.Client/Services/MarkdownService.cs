@@ -39,9 +39,15 @@ public static partial class MarkdownService
             ? m.Value
             : $"<a href=\"{m.Groups[1].Value}\" target=\"_blank\" rel=\"noopener noreferrer\"");
 
+    /// <summary>
+    /// Retorna a expressão regular usada para anchor tag.
+    /// </summary>
     [GeneratedRegex("<a href=\"([^\"]*)\"")]
     private static partial Regex AnchorTagRegex();
 
+    /// <summary>
+    /// Cria sanitizer.
+    /// </summary>
     private static HtmlSanitizer CreateSanitizer()
     {
         var sanitizer = new HtmlSanitizer();

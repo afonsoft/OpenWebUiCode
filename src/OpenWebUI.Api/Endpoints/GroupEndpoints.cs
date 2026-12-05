@@ -29,6 +29,9 @@ public static class GroupEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Lista os registros disponíveis de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -48,6 +51,9 @@ public static class GroupEndpoints
         return Results.Ok(groups.Select(g => ToResponse(g, db)).ToList());
     }
 
+    /// <summary>
+    /// Obtém os dados solicitados de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -64,6 +70,9 @@ public static class GroupEndpoints
             : Results.Forbid();
     }
 
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> CreateAsync(
         CreateGroupRequest request, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -100,6 +109,9 @@ public static class GroupEndpoints
         return Results.Ok(ToResponse(group, db));
     }
 
+    /// <summary>
+    /// Atualiza o registro ou recurso informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateAsync(
         string id, UpdateGroupRequest request, HttpContext http, AppDbContext db,
         CancellationToken ct)
@@ -135,6 +147,9 @@ public static class GroupEndpoints
         return Results.Ok(ToResponse(group, db));
     }
 
+    /// <summary>
+    /// Remove o registro informado de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -155,6 +170,9 @@ public static class GroupEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Adiciona members de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> AddMembersAsync(
         string id, UpdateGroupMembersRequest request, HttpContext http, AppDbContext db,
         CancellationToken ct)
@@ -196,6 +214,9 @@ public static class GroupEndpoints
         return Results.Ok(ToResponse((await LoadAsync(id, db, ct))!, db));
     }
 
+    /// <summary>
+    /// Remove member de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> RemoveMemberAsync(
         string id, string userId, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -216,6 +237,9 @@ public static class GroupEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Atualiza os dados de member papel de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> UpdateMemberRoleAsync(
         string id, string userId, UpdateGroupMembersRequest request,
         HttpContext http, AppDbContext db, CancellationToken ct)
@@ -243,6 +267,9 @@ public static class GroupEndpoints
         return Results.Ok(ToResponse(group, db));
     }
 
+    /// <summary>
+    /// Autoriza manage de forma assíncrona.
+    /// </summary>
     private static async Task<(User? User, Group? Group, IResult? Error)> AuthorizeManageAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -259,6 +286,9 @@ public static class GroupEndpoints
             : (user, group, Results.Forbid());
     }
 
+    /// <summary>
+    /// Carrega os dados necessários de forma assíncrona.
+    /// </summary>
     private static Task<Group?> LoadAsync(
         string id, AppDbContext db, CancellationToken ct, bool tracking = false)
     {
@@ -267,6 +297,9 @@ public static class GroupEndpoints
             .FirstOrDefaultAsync(g => g.Id == id, ct);
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static GroupResponse ToResponse(Group group, AppDbContext db)
     {
         var userIds = group.Members.Select(m => m.UserId).ToList();
@@ -289,11 +322,17 @@ public static class GroupEndpoints
             group.UpdatedAt);
     }
 
+    /// <summary>
+    /// Serializa domains.
+    /// </summary>
     private static string SerializeDomains(IReadOnlyList<string>? domains) =>
         JsonSerializer.Serialize(
             (domains ?? []).Select(d => d.Trim().ToLowerInvariant())
                 .Where(d => d.Length > 0).Distinct().ToList(), JsonOptions);
 
+    /// <summary>
+    /// Desserializa domains.
+    /// </summary>
     private static List<string> DeserializeDomains(string json)
     {
         try
@@ -306,9 +345,15 @@ public static class GroupEndpoints
         }
     }
 
+    /// <summary>
+    /// Serializa os dados informados.
+    /// </summary>
     private static string Serialize(GroupPermissions permissions) =>
         JsonSerializer.Serialize(permissions, JsonOptions);
 
+    /// <summary>
+    /// Desserializa os dados informados.
+    /// </summary>
     private static GroupPermissions Deserialize(string json)
     {
         try

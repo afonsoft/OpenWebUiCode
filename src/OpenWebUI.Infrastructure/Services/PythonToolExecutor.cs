@@ -75,6 +75,9 @@ def __owui_main__():
 __owui_main__()
 """;
 
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
     private async Task<string> RunAsync(
         string scriptPath, string functionName, string argumentsJson,
         string workDir, CancellationToken ct)
@@ -175,6 +178,9 @@ __owui_main__()
         }
     }
 
+    /// <summary>
+    /// Interrompe tree.
+    /// </summary>
     private static void KillTree(Process process)
     {
         try

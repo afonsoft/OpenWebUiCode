@@ -27,6 +27,9 @@ public static class EvaluationEndpoints
         return group;
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de arena feedback.
+    /// </summary>
     private static async Task<IResult> ArenaFeedbackAsync(
         ArenaFeedbackRequest request,
         HttpContext http,
@@ -65,6 +68,9 @@ public static class EvaluationEndpoints
             battle.ModelA, battle.ModelB, ratingA, ratingB));
     }
 
+    /// <summary>
+    /// Retorna classificação de o item de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> LeaderboardAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -108,6 +114,9 @@ public static class EvaluationEndpoints
             .ToList());
     }
 
+    /// <summary>
+    /// Executa a operação assíncrona de avaliações for.
+    /// </summary>
     private static async Task<(double, double)> RatingsForAsync(
         string modelA, string modelB, AppDbContext db, CancellationToken ct)
     {
@@ -153,6 +162,9 @@ public static class EvaluationEndpoints
         }
     }
 
+    /// <summary>
+    /// Salva feedback de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SaveFeedbackAsync(
         FeedbackUpsertRequest request,
         HttpContext http,
@@ -199,6 +211,9 @@ public static class EvaluationEndpoints
         return Results.Ok(ToResponse(existing));
     }
 
+    /// <summary>
+    /// Obtém os dados de feedback de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> GetFeedbackAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -208,6 +223,9 @@ public static class EvaluationEndpoints
         return feedback is null ? Results.NotFound() : Results.Ok(ToResponse(feedback));
     }
 
+    /// <summary>
+    /// Salva feedback by identificador de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> SaveFeedbackByIdAsync(
         FeedbackUpsertRequest request,
         HttpContext http,
@@ -217,6 +235,9 @@ public static class EvaluationEndpoints
         return await SaveFeedbackAsync(request with { }, http, db, ct);
     }
 
+    /// <summary>
+    /// Remove os dados de feedback de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteFeedbackAsync(
         string id, HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -233,6 +254,9 @@ public static class EvaluationEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Lista os dados de usuário feedbacks de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListUserFeedbacksAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -250,6 +274,9 @@ public static class EvaluationEndpoints
         return Results.Ok(feedbacks.Select(ToResponse).ToList());
     }
 
+    /// <summary>
+    /// Lista os dados de todos feedbacks de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ListAllFeedbacksAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -270,6 +297,9 @@ public static class EvaluationEndpoints
             f.ChatId, f.MessageId, f.ModelId, f.Rating, f.Reason, f.CreatedAt)).ToList());
     }
 
+    /// <summary>
+    /// Exporta todos feedbacks de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> ExportAllFeedbacksAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -282,6 +312,9 @@ public static class EvaluationEndpoints
         return Results.Ok(feedbacks.Select(ToResponse).ToList());
     }
 
+    /// <summary>
+    /// Remove os dados de todos feedbacks de forma assíncrona.
+    /// </summary>
     private static async Task<IResult> DeleteAllFeedbacksAsync(
         HttpContext http, AppDbContext db, CancellationToken ct)
     {
@@ -295,6 +328,9 @@ public static class EvaluationEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>
+    /// Converte o modelo interno no contrato de resposta.
+    /// </summary>
     private static FeedbackResponse ToResponse(Feedback f) =>
         new(f.Id, f.ChatId, f.MessageId, f.ModelId, f.Rating, f.Reason, f.CreatedAt);
 }
