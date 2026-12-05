@@ -44,6 +44,9 @@ public sealed class RunEventWriter(
         public const string Note = "note";
         /// <summary>Veto de interceptor (SPEC-20261021-harness-seams RF-A2).</summary>
         public const string InterceptorVeto = "interceptor_veto";
+        /// <summary>Intervenção observada em stream parcial
+        /// (SPEC-20261205-stream-correction).</summary>
+        public const string StreamIntervention = "stream_intervention";
         /// <summary>Aviso de aproximação do teto de budget
         /// (SPEC-20261023-run-cost-budgets).</summary>
         public const string BudgetWarning = "budget_warning";

@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261205-stream-correction` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
