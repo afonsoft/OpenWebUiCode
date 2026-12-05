@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
+using OpenWebUI.Infrastructure.Sandbox;
 
 namespace OpenWebUI.Api.Tests;
 
@@ -112,6 +113,23 @@ public class EvalKernelTests
         Assert.That(JsonBool(after, "exists"), Is.True);
         Assert.That(JsonBool(after, "alive"), Is.True);
         Assert.That(JsonInt(after, "cells"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task EvalKernel_EscopoSandboxInformado_ExecutaComFallbackOuConfinamento()
+    {
+        var launch = new EvalKernelLaunchOptions(
+            "r1", new SandboxScope([], [], [], [], NetworkEnabled: false));
+        var result = await _kernels.RunAsync(
+            Ctx(), "print('sandbox-ok')", TimeSpan.FromSeconds(10), null, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None, launch);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo("ok"), result.Error + result.Stderr);
+            Assert.That(result.Stdout, Does.Contain("sandbox-ok"));
+        });
     }
 
     [Test]
