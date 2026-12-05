@@ -288,7 +288,7 @@ public class DebugSessionBuiltinToolTests
     {
         // Covers SPEC-20261205-pr-review-follow-ups RF-010.
         const string name = "OWUI_TEST_SECRET_ENV";
-        const string secret = "sk-envsecret123456789012345";
+        const string secret = "sentinel-env-value";
         Environment.SetEnvironmentVariable(name, secret);
         try
         {
