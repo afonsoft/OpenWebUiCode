@@ -82,38 +82,49 @@ public static class ChatProcessRunner
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
         var stderrTask = process.StandardError.ReadToEndAsync(ct);
 
-        if (stdin is not null)
-        {
-            await process.StandardInput.WriteAsync(stdin.AsMemory(), ct);
-            process.StandardInput.Close();
-        }
-
-        var timedOut = false;
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(timeout);
-
         try
         {
-            await process.WaitForExitAsync(timeoutCts.Token);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            timedOut = true;
-        }
+            if (stdin is not null)
+            {
+                await process.StandardInput.WriteAsync(stdin.AsMemory(), ct);
+                process.StandardInput.Close();
+            }
 
-        if (!process.HasExited || timedOut || ct.IsCancellationRequested)
+            var timedOut = false;
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(timeout);
+
+            try
+            {
+                await process.WaitForExitAsync(timeoutCts.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                timedOut = true;
+            }
+
+            if (!process.HasExited || timedOut || ct.IsCancellationRequested)
+            {
+                KillQuietly(process);
+            }
+
+            await CollectOutputAsync(stdoutTask, stderrTask, stdout, stderr);
+
+            var (scrubbed, truncated) = CombineAndScrub(
+                stdout, stderr,
+                options?.MaxOutputChars ?? DefaultMaxOutputChars,
+                options?.SecretsToScrub);
+            var exitCode = !timedOut && process.HasExited ? process.ExitCode : -1;
+            return new ProcessOutcome(exitCode, scrubbed, truncated, timedOut);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            // Cancelamento externo precisa parar a árvore antes de propagar;
+            // senão um hook/processamento filho pode concluir a mutação mesmo
+            // depois da run ter sido interrompida.
             KillQuietly(process);
+            throw;
         }
-
-        await CollectOutputAsync(stdoutTask, stderrTask, stdout, stderr);
-
-        var (scrubbed, truncated) = CombineAndScrub(
-            stdout, stderr,
-            options?.MaxOutputChars ?? DefaultMaxOutputChars,
-            options?.SecretsToScrub);
-        var exitCode = !timedOut && process.HasExited ? process.ExitCode : -1;
-        return new ProcessOutcome(exitCode, scrubbed, truncated, timedOut);
     }
 
     /// <summary><c>ProcessStartInfo</c> de <c>/bin/sh -c</c> com env
