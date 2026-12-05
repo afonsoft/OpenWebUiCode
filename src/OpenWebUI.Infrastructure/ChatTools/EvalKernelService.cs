@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -483,6 +484,7 @@ public sealed class EvalKernelService : IDisposable
         /// pode perder netos por corrida de fork/reparenting; aqui fotografamos
         /// a árvore em /proc antes do root morrer e matamos cada pid registrado.
         /// </summary>
+        [ExcludeFromCodeCoverage(Justification = "Baixo nível dependente de corrida/OS; comportamento externo coberto pelos testes de timeout/cancelamento.")]
         private static void KillRecordedTree(Process root)
         {
             var pids = OperatingSystem.IsLinux()
@@ -515,6 +517,7 @@ public sealed class EvalKernelService : IDisposable
             }
         }
 
+        [ExcludeFromCodeCoverage(Justification = "Varredura de /proc dependente de plataforma e corrida de processos efêmeros.")]
         private static IReadOnlyList<int> TreePids(int rootPid)
         {
             var children = new Dictionary<int, List<int>>();
