@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Sandbox;
@@ -79,7 +81,16 @@ public sealed class ShellExecBuiltinTool(
             return new BuiltinToolResult("Parâmetro 'command' é obrigatório.");
         }
 
-        var assessment = CommandRiskClassifier.Classify(command, context.WorkspacePath);
+        var previewSessionName = args.TryGetProperty("session", out var previewSessionEl)
+            && previewSessionEl.ValueKind == JsonValueKind.String
+            ? previewSessionEl.GetString() ?? "default"
+            : "default";
+        var shellBaseKey = PersistentShellService.KeyFor(
+            context.UserId, context.ChatId, context.RunId,
+            context.WorkspacePath, previewSessionName);
+        var effectiveWorkdir = _shells.CurrentDirectoryForBaseKey(shellBaseKey)
+            ?? context.WorkspacePath;
+        var assessment = CommandRiskClassifier.Classify(command, effectiveWorkdir);
         if (!assessment.Allowed)
         {
             return RefusedResult(assessment);
@@ -88,7 +99,7 @@ public sealed class ShellExecBuiltinTool(
         // SPEC-20261123-secret-file-guard: git add/commit não pode
         // incluir arquivo de credenciais (staged ou path literal no
         // comando) — o vetor de vazamento mais comum de um agente.
-        if (await GitSecretStagingCheckAsync(command, context.WorkspacePath, ct)
+        if (await GitSecretStagingCheckAsync(command, effectiveWorkdir, ct)
             is { } gitRefuse)
         {
             return gitRefuse;
@@ -100,7 +111,7 @@ public sealed class ShellExecBuiltinTool(
             ? null
             : await config.GetAsync<string?>("git.protectedBranches", null, ct);
         if (await GitProtectedBranchCheckAsync(
-                command, context.WorkspacePath, protectedCsv, ct)
+                command, effectiveWorkdir, protectedCsv, ct)
             is { } branchRefuse)
         {
             return branchRefuse;
@@ -179,13 +190,24 @@ public sealed class ShellExecBuiltinTool(
             var sudoPassword = args.TryGetProperty("sudo_password", out var sp)
                 ? sp.GetString() : null;
             var sandboxFingerprint = await SandboxFingerprintAsync(context, ct);
+            var shellKey = shellBaseKey
+                + "\n" + sandboxFingerprint
+                + "\nenv:" + EnvFingerprint(env.Vars);
+            await _shells.InvalidateVariantsAsync(shellBaseKey, shellKey, ct);
             var shellOutcome = await _shells.ExecuteAsync(
-                PersistentShellService.KeyFor(
-                    context.UserId, context.ChatId, context.RunId,
-                    context.WorkspacePath, sessionName) + "\n" + sandboxFingerprint,
+                shellKey,
                 command, sudoPassword, timeout, env.Vars, env.SecretsToScrub,
                 launchCt => CreatePersistentLaunchAsync(context, env.Vars, launchCt),
                 reset, ct);
+            if (!string.IsNullOrEmpty(sudoPassword)
+                && shellOutcome.Output.Contains(sudoPassword, StringComparison.Ordinal))
+            {
+                shellOutcome = shellOutcome with
+                {
+                    Output = shellOutcome.Output.Replace(
+                        sudoPassword, SecretScrubber.Redacted, StringComparison.Ordinal),
+                };
+            }
             var processOutcome = new ProcessOutcome(
                 shellOutcome.ExitCode, shellOutcome.Output,
                 shellOutcome.Truncated, shellOutcome.TimedOut);
@@ -236,6 +258,15 @@ public sealed class ShellExecBuiltinTool(
             result = result with { Text = result.Text + "\n" + footer };
         }
         return result;
+    }
+
+    /// <summary>Hash curto e irreversível da env efetiva — mudança de secret nunca reutiliza shell vivo.</summary>
+    internal static string EnvFingerprint(IReadOnlyDictionary<string, string> vars)
+    {
+        var payload = string.Join('\n', vars
+            .OrderBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => x.Key + "=" + x.Value));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)))[..16];
     }
 
     /// <summary>
@@ -338,6 +369,9 @@ public sealed class ShellExecBuiltinTool(
     /// (<c>git diff --cached --name-only</c>). Não roda git quando o
     /// workdir não é repo — o comando segue e falha normalmente.
     /// </summary>
+    private static BuiltinToolResult PolicyRefusal(string message) =>
+        new(message, Refused: true, RefuseReason: message);
+
     internal static async Task<BuiltinToolResult?> GitSecretStagingCheckAsync(
         string command, string workdir, CancellationToken ct)
     {
@@ -361,16 +395,16 @@ public sealed class ShellExecBuiltinTool(
             .FirstOrDefault(t => !t.StartsWith('-') && SecretPathGuard.IsSecretPath(t));
         if (secretToken is not null)
         {
-            return new BuiltinToolResult(
-                SecretPathGuard.BlockMessage(secretToken)
-                + " Comando git recusado pelo secret-file-guard.");
+            var message = SecretPathGuard.BlockMessage(secretToken)
+                + " Comando git recusado pelo secret-file-guard.";
+            return new BuiltinToolResult(message, Refused: true, RefuseReason: message);
         }
         // Arquivo de credenciais já staged pega carona no commit.
         var staged = await GitStagedNamesAsync(workdir, ct);
         var secretStaged = staged.FirstOrDefault(SecretPathGuard.IsSecretPath);
         return secretStaged is null
             ? null
-            : new BuiltinToolResult(
+            : PolicyRefusal(
                 SecretPathGuard.BlockMessage(secretStaged)
                 + " O arquivo está staged — remova com 'git restore --staged' "
                 + "antes de commitar.");
@@ -411,7 +445,7 @@ public sealed class ShellExecBuiltinTool(
 
         var violation = ProtectedBranchGuard.Check(
             command, branch, ProtectedBranchGuard.ParseSet(protectedCsv));
-        return violation is null ? null : new BuiltinToolResult(violation);
+        return violation is null ? null : PolicyRefusal(violation);
     }
 
     /// <summary>Branch corrente (<c>HEAD</c> detached → "HEAD"; fora de repo → null).</summary>
