@@ -583,10 +583,15 @@ public sealed class EvalKernelService : IDisposable
     /// <summary>Supervisor Python embutido. As linhas stdout do processo são protocolo NDJSON.</summary>
     private const string SupervisorSource = """
 import sys
+import os
 import json
+import tempfile
 import traceback
 
-_proto = sys.stdout
+# fd duplicado do pipe real: stdout da célula é redirecionado no nível
+# de arquivo (fd 1/2), então o protocolo NDJSON continua isolado mesmo
+# se a célula usar os.write/subprocessos em vez de sys.stdout.
+_proto = os.fdopen(os.dup(1), "w", encoding="utf-8")
 _bridge_seq = 0
 
 
@@ -664,6 +669,12 @@ for _line in sys.stdin:
     err = CapWriter()
     old_out, old_err = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = out, err
+    raw_out = tempfile.TemporaryFile(mode="w+b")
+    raw_err = tempfile.TemporaryFile(mode="w+b")
+    saved_out = os.dup(1)
+    saved_err = os.dup(2)
+    os.dup2(raw_out.fileno(), 1)
+    os.dup2(raw_err.fileno(), 2)
     status = "ok"
     error = None
     error_type = None
@@ -674,17 +685,39 @@ for _line in sys.stdin:
         error_type = type(exc).__name__
         error = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__, limit=8))
     finally:
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+        except Exception:
+            pass
+        os.dup2(saved_out, 1)
+        os.dup2(saved_err, 2)
+        os.close(saved_out)
+        os.close(saved_err)
         sys.stdout, sys.stderr = old_out, old_err
+
+    def raw_text(handle):
+        handle.flush()
+        handle.seek(0)
+        data = handle.read(16001)
+        truncated = len(data) > 16000
+        handle.close()
+        return data[:16000].decode("utf-8", errors="replace"), truncated
+
+    stdout_raw, out_raw_truncated = raw_text(raw_out)
+    stderr_raw, err_raw_truncated = raw_text(raw_err)
+    stdout = out.getvalue() + stdout_raw
+    stderr = err.getvalue() + stderr_raw
 
     send({
         "type": "result",
         "id": message.get("id"),
         "status": status,
-        "stdout": out.getvalue(),
-        "stderr": err.getvalue(),
+        "stdout": stdout,
+        "stderr": stderr,
         "error": error,
         "errorType": error_type,
-        "truncated": bool(out.truncated or err.truncated),
+        "truncated": bool(out.truncated or err.truncated or out_raw_truncated or err_raw_truncated),
     })
 """;
 }

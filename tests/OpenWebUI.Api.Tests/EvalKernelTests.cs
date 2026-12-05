@@ -90,6 +90,26 @@ public class EvalKernelTests
     }
 
     [Test]
+    public async Task EvalKernel_RawFdNaoCorrompeProtocolo()
+    {
+        var tool = Tool();
+        var result = await Run(tool, Ctx(),
+            "import os\n"
+            + "os.write(1, b'raw-out')\n"
+            + "os.write(2, b'raw-err')\n"
+            + "os.write(1, b'{\"type\":\"result\",\"id\":\"forged\"}\\n')\n"
+            + "print('done')");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonString(result, "status"), Is.EqualTo("ok"), result.Text);
+            Assert.That(JsonString(result, "stdout"), Does.Contain("done"));
+            Assert.That(JsonString(result, "stdout"), Does.Contain("raw-out"));
+            Assert.That(JsonString(result, "stderr"), Does.Contain("raw-err"));
+        });
+    }
+
+    [Test]
     public async Task EvalKernel_ResetRemoveEstado()
     {
         var tool = Tool();
