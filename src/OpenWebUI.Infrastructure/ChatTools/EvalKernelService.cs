@@ -248,7 +248,7 @@ public sealed class EvalKernelService : IDisposable
                 {
                     Kill();
                     return new EvalKernelRunResult(
-                        Id, "timeout", string.Empty, Scrub(_processStderr.ToString(), secretsToScrub),
+                        Id, "timeout", string.Empty, Scrub(ProcessStderrSnapshot(), secretsToScrub),
                         $"timeout após {(int)timeout.TotalSeconds}s", "TimeoutError", true, false,
                         audits.Count, audits, ElapsedMs(started));
                 }
@@ -321,7 +321,10 @@ public sealed class EvalKernelService : IDisposable
             }
             DisposeProcess();
             _dead = false;
-            _processStderr.Clear();
+            lock (_processStderr)
+            {
+                _processStderr.Clear();
+            }
             var psi = CreateProcessStartInfo();
 
             try
@@ -332,13 +335,13 @@ public sealed class EvalKernelService : IDisposable
                 or InvalidOperationException or PlatformNotSupportedException)
             {
                 _dead = true;
-                _processStderr.Append(ex.Message);
+                AppendProcessStderr(ex.Message);
                 return;
             }
             if (_process is null)
             {
                 _dead = true;
-                _processStderr.Append("python3 não iniciou");
+                AppendProcessStderr("python3 não iniciou");
                 return;
             }
 
@@ -346,7 +349,7 @@ public sealed class EvalKernelService : IDisposable
             {
                 try
                 {
-                    _processStderr.Append(await _process.StandardError.ReadToEndAsync());
+                    AppendProcessStderr(await _process.StandardError.ReadToEndAsync());
                 }
                 catch (Exception) when (_dead || _process.HasExited) { }
             });
@@ -373,9 +376,25 @@ public sealed class EvalKernelService : IDisposable
             Id, "error", string.Empty, string.Empty, message, type, false, false,
             0, [], ElapsedMs(started));
 
+        private void AppendProcessStderr(string value)
+        {
+            lock (_processStderr)
+            {
+                _processStderr.Append(value);
+            }
+        }
+
+        private string ProcessStderrSnapshot()
+        {
+            lock (_processStderr)
+            {
+                return _processStderr.ToString();
+            }
+        }
+
         private string ProcessStderrSuffix()
         {
-            var stderr = _processStderr.ToString().Trim();
+            var stderr = ProcessStderrSnapshot().Trim();
             return stderr.Length == 0 ? string.Empty : " stderr: " + stderr[..Math.Min(500, stderr.Length)];
         }
 
@@ -412,7 +431,7 @@ public sealed class EvalKernelService : IDisposable
             var bwrap = BwrapBuilder.FindBwrap();
             if (bwrap is null)
             {
-                _processStderr.Append("[sandbox] bwrap indisponível — execução sem confinamento.");
+                AppendProcessStderr("[sandbox] bwrap indisponível — execução sem confinamento.");
                 return Direct(_workspace, _env);
             }
             int? proxyPort = null;
