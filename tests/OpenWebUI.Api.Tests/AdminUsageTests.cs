@@ -87,6 +87,12 @@ public class AdminUsageTests
         DateTimeOffset.UtcNow.AddDays(-daysAgo).ToUnixTimeSeconds()
             + offsetSeconds;
 
+    private static long EpochUtcToday(int offsetSeconds = 0) =>
+        new DateTimeOffset(
+            DateTimeOffset.UtcNow.Year, DateTimeOffset.UtcNow.Month,
+            DateTimeOffset.UtcNow.Day, 0, 0, 0, TimeSpan.Zero)
+            .ToUnixTimeSeconds() + offsetSeconds;
+
     // Covers AC: admin autenticado recebe totals/series/models/users/
     // topChats batendo com os RunUsageRecords seedados; runs filhas
     // (ParentRunId) somam no dono.
@@ -100,7 +106,7 @@ public class AdminUsageTests
                 UserId = _user.User.Id, ModelId = "gpt",
                 PromptTokens = 100, CompletionTokens = 50,
                 ReasoningTokens = 10, CostUsd = 0.25,
-                CreatedAt = EpochDaysAgo(0, -3600),
+                CreatedAt = EpochUtcToday(3600),
             },
             new RunUsageRecord
             {
@@ -108,7 +114,7 @@ public class AdminUsageTests
                 UserId = _user.User.Id, ModelId = null,
                 ParentRunId = "au-root",
                 PromptTokens = 60, CompletionTokens = 20,
-                CostUsd = 0.10, CreatedAt = EpochDaysAgo(0, -3500),
+                CostUsd = 0.10, CreatedAt = EpochUtcToday(3700),
             },
             new RunUsageRecord
             {
