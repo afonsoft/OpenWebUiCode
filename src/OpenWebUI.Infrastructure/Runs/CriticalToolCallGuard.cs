@@ -19,6 +19,7 @@ public sealed class CriticalToolCallGuard(
     ConfigService? config = null) : IRunInterceptor
 {
     private readonly ConcurrentDictionary<string, int> _memoryCounts = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _counterGate = new(1, 1);
 
     private int MaxRepeats { get; } =
         int.TryParse(configuration["interceptors.critical_tool_guard.max_repeats"], out var n)
@@ -70,10 +71,19 @@ public sealed class CriticalToolCallGuard(
             return _memoryCounts.AddOrUpdate(
                 runId + ":" + signature, 1, static (_, current) => current + 1);
         }
-        var key = $"r:{runId}:stream-intervention:{signature}";
-        var count = await config.GetAsync(key, 0, ct) + 1;
-        await config.SetAsync(key, count, ct);
-        return count;
+
+        await _counterGate.WaitAsync(ct);
+        try
+        {
+            var key = $"r:{runId}:stream-intervention:{signature}";
+            var count = await config.GetAsync(key, 0, ct) + 1;
+            await config.SetAsync(key, count, ct);
+            return count;
+        }
+        finally
+        {
+            _counterGate.Release();
+        }
     }
 
     private static string Signature(ToolCallContext ctx)
