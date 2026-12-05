@@ -189,6 +189,104 @@ public class WorktreeFormatHooksTests
     }
 
     [Test]
+    public async Task Worktree_Merge_IncluiMudancasCommitadasNaRun()
+    {
+        RequireGit();
+        var (worktrees, main) = await SetupRepoAsync();
+        var (wt, _) = await worktrees.TryCreateForRunAsync("u1", "run-committed", main, default);
+        File.WriteAllText(Path.Join(wt!, "readme.md"), "commitado pela run\n");
+        File.WriteAllText(Path.Join(wt!, "commitado.txt"), "arquivo commitado\n");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "run changes");
+
+        var result = await worktrees.MergeAsync(main, wt!, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Merged, Is.True);
+            Assert.That(result.Conflicts, Is.Empty);
+            Assert.That(File.ReadAllText(Path.Join(main, "readme.md")), Is.EqualTo("commitado pela run\n"));
+            Assert.That(File.ReadAllText(Path.Join(main, "commitado.txt")), Is.EqualTo("arquivo commitado\n"));
+            Assert.That(Directory.Exists(wt), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Worktree_Merge_LegadoSemMetadata_UsaMergeBase()
+    {
+        RequireGit();
+        var (worktrees, main) = await SetupRepoAsync();
+        var wt = Path.Join(worktrees.WorktreesRoot("u1"), "run-legacy");
+        Directory.CreateDirectory(Path.GetDirectoryName(wt)!);
+        Git(main, "worktree", "add", "--detach", wt, "HEAD");
+        File.WriteAllText(Path.Join(wt, "readme.md"), "legado commitado\n");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "add", "readme.md");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "legacy run");
+
+        var result = await worktrees.MergeAsync(main, wt, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Merged, Is.True);
+            Assert.That(result.Conflicts, Is.Empty);
+            Assert.That(File.ReadAllText(Path.Join(main, "readme.md")), Is.EqualTo("legado commitado\n"));
+        });
+    }
+
+    [Test]
+    public async Task Worktree_Diff_IncluiMudancasCommitadasNaRun()
+    {
+        RequireGit();
+        var (worktrees, main) = await SetupRepoAsync();
+        var (wt, _) = await worktrees.TryCreateForRunAsync("u1", "run-diff-commit", main, default);
+        File.WriteAllText(Path.Join(wt!, "readme.md"), "diff commitado\n");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "add", "readme.md");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "run diff");
+
+        var stat = await WorktreeService.DiffAsync(wt!, default, stat: true);
+        var patch = await WorktreeService.DiffAsync(wt!, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stat, Does.Contain("readme.md"));
+            Assert.That(patch, Does.Contain("diff commitado"));
+        });
+    }
+
+    [Test]
+    public async Task Worktree_Diff_LegadoSemMetadata_UsaMergeBase()
+    {
+        RequireGit();
+        var (worktrees, main) = await SetupRepoAsync();
+        var wt = Path.Join(worktrees.WorktreesRoot("u1"), "run-legacy-diff");
+        Directory.CreateDirectory(Path.GetDirectoryName(wt)!);
+        Git(main, "worktree", "add", "--detach", wt, "HEAD");
+        File.WriteAllText(Path.Join(wt, "readme.md"), "diff legado\n");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "add", "readme.md");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "legacy diff");
+
+        var patch = await WorktreeService.DiffAsync(wt, default);
+
+        Assert.That(patch, Does.Contain("diff legado"));
+    }
+
+    [Test]
+    public async Task Worktree_Diff_MetadataInvalida_CaiParaMergeBase()
+    {
+        RequireGit();
+        var (worktrees, main) = await SetupRepoAsync();
+        var (wt, _) = await worktrees.TryCreateForRunAsync("u1", "run-corrupt-base", main, default);
+        File.WriteAllText(Path.Join(wt!, "readme.md"), "base inválida\n");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "add", "readme.md");
+        Git(wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "run diff");
+        File.WriteAllText(wt + ".openwebui-base", new string('0', 40) + "\n");
+
+        var patch = await WorktreeService.DiffAsync(wt!, default);
+
+        Assert.That(patch, Does.Contain("base inválida"));
+    }
+
+    [Test]
     public async Task Worktree_Merge_Conflito_ListaNuncaForca()
     {
         RequireGit();
@@ -212,6 +310,24 @@ public class WorktreeFormatHooksTests
             Assert.That(File.ReadAllText(Path.Join(main, "ok.txt")), Is.EqualTo("sem conflito\n"));
             // Worktree fica para nova tentativa.
             Assert.That(Directory.Exists(wt), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Worktree_Merge_DiffFalha_NaoRemoveWorktree()
+    {
+        RequireGit();
+        var (worktrees, main) = await SetupRepoAsync();
+        var fake = Directory.CreateDirectory(
+            Path.Join(worktrees.WorktreesRoot("u1"), "run-sem-git")).FullName;
+
+        var result = await worktrees.MergeAsync(main, fake, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Merged, Is.False);
+            Assert.That(result.Error, Does.Contain("diff"));
+            Assert.That(Directory.Exists(fake), Is.True);
         });
     }
 

@@ -83,10 +83,14 @@ public sealed class WorktreeDiffBuiltinTool(
             && so.ValueKind == JsonValueKind.True;
         var status = await WorktreeService.StatusPorcelainAsync(worktree, ct);
         var stat = await WorktreeService.DiffAsync(worktree, ct, stat: true);
-        var text = string.IsNullOrWhiteSpace(status)
+        var hasChanges = !string.IsNullOrWhiteSpace(stat);
+        var detail = string.IsNullOrWhiteSpace(status)
+            ? stat?.Trim() ?? "(sem diff)"
+            : $"{status.Trim()}\n\n{stat?.Trim() ?? "(sem diff)"}";
+        var text = !hasChanges
             ? "Worktree sem mudanças pendentes."
-            : $"Mudanças pendentes:\n{status.Trim()}\n\n{stat?.Trim() ?? "(sem diff)"}";
-        if (!statOnly && !string.IsNullOrWhiteSpace(status))
+            : $"Mudanças pendentes:\n{detail}";
+        if (!statOnly && hasChanges)
         {
             var patch = await WorktreeService.DiffAsync(worktree, ct);
             if (!string.IsNullOrWhiteSpace(patch))
@@ -97,7 +101,7 @@ public sealed class WorktreeDiffBuiltinTool(
 
         string? artifactId = null;
         if (artifacts is not null && context.ChatId is not null && context.RunId is not null
-            && !string.IsNullOrWhiteSpace(status))
+            && hasChanges)
         {
             var artifact = await artifacts.UpsertAsync(
                 context.UserId, context.ChatId, context.RunId,
@@ -112,7 +116,7 @@ public sealed class WorktreeDiffBuiltinTool(
         {
             runId = run.Id,
             runStatus = run.Status,
-            hasChanges = !string.IsNullOrWhiteSpace(status),
+            hasChanges,
             artifactId,
         });
     }

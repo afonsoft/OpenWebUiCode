@@ -2776,7 +2776,7 @@ public class BuiltinToolsTests
                 .NullLogger<WorktreeService>.Instance);
 
     /// <summary>Repo git bound ao chat c1 + worktree isolado da run.</summary>
-    private (string Repo, string WtDir, WorktreeService Wt) PrepararWorktreeDeRun(
+    private async Task<(string Repo, string WtDir, WorktreeService Wt)> PrepararWorktreeDeRun(
         string runId)
     {
         var wt = NovaWorktreeService();
@@ -2806,15 +2806,17 @@ public class BuiltinToolsTests
             seed.SaveChanges();
         }
 
-        var wtDir = wt.PathFor("u1", runId);
-        GitLocal(repo, "worktree", "add", "--detach", wtDir, "HEAD");
-        return (repo, wtDir, wt);
+        var (wtDir, warning) = await wt.TryCreateForRunAsync(
+            "u1", runId, repo, default, force: true);
+        Assert.That(warning, Is.Null);
+        Assert.That(wtDir, Is.Not.Null);
+        return (repo, wtDir!, wt);
     }
 
     [Test]
     public async Task WorktreeDiff_RunComMudancas_MostraStatEPatch()
     {
-        var (repo, wtDir, wt) = PrepararWorktreeDeRun("r-wt1");
+        var (repo, wtDir, wt) = await PrepararWorktreeDeRun("r-wt1");
         File.WriteAllText(Path.Join(wtDir, "a.txt"), "alterado\n");
         File.WriteAllText(Path.Join(wtDir, "novo.txt"), "n\n");
 
@@ -2834,9 +2836,32 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task WorktreeDiff_RunComMudancasCommitadas_MostraStatEPatch()
+    {
+        var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt-commit-diff");
+        File.WriteAllText(Path.Join(wtDir, "a.txt"), "commitado\n");
+        GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t", "add", "a.txt");
+        GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t",
+            "commit", "-m", "run changes");
+
+        var tool = new WorktreeDiffBuiltinTool(NewDb(), wt);
+        var res = await tool.ExecuteAsync(
+            Args("""{"run_id":"r-wt-commit-diff"}"""), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("a.txt"), res.Text);
+            Assert.That(res.Text, Does.Contain("commitado"), res.Text);
+        });
+        var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
+            JsonSerializer.Serialize(res.Result))!;
+        Assert.That(data["hasChanges"].GetBoolean(), Is.True);
+    }
+
+    [Test]
     public async Task WorktreeMerge_AplicaDiffNoWorkdirDoChatDaRun()
     {
-        var (repo, wtDir, wt) = PrepararWorktreeDeRun("r-wt2");
+        var (repo, wtDir, wt) = await PrepararWorktreeDeRun("r-wt2");
         File.WriteAllText(Path.Join(wtDir, "a.txt"), "mergeado\n");
 
         using var scope = _provider.CreateScope();
@@ -2859,7 +2884,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task WorktreeMerge_Discard_RemoveSemAplicar()
     {
-        var (repo, wtDir, wt) = PrepararWorktreeDeRun("r-wt3");
+        var (repo, wtDir, wt) = await PrepararWorktreeDeRun("r-wt3");
         File.WriteAllText(Path.Join(wtDir, "a.txt"), "descartado\n");
 
         using var scope = _provider.CreateScope();
@@ -2881,7 +2906,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task RunResult_RunComWorktreeDirty_SinalizaRevisaoPendente()
     {
-        var (_, wtDir, wt) = PrepararWorktreeDeRun("r-wt4");
+        var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt4");
         File.WriteAllText(Path.Join(wtDir, "a.txt"), "pendente\n");
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
@@ -2892,6 +2917,28 @@ public class BuiltinToolsTests
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
             JsonSerializer.Serialize(res.Result))!;
         Assert.That(data["hasWorktreeChanges"].GetBoolean(), Is.True);
+    }
+
+    [Test]
+    public async Task RunResult_RunComWorktreeCommitado_SinalizaRevisaoPendente()
+    {
+        var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt-commit-result");
+        File.WriteAllText(Path.Join(wtDir, "a.txt"), "commitado\n");
+        GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t", "add", "a.txt");
+        GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t",
+            "commit", "-m", "run changes");
+
+        var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
+        var res = await tool.ExecuteAsync(
+            Args("""{"run_id":"r-wt-commit-result"}"""), Ctx(), default);
+
+        var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
+            JsonSerializer.Serialize(res.Result))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(data["hasWorktreeChanges"].GetBoolean(), Is.True);
+            Assert.That(res.Text, Does.Contain("worktree"), res.Text);
+        });
     }
 
     // ---------------- agent memory (SPEC-20261010-agent-memory) ----------------

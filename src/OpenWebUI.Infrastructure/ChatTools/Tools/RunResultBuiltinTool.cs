@@ -77,7 +77,7 @@ public sealed class RunResultBuiltinTool(
         var worktree = worktrees.ResolveIsolated(context.UserId, run.Id);
         var hasChanges = worktree is not null
             && !string.IsNullOrWhiteSpace(
-                await WorktreeService.StatusPorcelainAsync(worktree, ct));
+                await WorktreeService.DiffAsync(worktree, ct, stat: true));
         var reviewHint = hasChanges
             ? "\n\n[worktree isolado com mudanças pendentes — revise com "
                 + "builtin_worktree_diff run_id=" + run.Id + " e mergeie com "
