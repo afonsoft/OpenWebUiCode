@@ -286,7 +286,6 @@ public sealed class EvalKernelService : IDisposable
             {
                 result = new EvalKernelBridgeResult(false, Error: ex.Message);
             }
-            audits.Add(new EvalKernelBridgeAudit(name, result.Ok, ElapsedMs(started), result.Refused));
             string response;
             try
             {
@@ -304,12 +303,18 @@ public sealed class EvalKernelService : IDisposable
             }
             catch (Exception ex) when (ex is JsonException or NotSupportedException)
             {
+                result = result with
+                {
+                    Ok = false,
+                    Error = "bridge result serialization failed: " + ex.GetType().Name,
+                };
                 response = JsonSerializer.Serialize(new
                 {
                     type = "bridge_result", id, ok = false,
-                    error = "bridge result serialization failed: " + ex.GetType().Name,
+                    error = result.Error,
                 });
             }
+            audits.Add(new EvalKernelBridgeAudit(name, result.Ok, ElapsedMs(started), result.Refused));
             await _process.StandardInput.WriteLineAsync(response);
             await _process.StandardInput.FlushAsync();
         }

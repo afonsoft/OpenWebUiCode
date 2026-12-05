@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -238,6 +241,127 @@ public class EvalKernelTests
         Assert.That(JsonBool(result, "truncated"), Is.True);
         Assert.That(result.Text, Does.Contain("truncada"));
         Assert.That(result.Text.Length, Is.LessThan(30000));
+    }
+
+    [Test]
+    public async Task EvalKernel_LinhasProtocoloInvalidasSaoIgnoradas()
+    {
+        var result = await Run(Tool(), Ctx(),
+            "import sys\n"
+            + "p=sys.modules['__main__']._proto\n"
+            + "p.write('not-json\\n')\n"
+            + "p.flush()\n"
+            + "p.write('{\"type\":\"result\",\"id\":\"wrong\"}\\n')\n"
+            + "p.flush()\n"
+            + "print('depois')");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonString(result, "status"), Is.EqualTo("ok"), result.Text);
+            Assert.That(JsonString(result, "stdout"), Does.Contain("depois"));
+        });
+    }
+
+    [Test]
+    public async Task EvalKernel_SerializacaoDaBridgeFalhaViraErroAuditado()
+    {
+        var cycle = new Cycle();
+        cycle.Self = cycle;
+        var result = await _kernels.RunAsync(
+            Ctx(), "tool('file_read', {'path':'x'})", TimeSpan.FromSeconds(10), null, null,
+            (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(true, Result: cycle)),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ErrorType, Is.EqualTo("RuntimeError"), result.Error);
+            Assert.That(result.Error, Does.Contain("bridge result serialization failed"));
+            Assert.That(result.Bridge[0].Ok, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task EvalKernel_SandboxComRedeConfiguradaExecuta()
+    {
+        var launch = new EvalKernelLaunchOptions(
+            "r1", new SandboxScope([], [], [], [], NetworkEnabled: true));
+        var result = await _kernels.RunAsync(
+            Ctx(), "print('network-scope-ok')", TimeSpan.FromSeconds(10), null, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None, launch);
+        Assert.That(result.Stdout, Does.Contain("network-scope-ok"), result.Error + result.Stderr);
+    }
+
+    [Test]
+    public async Task EvalKernel_StatusAposMorteInformaNaoVivo()
+    {
+        var tool = Tool();
+        var ctx = Ctx();
+        await Run(tool, ctx, "import os\nos._exit(0)");
+        var status = await tool.ExecuteAsync(Args(new { action = "status" }), ctx, CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonBool(status, "exists"), Is.True);
+            Assert.That(JsonBool(status, "alive"), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task EvalKernel_BridgeSemRegistrySemToolOuRecusadaRetornaErro()
+    {
+        var noRegistry = await Run(
+            Tool(new ServiceCollection().BuildServiceProvider()), Ctx("r-no-registry"),
+            "tool('file_read', {'path':'x'})");
+        Assert.That(JsonString(noRegistry, "error"), Does.Contain("registry não resolvido"));
+    }
+
+    [Test]
+    public async Task EvalKernel_BridgeRegistryPathsSaoEstruturados()
+    {
+        var emptyServices = new ServiceCollection()
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
+            .AddScoped<BuiltinToolRegistry>()
+            .BuildServiceProvider();
+        var missing = await Run(Tool(emptyServices), Ctx("r-missing-tool"),
+            "tool('file_read', {'path':'x'})");
+        Assert.That(JsonString(missing, "error"), Does.Contain("não registrada"));
+
+        await File.WriteAllTextAsync(Path.Join(_workspace, "ok.txt"), "ok", CancellationToken.None);
+        var refused = await Run(Tool(BridgeProvider()), Ctx("r-refused"),
+            "tool('file_read', {'path':'../outside.txt'})");
+        Assert.That(JsonString(refused, "error"), Does.Contain("outside"));
+    }
+
+    [Test]
+    public async Task EvalKernel_ConfigSandboxCarregaEscopo()
+    {
+        var dbPath = Path.Join(_root, "config.db");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={dbPath}").Options;
+        await using var db = new AppDbContext(options);
+        db.Database.EnsureCreated();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
+        var tool = new EvalKernelBuiltinTool(_kernels, config: config);
+
+        var result = await Run(tool, Ctx("r-config-sandbox"), "print('config-sandbox-ok')");
+        Assert.That(result.Text, Does.Contain("config-sandbox-ok"));
+    }
+
+    [Test]
+    public async Task EvalKernel_ResetInexistenteInformaFalse()
+    {
+        var result = await Tool().ExecuteAsync(Args(new { action = "reset" }), Ctx("r-no-kernel"), CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("nenhum kernel existia"));
+            Assert.That(JsonBool(result, "existed"), Is.False);
+        });
+    }
+
+    private sealed class Cycle
+    {
+        public Cycle? Self { get; set; }
     }
 
     private static IServiceProvider BridgeProvider()

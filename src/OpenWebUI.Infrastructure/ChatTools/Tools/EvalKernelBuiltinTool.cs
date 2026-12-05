@@ -121,6 +121,11 @@ public sealed class EvalKernelBuiltinTool(
         {
             return new EvalKernelBridgeResult(false, Error: "bridge unavailable: builtin registry não resolvido");
         }
+        if (registry.TierOfName(name) is null)
+        {
+            return new EvalKernelBridgeResult(false,
+                Error: $"bridge unavailable: tool '{name}' não registrada");
+        }
         var tool = new Tool
         {
             Id = $"builtin:{name}",
