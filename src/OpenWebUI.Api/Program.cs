@@ -264,6 +264,7 @@ builder.Services.AddScoped<IBuiltinChatTool, FileGrepBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, FileGlobBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, FileWriteBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, FileEditBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, HashlineEditBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, ApplyPatchBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, NotebookReadBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, NotebookEditBuiltinTool>();

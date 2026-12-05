@@ -176,14 +176,16 @@ public sealed class FileReadBuiltinTool(
                 "properties": {
                   "path": { "type": "string" },
                   "offset": { "type": "integer", "default": 1 },
-                  "limit": { "type": "integer", "default": 400 }
+                  "limit": { "type": "integer", "default": 400 },
+                  "hashline": { "type": "boolean", "default": false }
                 },
                 "required": ["path"]
               },
               "description": "Batch: read up to 20 files in one call (mutually exclusive with 'path')."
             },
             "offset": { "type": "integer", "description": "First line (1-based, default 1).", "default": 1 },
-            "limit": { "type": "integer", "description": "Lines to read (default 400, max 2000).", "default": 400 }
+            "limit": { "type": "integer", "description": "Lines to read (default 400, max 2000).", "default": 400 },
+            "hashline": { "type": "boolean", "description": "Include content snapshot hash for anchored hashline editing.", "default": false }
           }
         }
         """;
@@ -244,6 +246,8 @@ public sealed class FileReadBuiltinTool(
         var sb = new StringBuilder();
         var results = new List<object>();
         var usedChars = 0;
+        var inheritedHashline = args.TryGetProperty("hashline", out var ghl)
+            && ghl.ValueKind is JsonValueKind.True;
         foreach (var item in pathsElem.EnumerateArray())
         {
             var itemPath = item.ValueKind is JsonValueKind.Object
@@ -260,7 +264,10 @@ public sealed class FileReadBuiltinTool(
                 continue;
             }
 
-            var (one, ok) = await ReadOneAsync(itemPath, item, context, ct);
+            var itemInheritsHashline = inheritedHashline
+                && !(item.ValueKind is JsonValueKind.Object
+                    && item.TryGetProperty("hashline", out _));
+            var (one, ok) = await ReadOneAsync(itemPath, item, context, ct, itemInheritsHashline);
             sb.AppendLine(one.Text);
             sb.AppendLine();
             usedChars += one.Text.Length;
@@ -276,7 +283,7 @@ public sealed class FileReadBuiltinTool(
     /// marca sucesso/erro para o índice do lote.</summary>
     private async Task<(BuiltinToolResult Result, bool Ok)> ReadOneAsync(
         string? path, JsonElement args, BuiltinToolContext context,
-        CancellationToken ct)
+        CancellationToken ct, bool inheritedHashline = false)
     {
         if (HistoryResourceService.IsHistoryUri(path))
         {
@@ -288,7 +295,7 @@ public sealed class FileReadBuiltinTool(
         // arquivo gerenciado devolvido pelo marcador de truncamento.
         if (Path.IsPathRooted(path) && toolOutputs.TryResolveManaged(path) is { } managed)
         {
-            return await ReadFileAsync(managed, managed, args, ct);
+            return await ReadFileAsync(managed, managed, args, ct, inheritedHashline);
         }
 
         // ref://alias/path — referência anexada (somente-leitura; RF-003).
@@ -301,7 +308,7 @@ public sealed class FileReadBuiltinTool(
             {
                 return (new BuiltinToolResult(refError!), false);
             }
-            return await ReadFileAsync(target.Full, target.Display, args, ct);
+            return await ReadFileAsync(target.Full, target.Display, args, ct, inheritedHashline);
         }
 
         var full = WorkspaceFiles.ResolveInsideOrExternal(
@@ -312,7 +319,7 @@ public sealed class FileReadBuiltinTool(
         }
 
         var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
-        return await ReadFileAsync(full, rel, args, ct);
+        return await ReadFileAsync(full, rel, args, ct, inheritedHashline);
     }
 
     /// <summary>Ramo history:// — transcript paginado igual ao de arquivo.</summary>
@@ -349,7 +356,8 @@ public sealed class FileReadBuiltinTool(
 
     /// <summary>Leitura paginada comum (workspace ou arquivo gerenciado allowlisted).</summary>
     private static async Task<(BuiltinToolResult Result, bool Ok)> ReadFileAsync(
-        string full, string displayPath, JsonElement args, CancellationToken ct)
+        string full, string displayPath, JsonElement args, CancellationToken ct,
+        bool inheritedHashline = false)
     {
         if (Directory.Exists(full))
         {
@@ -381,8 +389,18 @@ public sealed class FileReadBuiltinTool(
         var limit = args.TryGetProperty("limit", out var l) && l.TryGetInt32(out var lim)
             ? Math.Clamp(lim, 1, 2000) : 400;
 
-        var lines = (await File.ReadAllLinesAsync(full, ct));
-        var sb = new StringBuilder($"{displayPath} ({lines.Length} linhas)\n");
+        var content = await File.ReadAllTextAsync(full, ct);
+        var lines = HashlineSnapshot.LogicalLines(content);
+        var hashline = inheritedHashline
+            || (args.TryGetProperty("hashline", out var hl)
+                && hl.ValueKind is JsonValueKind.True);
+        var snapshot = hashline ? HashlineSnapshot.Compute(content) : null;
+        var sb = new StringBuilder();
+        if (snapshot is not null)
+        {
+            sb.Append($"[{displayPath}#{snapshot}]\n");
+        }
+        sb.Append($"{displayPath} ({lines.Length} linhas)\n");
         for (var i = offset - 1; i < lines.Length && i < offset - 1 + limit; i++)
         {
             sb.Append($"{i + 1,6}: {lines[i]}\n");
@@ -397,6 +415,7 @@ public sealed class FileReadBuiltinTool(
         return (new BuiltinToolResult(sb.ToString().TrimEnd(), new
         {
             path = displayPath,
+            snapshot = hashline ? snapshot : null,
             totalLines = lines.Length,
             offset,
             limit,
@@ -867,7 +886,8 @@ public sealed class FileEditBuiltinTool(
             "path": { "type": "string", "description": "Path relative to the workspace." },
             "old_string": { "type": "string", "description": "Snippet to replace; exact match wins, then deterministic whitespace fallbacks." },
             "new_string": { "type": "string", "description": "Replacement snippet." },
-            "replace_all": { "type": "boolean", "description": "true = replace every occurrence.", "default": false }
+            "replace_all": { "type": "boolean", "description": "true = replace every occurrence.", "default": false },
+            "expected_hash": { "type": "string", "description": "Optional file_read hashline snapshot; stale snapshots are rejected before editing." }
           },
           "required": ["path", "old_string", "new_string"]
         }
@@ -906,6 +926,20 @@ public sealed class FileEditBuiltinTool(
         }
 
         var oldText = await File.ReadAllTextAsync(full, ct);
+        if (args.TryGetProperty("expected_hash", out var eh)
+            && eh.ValueKind is JsonValueKind.String
+            && eh.GetString() is { Length: > 0 } expectedHash)
+        {
+            var currentHash = HashlineSnapshot.Compute(oldText);
+            if (!HashlineSnapshot.Matches(expectedHash, currentHash))
+            {
+                var relPath = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
+                return new BuiltinToolResult(
+                    $"snapshot_stale em '{relPath}': esperado {expectedHash}, atual {currentHash}. "
+                    + "Releia com file_read hashline=true antes de editar.",
+                    new { error = "snapshot_stale", path = relPath, expected = expectedHash, current = currentHash });
+            }
+        }
         var occurrences = Occurrences(oldText, oldString);
         var replaceAll = args.TryGetProperty("replace_all", out var ra)
             && ra.ValueKind is JsonValueKind.True;
