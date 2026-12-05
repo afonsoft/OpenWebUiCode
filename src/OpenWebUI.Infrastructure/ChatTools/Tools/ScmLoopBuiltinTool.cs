@@ -16,16 +16,17 @@ public sealed class ScmLoopBuiltinTool(
 {
     public string Name => "scm_loop";
     public string Description =>
-        "Run the structured source-control loop: status, prepare_branch, commit, push, open_pr, checks and merge_pr. Never force-pushes or bypasses hooks; autonomous merge requires explicit configuration.";
+        "Run the structured source-control loop: status, branch, commit, push, PR, checks, merge, safe sync/conflict handling and commit split planning. Never force-pushes or bypasses hooks.";
     public ApprovalTier Tier => ApprovalTier.Exec;
     public string ParametersJson => """
         {"type":"object","properties":{
-          "action":{"type":"string","enum":["status","prepare_branch","commit","push","open_pr","checks","merge_pr"]},
+          "action":{"type":"string","enum":["status","prepare_branch","commit","push","open_pr","checks","merge_pr","sync_branch","conflict_status","finish_sync","abort_sync","split_plan"]},
           "slug":{"type":"string"},"message":{"type":"string"},
           "files":{"type":"array","items":{"type":"string"}},"all":{"type":"boolean"},
           "title":{"type":"string"},"body":{"type":"string"},"base":{"type":"string"},"draft":{"type":"boolean"},
           "number":{"type":"integer"},"waitSeconds":{"type":"integer"},
-          "method":{"type":"string","enum":["merge","squash","rebase"]},"deleteBranch":{"type":"boolean"},"confirm":{"type":"boolean"},"setUpstream":{"type":"boolean"}
+          "method":{"type":"string","enum":["merge","squash","rebase"]},"deleteBranch":{"type":"boolean"},"confirm":{"type":"boolean"},"setUpstream":{"type":"boolean"},
+          "mode":{"type":"string","enum":["ff-only","rebase"]},"onto":{"type":"string"},"groups":{"type":"array","items":{"type":"object"}}
         },"required":["action"]}
         """;
 
@@ -48,6 +49,11 @@ public sealed class ScmLoopBuiltinTool(
                 "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
                 "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
                 "merge_pr" => await MergePrAsync(workdir, binding, args, context.UserId, ct),
+                "sync_branch" => await SyncBranchAsync(workdir, args, context.UserId, ct),
+                "conflict_status" => await ConflictStatusAsync(workdir, context.UserId, ct),
+                "finish_sync" => await FinishSyncAsync(workdir, context.UserId, ct),
+                "abort_sync" => await AbortSyncAsync(workdir, args, context.UserId, ct),
+                "split_plan" => await SplitPlanAsync(workdir, args, ct),
                 _ => new ScmOutcome(false, Error: $"action '{action}' desconhecida"),
             };
             return Result(action, (ScmOutcome)outcome, secrets);
@@ -219,6 +225,291 @@ public sealed class ScmLoopBuiltinTool(
 
     private static string ShellQuote(string value) =>
         "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
+
+    private async Task<ScmOutcome> SyncBranchAsync(string workdir, JsonElement args, string userId, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        if (status.ProtectedBranch)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "sync em branch protegida recusado — execute prepare_branch");
+        if (status.Branch == "HEAD")
+            return new ScmOutcome(false, Branch: status.Branch, Error: "sync com HEAD detached recusado — execute prepare_branch");
+        var dirty = !string.IsNullOrWhiteSpace((await Git(workdir, ct, "status", "--porcelain")).Out);
+        if (dirty)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "worktree dirty — commit/stash/descarte antes de sync_branch");
+        var currentState = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
+        if (currentState.InProgress)
+            return new ScmOutcome(false, Branch: status.Branch, Error: $"{currentState.Operation} já está em andamento — use finish_sync ou abort_sync");
+
+        var mode = ReadString(args, "mode") ?? "ff-only";
+        if (mode is not ("ff-only" or "rebase")) throw new ArgumentException("mode inválido — use ff-only ou rebase.");
+        var requestedOnto = ReadString(args, "onto")?.Trim();
+        var ontoBranch = string.IsNullOrWhiteSpace(requestedOnto)
+            ? status.DefaultBranch ?? "main"
+            : requestedOnto!;
+        if (ontoBranch.StartsWith('-') || ontoBranch.Any(char.IsWhiteSpace))
+            throw new ArgumentException("onto inválido.");
+        var beforeSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        var fetch = await Git(workdir, ct, "fetch", "origin", "--prune");
+        if (!fetch.Ok)
+            return new ScmOutcome(false, Branch: status.Branch, Sha: beforeSha, Error: Limit(fetch.Err + fetch.Out));
+
+        var target = requestedOnto is not null
+            ? ontoBranch
+            : (await Git(workdir, ct, "rev-parse", "--verify", "--quiet", $"refs/remotes/origin/{ontoBranch}")).Ok
+                ? $"origin/{ontoBranch}"
+                : ontoBranch;
+        if (!(await Git(workdir, ct, "rev-parse", "--verify", "--quiet", target + "^{commit}")).Ok)
+            return new ScmOutcome(false, Branch: status.Branch, Sha: beforeSha, Error: $"onto '{target}' não existe");
+
+        if ((await Git(workdir, ct, "merge-base", "--is-ancestor", target, "HEAD")).Ok)
+        {
+            return new ScmOutcome(true, new
+            {
+                synced = false, alreadyUpToDate = true, mode, branch = status.Branch, onto = target,
+                beforeSha, afterSha = beforeSha, state = "up-to-date"
+            }, Branch: status.Branch, Sha: beforeSha);
+        }
+
+        if (mode == "ff-only"
+            && !(await Git(workdir, ct, "merge-base", "--is-ancestor", "HEAD", target)).Ok)
+        {
+            return new ScmOutcome(false, new
+            {
+                synced = false, alreadyUpToDate = false, mode, branch = status.Branch, onto = target,
+                beforeSha, afterSha = beforeSha, state = "diverged"
+            }, Branch: status.Branch, Sha: beforeSha,
+                Error: "branch divergiu — mode=ff-only não faz merge/rebase implícito");
+        }
+
+        var operation = mode == "ff-only"
+            ? await Git(workdir, ct, "merge", "--ff-only", target)
+            : await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), "rebase", target);
+        var state = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
+        var afterSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        if (!operation.Ok && state.InProgress)
+        {
+            return new ScmOutcome(false, new
+            {
+                synced = false, alreadyUpToDate = false, mode, branch = status.Branch, onto = target,
+                beforeSha, afterSha, state = "conflicted", conflicts = state.Files.Select(f => new { path = f.Path, status = f.Status }).ToArray()
+            }, Branch: status.Branch, Sha: afterSha,
+                Error: $"{mode} encontrou conflito — resolva os arquivos e use finish_sync, ou abort_sync");
+        }
+        if (!operation.Ok)
+        {
+            return new ScmOutcome(false, Branch: status.Branch, Sha: afterSha,
+                Error: Limit(operation.Err + operation.Out));
+        }
+
+        return new ScmOutcome(true, new
+        {
+            synced = afterSha != beforeSha, alreadyUpToDate = false, mode, branch = status.Branch, onto = target,
+            beforeSha, afterSha, state = "clean"
+        }, Branch: status.Branch, Sha: afterSha);
+    }
+
+    private async Task<ScmOutcome> ConflictStatusAsync(string workdir, string userId, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        var state = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
+        return new ScmOutcome(true, new
+        {
+            inProgress = state.InProgress,
+            operation = state.Operation,
+            files = state.Files.Select(f => new { path = f.Path, status = f.Status }).ToArray(),
+            canContinue = state.InProgress && state.Files.Count == 0,
+            canAbort = state.InProgress,
+        }, Branch: status.Branch);
+    }
+
+    private async Task<ScmOutcome> FinishSyncAsync(string workdir, string userId, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        if (status.ProtectedBranch)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "operação de sync em branch protegida recusada");
+        var state = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
+        if (!state.InProgress)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "nenhuma operação de sync em andamento");
+        if (state.Files.Count > 0)
+            return new ScmOutcome(false, Branch: status.Branch,
+                Error: $"ainda há {state.Files.Count} arquivo(s) unmerged — resolva e rode git add antes de finish_sync");
+        var beforeSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        var operation = state.Operation == "rebase"
+            ? await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), "rebase", "--continue")
+            : await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), "commit", "--no-edit");
+        var afterState = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
+        var afterSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        if (!operation.Ok)
+        {
+            return new ScmOutcome(false, new
+            {
+                finished = false, operation = state.Operation, beforeSha, afterSha,
+                state = afterState.InProgress ? "conflicted" : "error",
+                conflicts = afterState.Files.Select(f => new { path = f.Path, status = f.Status }).ToArray(),
+            }, Branch: status.Branch, Sha: afterSha, Error: Limit(operation.Err + operation.Out));
+        }
+        return new ScmOutcome(true, new
+        {
+            finished = true, operation = state.Operation, beforeSha, afterSha,
+            state = afterState.InProgress ? afterState.Operation : "clean",
+        }, Branch: status.Branch, Sha: afterSha);
+    }
+
+    private async Task<ScmOutcome> AbortSyncAsync(string workdir, JsonElement args, string userId, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        if (status.ProtectedBranch)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "operação de sync em branch protegida recusada");
+        if (!args.TryGetProperty("confirm", out var confirm) || confirm.ValueKind is not JsonValueKind.True)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "abort_sync exige confirm=true");
+        var state = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
+        if (!state.InProgress)
+            return new ScmOutcome(false, Branch: status.Branch, Error: "nenhuma operação de sync em andamento");
+        var beforeSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        var operation = state.Operation == "rebase"
+            ? await Git(workdir, ct, "rebase", "--abort")
+            : await Git(workdir, ct, "merge", "--abort");
+        var afterSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        if (!operation.Ok)
+            return new ScmOutcome(false, Branch: status.Branch, Sha: afterSha, Error: Limit(operation.Err + operation.Out));
+        return new ScmOutcome(true, new
+        {
+            aborted = true, operation = state.Operation, beforeSha, afterSha, state = "clean"
+        }, Branch: status.Branch, Sha: afterSha);
+    }
+
+    private async Task<ScmOutcome> SplitPlanAsync(string workdir, JsonElement args, CancellationToken ct)
+    {
+        var status = await StatusAsync(workdir, null, ct);
+        if (!status.Success) return status;
+        var changed = await ChangedPathsAsync(workdir, ct);
+        var requested = ReadRequestedGroups(workdir, args, changed, out var validationError);
+        if (validationError is not null)
+            return new ScmOutcome(false, Branch: status.Branch, Error: validationError);
+        var groups = requested ?? InferSplitGroups(changed);
+        var grouped = groups.SelectMany(g => g.Files).ToHashSet(StringComparer.Ordinal);
+        var unmatched = changed.Where(path => !grouped.Contains(path)).ToArray();
+        return new ScmOutcome(true, new
+        {
+            dryRun = true,
+            groups = groups.Select(g => new { name = g.Name, files = g.Files, reason = g.Reason }).ToArray(),
+            unmatched,
+        }, Branch: status.Branch);
+    }
+
+    private sealed record SplitGroup(string Name, string[] Files, string Reason);
+
+    private static List<SplitGroup>? ReadRequestedGroups(string workdir, JsonElement args, IReadOnlyCollection<string> changed, out string? error)
+    {
+        error = null;
+        if (!args.TryGetProperty("groups", out var element) || element.ValueKind is not JsonValueKind.Array)
+            return null;
+        var groups = new List<SplitGroup>();
+        var order = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            order++;
+            if (item.ValueKind is not JsonValueKind.Object
+                || !item.TryGetProperty("name", out var nameElement) || nameElement.ValueKind is not JsonValueKind.String
+                || !item.TryGetProperty("files", out var filesElement) || filesElement.ValueKind is not JsonValueKind.Array)
+            {
+                error = $"group {order}: name/files são obrigatórios";
+                return null;
+            }
+            var files = filesElement.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String
+                ? x.GetString()!
+                : throw new ArgumentException("groups.files deve conter apenas strings.")).ToArray();
+            if (files.Length == 0)
+            {
+                error = $"group {order}: files vazio";
+                return null;
+            }
+            foreach (var file in files)
+            {
+                ValidateInside(workdir, file);
+                if (!changed.Contains(file))
+                {
+                    error = $"group {order}: arquivo '{file}' não está modificado no status";
+                    return null;
+                }
+            }
+            var name = nameElement.GetString()!.Trim();
+            if (name.Length == 0 || name.Any(char.IsWhiteSpace))
+            {
+                error = $"group {order}: name inválido";
+                return null;
+            }
+            if (groups.Any(g => string.Equals(g.Name, name, StringComparison.Ordinal)))
+            {
+                error = $"group {order}: name duplicado '{name}'";
+                return null;
+            }
+            if (files.Distinct(StringComparer.Ordinal).Count() != files.Length
+                || groups.SelectMany(g => g.Files).Intersect(files, StringComparer.Ordinal).Any())
+            {
+                error = $"group {order}: arquivo duplicado";
+                return null;
+            }
+            groups.Add(new SplitGroup(name, files.OrderBy(x => x, StringComparer.Ordinal).ToArray(), "grupo explícito do caller"));
+        }
+        return groups.OrderBy(g => g.Name, StringComparer.Ordinal).ToList();
+    }
+
+    private static List<SplitGroup> InferSplitGroups(IReadOnlyCollection<string> changed) => changed
+        .GroupBy(path => path.Contains('/') ? path.Split('/')[0] : "root", StringComparer.Ordinal)
+        .OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => new SplitGroup(
+            g.Key,
+            g.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
+            g.Key == "root" ? "arquivos na raiz do repositório" : $"agrupamento determinístico por top-level path '{g.Key}'"))
+        .ToList();
+
+    private static async Task<IReadOnlyCollection<string>> ChangedPathsAsync(string workdir, CancellationToken ct)
+    {
+        var status = await Git(workdir, ct, "status", "--porcelain=v1", "-z", "--untracked-files=all");
+        var entries = status.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var paths = new List<string>();
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            if (entry.Length < 4) continue;
+            paths.Add(entry[3..]);
+            if (entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C') i++;
+        }
+        return paths.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+    }
+
+    private sealed record ConflictFile(string Path, string Status);
+    private sealed record SyncState(bool InProgress, string? Operation, IReadOnlyList<ConflictFile> Files);
+
+    private static async Task<SyncState> ReadSyncStateAsync(string workdir, string workspaceRoot, CancellationToken ct)
+    {
+        var gitDirValue = (await Git(workdir, ct, "rev-parse", "--git-dir")).Out.Trim();
+        var gitDir = Path.GetFullPath(Path.IsPathRooted(gitDirValue) ? gitDirValue : Path.Join(workdir, gitDirValue));
+        if (!IsUnder(gitDir, workdir) && !IsUnder(gitDir, workspaceRoot))
+            throw new ArgumentException("metadados git fora do workspace autorizado.");
+        var rebase = Directory.Exists(Path.Join(gitDir, "rebase-merge"))
+            || Directory.Exists(Path.Join(gitDir, "rebase-apply"));
+        var merge = File.Exists(Path.Join(gitDir, "MERGE_HEAD"));
+        var operation = rebase ? "rebase" : merge ? "merge" : null;
+        var unmerged = await Git(workdir, ct, "status", "--porcelain=v1", "-z", "--untracked-files=no");
+        var files = unmerged.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(entry => entry.Length >= 4 && entry[..2] is "DD" or "AU" or "UD" or "UA" or "DU" or "AA" or "UU")
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .Select(entry => new ConflictFile(entry[3..], entry[..2]))
+            .ToArray();
+        return new SyncState(operation is not null, operation, files);
+    }
+
+    private static IReadOnlyDictionary<string, string> NonInteractiveGitEnv() => new Dictionary<string, string>
+    {
+        ["GIT_EDITOR"] = "true",
+        ["GIT_SEQUENCE_EDITOR"] = "true",
+    };
 
     private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, IReadOnlyDictionary<string, string> env, CancellationToken ct)
     {
