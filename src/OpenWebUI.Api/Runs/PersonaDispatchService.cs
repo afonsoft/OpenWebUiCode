@@ -38,6 +38,7 @@ public sealed class PersonaDispatchService(
     private static readonly HashSet<string> ExecuteTools = new(StringComparer.OrdinalIgnoreCase)
     {
         "shell_exec", "code_interpreter", "job_kill",
+        "debug_session", "eval_kernel", "scm_loop",
     };
 
     /// <summary>Tools de leitura permitidas no guardrail <c>strict</c>.</summary>

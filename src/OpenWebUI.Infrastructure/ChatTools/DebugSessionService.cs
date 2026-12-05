@@ -20,22 +20,28 @@ internal sealed record DebugLaunch(
     IAsyncDisposable? Companion = null,
     string? Warning = null);
 
+/// <summary>Breakpoints enviados antes de configurationDone.</summary>
+internal sealed record DebugInitialBreakpoints(
+    string Path, IReadOnlyList<Dictionary<string, object?>> Breakpoints);
+
 /// <summary>Lifecycle efêmero de sessões Debug Adapter Protocol.</summary>
 public sealed class DebugSessionService : IAsyncDisposable
 {
-    private const int MaxSessions = 16;
+    private const int DefaultMaxSessions = 16;
     private static readonly TimeSpan IdleTtl = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(10);
     private readonly TimeSpan _requestTimeout;
+    private readonly int _maxSessions;
     private readonly ConcurrentDictionary<string, DebugSession> _sessions = new();
     private readonly CancellationTokenSource _cleanupCts = new();
     private readonly Task _cleanupLoop;
     private bool _disposed;
 
     /// <summary>Inicia cleanup periódico de sessões idle.</summary>
-    public DebugSessionService(TimeSpan? requestTimeout = null)
+    public DebugSessionService(TimeSpan? requestTimeout = null, int maxSessions = DefaultMaxSessions)
     {
         _requestTimeout = requestTimeout ?? DefaultRequestTimeout;
+        _maxSessions = Math.Max(1, maxSessions);
         _cleanupLoop = Task.Run(CleanupLoopAsync);
     }
 
@@ -50,7 +56,8 @@ public sealed class DebugSessionService : IAsyncDisposable
 
     internal async Task<DebugActionOutcome> StartAsync(
         string key, Func<CancellationToken, Task<DebugLaunch>> launchFactory,
-        JsonElement launch, CancellationToken ct)
+        JsonElement launch, CancellationToken ct,
+        DebugInitialBreakpoints? initialBreakpoints = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         CleanupIdle();
@@ -64,10 +71,15 @@ public sealed class DebugSessionService : IAsyncDisposable
             }
             await session.StopAsync();
             var processLaunch = await launchFactory(ct);
-            await session.StartAsync(processLaunch, launch, ct);
-            EnforceCap();
+            await session.StartAsync(processLaunch, launch, ct, initialBreakpoints);
+            EnforceCap(key);
             var data = session.Warning is null ? null : new { warning = session.Warning };
             return session.Outcome(data, sessionReused: false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            await session.StopAsync();
+            throw;
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException or System.ComponentModel.Win32Exception)
         {
@@ -154,11 +166,18 @@ public sealed class DebugSessionService : IAsyncDisposable
         }
     }
 
-    private void EnforceCap()
+    private void EnforceCap(string currentKey)
     {
-        while (_sessions.Count > MaxSessions)
+        var currentUser = currentKey.Split('\n')[0];
+        while (_sessions.Count > _maxSessions)
         {
-            var victim = _sessions.OrderBy(x => x.Value.LastUsed).FirstOrDefault();
+            // Nunca escolhe a sessão de outro usuário como vítima do limite
+            // global; sem candidato do próprio usuário, o cap vira pressão de
+            // recursos auditável em vez de um canal cross-user de interrupção.
+            var victim = _sessions
+                .Where(x => x.Key.Split('\n')[0] == currentUser && x.Key != currentKey)
+                .OrderBy(x => x.Value.LastUsed)
+                .FirstOrDefault();
             if (victim.Key is null || !_sessions.TryRemove(victim.Key, out var removed))
             {
                 return;
@@ -236,7 +255,7 @@ public sealed class DebugSessionService : IAsyncDisposable
 
         public void Touch() => LastUsed = DateTimeOffset.UtcNow;
 
-        public async Task StartAsync(DebugLaunch processLaunch, JsonElement launch, CancellationToken ct)
+        public async Task StartAsync(DebugLaunch processLaunch, JsonElement launch, CancellationToken ct, DebugInitialBreakpoints? initialBreakpoints = null)
         {
             _companion = processLaunch.Companion;
             Warning = processLaunch.Warning;
@@ -286,17 +305,29 @@ public sealed class DebugSessionService : IAsyncDisposable
                 && capabilities.TryGetProperty("supportsConfigurationDoneRequest", out var supported)
                 && supported.GetBoolean())
             {
-                try
+                if (initialBreakpoints is not null)
                 {
-                    var ready = await Task.WhenAny(_initialized.Task, launchResponse)
-                        .WaitAsync(TimeSpan.FromSeconds(2), ct);
-                    if (ready == launchResponse)
+                    await _initialized.Task.WaitAsync(requestTimeout, ct);
+                    await client.RequestAsync("setBreakpoints", new
                     {
-                        await launchResponse;
-                    }
+                        source = new { path = initialBreakpoints.Path },
+                        breakpoints = initialBreakpoints.Breakpoints,
+                    }, requestTimeout, ct);
                 }
-                catch (TimeoutException)
+                else
                 {
+                    try
+                    {
+                        var ready = await Task.WhenAny(_initialized.Task, launchResponse)
+                            .WaitAsync(TimeSpan.FromSeconds(2), ct);
+                        if (ready == launchResponse)
+                        {
+                            await launchResponse;
+                        }
+                    }
+                    catch (TimeoutException)
+                    {
+                    }
                 }
                 await client.RequestAsync("configurationDone", null, requestTimeout, ct);
             }
@@ -334,6 +365,12 @@ public sealed class DebugSessionService : IAsyncDisposable
             throw new InvalidOperationException("adapter não retornou threads");
         }
 
+        public void MarkRunning()
+        {
+            State = "running";
+            FrameId = null;
+        }
+
         public void AppendOutput(string text)
         {
             lock (_output)
@@ -349,7 +386,9 @@ public sealed class DebugSessionService : IAsyncDisposable
         {
             lock (_output)
             {
-                return _output.ToString();
+                var text = _output.ToString();
+                _output.Clear();
+                return text;
             }
         }
 

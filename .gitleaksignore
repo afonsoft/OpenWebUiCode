@@ -13,3 +13,4 @@ d3ffa5cd32e3561d0ad131aed29de6f0d41303bb:tests/OpenWebUI.Api.Tests/ToolOutputSer
 7b1c777cb1e914a18bfbc6d915c14ea717c4e65a:src/OpenWebUI.Client/wwwroot/lib/xterm/xterm.js:generic-api-key:1
 c4d1d80a7153e299d2f6ee7915b0a10126bbbda2:tests/OpenWebUI.Api.Tests/RetrievalEndpointsTests.cs:generic-api-key:231
 dfaf3b0015b12fd3db38f011052dd443e1d1a989:.devin/skills/composio-mcp/SKILL.md:generic-api-key:340
+2151fc5e0e918062add67abdefc794431fe77e2a:tests/OpenWebUI.Api.Tests/DebugSessionBuiltinToolTests.cs:generic-api-key:291

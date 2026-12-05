@@ -51,7 +51,7 @@ public static class BwrapBuilder
     public static ProcessStartInfo Build(
         string bwrapPath, string command, string workspacePath,
         SandboxScope scope, int? proxyPort,
-        IReadOnlyDictionary<string, string>? env)
+        IReadOnlyDictionary<string, string>? env, bool clearEnvironment = false)
     {
         var psi = new ProcessStartInfo
         {
@@ -69,6 +69,10 @@ public static class BwrapBuilder
         // /dev mínimo com null/zero/random: comandos POSIX comuns (e o
         // protocolo do shell persistente) usam /dev/null sem expor devices reais.
         args.Add("--dev"); args.Add("/dev");
+        if (clearEnvironment)
+        {
+            args.Add("--clearenv");
+        }
 
         AddFilesystemBinds(args, workspacePath, scope);
         AddFakeHome(args);
