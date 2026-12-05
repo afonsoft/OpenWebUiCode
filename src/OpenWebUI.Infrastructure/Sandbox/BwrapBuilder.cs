@@ -51,7 +51,7 @@ public static class BwrapBuilder
     public static ProcessStartInfo Build(
         string bwrapPath, string command, string workspacePath,
         SandboxScope scope, int? proxyPort,
-        IReadOnlyDictionary<string, string>? env)
+        IReadOnlyDictionary<string, string>? env, bool clearEnvironment = false)
     {
         var psi = new ProcessStartInfo
         {
@@ -66,6 +66,10 @@ public static class BwrapBuilder
 
         args.Add("--die-with-parent");
         args.Add("--new-session");
+        if (clearEnvironment)
+        {
+            args.Add("--clearenv");
+        }
 
         AddFilesystemBinds(args, workspacePath, scope);
         AddFakeHome(args);

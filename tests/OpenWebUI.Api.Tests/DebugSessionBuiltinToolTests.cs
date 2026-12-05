@@ -190,6 +190,212 @@ public class DebugSessionBuiltinToolTests
         });
     }
 
+    [Test]
+    public async Task DebugSession_ResultadosAparecemNoTextoParaOAgente()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-003.
+        await using var service = new DebugSessionService();
+        var tool = new DebugSessionBuiltinTool(service);
+        var script = await WriteFakeAdapterAsync();
+        var start = await StartFakeAsync(tool, script);
+        Assert.That(start.Refused, Is.False, start.Text);
+        await WaitForStateAsync(tool, "stopped");
+
+        var stack = await tool.ExecuteAsync(Args("""{"action":"stack"}"""), Ctx(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stack.Text, Does.Contain("main").And.Contain("app.py"));
+            Assert.That(stack.Text, Does.Not.EqualTo($"debug_session stack: {Meta(stack).GetProperty("state").GetString()}"));
+        });
+    }
+
+    [Test]
+    public async Task DebugSession_BreakpointsIniciaisSaoEnviadosAntesDeConfigurationDone()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-004.
+        await using var service = new DebugSessionService();
+        var tool = new DebugSessionBuiltinTool(service);
+        var script = await WriteFakeAdapterAsync();
+        var start = await StartFakeAsync(tool, script,
+            extra: ",\"path\":\"app.py\",\"lines\":[3,7]");
+        Assert.That(start.Refused, Is.False, start.Text);
+        await WaitForStateAsync(tool, "stopped");
+        var output = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
+        Assert.That(JsonSerializer.Serialize(output.Result), Does.Contain("initial_bp=2"));
+    }
+
+    [Test]
+    public async Task DebugSession_OutputConsomeTrechoJaLido()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-006.
+        await using var service = new DebugSessionService();
+        var tool = new DebugSessionBuiltinTool(service);
+        var script = await WriteFakeAdapterAsync();
+        await StartFakeAsync(tool, script);
+        await WaitForStateAsync(tool, "stopped");
+        var first = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
+        var second = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonSerializer.Serialize(first.Result), Does.Contain("program started"));
+            Assert.That(JsonSerializer.Serialize(second.Result), Does.Not.Contain("program started"));
+        });
+    }
+
+    [Test]
+    public async Task DebugSession_ContinueSemEventoContinuedAtualizaEstadoERespeitaThread()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-007/RF-008.
+        await using var service = new DebugSessionService();
+        var tool = new DebugSessionBuiltinTool(service);
+        var script = await WriteFakeAdapterAsync();
+        await StartFakeAsync(tool, script);
+        await WaitForStateAsync(tool, "stopped");
+
+        var cont = await tool.ExecuteAsync(Args("""{"action":"continue","threadId":99}"""), Ctx(), default);
+        var meta = Meta(cont);
+        var stack = await tool.ExecuteAsync(Args("""{"action":"stack","threadId":99}"""), Ctx(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cont.Refused, Is.False, cont.Text);
+            Assert.That(meta.GetProperty("state").GetString(), Is.EqualTo("running"));
+            Assert.That(meta.GetProperty("threadId").GetInt32(), Is.EqualTo(99));
+            Assert.That(JsonSerializer.Serialize(stack.Result), Does.Contain("main-t99"));
+        });
+    }
+
+    [Test]
+    public async Task DebugSession_ErroNoPayloadTambemEhMascarado()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-009.
+        await using var service = new DebugSessionService();
+        var tool = new DebugSessionBuiltinTool(service);
+        var script = await WriteFakeAdapterAsync();
+        await StartFakeAsync(tool, script);
+        await WaitForStateAsync(tool, "stopped");
+        var eval = await tool.ExecuteAsync(Args("""{"action":"evaluate","expression":"secret_error"}"""), Ctx(), default);
+        var serialized = JsonSerializer.Serialize(eval.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(eval.Refused, Is.True);
+            Assert.That(serialized, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(serialized, Does.Not.Contain("sk-debugsecret1234567890"));
+        });
+    }
+
+    [Test]
+    public async Task DebugSession_AdapterNaoHerdaEnvironmentDoServidor()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-010.
+        const string name = "OWUI_TEST_SECRET_ENV";
+        const string secret = "sk-envsecret123456789012345";
+        Environment.SetEnvironmentVariable(name, secret);
+        try
+        {
+            await using var service = new DebugSessionService();
+            var tool = new DebugSessionBuiltinTool(service);
+            var script = await WriteFakeAdapterAsync();
+            await StartFakeAsync(tool, script);
+            await WaitForStateAsync(tool, "stopped");
+            var output = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
+            var serialized = JsonSerializer.Serialize(output.Result);
+            Assert.Multiple(() =>
+            {
+                Assert.That(serialized, Does.Contain("env=missing"));
+                Assert.That(serialized, Does.Not.Contain(secret));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Test]
+    public async Task DebugSession_CapNaoEvitaSessaoDeOutroUsuario()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-011.
+        await using var service = new DebugSessionService(maxSessions: 1);
+        var tool = new DebugSessionBuiltinTool(service);
+        var script = await WriteFakeAdapterAsync();
+        Assert.That((await StartFakeAsync(tool, script, Ctx("user-a"), ",\"session\":\"alpha\"")).Refused, Is.False);
+        Assert.That((await StartFakeAsync(tool, script, Ctx("user-b"), ",\"session\":\"beta\"")).Refused, Is.False);
+        Assert.That((await StartFakeAsync(tool, script, Ctx("user-b"), ",\"session\":\"gamma\"")).Refused, Is.False);
+
+        var alpha = await tool.ExecuteAsync(Args("""{"action":"status","session":"alpha"}"""), Ctx("user-a"), default);
+        var beta = await tool.ExecuteAsync(Args("""{"action":"status","session":"beta"}"""), Ctx("user-b"), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(alpha.Refused, Is.False, alpha.Text);
+            Assert.That(beta.Refused, Is.True, "a segunda sessão do próprio usuário é a vítima, nunca a de outro usuário");
+        });
+    }
+
+    [Test]
+    public async Task DebugSession_CancelamentoNaInicializacaoMataAdapter()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-005.
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Inconclusive("verificação de cmdline usa /proc no Linux");
+        }
+        await using var service = new DebugSessionService(TimeSpan.FromSeconds(5));
+        var tool = new DebugSessionBuiltinTool(service);
+        var script = Path.Join(_workspace, "slow_dap.py");
+        await File.WriteAllTextAsync(script, "import time\nwhile True: time.sleep(1)\n");
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
+        OperationCanceledException? cancellation = null;
+        try
+        {
+            await StartFakeAsync(tool, script, cancellationToken: cts.Token);
+        }
+        catch (OperationCanceledException ex)
+        {
+            cancellation = ex;
+        }
+        Assert.That(cancellation, Is.Not.Null);
+        await Task.Delay(300);
+        Assert.That(ProcessCommandLineContains(script), Is.False);
+    }
+
+    private async Task<BuiltinToolResult> StartFakeAsync(
+        DebugSessionBuiltinTool tool, string script, BuiltinToolContext? context = null,
+        string extra = "", CancellationToken cancellationToken = default)
+    {
+        var startJson = "{\"action\":\"start\",\"adapterCommand\":"
+            + JsonSerializer.Serialize(PythonExecutable())
+            + ",\"adapterArgs\":[" + JsonSerializer.Serialize(script)
+            + "]" + extra + ",\"launch\":{\"program\":\"app.py\"}}";
+        return await tool.ExecuteAsync(Args(startJson), context ?? Ctx(), cancellationToken);
+    }
+
+    private static bool ProcessCommandLineContains(string value)
+    {
+        foreach (var dir in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(dir), out _))
+            {
+                continue;
+            }
+            try
+            {
+                if (File.ReadAllText(Path.Join(dir, "cmdline")).Contains(value, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+        }
+        return false;
+    }
+
     private async Task WaitForStateAsync(DebugSessionBuiltinTool tool, string expected)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
@@ -212,8 +418,8 @@ public class DebugSessionBuiltinToolTests
         return path;
     }
 
-    private BuiltinToolContext Ctx() => new(
-        "u1", "c1", "run1", _workspace,
+    private BuiltinToolContext Ctx(string user = "u1") => new(
+        user, "c1", "run1", _workspace,
         Path.Join(_workspace, "uploads"));
 
     private static JsonElement Args(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -230,8 +436,9 @@ public class DebugSessionBuiltinToolTests
     private static class FakeAdapter
     {
         public const string Source = """
-import sys, json
+import sys, json, os
 seq = 0
+initial_bp_count = 0
 pending_launch = None
 
 def read_msg():
@@ -278,24 +485,34 @@ while True:
         if pending_launch is not None:
             response(pending_launch, {})
             pending_launch = None
-            send({'type':'event','event':'output','body':{'category':'stdout','output':'program started token=sk-debugsecret1234567890\n' + ('A' * 17000) + 'ENDSHOULDNOTAPPEAR\n'}})
+            envsecret = os.environ.get('OWUI_TEST_SECRET_ENV', 'missing')
+            send({'type':'event','event':'output','body':{'category':'stdout','output':'program started token=sk-debugsecret1234567890 initial_bp=%d env=%s\n' % (initial_bp_count, envsecret) + ('A' * 17000) + 'ENDSHOULDNOTAPPEAR\n'}})
             send({'type':'event','event':'stopped','body':{'reason':'breakpoint','threadId':1,'allThreadsStopped':True}})
     elif cmd == 'setBreakpoints':
         bps = req.get('arguments', {}).get('breakpoints', [])
+        if pending_launch is not None:
+            initial_bp_count += len(bps)
         response(req, {'breakpoints':[{'verified':True,'line':bp.get('line')} for bp in bps]})
     elif cmd == 'threads':
         response(req, {'threads':[{'id':1,'name':'main thread'}]})
     elif cmd == 'stackTrace':
-        response(req, {'stackFrames':[{'id':100,'name':'main','source':{'path':'app.py'},'line':3,'column':1}], 'totalFrames':1})
+        thread = req.get('arguments', {}).get('threadId')
+        response(req, {'stackFrames':[{'id':100,'name':'main-t%s' % thread,'source':{'path':'app.py'},'line':3,'column':1}], 'totalFrames':1})
     elif cmd == 'scopes':
         response(req, {'scopes':[{'name':'Locals','variablesReference':200,'expensive':False}]})
     elif cmd == 'variables':
         response(req, {'variables':[{'name':'token','value':'sk-debugsecret1234567890','variablesReference':0},{'name':'long','value':'B' * 17000 + 'ENDLONGSHOULDNOTAPPEAR','variablesReference':0},{'name':'items','value':'list(2)','variablesReference':201,'namedVariables':2}]})
     elif cmd == 'evaluate':
-        response(req, {'result':'2','variablesReference':0})
+        if req.get('arguments', {}).get('expression') == 'secret_error':
+            # resposta de erro com credencial no message
+            obj = {'type':'response','request_seq':req['seq'],'success':False,'command':'evaluate','message':'falhou token=sk-debugsecret1234567890'}
+            send(obj)
+        else:
+            response(req, {'result':'2','variablesReference':0})
     elif cmd in ('continue','pause','next','stepIn','stepOut'):
-        response(req, {})
-        send({'type':'event','event':'stopped','body':{'reason':'step','threadId':1,'allThreadsStopped':True}})
+        response(req, {'threadId':req.get('arguments', {}).get('threadId')})
+        if cmd != 'continue':
+            send({'type':'event','event':'stopped','body':{'reason':'step','threadId':1,'allThreadsStopped':True}})
     elif cmd == 'disconnect':
         response(req, {})
         send({'type':'event','event':'terminated','body':{}})
