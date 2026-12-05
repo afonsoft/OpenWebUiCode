@@ -337,6 +337,9 @@ public class AgentPersonaTests
             Assert.That(toolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(toolIds, Does.Not.Contain("builtin:code_interpreter"));
             Assert.That(toolIds, Does.Not.Contain("builtin:job_kill"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:debug_session"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:eval_kernel"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:scm_loop"));
             Assert.That(toolIds, Does.Contain("builtin:file_write"));
         });
     }
