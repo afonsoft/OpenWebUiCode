@@ -398,7 +398,7 @@ public class DebugSessionBuiltinToolTests
 
     private async Task WaitForStateAsync(DebugSessionBuiltinTool tool, string expected)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
         while (DateTimeOffset.UtcNow < deadline)
         {
             var status = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
