@@ -1538,7 +1538,7 @@ public sealed class ChatRunExecutor(
                     RunRecoveryPlanner.SerializeCheckpoint(checkpoint), t),
             // RF-001/004: ids das calls do round — base do settle
             // de órfãs na retomada.
-            OnStepFinishedAsync: (round, step, t) =>
+            OnStepFinishedAsync: async (round, step, t) =>
             {
                 // Acumula tokens do step para o veto de budget —
                 // o record só vai ao ledger no fim da run.
@@ -1547,7 +1547,25 @@ public sealed class ChatRunExecutor(
                     _runPromptTokens += stepUsage.PromptTokens;
                     _runCompletionTokens += stepUsage.CompletionTokens;
                 }
-                return runEvents.AppendAsync(run.Id,
+                if (step.StreamInterventions is { Count: > 0 })
+                {
+                    foreach (var intervention in step.StreamInterventions)
+                    {
+                        await runEvents.AppendAsync(run.Id,
+                            RunEventWriter.Types.StreamIntervention,
+                            new
+                            {
+                                round,
+                                action = intervention.Action.ToString().ToLowerInvariant(),
+                                intervention.Code,
+                                intervention.Confidence,
+                                intervention.Rule,
+                                reason = intervention.Reason is { Length: > 240 }
+                                    ? intervention.Reason[..240] : intervention.Reason,
+                            }, t);
+                    }
+                }
+                await runEvents.AppendAsync(run.Id,
                     RunEventWriter.Types.StepFinished,
                     new
                     {

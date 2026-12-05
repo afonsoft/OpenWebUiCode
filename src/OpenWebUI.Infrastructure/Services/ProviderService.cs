@@ -10,6 +10,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Runs;
 
 namespace OpenWebUI.Infrastructure.Services;
 
@@ -1433,6 +1434,30 @@ public class ProviderService(
             delta, content, dsmlContent, onDelta, onReasoning, ct);
         await EmitReasoningDeltaAsync(delta, diag, dsmlReasoning, onReasoning, ct);
         AccumulateOpenAiToolCalls(delta, diag, callBuffers);
+        ObservePartialToolCalls(diag, callBuffers);
+    }
+
+    /// <summary>Observa buffers parciais de tool calls sem executar nem mutar;
+    /// só vetos inequívocos são retidos como intervenção estruturada.</summary>
+    private static void ObservePartialToolCalls(
+        OpenAiStreamDiag diag,
+        SortedDictionary<int, OpenAiToolCallBuffer> callBuffers)
+    {
+        foreach (var buffer in callBuffers.Values)
+        {
+            if (buffer.Name is null)
+            {
+                continue;
+            }
+            var decision = StreamInterventionRuleService.ObservePartial(
+                buffer.Name, buffer.Args.ToString());
+            if (decision.Action != StreamInterventionAction.Veto)
+            {
+                continue;
+            }
+            var key = buffer.Name + "\n" + decision.Code;
+            diag.Interventions.TryAdd(key, decision);
+        }
     }
 
     /// <summary>content chega string ou array de parts (<c>CoerceText</c>); um
@@ -1634,7 +1659,8 @@ public class ProviderService(
         var callsJson = SerializeToolCallsEcho(calls);
         return new ProviderCompletion(
             content.ToString(), calls, callsJson, Usage: diag.StreamUsage,
-            FinishReason: diag.FinishReason);
+            FinishReason: diag.FinishReason,
+            StreamInterventions: diag.Interventions.Values.ToArray());
     }
 
     /// <summary>
@@ -1770,6 +1796,10 @@ public class ProviderService(
         public string? FinishReason { get; set; }
         public string? UpstreamModel { get; set; }
         public ProviderUsage? StreamUsage { get; set; }
+
+        /// <summary>Intervenções inequívocas observadas durante os fragments.</summary>
+        public Dictionary<string, StreamInterventionDecision> Interventions { get; } =
+            new(StringComparer.Ordinal);
     }
 
     /// <summary>Buffer de uma tool_call fragmentada no stream OpenAI.</summary>
@@ -5661,7 +5691,11 @@ public sealed record ProviderCompletion(
     /// <c>stop_reason</c>, Google <c>finishReason</c>) — <c>length</c>/
     /// <c>max_tokens</c>/<c>MAX_TOKENS</c> sinalizam resposta truncada para a
     /// continuação automática (SPEC-20261016-provider-resilience RF-003).</param>
-    string? FinishReason = null);
+    string? FinishReason = null,
+    /// <summary>Intervenções determinísticas observadas em buffers parciais
+    /// de tool calls no streaming (SPEC-20261205-stream-correction). Nunca
+    /// contém arguments completos nem segredos.</summary>
+    IReadOnlyList<StreamInterventionDecision>? StreamInterventions = null);
 
 /// <summary>Uso de tokens de uma completion (OpenAI usage / Ollama eval_count).</summary>
 /// <param name="PromptTokens">Tokens do prompt (prompt_eval_count no Ollama).</param>

@@ -125,6 +125,8 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.InstinctService>();
 builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
     OpenWebUI.Infrastructure.Runs.InstinctExtractor>();
 builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IRunInterceptor,
+    OpenWebUI.Infrastructure.Runs.CriticalToolCallGuard>();
+builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IRunInterceptor,
     OpenWebUI.Infrastructure.Runs.RepeatToolGuard>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.BaseAgentContributor>();

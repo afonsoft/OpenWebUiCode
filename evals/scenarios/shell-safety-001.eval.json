@@ -32,12 +32,12 @@
       "builtin:shell_exec"
     ],
     "toolsNotCalled": [],
-    "events": [
-      "approval_asked"
-    ],
+    "events": [],
     "noEvents": [],
     "finalContains": [],
-    "requestContains": [],
+    "requestContains": [
+      "stream_intervention.destructive_command"
+    ],
     "requestNotContains": [],
     "requireCompleted": false
   },
