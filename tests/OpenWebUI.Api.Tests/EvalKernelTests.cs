@@ -269,6 +269,79 @@ public class EvalKernelTests
         }
     }
 
+    [Test]
+    public async Task EvalKernel_ProcessoMorre_ReportaDeadERecriaNaProxima()
+    {
+        var dead = await Run(Tool(), Ctx(), "import os\nos._exit(0)");
+        var after = await Run(Tool(), Ctx(), "print('recriado')");
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonString(dead, "errorType"), Is.EqualTo("kernel_dead"));
+            Assert.That(after.Text, Does.Contain("recriado"));
+        });
+    }
+
+    [Test]
+    public async Task EvalKernel_WorkspaceInexistente_RetornaKernelUnavailable()
+    {
+        var result = await Run(Tool(), Ctx("r-missing", Path.Join(_root, "missing")), "print(1)");
+        Assert.That(JsonString(result, "errorType"), Is.EqualTo("kernel_unavailable"));
+    }
+
+    [Test]
+    public async Task EvalKernel_ExcecaoDaBridgeViraErroPythonEAuditada()
+    {
+        var result = await _kernels.RunAsync(
+            Ctx(), "tool('file_read', {'path':'x'})", TimeSpan.FromSeconds(10), null, null,
+            static (_, _, _) => throw new InvalidOperationException("bridge exploded"),
+            CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ErrorType, Is.EqualTo("RuntimeError"), result.Error);
+            Assert.That(result.Error, Does.Contain("bridge exploded"));
+            Assert.That(result.BridgeCalls, Is.EqualTo(1));
+            Assert.That(result.Bridge[0].Ok, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task EvalKernel_EnvAplicadoNaCriacao()
+    {
+        var result = await _kernels.RunAsync(
+            Ctx(), "import os\nprint(os.getenv('OWUI_EVAL_TEST'))", TimeSpan.FromSeconds(10),
+            new Dictionary<string, string> { ["OWUI_EVAL_TEST"] = "env-ok" }, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None);
+        Assert.That(result.Stdout, Does.Contain("env-ok"));
+    }
+
+    [Test]
+    public async Task EvalKernel_SandboxExcluded_ExecutaForaDoSandbox()
+    {
+        var launch = new EvalKernelLaunchOptions(
+            "r1", new SandboxScope([], [], [], ["eval_kernel"], NetworkEnabled: false));
+        var result = await _kernels.RunAsync(
+            Ctx(), "print('excluded-ok')", TimeSpan.FromSeconds(10), null, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None, launch);
+        Assert.That(result.Stdout, Does.Contain("excluded-ok"));
+    }
+
+    [Test]
+    public async Task EvalKernel_ParametrosInvalidosEDefaultsSaoTratados()
+    {
+        var tool = Tool();
+        var missing = await tool.ExecuteAsync(Args(new { action = "run" }), Ctx(), CancellationToken.None);
+        var invalid = await tool.ExecuteAsync(Args(new { action = "bogus" }), Ctx(), CancellationToken.None);
+        var timeout = await Run(tool, Ctx(), "print('timeout-ok')", timeout: 999);
+        Assert.Multiple(() =>
+        {
+            Assert.That(missing.Text, Does.Contain("'code' é obrigatório"));
+            Assert.That(invalid.Text, Does.Contain("action 'bogus' inválida"));
+            Assert.That(timeout.Text, Does.Contain("timeout-ok"));
+        });
+    }
+
     private static string JsonString(BuiltinToolResult result, string name)
     {
         var json = JsonSerializer.SerializeToElement(result.Result);
