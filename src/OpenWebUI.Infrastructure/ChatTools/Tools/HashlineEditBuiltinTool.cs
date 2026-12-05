@@ -1,0 +1,394 @@
+using System.Text.Json;
+using OpenWebUI.Infrastructure.Lsp;
+using OpenWebUI.Infrastructure.Services;
+
+namespace OpenWebUI.Infrastructure.ChatTools.Tools;
+
+/// <summary>
+/// <c>builtin:hashline_edit</c> — edição ancorada por snapshot e linhas
+/// (SPEC-20261205-hashline-editing). O snapshot cobre o arquivo inteiro; se a
+/// base estiver stale a tool falha antes de validar/aplicar qualquer operação.
+/// </summary>
+public sealed class HashlineEditBuiltinTool(
+    LspService? lsp = null,
+    FormatHookService? formatHook = null,
+    ExternalAccessRegistry? external = null) : IBuiltinChatTool
+{
+    /// <inheritdoc />
+    public string Name => "hashline_edit";
+
+    /// <inheritdoc />
+    public string Description =>
+        "Edit a file by numbered lines against a file_read hashline snapshot — use after file_read with hashline=true.";
+
+    /// <inheritdoc />
+    public string ParametersJson => """
+        {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "description": "Path relative to the workspace." },
+            "snapshot": { "type": "string", "description": "Snapshot hash returned by file_read hashline=true." },
+            "operations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "enum": ["replace", "insert", "delete", "move"] },
+                  "start": { "type": "integer" },
+                  "end": { "type": "integer" },
+                  "before": { "type": "integer" },
+                  "after": { "type": "integer" },
+                  "text": { "type": "string" }
+                },
+                "required": ["op"]
+              },
+              "description": "Line operations using 1-based inclusive ranges from the snapshotted file."
+            }
+          },
+          "required": ["path", "snapshot", "operations"]
+        }
+        """;
+
+    /// <inheritdoc />
+    public ApprovalTier Tier => ApprovalTier.Write;
+
+    /// <inheritdoc />
+    public async Task<BuiltinToolResult> ExecuteAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    {
+        var path = ReadString(args, "path");
+        var snapshot = ReadString(args, "snapshot");
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(snapshot)
+            || !args.TryGetProperty("operations", out var opsElement)
+            || opsElement.ValueKind is not JsonValueKind.Array)
+        {
+            return new BuiltinToolResult(
+                "Parâmetros 'path', 'snapshot' e 'operations' são obrigatórios.");
+        }
+        if (ReferenceService.TrySplitRef(path, out _, out _))
+        {
+            return new BuiltinToolResult("ref:// é somente-leitura — edição negada.");
+        }
+
+        var full = WorkspaceFiles.ResolveInsideOrExternal(
+            context.WorkspacePath, path, external, context.RunId, out var error);
+        if (full is null)
+        {
+            return new BuiltinToolResult(error);
+        }
+        var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
+        if (SecretPathGuard.IsSecretPath(rel))
+        {
+            return new BuiltinToolResult(SecretPathGuard.BlockMessage(rel));
+        }
+        if (!File.Exists(full))
+        {
+            return new BuiltinToolResult($"Arquivo '{path}' não existe — use file_write para criar.");
+        }
+        if (new FileInfo(full).Length > WorkspaceFiles.MaxFileBytes)
+        {
+            return new BuiltinToolResult(
+                $"Arquivo '{path}' excede {WorkspaceFiles.MaxFileBytes / 1024}KB — edição hashline negada.");
+        }
+        if (WorkspaceFiles.LooksBinary(full))
+        {
+            return new BuiltinToolResult($"Arquivo '{path}' parece binário — edição negada.");
+        }
+
+        var oldText = await File.ReadAllTextAsync(full, ct);
+        var currentSnapshot = HashlineSnapshot.Compute(oldText);
+        if (!HashlineSnapshot.Matches(snapshot, currentSnapshot))
+        {
+            return new BuiltinToolResult(
+                $"snapshot_stale em '{rel}': esperado {snapshot}, atual {currentSnapshot}. "
+                + "Releia com file_read hashline=true antes de editar.",
+                new { error = "snapshot_stale", path = rel, expected = snapshot, current = currentSnapshot });
+        }
+
+        var (operations, parseError) = ParseOperations(opsElement);
+        if (parseError is not null)
+        {
+            return new BuiltinToolResult(parseError);
+        }
+
+        var (newText, applyError) = ApplyOperations(oldText, operations!);
+        if (applyError is not null)
+        {
+            return new BuiltinToolResult(applyError);
+        }
+
+        await File.WriteAllTextAsync(full, newText!, ct);
+        var newSnapshot = HashlineSnapshot.Compute(newText!);
+        var diff = UnifiedDiff.Compute(rel, oldText, newText!);
+        var text = $"Arquivo '{rel}' editado (+{diff.Added}/-{diff.Removed} linhas); match_strategy=hashline.";
+        if (diff.Text.Length > 0)
+        {
+            text += "\n" + FileWriteBuiltinTool.Truncate(diff.Text, 8192);
+        }
+
+        var formatWarning = formatHook is null ? null : await formatHook.RunForUserAsync(
+            context.UserId, context.WorkspacePath, [rel], ct, context.ChatId);
+        if (formatWarning is not null)
+        {
+            text += $"\n[format] {formatWarning}";
+        }
+
+        (string Text, object Details)? lspFeedback = lsp is null ? null : await PostEditLspDiagnostics.CollectAsync(
+            lsp, context.WorkspacePath, [full], ct);
+        if (!string.IsNullOrEmpty(lspFeedback?.Text))
+        {
+            text += "\n" + lspFeedback.Value.Text;
+        }
+
+        return new BuiltinToolResult(text, new
+        {
+            path = rel,
+            snapshot,
+            newSnapshot,
+            operations = operations!.Count,
+            added = diff.Added,
+            removed = diff.Removed,
+            match_strategy = "hashline",
+            diff = FileWriteBuiltinTool.Truncate(diff.Text, 8192),
+            formatWarning,
+            lspDiagnostics = lspFeedback?.Details,
+        });
+    }
+
+    private static string? ReadString(JsonElement args, string name) =>
+        args.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String
+            ? value.GetString() : null;
+
+    private sealed record Operation(
+        string Op,
+        int? Start,
+        int? End,
+        int? Before,
+        int? After,
+        string? Text,
+        int Order);
+
+    private static (List<Operation>? Operations, string? Error) ParseOperations(JsonElement element)
+    {
+        if (element.GetArrayLength() == 0)
+        {
+            return (null, "'operations' vazio — informe ao menos uma operação.");
+        }
+
+        var operations = new List<Operation>();
+        var order = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            order++;
+            if (item.ValueKind is not JsonValueKind.Object)
+            {
+                return (null, $"Operação {order}: objeto esperado.");
+            }
+            var op = ReadString(item, "op");
+            int? start = ReadInt(item, "start");
+            int? end = ReadInt(item, "end");
+            int? before = ReadInt(item, "before");
+            int? after = ReadInt(item, "after");
+            var text = ReadString(item, "text");
+            if (op is not ("replace" or "insert" or "delete" or "move"))
+            {
+                return (null, $"Operação {order}: op '{op}' inválida.");
+            }
+            if (before.HasValue && after.HasValue)
+            {
+                return (null, $"Operação {order}: use 'before' ou 'after', nunca os dois.");
+            }
+            var needsRange = op is "replace" or "delete" or "move";
+            if (needsRange && (!start.HasValue || !end.HasValue))
+            {
+                return (null, $"Operação {order}: '{op}' exige start/end.");
+            }
+            if (!needsRange && (start.HasValue || end.HasValue))
+            {
+                return (null, $"Operação {order}: '{op}' não aceita start/end.");
+            }
+            if (op is "insert" or "move" && !before.HasValue && !after.HasValue)
+            {
+                return (null, $"Operação {order}: '{op}' exige before ou after.");
+            }
+            if (op is "replace" or "insert" && text is null)
+            {
+                return (null, $"Operação {order}: '{op}' exige text.");
+            }
+            operations.Add(new Operation(op, start, end, before, after, text, order));
+        }
+        return (operations, null);
+    }
+
+    private static int? ReadInt(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.TryGetInt32(out var number)
+            ? number : null;
+
+    private static (string? NewText, string? Error) ApplyOperations(
+        string oldText, IReadOnlyList<Operation> operations)
+    {
+        var newline = HashlineSnapshot.NewlineOf(oldText);
+        var trailingNewline = oldText.EndsWith('\n');
+        var original = HashlineSnapshot.LogicalLines(oldText);
+        if (original.Length == 0)
+        {
+            return (null, "hashline_edit não inicializa arquivo vazio — use file_write ou insert após criar conteúdo.");
+        }
+
+        var removed = new bool[original.Length + 1];
+        var insertions = new Dictionary<int, List<(int Order, string[] Lines)>>();
+        var ranges = new List<(int Start, int End, int Order)>();
+
+        foreach (var op in operations)
+        {
+            switch (op.Op)
+            {
+                case "insert":
+                {
+                    if (!TryBoundary(op, original.Length, out var boundary, out var error))
+                    {
+                        return (null, error);
+                    }
+                    AddInsertion(insertions, boundary, op.Order, HashlineSnapshot.LogicalLines(op.Text!));
+                    break;
+                }
+                case "replace" or "delete" or "move":
+                {
+                    if (!ValidateRange(op, original.Length, out var error))
+                    {
+                        return (null, error);
+                    }
+                    ranges.Add((op.Start!.Value, op.End!.Value, op.Order));
+                    break;
+                }
+            }
+        }
+
+        foreach (var range in ranges)
+        {
+            if (range.Start > range.End)
+            {
+                return (null, $"Operação {range.Order}: start deve ser <= end.");
+            }
+            if (ranges.Any(other => other.Order != range.Order
+                && range.Start <= other.End && other.Start <= range.End))
+            {
+                return (null, $"Operação {range.Order}: intervalo {range.Start}-{range.End} sobrepõe outra operação.");
+            }
+        }
+
+        foreach (var op in operations)
+        {
+            if (op.Op is not ("replace" or "delete" or "move"))
+            {
+                continue;
+            }
+            var start = op.Start!.Value;
+            var end = op.End!.Value;
+            for (var line = start; line <= end; line++)
+            {
+                removed[line] = true;
+            }
+
+            if (op.Op == "replace")
+            {
+                AddInsertion(insertions, start - 1, op.Order,
+                    HashlineSnapshot.LogicalLines(op.Text!));
+                continue;
+            }
+
+            if (op.Op == "move")
+            {
+                if (!TryBoundary(op, original.Length, out var boundary, out var error))
+                {
+                    return (null, error);
+                }
+                if (BoundaryInsideAnyRange(boundary, ranges))
+                {
+                    return (null, $"Operação {op.Order}: destino do move dentro de intervalo mutado.");
+                }
+                var block = original[(start - 1)..end];
+                AddInsertion(insertions, boundary, op.Order, block);
+            }
+        }
+
+        foreach (var op in operations.Where(o => o.Op is "insert" or "move"))
+        {
+            if (!TryBoundary(op, original.Length, out var boundary, out _))
+            {
+                continue;
+            }
+            if (op.Op == "insert" && BoundaryInsideAnyRange(boundary, ranges))
+            {
+                return (null, $"Operação {op.Order}: destino do insert dentro de intervalo mutado.");
+            }
+        }
+
+        var output = new List<string>(original.Length + operations.Count * 2);
+        for (var boundary = 0; boundary <= original.Length; boundary++)
+        {
+            if (insertions.TryGetValue(boundary, out var blocks))
+            {
+                foreach (var block in blocks.OrderBy(b => b.Order))
+                {
+                    output.AddRange(block.Lines);
+                }
+            }
+            if (boundary < original.Length && !removed[boundary + 1])
+            {
+                output.Add(original[boundary]);
+            }
+        }
+
+        var joined = string.Join(newline, output);
+        if (trailingNewline && output.Count > 0)
+        {
+            joined += newline;
+        }
+        return (joined, null);
+    }
+
+    private static bool ValidateRange(Operation op, int lineCount, out string? error)
+    {
+        error = null;
+        var start = op.Start!.Value;
+        var end = op.End!.Value;
+        if (start < 1 || end < 1 || start > lineCount || end > lineCount)
+        {
+            error = $"Operação {op.Order}: intervalo {start}-{end} fora do arquivo ({lineCount} linhas).";
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryBoundary(
+        Operation op, int lineCount, out int boundary, out string? error)
+    {
+        error = null;
+        var line = op.Before ?? op.After ?? -1;
+        if (line < 1 || line > lineCount)
+        {
+            boundary = -1;
+            error = $"Operação {op.Order}: âncora {line} fora do arquivo ({lineCount} linhas).";
+            return false;
+        }
+        boundary = op.Before.HasValue ? line - 1 : line;
+        return true;
+    }
+
+    private static bool BoundaryInsideAnyRange(
+        int boundary, IReadOnlyList<(int Start, int End, int Order)> ranges) =>
+        ranges.Any(r => boundary > r.Start - 1 && boundary < r.End);
+
+    private static void AddInsertion(
+        Dictionary<int, List<(int Order, string[] Lines)>> insertions,
+        int boundary, int order, string[] lines)
+    {
+        if (!insertions.TryGetValue(boundary, out var blocks))
+        {
+            blocks = [];
+            insertions[boundary] = blocks;
+        }
+        blocks.Add((order, lines));
+    }
+}
