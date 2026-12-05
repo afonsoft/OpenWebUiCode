@@ -250,8 +250,10 @@ builder.Services.AddScoped<McpOAuthService>();
 // resolve ids "builtin:*"; desligar via config BuiltinTools:Disabled (csv).
 builder.Services.AddScoped<IBuiltinChatTool, GenerateImageBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, CodeInterpreterBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, EvalKernelBuiltinTool>();
 builder.Services.AddSingleton<PersistentShellService>();
 builder.Services.AddSingleton<DebugSessionService>();
+builder.Services.AddSingleton<EvalKernelService>();
 builder.Services.AddScoped<IBuiltinChatTool, ShellExecBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, DebugSessionBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, ScmLoopBuiltinTool>();
