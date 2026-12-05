@@ -30,7 +30,14 @@ public class EvalKernelTests
     public void TearDown()
     {
         _kernels.Dispose();
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException ex)
+        {
+            TestContext.Out.WriteLine($"cleanup de teste best-effort: {ex.Message}");
+        }
     }
 
     private BuiltinToolContext Ctx(string run = "r1", string? workspace = null) =>
@@ -46,6 +53,16 @@ public class EvalKernelTests
         EvalKernelBuiltinTool tool, BuiltinToolContext ctx, string code, int timeout = 10) =>
         await tool.ExecuteAsync(
             Args(new { action = "run", code, timeout_seconds = timeout }), ctx, CancellationToken.None);
+
+    [Test]
+    public void EvalKernelCleanupDiagnostics_RegistraFalhaBestEffort()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-001.
+        EvalKernelCleanupDiagnostics.ResetCountForTests();
+        EvalKernelCleanupDiagnostics.Record("teste", new InvalidOperationException("falha simulada"));
+
+        Assert.That(EvalKernelCleanupDiagnostics.Count, Is.GreaterThanOrEqualTo(1));
+    }
 
     [Test]
     public async Task EvalKernel_PreservaEstadoEntreCelulas()
