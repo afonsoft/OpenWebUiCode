@@ -45,6 +45,7 @@ public sealed class WorktreeService(
     private const string WorktreeArg = "worktree";
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
     private const int MaxErrorChars = 240;
+    private const string BaseMetadataSuffix = ".openwebui-base";
 
     /// <summary>True quando o isolamento por run está ligado (default: <c>shared</c>).</summary>
     public bool IsolationEnabled => string.Equals(
@@ -104,6 +105,19 @@ public sealed class WorktreeService(
             return (null, $"worktree off ({error}) — run usa o workdir compartilhado");
         }
 
+        if ((await RunGitAsync(dir, ct, "rev-parse", "HEAD"))?.Trim() is { } baseSha
+            && IsGitSha(baseSha))
+        {
+            try
+            {
+                await File.WriteAllTextAsync(BaseMetadataPath(dir), baseSha + "\n", ct);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Falha ao gravar base do worktree {Dir}", dir);
+            }
+        }
+
         return (dir, null);
     }
 
@@ -141,6 +155,7 @@ public sealed class WorktreeService(
         }
 
         _ = await RunGitAsync(mainWorkdir, ct, WorktreeArg, "prune");
+        TryDeleteFile(BaseMetadataPath(worktreePath));
     }
 
     /// <summary>
@@ -158,12 +173,19 @@ public sealed class WorktreeService(
             return new WorktreeMergeResult(false, [], [], "Worktree não existe.");
         }
 
-        // Intent-to-add faz `git diff HEAD` cobrir também arquivos untracked;
-        // o reset limpa o índice depois.
+        // Intent-to-add faz o diff cobrir também arquivos untracked; o reset
+        // limpa o índice depois. A base gravada na criação preserva mudanças
+        // que a própria run commitou no worktree (HEAD já teria avançado).
+        var diffBase = await ResolveDiffBaseAsync(worktreePath, mainWorkdir, ct) ?? "HEAD";
         _ = await RunGitAsync(worktreePath, ct, "add", "--intent-to-add", "--all");
         var patch = await RunGitAsync(
-            worktreePath, ct, "diff", "HEAD", "--binary", "--no-renames");
+            worktreePath, ct, "diff", diffBase, "--binary", "--no-renames");
         _ = await RunGitAsync(worktreePath, ct, "reset");
+
+        if (patch is null)
+        {
+            return new WorktreeMergeResult(false, [], [], "Falha ao calcular o diff do worktree.");
+        }
 
         if (string.IsNullOrWhiteSpace(patch))
         {
@@ -280,6 +302,84 @@ public sealed class WorktreeService(
         }
     }
 
+    private static string BaseMetadataPath(string worktreePath) =>
+        worktreePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + BaseMetadataSuffix;
+
+    private static async Task<string?> ResolveDiffBaseAsync(
+        string worktreePath, string? mainWorkdir, CancellationToken ct)
+    {
+        if (await ReadRecordedBaseAsync(worktreePath, ct) is { } recorded
+            && await CommitExistsAsync(worktreePath, recorded, ct))
+        {
+            return recorded;
+        }
+
+        mainWorkdir ??= await TryResolveMainWorkdirAsync(worktreePath, ct);
+        if (mainWorkdir is null)
+        {
+            return null;
+        }
+
+        var mainHead = (await RunGitAsync(mainWorkdir, ct, "rev-parse", "HEAD"))?.Trim();
+        if (mainHead is null || !IsGitSha(mainHead))
+        {
+            return null;
+        }
+
+        var mergeBase = (await RunGitAsync(
+            worktreePath, ct, "merge-base", "HEAD", mainHead))?.Trim();
+        return mergeBase is not null && IsGitSha(mergeBase) ? mergeBase : null;
+    }
+
+    private static async Task<bool> CommitExistsAsync(
+        string worktreePath, string sha, CancellationToken ct) =>
+        await RunGitAsync(worktreePath, ct, "cat-file", "-e", sha + "^{commit}") is not null;
+
+    private static async Task<string?> TryResolveMainWorkdirAsync(
+        string worktreePath, CancellationToken ct)
+    {
+        var gitCommon = (await RunGitAsync(
+            worktreePath, ct, "rev-parse", "--git-common-dir"))?.Trim();
+        if (string.IsNullOrWhiteSpace(gitCommon))
+        {
+            return null;
+        }
+
+        var fullCommon = Path.GetFullPath(Path.IsPathRooted(gitCommon)
+            ? gitCommon
+            : Path.Join(worktreePath, gitCommon));
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(Path.GetFileName(fullCommon), ".git", comparison)
+            ? Directory.GetParent(fullCommon)?.FullName
+            : null;
+    }
+
+    private static async Task<string?> ReadRecordedBaseAsync(
+        string worktreePath, CancellationToken ct)
+    {
+        try
+        {
+            var path = BaseMetadataPath(worktreePath);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var sha = (await File.ReadAllTextAsync(path, ct)).Trim();
+            return IsGitSha(sha) ? sha : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsGitSha(string value) =>
+        value.Length is 40 or 64 && value.All(Uri.IsHexDigit);
+
     private void TryDelete(string dir)
     {
         try
@@ -289,6 +389,21 @@ public sealed class WorktreeService(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Falha ao remover diretório de worktree {Dir}", dir);
+        }
+    }
+
+    private void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Falha ao remover metadata de worktree {Path}", path);
         }
     }
 
@@ -314,18 +429,20 @@ public sealed class WorktreeService(
         await RunGitLoggedAsync(workdir, ct, args);
 
     /// <summary>
-    /// <c>git diff HEAD</c> do worktree — <paramref name="stat"/>=true devolve
-    /// só <c>--stat</c>; senão o patch completo (binário, sem renames). O
+    /// Diff do worktree contra a base gravada na criação (fallback: HEAD em
+    /// worktrees antigos) — <paramref name="stat"/>=true devolve só
+    /// <c>--stat</c>; senão o patch completo (binário, sem renames). O
     /// intent-to-add faz o diff cobrir também arquivos untracked; o índice é
     /// restaurado com <c>reset</c> no fim.
     /// </summary>
     public static async Task<string?> DiffAsync(
         string worktreePath, CancellationToken ct, bool stat = false)
     {
+        var diffBase = await ResolveDiffBaseAsync(worktreePath, null, ct) ?? "HEAD";
         _ = await RunGitAsync(worktreePath, ct, "add", "--intent-to-add", "--all");
         var output = stat
-            ? await RunGitAsync(worktreePath, ct, "diff", "HEAD", "--stat")
-            : await RunGitAsync(worktreePath, ct, "diff", "HEAD", "--binary", "--no-renames");
+            ? await RunGitAsync(worktreePath, ct, "diff", diffBase, "--stat")
+            : await RunGitAsync(worktreePath, ct, "diff", diffBase, "--binary", "--no-renames");
         _ = await RunGitAsync(worktreePath, ct, "reset");
         return output;
     }
