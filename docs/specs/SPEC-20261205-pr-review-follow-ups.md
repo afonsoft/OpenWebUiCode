@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `fix/Devin-20261205-pr-review-follow-ups` |
 | Ticket | `pr-review-analysis-20261205` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -149,6 +149,13 @@ Sem endpoints HTTP novos. Mudanças devem preservar os contratos atuais de tools
 2. Rodar testes focados por fatia, depois `dotnet build -c Release` e regressão `dotnet test tests/OpenWebUI.Api.Tests`.
 3. Re-verificar os comentários/treads contra o diff final e atualizar `.claude/memory/qa-pr-analysis-20261205.md`.
 
-## 8. Notes
+## 8. Implementation Result
+
+- Fase qualidade/eval mergeada em #860.
+- Fase shell persistente mergeada em #861.
+- Fase debug DAP/guardrails mergeada em #862.
+- Relatório `.claude/memory/qa-pr-analysis-20261205.md` atualizado com os 30 achados reclassificados como ATENDIDO.
+
+## 9. Notes
 
 Os dois achados de SCM do PR #847 foram verificados como ATENDIDO pelos PRs #849/#850 e não fazem parte deste SPEC. Nenhum finding SonarQube foi encontrado; não houve hand-off para `/sonarqube-autofix`.
