@@ -15,6 +15,7 @@ using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
+using OpenWebUI.Infrastructure.Sandbox;
 using OpenWebUI.Infrastructure.Services.Image;
 
 namespace OpenWebUI.Api.Tests;
@@ -569,6 +570,189 @@ public class BuiltinToolsTests
             Assert.That(exitedMeta.GetProperty("exitCode").GetInt32(), Is.EqualTo(7));
             Assert.That(exitedMeta.GetProperty("shellExited").GetBoolean(), Is.True);
             Assert.That(next.Text, Does.Contain("shell-novo").And.Contain("exit 0"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ErroDeSintaxePreservaCwdVariaveisEFuncoes()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-016.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"mkdir -p syntax-state; cd syntax-state; export KEEP=ok; minha_fn() { printf fn-ok; }\"}"),
+            Ctx(), default);
+        var bad = await tool.ExecuteAsync(Args("{\"command\":\"if\"}"), Ctx(), default);
+        var next = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf '%s|%s|' $KEEP $PWD; minha_fn\"}"), Ctx(), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bad.Text, Does.Contain("exit 2"));
+            Assert.That(next.Text, Does.Contain(
+                $"ok|{Path.Join(_workspace, "syntax-state")}|fn-ok"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ProtocoloNaoDependeDeRcOuPrintfDoUsuario()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-017.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        await tool.ExecuteAsync(
+            Args("{\"command\":\"rc=user; printf() { return 99; }\"}"), Ctx(), default);
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo protocolo-vivo\"}"), Ctx(), default);
+        Assert.That(r.Text, Does.Contain("protocolo-vivo").And.Contain("exit 0"));
+    }
+
+    [Test]
+    public async Task ShellExec_OutputGrandePreservaDiagnosticoInicial()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-018.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo inicio-diagnostico; i=0; while [ $i -lt 3000 ]; do printf xxxxxxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done\"}"),
+            Ctx(), default);
+        Assert.That(r.Text, Does.Contain("inicio-diagnostico"));
+    }
+
+    [Test]
+    public async Task ShellExec_SudoPasswordNaoApareceComXtrace()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-020.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"set -x; sudo -n true\",\"sudo_password\":\"senha-secreta-123\",\"timeout_seconds\":3}"),
+            Ctx(), default);
+        Assert.That(r.Text, Does.Not.Contain("senha-secreta-123"));
+    }
+
+    [Test]
+    public async Task PersistentShell_RastreiaCwdParaControlesGit()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-014.
+        await using var shells = new PersistentShellService();
+        var baseKey = PersistentShellService.KeyFor("u1", "c1", "r1", _workspace, "default");
+        Task<PersistentShellLaunch> Launch(CancellationToken ct) => Task.FromResult(
+            new PersistentShellLaunch(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                WorkingDirectory = _workspace,
+            }));
+        var outcome = await shells.ExecuteAsync(baseKey + "\npol",
+            "mkdir -p git-cwd; cd git-cwd", null, TimeSpan.FromSeconds(5),
+            null, null, Launch, false, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.ExitCode, Is.EqualTo(0));
+            Assert.That(shells.CurrentDirectoryForBaseKey(baseKey),
+                Is.EqualTo(Path.Join(_workspace, "git-cwd")));
+        });
+    }
+
+    [Test]
+    public async Task PersistentShell_ControleGitUsaCwdPersistente()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-014.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var setup = await tool.ExecuteAsync(
+            Args("""{"command":"mkdir repo-cwd; cd repo-cwd; git init -b main; git config user.email a@b.c; git config user.name T; echo x > f; git add f; git commit -m init"}"""),
+            Ctx(), default);
+        Assert.That(setup.Refused, Is.False, setup.Text);
+        var spoof = await tool.ExecuteAsync(
+            Args("""{"command":"export PWD=/tmp"}"""), Ctx(), default);
+        Assert.That(spoof.Refused, Is.False, spoof.Text);
+
+        var blocked = await tool.ExecuteAsync(
+            Args("""{"command":"git commit --allow-empty -m bloqueado"}"""), Ctx(), default);
+        var count = await tool.ExecuteAsync(
+            Args("""{"command":"git rev-list --count HEAD"}"""), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(blocked.Refused, Is.True, blocked.Text);
+            Assert.That(blocked.Text, Does.Contain("protegida"));
+            Assert.That(count.Text, Does.Contain("exit 0"));
+            Assert.That(count.Text, Does.Contain("\n1\n"));
+        });
+    }
+
+    [Test]
+    public async Task PersistentShell_CapNaoEvitaSessaoOcupada()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-019.
+        await using var shells = new PersistentShellService();
+        Task<PersistentShellLaunch> Launch(CancellationToken ct) => Task.FromResult(
+            new PersistentShellLaunch(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                WorkingDirectory = _workspace,
+            }));
+        var busyKey = "busy-key";
+        var busy = shells.ExecuteAsync(busyKey,
+            "export BUSY_KEEP=ok; sleep 3", null, TimeSpan.FromSeconds(8),
+            null, null, Launch, false, default);
+        await Task.Delay(300);
+        for (var i = 0; i < 66; i++)
+        {
+            await shells.ExecuteAsync("idle-" + i, "true", null,
+                TimeSpan.FromSeconds(5), null, null, Launch, false, default);
+        }
+        await busy;
+        var next = await shells.ExecuteAsync(busyKey,
+            "printf '<%s>' $BUSY_KEEP", null, TimeSpan.FromSeconds(5),
+            null, null, Launch, false, default);
+        Assert.That(next.Output, Does.Contain("<ok>"));
+    }
+
+    [Test]
+    public async Task PersistentShell_InvalidacaoDeVarianteDescartaEstadoComSegredoAntigo()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-013.
+        await using var shells = new PersistentShellService();
+        var baseKey = PersistentShellService.KeyFor("u1", "c1", "r1", _workspace, "default");
+        Task<PersistentShellLaunch> Launch(CancellationToken ct) => Task.FromResult(
+            new PersistentShellLaunch(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                WorkingDirectory = _workspace,
+            }));
+        await shells.ExecuteAsync(baseKey + "\npol\nenv:old",
+            "export OWUI_OLD_SECRET_STATE=presente", null, TimeSpan.FromSeconds(5),
+            null, null, Launch, false, default);
+
+        await shells.InvalidateVariantsAsync(baseKey, baseKey + "\npol\nenv:new", default);
+        var next = await shells.ExecuteAsync(baseKey + "\npol\nenv:new",
+            "printf '<%s>' ${OWUI_OLD_SECRET_STATE:-ausente}", null, TimeSpan.FromSeconds(5),
+            null, null, Launch, false, default);
+
+        Assert.That(next.Output, Does.Contain("<ausente>"));
+        Assert.That(next.Output, Does.Not.Contain("presente"));
+    }
+
+    [Test]
+    public void ShellExec_EnvFingerprintMudaComSecrets()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-013.
+        var before = ShellExecBuiltinTool.EnvFingerprint(
+            new Dictionary<string, string> { ["TOKEN"] = "antigo" });
+        var after = ShellExecBuiltinTool.EnvFingerprint(
+            new Dictionary<string, string> { ["TOKEN"] = "novo" });
+        Assert.That(after, Is.Not.EqualTo(before));
+    }
+
+    [Test]
+    public void BwrapBuilder_IncluiDevMinimoNoSandbox()
+    {
+        // Covers SPEC-20261205-pr-review-follow-ups RF-015.
+        var psi = BwrapBuilder.Build("bwrap", "true", _workspace,
+            new SandboxScope([], [], [], [], false), null, null);
+        var args = psi.ArgumentList.ToArray();
+        var devIndex = Array.IndexOf(args, "--dev");
+        Assert.Multiple(() =>
+        {
+            Assert.That(devIndex, Is.GreaterThanOrEqualTo(0));
+            Assert.That(args[devIndex + 1], Is.EqualTo("/dev"));
         });
     }
 

@@ -13,7 +13,8 @@ internal sealed record PersistentShellOutcome(
     bool ShellReused,
     bool ShellReset,
     bool ShellExited,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    string? CurrentDirectory);
 
 /// <summary>Processo e recursos auxiliares de uma sessão shell recém-criada.</summary>
 internal sealed record PersistentShellLaunch(
@@ -83,39 +84,40 @@ public sealed class PersistentShellService : IAsyncDisposable
                     continue;
                 }
                 var wasAlive = session.IsAlive;
-            var didReset = false;
-            if (reset && wasAlive)
-            {
-                await session.StopAsync();
-                wasAlive = false;
-                didReset = true;
-            }
-            else if (reset)
-            {
-                didReset = true;
-            }
-
-            if (!session.IsAlive)
-            {
-                try
+                var didReset = false;
+                if (reset && wasAlive)
                 {
-                    await session.StartAsync(launchFactory, env, ct);
+                    await session.StopAsync();
+                    wasAlive = false;
+                    didReset = true;
                 }
-                catch (Exception ex) when (ex is InvalidOperationException
-                    or System.ComponentModel.Win32Exception or IOException)
+                else if (reset)
                 {
-                    return Finish(-1,
-                        $"Falha ao iniciar processo persistente: {ex.Message}",
-                        false, false, didReset, true, [], secretsToScrub);
+                    didReset = true;
                 }
-            }
 
+                if (!session.IsAlive)
+                {
+                    try
+                    {
+                        await session.StartAsync(launchFactory, env, ct);
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException
+                        or System.ComponentModel.Win32Exception or IOException)
+                    {
+                        return Finish(-1,
+                            $"Falha ao iniciar processo persistente: {ex.Message}",
+                            false, false, didReset, true, [], secretsToScrub, null);
+                    }
+                }
+
+                session.Touch();
                 var outcome = await session.RunCommandAsync(
                     command, sudoPassword, timeout, ct);
                 session.Touch();
                 return Finish(outcome.ExitCode, outcome.Output, outcome.TimedOut,
                     wasAlive, didReset, outcome.ShellExited,
-                    session.Warnings(), secretsToScrub);
+                    session.Warnings(), secretsToScrub, session.CurrentDirectory);
             }
             finally
             {
@@ -123,6 +125,16 @@ public sealed class PersistentShellService : IAsyncDisposable
                 await EnforceCapAsync(key, ct);
             }
         }
+    }
+
+    /// <summary>Cwd rastreado da sessão cujo identificador começa com o prefixo base informado.</summary>
+    internal string? CurrentDirectoryForBaseKey(string baseKey)
+    {
+        return _sessions
+            .Where(x => x.Key == baseKey || x.Key.StartsWith(baseKey + "\n", StringComparison.Ordinal))
+            .OrderByDescending(x => x.Value.LastUsed)
+            .Select(x => x.Value.CurrentDirectory)
+            .FirstOrDefault(x => !string.IsNullOrEmpty(x));
     }
 
     /// <summary>Monta o identificador estável da sessão.</summary>
@@ -141,14 +153,34 @@ public sealed class PersistentShellService : IAsyncDisposable
         int exitCode, string rawOutput, bool timedOut,
         bool shellReused, bool shellReset, bool shellExited,
         IReadOnlyList<string> warnings,
-        IReadOnlyCollection<string>? secretsToScrub)
+        IReadOnlyCollection<string>? secretsToScrub,
+        string? currentDirectory)
     {
         var truncated = rawOutput.Length > MaxOutputChars;
         var output = truncated ? rawOutput[..MaxOutputChars] : rawOutput;
         output = SecretScrubber.Scrub(output, secretsToScrub) ?? string.Empty;
         return new PersistentShellOutcome(
             exitCode, output, truncated, timedOut,
-            shellReused, shellReset, shellExited, warnings);
+            shellReused, shellReset, shellExited, warnings, currentDirectory);
+    }
+
+    /// <summary>Invalida variantes antigas da mesma sessão lógica (ex.: env/secrets mudaram).</summary>
+    internal async Task InvalidateVariantsAsync(
+        string baseKey, string currentKey, CancellationToken ct)
+    {
+        var victims = _sessions
+            .Where(x => x.Key != currentKey
+                && x.Key.StartsWith(baseKey + "\n", StringComparison.Ordinal))
+            .Select(x => x.Key)
+            .ToList();
+        foreach (var victim in victims)
+        {
+            if (_sessions.TryRemove(victim, out var removed))
+            {
+                removed.Retire();
+                await DisposeIfIdleAsync(removed, ct);
+            }
+        }
     }
 
     private async Task CleanupIdleAsync(CancellationToken ct)
@@ -156,7 +188,7 @@ public sealed class PersistentShellService : IAsyncDisposable
         var cutoff = DateTimeOffset.UtcNow - IdleTtl;
         foreach (var (key, session) in _sessions)
         {
-            if (session.LastUsed >= cutoff)
+            if (session.LastUsed >= cutoff || session.Gate.CurrentCount == 0)
             {
                 continue;
             }
@@ -175,7 +207,7 @@ public sealed class PersistentShellService : IAsyncDisposable
             return;
         }
         var victim = _sessions
-            .Where(x => x.Key != currentKey)
+            .Where(x => x.Key != currentKey && x.Value.Gate.CurrentCount > 0)
             .OrderBy(x => x.Value.LastUsed)
             .FirstOrDefault();
         if (victim.Key is not null
@@ -271,6 +303,7 @@ public sealed class PersistentShellService : IAsyncDisposable
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public DateTimeOffset LastUsed { get; private set; } = DateTimeOffset.UtcNow;
         public bool Retired { get; private set; }
+        public string? CurrentDirectory { get; private set; }
 
         public void Retire() => Retired = true;
 
@@ -327,6 +360,7 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
 
             _process = process;
+            CurrentDirectory = string.IsNullOrEmpty(psi.WorkingDirectory) ? null : Path.GetFullPath(psi.WorkingDirectory);
             _companion = launch.Companion;
             _deniedDomains = launch.DeniedDomains;
             _warning = launch.Warning;
@@ -424,6 +458,7 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
             _deniedDomains = null;
             _warning = null;
+            CurrentDirectory = null;
             ClearOutput();
         }
 
@@ -446,7 +481,8 @@ public sealed class PersistentShellService : IAsyncDisposable
                         _output.Append(chars, 0, read);
                         if (_output.Length > MaxBufferedChars)
                         {
-                            _output.Remove(0, _output.Length - MaxBufferedChars);
+                            var excess = _output.Length - MaxBufferedChars;
+                            _output.Remove(MaxBufferedChars / 2, excess);
                         }
                     }
                 }
@@ -474,11 +510,17 @@ public sealed class PersistentShellService : IAsyncDisposable
                     outcome = default!;
                     return false;
                 }
-                var digits = text[(idx + marker.Length)..lineEnd];
+                var digitsAndCwd = text[(idx + marker.Length)..lineEnd];
+                var separator = digitsAndCwd.IndexOf('|');
+                var digits = separator >= 0 ? digitsAndCwd[..separator] : digitsAndCwd;
                 if (!int.TryParse(digits, out var exitCode))
                 {
                     outcome = default!;
                     return false;
+                }
+                if (separator >= 0 && separator + 1 < digitsAndCwd.Length)
+                {
+                    CurrentDirectory = digitsAndCwd[(separator + 1)..];
                 }
 
                 var output = text[..idx];
@@ -517,16 +559,28 @@ public sealed class PersistentShellService : IAsyncDisposable
             if (!string.IsNullOrEmpty(sudoPassword)
                 && command.Contains("sudo", StringComparison.Ordinal))
             {
-                sb.Append("printf '%s\\n' ")
+                // O redirecionamento do grupo esconde até o xtrace da linha
+                // que contém a senha; stderr do sudo é um trade-off aceito
+                // para não vazar a credencial numa sessão com `set -x`.
+                sb.Append("{ command printf '%s\n' ")
                     .Append(ShellQuote(sudoPassword))
-                    .Append(" | sudo -S -p '' -v\n");
+                    .Append(" | sudo -S -p '' -v; } 2>/dev/null\n");
             }
+            var rcName = "__owui_rc_" + marker[^8..];
+            sb.Append("if command printf '%s' ")
+                .Append(ShellQuote(command))
+                .Append(" | /bin/sh -n 2>&1\nthen\n");
             sb.Append("eval ")
                 .Append(ShellQuote(command))
                 .Append(" </dev/null 2>&1\n");
-            sb.Append("rc=$?\nprintf '\\n")
+            sb.Append(rcName).Append("=$?\nelse\n")
+                .Append(rcName).Append("=2\nfi\n");
+                // /bin/pwd evita falsificação de $PWD contra os guardrails Git.
+            sb.Append("command printf '\n")
                 .Append(marker)
-                .Append("%s\\n' \"$rc\"\n");
+                .Append("%s|%s\n' \"$").Append(rcName)
+                    .Append("\" \"$(/bin/pwd -P 2>/dev/null || command pwd)\"\n");
+            sb.Append("unset ").Append(rcName).Append("\n");
             return sb.ToString();
         }
 

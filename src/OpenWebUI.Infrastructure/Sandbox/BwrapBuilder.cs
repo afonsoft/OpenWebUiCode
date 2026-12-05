@@ -66,6 +66,9 @@ public static class BwrapBuilder
 
         args.Add("--die-with-parent");
         args.Add("--new-session");
+        // /dev mínimo com null/zero/random: comandos POSIX comuns (e o
+        // protocolo do shell persistente) usam /dev/null sem expor devices reais.
+        args.Add("--dev"); args.Add("/dev");
         if (clearEnvironment)
         {
             args.Add("--clearenv");
