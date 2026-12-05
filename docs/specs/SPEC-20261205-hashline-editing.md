@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/Devin-20261205-hashline-editing` |
 | Ticket | `[sem Issue — usuário aprovou implementação direta em sequência]` |
-| Status | `In implementation` |
+| Status | `Completed` |
 
 ## 1. User Story
 
@@ -109,26 +109,26 @@ Não expõe endpoints HTTP novos. A interface é composta pelas built-in tools `
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um arquivo textual **when** `file_read` roda com `hashline:true` **then** retorna snapshot estável e linhas numeradas sem mudar o formato default quando o flag está ausente.
-- [ ] **Given** duas leituras do mesmo conteúdo **when** `hashline:true` é usado **then** o snapshot é idêntico; depois de alterar o arquivo, o snapshot muda.
-- [ ] **Given** snapshot correto **when** `hashline_edit` substitui um intervalo **then** apenas aquele intervalo muda e o diff unificado é retornado.
-- [ ] **Given** snapshot correto **when** insert/delete/move são aplicados **then** a numeração da base original é respeitada e o conteúdo final corresponde ao plano esperado.
-- [ ] **Given** arquivo alterado depois da leitura **when** `hashline_edit` usa o snapshot antigo **then** retorna `snapshot_stale`, informa o hash atual e não escreve nada.
-- [ ] **Given** `file_edit` com `expected_hash` stale **when** chamado **then** falha antes de procurar `old_string`.
-- [ ] **Given** ranges fora do arquivo, overlap ou operação malformada **when** `hashline_edit` é chamado **then** retorna erro de validação sem escrita parcial.
-- [ ] **Given** path fora do jail ou secret path **when** `hashline_edit` é chamado **then** é recusado pelos guards existentes.
-- [ ] **Given** LSP disponível **when** edição é aplicada **then** diagnósticos pós-edição aparecem no resultado como em `file_edit`.
-- [ ] **Given** suite de edição existente **when** regressão roda **then** `file_edit` e `apply_patch` permanecem compatíveis.
+- [x] **Given** um arquivo textual **when** `file_read` roda com `hashline:true` **then** retorna snapshot estável e linhas numeradas sem mudar o formato default quando o flag está ausente.
+- [x] **Given** duas leituras do mesmo conteúdo **when** `hashline:true` é usado **then** o snapshot é idêntico; depois de alterar o arquivo, o snapshot muda.
+- [x] **Given** snapshot correto **when** `hashline_edit` substitui um intervalo **then** apenas aquele intervalo muda e o diff unificado é retornado.
+- [x] **Given** snapshot correto **when** insert/delete/move são aplicados **then** a numeração da base original é respeitada e o conteúdo final corresponde ao plano esperado.
+- [x] **Given** arquivo alterado depois da leitura **when** `hashline_edit` usa o snapshot antigo **then** retorna `snapshot_stale`, informa o hash atual e não escreve nada.
+- [x] **Given** `file_edit` com `expected_hash` stale **when** chamado **then** falha antes de procurar `old_string`.
+- [x] **Given** ranges fora do arquivo, overlap ou operação malformada **when** `hashline_edit` é chamado **then** retorna erro de validação sem escrita parcial.
+- [x] **Given** path fora do jail ou secret path **when** `hashline_edit` é chamado **then** é recusado pelos guards existentes.
+- [x] **Given** LSP disponível **when** edição é aplicada **then** diagnósticos pós-edição aparecem no resultado como em `file_edit`.
+- [x] **Given** suite de edição existente **when** regressão roda **then** `file_edit` e `apply_patch` permanecem compatíveis.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Red tests:** escrever testes de snapshot/hashline e operações básicas antes da implementação.
-- [ ] **T2 — Snapshot utility:** implementar hash estável e integração opcional no `file_read`.
-- [ ] **T3 — Planner:** implementar parsing/validação/aplicação determinística das operações.
-- [ ] **T4 — Tool:** implementar `hashline_edit`, `expected_hash` em `file_edit`, DI e documentação da tool.
-- [ ] **T5 — Integration:** format hook, LSP diagnostics, guards e payload estruturado.
-- [ ] **T6 — Validation:** testes focados, build Release e regressão ampla.
-- [ ] **T7 — PR:** abrir PR dedicado, revisar, corrigir e mergear.
+- [x] **T1 — Red tests:** escrever testes de snapshot/hashline e operações básicas antes da implementação.
+- [x] **T2 — Snapshot utility:** implementar hash estável e integração opcional no `file_read`.
+- [x] **T3 — Planner:** implementar parsing/validação/aplicação determinística das operações.
+- [x] **T4 — Tool:** implementar `hashline_edit`, `expected_hash` em `file_edit`, DI e documentação da tool.
+- [x] **T5 — Integration:** format hook, LSP diagnostics, guards e payload estruturado.
+- [x] **T6 — Validation:** testes focados, build Release e regressão ampla.
+- [x] **T7 — PR:** abrir PR dedicado, revisar, corrigir e mergear.
 
 **Validation:** unit/integration tests; quality gate sem reduzir cobertura.
 
@@ -143,12 +143,12 @@ Não expõe endpoints HTTP novos. A interface é composta pelas built-in tools `
 
 ## 9. Definition of Done
 
-- [ ] Requisitos implementados.
-- [ ] Critérios cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes locais verdes.
-- [ ] Guardrails respeitados.
-- [ ] Sem PII/tokens em logs.
+- [x] Requisitos implementados.
+- [x] Critérios cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes locais verdes.
+- [x] Guardrails respeitados.
+- [x] Sem PII/tokens em logs.
 
 ## Open Questions / Pending Ambiguity
 
