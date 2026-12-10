@@ -132,14 +132,16 @@ public static class CommandRiskClassifier
             return new(CommandRiskLevel.Forbidden, "Sem binário após atribuições — fail-closed.");
         }
 
-        var binary = Path.GetFileName(tokens[index]);
+        var binaryToken = tokens[index];
+        var binary = Path.GetFileName(binaryToken);
+        var hasEnvironmentOverrides = index > 0;
         var args = tokens.Skip(index + 1).ToList();
 
         return binary switch
         {
-            "caveman" when IsCavemanRetrieve(args) =>
+            "caveman" when binaryToken == "caveman" && !hasEnvironmentOverrides && IsCavemanRetrieve(args) =>
                 new(CommandRiskLevel.Safe, "caveman retrieve lê uma recuperação local do CCR."),
-            "rtk" when IsRtkRecall(args) =>
+            "rtk" when binaryToken == "rtk" && !hasEnvironmentOverrides && IsRtkRecall(args) =>
                 new(CommandRiskLevel.Safe, "rtk recall lê uma recuperação local do recall store."),
             "git" => ClassifyGit(args, workspacePath),
             "dotnet" => ClassifyDotnet(args, workspacePath),

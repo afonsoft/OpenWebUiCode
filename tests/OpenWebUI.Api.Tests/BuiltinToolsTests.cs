@@ -131,6 +131,15 @@ public class BuiltinToolsTests
                 Is.EqualTo(CommandRiskLevel.Dangerous));
             Assert.That(CommandRiskClassifier.Classify("rtk git status", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Dangerous));
+            Assert.That(CommandRiskClassifier.Classify("./caveman retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous),
+                "um executável homônimo no workspace não pode herdar a aprovação do binário confiável");
+            Assert.That(CommandRiskClassifier.Classify("PATH=. caveman retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous),
+                "override de PATH pode desviar a recuperação para um executável do workspace");
+            Assert.That(CommandRiskClassifier.Classify("LD_PRELOAD=./evil.so caveman retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous),
+                "override de loader pode injetar código mesmo quando o binário resolvido é o confiável");
         });
     }
 
