@@ -137,6 +137,10 @@ public static class CommandRiskClassifier
 
         return binary switch
         {
+            "caveman" when IsCavemanRetrieve(args) =>
+                new(CommandRiskLevel.Safe, "caveman retrieve lê uma recuperação local do CCR."),
+            "rtk" when IsRtkRecall(args) =>
+                new(CommandRiskLevel.Safe, "rtk recall lê uma recuperação local do recall store."),
             "git" => ClassifyGit(args, workspacePath),
             "dotnet" => ClassifyDotnet(args, workspacePath),
             "npm" or "yarn" or "pnpm" => ClassifyNpm(args, workspacePath),
@@ -151,6 +155,18 @@ public static class CommandRiskClassifier
             _ when WriteBinaries.Contains(binary) => CheckPaths(args, workspacePath, CommandRiskLevel.WorkspaceWrite),
             _ => new(CommandRiskLevel.Dangerous, $"Binário desconhecido '{binary}' — executa sob permissão total.")
         };
+    }
+
+    private static bool IsCavemanRetrieve(IReadOnlyList<string> args)
+    {
+        return (args.Count == 2 && args[0] == "retrieve" && !args[1].StartsWith('-'))
+            || (args.Count == 3 && args[0] == "tools"
+                && args[1] == "retrieve" && !args[2].StartsWith('-'));
+    }
+
+    private static bool IsRtkRecall(IReadOnlyList<string> args)
+    {
+        return args.Count >= 2 && args[0] == "recall";
     }
 
     /// <summary>

@@ -57,6 +57,9 @@ public static class ConfigEndpoints
         group.MapGet("/code_execution", GetCodeExecutionAsync);
         group.MapPost("/code_execution", UpdateCodeExecutionAsync);
 
+        group.MapGet("/token_optimization", GetTokenOptimizationAsync);
+        group.MapPost("/token_optimization", UpdateTokenOptimizationAsync);
+
         group.MapGet("/jwt", GetJwtExpiryAsync);
         group.MapPost("/jwt", UpdateJwtExpiryAsync);
 
@@ -386,6 +389,32 @@ public static class ConfigEndpoints
         }
         await config.SetAsync("features.channels", request.Enabled, ct);
         return Results.Ok(request);
+    }
+
+    /// <summary>Obtém a configuração efetiva das otimizações de token.</summary>
+    private static async Task<IResult> GetTokenOptimizationAsync(
+        TokenOptimizationService optimizer, CancellationToken ct) =>
+        Results.Ok(await optimizer.GetConfigAsync(ct));
+
+    /// <summary>Atualiza a configuração persistida das otimizações de token (admin).</summary>
+    private static async Task<IResult> UpdateTokenOptimizationAsync(
+        TokenOptimizationConfigUpdate request, HttpContext http, ConfigService config, CancellationToken ct)
+    {
+        if (!IsAdmin(http))
+        {
+            return Results.Forbid();
+        }
+        if (request.Enabled is null || request.Rtk is null || request.Caveman is null)
+        {
+            return Results.BadRequest(new { error = "enabled, rtk e caveman são obrigatórios." });
+        }
+
+        var updated = new TokenOptimizationConfig(
+            request.Enabled.Value, request.Rtk.Value, request.Caveman.Value);
+        await config.SetAsync(TokenOptimizationService.EnabledKey, updated.Enabled, ct);
+        await config.SetAsync(TokenOptimizationService.RtkKey, updated.Rtk, ct);
+        await config.SetAsync(TokenOptimizationService.CavemanKey, updated.Caveman, ct);
+        return Results.Ok(updated);
     }
 
     /// <summary>

@@ -40,6 +40,8 @@ public static class SystemPromptContributors
         new BaseAgentContributor(),
         new GenContextContributor(d.Db),
         new AlwaysAllowContributor(d.Db),
+        new TokenOptimizationContributor(
+            new TokenOptimizationService(d.Config, d.Configuration)),
         new SddWorkflowContributor(d.Configuration),
         new CustomModelContributor(d.Db),
         new ModelSkillsContributor(d.Db),
@@ -107,6 +109,51 @@ public sealed class AlwaysAllowContributor(AppDbContext db) : ISystemPromptContr
                 + "only the user can provide (a decision, a secret, or a "
                 + "genuinely destructive step).",
         ];
+    }
+}
+
+/// <summary>
+/// Bloco 0.2: instruções curtas das otimizações locais de token
+/// (SPEC-20261210-token-optimization). O texto não presume que RTK/Caveman
+/// estejam instalados; o runtime falha aberto quando ausentes.
+/// </summary>
+public sealed class TokenOptimizationContributor(TokenOptimizationService optimizer)
+    : ISystemPromptContributor
+{
+    /// <inheritdoc />
+    public int Order => 12;
+
+    /// <inheritdoc />
+    public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
+        OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
+
+    /// <summary>
+    /// Contribui com contexto para o prompt do sistema de forma assíncrona.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
+    {
+        var config = await optimizer.GetConfigAsync(ctx.Ct);
+        if (!config.Enabled || (!config.Rtk && !config.Caveman))
+        {
+            return [];
+        }
+
+        var text = "Token optimization is enabled. Keep answers concise and "
+            + "information-dense without omitting exact code, commands, paths, "
+            + "errors, caveats, or safety-critical details.";
+        if (config.Rtk)
+        {
+            text += " shell_exec may rewrite commands through rtk; use "
+                + "`rtk bypass <command>` only when the command must execute "
+                + "without rtk filtering.";
+        }
+        if (config.Caveman)
+        {
+            text += " Large shell outputs may be compressed by caveman; when "
+                + "a recovery handle is shown, run `caveman retrieve <handle>` "
+                + "only if the omitted exact bytes are needed.";
+        }
+        return [text];
     }
 }
 

@@ -182,6 +182,35 @@ public class ConfigV2Tests
         });
         var direct = await _client.GetFromJsonAsync<FeatureToggle>("/api/v1/configs/direct_connections");
         Assert.That(direct!.Enabled, Is.True);
+
+        // Covers RF-008/AC-06: configuração administrativa de otimização persiste.
+        var tokenOpt = new TokenOptimizationConfig(false, true, false);
+        var optPost = await _client.PostAsJsonAsync("/api/v1/configs/token_optimization", tokenOpt);
+        Assert.That(optPost.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var optGet = await _client.GetFromJsonAsync<TokenOptimizationConfig>("/api/v1/configs/token_optimization");
+        Assert.That(optGet, Is.EqualTo(tokenOpt));
+        await _client.PostAsJsonAsync("/api/v1/configs/token_optimization",
+            TokenOptimizationConfig.Default);
+
+        // Covers RF-002: variável de ambiente vence o valor persistido no GET efetivo.
+        var previousTokenOptEnv = Environment.GetEnvironmentVariable("TOKEN_OPTIMIZATION_ENABLED");
+        try
+        {
+            Environment.SetEnvironmentVariable("TOKEN_OPTIMIZATION_ENABLED", "false");
+            var overridden = await _client.GetFromJsonAsync<TokenOptimizationConfig>(
+                "/api/v1/configs/token_optimization");
+            Assert.That(overridden!.Enabled, Is.False);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TOKEN_OPTIMIZATION_ENABLED", previousTokenOptEnv);
+        }
+
+        // Covers RF-008: campos booleanos são obrigatórios; ausência não pode
+        // virar false silencioso e desligar a feature por acidente.
+        var incomplete = await _client.PostAsJsonAsync(
+            "/api/v1/configs/token_optimization", new { });
+        Assert.That(incomplete.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
     [Test]
@@ -210,12 +239,15 @@ public class ConfigV2Tests
         var models = await _client.PostAsJsonAsync("/api/v1/configs/models", ModelsConfig.Empty);
         var signup = await _client.PostAsJsonAsync("/api/v1/configs/signup", new SignupConfig(true, "user"));
         var jwt = await _client.PostAsJsonAsync("/api/v1/configs/jwt", new JwtExpiryConfig("1h"));
+        var tokenOpt = await _client.PostAsJsonAsync("/api/v1/configs/token_optimization",
+            TokenOptimizationConfig.Default);
 
         Assert.Multiple(() =>
         {
             Assert.That(models.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(signup.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(jwt.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(tokenOpt.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
         });
     }
 }

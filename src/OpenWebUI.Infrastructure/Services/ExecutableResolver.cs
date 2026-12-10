@@ -9,7 +9,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// </summary>
 internal static class ExecutableResolver
 {
-    private static readonly ConcurrentDictionary<string, string> s_cache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, (string PathEnv, string FullPath)> s_cache = new(StringComparer.Ordinal);
 
     /// <summary>Resolve <paramref name="name"/> para path absoluto; lança se ausente no PATH.</summary>
     public static string Resolve(string name)
@@ -22,17 +22,23 @@ internal static class ExecutableResolver
                 : throw new InvalidOperationException($"Executável '{name}' não encontrado.");
         }
 
-        return s_cache.GetOrAdd(name, static n => FindOnPath(n)
+        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+        if (s_cache.TryGetValue(name, out var cached) && cached.PathEnv == pathEnv)
+        {
+            return cached.FullPath;
+        }
+        var resolved = FindOnPath(name, pathEnv)
             ?? throw new InvalidOperationException(
-                $"Executável '{n}' não encontrado no PATH."));
+                $"Executável '{name}' não encontrado no PATH.");
+        s_cache[name] = (pathEnv, resolved);
+        return resolved;
     }
 
     /// <summary>Varre os diretórios do <c>PATH</c> atrás do executável
     /// (no Windows, tenta <c>.exe/.cmd/.bat</c> quando o nome não tem
     /// extensão). Null quando ausente.</summary>
-    private static string? FindOnPath(string name)
+    private static string? FindOnPath(string name, string pathEnv)
     {
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrEmpty(pathEnv))
         {
             return null;

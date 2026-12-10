@@ -1620,6 +1620,9 @@
                                     <label class="check"><input type="checkbox" @bind="_featUserConns" /> user_connections</label>
                                     <label class="check"><input type="checkbox" @bind="_enginePyodide" /> code exec: pyodide</label>
                                     <label class="check"><input type="checkbox" @bind="_engineJupyter" /> code exec: jupyter</label>
+                                    <label class="check"><input type="checkbox" @bind="_tokenOptEnabled" /> token optimization</label>
+                                    <label class="check"><input type="checkbox" @bind="_tokenOptRtk" /> token optimization: rtk</label>
+                                    <label class="check"><input type="checkbox" @bind="_tokenOptCaveman" /> token optimization: caveman</label>
                                 </div>
                             </div>
                         </SettingsSection>
@@ -2058,6 +2061,9 @@
     private bool _featUserConns;
     private bool _enginePyodide = true;
     private bool _engineJupyter;
+    private bool _tokenOptEnabled = true;
+    private bool _tokenOptRtk = true;
+    private bool _tokenOptCaveman = true;
     private List<TerminalServerResponse> _terminals = [];
     private bool _samlEnabled;
     private string _samlSsoUrl = string.Empty;
@@ -2291,6 +2297,10 @@
         _toggleDirect = codeExec?.DirectConnections ?? false;
         _enginePyodide = codeExec?.Engines.Contains("pyodide") ?? true;
         _engineJupyter = codeExec?.Engines.Contains("jupyter") ?? false;
+        var tokenOpt = await Api.GetTokenOptimizationConfigAsync();
+        _tokenOptEnabled = tokenOpt?.Enabled ?? true;
+        _tokenOptRtk = tokenOpt?.Rtk ?? true;
+        _tokenOptCaveman = tokenOpt?.Caveman ?? true;
         var audio = await Api.GetAudioConfigAsync();
         if (audio is not null)
         {
@@ -3192,7 +3202,9 @@
             && await Api.SetUserProviderKeysFlagAsync(_featUserKeys)
             && await Api.SetFeatureToggleAsync("user_connections", _featUserConns)
             && await Api.UpdateCodeExecutionConfigAsync(
-                new CodeExecutionConfig(engines, _toggleDirect)) is not null;
+                new CodeExecutionConfig(engines, _toggleDirect)) is not null
+            && await Api.SetTokenOptimizationConfigAsync(
+                new TokenOptimizationConfig(_tokenOptEnabled, _tokenOptRtk, _tokenOptCaveman));
         _configMessage = ok ? L["admin.config_saved"] : L["settings.save_failed"];
     }
 

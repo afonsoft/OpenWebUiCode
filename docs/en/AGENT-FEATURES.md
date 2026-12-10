@@ -30,6 +30,21 @@ Recent hardening focused on the inner coding loop rather than adding more tools:
   corrected during streaming without waiting for a failed post-processing pass.
 - **Hashline-anchored editing** — file edits can anchor against stable line hashes and
   snapshots, reducing destructive patch application when surrounding content drifted.
+- **Token optimization** — RTK rewrites supported `shell_exec` commands after the
+  approval/risk gate, and Caveman compresses large foreground/background shell output
+  with a recoverable CCR handle. Admin → Configurações → Features has master, RTK and
+  Caveman toggles; `TOKEN_OPTIMIZATION_*` environment variables override the persisted
+  values and `RTK_DISABLED=1` is an emergency escape hatch. Recovery requires Caveman
+  CCR to keep the original compressed output locally (`/data/caveman-ccr.db` in Docker);
+  protect that database like agent transcripts, or disable the Caveman toggle when that
+  retention is not acceptable. `caveman retrieve`/`caveman tools retrieve` and
+  `rtk recall` are treated as read-only recovery, bypass RTK rewrite and never
+  have their output recompressed, preserving byte-exact recovery of the compressed content within
+  the existing shell output caps. RTK's local command analytics database
+  (`/data/rtk.db` in Docker) and byte-faithful recall store
+  (`/data/rtk-recall.db`) require the same protection. RTK recall is internal to
+  the binary and can retain raw output before harness scrubbing; disable the RTK
+  toggle when that retention is not acceptable.
 
 ## 1. `delegate_task` — sub-agents and parallel sessions
 

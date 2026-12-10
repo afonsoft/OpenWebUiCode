@@ -281,6 +281,13 @@ context-tooling design shaped several features below.
   steer readback, `instant_context` restricted-exec collector (`<ANSWER>`
   XML), `extend_context` budget (skips 1 emergency compaction, cap 2), stall
   watchdog nudge (threshold 4) and prompt-cache keepalive during approvals.
+- **Token optimization** — Docker images ship RTK (OSS edition) and Caveman
+  (`scripts/install-token-optimizers.sh` also installs them manually);
+  `shell_exec` rewrites commands through `rtk rewrite` after approval/risk
+  gates and compresses large foreground/background shell outputs through
+  recoverable Caveman CCR. Admin → Configurações → Features has
+  master/RTK/Caveman toggles; provider proxying is intentionally out of the
+  default path.
 
 Full details per feature (with screenshots): [docs/en/AGENT-FEATURES.md](docs/en/AGENT-FEATURES.md) · [docs/pt/RECURSOS-AGENTE.md](docs/pt/RECURSOS-AGENTE.md)
 

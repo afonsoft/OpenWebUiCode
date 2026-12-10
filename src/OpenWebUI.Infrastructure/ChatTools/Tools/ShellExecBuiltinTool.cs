@@ -18,7 +18,8 @@ public sealed class ShellExecBuiltinTool(
     ChatJobService jobs,
     AgentSecretsEnvService? agentEnv = null,
     ConfigService? config = null,
-    PersistentShellService? shells = null) : IBuiltinChatTool
+    PersistentShellService? shells = null,
+    TokenOptimizationService? tokenOptimizer = null) : IBuiltinChatTool
 {
     private readonly PersistentShellService _shells = shells ?? new PersistentShellService();
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
@@ -170,13 +171,21 @@ public sealed class ShellExecBuiltinTool(
             return new BuiltinToolResult(
                 "Parâmetros 'session'/'reset' exigem persistent=true.");
         }
+        // SPEC-20261210-token-optimization: rewrite fica depois de todos os
+        // gates de risco/aprovação e antes de qualquer spawn de shell. O
+        // comando original continua sendo a fonte das políticas acima; o RTK
+        // falha aberto e devolve o original quando indisponível.
+        var executedCommand = tokenOptimizer is null
+            ? command
+            : await tokenOptimizer.RewriteShellCommandAsync(command, ct);
+
         if (background)
         {
-            return await RunInBackgroundAsync(command, context, ct);
+            return await RunInBackgroundAsync(executedCommand, context, ct);
         }
         if (!string.IsNullOrEmpty(waitFor))
         {
-            return await RunAndWaitForAsync(command, waitFor, context, timeout, ct);
+            return await RunAndWaitForAsync(executedCommand, waitFor, context, timeout, ct);
         }
 
         Directory.CreateDirectory(context.WorkspacePath);
@@ -198,7 +207,7 @@ public sealed class ShellExecBuiltinTool(
             await _shells.InvalidateVariantsAsync(shellBaseKey, shellKey, ct);
             var shellOutcome = await _shells.ExecuteAsync(
                 shellKey,
-                command, sudoPassword, timeout, env.Vars, env.SecretsToScrub,
+                executedCommand, sudoPassword, timeout, env.Vars, env.SecretsToScrub,
                 launchCt => CreatePersistentLaunchAsync(context, env.Vars, launchCt),
                 reset, ct);
             if (!string.IsNullOrEmpty(sudoPassword)
@@ -210,9 +219,9 @@ public sealed class ShellExecBuiltinTool(
                         sudoPassword, SecretScrubber.Redacted, StringComparison.Ordinal),
                 };
             }
-            var processOutcome = new ProcessOutcome(
+            var processOutcome = await OptimizeOutputAsync(new ProcessOutcome(
                 shellOutcome.ExitCode, shellOutcome.Output,
-                shellOutcome.Truncated, shellOutcome.TimedOut);
+                shellOutcome.Truncated, shellOutcome.TimedOut), executedCommand, ct);
             var persistentResult = BuildResult(processOutcome, timeout, assessment);
             if (shellOutcome.Warnings.Count > 0)
             {
@@ -238,7 +247,7 @@ public sealed class ShellExecBuiltinTool(
             };
         }
 
-        var (prepared, stdin) = PrepareSudo(command, args);
+        var (prepared, stdin) = PrepareSudo(executedCommand, args);
         var runOptions = new ChatProcessRunner.RunOptions(
             Stdin: stdin, Env: env.Vars,
             SecretsToScrub: env.SecretsToScrub);
@@ -251,7 +260,7 @@ public sealed class ShellExecBuiltinTool(
                     runOptions, ct), false, [])
             : await SandboxExec.RunAsync(
                 Name, prepared, context, config, timeout, runOptions, ct);
-        var outcome = boxed.Outcome;
+        var outcome = await OptimizeOutputAsync(boxed.Outcome, executedCommand, ct);
         var footer = boxed.FooterText();
 
         var result = BuildResult(outcome, timeout, assessment);
@@ -260,6 +269,28 @@ public sealed class ShellExecBuiltinTool(
             result = result with { Text = result.Text + "\n" + footer };
         }
         return result;
+    }
+
+    /// <summary>Comprime a saída já mascarada/truncada, sem alterar status/timeout.</summary>
+    private async Task<ProcessOutcome> OptimizeOutputAsync(
+        ProcessOutcome outcome, string command, CancellationToken ct)
+    {
+        var compressed = await OptimizeOutputTextAsync(command, outcome.Output, ct);
+        return ReferenceEquals(compressed, outcome.Output) || compressed == outcome.Output
+            ? outcome
+            : outcome with { Output = compressed };
+    }
+
+    /// <summary>Comprime texto de saída, preservando recuperações exatas de RTK/Caveman.</summary>
+    private async Task<string> OptimizeOutputTextAsync(
+        string command, string output, CancellationToken ct)
+    {
+        if (tokenOptimizer is null || output.Length == 0
+            || TokenOptimizationService.IsTokenOptimizerRecoveryCommand(command))
+        {
+            return output;
+        }
+        return await tokenOptimizer.CompressShellOutputAsync(output, ct);
     }
 
     /// <summary>Hash curto e irreversível da env efetiva — mudança de secret nunca reutiliza shell vivo.</summary>
@@ -594,9 +625,10 @@ public sealed class ShellExecBuiltinTool(
         var status = poll.Matched ? "matched"
             : poll.JobFinished ? "job exited before match"
             : "timed out";
+        var output = await OptimizeOutputTextAsync(command, poll.Output, ct);
         var text = $"[wait_for {status}] job {job.Id} (pid {job.Pid}) "
             + "— segue rodando; job_output lê mais, job_kill mata.\n"
-            + poll.Output;
+            + output;
         return new BuiltinToolResult(text, new
         {
             jobId = job.Id,
