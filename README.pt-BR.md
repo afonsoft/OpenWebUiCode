@@ -286,6 +286,13 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
   restrita (XML `<ANSWER>`), `extend_context` com budget (pula 1 compactação
   emergencial, teto 2), watchdog de stall com nudge (threshold 4) e keepalive
   de prompt-cache durante aprovações.
+- **Otimização de tokens** — as imagens Docker trazem RTK (edição OSS) e
+  Caveman (`scripts/install-token-optimizers.sh` também instala manualmente);
+  `shell_exec` reescreve comandos via `rtk rewrite` depois dos gates de
+  aprovação/risco e comprime saídas grandes de shell em foreground/background
+  com CCR recuperável do Caveman. Admin → Configurações → Features tem toggles
+  master/RTK/Caveman; proxy de providers fica intencionalmente fora do caminho
+  padrão.
 
 Detalhes por funcionalidade (com screenshots): [docs/pt/RECURSOS-AGENTE.md](docs/pt/RECURSOS-AGENTE.md) · [docs/en/AGENT-FEATURES.md](docs/en/AGENT-FEATURES.md)
 

@@ -23,7 +23,8 @@ skills-lock.json
 .idea
 
 docs/
-scripts/
+scripts/*
+!scripts/install-token-optimizers.sh
 tests/
 *.md
 LICENSE*

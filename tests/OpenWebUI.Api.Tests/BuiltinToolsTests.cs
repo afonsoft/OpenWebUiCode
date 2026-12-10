@@ -111,6 +111,39 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public void Classifier_RecuperacaoDeOtimizadores_ELeituraSegura()
+    {
+        // Covers SPEC-20261210-token-optimization RF-006/AC-10: recuperações
+        // CCR/recall instruídas pelos formatos comprimidos são somente leitura
+        // e não devem exigir aprovação extra no preset auto; outros subcomandos
+        // seguem fail-closed.
+        Assert.Multiple(() =>
+        {
+            Assert.That(CommandRiskClassifier.Classify("caveman retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Safe));
+            Assert.That(CommandRiskClassifier.Classify("caveman tools retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Safe));
+            Assert.That(CommandRiskClassifier.Classify("rtk recall 1f3a9c --full", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Safe));
+            Assert.That(CommandRiskClassifier.Classify("caveman retrieve ccr_123 --output x", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous));
+            Assert.That(CommandRiskClassifier.Classify("caveman proxy --start", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous));
+            Assert.That(CommandRiskClassifier.Classify("rtk git status", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous));
+            Assert.That(CommandRiskClassifier.Classify("./caveman retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous),
+                "um executável homônimo no workspace não pode herdar a aprovação do binário confiável");
+            Assert.That(CommandRiskClassifier.Classify("PATH=. caveman retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous),
+                "override de PATH pode desviar a recuperação para um executável do workspace");
+            Assert.That(CommandRiskClassifier.Classify("LD_PRELOAD=./evil.so caveman retrieve ccr_123", _workspace).Level,
+                Is.EqualTo(CommandRiskLevel.Dangerous),
+                "override de loader pode injetar código mesmo quando o binário resolvido é o confiável");
+        });
+    }
+
+    [Test]
     public void Classifier_EscritaDentroDoWorkspace_EWorkspaceWrite()
     {
         var a = CommandRiskClassifier.Classify("mkdir -p build && touch build/x.txt", _workspace);
@@ -404,6 +437,105 @@ public class BuiltinToolsTests
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("oi-do-shell").And.Contain("exit 0"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_RtkRewriteAconteceAntesDaExecucao()
+    {
+        // Covers SPEC-20261210-token-optimization RF-004/AC-03: o shell
+        // executa o comando reescrito pelo RTK, não o comando original.
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "rtk 1.3.0\n", "", false),
+            new TokenOptimizerProcessResult(0, "printf rtk-optimized", "", false));
+        var optimizer = new TokenOptimizationService(runner: runner);
+        var tool = new ShellExecBuiltinTool(NewJobService(), tokenOptimizer: optimizer);
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"printf original\"}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("rtk-optimized"));
+            Assert.That(r.Text, Does.Not.Contain("original"));
+            Assert.That(runner.Calls[1].Arguments,
+                Is.EqualTo(new[] { "rewrite", "--", "printf original" }));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_SaidaGrande_UsaCompressaoCaveman()
+    {
+        // Covers SPEC-20261210-token-optimization RF-006: saída foreground
+        // grande também passa pela compressão recuperável.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["TokenOptimization:Rtk"] = "false" }).Build();
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(configuration: configuration, runner: runner);
+        var tool = new ShellExecBuiltinTool(NewJobService(), tokenOptimizer: optimizer);
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"i=0; while [ $i -lt 90 ]; do echo 'linha foreground repetida com padding padding padding'; i=$((i+1)); done\"}"),
+            Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("compressed-output"));
+            Assert.That(r.Text, Does.Not.Contain("linha foreground repetida"));
+            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "caveman", "caveman" }));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_CavemanRetrieve_NaoRecomprimeRecuperacao()
+    {
+        // Covers SPEC-20261210-token-optimization AC-10: saída recuperada pelo
+        // handle CCR precisa chegar exata; recomprimir `caveman retrieve`
+        // criaria um ciclo e impediria a recuperação.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["TokenOptimization:Rtk"] = "false" }).Build();
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(configuration: configuration, runner: runner);
+        var tool = new ShellExecBuiltinTool(NewJobService(), tokenOptimizer: optimizer);
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"caveman retrieve ccr_missing 2>/dev/null; i=0; while [ $i -lt 90 ]; do echo 'linha recuperada repetida com padding padding padding'; i=$((i+1)); done\"}"),
+            Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("linha recuperada repetida"));
+            Assert.That(r.Text, Does.Not.Contain("compressed-output"));
+            Assert.That(runner.Calls, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_RtkRecall_NaoRecomprimeRecuperacao()
+    {
+        // Covers SPEC-20261210-token-optimization AC-10: saída recuperada pelo
+        // recall do RTK também precisa chegar exata, sem recompressão Caveman.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["TokenOptimization:Rtk"] = "false" }).Build();
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(configuration: configuration, runner: runner);
+        var tool = new ShellExecBuiltinTool(NewJobService(), tokenOptimizer: optimizer);
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"command\":\"rtk recall missing 2>/dev/null; i=0; while [ $i -lt 90 ]; do echo 'linha recall repetida com padding padding padding'; i=$((i+1)); done\"}"),
+            Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("linha recall repetida"));
+            Assert.That(r.Text, Does.Not.Contain("compressed-output"));
+            Assert.That(runner.Calls, Is.Empty);
         });
     }
 
@@ -898,6 +1030,34 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task ShellExec_WaitForSaidaGrande_UsaCompressaoCavemanDepoisDoMatch()
+    {
+        // Covers SPEC-20261210-token-optimization RF-006: wait_for casa no
+        // output bruto, mas devolve a saída grande comprimida como as demais.
+        var jobs = NewJobService();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["TokenOptimization:Rtk"] = "false" }).Build();
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(configuration: configuration, runner: runner);
+        var shell = new ShellExecBuiltinTool(jobs, tokenOptimizer: optimizer);
+
+        var r = await shell.ExecuteAsync(
+            Args("{\"command\":\"i=0; while [ $i -lt 90 ]; do echo 'linha waitfor repetida com padding padding padding'; i=$((i+1)); done; echo READY-MARKER; sleep 30\","
+                + "\"wait_for\":\"READY-MARKER\",\"timeout_seconds\":30}"),
+            Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("wait_for matched"));
+            Assert.That(r.Text, Does.Contain("compressed-output"));
+            Assert.That(r.Text, Does.Not.Contain("linha waitfor repetida"));
+            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "caveman", "caveman" }));
+        });
+    }
+
+    [Test]
     public async Task ShellExec_WaitFor_RegexInvalidoFalhaSemSpawn()
     {
         var jobs = NewJobService();
@@ -1013,6 +1173,75 @@ public class BuiltinToolsTests
         {
             Assert.That(final!.Status, Is.EqualTo(ChatJobStatus.Completed));
             Assert.That(output!.Value.Output, Does.Contain("texto-persistido"));
+        });
+    }
+
+    [Test]
+    public async Task JobOutput_SaidaGrande_UsaCompressaoCaveman()
+    {
+        // Covers SPEC-20261210-token-optimization RF-006: polling de saída de
+        // background também passa pela compressão recuperável quando grande.
+        var jobs = NewJobService();
+        var job = await jobs.StartAsync(
+            "i=0; while [ $i -lt 120 ]; do echo 'linha repetida de log com padding padding padding'; i=$((i+1)); done",
+            Ctx(), default);
+        ChatJob? final = null;
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(100);
+            final = await jobs.GetAsync("u1", job.Id, default);
+            if (final!.Status != ChatJobStatus.Running) break;
+        }
+        Assert.That(final!.Status, Is.EqualTo(ChatJobStatus.Completed));
+
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(runner: runner);
+        var output = await new JobOutputBuiltinTool(jobs, optimizer).ExecuteAsync(
+            Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":8000}}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.Text, Does.Contain("compressed-output"));
+            Assert.That(output.Text, Does.Not.Contain("linha repetida de log"));
+            Assert.That(runner.Calls[0].Arguments, Is.EqualTo(new[] { "--version" }));
+            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "tools", "shrink" }));
+        });
+    }
+
+    [Test]
+    public async Task JobOutput_CavemanRetrieve_NaoRecomprimeRecuperacao()
+    {
+        // Covers SPEC-20261210-token-optimization AC-10: a exceção de
+        // recuperação também vale quando `caveman retrieve` roda em background.
+        var jobs = NewJobService();
+        var job = await jobs.StartAsync(
+            "caveman retrieve ccr_missing 2>/dev/null; i=0; while [ $i -lt 90 ]; do echo 'linha job recuperada repetida com padding padding padding'; i=$((i+1)); done",
+            Ctx(), default);
+        ChatJob? final = null;
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(100);
+            final = await jobs.GetAsync("u1", job.Id, default);
+            if (final!.Status != ChatJobStatus.Running) break;
+        }
+        Assert.That(final!.Status, Is.EqualTo(ChatJobStatus.Completed));
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["TokenOptimization:Rtk"] = "false" }).Build();
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(configuration: configuration, runner: runner);
+        var output = await new JobOutputBuiltinTool(jobs, optimizer).ExecuteAsync(
+            Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":8000}}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.Text, Does.Contain("linha job recuperada repetida"));
+            Assert.That(output.Text, Does.Not.Contain("compressed-output"));
+            Assert.That(runner.Calls, Is.Empty);
         });
     }
 
@@ -4014,6 +4243,23 @@ public class BuiltinToolsTests
             Assert.That(payload.TryGetProperty("validation_status", out _), Is.False);
             Assert.That(res.Text, Is.EqualTo("texto legado"));
         });
+    }
+
+    private sealed class FakeTokenOptimizerRunner(params TokenOptimizerProcessResult[] results)
+        : ITokenOptimizationProcessRunner
+    {
+        private readonly Queue<TokenOptimizerProcessResult> _results = new(results);
+        public List<TokenOptimizerProcessRequest> Calls { get; } = [];
+
+        public Task<TokenOptimizerProcessResult> RunAsync(
+            TokenOptimizerProcessRequest request, CancellationToken ct)
+        {
+            Calls.Add(request);
+            var result = _results.Count > 0
+                ? _results.Dequeue()
+                : new TokenOptimizerProcessResult(-1, "", "not found", false);
+            return Task.FromResult(result);
+        }
     }
 
 }

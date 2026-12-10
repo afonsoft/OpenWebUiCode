@@ -135,6 +135,8 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptCo
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.AlwaysAllowContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
+    OpenWebUI.Api.Completions.Contributors.TokenOptimizationContributor>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.SddWorkflowContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.DelegationPolicyContributor>();
@@ -254,6 +256,9 @@ builder.Services.AddScoped<IBuiltinChatTool, EvalKernelBuiltinTool>();
 builder.Services.AddSingleton<PersistentShellService>();
 builder.Services.AddSingleton<DebugSessionService>();
 builder.Services.AddSingleton<EvalKernelService>();
+builder.Services.AddScoped(sp => new TokenOptimizationService(
+    sp.GetRequiredService<ConfigService>(),
+    sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<IBuiltinChatTool, ShellExecBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, DebugSessionBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, ScmLoopBuiltinTool>();

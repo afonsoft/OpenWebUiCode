@@ -2347,6 +2347,15 @@ public class ApiService(HttpClient http, AuthService auth)
         await SendAsync<FeatureToggle>(HttpMethod.Post, $"/api/v1/configs/{name}",
             new FeatureToggle(enabled)) is not null;
 
+    /// <summary>Obtém a configuração administrativa das otimizações de token.</summary>
+    public Task<TokenOptimizationConfig?> GetTokenOptimizationConfigAsync() =>
+        SendAsync<TokenOptimizationConfig>(HttpMethod.Get, "/api/v1/configs/token_optimization");
+
+    /// <summary>Grava a configuração administrativa das otimizações de token.</summary>
+    public async Task<bool> SetTokenOptimizationConfigAsync(TokenOptimizationConfig config) =>
+        await SendAsync<TokenOptimizationConfig>(HttpMethod.Post,
+            "/api/v1/configs/token_optimization", config) is not null;
+
     /// <summary>Obtém a configuração de cadastro (somente admin para escrita).</summary>
     public Task<SignupConfig?> GetSignupConfigAsync() =>
         SendAsync<SignupConfig>(HttpMethod.Get, "/api/v1/configs/signup");

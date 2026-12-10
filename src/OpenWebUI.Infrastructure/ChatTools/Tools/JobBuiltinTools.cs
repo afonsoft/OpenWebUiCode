@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 
@@ -80,7 +81,9 @@ public sealed class JobListBuiltinTool(ChatJobService jobs) : IBuiltinChatTool
 /// <c>builtin:job_output</c> — devolve stdout+stderr de um job de
 /// background (SPEC-20261007-chat-agent-tools RF-004).
 /// </summary>
-public sealed class JobOutputBuiltinTool(ChatJobService jobs) : IBuiltinChatTool
+public sealed class JobOutputBuiltinTool(
+    ChatJobService jobs,
+    TokenOptimizationService? tokenOptimizer = null) : IBuiltinChatTool
 {
     /// <inheritdoc />
     public string Name => "job_output";
@@ -130,6 +133,11 @@ public sealed class JobOutputBuiltinTool(ChatJobService jobs) : IBuiltinChatTool
         }
 
         var (job, output) = result.Value;
+        if (tokenOptimizer is not null && output.Length > 0
+            && !TokenOptimizationService.IsTokenOptimizerRecoveryCommand(job.Command))
+        {
+            output = await tokenOptimizer.CompressShellOutputAsync(output, ct);
+        }
         var text = $"[job {job.Id} — {job.Status}"
             + (job.ExitCode is not null ? $", exit {job.ExitCode}" : string.Empty)
             + $"]\n{(output.Length > 0 ? output : "(sem saída ainda)")}";

@@ -240,6 +240,22 @@ public sealed record BannerRequest(string Type, string Title, string Content, bo
 /// <param name="Enabled">Se a feature está habilitada.</param>
 public sealed record FeatureToggle(bool Enabled);
 
+/// <summary>Configuração administrativa das ferramentas de otimização de tokens.</summary>
+/// <param name="Enabled">Chave mestre das otimizações.</param>
+/// <param name="Rtk">Se o rewrite de comandos via RTK está habilitado.</param>
+/// <param name="Caveman">Se a compressão de saídas via Caveman está habilitada.</param>
+public sealed record TokenOptimizationConfig(bool Enabled, bool Rtk, bool Caveman)
+{
+    /// <summary>Configuração padrão: todas as otimizações locais ligadas.</summary>
+    public static readonly TokenOptimizationConfig Default = new(true, true, true);
+}
+
+/// <summary>Payload de atualização das otimizações; null indica campo obrigatório ausente.</summary>
+/// <param name="Enabled">Chave mestre das otimizações.</param>
+/// <param name="Rtk">Se o rewrite de comandos via RTK está habilitado.</param>
+/// <param name="Caveman">Se a compressão de saídas via Caveman está habilitada.</param>
+public sealed record TokenOptimizationConfigUpdate(bool? Enabled, bool? Rtk, bool? Caveman);
+
 /// <summary>Visão das chaves de provider do usuário (BYOK, SPEC-20261014-config-layers RF-005).</summary>
 /// <param name="Enabled">Se o admin habilitou chaves por usuário (<c>features.userProviderKeys</c>).</param>
 /// <param name="Providers">Provedores com chave configurada — valores nunca retornam.</param>

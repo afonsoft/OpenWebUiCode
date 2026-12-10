@@ -2,7 +2,8 @@
 # Open WebUI (.NET) — multi-stage build, padrão afonsoft/KnowledgeRAG.
 # Stage 1: .NET SDK 10 → publish self-contained para linux-x64/arm64.
 # Stage 2: runtime-deps (Debian slim) + git, curl, gh CLI, NVM (Node 22 LTS
-# default + `nvm` wrapper p/ shells não-interativos), toolbelt enxuto do
+# default + `nvm` wrapper p/ shells não-interativos), RTK+Caveman para
+# otimização local de tokens, toolbelt enxuto do
 # agente (rg/fd/jq/sqlite3/...), Chromium do Playwright (browser_navigate/
 # act/observe + browser_screenshot), tesseract (OCR do visual loop),
 # volume /data com DATA_ROOT=/data — uploads,
@@ -119,6 +120,19 @@ RUN git clone --depth 1 -b "v${NVM_VERSION}" https://github.com/nvm-sh/nvm.git "
  && printf 'export NVM_DIR=/opt/nvm\n[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"\n' > /etc/profile.d/nvm.sh \
  && printf '. /etc/profile.d/nvm.sh\n' >> /etc/bash.bashrc
 
+# Otimizadores locais de tokens (SPEC-20261210-token-optimization): RTK
+# OSS/Apache para rewrite/compressão de comandos e Caveman para compressão
+# recuperável de saídas grandes. Versões pinadas; o script valida checksum
+# do RTK, a instalação npm pinada do Caveman e a presença dos binários.
+ARG RTK_VERSION=v1.3.0
+ARG CAVEMAN_VERSION=5.1.0
+COPY scripts/install-token-optimizers.sh /tmp/install-token-optimizers.sh
+RUN chmod +x /tmp/install-token-optimizers.sh \
+ && RTK_VERSION="$RTK_VERSION" CAVEMAN_VERSION="$CAVEMAN_VERSION" \
+      RTK_EDITION=oss RTK_INSTALL_DIR=/usr/local/bin \
+      /tmp/install-token-optimizers.sh \
+ && rm /tmp/install-token-optimizers.sh
+
 # SDK .NET compartilhado (não só runtime): o csharp-ls do LSP do agente
 # (SPEC-20261009-lsp-diagnostics) resolve o SDK via MSBuildLocator e falha
 # no initialize sem ele ("No .NET SDKs were found"). O app segue
@@ -156,7 +170,13 @@ RUN case "$(uname -m)" in x86_64) N=linux-x64 ;; aarch64) N=linux-arm64 ;; \
 ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
     ConnectionStrings__Default="Data Source=/data/openwebui.db" \
-    DATA_ROOT=/data
+    DATA_ROOT=/data \
+    RTK_TELEMETRY_DISABLED=1 \
+    RTK_DB_PATH=/data/rtk.db \
+    RTK_RECALL_DB=/data/rtk-recall.db \
+    CAVEMAN_TELEMETRY=0 \
+    CAVEMAN_DB=/data/caveman.db \
+    CAVEMAN_CCR_DB=/data/caveman-ccr.db
 
 EXPOSE 8080
 VOLUME ["/data"]
