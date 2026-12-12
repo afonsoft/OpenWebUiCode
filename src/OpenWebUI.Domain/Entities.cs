@@ -2779,3 +2779,139 @@ public class ChatInsight
     /// <summary>Última atualização da heurística (epoch seconds).</summary>
     public long UpdatedAt { get; set; }
 }
+
+/// <summary>
+/// Página publicada da wiki organizacional de um repositório
+/// (SPEC-20261212-repo-wiki). Não há isolamento por usuário: depois de
+/// aprovada, a página é conhecimento operacional compartilhado da organização
+/// para aquele <see cref="RepoSlug"/>.
+/// </summary>
+public class RepoWikiPage
+{
+    /// <summary>Identificador único (GUID).</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Repo normalizado (<c>owner/repo</c> lowercase).</summary>
+    public string RepoSlug { get; set; } = string.Empty;
+
+    /// <summary>Slug kebab-case da página, único dentro do repo.</summary>
+    public string Slug { get; set; } = string.Empty;
+
+    /// <summary>Título curto da página.</summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Kind fechado: overview, architecture, operations, conventions,
+    /// decisions, pitfalls, runbook ou reference.</summary>
+    public string Kind { get; set; } = "reference";
+
+    /// <summary>Resumo curto usado em listagem/retrieval.</summary>
+    public string Summary { get; set; } = string.Empty;
+
+    /// <summary>Conteúdo markdown publicado.</summary>
+    public string Content { get; set; } = string.Empty;
+
+    /// <summary>Fonte fechada: manual, agent, bootstrap, repo-file ou deepwiki.</summary>
+    public string Source { get; set; } = "manual";
+
+    /// <summary>Usuário que criou a versão inicial, quando conhecido.</summary>
+    public string? CreatedByUserId { get; set; }
+
+    /// <summary>Admin que aprovou a versão publicada.</summary>
+    public string? ApprovedByUserId { get; set; }
+
+    /// <summary>Hash SHA-256 do conteúdo publicado.</summary>
+    public string ContentHash { get; set; } = string.Empty;
+
+    /// <summary>Criação (epoch seconds).</summary>
+    public long CreatedAt { get; set; }
+
+    /// <summary>Última atualização/publicação (epoch seconds).</summary>
+    public long UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Sugestão de criação/atualização da wiki organizacional. Só vira página
+/// depois de aprovação administrativa; rejeições preservam auditoria.
+/// </summary>
+public class RepoWikiSuggestion
+{
+    /// <summary>Identificador único (GUID).</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Repo normalizado (<c>owner/repo</c> lowercase).</summary>
+    public string RepoSlug { get; set; } = string.Empty;
+
+    /// <summary>Página existente que a sugestão atualiza; null = nova página.</summary>
+    public string? PageId { get; set; }
+
+    /// <summary>Slug kebab-case proposto.</summary>
+    public string Slug { get; set; } = string.Empty;
+
+    /// <summary>Título proposto.</summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Kind proposto.</summary>
+    public string Kind { get; set; } = "reference";
+
+    /// <summary>Resumo proposto.</summary>
+    public string ProposedSummary { get; set; } = string.Empty;
+
+    /// <summary>Conteúdo markdown proposto.</summary>
+    public string ProposedContent { get; set; } = string.Empty;
+
+    /// <summary>Por que a sugestão é útil/confiável.</summary>
+    public string Rationale { get; set; } = string.Empty;
+
+    /// <summary>Fontes rastreáveis em JSON array.</summary>
+    public string SourcesJson { get; set; } = "[]";
+
+    /// <summary>Status: pending, approved ou rejected.</summary>
+    public string Status { get; set; } = "pending";
+
+    /// <summary>Origem da proposta: manual, agent, bootstrap, repo-file ou deepwiki.</summary>
+    public string Source { get; set; } = "manual";
+
+    /// <summary>Usuário/serviço que propôs.</summary>
+    public string? ProposedByUserId { get; set; }
+
+    /// <summary>Admin revisor.</summary>
+    public string? ReviewedByUserId { get; set; }
+
+    /// <summary>Nota opcional da revisão/rejeição.</summary>
+    public string? ReviewNote { get; set; }
+
+    /// <summary>Criação (epoch seconds).</summary>
+    public long CreatedAt { get; set; }
+
+    /// <summary>Revisão (epoch seconds; null enquanto pendente).</summary>
+    public long? ReviewedAt { get; set; }
+}
+
+/// <summary>Marker persistente de bootstrap/refresh da wiki por repo.</summary>
+public class RepoWikiBootstrap
+{
+    /// <summary>Repo normalizado — chave primária lógica.</summary>
+    [System.ComponentModel.DataAnnotations.Key]
+    public string RepoSlug { get; set; } = string.Empty;
+
+    /// <summary>Status: queued, running, succeeded ou failed.</summary>
+    public string Status { get; set; } = "queued";
+
+    /// <summary>Última razão/erro genérico, sem segredos ou PII.</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>Usuário que pediu refresh manual, quando aplicável.</summary>
+    public string? RequestedByUserId { get; set; }
+
+    /// <summary>Criação do marker (epoch seconds).</summary>
+    public long CreatedAt { get; set; }
+
+    /// <summary>Última tentativa (epoch seconds; null antes da primeira).</summary>
+    public long? LastAttemptAt { get; set; }
+
+    /// <summary>Último sucesso (epoch seconds; null se nunca).</summary>
+    public long? LastSuccessAt { get; set; }
+
+    /// <summary>Última atualização (epoch seconds).</summary>
+    public long UpdatedAt { get; set; }
+}

@@ -168,6 +168,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<KnowledgeNote> KnowledgeNotes => Set<KnowledgeNote>();
     public DbSet<AgentMemory> AgentMemories => Set<AgentMemory>();
 
+    /// <summary>Páginas publicadas da wiki organizacional por repositório.</summary>
+    public DbSet<RepoWikiPage> RepoWikiPages => Set<RepoWikiPage>();
+
+    /// <summary>Sugestões pendentes/revisadas da wiki organizacional.</summary>
+    public DbSet<RepoWikiSuggestion> RepoWikiSuggestions => Set<RepoWikiSuggestion>();
+
+    /// <summary>Markers persistentes de bootstrap/refresh por repositório.</summary>
+    public DbSet<RepoWikiBootstrap> RepoWikiBootstraps => Set<RepoWikiBootstrap>();
+
     /// <summary>Insights por chat (SPEC-20261104-session-insights-v2).</summary>
     public DbSet<ChatInsight> ChatInsights => Set<ChatInsight>();
 
@@ -298,6 +307,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasKey(n => n.Id);
             entity.HasIndex(n => new { n.UserId, n.RepoSlug });
+        });
+
+        modelBuilder.Entity<RepoWikiPage>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.HasIndex(p => new { p.RepoSlug, p.Slug }).IsUnique();
+            entity.HasIndex(p => new { p.RepoSlug, p.UpdatedAt });
+        });
+
+        modelBuilder.Entity<RepoWikiSuggestion>(entity =>
+        {
+            entity.HasKey(s => s.Id);
+            entity.HasIndex(s => new { s.RepoSlug, s.Slug, s.Status });
+            entity.HasIndex(s => new { s.Status, s.CreatedAt });
+        });
+
+        modelBuilder.Entity<RepoWikiBootstrap>(entity =>
+        {
+            entity.HasKey(b => b.RepoSlug);
+            entity.HasIndex(b => new { b.Status, b.UpdatedAt });
         });
 
         modelBuilder.Entity<ChatRunEvent>(entity =>
