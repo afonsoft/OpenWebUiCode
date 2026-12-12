@@ -4,6 +4,8 @@ using Microsoft.Extensions.Hosting;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.ChatTools.Tools;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
@@ -82,6 +84,60 @@ public class RepoWikiTests
             Assert.That(suggestion.ReviewedByUserId, Is.EqualTo("admin1"));
             Assert.That(suggestion.PageId, Is.EqualTo(approved.Page!.Id));
         });
+    }
+
+    [Test]
+    public async Task RepoWikiTool_SearchReadSuggestERefresh_NoRepoBound()
+    {
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        await config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+        _db.RepoWikiPages.Add(new RepoWikiPage
+        {
+            RepoSlug = "owner/a", Slug = "deploy", Title = "Deploy",
+            Kind = "operations", Summary = "deploy production",
+            Content = "conteúdo deploy", Source = "manual",
+            ContentHash = new string('e', 64), CreatedAt = 1, UpdatedAt = 1,
+        });
+        _db.RepoWikiPages.Add(new RepoWikiPage
+        {
+            RepoSlug = "owner/b", Slug = "deploy", Title = "Deploy B",
+            Kind = "operations", Summary = "deploy production",
+            Content = "não pode sair", Source = "manual",
+            ContentHash = new string('f', 64), CreatedAt = 1, UpdatedAt = 1,
+        });
+        await _db.SaveChangesAsync();
+        var tool = new RepoWikiBuiltinTool(new RepoWikiService(_db), repos);
+        var ctx = new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp");
+
+        var search = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"search","query":"deploy"}""").RootElement,
+            ctx, default);
+        var read = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"read","slug":"deploy"}""").RootElement,
+            ctx, default);
+        var suggest = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"suggest","slug":"runbook","title":"Runbook","kind":"runbook","summary":"s","content":"c","rationale":"r"}""").RootElement,
+            ctx, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(search.Text, Does.Contain("deploy"));
+            Assert.That(search.Text, Does.Not.Contain("não pode sair"));
+            Assert.That(read.Text, Does.Contain("conteúdo deploy"));
+            Assert.That(suggest.Text, Does.Contain("pendente"));
+        });
+        Assert.That(await _db.RepoWikiSuggestions.CountAsync(
+            s => s.RepoSlug == "owner/a" && s.Status == "pending"), Is.EqualTo(1));
+        Assert.That(await _db.RepoWikiPages.CountAsync(
+            p => p.RepoSlug == "owner/a" && p.Slug == "runbook"), Is.Zero);
+
+        var noBinding = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"search","query":"x"}""").RootElement,
+            new BuiltinToolContext("u1", "sem-binding", null, "/tmp", "/tmp"), default);
+        Assert.That(noBinding.Text, Does.Contain("repo vinculado"));
     }
 
     [Test]

@@ -320,6 +320,7 @@ builder.Services.AddScoped<IBuiltinChatTool, WorktreeMergeBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemorySaveBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemorySearchBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemoryLearnBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, RepoWikiBuiltinTool>();
 // memory_reflect (plano P1.16): digest determinístico do banco de
 // memórias — contagens por escopo, mais recente por grupo, stale >30d.
 builder.Services.AddScoped<IBuiltinChatTool, MemoryReflectBuiltinTool>();
