@@ -65,6 +65,10 @@ public class MaintenanceServicesTests
             sp.GetRequiredService<ILogger<ModelRoleResolver>>()));
         services.AddScoped<InstinctService>();
         services.AddScoped<MemorySyncService>();
+        services.AddScoped<RepoWikiService>();
+        services.AddScoped<RepoWikiFeatureService>();
+        services.AddSingleton<RepoOrientationService>();
+        services.AddScoped<RepoWikiBootstrapService>();
         services.AddScoped<RetentionService>();
         _provider = services.BuildServiceProvider();
 
@@ -161,6 +165,55 @@ public class MaintenanceServicesTests
             Assert.That(memory!.Scope, Is.EqualTo("repo"));
             Assert.That(memory.RepoSlug, Is.EqualTo("owner/repo"));
         });
+    }
+
+    [Test]
+    public async Task RepoWikiBootstrap_GeraSugestoesPendentes_ComFontesDoRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-006: bootstrap usa somente artefatos do
+        // repo, papel memory e nunca publica direto na wiki organizacional.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("model.roles",
+            new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
+        await Config().SetAsync("u:u1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        var workdir = Path.Join(_root, "data", "workspaces", "u1", "repos", "owner__repo");
+        Directory.CreateDirectory(Path.Join(workdir, ".agents", "wiki"));
+        await File.WriteAllTextAsync(Path.Join(workdir, "README.md"),
+            "# Repo\nArquitetura principal e instruções de operação.");
+        await File.WriteAllTextAsync(Path.Join(workdir, ".agents", "wiki", "deploy.md"),
+            "# Deploy\nDeploy usa pipeline controlado.");
+        await using (var db = NewDb())
+        {
+            db.RepoWikiBootstraps.Add(new RepoWikiBootstrap
+            {
+                RepoSlug = "owner/repo", Status = "queued", RequestedByUserId = "u1",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var processed = await _provider.GetRequiredService<RepoWikiBootstrapService>()
+            .RunOnceAsync(default);
+
+        await using var check = NewDb();
+        var suggestions = await check.RepoWikiSuggestions
+            .Where(s => s.RepoSlug == "owner/repo").ToListAsync();
+        var marker = await check.RepoWikiBootstraps.SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(processed, Is.EqualTo(1),
+                "logs: " + string.Join(" | ", ListLogger.Messages));
+            Assert.That(suggestions, Has.Count.GreaterThan(0));
+            Assert.That(suggestions, Has.Count.LessThanOrEqualTo(5));
+            Assert.That(suggestions.Select(s => s.Status).Distinct().Single(), Is.EqualTo("pending"));
+            Assert.That(suggestions.Select(s => s.Source).Distinct().Single(), Is.EqualTo("bootstrap"));
+            Assert.That(suggestions.Select(s => s.SourcesJson), Has.Some.Contains("README.md"));
+            Assert.That(marker.Status, Is.EqualTo("succeeded"));
+        });
+        Assert.That(await check.RepoWikiPages.CountAsync(), Is.Zero,
+            "bootstrap nunca publica página sem aprovação");
     }
 
     [Test]
@@ -638,6 +691,26 @@ public class MaintenanceServicesTests
             using var doc = System.Text.Json.JsonDocument.Parse(body);
             LastChatModel = doc.RootElement.TryGetProperty("model", out var m)
                 ? m.GetString() : null;
+            if (body.Contains("organization wiki suggestions", StringComparison.Ordinal))
+            {
+                var payload = System.Text.Json.JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        slug = "architecture",
+                        title = "Architecture",
+                        kind = "architecture",
+                        summary = "Arquitetura inferida dos artefatos",
+                        content = "Camadas principais descritas no README.",
+                        rationale = "Orientação inicial do agente",
+                        sources = new[] { "README.md" },
+                    },
+                });
+                return System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    message = new { content = payload },
+                });
+            }
             return """{"message":{"content":"fato1\nfato2"}}""";
         }
     }

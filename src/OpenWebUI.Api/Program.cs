@@ -55,6 +55,8 @@ builder.Services.AddScoped<RepoWikiAccessService>();
 builder.Services.AddScoped<RepoWikiFeatureService>();
 builder.Services.AddScoped<DeepWikiClientService>();
 builder.Services.AddScoped<RepoContextService>();
+builder.Services.AddScoped<RepoWikiBootstrapService>();
+builder.Services.AddHostedService<RepoWikiBootstrapScheduler>();
 builder.Services.AddHostedService<MemorySyncScheduler>();
 builder.Services.AddScoped<ModelWarmer>();
 builder.Services.AddHostedService<ModelWarmerScheduler>();
