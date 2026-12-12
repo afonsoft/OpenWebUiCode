@@ -223,7 +223,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     /// binding persistido ou erro amigável.
     /// </summary>
     public async Task<(WorkspaceRepoBinding? Binding, string? Error)> OpenAsync(
-        string userId, string slug, string branch, string cloneUrl, string? token, CancellationToken ct)
+        string userId, string slug, string branch, string cloneUrl, string? token, CancellationToken ct,
+        bool? isPublic = null)
     {
         if (!IsValidSlug(slug))
         {
@@ -245,7 +246,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         // TestCommand/FormatCommand customizados sobrevivem a re-open/branch switch (RF-003).
         var previous = await GetBindingAsync(userId, ct);
         var binding = new WorkspaceRepoBinding(
-            slug, branch, dir, previous?.TestCommand, previous?.FormatCommand);
+            slug, branch, dir, previous?.TestCommand, previous?.FormatCommand,
+            isPublic ?? previous?.IsPublic);
         await config.SetAsync(BindingKey(userId), binding, ct);
         // Bind/branch novo → cache de skills/commands do workdir expira na hora.
         SkillDiscoveryService.Invalidate(absDir);
@@ -263,7 +265,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     /// </summary>
     public async Task<(WorkspaceRepoBinding? Binding, string? Error)> OpenChatAsync(
         string userId, string chatId, string slug, string branch,
-        string cloneUrl, string? token, CancellationToken ct)
+        string cloneUrl, string? token, CancellationToken ct,
+        bool? isPublic = null)
     {
         if (!IsValidSlug(slug))
         {
@@ -294,7 +297,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         var previous = await GetChatBindingAsync(chatId, ct)
             ?? await GetBindingAsync(userId, ct);
         var binding = new WorkspaceRepoBinding(
-            slug, branch, dir, previous?.TestCommand, previous?.FormatCommand);
+            slug, branch, dir, previous?.TestCommand, previous?.FormatCommand,
+            isPublic ?? previous?.IsPublic);
         await config.SetAsync(ChatBindingKey(chatId), binding, ct);
         SkillDiscoveryService.Invalidate(absWt);
         return (binding, null);

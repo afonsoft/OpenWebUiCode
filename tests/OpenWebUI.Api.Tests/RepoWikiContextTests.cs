@@ -35,6 +35,57 @@ public class RepoWikiContextTests
     }
 
     [Test]
+    public async Task DeepWiki_PrivadoOuDesconhecido_NuncaConsultaExterno()
+    {
+        // SPEC-20261212-repo-wiki RF-002/RF-003: null/false são privados por
+        // segurança — nem mesmo um slug válido pode sair para o MCP externo.
+        var calls = 0;
+        var svc = new DeepWikiClientService(
+            TestCache.Create(), _config,
+            transport: (repo, question, ct) =>
+            {
+                calls++;
+                return Task.FromResult<string?>("overview");
+            });
+
+        foreach (var isPublic in new bool?[] { null, false })
+        {
+            var result = await svc.GetArchitectureSummaryAsync(
+                new WorkspaceRepoBinding("owner/repo", "main", "dir", IsPublic: isPublic),
+                default);
+            Assert.That(result, Is.Null);
+        }
+        Assert.That(calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task DeepWiki_Publico_UsaPerguntaGenericaECache()
+    {
+        var calls = new List<(string Repo, string Question)>();
+        var svc = new DeepWikiClientService(
+            TestCache.Create(), _config,
+            transport: (repo, question, ct) =>
+            {
+                calls.Add((repo, question));
+                return Task.FromResult<string?>(new string('x', 1300));
+            });
+        var binding = new WorkspaceRepoBinding(
+            "owner/repo", "main", "dir", IsPublic: true);
+
+        var first = await svc.GetArchitectureSummaryAsync(binding, default);
+        var second = await svc.GetArchitectureSummaryAsync(binding, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Has.Length.EqualTo(1200));
+            Assert.That(second, Is.EqualTo(first));
+            Assert.That(calls, Has.Count.EqualTo(1));
+            Assert.That(calls[0].Repo, Is.EqualTo("owner/repo"));
+            Assert.That(calls[0].Question, Does.Contain("architecture"));
+        });
+    }
+
+    [Test]
     public async Task KnowledgeNotes_RepoScopeado_SoEntraNoRepoCorrespondente()
     {
         // SPEC-20261212-repo-wiki RF-011: RepoSlug null mantém comportamento;

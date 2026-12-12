@@ -191,6 +191,30 @@ public sealed class GitHubService(
             el.TryGetProperty("updated_at", out var u) ? u.GetString() : null);
     }
 
+    /// <summary>Visibilidade confirmada do repo; null em erro/sem acesso/desconhecida.</summary>
+    public async Task<bool?> GetRepoVisibilityAsync(
+        string userId, string owner, string repo, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null)
+        {
+            return null;
+        }
+        try
+        {
+            using var doc = await SendAsync(token, HttpMethod.Get,
+                $"{ApiBase}/repos/{owner}/{repo}", ct);
+            return doc is not null
+                && doc.RootElement.TryGetProperty("private", out var p)
+                ? !p.GetBoolean()
+                : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// PRs abertos do repo vinculado com rollup de checks (SPEC-20261009-pr-ci-panel).
     /// Sem token ou token recusado (401/403) → <c>NeedsToken</c>; falha de rede →

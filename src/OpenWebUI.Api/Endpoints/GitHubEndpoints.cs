@@ -156,9 +156,13 @@ public static class GitHubEndpoints
 
         var slug = request.Repo.Trim();
         var token = await github.GetTokenAsync(user.Id, ct);
+        var parts = slug.Split('/', 2);
+        var isPublic = parts.Length == 2
+            ? await github.GetRepoVisibilityAsync(user.Id, parts[0], parts[1], ct)
+            : null;
         var (binding, error) = await repos.OpenAsync(
             user.Id, slug, request.Branch.Trim(),
-            $"https://github.com/{slug}.git", token, ct);
+            $"https://github.com/{slug}.git", token, ct, isPublic);
         if (binding is null)
         {
             return Results.BadRequest(new { detail = error });
