@@ -345,6 +345,35 @@ public class MaintenanceServicesTests
         Assert.That(mems[0].Content, Does.Contain("tags: tests, ci"));
     }
 
+    [Test]
+    public async Task MemoryLearn_ComScopeRepo_GravaNoRepoBound()
+    {
+        // SPEC-20261212-repo-wiki RF-010: lição explícita pode ser durável
+        // apenas no repositório vinculado ao chat.
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        using var scope = _provider.CreateScope();
+        var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+        var tool = new MemoryLearnBuiltinTool(NewDb(), repos);
+        var ctx = new OpenWebUI.Infrastructure.ChatTools.BuiltinToolContext(
+            "u1", "c1", null, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"lesson":"testes exigem docker","context":"repo:owner/repo","scope":"repo"}""")
+            .RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Text, Does.Contain("Lição registrada"));
+        await using var db = NewDb();
+        var memory = await db.AgentMemories.SingleAsync(
+            m => m.UserId == "u1" && m.Title.StartsWith("learn:"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(memory.Scope, Is.EqualTo("repo"));
+            Assert.That(memory.RepoSlug, Is.EqualTo("owner/repo"));
+        });
+    }
+
     // ---------------- Retention ----------------
 
     [Test]
