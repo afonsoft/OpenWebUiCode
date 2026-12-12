@@ -205,8 +205,10 @@ public class SkillDiscoveryTests
     }
 
     [Test]
-    public void LoadProjectInstructions_HarnessEMemoria()
+    public void LoadProjectInstructions_HarnessSemDespejarMemorias()
     {
+        // SPEC-20261212-repo-wiki RF-008: memórias viram índice compacto no
+        // contexto de repo; instructions não embutem mais o conteúdo em massa.
         WriteFile("AGENTS.md", "veja .agents/CONTEXT.md e .claude/memory");
         WriteFile(".agents/CONTEXT.md", "contexto harness");
         WriteFile(".claude/MEMORY.md", "memoria do projeto");
@@ -217,11 +219,8 @@ public class SkillDiscoveryTests
         {
             Assert.That(text, Does.Contain("contexto harness"));
             Assert.That(text, Does.Contain("memoria do projeto"));
-            Assert.That(text, Does.Contain("licao aprendida"));
-            Assert.That(text, Does.Contain("nota do repo"));
-            // ordem: instruções → harness → memórias.
-            Assert.That(text!.IndexOf("AGENTS.md"), Is.LessThan(text.IndexOf(".agents/CONTEXT.md")));
-            Assert.That(text.IndexOf(".agents/CONTEXT.md"), Is.LessThan(text.IndexOf(".claude/memory")));
+            Assert.That(text, Does.Not.Contain("licao aprendida"));
+            Assert.That(text, Does.Not.Contain("nota do repo"));
         });
     }
 

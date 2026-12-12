@@ -50,6 +50,10 @@ builder.Services.AddScoped<ComboService>();
 builder.Services.AddScoped<ExternalAgentService>();
 builder.Services.AddHostedService<AutomationScheduler>();
 builder.Services.AddScoped<MemorySyncService>();
+builder.Services.AddScoped<RepoWikiService>();
+builder.Services.AddScoped<RepoWikiFeatureService>();
+builder.Services.AddScoped<DeepWikiClientService>();
+builder.Services.AddScoped<RepoContextService>();
 builder.Services.AddHostedService<MemorySyncScheduler>();
 builder.Services.AddScoped<ModelWarmer>();
 builder.Services.AddHostedService<ModelWarmerScheduler>();
@@ -160,6 +164,8 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptCo
     OpenWebUI.Api.Completions.Contributors.RepoOrientationContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.KnowledgeNotesContributor>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
+    OpenWebUI.Api.Completions.Contributors.RepoContextContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.AgentMemoryContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,

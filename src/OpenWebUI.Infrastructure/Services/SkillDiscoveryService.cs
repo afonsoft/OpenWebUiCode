@@ -190,10 +190,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
             budget = AppendDirMarkdown(sb, workdir, relDir, budget, seen);
         }
 
-        foreach (var relDir in new[] { ".agents/memory", ".claude/memory" })
-        {
-            budget = AppendDirMarkdown(sb, workdir, relDir, budget, seen);
-        }
+        // .agents/memory e .claude/memory não entram mais em massa aqui:
+        // o contexto de repo expõe só um índice compacto e o agente lê o
+        // arquivo completo sob demanda (SPEC-20261212-repo-wiki RF-008).
 
         if (budget > 0)
         {

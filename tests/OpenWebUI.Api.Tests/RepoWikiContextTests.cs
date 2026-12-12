@@ -86,6 +86,152 @@ public class RepoWikiContextTests
     }
 
     [Test]
+    public async Task RepoContext_DeepWikiWikiEArquivos_TemProvenanceEmOrdem()
+    {
+        // SPEC-20261212-repo-wiki RF-001/RF-007: cadeia DeepWiki → wiki interna
+        // → índice curado, tudo rotulado por provenance.
+        var workdir = Path.Join(Path.GetTempPath(), $"owui-ctx-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Join(workdir, ".agents", "wiki"));
+        await File.WriteAllTextAsync(Path.Join(workdir, ".agents", "wiki", "deploy.md"),
+            "Deploy exige Docker\nDetalhes extensos");
+        try
+        {
+            _db.RepoWikiPages.Add(new RepoWikiPage
+            {
+                RepoSlug = "owner/repo", Slug = "deploy", Title = "Deploy",
+                Kind = "operations", Summary = "deploy production",
+                Content = "rode dotnet test antes", Source = "manual",
+                ContentHash = new string('c', 64), CreatedAt = 1, UpdatedAt = 1,
+            });
+            await _db.SaveChangesAsync();
+            var deep = new DeepWikiClientService(
+                TestCache.Create(), _config,
+                transport: (_, _, _) => Task.FromResult<string?>("DEEPWIKI-ARCH"));
+            var svc = new RepoContextService(
+                new RepoWikiService(_db), deep, new RepoWikiFeatureService(_config));
+            var binding = new WorkspaceRepoBinding(
+                "owner/repo", "main", "dir", IsPublic: true);
+
+            var text = await svc.BuildAsync(binding, workdir, "deploy production", default);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(text, Does.Contain("<repo_context>"));
+                Assert.That(text!.IndexOf("[deepwiki]"), Is.LessThan(text.IndexOf("[wiki]")));
+                Assert.That(text.IndexOf("[wiki]"), Is.LessThan(text.IndexOf("[repo-files]")));
+                Assert.That(text, Does.Contain("DEEPWIKI-ARCH"));
+                Assert.That(text, Does.Contain("rode dotnet test antes"));
+                Assert.That(text, Does.Contain("deploy.md"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(workdir, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task RepoContext_SemCobertura_CriaMarkerBootstrapSemBloquear()
+    {
+        var deep = new DeepWikiClientService(
+            TestCache.Create(), _config,
+            transport: (_, _, _) => Task.FromResult<string?>(null));
+        var svc = new RepoContextService(
+            new RepoWikiService(_db), deep, new RepoWikiFeatureService(_config));
+        var binding = new WorkspaceRepoBinding(
+            "owner/repo", "main", "dir", IsPublic: true);
+        var workdir = Path.Join(Path.GetTempPath(), $"owui-empty-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workdir);
+        try
+        {
+            var text = await svc.BuildAsync(binding, workdir, "anything", default);
+
+            Assert.That(text, Is.Null);
+            Assert.That(await _db.RepoWikiBootstraps.CountAsync(
+                b => b.RepoSlug == "owner/repo" && b.Status == "queued"), Is.EqualTo(1));
+        }
+        finally
+        {
+            Directory.Delete(workdir, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task RepoContextContributor_ComBinding_InjetaBlocoDinamico()
+    {
+        _db.RepoWikiPages.Add(new RepoWikiPage
+        {
+            RepoSlug = "owner/repo", Slug = "overview", Title = "Overview",
+            Kind = "overview", Summary = "arquitetura",
+            Content = "contexto interno", Source = "manual",
+            ContentHash = new string('d', 64), CreatedAt = 1, UpdatedAt = 1,
+        });
+        await _db.SaveChangesAsync();
+        var deep = new DeepWikiClientService(
+            TestCache.Create(), _config,
+            transport: (_, _, _) => Task.FromResult<string?>(null));
+        var svc = new RepoContextService(
+            new RepoWikiService(_db), deep, new RepoWikiFeatureService(_config));
+        var contributor = new RepoContextContributor(svc);
+        var ctx = new PromptContext
+        {
+            Request = new ChatCompletionRequest("m", [new ChatCompletionMessage("user", "arquitetura")]),
+            User = new User { Id = "u1", Name = "U", Email = "u@x" },
+            Ct = default,
+            LastUserText = "arquitetura",
+            Model = "m",
+            BindingFactory = _ => Task.FromResult<WorkspaceRepoBinding?>(
+                new WorkspaceRepoBinding("owner/repo", "main", "dir", IsPublic: false)),
+            WorkdirFactory = _ => Task.FromResult(Path.GetTempPath()),
+        };
+
+        var sections = await contributor.ContributeAsync(ctx);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(contributor.CacheTier, Is.EqualTo(PromptCacheTier.Dynamic));
+            Assert.That(sections, Has.Count.EqualTo(1));
+            Assert.That(sections[0], Does.Contain("<repo_context>"));
+            Assert.That(sections[0], Does.Contain("contexto interno"));
+        });
+    }
+
+    [Test]
+    public void RepoFileIndex_CompactoLimitadoENaoDespejaConteudo()
+    {
+        // SPEC-20261212-repo-wiki RF-008: índice máximo 20 arquivos/800 chars,
+        // com caminho+título/primeira linha, nunca o corpo inteiro.
+        var dir = Path.Join(Path.GetTempPath(), $"owui-index-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(Path.Join(dir, ".agents", "memory"));
+            Directory.CreateDirectory(Path.Join(dir, ".claude", "wiki"));
+            File.WriteAllText(Path.Join(dir, ".agents", "memory", "deploy.md"),
+                "Deploy exige Docker\n" + new string('x', 3000));
+            File.WriteAllText(Path.Join(dir, ".claude", "wiki", "arch.md"),
+                "# Arquitetura\nCorpo longo que não deve entrar");
+
+            var index = RepoFileIndexService.Build(dir);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(index, Does.Contain(".agents/memory/deploy.md"));
+                Assert.That(index, Does.Contain("Deploy exige Docker"));
+                Assert.That(index, Does.Contain(".claude/wiki/arch.md"));
+                Assert.That(index, Does.Not.Contain("Corpo longo"));
+                Assert.That(index!.Length, Is.LessThanOrEqualTo(800));
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Test]
     public async Task KnowledgeNotes_RepoScopeado_SoEntraNoRepoCorrespondente()
     {
         // SPEC-20261212-repo-wiki RF-011: RepoSlug null mantém comportamento;
