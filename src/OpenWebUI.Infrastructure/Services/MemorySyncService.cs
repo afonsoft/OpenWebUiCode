@@ -148,12 +148,15 @@ public class MemorySyncService(
             await config.SetAsync($"u:{userId}:memsync.last", now, ct);
         }
 
-        // Poda: só as MaxAutoMemories mais recentes sobrevivem.
-        var stale = await db.AgentMemories
+        // Poda: só as MaxAutoMemories mais recentes sobrevivem em cada
+        // escopo/repo — um repositório ativo não pode consumir a cota de outro.
+        var autos = await db.AgentMemories
             .Where(m => m.UserId == userId && m.Title.StartsWith("auto:"))
-            .OrderByDescending(m => m.UpdatedAt)
-            .Skip(MaxAutoMemories)
             .ToListAsync(ct);
+        var stale = autos
+            .GroupBy(m => (m.Scope, m.RepoSlug))
+            .SelectMany(g => g.OrderByDescending(m => m.UpdatedAt).Skip(MaxAutoMemories))
+            .ToList();
         if (stale.Count > 0)
         {
             db.AgentMemories.RemoveRange(stale);

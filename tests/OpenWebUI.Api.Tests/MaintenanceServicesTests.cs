@@ -217,6 +217,53 @@ public class MaintenanceServicesTests
     }
 
     [Test]
+    public async Task MemSync_Poda_EhPorEscopoRepoENaoApagaOutroRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-009: a cota de memórias auto é por
+        // usuário+escopo+repo — um repo ativo não pode consumir a cota de outro.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "repos/owner__a"));
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await using (var db = NewDb())
+        {
+            for (var i = 0; i < 25; i++)
+            {
+                db.AgentMemories.Add(new AgentMemory
+                {
+                    UserId = "u1", Scope = "repo", RepoSlug = "owner/a",
+                    Title = $"auto:a{i}", Content = "x", UpdatedAt = now - 100 + i,
+                });
+            }
+            for (var i = 0; i < 5; i++)
+            {
+                db.AgentMemories.Add(new AgentMemory
+                {
+                    UserId = "u1", Scope = "repo", RepoSlug = "owner/b",
+                    Title = $"auto:b{i}", Content = "x", UpdatedAt = 1 + i,
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        await SeedChatAsync("c1", "nova", now);
+
+        await NewMemSync().RunOnceAsync(default);
+
+        await using var check = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(check.AgentMemories.Count(m =>
+                m.UserId == "u1" && m.Scope == "repo" && m.RepoSlug == "owner/a"
+                && m.Title.StartsWith("auto:")), Is.EqualTo(25));
+            Assert.That(check.AgentMemories.Count(m =>
+                m.UserId == "u1" && m.Scope == "repo" && m.RepoSlug == "owner/b"
+                && m.Title.StartsWith("auto:")), Is.EqualTo(5),
+                "memórias de outro repo não podem ser podadas pela cota do repo ativo");
+        });
+    }
+
+    [Test]
     public async Task Config_Get_Miss_NaoGrudaFallbackNoCache()
     {
         var cfg = Config();
