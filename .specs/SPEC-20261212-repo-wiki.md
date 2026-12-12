@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261212-repo-wiki` |
 | Ticket | N/A |
-| Status | Approved |
+| Status | In implementation |
 
 ## 1. User Story
 
