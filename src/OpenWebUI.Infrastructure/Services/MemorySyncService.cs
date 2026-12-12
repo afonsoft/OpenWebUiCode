@@ -12,14 +12,14 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <summary>
 /// Auto-sync de memória do agente (SPEC-20261010-memory-autosync-retention):
 /// a cada tick, destila os chats atualizados desde o último sync em fatos
-/// duráveis via LLM e grava como <see cref="AgentMemory"/> scope global com
-/// título <c>auto:{chat}</c> — mesmo upsert por título do memory_save.
+/// duráveis via LLM e grava como <see cref="AgentMemory"/> no escopo do repo
+/// efetivo do chat (ou global sem binding) com título <c>auto:{chat}</c>.
 /// Opt-out por usuário: kv <c>u:{uid}:memsync.enabled</c> = false.
 /// </summary>
 public class MemorySyncService(
     AppDbContext db, ConfigService config, ProviderService providers,
     UserConfigOverlayService overlay, ModelRoleResolver roles,
-    InstinctService instincts,
+    InstinctService instincts, WorkspaceRepoService repos,
     ILogger<MemorySyncService> logger)
 {
     /// <summary>Chats processados por usuário a cada sync.</summary>
@@ -201,15 +201,33 @@ public class MemorySyncService(
             return true;
         }
 
-        await UpsertAutoMemoryAsync(userId, chat, reply.Trim(), ct);
+        var repoSlug = await ResolveEffectiveRepoSlugAsync(userId, chat.Id, ct);
+        await UpsertAutoMemoryAsync(userId, chat, reply.Trim(), repoSlug, ct);
         return true;
+    }
+
+    /// <summary>Resolve o repo efetivo do chat seguindo a cadeia de pais de
+    /// chats delegados, igual à resolução de workdir (SPEC-20261201).</summary>
+    private async Task<string?> ResolveEffectiveRepoSlugAsync(
+        string userId, string chatId, CancellationToken ct)
+    {
+        var owner = chatId;
+        var visited = new HashSet<string>();
+        var (binding, _) = await repos.ResolveBindingAsync(userId, owner, ct);
+        while (binding is null && visited.Add(owner)
+            && await repos.GetScratchParentAsync(owner, ct) is { } parent)
+        {
+            owner = parent;
+            binding = (await repos.ResolveBindingAsync(userId, owner, ct)).Binding;
+        }
+        return binding?.Repo.ToLowerInvariant();
     }
 
     /// <summary>
     /// Cria ou atualiza uma memória automática do usuário.
     /// </summary>
     private async Task UpsertAutoMemoryAsync(
-        string userId, Chat chat, string content, CancellationToken ct)
+        string userId, Chat chat, string content, string? repoSlug, CancellationToken ct)
     {
         var chatTitle = string.IsNullOrWhiteSpace(chat.Title) ? chat.Id : chat.Title.Trim();
         var title = $"auto:{chatTitle}";
@@ -222,15 +240,18 @@ public class MemorySyncService(
             content = content[..4000];
         }
 
+        var scope = repoSlug is null ? "global" : "repo";
         var existing = await db.AgentMemories.FirstOrDefaultAsync(
-            m => m.UserId == userId && m.Title == title, ct);
+            m => m.UserId == userId && m.Scope == scope
+                && m.RepoSlug == repoSlug && m.Title == title, ct);
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (existing is null)
         {
             db.AgentMemories.Add(new AgentMemory
             {
                 UserId = userId,
-                Scope = "global",
+                Scope = scope,
+                RepoSlug = repoSlug,
                 Title = title,
                 Content = content,
                 CreatedAt = now,

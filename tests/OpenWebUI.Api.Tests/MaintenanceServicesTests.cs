@@ -140,6 +140,30 @@ public class MaintenanceServicesTests
     }
 
     [Test]
+    public async Task MemSync_ChatComBinding_GravaMemoriaNoEscopoRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-009: memória automática de chat com
+        // binding efetivo pertence ao repo, não ao escopo global.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        await SeedChatAsync("c1", "deploy notes", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+        await NewMemSync().RunOnceAsync(default);
+
+        await using var db = NewDb();
+        var memory = await db.AgentMemories.SingleOrDefaultAsync(m => m.UserId == "u1");
+        Assert.That(memory, Is.Not.Null,
+            "logs: " + string.Join(" | ", ListLogger.Messages));
+        Assert.Multiple(() =>
+        {
+            Assert.That(memory!.Scope, Is.EqualTo("repo"));
+            Assert.That(memory.RepoSlug, Is.EqualTo("owner/repo"));
+        });
+    }
+
+    [Test]
     public async Task MemSync_Watermark_NaoReprocessa()
     {
         await Config().SetAsync("connections",
