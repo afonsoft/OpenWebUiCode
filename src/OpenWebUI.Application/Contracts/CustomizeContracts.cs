@@ -11,7 +11,9 @@ public sealed record KnowledgeNoteRequest(
     string? Trigger,
     string Content,
     bool Pinned,
-    bool Global = false);
+    bool Global = false,
+    /// <summary>Repo opcional (<c>owner/repo</c>) ao qual a nota se restringe.</summary>
+    string? RepoSlug = null);
 
 /// <summary>Nota de conhecimento com escopo efetivo para o chamador.</summary>
 public sealed record KnowledgeNoteResponse(
@@ -26,7 +28,9 @@ public sealed record KnowledgeNoteResponse(
     bool EnabledForMe,
     /// <summary>O chamador pode editar/apagar (dono ou admin em nota global).</summary>
     bool Editable,
-    long UpdatedAt);
+    long UpdatedAt,
+    /// <summary>Repo normalizado ao qual a nota se restringe; null = sem restrição.</summary>
+    string? RepoSlug = null);
 
 /// <summary>Toggle simples de habilitação.</summary>
 public sealed record CustomizeEnabledRequest(bool Enabled);

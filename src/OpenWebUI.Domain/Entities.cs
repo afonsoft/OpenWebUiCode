@@ -1671,6 +1671,10 @@ public class KnowledgeNote
     /// <summary>Nota pinada é sempre injetada, ignorando o trigger.</summary>
     public bool Pinned { get; set; }
 
+    /// <summary>Slug normalizado do repo (<c>owner/repo</c>) ao qual a nota
+    /// se restringe; <c>null</c> preserva o comportamento global/pessoal.</summary>
+    public string? RepoSlug { get; set; }
+
     /// <summary>Criação (epoch seconds).</summary>
     public long CreatedAt { get; set; }
 

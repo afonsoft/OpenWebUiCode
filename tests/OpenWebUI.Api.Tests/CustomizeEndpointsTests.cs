@@ -84,6 +84,28 @@ public class CustomizeEndpointsTests
     }
 
     [Test]
+    public async Task Knowledge_ComRepoSlug_NormalizaEPersisteEscopoRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-011: nota pode ser restrita a um repo
+        // e o slug é normalizado para owner/repo lowercase.
+        UseToken(_adminToken);
+        var response = await _client.PostAsJsonAsync("/api/v1/customize/knowledge",
+            new
+            {
+                title = "Repo Rule",
+                trigger = "tests",
+                content = "dotnet test",
+                pinned = false,
+                global = true,
+                repoSlug = "Owner/Repo",
+            });
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        using var doc = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.That(doc!.RootElement.GetProperty("repoSlug").GetString(),
+            Is.EqualTo("owner/repo"));
+    }
+
+    [Test]
     public async Task Knowledge_UsuarioNaoCriaGlobal_403()
     {
         UseToken(_userToken);

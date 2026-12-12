@@ -294,6 +294,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(m => new { m.UserId, m.RepoSlug });
         });
 
+        modelBuilder.Entity<KnowledgeNote>(entity =>
+        {
+            entity.HasKey(n => n.Id);
+            entity.HasIndex(n => new { n.UserId, n.RepoSlug });
+        });
+
         modelBuilder.Entity<ChatRunEvent>(entity =>
         {
             entity.HasKey(e => e.Id);
