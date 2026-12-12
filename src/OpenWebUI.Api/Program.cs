@@ -51,6 +51,7 @@ builder.Services.AddScoped<ExternalAgentService>();
 builder.Services.AddHostedService<AutomationScheduler>();
 builder.Services.AddScoped<MemorySyncService>();
 builder.Services.AddScoped<RepoWikiService>();
+builder.Services.AddScoped<RepoWikiAccessService>();
 builder.Services.AddScoped<RepoWikiFeatureService>();
 builder.Services.AddScoped<DeepWikiClientService>();
 builder.Services.AddScoped<RepoContextService>();
@@ -758,6 +759,7 @@ static void MapDomainEndpoints(WebApplication app)
     app.MapMcpEndpoints();
     app.MapUserMcpEndpoints();
     app.MapCustomizeEndpoints();
+    app.MapRepoWikiEndpoints();
     app.MapInsightsEndpoints();
     app.MapMcpOAuthEndpoints();
     app.MapReferenceEndpoints();

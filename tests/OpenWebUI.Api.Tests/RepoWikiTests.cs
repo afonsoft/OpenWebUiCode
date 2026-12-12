@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
@@ -83,6 +85,28 @@ public class RepoWikiTests
     }
 
     [Test]
+    public async Task Access_UsuarioSoAcessaRepoComBinding_AdminAcessaTudo()
+    {
+        // SPEC-20261212-repo-wiki RF-013: wiki organizacional é compartilhada,
+        // mas leitura não-admin exige binding global ou em algum chat.
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        var access = new RepoWikiAccessService(_db, repos);
+        _db.Users.Add(new User { Id = "u1", Name = "U", Email = "u@x", Role = "user" });
+        _db.Chats.Add(new Chat { Id = "c1", UserId = "u1", Title = "t" });
+        await _db.SaveChangesAsync();
+        await config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+        var user = await _db.Users.SingleAsync(u => u.Id == "u1");
+        var admin = new User { Id = "adm", Name = "A", Email = "a@x", Role = "admin" };
+
+        Assert.That(await access.CanAccessAsync(user, "owner/a", default), Is.True);
+        Assert.That(await access.CanAccessAsync(user, "owner/b", default), Is.False);
+        Assert.That(await access.CanAccessAsync(admin, "owner/b", default), Is.True);
+    }
+
+    [Test]
     public async Task Search_LexicalRespeitaRepoLimiteDePaginasEBudget()
     {
         var svc = Service();
@@ -117,5 +141,13 @@ public class RepoWikiTests
             Assert.That(results.Sum(r => r.Snippet.Length), Is.LessThanOrEqualTo(1800));
             Assert.That(results.Select(r => r.Slug), Does.Not.Contain("deploy-b"));
         });
+    }
+
+    private sealed class StubEnvLocal(string contentRoot) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Test";
+        public string ApplicationName { get; set; } = "OpenWebUI.Tests";
+        public string ContentRootPath { get; set; } = contentRoot;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }
