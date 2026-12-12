@@ -337,3 +337,8 @@ public sealed record RateLimitConfig(
 /// <summary>Pedido de reset do bloqueio de login de um e-mail (admin).</summary>
 /// <param name="Email">E-mail cujo lockout deve ser limpo.</param>
 public sealed record LoginLockoutResetRequest(string Email);
+
+/// <summary>Feature flags efetivas da wiki por repositório.</summary>
+/// <param name="Enabled">Master: injeção, bootstrap e custo externo/LLM.</param>
+/// <param name="DeepWikiEnabled">Consulta DeepWiki interno/externo para repos públicos.</param>
+public sealed record RepoWikiFeatureConfig(bool Enabled, bool DeepWikiEnabled);

@@ -60,6 +60,9 @@ public static class ConfigEndpoints
         group.MapGet("/token_optimization", GetTokenOptimizationAsync);
         group.MapPost("/token_optimization", UpdateTokenOptimizationAsync);
 
+        group.MapGet("/repo_wiki", GetRepoWikiConfigAsync);
+        group.MapPost("/repo_wiki", UpdateRepoWikiConfigAsync);
+
         group.MapGet("/jwt", GetJwtExpiryAsync);
         group.MapPost("/jwt", UpdateJwtExpiryAsync);
 
@@ -415,6 +418,27 @@ public static class ConfigEndpoints
         await config.SetAsync(TokenOptimizationService.RtkKey, updated.Rtk, ct);
         await config.SetAsync(TokenOptimizationService.CavemanKey, updated.Caveman, ct);
         return Results.Ok(updated);
+    }
+
+    /// <summary>Obtém as flags efetivas da wiki por repositório.</summary>
+    private static async Task<IResult> GetRepoWikiConfigAsync(
+        RepoWikiFeatureService features, CancellationToken ct) =>
+        Results.Ok(new RepoWikiFeatureConfig(
+            await features.EnabledAsync(ct), await features.DeepWikiEnabledAsync(ct)));
+
+    /// <summary>Atualiza as flags persistidas da wiki por repositório (admin).</summary>
+    private static async Task<IResult> UpdateRepoWikiConfigAsync(
+        RepoWikiFeatureConfig request, HttpContext http,
+        ConfigService config, RepoWikiFeatureService features, CancellationToken ct)
+    {
+        if (!IsAdmin(http))
+        {
+            return Results.Forbid();
+        }
+        await config.SetAsync("repowiki.enabled", request.Enabled, ct);
+        await config.SetAsync("repowiki.deepwiki.enabled", request.DeepWikiEnabled, ct);
+        return Results.Ok(new RepoWikiFeatureConfig(
+            await features.EnabledAsync(ct), await features.DeepWikiEnabledAsync(ct)));
     }
 
     /// <summary>

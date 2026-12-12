@@ -14,6 +14,7 @@
         <a href="/customize/knowledge" class="modal-tab @(Tab == "knowledge" ? "active" : "")" role="tab" aria-selected="@(Tab == "knowledge")">@L["customize.knowledge"]</a>
         <a href="/customize/skills" class="modal-tab @(Tab == "skills" ? "active" : "")" role="tab" aria-selected="@(Tab == "skills")">@L["customize.skills"]</a>
         <a href="/customize/mcps" class="modal-tab @(Tab == "mcps" ? "active" : "")" role="tab" aria-selected="@(Tab == "mcps")">MCPs</a>
+        <a href="/customize/wiki" class="modal-tab @(Tab == "wiki" ? "active" : "")" role="tab" aria-selected="@(Tab == "wiki")">@L["customize.wiki"]</a>
     </div>
 
     @if (_loadFailed)
@@ -238,6 +239,91 @@
             }
         </div>
     }
+
+    @* ============================ REPO WIKI ============================ *@
+    else if (Tab == "wiki")
+    {
+        <div class="card-list">
+            <div class="card-row">
+                <div class="card-main">
+                    <div class="card-title">@L["customize.wiki_repo"]</div>
+                    <div class="flex items-center gap-2 mt-2">
+                        <input class="input grow" placeholder="owner/repo" aria-label="@L["customize.wiki_repo"]" @bind="_wikiRepo" />
+                        <button class="msg-action" disabled="@_wikiLoading" @onclick="LoadWikiAsync">
+                            @(_wikiLoading ? L["common.loading"] : L["common.load"])
+                        </button>
+                        <button class="msg-action" disabled="@(_wikiLoading || string.IsNullOrWhiteSpace(_wikiRepo))" @onclick="RefreshWikiAsync">
+                            @L["customize.wiki_refresh"]
+                        </button>
+                    </div>
+                    <div class="card-sub">@L["customize.wiki_hint"]</div>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_wikiError))
+            {
+                <div class="card-row"><div class="card-main"><div class="card-sub">@_wikiError</div></div></div>
+            }
+            else if (_wikiLoaded && _wikiPages.Count == 0)
+            {
+                <div class="sidebar-empty">@L["customize.wiki_empty"]</div>
+            }
+
+            @foreach (var wikiPage in _wikiPages)
+            {
+                <div class="card-row">
+                    <div class="card-main">
+                        <div class="card-title">@wikiPage.Title <span class="card-sub">· @wikiPage.Kind</span></div>
+                        <div class="card-sub line-clamp-2">@wikiPage.Summary</div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="msg-action" @onclick="() => OpenWikiPageAsync(wikiPage.Slug)">@L["common.open"]</button>
+                    </div>
+                </div>
+            }
+
+            @if (_wikiPage is not null)
+            {
+                <div class="card-row">
+                    <div class="card-main">
+                        <div class="card-title">@_wikiPage.Title</div>
+                        <div class="card-sub whitespace-pre-wrap mt-2">@_wikiPage.Content</div>
+                    </div>
+                </div>
+            }
+
+            @if (IsAdmin)
+            {
+                <div class="card-row">
+                    <div class="card-main">
+                        <div class="card-title">@L["customize.wiki_pending"]</div>
+                        @if (_wikiSuggestions.Count == 0)
+                        {
+                            <div class="card-sub">@L["customize.wiki_pending_empty"]</div>
+                        }
+                    </div>
+                </div>
+                @foreach (var suggestion in _wikiSuggestions)
+                {
+                    <div class="card-row">
+                        <div class="card-main">
+                            <div class="card-title">@suggestion.Title <span class="card-sub">· @suggestion.Kind</span></div>
+                            <div class="card-sub">@suggestion.Rationale</div>
+                            <div class="card-sub line-clamp-2">@suggestion.Summary</div>
+                            @if (suggestion.Sources.Count > 0)
+                            {
+                                <div class="card-sub">@string.Join(", ", suggestion.Sources)</div>
+                            }
+                        </div>
+                        <div class="card-actions">
+                            <button class="msg-action" @onclick="() => ApproveWikiSuggestionAsync(suggestion.Id)">@L["customize.wiki_approve"]</button>
+                            <button class="msg-action danger" @onclick="() => RejectWikiSuggestionAsync(suggestion.Id)">@L["customize.wiki_reject"]</button>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -275,6 +361,15 @@
     private bool _importing;
     private SkillImportResult? _importResult;
 
+    // Repo wiki
+    private string _wikiRepo = "";
+    private bool _wikiLoading;
+    private bool _wikiLoaded;
+    private string? _wikiError;
+    private List<RepoWikiPageSummaryResponse> _wikiPages = [];
+    private RepoWikiPageResponse? _wikiPage;
+    private List<RepoWikiSuggestionResponse> _wikiSuggestions = [];
+
     // MCPs
     private List<UserMcpServerEntry> _mcps = [];
     private string _mcpName = "";
@@ -311,6 +406,16 @@
                     break;
                 case "mcps":
                     _mcps = await Api.GetUserMcpServersAsync();
+                    break;
+                case "wiki":
+                    _wikiSuggestions = IsAdmin
+                        ? await Api.GetRepoWikiSuggestionsAsync(
+                            string.IsNullOrWhiteSpace(_wikiRepo) ? null : _wikiRepo.Trim())
+                        : [];
+                    if (!string.IsNullOrWhiteSpace(_wikiRepo))
+                    {
+                        await LoadWikiDataAsync();
+                    }
                     break;
                 default:
                     _notes = await Api.GetKnowledgeNotesAsync();
@@ -483,6 +588,72 @@
             _importing = false;
         }
         await LoadAsync();
+    }
+
+    // ---------------- Repo wiki ----------------
+
+    private async Task LoadWikiAsync()
+    {
+        await LoadWikiDataAsync();
+        if (IsAdmin)
+        {
+            _wikiSuggestions = await Api.GetRepoWikiSuggestionsAsync(_wikiRepo.Trim());
+        }
+    }
+
+    private async Task LoadWikiDataAsync()
+    {
+        var repo = _wikiRepo.Trim().ToLowerInvariant();
+        if (!repo.Contains('/', StringComparison.Ordinal))
+        {
+            _wikiError = L["customize.wiki_repo_invalid"];
+            _wikiLoaded = false;
+            return;
+        }
+        _wikiLoading = true;
+        _wikiError = null;
+        try
+        {
+            var response = await Api.GetRepoWikiPagesAsync(repo);
+            _wikiPages = response?.Pages.ToList() ?? [];
+            _wikiPage = null;
+            _wikiLoaded = response is not null;
+            if (response is null)
+            {
+                _wikiError = L["customize.wiki_load_failed"];
+            }
+        }
+        finally
+        {
+            _wikiLoading = false;
+        }
+    }
+
+    private async Task OpenWikiPageAsync(string slug)
+    {
+        _wikiPage = await Api.GetRepoWikiPageAsync(_wikiRepo.Trim().ToLowerInvariant(), slug);
+    }
+
+    private async Task RefreshWikiAsync()
+    {
+        var ok = await Api.RefreshRepoWikiAsync(_wikiRepo.Trim().ToLowerInvariant());
+        _wikiError = ok ? null : L["customize.wiki_refresh_failed"];
+    }
+
+    private async Task ApproveWikiSuggestionAsync(string id)
+    {
+        if (await Api.ApproveRepoWikiSuggestionAsync(id))
+        {
+            await LoadWikiAsync();
+        }
+    }
+
+    private async Task RejectWikiSuggestionAsync(string id)
+    {
+        if (await Api.RejectRepoWikiSuggestionAsync(id, null))
+        {
+            await LoadWikiAsync();
+        }
     }
 
     // ---------------- MCPs ----------------

@@ -114,6 +114,31 @@ public class RepoWikiEndpointsTests
     }
 
     [Test]
+    public async Task RepoWikiConfig_DefaultLigado_AdminAtualizaEFetchReflete()
+    {
+        UseToken(_adminToken);
+        var initial = await _client.GetFromJsonAsync<RepoWikiFeatureConfig>(
+            "/api/v1/configs/repo_wiki");
+        Assert.Multiple(() =>
+        {
+            Assert.That(initial!.Enabled, Is.True);
+            Assert.That(initial.DeepWikiEnabled, Is.True);
+        });
+
+        var update = await _client.PostAsJsonAsync(
+            "/api/v1/configs/repo_wiki", new RepoWikiFeatureConfig(false, false));
+        Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var updated = await update.Content.ReadFromJsonAsync<RepoWikiFeatureConfig>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated!.Enabled, Is.False);
+            Assert.That(updated.DeepWikiEnabled, Is.False);
+        });
+        await _client.PostAsJsonAsync(
+            "/api/v1/configs/repo_wiki", new RepoWikiFeatureConfig(true, true));
+    }
+
+    [Test]
     public async Task UsuarioSemBinding_NaoAcessaRepo()
     {
         UseToken(_userToken);

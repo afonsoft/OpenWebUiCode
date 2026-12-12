@@ -1465,5 +1465,18 @@
   "chat.artifact_status_in_review": "in review",
   "chat.artifact_status_approved": "approved",
   "chat.artifact_status_rejected": "rejected",
-  "chat.artifact_status_superseded": "superseded"
+  "chat.artifact_status_superseded": "superseded",
+  "common.load": "Load",
+  "customize.wiki": "Repo wiki",
+  "customize.wiki_repo": "Repository",
+  "customize.wiki_hint": "Use a bound repository in owner/repo format. Wiki publication requires admin approval.",
+  "customize.wiki_refresh": "Refresh",
+  "customize.wiki_empty": "No published wiki pages for this repository yet.",
+  "customize.wiki_pending": "Pending suggestions",
+  "customize.wiki_pending_empty": "No pending suggestions.",
+  "customize.wiki_approve": "Approve",
+  "customize.wiki_reject": "Reject",
+  "customize.wiki_repo_invalid": "Use the owner/repo format.",
+  "customize.wiki_load_failed": "Could not load this repository wiki.",
+  "customize.wiki_refresh_failed": "Could not queue the wiki refresh."
 }
