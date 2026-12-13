@@ -88,8 +88,10 @@ public static class CustomizeEndpoints
             return Results.Forbid();
         }
         var title = request.Title.Trim();
+        var repoSlug = RepoWikiValidation.NormalizeRepoSlug(request.RepoSlug);
         var dup = await db.KnowledgeNotes.AnyAsync(n =>
-            n.UserId == (global ? null : user.Id) && n.Title == title, ct);
+            n.UserId == (global ? null : user.Id) && n.RepoSlug == repoSlug
+                && n.Title == title, ct);
         if (dup)
         {
             return Results.Conflict(new { detail = "Já existe uma nota com este título." });
@@ -103,6 +105,7 @@ public static class CustomizeEndpoints
             Trigger = request.Trigger?.Trim(),
             Content = request.Content.Trim(),
             Pinned = request.Pinned,
+            RepoSlug = repoSlug,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -133,8 +136,10 @@ public static class CustomizeEndpoints
             return Results.BadRequest(new { detail = error });
         }
         var title = request.Title.Trim();
+        var repoSlug = RepoWikiValidation.NormalizeRepoSlug(request.RepoSlug);
         var dup = await db.KnowledgeNotes.AnyAsync(n =>
-            n.Id != id && n.UserId == note.UserId && n.Title == title, ct);
+            n.Id != id && n.UserId == note.UserId && n.RepoSlug == repoSlug
+                && n.Title == title, ct);
         if (dup)
         {
             return Results.Conflict(new { detail = "Já existe uma nota com este título." });
@@ -144,6 +149,7 @@ public static class CustomizeEndpoints
         note.Trigger = request.Trigger?.Trim();
         note.Content = request.Content.Trim();
         note.Pinned = request.Pinned;
+        note.RepoSlug = repoSlug;
         note.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         await db.SaveChangesAsync(ct);
         return Results.Ok(ToNoteResponse(
@@ -543,7 +549,8 @@ public static class CustomizeEndpoints
             global ? "org" : "personal",
             !global || !disabled.Contains(n.Id),
             n.UserId == userId || (global && isAdmin),
-            n.UpdatedAt);
+            n.UpdatedAt,
+            n.RepoSlug);
     }
 
     /// <summary>
@@ -563,8 +570,12 @@ public static class CustomizeEndpoints
         {
             return "Conteúdo é obrigatório.";
         }
-        return r.Content.Length > MaxNoteContent
-            ? $"Conteúdo excede {MaxNoteContent} caracteres."
+        if (r.Content.Length > MaxNoteContent)
+        {
+            return $"Conteúdo excede {MaxNoteContent} caracteres.";
+        }
+        return RepoWikiValidation.NormalizeRepoSlug(r.RepoSlug) is null && !string.IsNullOrWhiteSpace(r.RepoSlug)
+            ? "RepoSlug inválido — use owner/repo."
             : null;
     }
 

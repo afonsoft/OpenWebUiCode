@@ -1465,5 +1465,18 @@
   "chat.artifact_status_in_review": "in review",
   "chat.artifact_status_approved": "approved",
   "chat.artifact_status_rejected": "rejected",
-  "chat.artifact_status_superseded": "superseded"
+  "chat.artifact_status_superseded": "superseded",
+  "common.load": "加载",
+  "customize.wiki": "仓库 Wiki",
+  "customize.wiki_repo": "仓库",
+  "customize.wiki_hint": "使用 owner/repo 格式的已绑定仓库。发布 Wiki 需要管理员批准。",
+  "customize.wiki_refresh": "刷新",
+  "customize.wiki_empty": "此仓库还没有已发布的 Wiki 页面。",
+  "customize.wiki_pending": "待处理建议",
+  "customize.wiki_pending_empty": "没有待处理的建议。",
+  "customize.wiki_approve": "批准",
+  "customize.wiki_reject": "拒绝",
+  "customize.wiki_repo_invalid": "请使用 owner/repo 格式。",
+  "customize.wiki_load_failed": "无法加载此仓库的 Wiki。",
+  "customize.wiki_refresh_failed": "无法将 Wiki 刷新加入队列。"
 }

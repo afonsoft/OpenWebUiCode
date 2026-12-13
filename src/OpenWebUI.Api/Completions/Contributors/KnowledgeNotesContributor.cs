@@ -34,8 +34,11 @@ public sealed class KnowledgeNotesContributor(
         var notes = await db.KnowledgeNotes.AsNoTracking()
             .Where(n => n.UserId == null || n.UserId == ctx.User.Id)
             .ToListAsync(ctx.Ct);
+        var boundRepo = (await ctx.GetRepoBindingAsync())?.Repo;
         var effective = notes
             .Where(n => n.UserId is not null || !disabled.Contains(n.Id))
+            .Where(n => n.RepoSlug is null
+                || string.Equals(n.RepoSlug, boundRepo, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (effective.Count == 0)
         {

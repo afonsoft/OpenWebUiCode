@@ -53,7 +53,9 @@ public sealed record WorkspaceRepoOpenRequest(
 /// <param name="FormatCommand">Format hook por-repo (SPEC-20261009-worktree-format-hooks) — override do global <c>Format:Command</c>.</param>
 public sealed record WorkspaceRepoBinding(
     string Repo, string Branch, string Dir, string? TestCommand = null,
-    string? FormatCommand = null);
+    string? FormatCommand = null,
+    /// <summary>Visibilidade confirmada no GitHub; null = desconhecida/privada por segurança.</summary>
+    bool? IsPublic = null);
 
 /// <summary>Aplica o diff do worktree de uma run no workdir compartilhado (RF-002).</summary>
 /// <param name="RunId">Id da run cujo worktree deve ser mergeado.</param>

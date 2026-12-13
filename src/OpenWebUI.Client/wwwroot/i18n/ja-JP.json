@@ -1465,5 +1465,18 @@
   "chat.artifact_status_in_review": "in review",
   "chat.artifact_status_approved": "approved",
   "chat.artifact_status_rejected": "rejected",
-  "chat.artifact_status_superseded": "superseded"
+  "chat.artifact_status_superseded": "superseded",
+  "common.load": "読み込む",
+  "customize.wiki": "リポジトリWiki",
+  "customize.wiki_repo": "リポジトリ",
+  "customize.wiki_hint": "owner/repo 形式でリンク済みリポジトリを指定してください。Wikiの公開には管理者の承認が必要です。",
+  "customize.wiki_refresh": "更新",
+  "customize.wiki_empty": "このリポジトリには公開済みのWikiページがまだありません。",
+  "customize.wiki_pending": "保留中の提案",
+  "customize.wiki_pending_empty": "保留中の提案はありません。",
+  "customize.wiki_approve": "承認",
+  "customize.wiki_reject": "却下",
+  "customize.wiki_repo_invalid": "owner/repo 形式で指定してください。",
+  "customize.wiki_load_failed": "このリポジトリのWikiを読み込めませんでした。",
+  "customize.wiki_refresh_failed": "Wikiの更新をキューに登録できませんでした。"
 }

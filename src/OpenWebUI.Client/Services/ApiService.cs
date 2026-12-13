@@ -588,6 +588,47 @@ public class ApiService(HttpClient http, AuthService auth)
     public Task<SkillImportResult?> ImportSkillsAsync(SkillImportRequest request) =>
         SendAsync<SkillImportResult>(HttpMethod.Post, "/api/v1/admin/skills/import", request);
 
+    // ---------------- Repo wiki (SPEC-20261212-repo-wiki) ----------------
+
+    private static string RepoWikiPath(string repo, string suffix = "")
+    {
+        var parts = repo.Split('/', 2, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 2
+            ? $"/api/v1/repo-wiki/{Uri.EscapeDataString(parts[0])}/{Uri.EscapeDataString(parts[1])}{suffix}"
+            : "/api/v1/repo-wiki/_/_" + suffix;
+    }
+
+    /// <summary>Lista páginas publicadas da wiki organizacional de um repo.</summary>
+    public Task<RepoWikiPagesResponse?> GetRepoWikiPagesAsync(string repo) =>
+        SendAsync<RepoWikiPagesResponse>(HttpMethod.Get, RepoWikiPath(repo, "/pages"));
+
+    /// <summary>Lê uma página publicada da wiki organizacional.</summary>
+    public Task<RepoWikiPageResponse?> GetRepoWikiPageAsync(string repo, string slug) =>
+        SendAsync<RepoWikiPageResponse>(HttpMethod.Get,
+            RepoWikiPath(repo, $"/pages/{Uri.EscapeDataString(slug)}"));
+
+    /// <summary>Enfileira refresh/bootstrap da wiki do repo.</summary>
+    public async Task<bool> RefreshRepoWikiAsync(string repo) =>
+        await SendStatusAsync(HttpMethod.Post, RepoWikiPath(repo, "/refresh"), null);
+
+    /// <summary>Lista sugestões pendentes da wiki (admin; repo opcional).</summary>
+    public async Task<List<RepoWikiSuggestionResponse>> GetRepoWikiSuggestionsAsync(string? repo = null) =>
+        (await SendAsync<RepoWikiSuggestionsResponse>(HttpMethod.Get,
+            "/api/v1/admin/repo-wiki/suggestions?status=pending"
+                + (string.IsNullOrWhiteSpace(repo) ? "" : $"&repo={Uri.EscapeDataString(repo)}")))
+        ?.Suggestions.ToList() ?? [];
+
+    /// <summary>Aprova uma sugestão pendente (admin).</summary>
+    public async Task<bool> ApproveRepoWikiSuggestionAsync(string id) =>
+        await SendStatusAsync(HttpMethod.Post,
+            $"/api/v1/admin/repo-wiki/suggestions/{Uri.EscapeDataString(id)}/approve", null);
+
+    /// <summary>Rejeita uma sugestão pendente com nota opcional (admin).</summary>
+    public async Task<bool> RejectRepoWikiSuggestionAsync(string id, string? note = null) =>
+        await SendStatusAsync(HttpMethod.Post,
+            $"/api/v1/admin/repo-wiki/suggestions/{Uri.EscapeDataString(id)}/reject",
+            new RepoWikiRejectRequest(note));
+
     // ---------------- Session insights (SPEC-20261104-session-insights-v2) ----------------
 
     /// <summary>Insight do chat: tamanho/categoria/issues/timeline + última análise.</summary>
@@ -2350,6 +2391,15 @@ public class ApiService(HttpClient http, AuthService auth)
     /// <summary>Obtém a configuração administrativa das otimizações de token.</summary>
     public Task<TokenOptimizationConfig?> GetTokenOptimizationConfigAsync() =>
         SendAsync<TokenOptimizationConfig>(HttpMethod.Get, "/api/v1/configs/token_optimization");
+
+    /// <summary>Obtém as flags efetivas da wiki por repositório.</summary>
+    public Task<RepoWikiFeatureConfig?> GetRepoWikiConfigAsync() =>
+        SendAsync<RepoWikiFeatureConfig>(HttpMethod.Get, "/api/v1/configs/repo_wiki");
+
+    /// <summary>Grava as flags administrativas da wiki por repositório.</summary>
+    public async Task<bool> SetRepoWikiConfigAsync(RepoWikiFeatureConfig config) =>
+        await SendAsync<RepoWikiFeatureConfig>(HttpMethod.Post,
+            "/api/v1/configs/repo_wiki", config) is not null;
 
     /// <summary>Grava a configuração administrativa das otimizações de token.</summary>
     public async Task<bool> SetTokenOptimizationConfigAsync(TokenOptimizationConfig config) =>

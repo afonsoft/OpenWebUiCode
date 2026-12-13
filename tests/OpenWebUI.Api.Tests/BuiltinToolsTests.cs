@@ -3443,12 +3443,12 @@ public class BuiltinToolsTests
                     Title = "tests", Content = "não deve aparecer", UpdatedAt = 1 });
             seed.SaveChanges();
         }
-        // binding do chat c1 → o/r1
+        // binding com casing original do GitHub → comparação normaliza lowercase.
         using (var scope = _provider.CreateScope())
         {
             var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
             await cfg.SetAsync("chat:c1:workspace.repo",
-                new WorkspaceRepoBinding("o/r1", "main", "r1"), default);
+                new WorkspaceRepoBinding("O/R1", "main", "r1"), default);
         }
 
         var tool = new MemorySearchBuiltinTool(NewDb(), Repos());
@@ -3542,6 +3542,29 @@ public class BuiltinToolsTests
             Assert.That(ToolCallRiskClassifier.Classify(tool, "{}", _workspace),
                 Is.EqualTo(ToolCallRisk.Medium), name);
         }
+    }
+
+    [Test]
+    public void Risk_RepoWiki_LeituraEhLowEscritaEhMedium()
+    {
+        // SPEC-20261212-repo-wiki RF-012: actions search/read são read-tier;
+        // suggest/refresh são write-tier confinado ao estado da aplicação.
+        var tool = new Tool { Url = "builtin://repo_wiki", RequiresApproval = true };
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"search\",\"query\":\"deploy\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Low));
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"read\",\"slug\":\"deploy\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Low));
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"suggest\",\"slug\":\"x\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Medium));
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"refresh\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Medium));
+        });
     }
 
     [Test]

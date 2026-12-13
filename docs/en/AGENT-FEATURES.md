@@ -121,15 +121,40 @@ the owning chat.
 
 ## 6. Agent memory (durable + auto-sync)
 
-- Tools: `builtin:memory_save` (title, content, scope `project|global`) and
-  `builtin:memory_search` (query → ranked memories).
+- Tools: `builtin:memory_save`/`builtin:memory_search` plus `builtin:memory_learn`
+  with optional `global|repo` scope. Repository memories are keyed by the bound
+  `owner/repo` and never leak into another repository.
 - Injection: the pipeline prepends an `<agent_memory>` block with the relevant
   memories to the system prompt.
 - **Auto-sync** (`MemorySyncService`, 6h tick): for each user, chats updated
   since the kv watermark `u:{uid}:memsync.last` are distilled by the configured
-  model into `auto:*` memories (25 newest kept). Opt out with
+  model into `auto:*` memories. Chats with a repository binding write those
+  memories in `repo` scope and retention keeps the 25 newest per user+repo;
+  chats without a binding remain global. Opt out with
   `u:{uid}:memsync.enabled=false`; the watermark only advances on provider
   success, so failures retry on the next tick.
+
+### 6.1 Organization wiki per repository
+
+- When a chat is repository-bound, the prompt gains a budgeted `<repo_context>`
+  block with provenance labels in this order: internal DeepWiki architecture
+  summary (public repositories only), published organization wiki pages, then
+  a compact index of curated `.agents`/`.claude` memory/wiki files.
+- External DeepWiki is queried only for repositories confirmed public in the
+  binding, with a generic architecture question and cache — never with user
+  prompt text, private repository slugs, or unknown visibility.
+- Missing coverage queues a persistent bootstrap marker. A background service
+  uses the `memory` model role and repository artifacts only (README,
+  AGENTS/CLAUDE, curated memory/wiki files and the repo orientation map) to
+  create at most five pending suggestions per cycle. Bootstrap never uses
+  personal memories automatically and never publishes directly.
+- `builtin:repo_wiki` exposes `search`, `read`, `suggest` and `refresh` for
+  the bound repository. Suggestions stay pending until an admin approves them
+  in **Customize → Repo wiki** (`/customize/wiki`), where users can browse
+  pages and admins can approve/reject or queue refresh.
+- Feature flags default on: `repowiki.enabled` and
+  `repowiki.deepwiki.enabled`; `REPO_WIKI_ENABLED` and
+  `REPO_WIKI_DEEPWIKI_ENABLED` override persisted configuration.
 
 ## 7. Routines & reminders
 
@@ -358,3 +383,4 @@ or typed directly:
 | Personas | `GET`/`POST`/`PUT`/`DELETE /api/v1/agent-personas[/{id}]` (+ `/{id}/message`, `/{id}/audit`) |
 | External agents | `GET /api/v1/external-agents/detect` |
 | Memories | via `builtin:memory_*` tools |
+| Repo wiki | `GET /api/v1/repo-wiki/{owner}/{repo}/pages[/{slug}]`, `POST .../suggestions`, `POST .../refresh`; admin `GET/POST /api/v1/admin/repo-wiki/suggestions...` |

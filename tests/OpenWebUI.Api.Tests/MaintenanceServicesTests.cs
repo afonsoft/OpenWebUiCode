@@ -65,6 +65,10 @@ public class MaintenanceServicesTests
             sp.GetRequiredService<ILogger<ModelRoleResolver>>()));
         services.AddScoped<InstinctService>();
         services.AddScoped<MemorySyncService>();
+        services.AddScoped<RepoWikiService>();
+        services.AddScoped<RepoWikiFeatureService>();
+        services.AddSingleton<RepoOrientationService>();
+        services.AddScoped<RepoWikiBootstrapService>();
         services.AddScoped<RetentionService>();
         _provider = services.BuildServiceProvider();
 
@@ -140,6 +144,115 @@ public class MaintenanceServicesTests
     }
 
     [Test]
+    public async Task MemSync_ChatComBinding_GravaMemoriaNoEscopoRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-009: memória automática de chat com
+        // binding efetivo pertence ao repo, não ao escopo global.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        await SeedChatAsync("c1", "deploy notes", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+        await NewMemSync().RunOnceAsync(default);
+
+        await using var db = NewDb();
+        var memory = await db.AgentMemories.SingleOrDefaultAsync(m => m.UserId == "u1");
+        Assert.That(memory, Is.Not.Null,
+            "logs: " + string.Join(" | ", ListLogger.Messages));
+        Assert.Multiple(() =>
+        {
+            Assert.That(memory!.Scope, Is.EqualTo("repo"));
+            Assert.That(memory.RepoSlug, Is.EqualTo("owner/repo"));
+        });
+    }
+
+    [Test]
+    public async Task RepoWikiBootstrap_GeraSugestoesPendentes_ComFontesDoRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-006: bootstrap usa somente artefatos do
+        // repo, papel memory e nunca publica direto na wiki organizacional.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("model.roles",
+            new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
+        await Config().SetAsync("u:u1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        var workdir = Path.Join(_root, "data", "workspaces", "u1", "repos", "owner__repo");
+        Directory.CreateDirectory(Path.Join(workdir, ".agents", "wiki"));
+        await File.WriteAllTextAsync(Path.Join(workdir, "README.md"),
+            "# Repo\nArquitetura principal e instruções de operação.");
+        await File.WriteAllTextAsync(Path.Join(workdir, ".agents", "wiki", "deploy.md"),
+            "# Deploy\nDeploy usa pipeline controlado.");
+        await using (var db = NewDb())
+        {
+            db.RepoWikiBootstraps.Add(new RepoWikiBootstrap
+            {
+                RepoSlug = "owner/repo", Status = "queued", RequestedByUserId = "u1",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var processed = await _provider.GetRequiredService<RepoWikiBootstrapService>()
+            .RunOnceAsync(default);
+
+        await using var check = NewDb();
+        var suggestions = await check.RepoWikiSuggestions
+            .Where(s => s.RepoSlug == "owner/repo").ToListAsync();
+        var marker = await check.RepoWikiBootstraps.SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(processed, Is.EqualTo(1),
+                "logs: " + string.Join(" | ", ListLogger.Messages));
+            Assert.That(suggestions, Has.Count.GreaterThan(0));
+            Assert.That(suggestions, Has.Count.LessThanOrEqualTo(5));
+            Assert.That(suggestions.Select(s => s.Status).Distinct().Single(), Is.EqualTo("pending"));
+            Assert.That(suggestions.Select(s => s.Source).Distinct().Single(), Is.EqualTo("bootstrap"));
+            Assert.That(suggestions.Select(s => s.SourcesJson), Has.Some.Contains("README.md"));
+            Assert.That(suggestions.Select(s => s.SourcesJson), Has.None.Contains("secret.md"),
+                "fontes bootstrap precisam ser artefatos seguros do próprio repo");
+            Assert.That(marker.Status, Is.EqualTo("succeeded"));
+        });
+        Assert.That(await check.RepoWikiPages.CountAsync(), Is.Zero,
+            "bootstrap nunca publica página sem aprovação");
+    }
+
+    [Test]
+    public async Task RepoWikiBootstrap_BindingPorChat_EncontraWorkspaceDoDono()
+    {
+        // RF-006: bootstrap precisa funcionar quando o repo está vinculado
+        // no chat (caminho comum), não apenas no binding global do usuário.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("model.roles",
+            new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        var workdir = Path.Join(_root, "data", "workspaces", "u1", "repos", "owner__repo");
+        Directory.CreateDirectory(workdir);
+        await File.WriteAllTextAsync(Path.Join(workdir, "README.md"), "# Repo\nDocs.");
+        await using (var db = NewDb())
+        {
+            db.Chats.Add(new Chat
+            {
+                Id = "c1", UserId = "u1", Title = "chat", CreatedAt = 1, UpdatedAt = 1,
+            });
+            db.RepoWikiBootstraps.Add(new RepoWikiBootstrap
+            {
+                RepoSlug = "owner/repo", Status = "queued", CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await _provider.GetRequiredService<RepoWikiBootstrapService>().RunOnceAsync(default);
+
+        await using var check = NewDb();
+        Assert.That(await check.RepoWikiSuggestions.CountAsync(
+            s => s.RepoSlug == "owner/repo" && s.Status == "pending"), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task MemSync_Watermark_NaoReprocessa()
     {
         await Config().SetAsync("connections",
@@ -190,6 +303,53 @@ public class MaintenanceServicesTests
         var count = await check.AgentMemories
             .CountAsync(m => m.UserId == "u1" && m.Title.StartsWith("auto:"));
         Assert.That(count, Is.EqualTo(25));
+    }
+
+    [Test]
+    public async Task MemSync_Poda_EhPorEscopoRepoENaoApagaOutroRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-009: a cota de memórias auto é por
+        // usuário+escopo+repo — um repo ativo não pode consumir a cota de outro.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "repos/owner__a"));
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await using (var db = NewDb())
+        {
+            for (var i = 0; i < 25; i++)
+            {
+                db.AgentMemories.Add(new AgentMemory
+                {
+                    UserId = "u1", Scope = "repo", RepoSlug = "owner/a",
+                    Title = $"auto:a{i}", Content = "x", UpdatedAt = now - 100 + i,
+                });
+            }
+            for (var i = 0; i < 5; i++)
+            {
+                db.AgentMemories.Add(new AgentMemory
+                {
+                    UserId = "u1", Scope = "repo", RepoSlug = "owner/b",
+                    Title = $"auto:b{i}", Content = "x", UpdatedAt = 1 + i,
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        await SeedChatAsync("c1", "nova", now);
+
+        await NewMemSync().RunOnceAsync(default);
+
+        await using var check = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(check.AgentMemories.Count(m =>
+                m.UserId == "u1" && m.Scope == "repo" && m.RepoSlug == "owner/a"
+                && m.Title.StartsWith("auto:")), Is.EqualTo(25));
+            Assert.That(check.AgentMemories.Count(m =>
+                m.UserId == "u1" && m.Scope == "repo" && m.RepoSlug == "owner/b"
+                && m.Title.StartsWith("auto:")), Is.EqualTo(5),
+                "memórias de outro repo não podem ser podadas pela cota do repo ativo");
+        });
     }
 
     [Test]
@@ -319,6 +479,57 @@ public class MaintenanceServicesTests
             .Where(m => m.UserId == "u1" && m.Title.StartsWith("learn:")).ToListAsync();
         Assert.That(mems, Has.Count.EqualTo(1));
         Assert.That(mems[0].Content, Does.Contain("tags: tests, ci"));
+    }
+
+    [Test]
+    public async Task MemoryLearn_ComScopeRepo_GravaNoRepoBound()
+    {
+        // SPEC-20261212-repo-wiki RF-010: lição explícita pode ser durável
+        // apenas no repositório vinculado ao chat.
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        using var scope = _provider.CreateScope();
+        var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+        var tool = new MemoryLearnBuiltinTool(NewDb(), repos);
+        var ctx = new OpenWebUI.Infrastructure.ChatTools.BuiltinToolContext(
+            "u1", "c1", null, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"lesson":"testes exigem docker","context":"repo:owner/repo","scope":"repo"}""")
+            .RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Text, Does.Contain("Lição registrada"));
+        await using var db = NewDb();
+        var memory = await db.AgentMemories.SingleAsync(
+            m => m.UserId == "u1" && m.Title.StartsWith("learn:"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(memory.Scope, Is.EqualTo("repo"));
+            Assert.That(memory.RepoSlug, Is.EqualTo("owner/repo"));
+        });
+    }
+
+    [Test]
+    public async Task MemoryLearn_ScopeRepoSemBinding_RetornaErroSemGravar()
+    {
+        // SPEC-20261212-repo-wiki RF-010/edge case: scope=repo exige binding
+        // efetivo; sem repo a tool falha claramente e não grava memória global.
+        using var scope = _provider.CreateScope();
+        var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+        var tool = new MemoryLearnBuiltinTool(NewDb(), repos);
+        var ctx = new OpenWebUI.Infrastructure.ChatTools.BuiltinToolContext(
+            "u1", "chat-sem-binding", null, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"lesson":"não gravar sem repo","context":"teste","scope":"repo"}""")
+            .RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Text, Does.Contain("não tem repo vinculado"));
+        await using var db = NewDb();
+        Assert.That(await db.AgentMemories.CountAsync(
+            m => m.UserId == "u1" && m.Title.StartsWith("learn:")), Is.Zero);
     }
 
     // ---------------- Retention ----------------
@@ -538,6 +749,26 @@ public class MaintenanceServicesTests
             using var doc = System.Text.Json.JsonDocument.Parse(body);
             LastChatModel = doc.RootElement.TryGetProperty("model", out var m)
                 ? m.GetString() : null;
+            if (body.Contains("organization wiki suggestions", StringComparison.Ordinal))
+            {
+                var payload = System.Text.Json.JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        slug = "architecture",
+                        title = "Architecture",
+                        kind = "architecture",
+                        summary = "Arquitetura inferida dos artefatos",
+                        content = "Camadas principais descritas no README.",
+                        rationale = "Orientação inicial do agente",
+                        sources = new[] { "README.md", "../secret.md" },
+                    },
+                });
+                return System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    message = new { content = payload },
+                });
+            }
             return """{"message":{"content":"fato1\nfato2"}}""";
         }
     }

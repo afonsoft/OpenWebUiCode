@@ -1465,5 +1465,18 @@
   "chat.artifact_status_in_review": "in review",
   "chat.artifact_status_approved": "approved",
   "chat.artifact_status_rejected": "rejected",
-  "chat.artifact_status_superseded": "superseded"
+  "chat.artifact_status_superseded": "superseded",
+  "common.load": "Carica",
+  "customize.wiki": "Wiki del repo",
+  "customize.wiki_repo": "Repository",
+  "customize.wiki_hint": "Usa un repository collegato nel formato owner/repo. La pubblicazione richiede approvazione admin.",
+  "customize.wiki_refresh": "Aggiorna",
+  "customize.wiki_empty": "Nessuna pagina wiki pubblicata per questo repository.",
+  "customize.wiki_pending": "Suggerimenti in attesa",
+  "customize.wiki_pending_empty": "Nessun suggerimento in attesa.",
+  "customize.wiki_approve": "Approva",
+  "customize.wiki_reject": "Rifiuta",
+  "customize.wiki_repo_invalid": "Usa il formato owner/repo.",
+  "customize.wiki_load_failed": "Impossibile caricare la wiki di questo repository.",
+  "customize.wiki_refresh_failed": "Impossibile accodare l’aggiornamento della wiki."
 }

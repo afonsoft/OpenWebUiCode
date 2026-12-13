@@ -1465,5 +1465,18 @@
   "chat.artifact_status_in_review": "in review",
   "chat.artifact_status_approved": "approved",
   "chat.artifact_status_rejected": "rejected",
-  "chat.artifact_status_superseded": "superseded"
+  "chat.artifact_status_superseded": "superseded",
+  "common.load": "Charger",
+  "customize.wiki": "Wiki du dépôt",
+  "customize.wiki_repo": "Dépôt",
+  "customize.wiki_hint": "Utilisez un dépôt lié au format owner/repo. La publication exige une approbation admin.",
+  "customize.wiki_refresh": "Actualiser",
+  "customize.wiki_empty": "Aucune page publiée pour ce dépôt.",
+  "customize.wiki_pending": "Suggestions en attente",
+  "customize.wiki_pending_empty": "Aucune suggestion en attente.",
+  "customize.wiki_approve": "Approuver",
+  "customize.wiki_reject": "Rejeter",
+  "customize.wiki_repo_invalid": "Utilisez le format owner/repo.",
+  "customize.wiki_load_failed": "Impossible de charger le wiki de ce dépôt.",
+  "customize.wiki_refresh_failed": "Impossible de planifier l’actualisation du wiki."
 }

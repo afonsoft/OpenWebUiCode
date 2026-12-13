@@ -50,6 +50,13 @@ builder.Services.AddScoped<ComboService>();
 builder.Services.AddScoped<ExternalAgentService>();
 builder.Services.AddHostedService<AutomationScheduler>();
 builder.Services.AddScoped<MemorySyncService>();
+builder.Services.AddScoped<RepoWikiService>();
+builder.Services.AddScoped<RepoWikiAccessService>();
+builder.Services.AddScoped<RepoWikiFeatureService>();
+builder.Services.AddScoped<DeepWikiClientService>();
+builder.Services.AddScoped<RepoContextService>();
+builder.Services.AddScoped<RepoWikiBootstrapService>();
+builder.Services.AddHostedService<RepoWikiBootstrapScheduler>();
 builder.Services.AddHostedService<MemorySyncScheduler>();
 builder.Services.AddScoped<ModelWarmer>();
 builder.Services.AddHostedService<ModelWarmerScheduler>();
@@ -160,6 +167,8 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptCo
     OpenWebUI.Api.Completions.Contributors.RepoOrientationContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.KnowledgeNotesContributor>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
+    OpenWebUI.Api.Completions.Contributors.RepoContextContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.AgentMemoryContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
@@ -313,6 +322,7 @@ builder.Services.AddScoped<IBuiltinChatTool, WorktreeMergeBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemorySaveBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemorySearchBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemoryLearnBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, RepoWikiBuiltinTool>();
 // memory_reflect (plano P1.16): digest determinístico do banco de
 // memórias — contagens por escopo, mais recente por grupo, stale >30d.
 builder.Services.AddScoped<IBuiltinChatTool, MemoryReflectBuiltinTool>();
@@ -752,6 +762,7 @@ static void MapDomainEndpoints(WebApplication app)
     app.MapMcpEndpoints();
     app.MapUserMcpEndpoints();
     app.MapCustomizeEndpoints();
+    app.MapRepoWikiEndpoints();
     app.MapInsightsEndpoints();
     app.MapMcpOAuthEndpoints();
     app.MapReferenceEndpoints();

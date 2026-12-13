@@ -624,10 +624,11 @@ public sealed class AgentMemoryContributor(AppDbContext db, ConfigService config
         }
 
         var repoBinding = await ctx.GetRepoBindingAsync();
+        var boundRepoSlug = repoBinding?.Repo.ToLowerInvariant();
         var memories = await db.AgentMemories.AsNoTracking()
             .Where(m => m.UserId == ctx.User.Id
                 && (m.Scope == "global"
-                    || (repoBinding != null && m.RepoSlug == repoBinding.Repo)))
+                    || (boundRepoSlug != null && m.RepoSlug == boundRepoSlug)))
             .OrderByDescending(m => m.UpdatedAt)
             .Take(12)
             .Select(m => new { m.Title, m.Scope, m.RepoSlug, m.Content })

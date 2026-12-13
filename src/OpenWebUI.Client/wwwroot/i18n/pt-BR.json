@@ -1465,5 +1465,18 @@
   "chat.artifact_status_in_review": "em revisão",
   "chat.artifact_status_approved": "aprovado",
   "chat.artifact_status_rejected": "rejeitado",
-  "chat.artifact_status_superseded": "substituído"
+  "chat.artifact_status_superseded": "substituído",
+  "common.load": "Carregar",
+  "customize.wiki": "Wiki do repo",
+  "customize.wiki_repo": "Repositório",
+  "customize.wiki_hint": "Use um repositório vinculado no formato owner/repo. A publicação da wiki exige aprovação de admin.",
+  "customize.wiki_refresh": "Atualizar",
+  "customize.wiki_empty": "Ainda não há páginas publicadas da wiki para este repositório.",
+  "customize.wiki_pending": "Sugestões pendentes",
+  "customize.wiki_pending_empty": "Nenhuma sugestão pendente.",
+  "customize.wiki_approve": "Aprovar",
+  "customize.wiki_reject": "Rejeitar",
+  "customize.wiki_repo_invalid": "Use o formato owner/repo.",
+  "customize.wiki_load_failed": "Não foi possível carregar a wiki deste repositório.",
+  "customize.wiki_refresh_failed": "Não foi possível enfileirar a atualização da wiki."
 }

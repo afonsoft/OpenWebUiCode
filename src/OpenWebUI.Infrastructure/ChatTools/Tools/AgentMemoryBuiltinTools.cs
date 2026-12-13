@@ -81,7 +81,7 @@ public sealed class MemorySaveBuiltinTool(AppDbContext db, WorkspaceRepoService 
         string? repoSlug = null;
         if (repoScope)
         {
-            var (binding, _) = await repos.ResolveBindingAsync(
+            var binding = await repos.ResolveEffectiveBindingAsync(
                 context.UserId, context.ChatId, ct);
             if (binding is null)
             {
@@ -89,7 +89,7 @@ public sealed class MemorySaveBuiltinTool(AppDbContext db, WorkspaceRepoService 
                     "Este chat não tem repo vinculado — use scope=global "
                         + "ou vincule um repo primeiro.");
             }
-            repoSlug = binding.Repo;
+            repoSlug = binding.Repo.ToLowerInvariant();
         }
 
         var existing = await db.AgentMemories
@@ -202,9 +202,9 @@ public sealed class MemorySearchBuiltinTool(AppDbContext db, WorkspaceRepoServic
         string? repoSlug = null;
         if (scopeArg is "default" or "repo")
         {
-            var (binding, _) = await repos.ResolveBindingAsync(
+            var binding = await repos.ResolveEffectiveBindingAsync(
                 context.UserId, context.ChatId, ct);
-            repoSlug = binding?.Repo;
+            repoSlug = binding?.Repo.ToLowerInvariant();
         }
 
         var scoped = ScopedMemories(context.UserId, scopeArg, repoSlug);
@@ -319,9 +319,9 @@ public sealed class MemoryReflectBuiltinTool(AppDbContext db, WorkspaceRepoServi
         string? repoSlug = null;
         if (scopeArg is "default" or "repo")
         {
-            var (binding, _) = await repos.ResolveBindingAsync(
+            var binding = await repos.ResolveEffectiveBindingAsync(
                 context.UserId, context.ChatId, ct);
-            repoSlug = binding?.Repo;
+            repoSlug = binding?.Repo.ToLowerInvariant();
         }
 
         var scoped = db.AgentMemories.AsNoTracking()
@@ -382,7 +382,7 @@ public sealed class MemoryReflectBuiltinTool(AppDbContext db, WorkspaceRepoServi
 /// <c>context</c> atualiza a entrada <c>learn:</c> existente em vez de
 /// duplicar. Tags livres ajudam o <c>memory_search</c>.
 /// </summary>
-public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
+public sealed class MemoryLearnBuiltinTool(AppDbContext db, WorkspaceRepoService? repos = null) : IBuiltinChatTool
 {
     /// <summary>Cap de caracteres da lição.</summary>
     private const int MaxLessonChars = 2000;
@@ -423,6 +423,11 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
               "type": "array",
               "items": { "type": "string" },
               "description": "Optional free-form tags for memory_search."
+            },
+            "scope": {
+              "type": "string",
+              "enum": ["global", "repo"],
+              "description": "'global' (default): applies everywhere. 'repo': only when this chat's repo is bound."
             }
           },
           "required": ["lesson"]
@@ -453,7 +458,29 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
             content += "\n\ntags: " + string.Join(", ", tags);
         }
 
-        var (memory, updated) = await UpsertAsync(context.UserId, title, content, ct);
+        var repoScope = args.TryGetProperty("scope", out var scopeEl)
+            && scopeEl.ValueKind == JsonValueKind.String
+            && string.Equals(scopeEl.GetString(), "repo", StringComparison.OrdinalIgnoreCase);
+        string? repoSlug = null;
+        if (repoScope)
+        {
+            if (repos is null)
+            {
+                return new BuiltinToolResult("Escopo repo indisponível neste contexto.");
+            }
+            var binding = await repos.ResolveEffectiveBindingAsync(
+                context.UserId, context.ChatId, ct);
+            if (binding is null)
+            {
+                return new BuiltinToolResult(
+                    "Este chat não tem repo vinculado — use scope=global "
+                        + "ou vincule um repo primeiro.");
+            }
+            repoSlug = binding.Repo.ToLowerInvariant();
+        }
+
+        var (memory, updated) = await UpsertAsync(
+            context.UserId, title, content, repoSlug, ct);
 
         return new BuiltinToolResult(
             (updated ? "Lição atualizada: " : "Lição registrada: ")
@@ -475,13 +502,14 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
         return $"learn:{ctxSlug}:{hash}";
     }
 
-    /// <summary>Insert-or-update da lição global do usuário.</summary>
+    /// <summary>Insert-or-update da lição do usuário no escopo efetivo.</summary>
     private async Task<(AgentMemory Memory, bool Updated)> UpsertAsync(
-        string userId, string title, string content, CancellationToken ct)
+        string userId, string title, string content, string? repoSlug, CancellationToken ct)
     {
+        var scope = repoSlug is null ? MemoryToolScopes.Global : "repo";
         var existing = await db.AgentMemories
             .FirstOrDefaultAsync(m => m.UserId == userId
-                && m.Scope == MemoryToolScopes.Global && m.Title == title, ct);
+                && m.Scope == scope && m.RepoSlug == repoSlug && m.Title == title, ct);
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var updated = existing is not null;
         if (existing is null)
@@ -489,7 +517,8 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db) : IBuiltinChatTool
             existing = new AgentMemory
             {
                 UserId = userId,
-                Scope = MemoryToolScopes.Global,
+                Scope = scope,
+                RepoSlug = repoSlug,
                 Title = title,
                 CreatedAt = now,
             };

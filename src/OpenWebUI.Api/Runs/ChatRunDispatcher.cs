@@ -443,19 +443,30 @@ public sealed class ChatRunDispatcher(
         await chatLock.WaitAsync(stoppingToken);
         try
         {
-            // Stop pode ter chegado enquanto aguardava o lock.
-            if (!(run.Status == ChatRunStatus.Queued
-                || (run.Status == ChatRunStatus.Running
-                    && run.OwnerInstance == InstanceId)))
+            // Stop pode ter chegado enquanto aguardava o lock. A transição
+            // queued→running precisa ser atômica: ou o worker reivindica a
+            // run, ou o stop direto vence — nunca os dois.
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var claimed = await db.ChatRuns
+                .Where(r => r.Id == runId
+                    && (r.Status == ChatRunStatus.Queued
+                        || (r.Status == ChatRunStatus.Running
+                            && r.OwnerInstance == InstanceId)))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, ChatRunStatus.Running)
+                    .SetProperty(r => r.StartedAt, r => r.StartedAt ?? now)
+                    .SetProperty(r => r.OwnerInstance, InstanceId)
+                    .SetProperty(r => r.HeartbeatAt, now),
+                    stoppingToken);
+            if (claimed == 0)
             {
                 return;
             }
 
             run.Status = ChatRunStatus.Running;
-            run.StartedAt ??= DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            run.StartedAt ??= now;
             run.OwnerInstance = InstanceId;
-            run.HeartbeatAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            await db.SaveChangesAsync(stoppingToken);
+            run.HeartbeatAt = now;
             broadcaster.Publish(runId, "event: status\ndata: {\"status\":\"running\"}");
 
             using var runCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);

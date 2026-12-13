@@ -157,11 +157,10 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     /// <summary>
     /// Lê os arquivos de instrução do projeto na ordem AGENTS.md → CLAUDE.md →
     /// <c>.cursor/rules/*.md</c> → <c>.claude/rules/*.md</c> →
-    /// <c>.agents/*.md</c> → <c>.claude/*.md</c> →
-    /// <c>.agents/memory/*.md</c> → <c>.claude/memory/*.md</c> → README.md,
+    /// <c>.agents/*.md</c> → <c>.claude/*.md</c> → README.md,
     /// até <see cref="MaxInstructionsBytes"/>. Os arquivos de instrução
-    /// apontam convenções nesses dirs (regras, harness, memórias) — carregar
-    /// junto fecha o ciclo de contexto no primeiro prompt.
+    /// apontam convenções nesses dirs (regras/harness); memórias e wiki não
+    /// entram em massa — o índice compacto do repo context aponta leitura sob demanda.
     /// Retorna <c>null</c> quando nenhum existe.
     /// </summary>
     public static string? LoadProjectInstructions(string workdir)
@@ -190,10 +189,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
             budget = AppendDirMarkdown(sb, workdir, relDir, budget, seen);
         }
 
-        foreach (var relDir in new[] { ".agents/memory", ".claude/memory" })
-        {
-            budget = AppendDirMarkdown(sb, workdir, relDir, budget, seen);
-        }
+        // .agents/memory e .claude/memory não entram mais em massa aqui:
+        // o contexto de repo expõe só um índice compacto e o agente lê o
+        // arquivo completo sob demanda (SPEC-20261212-repo-wiki RF-008).
 
         if (budget > 0)
         {
