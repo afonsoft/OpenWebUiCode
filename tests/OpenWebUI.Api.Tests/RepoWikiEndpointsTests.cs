@@ -139,6 +139,23 @@ public class RepoWikiEndpointsTests
     }
 
     [Test]
+    public async Task Refresh_EnfileiraEDeduplicaJanelaRecente()
+    {
+        UseToken(_userToken);
+        var first = await _client.PostAsync("/api/v1/repo-wiki/owner/repo/refresh", null);
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var body = await first.Content.ReadFromJsonAsync<RepoWikiRefreshResponse>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(body!.Repo, Is.EqualTo("owner/repo"));
+            Assert.That(body.Queued, Is.True);
+        });
+
+        var duplicate = await _client.PostAsync("/api/v1/repo-wiki/owner/repo/refresh", null);
+        Assert.That(duplicate.StatusCode, Is.EqualTo((HttpStatusCode)429));
+    }
+
+    [Test]
     public async Task UsuarioSemBinding_NaoAcessaRepo()
     {
         UseToken(_userToken);
