@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261212-repo-wiki` |
 | Ticket | N/A |
-| Status | In implementation |
+| Status | In review |
 
 ## 1. User Story
 
@@ -305,24 +305,24 @@ tests/OpenWebUI.Api.Tests/CustomizeTests.cs
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um chat bound a repo público com DeepWiki disponível **when** o prompt é montado **then** o contributor inclui resumo DeepWiki com provenance e sem enviar o texto do usuário ao serviço externo.
-- [ ] **Given** um chat bound a repo privado ou visibilidade desconhecida **when** o prompt é montado **then** nenhuma chamada ao DeepWiki externo é feita e a wiki interna/arquivos são usados.
-- [ ] **Given** DeepWiki indisponível ou timeout **when** o prompt é montado **then** a cadeia cai para wiki interna sem falhar a completion.
-- [ ] **Given** repo sem cobertura DeepWiki/wiki **when** o prompt é montado **then** um marker persistente de bootstrap é criado sem bloquear a resposta.
-- [ ] **Given** bootstrap executado com fontes do repo e modelo configurado **when** o ciclo termina **then** surgem apenas sugestões pendentes com fontes, nenhuma página publicada automaticamente.
-- [ ] **Given** uma sugestão pendente **when** admin aprova **then** uma página publicada é criada/atualizada na mesma transação e passa a ser recuperável/injetável.
-- [ ] **Given** uma sugestão pendente **when** admin rejeita **then** nenhuma página é alterada e a rejeição fica auditável.
-- [ ] **Given** páginas publicadas de vários repos **when** um chat bound a um repo monta prompt **then** somente páginas daquele repo são consideradas.
-- [ ] **Given** uma query relacionada a uma página **when** retrieval lexical executa **then** no máximo 3 páginas relevantes entram dentro do cap de 1800 chars.
-- [ ] **Given** arquivos `.agents/memory` extensos **when** prompt é montado **then** apenas índice compacto entra, sem despejar o conteúdo completo.
-- [ ] **Given** chat com binding processado pelo memsync **when** memória automática é gravada **then** ela tem scope `repo` e `RepoSlug` correto.
-- [ ] **Given** dois repos distintos com memórias `auto:*` **when** retenção executa **then** a poda de um repo não apaga memórias do outro.
-- [ ] **Given** `memory_learn` com `scope=repo` em chat bound **when** executado **then** a lição é persistida no escopo repo; sem binding retorna erro claro.
-- [ ] **Given** KnowledgeNote com `RepoSlug` **when** chat está bound a outro repo **then** ela não entra no prompt.
-- [ ] **Given** `repo_wiki search/read` **when** chamado em chat bound **then** somente páginas publicadas do repo são retornadas.
-- [ ] **Given** `repo_wiki suggest` **when** chamado **then** cria sugestão pendente e não altera páginas publicadas.
-- [ ] **Given** usuário comum sem binding para um repo **when** chama endpoints de leitura **then** recebe 403/404 sem vazar existência/conteúdo; admin consegue acessar.
-- [ ] **Given** flags `repowiki.enabled=false` **when** prompt é montado ou refresh é chamado **then** nenhuma consulta externa/LLM ocorre e o contributor retorna vazio.
+- [x] **Given** um chat bound a repo público com DeepWiki disponível **when** o prompt é montado **then** o contributor inclui resumo DeepWiki com provenance e sem enviar o texto do usuário ao serviço externo.
+- [x] **Given** um chat bound a repo privado ou visibilidade desconhecida **when** o prompt é montado **then** nenhuma chamada ao DeepWiki externo é feita e a wiki interna/arquivos são usados.
+- [x] **Given** DeepWiki indisponível ou timeout **when** o prompt é montado **then** a cadeia cai para wiki interna sem falhar a completion.
+- [x] **Given** repo sem cobertura DeepWiki/wiki **when** o prompt é montado **then** um marker persistente de bootstrap é criado sem bloquear a resposta.
+- [x] **Given** bootstrap executado com fontes do repo e modelo configurado **when** o ciclo termina **then** surgem apenas sugestões pendentes com fontes, nenhuma página publicada automaticamente.
+- [x] **Given** uma sugestão pendente **when** admin aprova **then** uma página publicada é criada/atualizada na mesma transação e passa a ser recuperável/injetável.
+- [x] **Given** uma sugestão pendente **when** admin rejeita **then** nenhuma página é alterada e a rejeição fica auditável.
+- [x] **Given** páginas publicadas de vários repos **when** um chat bound a um repo monta prompt **then** somente páginas daquele repo são consideradas.
+- [x] **Given** uma query relacionada a uma página **when** retrieval lexical executa **then** no máximo 3 páginas relevantes entram dentro do cap de 1800 chars.
+- [x] **Given** arquivos `.agents/memory` extensos **when** prompt é montado **then** apenas índice compacto entra, sem despejar o conteúdo completo.
+- [x] **Given** chat com binding processado pelo memsync **when** memória automática é gravada **then** ela tem scope `repo` e `RepoSlug` correto.
+- [x] **Given** dois repos distintos com memórias `auto:*` **when** retenção executa **then** a poda de um repo não apaga memórias do outro.
+- [x] **Given** `memory_learn` com `scope=repo` em chat bound **when** executado **then** a lição é persistida no escopo repo; sem binding retorna erro claro.
+- [x] **Given** KnowledgeNote com `RepoSlug` **when** chat está bound a outro repo **then** ela não entra no prompt.
+- [x] **Given** `repo_wiki search/read` **when** chamado em chat bound **then** somente páginas publicadas do repo são retornadas.
+- [x] **Given** `repo_wiki suggest` **when** chamado **then** cria sugestão pendente e não altera páginas publicadas.
+- [x] **Given** usuário comum sem binding para um repo **when** chama endpoints de leitura **then** recebe 403/404 sem vazar existência/conteúdo; admin consegue acessar.
+- [x] **Given** flags `repowiki.enabled=false` **when** prompt é montado ou refresh é chamado **then** nenhuma consulta externa/LLM ocorre e o contributor retorna vazio.
 
 **Edge cases:**
 
@@ -340,18 +340,18 @@ tests/OpenWebUI.Api.Tests/CustomizeTests.cs
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Discovery:** reler os arquivos da seção 3 e confirmar padrões atuais de DI, migration, tools, endpoints e testes.
-- [ ] **T2 — Modelo e migration:** criar entidades/contratos, `RepoSlug` em KnowledgeNote, DbSet/configurações e migration EF.
-- [ ] **T3 — Memória por repo:** corrigir memsync, retenção e `memory_learn` com testes red-first.
-- [ ] **T4 — KnowledgeNotes por repo:** contrato, persistência, filtro no contributor e testes.
-- [ ] **T5 — DeepWiki interno:** cliente, visibilidade, cache, fallback/privacidade e testes.
-- [ ] **T6 — Wiki service + approval:** páginas/sugestões, acesso, aprovação transacional e testes.
-- [ ] **T7 — Retrieval/contexto:** `RepoContextService`, índice de arquivos, budgets, contributor e ajuste de `LoadProjectInstructions` com testes.
-- [ ] **T8 — Bootstrap:** marker, serviço periódico, coleta de fontes, geração de sugestões e testes com provider fake.
-- [ ] **T9 — Tool e endpoints:** `repo_wiki`, endpoints user/admin, auth e testes de integração.
-- [ ] **T10 — UI mínima:** `/customize/wiki`, ApiService, i18n e validações client.
-- [ ] **T11 — Documentação:** README/docs bilíngues quando aplicável e notas de configuração.
-- [ ] **T12 — Verification:** build Release, testes focados, suíte API, testes client, drift guards e cobertura.
+- [x] **T1 — Discovery:** reler os arquivos da seção 3 e confirmar padrões atuais de DI, migration, tools, endpoints e testes.
+- [x] **T2 — Modelo e migration:** criar entidades/contratos, `RepoSlug` em KnowledgeNote, DbSet/configurações e migration EF.
+- [x] **T3 — Memória por repo:** corrigir memsync, retenção e `memory_learn` com testes red-first.
+- [x] **T4 — KnowledgeNotes por repo:** contrato, persistência, filtro no contributor e testes.
+- [x] **T5 — DeepWiki interno:** cliente, visibilidade, cache, fallback/privacidade e testes.
+- [x] **T6 — Wiki service + approval:** páginas/sugestões, acesso, aprovação transacional e testes.
+- [x] **T7 — Retrieval/contexto:** `RepoContextService`, índice de arquivos, budgets, contributor e ajuste de `LoadProjectInstructions` com testes.
+- [x] **T8 — Bootstrap:** marker, serviço periódico, coleta de fontes, geração de sugestões e testes com provider fake.
+- [x] **T9 — Tool e endpoints:** `repo_wiki`, endpoints user/admin, auth e testes de integração.
+- [x] **T10 — UI mínima:** `/customize/wiki`, ApiService, i18n e validações client.
+- [x] **T11 — Documentação:** README/docs bilíngues quando aplicável e notas de configuração.
+- [x] **T12 — Verification:** build Release, testes focados, suíte API, testes client, drift guards e cobertura.
 - [ ] **T13 — Done + PR:** completar DoD, marcar SPEC `Done`, abrir PR.
 
 **7.1 Validation strategy by type/stack**
@@ -372,17 +372,17 @@ tests/OpenWebUI.Api.Tests/CustomizeTests.cs
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release` passa sem warnings/errors novos.
-- [ ] Testes focados e suíte `tests/OpenWebUI.Api.Tests` passam localmente; testes do client passam.
-- [ ] Drift guards aplicáveis passam (`check-css-classes.py`, `check-form-a11y.py`, `check-i18n-parity.py`, `check-spec-status.py`).
-- [ ] Cobertura não reduz baselines vigentes.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs contain no PII/tokens; errors use generic error format.
-- [ ] Migration EF criada e validada em base limpa.
-- [ ] Documentação/README bilíngue atualizada quando aplicável.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release` passa sem warnings/errors novos.
+- [x] Testes focados e suíte `tests/OpenWebUI.Api.Tests` passam localmente; testes do client passam.
+- [x] Drift guards aplicáveis passam (`check-css-classes.py`, `check-form-a11y.py`, `check-i18n-parity.py`, `check-spec-status.py`).
+- [x] Cobertura não reduz baselines vigentes.
+- [x] Guardrails in section 8 respected.
+- [x] Logs contain no PII/tokens; errors use generic error format.
+- [x] Migration EF criada e validada em base limpa.
+- [x] Documentação/README bilíngue atualizada quando aplicável.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR on branch `feature/devin-20261212-repo-wiki`.
 

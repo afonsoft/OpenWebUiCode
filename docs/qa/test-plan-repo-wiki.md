@@ -62,3 +62,32 @@ dotnet ef migrations has-pending-model-changes --project src/OpenWebUI.Infrastru
 ```
 
 Coverage target: repository baseline gates (`.ci/coverage-baseline.txt`, `.ci/coverage-branch-baseline.txt`) and at least 80% line coverage where the project gate measures it.
+
+## Execution evidence — 2026-12-13
+
+- Release build: PASS, 0 warnings / 0 errors.
+- API tests: PASS, 3698 passed / 8 skipped / 0 failed.
+- Client tests: PASS, 185 passed / 0 failed.
+- Combined: 3883 passed / 3891 total, 8 skipped, 0 failed.
+- Coverage gate XML: 90.03% line, 78.01% branch (within the repository baseline tolerance documented in CI: 90.08/78.03 ±0.05).
+- Drift guards: PASS (`check-css-classes.py`, `check-form-a11y.py`, `check-i18n-parity.py`, `check-spec-status.py`); env drift: PASS.
+- EF migration validation: PASS (`has-pending-model-changes` reported no model drift).
+- Browser validation of `/customize/wiki`: PASS for repository load, page open/content, approve, reject, empty pending state and moderation without a manually typed repo; no application error was shown after the final regression fix.
+- Secret scan of added diff lines: PASS, no high-confidence secret material or exact environment secret values.
+
+```text
+VERIFICATION REPORT
+==================
+
+Build:     PASS
+Types:     PASS (0 errors)
+Lint:      PASS (0 warnings)
+Tests:     PASS (3883/3891 passed, 8 skipped, 90.03% line / 78.01% branch coverage)
+Security:  PASS (0 issues)
+Diff:      65 files changed
+
+Overall:   READY for PR
+
+Issues to Fix:
+1. Nenhum bloqueador.
+```
