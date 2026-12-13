@@ -556,6 +556,63 @@ public class GitHubWorkspaceTests
     // ---------------- WorkspaceRepoService ----------------
 
     [Test]
+    public void CanonicalGitHubCloneUrl_AceitaApenasUrlCanonicaDoSlug()
+    {
+        // Review PR #874: somente bind aberto contra o clone canônico do slug
+        // pode virar prova de acesso à wiki organizacional.
+        Assert.Multiple(() =>
+        {
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "https://github.com/owner/repo.git"), Is.True);
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "https://github.com/owner/repo"), Is.True);
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "/tmp/repo"), Is.False);
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "https://github.com/owner/other.git"), Is.False);
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "https://evil.example/owner/repo.git"), Is.False);
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "https://token@github.com/owner/repo.git"), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Repo_Open_CheckoutExistente_RemoteTrocado_EhReapontadoParaCloneUrl()
+    {
+        // Review PR #874: um checkout preexistente/adulterado não pode continuar
+        // fetchando de um remote que não seja o clone URL desta abertura.
+        RequireGit();
+        var originA = CriarOrigem("main");
+        var originB = CriarOrigem("main");
+        try
+        {
+            var (binding, error) = await _repos.OpenAsync(
+                "u1", "a/b", "main", originA, null, default);
+            Assert.That(error, Is.Null);
+            Assert.That(binding, Is.Not.Null);
+            var dir = Path.Join(_root, "data", "workspaces", "u1", "repos", "a__b");
+            Assert.That(Git(dir, "remote", "set-url", "origin", originB), Is.Not.Null);
+
+            (binding, error) = await _repos.OpenAsync(
+                "u1", "a/b", "main", originA, null, default);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(error, Is.Null);
+                Assert.That(Git(dir, "remote", "get-url", "origin"), Is.EqualTo(originA));
+                Assert.That(Git(dir, "rev-parse", "HEAD"),
+                    Is.EqualTo(Git(originA, "rev-parse", "HEAD")));
+            });
+        }
+        finally
+        {
+            Directory.Delete(originA, recursive: true);
+            Directory.Delete(originB, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task Repo_Open_CloneLocal_VinculaEResolveWorkdir()
     {
         RequireGit();

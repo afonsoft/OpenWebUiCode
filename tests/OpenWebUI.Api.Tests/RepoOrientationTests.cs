@@ -79,6 +79,61 @@ public class RepoOrientationTests
     }
 
     [Test]
+    public void Mapa_NaoSegueSymlinksParaForaDoWorkspace()
+    {
+        // Checkout é conteúdo potencialmente hostil: symlink de arquivo ou de
+        // diretório não pode transformar o repo map em leitura arbitrária.
+        var outside = Path.Combine(Path.GetTempPath(), $"owui-orient-out-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "OutsideSecret.cs"),
+            "public class OutsideSecret { }\n");
+        File.CreateSymbolicLink(
+            Path.Combine(_workspace, "src", "linked-secret.cs"),
+            Path.Combine(outside, "OutsideSecret.cs"));
+        Directory.CreateSymbolicLink(
+            Path.Combine(_workspace, "linked-dir"), outside);
+        try
+        {
+            var snapshot = new RepoOrientationService().GetSnapshot(_workspace);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(snapshot.Map, Does.Not.Contain("OutsideSecret"));
+                Assert.That(snapshot.Map, Does.Not.Contain("linked-secret.cs"));
+                Assert.That(snapshot.Map, Does.Not.Contain("linked-dir"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Mapa_RaizSymlink_NaoEnumeraForaDoWorkspace()
+    {
+        // Mesmo que o diretório raiz do checkout seja substituído por symlink,
+        // o repo map automático não pode virar leitura arbitrária do host.
+        var outside = Path.Combine(Path.GetTempPath(), $"owui-orient-root-{Guid.NewGuid():N}");
+        var link = Path.Combine(Path.GetTempPath(), $"owui-orient-root-link-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "OutsideRootSecret.cs"),
+            "public class OutsideRootSecret { }\n");
+        Directory.CreateSymbolicLink(link, outside);
+        try
+        {
+            var snapshot = new RepoOrientationService().GetSnapshot(link);
+
+            Assert.That(snapshot.Map, Does.Not.Contain("OutsideRootSecret"));
+        }
+        finally
+        {
+            Directory.Delete(link);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Test]
     public void Cache_ReutilizaMapaQuandoNadaMuda()
     {
         var service = new RepoOrientationService();

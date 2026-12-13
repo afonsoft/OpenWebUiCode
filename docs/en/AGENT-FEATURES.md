@@ -140,14 +140,20 @@ the owning chat.
   block with provenance labels in this order: internal DeepWiki architecture
   summary (public repositories only), published organization wiki pages, then
   a compact index of curated `.agents`/`.claude` memory/wiki files.
+- Organization wiki access requires a verified binding: the repository must
+  have been opened through the canonical GitHub clone URL for its slug. A
+  custom `clone_url` still works as a workspace, but does not unlock the
+  organization wiki; older bindings may need to be linked again.
 - External DeepWiki is queried only for repositories confirmed public in the
   binding, with a generic architecture question and cache — never with user
-  prompt text, private repository slugs, or unknown visibility.
+  prompt text, private repository slugs, or unknown visibility. Visibility is
+  revalidated before a new external query after a cache miss/expiration.
 - Missing coverage queues a persistent bootstrap marker. A background service
-  uses the `memory` model role and repository artifacts only (README,
-  AGENTS/CLAUDE, curated memory/wiki files and the repo orientation map) to
-  create at most five pending suggestions per cycle. Bootstrap never uses
-  personal memories automatically and never publishes directly.
+  uses the workspace owner's `memory` model role/provider and repository
+  artifacts only (README, AGENTS/CLAUDE, curated memory/wiki files and the
+  repo orientation map) to create at most five pending suggestions per cycle.
+  Bootstrap never uses personal memories automatically, never publishes
+  directly, and does not follow symlinks outside the checkout.
 - `builtin:repo_wiki` exposes `search`, `read`, `suggest` and `refresh` for
   the bound repository. Suggestions stay pending until an admin approves them
   in **Customize → Repo wiki** (`/customize/wiki`), where users can browse

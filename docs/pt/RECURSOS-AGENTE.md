@@ -140,14 +140,21 @@ chat dono.
   `<repo_context>` com provenance nesta ordem: resumo interno de arquitetura
   do DeepWiki (somente repositórios públicos), páginas publicadas da wiki
   organizacional e índice compacto dos arquivos curados `.agents`/`.claude`.
+- O acesso à wiki organizacional exige binding verificado: o repositório
+  precisa ter sido aberto pelo clone canônico do GitHub correspondente ao slug.
+  Um `clone_url` customizado continua servindo como workspace, mas não libera
+  a wiki organizacional; bindings antigos podem precisar ser vinculados de novo.
 - O DeepWiki externo só é consultado quando a visibilidade do binding está
   confirmada como pública, com pergunta genérica de arquitetura e cache —
   nunca com texto do prompt do usuário, slug privado ou visibilidade desconhecida.
+  A visibilidade é revalidada antes de nova consulta externa após miss/expiração
+  do cache.
 - Cobertura ausente cria um marker persistente de bootstrap. Um serviço em
-  background usa o papel de modelo `memory` e somente artefatos do repositório
-  (README, AGENTS/CLAUDE, memory/wiki curados e mapa de orientação) para criar
-  no máximo cinco sugestões pendentes por ciclo. Bootstrap não usa memórias
-  pessoais automaticamente nem publica direto.
+  background usa o papel de modelo/provider `memory` do dono do workspace e
+  somente artefatos do repositório (README, AGENTS/CLAUDE, memory/wiki curados
+  e mapa de orientação) para criar no máximo cinco sugestões pendentes por ciclo.
+  Bootstrap não usa memórias pessoais automaticamente, não publica direto e não
+  segue symlinks para fora do checkout.
 - `builtin:repo_wiki` expõe `search`, `read`, `suggest` e `refresh` no repo
   vinculado. Sugestões ficam pendentes até aprovação admin em
   **Customize → Wiki do repo** (`/customize/wiki`), onde usuários navegam nas

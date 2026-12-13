@@ -67,6 +67,7 @@ public sealed class RepoWikiAccessService(AppDbContext db, WorkspaceRepoService 
 
     private static bool Matches(WorkspaceRepoBinding? binding, string repo) =>
         binding is not null
+        && binding.IsRepoVerified
         && string.Equals(
             RepoWikiValidation.NormalizeRepoSlug(binding.Repo), repo, StringComparison.Ordinal);
 }

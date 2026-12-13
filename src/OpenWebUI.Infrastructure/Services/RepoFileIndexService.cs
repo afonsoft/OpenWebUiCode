@@ -23,11 +23,16 @@ public static class RepoFileIndexService
         {
             return null;
         }
+        var rootPath = Path.GetFullPath(workdir);
+        if (IsReparsePoint(rootPath))
+        {
+            return null;
+        }
         var files = new List<string>();
         foreach (var root in Roots)
         {
             var dir = Path.Join(workdir, root.Replace('/', Path.DirectorySeparatorChar));
-            if (!Directory.Exists(dir) || IsReparsePoint(dir))
+            if (!Directory.Exists(dir) || HasReparsePointInPath(rootPath, dir))
             {
                 continue;
             }
@@ -51,6 +56,10 @@ public static class RepoFileIndexService
             {
                 break;
             }
+            if (HasReparsePointInPath(rootPath, file))
+            {
+                continue;
+            }
             string firstLine;
             try
             {
@@ -73,6 +82,53 @@ public static class RepoFileIndexService
         return sb.Length == 0 ? null : sb.ToString();
     }
 
-    private static bool IsReparsePoint(string path) =>
-        File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+    /// <summary>
+    /// True quando o próprio path ou qualquer ancestral dentro do checkout é
+    /// symlink/reparse point. Repos clonados podem conter links hostis; checar
+    /// só o diretório raiz não impede .agents/memory -> /fora/do/checkout.
+    /// </summary>
+    internal static bool HasReparsePointInPath(string root, string path)
+    {
+        var fullRoot = Path.GetFullPath(root);
+        var fullPath = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath(fullRoot, fullPath);
+        if (Path.IsPathRooted(relative)
+            || relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            return true;
+        }
+        if (IsReparsePoint(fullRoot))
+        {
+            return true;
+        }
+        if (relative == ".")
+        {
+            return false;
+        }
+
+        var current = fullRoot;
+        foreach (var segment in relative.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Join(current, segment);
+            if (IsReparsePoint(current))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+        }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
 }

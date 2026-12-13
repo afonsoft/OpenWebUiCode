@@ -91,3 +91,42 @@ Overall:   READY for PR
 Issues to Fix:
 1. Nenhum bloqueador.
 ```
+
+## Security review follow-up evidence — 2026-12-13
+
+Scope: post-merge Devin Review findings on PR #874.
+
+- Verified-binding provenance: red-first coverage showed unverified/custom `clone_url` bindings reaching wiki/DeepWiki paths; production now persists `WorkspaceRepoBinding.IsRepoVerified`, verifies only the canonical GitHub clone URL for the slug, repoints existing checkouts to the requested origin before fetch, and fails closed for legacy/custom bindings in access, prompt context, `repo_wiki` and bootstrap.
+- Bootstrap provider isolation: red-first coverage showed the requester provider being selected for another user's checkout; production now resolves the `memory` role/model and provider completion as the owner of the workspace actually being read.
+- Symlink/reparse-point traversal: red-first coverage exposed ancestor symlink escapes in the curated index and a root-symlink escape in repo orientation; production now rejects reparse points ancestor-wise in the index/bootstrap sources and refuses symlinked workspace roots in orientation.
+- DeepWiki visibility freshness: red-first coverage showed a cache miss after a public→private transition reaching transport; production now revalidates GitHub visibility before any new external DeepWiki query and fails closed on error/timeout without propagating the internal timeout into the prompt pipeline.
+- Additional validation coverage covers missing user identity/revalidation, invalid repository slugs, invalid/corrupted stored bindings, invalid `repo_wiki` input, refresh queueing and wiki non-publication.
+
+Final local validation for branch `fix/repo-wiki-review-security`:
+
+- Release build: PASS, 0 warnings / 0 errors.
+- API tests: PASS, 3720 passed / 8 skipped / 0 failed.
+- Client tests: PASS, 185 passed / 0 failed.
+- Combined: 3905 passed / 3913 total, 8 skipped, 0 failed.
+- Coverage gate XML: 90.08% line, 78.09% branch. Effective CI gates are 90.04%/78.04% (baselines 90.09/78.09 with ±0.05 tolerance): PASS.
+- Drift guards: PASS (`check-css-classes.py`, `check-form-a11y.py`, `check-i18n-parity.py`, `check-spec-status.py`); env drift: PASS; whitespace diff check: PASS.
+- EF migration validation: PASS (`has-pending-model-changes` reported no model drift).
+- Dependency vulnerability scan: PASS (`dotnet list OpenWebUI.slnx package --vulnerable --include-transitive`, no vulnerable packages in any project).
+- Secret scan of added diff lines: PASS, no high-confidence secret material or exact environment secret values.
+
+```text
+VERIFICATION REPORT
+==================
+
+Build:     PASS
+Types:     PASS (0 errors)
+Lint:      PASS (0 warnings)
+Tests:     PASS (3905/3913 passed, 8 skipped, 90.08% line / 78.09% branch coverage)
+Security:  PASS (0 issues)
+Diff:      19 files changed
+
+Overall:   READY for PR
+
+Issues to Fix:
+1. Nenhum bloqueador.
+```
