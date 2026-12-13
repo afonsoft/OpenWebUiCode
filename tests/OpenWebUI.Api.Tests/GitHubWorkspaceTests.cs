@@ -578,10 +578,12 @@ public class GitHubWorkspaceTests
     }
 
     [Test]
-    public async Task Repo_Open_CheckoutExistente_RemoteTrocado_EhReapontadoParaCloneUrl()
+    public async Task Repo_Open_CheckoutExistente_CloneCustomNaoDesviaOriginCompartilhado()
     {
-        // Review PR #874: um checkout preexistente/adulterado não pode continuar
-        // fetchando de um remote que não seja o clone URL desta abertura.
+        // Review PR #877: um clone_url customizado pode alimentar o workspace,
+        // mas não pode regravar o origin compartilhado usado por outros chats
+        // para push. A fonte customizada é fetchada diretamente, sem persistir
+        // como destino de escrita.
         RequireGit();
         var originA = CriarOrigem("main");
         var originB = CriarOrigem("main");
@@ -600,7 +602,7 @@ public class GitHubWorkspaceTests
             Assert.Multiple(() =>
             {
                 Assert.That(error, Is.Null);
-                Assert.That(Git(dir, "remote", "get-url", "origin"), Is.EqualTo(originA));
+                Assert.That(Git(dir, "remote", "get-url", "origin"), Is.EqualTo(originB));
                 Assert.That(Git(dir, "rev-parse", "HEAD"),
                     Is.EqualTo(Git(originA, "rev-parse", "HEAD")));
             });

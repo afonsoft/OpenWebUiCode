@@ -144,6 +144,9 @@ chat dono.
   precisa ter sido aberto pelo clone canônico do GitHub correspondente ao slug.
   Um `clone_url` customizado continua servindo como workspace, mas não libera
   a wiki organizacional; bindings antigos podem precisar ser vinculados de novo.
+  Fontes customizadas são fetchadas sem regravar o `origin` do checkout
+  compartilhado, e pushes via `scm_loop` em repositório vinculado exigem o
+  remote canônico do GitHub correspondente ao slug.
 - O DeepWiki externo só é consultado quando a visibilidade do binding está
   confirmada como pública, com pergunta genérica de arquitetura e cache —
   nunca com texto do prompt do usuário, slug privado ou visibilidade desconhecida.

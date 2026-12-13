@@ -6,6 +6,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
 using OpenWebUI.Api.Tests.Providers;
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
 using OpenWebUI.Infrastructure.Data;
@@ -77,6 +78,43 @@ public class ScmLoopBuiltinToolTests
         Assert.That(Meta(push).GetProperty("data").GetProperty("refspec").GetString(), Does.StartWith("HEAD:"));
         Assert.That(Git(dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}").Trim(),
             Is.EqualTo($"origin/{branch}"));
+    }
+
+    [Test]
+    public async Task ScmLoop_Push_ComBindingHerdado_RemoteNaoCanonicoEhRecusado()
+    {
+        // Review PR #877: um clone_url alternativo não pode desviar pushes
+        // de outros chats que compartilham o checkout base. Mesmo quando o
+        // binding vem do chat pai, o push só pode sair para o GitHub canônico
+        // do slug vinculado — nunca para o origin mutável do checkout.
+        var dir = await NewRepoAsync();
+        await _config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding(
+                "acme/repo", "main", "worktrees/acme__repo/c1",
+                IsPublic: true, IsRepoVerified: true), default);
+        await _config.SetAsync("chat:c2:workspace.parent", "c1", default);
+        var tool = Tool();
+        var context = Ctx(dir, "c2");
+        var prepare = await tool.ExecuteAsync(
+            Args("""{"action":"prepare_branch","slug":"alvo"}"""), context, default);
+        Assert.That(prepare.Refused, Is.False, prepare.Text);
+        File.WriteAllText(Path.Join(dir, "private.txt"), "conteudo privado\n");
+        var commit = await tool.ExecuteAsync(
+            Args("""{"action":"commit","message":"feat: trabalho privado"}"""), context, default);
+        Assert.That(commit.Refused, Is.False, commit.Text);
+
+        var bare = Path.Join(_root, $"attacker-{Guid.NewGuid():N}.git");
+        Git(_root, "init", "--bare", bare);
+        Git(dir, "remote", "add", "origin", bare);
+        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), context, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(push.Refused, Is.True, push.Text);
+            Assert.That(push.Text, Does.Contain("origin"));
+            Assert.That(push.Text, Does.Contain("canônico"));
+            Assert.That(Git(_root, "--git-dir", bare, "branch", "--list"), Is.Empty);
+        });
     }
 
     [Test]
@@ -1160,7 +1198,8 @@ public class ScmLoopBuiltinToolTests
             new GitHubService(new StubHttpFactory(http ?? new StubHttpHandler()), _config), _config);
     }
 
-    private BuiltinToolContext Ctx(string dir) => new("u1", "c1", "r1", dir, Path.Join(dir, "uploads"));
+    private BuiltinToolContext Ctx(string dir, string chatId = "c1") =>
+        new("u1", chatId, "r1", dir, Path.Join(dir, "uploads"));
     private static JsonElement Args(string json) => JsonDocument.Parse(json).RootElement.Clone();
     private static JsonElement Meta(BuiltinToolResult result) => JsonDocument.Parse(JsonSerializer.Serialize(result.Result!)).RootElement;
     private static string PrJson(string branch) => """{"number":7,"html_url":"https://github.com/acme/repo/pull/7","title":"T","draft":false,"mergeable":true,"head":{"ref":"__BRANCH__","sha":"abc","repo":{"full_name":"acme/repo"}},"base":{"ref":"main"}}""".Replace("__BRANCH__", branch);

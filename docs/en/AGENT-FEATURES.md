@@ -143,7 +143,10 @@ the owning chat.
 - Organization wiki access requires a verified binding: the repository must
   have been opened through the canonical GitHub clone URL for its slug. A
   custom `clone_url` still works as a workspace, but does not unlock the
-  organization wiki; older bindings may need to be linked again.
+  organization wiki; older bindings may need to be linked again. Custom
+  sources are fetched without re-recording the shared checkout's `origin`,
+  and `scm_loop` pushes for a bound repository require the canonical GitHub
+  remote for that slug.
 - External DeepWiki is queried only for repositories confirmed public in the
   binding, with a generic architecture question and cache — never with user
   prompt text, private repository slugs, or unknown visibility. Visibility is

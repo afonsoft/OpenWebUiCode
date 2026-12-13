@@ -506,15 +506,20 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         if (Directory.Exists(Path.Join(absDir, ".git")))
         {
             // Checkout existente pode ter sido criado/adulterado antes desta
-            // abertura: reaponta origin para o clone URL pedido antes do fetch.
-            // Sem isso um binding diria owner/repo enquanto a evidência real
-            // continuaria vindo de outro remote.
-            error = await RunGitLoggedAsync(absDir, ct, null,
-                "remote", "set-url", "origin", CleanCloneUrl(cloneUrl));
+            // abertura. Somente o clone canônico pode reapontar o origin
+            // compartilhado; overrides customizados alimentam este workspace
+            // via fetch direto, mas nunca viram destino implícito de push de
+            // outros chats que usam o mesmo checkout base.
+            var canonical = IsCanonicalGitHubCloneUrl(slug, cloneUrl);
+            error = canonical
+                ? await RunGitLoggedAsync(absDir, ct, null,
+                    "remote", "set-url", "origin", CleanCloneUrl(cloneUrl))
+                : null;
             // Refspec explícito — clones --single-branch não criam refs/remotes
             // das outras branches, e o switch --track depende dela.
             error ??= await RunGitLoggedAsync(absDir, ct, token,
-                "fetch", "origin", "--depth", "50",
+                "fetch", canonical ? "origin" : CleanCloneUrl(cloneUrl),
+                "--depth", "50",
                 $"+refs/heads/{branch}:refs/remotes/origin/{branch}");
             error ??= await SwitchBranchAsync(absDir, branch, token, ct);
         }
