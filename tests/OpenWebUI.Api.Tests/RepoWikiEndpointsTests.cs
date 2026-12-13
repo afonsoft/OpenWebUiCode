@@ -191,4 +191,14 @@ public class RepoWikiEndpointsTests
         var response = await _client.GetAsync("/api/v1/repo-wiki/other/repo/pages");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
     }
+
+    [Test]
+    public async Task RepoInvalido_RetornaBadRequestEmVezDeForbidden()
+    {
+        // SPEC-20261212-repo-wiki edge cases: slug malformado é erro de input
+        // explícito; 403 fica reservado para repo válido sem acesso.
+        UseToken(_userToken);
+        var response = await _client.GetAsync("/api/v1/repo-wiki/owner%21/repo/pages");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
 }

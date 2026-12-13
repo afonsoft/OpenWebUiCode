@@ -35,6 +35,10 @@ public static class RepoWikiEndpoints
         {
             return Results.NotFound();
         }
+        if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
+        {
+            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+        }
         var (user, slug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
         if (user is null)
@@ -62,6 +66,10 @@ public static class RepoWikiEndpoints
         {
             return Results.NotFound();
         }
+        if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
+        {
+            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+        }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
         if (user is null)
@@ -87,6 +95,10 @@ public static class RepoWikiEndpoints
         if (!await features.EnabledAsync(ct))
         {
             return Results.NotFound();
+        }
+        if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
+        {
+            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
         }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
@@ -119,6 +131,10 @@ public static class RepoWikiEndpoints
         if (!await features.EnabledAsync(ct))
         {
             return Results.NotFound();
+        }
+        if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
+        {
+            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
         }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
