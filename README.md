@@ -154,9 +154,13 @@ context-tooling design shaped several features below.
   review the child diff, merge explicitly (or `auto_merge` opt-in).
 - **Steer & queue** — `POST /api/v1/chats/{id}/runs/{runId}/steer` injects a user
   message into a live run (`steer` = next turn boundary, `queue` = when idle).
-- **Agent memory** — `memory_save`/`memory_search` (project + global scopes),
-  auto-injected `<agent_memory>` block; 6h scheduler distills durable facts into
+- **Agent memory** — `memory_save`/`memory_search`/`memory_learn` with global or
+  repository scope, auto-injected `<agent_memory>` block; 6h scheduler distills durable facts into
   `auto:*` memories with per-user watermark + opt-out.
+- **Repository wiki** — bound chats receive budgeted `<repo_context>` from
+  DeepWiki (public repos only), the organization-wide approved wiki and a compact
+  `.agents`/`.claude` memory/wiki index; missing coverage is bootstrapped into
+  admin-approved suggestions and managed in `/customize/wiki`.
 - **Routines & reminders** — `routine` tool (list/create/update/delete/run_now,
   `once`/`interval`/`daily`/`weekly`) and `reminder` (fires an
   `automation.reminder` notification) over the built-in Automations engine.

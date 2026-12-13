@@ -158,9 +158,13 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
   revisa o diff do filho e faz merge explícito (ou `auto_merge` opt-in).
 - **Steer e queue** — `POST /api/v1/chats/{id}/runs/{runId}/steer` injeta mensagem
   do usuário numa run viva (`steer` = próxima fronteira de turno, `queue` = quando ociosa).
-- **Memória do agente** — `memory_save`/`memory_search` (escopo projeto + global),
-  bloco `<agent_memory>` injetado automaticamente; scheduler de 6h destila fatos
+- **Memória do agente** — `memory_save`/`memory_search`/`memory_learn` com escopo
+  global ou por repositório, bloco `<agent_memory>` injetado automaticamente; scheduler de 6h destila fatos
   duráveis em memórias `auto:*` com watermark e opt-out por usuário.
+- **Wiki por repositório** — chats com binding recebem `<repo_context>` budgeted
+  via DeepWiki (somente repos públicos), wiki organizacional aprovada e índice
+  compacto de memory/wiki `.agents`/`.claude`; cobertura ausente vira sugestões
+  bootstrap aprovadas por admin e gerenciadas em `/customize/wiki`.
 - **Rotinas e lembretes** — tool `routine` (list/create/update/delete/run_now,
   `once`/`interval`/`daily`/`weekly`) e `reminder` (dispara notificação
   `automation.reminder`) sobre o engine de Automações embutido.
