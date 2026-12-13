@@ -309,14 +309,14 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6
         with:
           path: /tmp/tailwindcss
-          key: tailwindcss-v4.3.3-linux-x64
+          key: tailwindcss-v4.3.5-linux-x64
 
       - name: Install Tailwind CLI (standalone)
         run: |
           # Versão pinada — output de `latest` diverge do artefato commitado.
           # S6506: --proto =https também no request inicial (antes só no
           # redirect), --tlsv1.2 mínimo.
-          [ -x /tmp/tailwindcss ] || curl -sSL --proto "=https" --tlsv1.2 --proto-redir =https -o /tmp/tailwindcss https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64
+          [ -x /tmp/tailwindcss ] || curl -sSL --proto "=https" --tlsv1.2 --proto-redir =https -o /tmp/tailwindcss https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64
           chmod +x /tmp/tailwindcss
           /tmp/tailwindcss --help | head -1
 

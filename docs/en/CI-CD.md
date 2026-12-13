@@ -36,7 +36,7 @@ docs-only PRs skip the expensive jobs and draft PRs run nothing.
 | `build-openwebui` | `dotnet build OpenWebUI.slnx -c Release` on .NET 10 — skipped on draft PRs and docs-only diffs | .NET SDK 10 |
 | `test` | All NUnit tests + coverage gate (below); uploads `test-results` (TRX) and `coverage-xml` (Cobertura) artifacts; posts a sticky PR coverage comment; runs `scripts/check-env-drift.sh` | `dotnet test`, Coverlet collector, `coverlet.runsettings`, Python gate script |
 | `blazor-client-validation` | Client drift guards — fails if `.razor` uses undefined CSS classes, form controls lack accessible names, or the 8 locales drift apart | `tools/check-css-classes.py`, `tools/check-form-a11y.py`, `tools/check-i18n-parity.py` |
-| `tailwind-freshness` | Regenerates `wwwroot/css/tailwind.css` and diffs it — the committed artifact must match the input | `tailwindcss` CLI v4.3.3 (cached binary) |
+| `tailwind-freshness` | Regenerates `wwwroot/css/tailwind.css` and diffs it — the committed artifact must match the input | `tailwindcss` CLI v4.3.5 (cached binary) |
 | `docker-build` | Builds the production `Dockerfile` (PRs: only when `code` or `docker` changed) | Docker |
 | `pr-test-policy` | Fails a PR that changes production code without touching `tests/` | `scripts/check-pr-test-policy.sh` |
 | `coverage-ratchet` | **main pushes only** — raises `.ci/*baseline*` files to the measured rates and commits `[skip ci]`; never lowers | Python + `git` |
