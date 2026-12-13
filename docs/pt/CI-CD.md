@@ -38,7 +38,7 @@ PRs só de docs pulam os jobs caros e PRs em draft não rodam nada.
 | `build-openwebui` | `dotnet build OpenWebUI.slnx -c Release` no .NET 10 — pulado em PR draft e diff só de docs | .NET SDK 10 |
 | `test` | Todos os testes NUnit + gate de cobertura (abaixo); sobe artifacts `test-results` (TRX) e `coverage-xml` (Cobertura); comentário sticky de cobertura no PR; roda `scripts/check-env-drift.sh` | `dotnet test`, Coverlet collector, `coverlet.runsettings`, script Python do gate |
 | `blazor-client-validation` | Drift guards do client — falha se `.razor` usar classe CSS indefinida, controle de form sem nome acessível ou os 8 locales divergirem | `tools/check-css-classes.py`, `tools/check-form-a11y.py`, `tools/check-i18n-parity.py` |
-| `tailwind-freshness` | Regenera `wwwroot/css/tailwind.css` e compara — o artefato commitado precisa bater com o input | CLI `tailwindcss` v4.3.3 (binário em cache) |
+| `tailwind-freshness` | Regenera `wwwroot/css/tailwind.css` e compara — o artefato commitado precisa bater com o input | CLI `tailwindcss` v4.3.5 (binário em cache) |
 | `docker-build` | Build do `Dockerfile` de produção (em PR: só quando `code` ou `docker` mudou) | Docker |
 | `pr-test-policy` | Falha PR que muda código de produção sem tocar `tests/` | `scripts/check-pr-test-policy.sh` |
 | `coverage-ratchet` | **só push na main** — sobe `.ci/*baseline*` para as taxas medidas e commita `[skip ci]`; nunca baixa | Python + `git` |
