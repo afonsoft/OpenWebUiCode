@@ -127,14 +127,44 @@ public sealed class RepoWikiBootstrapService(
         var created = 0;
         foreach (var item in suggestions.Take(MaxSuggestions))
         {
+            var sources = SafeExistingSources(item.Sources, workspace.Value.Workdir);
+            if (sources.Count == 0)
+            {
+                continue;
+            }
             var (_, error) = await wiki.CreateSuggestionAsync(
-                repoSlug, item, userId, "bootstrap", ct);
+                repoSlug, item with { Sources = sources }, userId, "bootstrap", ct);
             if (error == RepoWikiError.None)
             {
                 created++;
             }
         }
         return created;
+    }
+
+    /// <summary>Fontes bootstrap precisam ser caminhos relativos existentes
+    /// dentro do checkout — nunca path absoluto, traversal ou symlink.</summary>
+    private static List<string> SafeExistingSources(
+        IReadOnlyList<string>? sources, string workdir)
+    {
+        var root = Path.GetFullPath(workdir);
+        var output = new List<string>();
+        foreach (var raw in sources ?? [])
+        {
+            var rel = raw.Trim().Replace('\\', '/');
+            if (rel.Length == 0 || rel.StartsWith('/') || rel.Split('/').Contains(".."))
+            {
+                continue;
+            }
+            var full = Path.GetFullPath(Path.Join(root, rel));
+            if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || !File.Exists(full) || new FileInfo(full).LinkTarget is not null)
+            {
+                continue;
+            }
+            output.Add(rel);
+        }
+        return output.Distinct(StringComparer.Ordinal).ToList();
     }
 
     private async Task<(string UserId, string Workdir)?> FindWorkspaceAsync(

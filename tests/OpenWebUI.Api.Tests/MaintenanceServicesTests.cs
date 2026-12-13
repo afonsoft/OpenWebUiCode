@@ -210,6 +210,8 @@ public class MaintenanceServicesTests
             Assert.That(suggestions.Select(s => s.Status).Distinct().Single(), Is.EqualTo("pending"));
             Assert.That(suggestions.Select(s => s.Source).Distinct().Single(), Is.EqualTo("bootstrap"));
             Assert.That(suggestions.Select(s => s.SourcesJson), Has.Some.Contains("README.md"));
+            Assert.That(suggestions.Select(s => s.SourcesJson), Has.None.Contains("secret.md"),
+                "fontes bootstrap precisam ser artefatos seguros do próprio repo");
             Assert.That(marker.Status, Is.EqualTo("succeeded"));
         });
         Assert.That(await check.RepoWikiPages.CountAsync(), Is.Zero,
@@ -737,7 +739,7 @@ public class MaintenanceServicesTests
                         summary = "Arquitetura inferida dos artefatos",
                         content = "Camadas principais descritas no README.",
                         rationale = "Orientação inicial do agente",
-                        sources = new[] { "README.md" },
+                        sources = new[] { "README.md", "../secret.md" },
                     },
                 });
                 return System.Text.Json.JsonSerializer.Serialize(new
