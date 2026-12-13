@@ -36,6 +36,7 @@
                     <div class="flex flex-col gap-2 mt-2">
                         <input class="input" placeholder="@L["customize.field_title"]" aria-label="@L["customize.field_title"]" @bind="_knTitle" />
                         <input class="input" placeholder="@L["customize.field_trigger"]" aria-label="@L["customize.field_trigger"]" @bind="_knTrigger" />
+                        <input class="input" placeholder="owner/repo" aria-label="@L["customize.wiki_repo"]" @bind="_knRepoSlug" />
                         <textarea class="input" rows="3" placeholder="@L["customize.field_content"]" aria-label="@L["customize.field_content"]" @bind="_knContent"></textarea>
                         <div class="flex items-center gap-4">
                             <label class="flex items-center gap-1.5 text-sm cursor-pointer">
@@ -68,6 +69,10 @@
                         @if (!string.IsNullOrEmpty(note.Trigger))
                         {
                             <div class="card-sub">@L["customize.field_trigger"]: @note.Trigger</div>
+                        }
+                        @if (!string.IsNullOrEmpty(note.RepoSlug))
+                        {
+                            <div class="card-sub">@L["customize.wiki_repo"]: @note.RepoSlug</div>
                         }
                         <div class="card-sub line-clamp-2">@note.Content</div>
                     </div>
@@ -344,6 +349,7 @@
     private string? _knEditId;
     private string _knTitle = "";
     private string? _knTrigger;
+    private string? _knRepoSlug;
     private string _knContent = "";
     private bool _knPinned;
     private bool _knGlobal;
@@ -442,6 +448,7 @@
         _knEditId = null;
         _knTitle = "";
         _knTrigger = null;
+        _knRepoSlug = null;
         _knContent = "";
         _knPinned = false;
         _knGlobal = false;
@@ -452,6 +459,7 @@
         _knEditId = note.Id;
         _knTitle = note.Title;
         _knTrigger = note.Trigger;
+        _knRepoSlug = note.RepoSlug;
         _knContent = note.Content;
         _knPinned = note.Pinned;
         _knGlobal = note.Scope == "org";
@@ -461,7 +469,8 @@
     {
         _error = null;
         var request = new KnowledgeNoteRequest(
-            _knTitle.Trim(), _knTrigger?.Trim(), _knContent, _knPinned, _knGlobal && IsAdmin);
+            _knTitle.Trim(), _knTrigger?.Trim(), _knContent, _knPinned, _knGlobal && IsAdmin,
+            string.IsNullOrWhiteSpace(_knRepoSlug) ? null : _knRepoSlug.Trim());
         var result = _knEditId is null
             ? await Api.CreateKnowledgeNoteAsync(request)
             : await Api.UpdateKnowledgeNoteAsync(_knEditId, request);
