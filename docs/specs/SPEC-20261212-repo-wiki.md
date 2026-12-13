@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261212-repo-wiki` |
 | Ticket | N/A |
-| Status | In review |
+| Status | Done |
 
 ## 1. User Story
 
@@ -352,7 +352,7 @@ tests/OpenWebUI.Api.Tests/CustomizeTests.cs
 - [x] **T10 — UI mínima:** `/customize/wiki`, ApiService, i18n e validações client.
 - [x] **T11 — Documentação:** README/docs bilíngues quando aplicável e notas de configuração.
 - [x] **T12 — Verification:** build Release, testes focados, suíte API, testes client, drift guards e cobertura.
-- [ ] **T13 — Done + PR:** completar DoD, marcar SPEC `Done`, abrir PR.
+- [x] **T13 — Done + PR:** completar DoD, marcar SPEC `Done`, abrir PR.
 
 **7.1 Validation strategy by type/stack**
 
@@ -389,3 +389,9 @@ tests/OpenWebUI.Api.Tests/CustomizeTests.cs
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/874 (merged)
+- Correções de segurança do review: https://github.com/afonsoft/OpenWebUiCode/pull/877 (merged)
+- Follow-ups de toolchain/validação: https://github.com/afonsoft/OpenWebUiCode/pull/875 e https://github.com/afonsoft/OpenWebUiCode/pull/876 (merged)

@@ -8,7 +8,7 @@
 - **Repositório**: `afonsoft/OpenWebUiCode`
 - **Branch**: `feature/devin-20261210-token-optimization`
 - **Ticket**: N/A
-- **Status**: In review
+- **Status**: Done
 - **Origem**: pedido direto do usuário para validar Dockerfile/install.sh, integrar RTK/Caveman como padrão e criar toggle administrativo.
 
 ## 1. User Story
@@ -155,3 +155,7 @@ Request/response:
 - [x] Script passa em ShellCheck.
 - [x] Dockerfile validado com build ou análise executável equivalente.
 - [x] PR aberto com evidências e limitações (proxy de providers fora do escopo).
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/873 (merged)
