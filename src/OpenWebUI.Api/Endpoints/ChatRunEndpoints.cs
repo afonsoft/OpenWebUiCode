@@ -865,11 +865,25 @@ public static class ChatRunEndpoints
         if (run.Status == ChatRunStatus.Queued
             || (run.Status == ChatRunStatus.Paused && run.StartedAt is null))
         {
-            // Ainda não iniciou: cancela direto (o dispatcher pula status != queued).
-            run.Status = ChatRunStatus.Stopped;
-            run.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(ToResponse(run));
+            // Ainda não iniciou: cancela direto. O update é condicional para
+            // resolver a corrida com a reivindicação atômica do dispatcher —
+            // se o worker vencer, a run segue pelo fluxo de stop gracioso.
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var stopped = await db.ChatRuns
+                .Where(r => r.Id == run.Id
+                    && (r.Status == ChatRunStatus.Queued
+                        || (r.Status == ChatRunStatus.Paused && r.StartedAt == null)))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, ChatRunStatus.Stopped)
+                    .SetProperty(r => r.CompletedAt, now),
+                    ct);
+            if (stopped == 1)
+            {
+                run.Status = ChatRunStatus.Stopped;
+                run.CompletedAt = now;
+                return Results.Ok(ToResponse(run));
+            }
+            await db.Entry(run).ReloadAsync(ct);
         }
 
         if (run.Status is ChatRunStatus.Running or ChatRunStatus.Paused)
