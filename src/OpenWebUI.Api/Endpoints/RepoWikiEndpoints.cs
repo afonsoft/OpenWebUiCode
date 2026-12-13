@@ -28,8 +28,13 @@ public static class RepoWikiEndpoints
 
     private static async Task<IResult> ListPagesAsync(
         string owner, string repo, HttpContext http, AppDbContext db,
-        RepoWikiService wiki, RepoWikiAccessService access, CancellationToken ct)
+        RepoWikiService wiki, RepoWikiAccessService access,
+        RepoWikiFeatureService features, CancellationToken ct)
     {
+        if (!await features.EnabledAsync(ct))
+        {
+            return Results.NotFound();
+        }
         var (user, slug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
         if (user is null)
@@ -50,8 +55,13 @@ public static class RepoWikiEndpoints
 
     private static async Task<IResult> GetPageAsync(
         string owner, string repo, string slug, HttpContext http, AppDbContext db,
-        RepoWikiService wiki, RepoWikiAccessService access, CancellationToken ct)
+        RepoWikiService wiki, RepoWikiAccessService access,
+        RepoWikiFeatureService features, CancellationToken ct)
     {
+        if (!await features.EnabledAsync(ct))
+        {
+            return Results.NotFound();
+        }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
         if (user is null)
@@ -71,8 +81,13 @@ public static class RepoWikiEndpoints
     private static async Task<IResult> CreateSuggestionAsync(
         string owner, string repo, [FromBody] RepoWikiSuggestionRequest request,
         HttpContext http, AppDbContext db, RepoWikiService wiki,
-        RepoWikiAccessService access, CancellationToken ct)
+        RepoWikiAccessService access, RepoWikiFeatureService features,
+        CancellationToken ct)
     {
+        if (!await features.EnabledAsync(ct))
+        {
+            return Results.NotFound();
+        }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
         if (user is null)
@@ -231,7 +246,7 @@ public static class RepoWikiEndpoints
 
     private static RepoWikiPageResponse ToPageResponse(RepoWikiPage p) =>
         new(p.Id, p.RepoSlug, p.Slug, p.Title, p.Kind, p.Summary,
-            p.Content, p.Source, p.UpdatedAt, p.UpdatedAt);
+            p.Content, p.Source, p.UpdatedAt, p.PublishedAt);
 
     private static RepoWikiSuggestionResponse ToSuggestionResponse(RepoWikiSuggestion s)
     {

@@ -2825,6 +2825,9 @@ public class RepoWikiPage
     /// <summary>Criação (epoch seconds).</summary>
     public long CreatedAt { get; set; }
 
+    /// <summary>Primeira publicação aprovada (epoch seconds).</summary>
+    public long PublishedAt { get; set; }
+
     /// <summary>Última atualização/publicação (epoch seconds).</summary>
     public long UpdatedAt { get; set; }
 }

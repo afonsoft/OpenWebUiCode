@@ -60,6 +60,30 @@ public class RepoWikiTests
     }
 
     [Test]
+    public async Task Suggest_InputInvalidoOuAcimaDoCap_EhRejeitadoSemPersistir()
+    {
+        // SPEC-20261212-repo-wiki RF-005/edge cases: conteúdo acima do cap
+        // recebe validação explícita em vez de truncamento silencioso.
+        var svc = Service();
+        var invalid = await svc.CreateSuggestionAsync(
+            "owner/repo", Request("Slug_Invalido"), "u1", "agent", default);
+        var huge = await svc.CreateSuggestionAsync(
+            "owner/repo",
+            Request() with { Content = new string('x', RepoWikiService.MaxContentChars + 1) },
+            "u1", "agent", default);
+        var badKind = await svc.CreateSuggestionAsync(
+            "owner/repo", Request() with { Kind = "invalid" }, "u1", "agent", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invalid.Error, Is.EqualTo(RepoWikiError.InvalidInput));
+            Assert.That(huge.Error, Is.EqualTo(RepoWikiError.InvalidInput));
+            Assert.That(badKind.Error, Is.EqualTo(RepoWikiError.InvalidInput));
+        });
+        Assert.That(await _db.RepoWikiSuggestions.CountAsync(), Is.Zero);
+    }
+
+    [Test]
     public async Task Approve_CriaPaginaPublicadaEMarcaSugestao_NaMesmaTransacao()
     {
         var svc = Service();
@@ -83,6 +107,35 @@ public class RepoWikiTests
             Assert.That(suggestion.Status, Is.EqualTo("approved"));
             Assert.That(suggestion.ReviewedByUserId, Is.EqualTo("admin1"));
             Assert.That(suggestion.PageId, Is.EqualTo(approved.Page!.Id));
+        });
+    }
+
+    [Test]
+    public async Task Approve_UpdateDePagina_PreservaPublishedAtOriginal()
+    {
+        // RF-004/RF-005: UpdatedAt acompanha a nova versão, PublishedAt fica
+        // na primeira publicação aprovada.
+        var svc = Service();
+        _db.RepoWikiPages.Add(new RepoWikiPage
+        {
+            RepoSlug = "owner/repo", Slug = "architecture", Title = "old",
+            Kind = "architecture", Summary = "old", Content = "old",
+            Source = "manual", ContentHash = new string('a', 64),
+            CreatedAt = 10, PublishedAt = 10, UpdatedAt = 10,
+        });
+        await _db.SaveChangesAsync();
+        var created = await svc.CreateSuggestionAsync(
+            "owner/repo", Request() with { Content = "novo conteúdo" },
+            "u1", "agent", default);
+
+        var approved = await svc.ApproveAsync(
+            created.Suggestion!.Id, "admin1", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approved.Error, Is.EqualTo(RepoWikiError.None));
+            Assert.That(approved.Page!.PublishedAt, Is.EqualTo(10));
+            Assert.That(approved.Page.UpdatedAt, Is.GreaterThan(10));
         });
     }
 

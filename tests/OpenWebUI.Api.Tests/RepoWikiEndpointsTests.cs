@@ -139,6 +139,35 @@ public class RepoWikiEndpointsTests
     }
 
     [Test]
+    public async Task MasterDesligada_EndpointsDeWikiRetornamNotFound()
+    {
+        // SPEC-20261212-repo-wiki RF-015: master off não expõe consulta,
+        // sugestão ou refresh da wiki interna.
+        UseToken(_adminToken);
+        await _client.PostAsJsonAsync(
+            "/api/v1/configs/repo_wiki", new RepoWikiFeatureConfig(false, true));
+        try
+        {
+            UseToken(_userToken);
+            Assert.That((await _client.GetAsync("/api/v1/repo-wiki/owner/repo/pages")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsJsonAsync(
+                    "/api/v1/repo-wiki/owner/repo/suggestions",
+                    new RepoWikiSuggestionRequest("x", "x", null, null, "x", null, []))).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsync(
+                    "/api/v1/repo-wiki/owner/repo/refresh", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
+        finally
+        {
+            UseToken(_adminToken);
+            await _client.PostAsJsonAsync(
+                "/api/v1/configs/repo_wiki", new RepoWikiFeatureConfig(true, true));
+        }
+    }
+
+    [Test]
     public async Task Refresh_EnfileiraEDeduplicaJanelaRecente()
     {
         UseToken(_userToken);

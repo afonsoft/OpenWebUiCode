@@ -2641,6 +2641,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("PublishedAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("RepoSlug")
                         .IsRequired()
                         .HasColumnType("TEXT");

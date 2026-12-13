@@ -37,6 +37,17 @@ public sealed record RepoWikiSearchResult(
 /// <summary>Serviço central da wiki organizacional por repositório.</summary>
 public sealed class RepoWikiService(AppDbContext db)
 {
+    /// <summary>Caps explícitos de input — acima disso a sugestão é rejeitada.</summary>
+    public const int MaxTitleChars = 200;
+    /// <summary>Cap do resumo proposto.</summary>
+    public const int MaxSummaryChars = 2000;
+    /// <summary>Cap do conteúdo proposto.</summary>
+    public const int MaxContentChars = 20000;
+    /// <summary>Cap da rationale.</summary>
+    public const int MaxRationaleChars = 2000;
+    /// <summary>Máximo de fontes rastreáveis por sugestão.</summary>
+    public const int MaxSources = 20;
+
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "como", "para", "com", "uma", "the", "and", "for", "how", "fazer", "sobre",
@@ -78,6 +89,12 @@ public sealed class RepoWikiService(AppDbContext db)
         if (repo is null || !RepoWikiValidation.IsValidPageSlug(slug)
             || string.IsNullOrWhiteSpace(request.Title)
             || string.IsNullOrWhiteSpace(request.Content)
+            || request.Title.Trim().Length > MaxTitleChars
+            || request.Content.Trim().Length > MaxContentChars
+            || request.Summary?.Trim().Length > MaxSummaryChars
+            || request.Rationale?.Trim().Length > MaxRationaleChars
+            || (request.Sources?.Count ?? 0) > MaxSources
+            || request.Sources?.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 500) == true
             || !RepoWikiValidation.Kinds.Contains(kind)
             || !RepoWikiValidation.Sources.Contains(source))
         {
@@ -141,6 +158,7 @@ public sealed class RepoWikiService(AppDbContext db)
                 RepoSlug = suggestion.RepoSlug,
                 Slug = suggestion.Slug,
                 CreatedAt = now,
+                PublishedAt = now,
                 CreatedByUserId = suggestion.ProposedByUserId,
             };
             db.RepoWikiPages.Add(page);
