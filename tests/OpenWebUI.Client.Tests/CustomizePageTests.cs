@@ -45,6 +45,7 @@ public sealed class CustomizePageTests
         var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var putCalls = new List<string>();
+        var wikiSuggestionRejected = false;
 
         var http = new HttpClient(new FakeHandler(req =>
         {
@@ -114,6 +115,32 @@ public sealed class CustomizePageTests
             if (path == "/api/v1/admin/skills/disabled")
             {
                 return Json(new { names = Array.Empty<string>() });
+            }
+            if (req.Method == HttpMethod.Get && path == "/api/v1/admin/repo-wiki/suggestions")
+            {
+                var suggestions = wikiSuggestionRejected
+                    ? Array.Empty<object>()
+                    : new object[]
+                    {
+                        new
+                        {
+                            id = "sug-1", repo = "owner/repo", pageId = (string?)null,
+                            slug = "operations", title = "Operations Runbook", kind = "operations",
+                            summary = "resumo", content = "conteúdo", rationale = "rationale",
+                            sources = Array.Empty<string>(), status = "pending", createdAt = 1L,
+                        },
+                    };
+                return Json(new { suggestions });
+            }
+            if (req.Method == HttpMethod.Post
+                && path == "/api/v1/admin/repo-wiki/suggestions/sug-1/reject")
+            {
+                wikiSuggestionRejected = true;
+                return Json(new { id = "sug-1", status = "rejected" });
+            }
+            if (req.Method == HttpMethod.Get && path == "/api/v1/repo-wiki/owner/repo/pages")
+            {
+                return Json(new { repo = "owner/repo", pages = Array.Empty<object>() });
             }
             if (path == "/api/v1/users/user/mcp-servers/")
             {
@@ -227,5 +254,25 @@ public sealed class CustomizePageTests
             Assert.That(cut.Markup, Does.Contain("mcp.example"));
             Assert.That(cut.Markup, Does.Contain("customize.scope_org"));
         });
+    }
+
+    [Test]
+    public async Task WikiTab_RejeitaSugestaoSemRepoDigitado_NaoMostraErroDeRepo()
+    {
+        // SPEC-20261212-repo-wiki RF-014: a moderação admin global não pode
+        // depender de o usuário ter digitado manualmente o repo da sugestão.
+        using var ctx = Setup(out _, role: "admin");
+        await SignInAsync(ctx);
+        var cut = ctx.Render<Customize>(p => p.Add(c => c.Tab, "wiki"));
+
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.Markup, Does.Contain("Operations Runbook")));
+        var reject = cut.FindAll("button")
+            .First(b => b.TextContent.Contains("customize.wiki_reject"));
+        reject.Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.Markup, Does.Not.Contain("Operations Runbook")));
+        Assert.That(cut.Markup, Does.Not.Contain("customize.wiki_repo_invalid"));
     }
 }

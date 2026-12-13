@@ -603,7 +603,10 @@
 
     private async Task LoadWikiAsync()
     {
-        await LoadWikiDataAsync();
+        if (!string.IsNullOrWhiteSpace(_wikiRepo))
+        {
+            await LoadWikiDataAsync();
+        }
         if (IsAdmin)
         {
             _wikiSuggestions = await Api.GetRepoWikiSuggestionsAsync(_wikiRepo.Trim());
