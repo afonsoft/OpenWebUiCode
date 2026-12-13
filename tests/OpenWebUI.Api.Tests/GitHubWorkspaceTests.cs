@@ -117,6 +117,34 @@ public class GitHubWorkspaceTests
     }
 
     [Test]
+    public async Task RepoVisibility_PublicoPrivadoEDesconhecido()
+    {
+        // SPEC-20261212-repo-wiki RF-003: visibilidade confirmada na criação
+        // do binding alimenta a decisão privacy-safe do DeepWiki.
+        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        _github.Body = "{\"private\":false}";
+        Assert.That(await _svc.GetRepoVisibilityAsync("u1", "owner", "repo", default),
+            Is.True);
+        Assert.That(_github.LastPath, Is.EqualTo("/repos/owner/repo"));
+
+        _github.Body = "{\"private\":true}";
+        Assert.That(await _svc.GetRepoVisibilityAsync("u1", "owner", "repo", default),
+            Is.False);
+
+        _github.Body = "{}";
+        Assert.That(await _svc.GetRepoVisibilityAsync("u1", "owner", "repo", default),
+            Is.Null);
+    }
+
+    [Test]
+    public async Task RepoVisibility_SemToken_FicaDesconhecida()
+    {
+        // RF-003/RF-002: desconhecido é conservador e nunca é tratado como público.
+        Assert.That(await _svc.GetRepoVisibilityAsync("u1", "owner", "repo", default),
+            Is.Null);
+    }
+
+    [Test]
     public async Task ListRepos_MapeiaCamposDoGitHub()
     {
         await _svc.SetTokenAsync("u1", "pat-1", default);
