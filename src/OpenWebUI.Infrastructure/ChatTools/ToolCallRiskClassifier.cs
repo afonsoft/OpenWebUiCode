@@ -85,6 +85,9 @@ public static class ToolCallRiskClassifier
         "code_interpreter" => ToolCallRisk.Medium,
         "file_write" or "file_edit" => ToolCallRisk.Medium,
         "job_kill" => ToolCallRisk.Medium,
+        "repo_wiki" => TryGetString(argumentsJson, "action") is "search" or "read"
+            ? ToolCallRisk.Low
+            : ToolCallRisk.Medium,
         "shell_exec" => ClassifyShell(argumentsJson, workspacePath),
         _ => ToolCallRisk.High,
     };

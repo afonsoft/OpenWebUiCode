@@ -157,6 +157,35 @@ public class RepoWikiContextTests
     }
 
     [Test]
+    public async Task RepoContext_MasterDesligada_NaoConsultaNemEnfileira()
+    {
+        // SPEC-20261212-repo-wiki RF-015: master=false significa nenhum custo
+        // externo/LLM, nenhuma injeção e nenhum marker de bootstrap.
+        await _config.SetAsync("repowiki.enabled", false, default);
+        var calls = 0;
+        var deep = new DeepWikiClientService(
+            TestCache.Create(), _config,
+            transport: (_, _, _) =>
+            {
+                calls++;
+                return Task.FromResult<string?>("externo");
+            });
+        var svc = new RepoContextService(
+            new RepoWikiService(_db), deep, new RepoWikiFeatureService(_config));
+
+        var text = await svc.BuildAsync(
+            new WorkspaceRepoBinding("owner/repo", "main", "dir", IsPublic: true),
+            Path.GetTempPath(), "query", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Is.Null);
+            Assert.That(calls, Is.Zero);
+        });
+        Assert.That(await _db.RepoWikiBootstraps.CountAsync(), Is.Zero);
+    }
+
+    [Test]
     public async Task RepoContextContributor_ComBinding_InjetaBlocoDinamico()
     {
         _db.RepoWikiPages.Add(new RepoWikiPage

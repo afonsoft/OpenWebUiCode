@@ -3545,6 +3545,29 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public void Risk_RepoWiki_LeituraEhLowEscritaEhMedium()
+    {
+        // SPEC-20261212-repo-wiki RF-012: actions search/read são read-tier;
+        // suggest/refresh são write-tier confinado ao estado da aplicação.
+        var tool = new Tool { Url = "builtin://repo_wiki", RequiresApproval = true };
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"search\",\"query\":\"deploy\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Low));
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"read\",\"slug\":\"deploy\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Low));
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"suggest\",\"slug\":\"x\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Medium));
+            Assert.That(ToolCallRiskClassifier.Classify(
+                    tool, "{\"action\":\"refresh\"}", _workspace),
+                Is.EqualTo(ToolCallRisk.Medium));
+        });
+    }
+
+    [Test]
     public void Risk_ShellExec_ClassificaPeloComando()
     {
         var tool = new Tool { Url = "builtin://shell_exec", RequiresApproval = true };
