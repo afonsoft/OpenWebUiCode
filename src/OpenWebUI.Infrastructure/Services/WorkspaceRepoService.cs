@@ -234,8 +234,10 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     /// <summary>
     /// Abre (clone ou troca de branch) o repositório no workspace.
     /// <paramref name="cloneUrl"/> permite testes com remote <c>file://</c>;
-    /// produção passa <c>https://github.com/{slug}.git</c>. Devolve o
-    /// binding persistido ou erro amigável.
+    /// produção passa <c>https://github.com/{slug}.git</c>. Overrides não
+    /// canônicos continuam utilizáveis como workspace, mas marcam o binding
+    /// como não verificado para a wiki organizacional. Devolve o binding
+    /// persistido ou erro amigável.
     /// </summary>
     public async Task<(WorkspaceRepoBinding? Binding, string? Error)> OpenAsync(
         string userId, string slug, string branch, string cloneUrl, string? token, CancellationToken ct,
@@ -262,7 +264,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         var previous = await GetBindingAsync(userId, ct);
         var binding = new WorkspaceRepoBinding(
             slug, branch, dir, previous?.TestCommand, previous?.FormatCommand,
-            isPublic ?? InheritedVisibility(previous, slug));
+            isPublic ?? InheritedVisibility(previous, slug),
+            IsRepoVerified: IsCanonicalGitHubCloneUrl(slug, cloneUrl));
         await config.SetAsync(BindingKey(userId), binding, ct);
         // Bind/branch novo → cache de skills/commands do workdir expira na hora.
         SkillDiscoveryService.Invalidate(absDir);
@@ -313,7 +316,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
             ?? await GetBindingAsync(userId, ct);
         var binding = new WorkspaceRepoBinding(
             slug, branch, dir, previous?.TestCommand, previous?.FormatCommand,
-            isPublic ?? InheritedVisibility(previous, slug));
+            isPublic ?? InheritedVisibility(previous, slug),
+            IsRepoVerified: IsCanonicalGitHubCloneUrl(slug, cloneUrl));
         await config.SetAsync(ChatBindingKey(chatId), binding, ct);
         SkillDiscoveryService.Invalidate(absWt);
         return (binding, null);
@@ -501,11 +505,21 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         string? error;
         if (Directory.Exists(Path.Join(absDir, ".git")))
         {
-            // Checkout existente: só troca de branch (fetch + switch + pull).
+            // Checkout existente pode ter sido criado/adulterado antes desta
+            // abertura. Somente o clone canônico pode reapontar o origin
+            // compartilhado; overrides customizados alimentam este workspace
+            // via fetch direto, mas nunca viram destino implícito de push de
+            // outros chats que usam o mesmo checkout base.
+            var canonical = IsCanonicalGitHubCloneUrl(slug, cloneUrl);
+            error = canonical
+                ? await RunGitLoggedAsync(absDir, ct, null,
+                    "remote", "set-url", "origin", CleanCloneUrl(cloneUrl))
+                : null;
             // Refspec explícito — clones --single-branch não criam refs/remotes
             // das outras branches, e o switch --track depende dela.
-            error = await RunGitLoggedAsync(absDir, ct, token,
-                "fetch", "origin", "--depth", "50",
+            error ??= await RunGitLoggedAsync(absDir, ct, token,
+                "fetch", canonical ? "origin" : CleanCloneUrl(cloneUrl),
+                "--depth", "50",
                 $"+refs/heads/{branch}:refs/remotes/origin/{branch}");
             error ??= await SwitchBranchAsync(absDir, branch, token, ct);
         }
@@ -591,12 +605,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         }
 
         // Limpa a URL gravada no clone (nunca carrega credencial).
-        var uri = new Uri(url);
-        var clean = uri.Scheme is "http" or "https"
-            ? $"{uri.Scheme}://{uri.Host}{uri.AbsolutePath}"
-            : url;
         return await RunGitLoggedAsync(absDir, ct, null,
-            "remote", "set-url", "origin", clean);
+            "remote", "set-url", "origin", CleanCloneUrl(url));
     }
 
     /// <summary>
@@ -749,6 +759,54 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         string.Equals(previous?.Repo, slug, StringComparison.OrdinalIgnoreCase)
             ? previous!.IsPublic
             : null;
+
+    /// <summary>
+    /// Remove credenciais/query de URL HTTP(S) antes de persistir no remote.
+    /// Caminhos locais/file:// usados em testes permanecem inalterados.
+    /// </summary>
+    private static string CleanCloneUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https"))
+        {
+            return url;
+        }
+        var builder = new UriBuilder(uri)
+        {
+            UserName = string.Empty,
+            Password = string.Empty,
+            Query = string.Empty,
+            Fragment = string.Empty,
+        };
+        return builder.Uri.GetLeftPart(UriPartial.Path);
+    }
+
+    /// <summary>
+    /// True somente para o clone HTTPS canônico de github.com correspondente
+    /// exatamente ao slug. Bindings abertos por override de clone_url podem
+    /// continuar úteis como workspace, mas não provam acesso ao repo slugado.
+    /// </summary>
+    internal static bool IsCanonicalGitHubCloneUrl(string slug, string cloneUrl)
+    {
+        var normalized = RepoWikiValidation.NormalizeRepoSlug(slug);
+        if (normalized is null
+            || !Uri.TryCreate(cloneUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || uri.IsDefaultPort is false)
+        {
+            return false;
+        }
+        var path = uri.AbsolutePath.Trim('/').TrimEnd('/');
+        if (path.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+        {
+            path = path[..^4];
+        }
+        return string.Equals(path, normalized, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrEmpty(uri.Query)
+            && string.IsNullOrEmpty(uri.Fragment);
+    }
 
     private static bool IsValidSlug(string slug)
     {

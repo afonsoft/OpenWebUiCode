@@ -64,6 +64,11 @@ public sealed class RepoWikiBuiltinTool(
         {
             return new BuiltinToolResult("Repo wiki está desabilitada neste ambiente.");
         }
+        if (!binding.IsRepoVerified)
+        {
+            return new BuiltinToolResult(
+                "Repo vinculado não verificado — vincule o repositório novamente pela interface antes de usar a wiki organizacional.");
+        }
         var repo = RepoWikiValidation.NormalizeRepoSlug(binding.Repo);
         if (repo is null)
         {

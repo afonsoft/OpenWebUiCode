@@ -89,21 +89,18 @@ public sealed class RepoWikiBootstrapService(
         {
             throw new InvalidOperationException("workspace_not_found");
         }
-        var userId = requestedByUserId
-            ?? await db.Users.Where(u => u.Role == UserRoles.Admin)
-                .Select(u => u.Id).FirstOrDefaultAsync(ct)
-            ?? await db.Users.Select(u => u.Id).FirstOrDefaultAsync(ct);
-        if (userId is null)
-        {
-            throw new InvalidOperationException("user_not_found");
-        }
+        // O bundle é lido do checkout do dono do workspace. Ele só pode ir ao
+        // provider desse mesmo usuário; usar o provider de quem clicou refresh
+        // enviaria conteúdo potencialmente privado através do isolamento.
+        var providerUserId = workspace.Value.UserId;
+        var suggestionUserId = requestedByUserId ?? providerUserId;
 
         var sourceBundle = BuildSourceBundle(workspace.Value.Workdir);
         if (sourceBundle is null)
         {
             throw new InvalidOperationException("sources_not_found");
         }
-        var model = await roles.ResolveAsync("memory", userId, string.Empty, ct);
+        var model = await roles.ResolveAsync("memory", providerUserId, string.Empty, ct);
         if (string.IsNullOrWhiteSpace(model))
         {
             throw new InvalidOperationException("model_not_found");
@@ -122,7 +119,7 @@ public sealed class RepoWikiBootstrapService(
         var reply = await providers.CompleteAsync(
             new ChatCompletionRequest(
                 model, [new ChatCompletionMessage("user", prompt)], Stream: false),
-            userId, ct);
+            providerUserId, ct);
         var suggestions = ParseSuggestions(reply);
         var created = 0;
         foreach (var item in suggestions.Take(MaxSuggestions))
@@ -133,7 +130,7 @@ public sealed class RepoWikiBootstrapService(
                 continue;
             }
             var (_, error) = await wiki.CreateSuggestionAsync(
-                repoSlug, item with { Sources = sources }, userId, "bootstrap", ct);
+                repoSlug, item with { Sources = sources }, suggestionUserId, "bootstrap", ct);
             if (error == RepoWikiError.None)
             {
                 created++;
@@ -158,6 +155,7 @@ public sealed class RepoWikiBootstrapService(
             }
             var full = Path.GetFullPath(Path.Join(root, rel));
             if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || RepoFileIndexService.HasReparsePointInPath(root, full)
                 || !File.Exists(full) || new FileInfo(full).LinkTarget is not null)
             {
                 continue;
@@ -185,7 +183,8 @@ public sealed class RepoWikiBootstrapService(
             {
                 continue;
             }
-            if (!string.Equals(
+            if (binding?.IsRepoVerified is not true
+                || !string.Equals(
                     RepoWikiValidation.NormalizeRepoSlug(binding?.Repo), repoSlug,
                     StringComparison.Ordinal))
             {
@@ -229,7 +228,8 @@ public sealed class RepoWikiBootstrapService(
             {
                 continue;
             }
-            if (new FileInfo(path).LinkTarget is not null)
+            if (RepoFileIndexService.HasReparsePointInPath(workdir, path)
+                || new FileInfo(path).LinkTarget is not null)
             {
                 continue;
             }
@@ -243,7 +243,8 @@ public sealed class RepoWikiBootstrapService(
             {
                 var rel = line.TrimStart('-', ' ').Split(' ', '—')[0].Trim();
                 var file = Path.Join(workdir, rel.Replace('/', Path.DirectorySeparatorChar));
-                if (File.Exists(file))
+                if (File.Exists(file)
+                    && !RepoFileIndexService.HasReparsePointInPath(workdir, file))
                 {
                     var text = ReadTextCap(file, 1800);
                     sb.Append("\n--- ").Append(rel).Append(" ---\n").Append(text).Append('\n');

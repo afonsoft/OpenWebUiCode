@@ -13,8 +13,10 @@ namespace OpenWebUI.Infrastructure.Services;
 public sealed class DeepWikiClientService(
     HybridCache cache,
     ConfigService config,
+    GitHubService? github = null,
     McpClientService? mcp = null,
-    Func<string, string, CancellationToken, Task<string?>>? transport = null)
+    Func<string, string, CancellationToken, Task<string?>>? transport = null,
+    Func<string, string, CancellationToken, Task<bool?>>? visibility = null)
 {
     /// <summary>Tamanho máximo do trecho injetado no prompt.</summary>
     public const int MaxPromptChars = 1200;
@@ -25,12 +27,19 @@ public sealed class DeepWikiClientService(
         "Summarize the repository architecture, main modules, runtime flow, "
         + "and operational conventions for an AI coding agent.";
 
-    /// <summary>Consulta DeepWiki somente quando o binding confirma repo público.</summary>
+    /// <summary>
+    /// Consulta DeepWiki somente quando um binding verificado confirma repo público.
+    /// Em todo cache miss a visibilidade é revalidada: IsPublic é apenas a última
+    /// confirmação conhecida e pode estar obsoleta após 24h de cache.
+    /// </summary>
     public async Task<string?> GetArchitectureSummaryAsync(
-        WorkspaceRepoBinding binding, CancellationToken ct)
+        WorkspaceRepoBinding binding, string? userId, CancellationToken ct)
     {
         var features = new RepoWikiFeatureService(config);
-        if (!await features.DeepWikiEnabledAsync(ct) || binding.IsPublic is not true)
+        if (!await features.DeepWikiEnabledAsync(ct)
+            || binding.IsPublic is not true
+            || !binding.IsRepoVerified
+            || string.IsNullOrWhiteSpace(userId))
         {
             return null;
         }
@@ -43,7 +52,7 @@ public sealed class DeepWikiClientService(
         var key = $"deepwiki:architecture:{repo}";
         var cached = await cache.GetOrCreateAsync(
             key,
-            async cancel => await FetchAsync(repo, cancel) ?? string.Empty,
+            async cancel => await FetchIfStillPublicAsync(repo, userId, cancel) ?? string.Empty,
             new HybridCacheEntryOptions
             {
                 Expiration = CacheTtl,
@@ -58,6 +67,42 @@ public sealed class DeepWikiClientService(
             return null;
         }
         return cached.Length <= MaxPromptChars ? cached : cached[..MaxPromptChars];
+    }
+
+    private async Task<string?> FetchIfStillPublicAsync(
+        string repo, string userId, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(Timeout);
+        try
+        {
+            if (!await IsStillPublicAsync(repo, userId, timeout.Token))
+            {
+                return null;
+            }
+            return await FetchAsync(repo, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Timeout da revalidação/consulta externa falha fechado; só o
+            // cancelamento explícito do request do usuário deve propagar.
+            return null;
+        }
+    }
+
+    private async Task<bool> IsStillPublicAsync(
+        string repo, string userId, CancellationToken ct)
+    {
+        if (visibility is not null)
+        {
+            return await visibility(userId, repo, ct) is true;
+        }
+        if (github is null)
+        {
+            return false;
+        }
+        var parts = repo.Split('/', 2);
+        return await github.GetRepoVisibilityAsync(userId, parts[0], parts[1], ct) is true;
     }
 
     private async Task<string?> FetchAsync(string repo, CancellationToken ct)
@@ -92,10 +137,6 @@ public sealed class DeepWikiClientService(
             return result.StartsWith("Erro:", StringComparison.OrdinalIgnoreCase)
                 ? null
                 : result;
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
             or InvalidOperationException)

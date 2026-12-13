@@ -83,6 +83,11 @@ public sealed class RepoOrientationService
                 0, 0, 0, 0, 0, "miss", false);
         }
         var root = Path.GetFullPath(workspace);
+        if (RepoFileIndexService.HasReparsePointInPath(root, root))
+        {
+            return new Snapshot("Workspace indisponível para repo map.", "heuristic",
+                0, 0, 0, 0, 0, "miss", false);
+        }
         var budget = Math.Clamp(budgetChars, 800, 12_000);
         var sw = Stopwatch.StartNew();
         var state = _states.GetOrAdd(root, _ => new WorkspaceState());
@@ -196,7 +201,17 @@ public sealed class RepoOrientationService
             foreach (var entry in entries)
             {
                 var name = Path.GetFileName(entry);
-                if (Directory.Exists(entry))
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(entry); }
+                catch (IOException) { continue; }
+                catch (UnauthorizedAccessException) { continue; }
+                // Checkouts são conteúdo não confiável: nunca seguir symlink,
+                // junction ou outro reparse point para fora do workspace.
+                if (attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    continue;
+                }
+                if (attributes.HasFlag(FileAttributes.Directory))
                 {
                     if (depth < 8 && !SkipDirs.Contains(name))
                     {

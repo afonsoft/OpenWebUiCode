@@ -45,7 +45,7 @@ public class RepoWikiEndpointsTests
         {
             Key = $"u:{_userId}:workspace.repo",
             ValueJson = JsonSerializer.Serialize(
-                new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"),
+                new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: true),
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             UpdatedAt = 1,
         });

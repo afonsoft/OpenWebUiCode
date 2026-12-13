@@ -23,7 +23,7 @@ public sealed class RepoContextContributor(RepoContextService repoContext)
         }
         var workdir = await ctx.GetWorkdirAsync();
         var block = await repoContext.BuildAsync(
-            binding, workdir, ctx.LastUserText ?? string.Empty, ctx.Ct);
+            binding, workdir, ctx.LastUserText ?? string.Empty, ctx.User.Id, ctx.Ct);
         return string.IsNullOrWhiteSpace(block) ? [] : [block];
     }
 }

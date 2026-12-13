@@ -151,7 +151,7 @@ public class MaintenanceServicesTests
         await Config().SetAsync("connections",
             new ConnectionsConfig(["http://stub.local"], [], []));
         await Config().SetAsync("chat:c1:workspace.repo",
-            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: true));
         await SeedChatAsync("c1", "deploy notes", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
         await NewMemSync().RunOnceAsync(default);
@@ -177,7 +177,7 @@ public class MaintenanceServicesTests
         await Config().SetAsync("model.roles",
             new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
         await Config().SetAsync("u:u1:workspace.repo",
-            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: true));
         var workdir = Path.Join(_root, "data", "workspaces", "u1", "repos", "owner__repo");
         Directory.CreateDirectory(Path.Join(workdir, ".agents", "wiki"));
         await File.WriteAllTextAsync(Path.Join(workdir, "README.md"),
@@ -228,7 +228,7 @@ public class MaintenanceServicesTests
         await Config().SetAsync("model.roles",
             new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
         await Config().SetAsync("chat:c1:workspace.repo",
-            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: true));
         var workdir = Path.Join(_root, "data", "workspaces", "u1", "repos", "owner__repo");
         Directory.CreateDirectory(workdir);
         await File.WriteAllTextAsync(Path.Join(workdir, "README.md"), "# Repo\nDocs.");
@@ -250,6 +250,76 @@ public class MaintenanceServicesTests
         await using var check = NewDb();
         Assert.That(await check.RepoWikiSuggestions.CountAsync(
             s => s.RepoSlug == "owner/repo" && s.Status == "pending"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task RepoWikiBootstrap_UsaProviderDoDonoDoWorkspace_NaoDoSolicitante()
+    {
+        // Review PR #874: o bundle é lido do checkout encontrado; enviar esse
+        // conteúdo ao provider pessoal de outro usuário cruzaria isolamento.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("model.roles",
+            new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
+        await Config().SetAsync("u:u2:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: true));
+        var workdir = Path.Join(_root, "data", "workspaces", "u2", "repos", "owner__repo");
+        Directory.CreateDirectory(workdir);
+        await File.WriteAllTextAsync(Path.Join(workdir, "README.md"), "# Repo\nDocs.");
+        await using (var db = NewDb())
+        {
+            var requester = await db.Users.SingleAsync(u => u.Id == "u1");
+            requester.SettingsJson = """{"modelRoles":{"memory":["fake:requester"]}}""";
+            db.Users.Add(new User
+            {
+                Id = "u2", Name = "U2", Email = "u2@t.local", Role = "user",
+                SettingsJson = """{"modelRoles":{"memory":["fake:owner"]}}""",
+            });
+            db.RepoWikiBootstraps.Add(new RepoWikiBootstrap
+            {
+                RepoSlug = "owner/repo", Status = "queued", RequestedByUserId = "u1",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await _provider.GetRequiredService<RepoWikiBootstrapService>().RunOnceAsync(default);
+
+        Assert.That(_handler.LastChatModel, Is.EqualTo("fake:owner"),
+            "o provider precisa ser do dono do checkout lido, não do solicitante/admin que enfileirou");
+    }
+
+    [Test]
+    public async Task RepoWikiBootstrap_BindingNaoVerificado_NaoGeraAPartirDele()
+    {
+        // Review PR #874: workspace oriundo de clone_url customizado não é
+        // evidência canônica do repo slugado para a wiki organizacional.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("model.roles",
+            new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
+        await Config().SetAsync("u:u1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: false));
+        var workdir = Path.Join(_root, "data", "workspaces", "u1", "repos", "owner__repo");
+        Directory.CreateDirectory(workdir);
+        await File.WriteAllTextAsync(Path.Join(workdir, "README.md"), "# Repo\nDocs.");
+        await using (var db = NewDb())
+        {
+            db.RepoWikiBootstraps.Add(new RepoWikiBootstrap
+            {
+                RepoSlug = "owner/repo", Status = "queued", CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await _provider.GetRequiredService<RepoWikiBootstrapService>().RunOnceAsync(default);
+
+        await using var check = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(check.RepoWikiSuggestions.Count(), Is.Zero);
+            Assert.That(_handler.LastChatModel, Is.Null);
+        });
     }
 
     [Test]
@@ -487,7 +557,7 @@ public class MaintenanceServicesTests
         // SPEC-20261212-repo-wiki RF-010: lição explícita pode ser durável
         // apenas no repositório vinculado ao chat.
         await Config().SetAsync("chat:c1:workspace.repo",
-            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: true));
         using var scope = _provider.CreateScope();
         var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
         var tool = new MemoryLearnBuiltinTool(NewDb(), repos);
@@ -733,7 +803,7 @@ public class MaintenanceServicesTests
 
             var json = request.RequestUri!.AbsolutePath switch
             {
-                "/api/tags" => """{"models":[{"model":"fake:1","name":"fake:1"},{"model":"fake:mem","name":"fake:mem"}]}""",
+                "/api/tags" => """{"models":[{"model":"fake:1","name":"fake:1"},{"model":"fake:mem","name":"fake:mem"},{"model":"fake:owner","name":"fake:owner"},{"model":"fake:requester","name":"fake:requester"}]}""",
                 "/api/chat" => await ChatReplyAsync(request),
                 _ => "{}",
             };

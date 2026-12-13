@@ -18,7 +18,7 @@ public sealed class RepoContextService(
 
     /// <summary>Monta o bloco <c>&lt;repo_context&gt;</c> ou null quando não há cobertura.</summary>
     public async Task<string?> BuildAsync(
-        WorkspaceRepoBinding binding, string workdir, string query, CancellationToken ct)
+        WorkspaceRepoBinding binding, string workdir, string query, string? userId, CancellationToken ct)
     {
         if (!await features.EnabledAsync(ct))
         {
@@ -30,14 +30,22 @@ public sealed class RepoContextService(
             return null;
         }
 
-        var deep = await deepWiki.GetArchitectureSummaryAsync(binding, ct);
-        var wikiResults = await wiki.SearchAsync(repo, query, 3, MaxWikiChars, ct);
+        // Somente binding aberto contra o clone canônico prova acesso ao repo
+        // slugado. Checkout customizado ainda pode contribuir com seus próprios
+        // arquivos locais, mas nunca autoriza wiki organizacional nem DeepWiki.
+        var verified = binding.IsRepoVerified;
+        var deep = verified
+            ? await deepWiki.GetArchitectureSummaryAsync(binding, userId, ct)
+            : null;
+        var wikiResults = verified
+            ? await wiki.SearchAsync(repo, query, 3, MaxWikiChars, ct)
+            : [];
         var index = RepoFileIndexService.Build(workdir);
 
-        if (deep is null && wikiResults.Count == 0
+        if (verified && deep is null && wikiResults.Count == 0
             && await wiki.ShouldQueueBootstrapAsync(repo, ct))
         {
-            await wiki.QueueRefreshAsync(repo, userId: null, ct);
+            await wiki.QueueRefreshAsync(repo, userId, ct);
         }
 
         var sb = new StringBuilder();

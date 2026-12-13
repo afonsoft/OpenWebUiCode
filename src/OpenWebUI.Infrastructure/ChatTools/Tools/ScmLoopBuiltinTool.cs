@@ -42,13 +42,14 @@ public sealed class ScmLoopBuiltinTool(
             var agent = agentEnv is null ? AgentEnv.Empty : await agentEnv.BuildAsync(context.UserId, ct);
             secrets = agent.SecretsToScrub;
             var workdir = context.WorkspacePath;
-            var (binding, _) = await repos.ResolveBindingAsync(context.UserId, context.ChatId, ct);
+            var binding = await repos.ResolveEffectiveBindingAsync(
+                context.UserId, context.ChatId, ct);
             object? outcome = action switch
             {
                 "status" => await StatusAsync(workdir, binding?.Branch, ct),
                 "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
                 "commit" => await CommitAsync(workdir, args, context, ct),
-                "push" => await PushAsync(workdir, args, agent.Vars, ct),
+                "push" => await PushAsync(workdir, args, agent.Vars, binding, ct),
                 "open_pr" => await OpenPrAsync(workdir, binding, args, context.UserId, ct),
                 "checks" => await ChecksAsync(workdir, binding, args, context.UserId, ct),
                 "merge_pr" => await MergePrAsync(workdir, binding, args, context.UserId, ct),
@@ -571,7 +572,9 @@ public sealed class ScmLoopBuiltinTool(
     /// <summary>
     /// Publica a operação de forma assíncrona.
     /// </summary>
-    private async Task<ScmOutcome> PushAsync(string workdir, JsonElement args, IReadOnlyDictionary<string, string> env, CancellationToken ct)
+    private async Task<ScmOutcome> PushAsync(
+        string workdir, JsonElement args, IReadOnlyDictionary<string, string> env,
+        WorkspaceRepoBinding? binding, CancellationToken ct)
     {
         var status = await StatusAsync(workdir, null, ct);
         if (!status.Success) return status;
@@ -579,6 +582,16 @@ public sealed class ScmLoopBuiltinTool(
             return new ScmOutcome(false, Branch: status.Branch, Error: "push em branch protegida recusado");
         if (status.Branch == "HEAD")
             return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
+        if (binding is not null)
+        {
+            var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
+            if (!WorkspaceRepoService.IsCanonicalGitHubCloneUrl(binding.Repo, remote))
+            {
+                return new ScmOutcome(false, Branch: status.Branch,
+                    Error: "push recusado — o remote origin não é o clone canônico "
+                        + "do repositório vinculado");
+            }
+        }
         var setUpstream = ReadBool(args, "setUpstream", true);
         var push = setUpstream
             ? await GitWithEnv(workdir, ct, env, "push", "-u", "origin", "HEAD")

@@ -170,7 +170,7 @@ public class RepoWikiTests
         var repos = new WorkspaceRepoService(config, new StubEnvLocal(
             Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         await config.SetAsync("chat:c1:workspace.repo",
-            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
         _db.RepoWikiPages.Add(new RepoWikiPage
         {
             RepoSlug = "owner/a", Slug = "deploy", Title = "Deploy",
@@ -218,6 +218,88 @@ public class RepoWikiTests
     }
 
     [Test]
+    public async Task RepoWikiTool_Refresh_EnfileiraBootstrapSemPublicarDireto()
+    {
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        await config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
+        var tool = new RepoWikiBuiltinTool(new RepoWikiService(_db), repos);
+
+        var result = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"refresh"}""").RootElement,
+            new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp"), default);
+
+        var markers = await _db.RepoWikiBootstraps.CountAsync(
+            b => b.RepoSlug == "owner/a" && b.Status == "queued");
+        var pages = await _db.RepoWikiPages.CountAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("enfileirado"));
+            Assert.That(markers, Is.EqualTo(1));
+            Assert.That(pages, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task RepoWikiTool_InputInvalido_FalhaControladaSemEscrever()
+    {
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        await config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
+        var tool = new RepoWikiBuiltinTool(new RepoWikiService(_db), repos);
+        var ctx = new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp");
+
+        var invalidAction = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"delete"}""").RootElement, ctx, default);
+        var missingSlug = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"read"}""").RootElement, ctx, default);
+        var emptySearch = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"search","query":"nada"}""").RootElement, ctx, default);
+        var invalidSuggestion = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"suggest","slug":"x"}""").RootElement, ctx, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invalidAction.Text, Does.Contain("Action inválida"));
+            Assert.That(missingSlug.Text, Does.Contain("obrigatório"));
+            Assert.That(emptySearch.Text, Does.Contain("Nenhuma página"));
+            Assert.That(invalidSuggestion.Text, Does.Contain("Sugestão inválida"));
+        });
+        Assert.That(await _db.RepoWikiSuggestions.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task Access_RepoInvalidoOuConfigCorrompida_FalhaFechado()
+    {
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        var access = new RepoWikiAccessService(_db, repos);
+        _db.Users.Add(new User { Id = "u1", Name = "U", Email = "u@x", Role = "user" });
+        _db.Chats.Add(new Chat { Id = "c1", UserId = "u1", Title = "t" });
+        _db.ConfigEntries.Add(new ConfigEntry
+        {
+            Key = "chat:c1:workspace.repo", ValueJson = "{json inválido",
+        });
+        await _db.SaveChangesAsync();
+        var user = await _db.Users.SingleAsync(u => u.Id == "u1");
+
+        var invalidRepo = await access.CanAccessAsync(user, "repo-invalido", default);
+        var corruptedConfig = await access.CanAccessAsync(user, "owner/a", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invalidRepo, Is.False);
+            Assert.That(corruptedConfig, Is.False);
+        });
+    }
+
+    [Test]
     public async Task RepoWikiTool_ChatDelegado_UsaBindingEfetivoDoPai()
     {
         // O filho delegado trabalha no workspace herdado do pai; repo_wiki
@@ -226,7 +308,7 @@ public class RepoWikiTests
         var repos = new WorkspaceRepoService(config, new StubEnvLocal(
             Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         await config.SetAsync("chat:pai:workspace.repo",
-            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
         await repos.SetScratchParentAsync("filho", "pai", default);
         _db.RepoWikiPages.Add(new RepoWikiPage
         {
@@ -255,7 +337,7 @@ public class RepoWikiTests
         var repos = new WorkspaceRepoService(config, new StubEnvLocal(
             Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         await config.SetAsync("chat:c1:workspace.repo",
-            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
         var tool = new RepoWikiBuiltinTool(
             new RepoWikiService(_db), repos, new RepoWikiFeatureService(config));
         var ctx = new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp");
@@ -267,6 +349,53 @@ public class RepoWikiTests
                 ctx, default);
             Assert.That(result.Text, Does.Contain("desabilitada"), action);
         }
+    }
+
+    [Test]
+    public async Task RepoWikiTool_BindingNaoVerificado_NaoLeWikiOrganizacional()
+    {
+        // Review PR #874: clone_url customizado pode produzir binding com slug
+        // que não corresponde ao checkout. Esse binding não prova acesso à wiki.
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        await config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: false));
+        _db.RepoWikiPages.Add(new RepoWikiPage
+        {
+            RepoSlug = "owner/a", Slug = "deploy", Title = "Deploy",
+            Kind = "operations", Summary = "deploy", Content = "CONTEUDO-ORG-PRIVADO",
+            Source = "manual", ContentHash = new string('e', 64), CreatedAt = 1, UpdatedAt = 1,
+        });
+        await _db.SaveChangesAsync();
+        var tool = new RepoWikiBuiltinTool(new RepoWikiService(_db), repos);
+
+        var result = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"search","query":"deploy"}""").RootElement,
+            new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp"), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("não verificado"));
+            Assert.That(result.Text, Does.Not.Contain("CONTEUDO-ORG-PRIVADO"));
+        });
+    }
+
+    [Test]
+    public async Task Access_BindingNaoVerificado_NaoConcedeAcesso()
+    {
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        var access = new RepoWikiAccessService(_db, repos);
+        _db.Users.Add(new User { Id = "u1", Name = "U", Email = "u@x", Role = "user" });
+        _db.Chats.Add(new Chat { Id = "c1", UserId = "u1", Title = "t" });
+        await _db.SaveChangesAsync();
+        await config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: false));
+        var user = await _db.Users.SingleAsync(u => u.Id == "u1");
+
+        Assert.That(await access.CanAccessAsync(user, "owner/a", default), Is.False);
     }
 
     [Test]
@@ -282,7 +411,7 @@ public class RepoWikiTests
         _db.Chats.Add(new Chat { Id = "c1", UserId = "u1", Title = "t" });
         await _db.SaveChangesAsync();
         await config.SetAsync("chat:c1:workspace.repo",
-            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+            new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
         var user = await _db.Users.SingleAsync(u => u.Id == "u1");
         var admin = new User { Id = "adm", Name = "A", Email = "a@x", Role = "admin" };
 
