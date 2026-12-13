@@ -229,11 +229,11 @@ public sealed class RepoWikiBootstrapService(
             {
                 continue;
             }
-            var text = File.ReadAllText(path);
-            if (text.Length > 2500)
+            if (new FileInfo(path).LinkTarget is not null)
             {
-                text = text[..2500];
+                continue;
             }
+            var text = ReadTextCap(path, 2500);
             sb.Append("\n--- ").Append(name).Append(" ---\n").Append(text).Append('\n');
         }
         if (RepoFileIndexService.Build(workdir) is { } index)
@@ -245,11 +245,7 @@ public sealed class RepoWikiBootstrapService(
                 var file = Path.Join(workdir, rel.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(file))
                 {
-                    var text = File.ReadAllText(file);
-                    if (text.Length > 1800)
-                    {
-                        text = text[..1800];
-                    }
+                    var text = ReadTextCap(file, 1800);
                     sb.Append("\n--- ").Append(rel).Append(" ---\n").Append(text).Append('\n');
                 }
             }
@@ -261,6 +257,14 @@ public sealed class RepoWikiBootstrapService(
             sb.Length = MaxSourceChars;
         }
         return sb.Length == 0 ? null : sb.ToString();
+    }
+
+    private static string ReadTextCap(string path, int maxChars)
+    {
+        var buffer = new char[maxChars + 1];
+        using var reader = new StreamReader(path);
+        var read = reader.ReadBlock(buffer, 0, buffer.Length);
+        return new string(buffer, 0, Math.Min(read, maxChars));
     }
 
     private static List<RepoWikiSuggestionRequest> ParseSuggestions(string reply)

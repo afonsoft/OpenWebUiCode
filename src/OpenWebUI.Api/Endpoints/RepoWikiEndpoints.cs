@@ -139,7 +139,15 @@ public static class RepoWikiEndpoints
             return Results.Forbid();
         }
         var normalized = RepoWikiValidation.NormalizeRepoSlug(repo);
+        if (!string.IsNullOrWhiteSpace(repo) && normalized is null)
+        {
+            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+        }
         var wanted = string.IsNullOrWhiteSpace(status) ? "pending" : status.Trim().ToLowerInvariant();
+        if (wanted is not ("pending" or "approved" or "rejected"))
+        {
+            return Results.BadRequest(new { detail = "Status inválido." });
+        }
         var rows = await db.RepoWikiSuggestions.AsNoTracking()
             .Where(s => s.Status == wanted)
             .Where(s => normalized == null || s.RepoSlug == normalized)
