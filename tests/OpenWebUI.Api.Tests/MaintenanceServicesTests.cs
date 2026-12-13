@@ -217,6 +217,40 @@ public class MaintenanceServicesTests
     }
 
     [Test]
+    public async Task RepoWikiBootstrap_BindingPorChat_EncontraWorkspaceDoDono()
+    {
+        // RF-006: bootstrap precisa funcionar quando o repo está vinculado
+        // no chat (caminho comum), não apenas no binding global do usuário.
+        await Config().SetAsync("connections",
+            new ConnectionsConfig(["http://stub.local"], [], []));
+        await Config().SetAsync("model.roles",
+            new Dictionary<string, List<string>> { ["memory"] = ["fake:mem"] });
+        await Config().SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo"));
+        var workdir = Path.Join(_root, "data", "workspaces", "u1", "repos", "owner__repo");
+        Directory.CreateDirectory(workdir);
+        await File.WriteAllTextAsync(Path.Join(workdir, "README.md"), "# Repo\nDocs.");
+        await using (var db = NewDb())
+        {
+            db.Chats.Add(new Chat
+            {
+                Id = "c1", UserId = "u1", Title = "chat", CreatedAt = 1, UpdatedAt = 1,
+            });
+            db.RepoWikiBootstraps.Add(new RepoWikiBootstrap
+            {
+                RepoSlug = "owner/repo", Status = "queued", CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await _provider.GetRequiredService<RepoWikiBootstrapService>().RunOnceAsync(default);
+
+        await using var check = NewDb();
+        Assert.That(await check.RepoWikiSuggestions.CountAsync(
+            s => s.RepoSlug == "owner/repo" && s.Status == "pending"), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task MemSync_Watermark_NaoReprocessa()
     {
         await Config().SetAsync("connections",

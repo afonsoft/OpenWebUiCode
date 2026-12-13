@@ -162,9 +162,19 @@ public sealed class RepoWikiBootstrapService(
                 continue;
             }
             const string suffix = ":workspace.repo";
-            var userId = row.Key.StartsWith("u:", StringComparison.Ordinal)
-                ? row.Key[2..(row.Key.Length - suffix.Length)]
-                : null;
+            string? userId = null;
+            if (row.Key.StartsWith("u:", StringComparison.Ordinal))
+            {
+                userId = row.Key[2..(row.Key.Length - suffix.Length)];
+            }
+            else if (row.Key.StartsWith("chat:", StringComparison.Ordinal))
+            {
+                var chatId = row.Key[5..(row.Key.Length - suffix.Length)];
+                userId = await db.Chats.AsNoTracking()
+                    .Where(c => c.Id == chatId)
+                    .Select(c => c.UserId)
+                    .FirstOrDefaultAsync(ct);
+            }
             if (userId is null || string.IsNullOrWhiteSpace(binding?.Dir))
             {
                 continue;
