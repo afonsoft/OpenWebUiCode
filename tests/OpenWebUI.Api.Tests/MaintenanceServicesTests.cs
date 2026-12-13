@@ -510,6 +510,28 @@ public class MaintenanceServicesTests
         });
     }
 
+    [Test]
+    public async Task MemoryLearn_ScopeRepoSemBinding_RetornaErroSemGravar()
+    {
+        // SPEC-20261212-repo-wiki RF-010/edge case: scope=repo exige binding
+        // efetivo; sem repo a tool falha claramente e não grava memória global.
+        using var scope = _provider.CreateScope();
+        var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+        var tool = new MemoryLearnBuiltinTool(NewDb(), repos);
+        var ctx = new OpenWebUI.Infrastructure.ChatTools.BuiltinToolContext(
+            "u1", "chat-sem-binding", null, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"lesson":"não gravar sem repo","context":"teste","scope":"repo"}""")
+            .RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Text, Does.Contain("não tem repo vinculado"));
+        await using var db = NewDb();
+        Assert.That(await db.AgentMemories.CountAsync(
+            m => m.UserId == "u1" && m.Title.StartsWith("learn:")), Is.Zero);
+    }
+
     // ---------------- Retention ----------------
 
     [Test]

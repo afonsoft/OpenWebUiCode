@@ -111,6 +111,30 @@ public class RepoWikiTests
     }
 
     [Test]
+    public async Task Reject_NaoCriaPagina_EMarcaAuditoria()
+    {
+        // SPEC-20261212-repo-wiki RF-005/AC-02: rejeição admin deixa a wiki
+        // inalterada e registra revisor/nota/timestamp na sugestão.
+        var svc = Service();
+        var created = await svc.CreateSuggestionAsync(
+            "owner/repo", Request(), "u1", "agent", default);
+
+        var rejected = await svc.RejectAsync(
+            created.Suggestion!.Id, "admin1", "fora de escopo", default);
+
+        Assert.That(rejected, Is.EqualTo(RepoWikiError.None));
+        var suggestion = await _db.RepoWikiSuggestions.SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(suggestion.Status, Is.EqualTo("rejected"));
+            Assert.That(suggestion.ReviewedByUserId, Is.EqualTo("admin1"));
+            Assert.That(suggestion.ReviewNote, Is.EqualTo("fora de escopo"));
+            Assert.That(suggestion.ReviewedAt, Is.Not.Null);
+        });
+        Assert.That(await _db.RepoWikiPages.CountAsync(), Is.Zero);
+    }
+
+    [Test]
     public async Task Approve_UpdateDePagina_PreservaPublishedAtOriginal()
     {
         // RF-004/RF-005: UpdatedAt acompanha a nova versão, PublishedAt fica
