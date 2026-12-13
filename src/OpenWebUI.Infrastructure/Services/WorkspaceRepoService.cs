@@ -111,6 +111,28 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         return (userBinding, userBinding is not null ? "user" : "none");
     }
 
+    /// <summary>Binding efetivo do chat seguindo a cadeia de pais de chats
+    /// delegados — a mesma ancestralidade usada na resolução de workdir. Sem
+    /// chat, devolve o binding global do usuário.</summary>
+    public async Task<WorkspaceRepoBinding?> ResolveEffectiveBindingAsync(
+        string userId, string? chatId, CancellationToken ct) =>
+        (await ResolveEffectiveBindingWithOwnerAsync(userId, chatId, ct)).Binding;
+
+    private async Task<(WorkspaceRepoBinding? Binding, string? Owner)>
+        ResolveEffectiveBindingWithOwnerAsync(string userId, string? chatId, CancellationToken ct)
+    {
+        var owner = chatId;
+        var (binding, _) = await ResolveBindingAsync(userId, owner, ct);
+        var visited = new HashSet<string>();
+        while (binding is null && owner is not null && visited.Add(owner)
+            && await GetScratchParentAsync(owner, ct) is { } parent)
+        {
+            owner = parent;
+            binding = await GetChatBindingAsync(owner, ct);
+        }
+        return (binding, owner);
+    }
+
     /// <summary>
     /// Diretório de trabalho efetivo: o checkout/worktree do repo vinculado
     /// quando existe, senão a raiz do workspace.
@@ -134,15 +156,8 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     public async Task<string> ResolveWorkdirAsync(
         string userId, string? chatId, CancellationToken ct)
     {
-        var owner = chatId;
-        var (binding, _) = await ResolveBindingAsync(userId, owner, ct);
-        var visited = new HashSet<string>();
-        while (binding is null && owner is not null && visited.Add(owner)
-            && await GetScratchParentAsync(owner, ct) is { } parent)
-        {
-            owner = parent;
-            binding = await GetChatBindingAsync(owner, ct);
-        }
+        var (binding, owner) = await ResolveEffectiveBindingWithOwnerAsync(
+            userId, chatId, ct);
         if (binding is null)
         {
             // SPEC-20261027-scratch-workspace: sem repo, cada conversa ganha
@@ -247,7 +262,7 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         var previous = await GetBindingAsync(userId, ct);
         var binding = new WorkspaceRepoBinding(
             slug, branch, dir, previous?.TestCommand, previous?.FormatCommand,
-            isPublic ?? previous?.IsPublic);
+            isPublic ?? InheritedVisibility(previous, slug));
         await config.SetAsync(BindingKey(userId), binding, ct);
         // Bind/branch novo → cache de skills/commands do workdir expira na hora.
         SkillDiscoveryService.Invalidate(absDir);
@@ -298,7 +313,7 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
             ?? await GetBindingAsync(userId, ct);
         var binding = new WorkspaceRepoBinding(
             slug, branch, dir, previous?.TestCommand, previous?.FormatCommand,
-            isPublic ?? previous?.IsPublic);
+            isPublic ?? InheritedVisibility(previous, slug));
         await config.SetAsync(ChatBindingKey(chatId), binding, ct);
         SkillDiscoveryService.Invalidate(absWt);
         return (binding, null);
@@ -730,12 +745,18 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     /// <summary>
     /// Verifica se válido slug atende à condição esperada.
     /// </summary>
+    private static bool? InheritedVisibility(WorkspaceRepoBinding? previous, string slug) =>
+        string.Equals(previous?.Repo, slug, StringComparison.OrdinalIgnoreCase)
+            ? previous!.IsPublic
+            : null;
+
     private static bool IsValidSlug(string slug)
     {
         var parts = slug.Split('/');
         return parts.Length == 2
             && parts.All(p => p.Length > 0 && p.Length <= 100
-                && p.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.'));
+                && p.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z')
+                    or (>= '0' and <= '9') or '-' or '_' or '.'));
     }
 
     /// <summary>

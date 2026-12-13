@@ -50,9 +50,14 @@ public sealed class DeepWikiClientService(
                 LocalCacheExpiration = CacheTtl,
             },
             cancellationToken: ct);
-        return string.IsNullOrWhiteSpace(cached)
-            ? null
-            : cached.Length <= MaxPromptChars ? cached : cached[..MaxPromptChars];
+        if (string.IsNullOrWhiteSpace(cached))
+        {
+            // Miss/timeout não vira cache negativo de 24h: repos recém-indexados
+            // podem aparecer sem esperar um dia inteiro.
+            await cache.RemoveAsync(key, ct);
+            return null;
+        }
+        return cached.Length <= MaxPromptChars ? cached : cached[..MaxPromptChars];
     }
 
     private async Task<string?> FetchAsync(string repo, CancellationToken ct)
@@ -88,8 +93,12 @@ public sealed class DeepWikiClientService(
                 ? null
                 : result;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
-            or JsonException or InvalidOperationException or OperationCanceledException)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException
+            or InvalidOperationException)
         {
             return null;
         }

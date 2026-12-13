@@ -104,6 +104,11 @@ namespace OpenWebUI.Infrastructure.Migrations
                 name: "IX_RepoWikiSuggestions_Status_CreatedAt",
                 table: "RepoWikiSuggestions",
                 columns: new[] { "Status", "CreatedAt" });
+
+            // RepoSlug passa a ser normalizado lowercase em memórias novas;
+            // alinha linhas antigas para que o escopo continue casando.
+            migrationBuilder.Sql(
+                "UPDATE \"AgentMemories\" SET \"RepoSlug\" = lower(\"RepoSlug\") WHERE \"RepoSlug\" IS NOT NULL;");
         }
 
         /// <inheritdoc />

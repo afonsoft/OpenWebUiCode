@@ -589,6 +589,38 @@ public class GitHubWorkspaceTests
     }
 
     [Test]
+    public async Task Repo_Open_OutroRepo_NaoHerdaVisibilidadePublica()
+    {
+        // SPEC-20261212-repo-wiki RF-002/RF-003: herdar IsPublic de outro
+        // slug poderia expor repo privado ao DeepWiki externo. Desconhecido
+        // deve permanecer desconhecido (tratado como privado).
+        RequireGit();
+        var originA = CriarOrigem("main");
+        var originB = CriarOrigem("main");
+        try
+        {
+            var (first, err1) = await _repos.OpenAsync(
+                "u1", "a/publica", "main", originA, null, default, isPublic: true);
+            Assert.That(err1, Is.Null);
+            Assert.That(first!.IsPublic, Is.True);
+
+            var (second, err2) = await _repos.OpenAsync(
+                "u1", "b/desconhecido", "main", originB, null, default, isPublic: null);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(err2, Is.Null);
+                Assert.That(second!.IsPublic, Is.Null);
+            });
+        }
+        finally
+        {
+            Directory.Delete(originA, recursive: true);
+            Directory.Delete(originB, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task Repo_Open_SlugOuBranchInvalidos_Erro()
     {
         var (binding, error) = await _repos.OpenAsync(

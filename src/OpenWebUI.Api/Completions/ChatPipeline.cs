@@ -197,8 +197,8 @@ public static class ChatPipeline
             LastUserText = messages.LastOrDefault(m => m.Role == "user")?.Content ?? string.Empty,
             Model = request.Model,
             Parameters = request.Params?.ToDictionary(kv => kv.Key, kv => kv.Value),
-            BindingFactory = async t =>
-                (await deps.Repos.ResolveBindingAsync(user.Id, chatId, t)).Binding,
+            BindingFactory = t =>
+                deps.Repos.ResolveEffectiveBindingAsync(user.Id, chatId, t),
             WorkdirFactory = t => deps.Repos.ResolveWorkdirAsync(user.Id, chatId, t),
         };
 

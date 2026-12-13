@@ -88,7 +88,7 @@ public static class CustomizeEndpoints
             return Results.Forbid();
         }
         var title = request.Title.Trim();
-        var repoSlug = NormalizeRepoSlug(request.RepoSlug);
+        var repoSlug = RepoWikiValidation.NormalizeRepoSlug(request.RepoSlug);
         var dup = await db.KnowledgeNotes.AnyAsync(n =>
             n.UserId == (global ? null : user.Id) && n.RepoSlug == repoSlug
                 && n.Title == title, ct);
@@ -136,7 +136,7 @@ public static class CustomizeEndpoints
             return Results.BadRequest(new { detail = error });
         }
         var title = request.Title.Trim();
-        var repoSlug = NormalizeRepoSlug(request.RepoSlug);
+        var repoSlug = RepoWikiValidation.NormalizeRepoSlug(request.RepoSlug);
         var dup = await db.KnowledgeNotes.AnyAsync(n =>
             n.Id != id && n.UserId == note.UserId && n.RepoSlug == repoSlug
                 && n.Title == title, ct);
@@ -574,22 +574,8 @@ public static class CustomizeEndpoints
         {
             return $"Conteúdo excede {MaxNoteContent} caracteres.";
         }
-        return NormalizeRepoSlug(r.RepoSlug) is null && !string.IsNullOrWhiteSpace(r.RepoSlug)
+        return RepoWikiValidation.NormalizeRepoSlug(r.RepoSlug) is null && !string.IsNullOrWhiteSpace(r.RepoSlug)
             ? "RepoSlug inválido — use owner/repo."
-            : null;
-    }
-
-    /// <summary>Normaliza owner/repo para lowercase; null quando vazio/inválido.</summary>
-    private static string? NormalizeRepoSlug(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-        var slug = raw.Trim().ToLowerInvariant();
-        return System.Text.RegularExpressions.Regex.IsMatch(
-            slug, "^[a-z0-9][a-z0-9._-]{0,99}/[a-z0-9][a-z0-9._-]{0,99}$")
-            ? slug
             : null;
     }
 

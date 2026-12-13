@@ -214,15 +214,7 @@ public class MemorySyncService(
     private async Task<string?> ResolveEffectiveRepoSlugAsync(
         string userId, string chatId, CancellationToken ct)
     {
-        var owner = chatId;
-        var visited = new HashSet<string>();
-        var (binding, _) = await repos.ResolveBindingAsync(userId, owner, ct);
-        while (binding is null && visited.Add(owner)
-            && await repos.GetScratchParentAsync(owner, ct) is { } parent)
-        {
-            owner = parent;
-            binding = (await repos.ResolveBindingAsync(userId, owner, ct)).Binding;
-        }
+        var binding = await repos.ResolveEffectiveBindingAsync(userId, chatId, ct);
         return binding?.Repo.ToLowerInvariant();
     }
 

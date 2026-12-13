@@ -33,8 +33,11 @@ public static class RepoFileIndexService
             }
             try
             {
-                files.AddRange(Directory.EnumerateFiles(dir, "*.md", SearchOption.AllDirectories)
-                    .Where(f => new FileInfo(f).LinkTarget is null));
+                files.AddRange(Directory.EnumerateFiles(dir, "*.md", new EnumerationOptions
+                    {
+                        RecurseSubdirectories = true,
+                        AttributesToSkip = FileAttributes.ReparsePoint,
+                    }));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

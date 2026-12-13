@@ -81,7 +81,7 @@ public sealed class MemorySaveBuiltinTool(AppDbContext db, WorkspaceRepoService 
         string? repoSlug = null;
         if (repoScope)
         {
-            var (binding, _) = await repos.ResolveBindingAsync(
+            var binding = await repos.ResolveEffectiveBindingAsync(
                 context.UserId, context.ChatId, ct);
             if (binding is null)
             {
@@ -89,7 +89,7 @@ public sealed class MemorySaveBuiltinTool(AppDbContext db, WorkspaceRepoService 
                     "Este chat não tem repo vinculado — use scope=global "
                         + "ou vincule um repo primeiro.");
             }
-            repoSlug = binding.Repo;
+            repoSlug = binding.Repo.ToLowerInvariant();
         }
 
         var existing = await db.AgentMemories
@@ -202,9 +202,9 @@ public sealed class MemorySearchBuiltinTool(AppDbContext db, WorkspaceRepoServic
         string? repoSlug = null;
         if (scopeArg is "default" or "repo")
         {
-            var (binding, _) = await repos.ResolveBindingAsync(
+            var binding = await repos.ResolveEffectiveBindingAsync(
                 context.UserId, context.ChatId, ct);
-            repoSlug = binding?.Repo;
+            repoSlug = binding?.Repo.ToLowerInvariant();
         }
 
         var scoped = ScopedMemories(context.UserId, scopeArg, repoSlug);
@@ -319,9 +319,9 @@ public sealed class MemoryReflectBuiltinTool(AppDbContext db, WorkspaceRepoServi
         string? repoSlug = null;
         if (scopeArg is "default" or "repo")
         {
-            var (binding, _) = await repos.ResolveBindingAsync(
+            var binding = await repos.ResolveEffectiveBindingAsync(
                 context.UserId, context.ChatId, ct);
-            repoSlug = binding?.Repo;
+            repoSlug = binding?.Repo.ToLowerInvariant();
         }
 
         var scoped = db.AgentMemories.AsNoTracking()
@@ -468,7 +468,7 @@ public sealed class MemoryLearnBuiltinTool(AppDbContext db, WorkspaceRepoService
             {
                 return new BuiltinToolResult("Escopo repo indisponível neste contexto.");
             }
-            var (binding, _) = await repos.ResolveBindingAsync(
+            var binding = await repos.ResolveEffectiveBindingAsync(
                 context.UserId, context.ChatId, ct);
             if (binding is null)
             {

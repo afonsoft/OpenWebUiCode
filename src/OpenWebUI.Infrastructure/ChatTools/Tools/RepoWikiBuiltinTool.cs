@@ -54,13 +54,21 @@ public sealed class RepoWikiBuiltinTool(
         {
             return new BuiltinToolResult("Action inválida — use search, read, suggest ou refresh.");
         }
-        var (binding, _) = await repos.ResolveBindingAsync(context.UserId, context.ChatId, ct);
+        var binding = await repos.ResolveEffectiveBindingAsync(context.UserId, context.ChatId, ct);
         if (binding is null)
         {
             return new BuiltinToolResult(
                 "Este chat não tem repo vinculado — vincule um repositório antes de usar repo_wiki.");
         }
-        var repo = RepoWikiValidation.NormalizeRepoSlug(binding.Repo)!;
+        if (features is not null && !await features.EnabledAsync(ct))
+        {
+            return new BuiltinToolResult("Repo wiki está desabilitada neste ambiente.");
+        }
+        var repo = RepoWikiValidation.NormalizeRepoSlug(binding.Repo);
+        if (repo is null)
+        {
+            return new BuiltinToolResult("Repo vinculado inválido para a wiki — use owner/repo.");
+        }
 
         return action switch
         {
@@ -137,10 +145,6 @@ public sealed class RepoWikiBuiltinTool(
     private async Task<BuiltinToolResult> RefreshAsync(
         string repo, BuiltinToolContext context, CancellationToken ct)
     {
-        if (features is not null && !await features.EnabledAsync(ct))
-        {
-            return new BuiltinToolResult("Repo wiki está desabilitada neste ambiente.");
-        }
         var marker = await wiki.QueueRefreshAsync(repo, context.UserId, ct);
         return new BuiltinToolResult(
             $"Refresh/bootstrap de {repo} enfileirado.",

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
@@ -26,15 +27,39 @@ public sealed class RepoWikiAccessService(AppDbContext db, WorkspaceRepoService 
             return true;
         }
 
-        var chatIds = await db.Chats.AsNoTracking()
-            .Where(c => c.UserId == user.Id)
-            .Select(c => c.Id)
-            .ToListAsync(ct);
-        foreach (var chatId in chatIds)
+        var chatIds = (await db.Chats.AsNoTracking()
+                .Where(c => c.UserId == user.Id)
+                .Select(c => c.Id)
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+        if (chatIds.Count == 0)
         {
-            if (Matches(await repos.GetChatBindingAsync(chatId, ct), repo))
+            return false;
+        }
+
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        foreach (var chunk in chatIds.Chunk(500))
+        {
+            var keys = chunk.Select(id => $"chat:{id}:workspace.repo").ToArray();
+            var rows = await db.ConfigEntries.AsNoTracking()
+                .Where(c => keys.Contains(c.Key))
+                .Select(c => c.ValueJson)
+                .ToListAsync(ct);
+            foreach (var valueJson in rows)
             {
-                return true;
+                WorkspaceRepoBinding? binding;
+                try
+                {
+                    binding = JsonSerializer.Deserialize<WorkspaceRepoBinding>(valueJson, json);
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+                if (Matches(binding, repo))
+                {
+                    return true;
+                }
             }
         }
         return false;

@@ -194,6 +194,58 @@ public class RepoWikiTests
     }
 
     [Test]
+    public async Task RepoWikiTool_ChatDelegado_UsaBindingEfetivoDoPai()
+    {
+        // O filho delegado trabalha no workspace herdado do pai; repo_wiki
+        // deve enxergar o mesmo binding efetivo, não apenas binding direto.
+        var config = new ConfigService(_db, TestCache.Create());
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        await config.SetAsync("chat:pai:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+        await repos.SetScratchParentAsync("filho", "pai", default);
+        _db.RepoWikiPages.Add(new RepoWikiPage
+        {
+            RepoSlug = "owner/a", Slug = "overview", Title = "Overview",
+            Kind = "overview", Summary = "arquitetura", Content = "conteúdo",
+            Source = "manual", ContentHash = new string('a', 64),
+            CreatedAt = 1, UpdatedAt = 1,
+        });
+        await _db.SaveChangesAsync();
+        var tool = new RepoWikiBuiltinTool(new RepoWikiService(_db), repos);
+
+        var result = await tool.ExecuteAsync(
+            System.Text.Json.JsonDocument.Parse("""{"action":"search","query":"arquitetura"}""").RootElement,
+            new BuiltinToolContext("u1", "filho", null, "/tmp", "/tmp"), default);
+
+        Assert.That(result.Text, Does.Contain("overview"));
+    }
+
+    [Test]
+    public async Task RepoWikiTool_MasterDesligada_BloqueiaTodasAcoes()
+    {
+        // RF-015: a tool interna também some operacionalmente quando a feature
+        // está off — inclusive search/read, não apenas refresh/LLM.
+        var config = new ConfigService(_db, TestCache.Create());
+        await config.SetAsync("repowiki.enabled", false, default);
+        var repos = new WorkspaceRepoService(config, new StubEnvLocal(
+            Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        await config.SetAsync("chat:c1:workspace.repo",
+            new WorkspaceRepoBinding("owner/a", "main", "dir"));
+        var tool = new RepoWikiBuiltinTool(
+            new RepoWikiService(_db), repos, new RepoWikiFeatureService(config));
+        var ctx = new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp");
+
+        foreach (var action in new[] { "search", "read", "suggest", "refresh" })
+        {
+            var result = await tool.ExecuteAsync(
+                System.Text.Json.JsonDocument.Parse($$"""{"action":"{{action}}"}""").RootElement,
+                ctx, default);
+            Assert.That(result.Text, Does.Contain("desabilitada"), action);
+        }
+    }
+
+    [Test]
     public async Task Access_UsuarioSoAcessaRepoComBinding_AdminAcessaTudo()
     {
         // SPEC-20261212-repo-wiki RF-013: wiki organizacional é compartilhada,

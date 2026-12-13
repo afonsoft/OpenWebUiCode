@@ -158,6 +158,7 @@ public static class GitHubEndpoints
         var token = await github.GetTokenAsync(user.Id, ct);
         var parts = slug.Split('/', 2);
         var isPublic = parts.Length == 2
+            && RepoWikiValidation.NormalizeRepoSlug(slug) is not null
             ? await github.GetRepoVisibilityAsync(user.Id, parts[0], parts[1], ct)
             : null;
         var (binding, error) = await repos.OpenAsync(

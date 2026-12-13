@@ -34,7 +34,8 @@ public sealed class RepoContextService(
         var wikiResults = await wiki.SearchAsync(repo, query, 3, MaxWikiChars, ct);
         var index = RepoFileIndexService.Build(workdir);
 
-        if (deep is null && wikiResults.Count == 0)
+        if (deep is null && wikiResults.Count == 0
+            && await wiki.ShouldQueueBootstrapAsync(repo, ct))
         {
             await wiki.QueueRefreshAsync(repo, userId: null, ct);
         }

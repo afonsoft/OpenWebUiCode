@@ -206,6 +206,7 @@ public sealed class GitHubService(
                 $"{ApiBase}/repos/{owner}/{repo}", ct);
             return doc is not null
                 && doc.RootElement.TryGetProperty("private", out var p)
+                && p.ValueKind is JsonValueKind.True or JsonValueKind.False
                 ? !p.GetBoolean()
                 : null;
         }

@@ -278,6 +278,28 @@ public sealed class RepoWikiService(AppDbContext db)
             + (p.Content.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1 : 0));
     }
 
+
+    /// <summary>Bootstrap só faz sentido quando não há sugestão pendente nem
+    /// tentativa recente — evita custo de LLM a cada prompt enquanto a revisão
+    /// administrativa está aberta e limita re-tentativas a ~1h.</summary>
+    public async Task<bool> ShouldQueueBootstrapAsync(string repoSlug, CancellationToken ct)
+    {
+        var repo = RepoWikiValidation.NormalizeRepoSlug(repoSlug);
+        if (repo is null)
+        {
+            return false;
+        }
+        var hasPending = await db.RepoWikiSuggestions.AsNoTracking().AnyAsync(
+            s => s.RepoSlug == repo && s.Status == "pending", ct);
+        if (hasPending)
+        {
+            return false;
+        }
+        var recentAfter = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 3600;
+        return !await db.RepoWikiBootstraps.AsNoTracking().AnyAsync(
+            b => b.RepoSlug == repo && b.UpdatedAt > recentAfter, ct);
+    }
+
     /// <summary>Marca bootstrap/refresh persistente para processamento em background.</summary>
     public async Task<RepoWikiBootstrap> QueueRefreshAsync(
         string repoSlug, string? userId, CancellationToken ct)

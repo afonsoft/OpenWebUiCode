@@ -3443,12 +3443,12 @@ public class BuiltinToolsTests
                     Title = "tests", Content = "não deve aparecer", UpdatedAt = 1 });
             seed.SaveChanges();
         }
-        // binding do chat c1 → o/r1
+        // binding com casing original do GitHub → comparação normaliza lowercase.
         using (var scope = _provider.CreateScope())
         {
             var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
             await cfg.SetAsync("chat:c1:workspace.repo",
-                new WorkspaceRepoBinding("o/r1", "main", "r1"), default);
+                new WorkspaceRepoBinding("O/R1", "main", "r1"), default);
         }
 
         var tool = new MemorySearchBuiltinTool(NewDb(), Repos());

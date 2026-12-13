@@ -86,6 +86,27 @@ public class RepoWikiContextTests
     }
 
     [Test]
+    public async Task DeepWiki_MissNaoViraCacheNegativoDeLongaDuracao()
+    {
+        // RF-002: cache positivo pode durar 24h, mas repo ainda não indexado
+        // deve ser tentado de novo em vez de ficar invisível por um dia.
+        var calls = 0;
+        var svc = new DeepWikiClientService(
+            TestCache.Create(), _config,
+            transport: (_, _, _) =>
+            {
+                calls++;
+                return Task.FromResult<string?>(null);
+            });
+        var binding = new WorkspaceRepoBinding(
+            "owner/repo", "main", "dir", IsPublic: true);
+
+        Assert.That(await svc.GetArchitectureSummaryAsync(binding, default), Is.Null);
+        Assert.That(await svc.GetArchitectureSummaryAsync(binding, default), Is.Null);
+        Assert.That(calls, Is.EqualTo(2));
+    }
+
+    [Test]
     public async Task RepoContext_DeepWikiWikiEArquivos_TemProvenanceEmOrdem()
     {
         // SPEC-20261212-repo-wiki RF-001/RF-007: cadeia DeepWiki → wiki interna
@@ -154,6 +175,32 @@ public class RepoWikiContextTests
         {
             Directory.Delete(workdir, recursive: true);
         }
+    }
+
+    [Test]
+    public async Task RepoContext_ComSugestaoPendente_NaoReenfileiraBootstrap()
+    {
+        // RF-006/RF-015: sugestão pendente já é cobertura em revisão — não
+        // queimar LLM em novo bootstrap a cada prompt enquanto o admin não decide.
+        _db.RepoWikiSuggestions.Add(new RepoWikiSuggestion
+        {
+            RepoSlug = "owner/repo", Slug = "overview", Title = "Overview",
+            Kind = "overview", ProposedSummary = "s", ProposedContent = "c",
+            Rationale = "r", Status = "pending", Source = "bootstrap", CreatedAt = 1,
+        });
+        await _db.SaveChangesAsync();
+        var deep = new DeepWikiClientService(
+            TestCache.Create(), _config,
+            transport: (_, _, _) => Task.FromResult<string?>(null));
+        var svc = new RepoContextService(
+            new RepoWikiService(_db), deep, new RepoWikiFeatureService(_config));
+
+        var text = await svc.BuildAsync(
+            new WorkspaceRepoBinding("owner/repo", "main", "dir", IsPublic: true),
+            Path.GetTempPath(), "anything", default);
+
+        Assert.That(text, Is.Null);
+        Assert.That(await _db.RepoWikiBootstraps.CountAsync(), Is.Zero);
     }
 
     [Test]
