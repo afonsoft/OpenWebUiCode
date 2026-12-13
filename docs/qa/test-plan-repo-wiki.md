@@ -32,11 +32,11 @@ Explicitly out of scope for v1: embeddings/vector retrieval, backlinks, page hie
 | RF-006 | `MaintenanceServicesTests.RepoWikiBootstrap_*` |
 | RF-008 | `RepoWikiContextTests` file-index tests and `SkillDiscoveryTests.LoadProjectInstructions_HarnessSemDespejarMemorias` |
 | RF-009 | `MaintenanceServicesTests` memsync scope/retention tests |
-| RF-010 | `BuiltinToolsTests`/`ChatToolsEdgeTests` memory-learn scoped tests |
+| RF-010 | `MaintenanceServicesTests.MemoryLearn_*` scoped/no-binding tests |
 | RF-011 | `CustomizeEndpointsTests` and knowledge contributor tests |
 | RF-012 | `RepoWikiTests.RepoWikiTool_*`, `BuiltinToolsTests.Risk_RepoWiki_*` |
 | RF-013 | `RepoWikiEndpointsTests` |
-| RF-014 | Blazor build + client drift guards + browser validation |
+| RF-014 | `CustomizePageTests.WikiTab_*`, Blazor build, client drift guards and browser validation |
 | RF-015 | `RepoWikiContextTests.RepoContext_MasterDesligada_*`, `RepoWikiEndpointsTests` config/master-off tests |
 
 ## Risk-first cases
