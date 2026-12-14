@@ -300,6 +300,10 @@ builder.Services.AddScoped<IBuiltinChatTool, GoalBuiltinTool>();
 // wait (SPEC-20261128-wait-tool): aguarda N segundos ou um job
 // de background terminar — metade "processo" do wait/yield.
 builder.Services.AddScoped<IBuiltinChatTool, WaitBuiltinTool>();
+
+// loop_pace (SPEC-20261213-loop-dynamic-pacing): decisão de pacing
+// ao final de iterações de /loop dinâmico.
+builder.Services.AddScoped<IBuiltinChatTool, LoopPaceBuiltinTool>();
 // leitura rica (SPEC-20261128-read-rich-tools, plano P1.17):
 // zip/SQLite/PDF inspecionáveis direto do agent loop.
 builder.Services.AddScoped<IBuiltinChatTool, ReadArchiveBuiltinTool>();

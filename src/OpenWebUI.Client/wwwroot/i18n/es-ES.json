@@ -1443,6 +1443,7 @@
   "chat.worklog.collapse": "Minimizar",
   "chat.status_analyzing": "Analizando…",
   "chat.activity.wait": "Esperando",
+  "chat.activity.loop_pace": "Programando la siguiente iteración del bucle",
   "chat.activity.read_archive": "Leyendo archivo comprimido",
   "chat.activity.read_pdf": "Leyendo PDF",
   "chat.activity.read_sqlite": "Consultando base de datos",

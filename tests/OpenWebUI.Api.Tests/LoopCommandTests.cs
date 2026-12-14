@@ -141,17 +141,19 @@ public class LoopCommandTests
     }
 
     [Test]
-    public async Task Handle_NoInterval_ReturnsFormatError()
+    public async Task Handle_NoInterval_CreatesDynamicLoop()
     {
+        // SPEC-20261213-loop-dynamic-pacing RF-001: sem intervalo o loop é
+        // dinâmico — o agente escolhe o delay a cada iteração (substitui o
+        // erro de formato da fase 1).
         using var db = NewDb();
         var (user, chat) = await LoadAsync(db);
         var service = new LoopService(db);
 
         var outcome = await service.HandleAsync(user, chat, "check the deploy", "fake:1", default);
 
-        Assert.That(outcome.Kind, Is.EqualTo("error"));
-        Assert.That(outcome.Detail, Does.Contain("/loop"));
-        Assert.That(await db.Automations.CountAsync(), Is.EqualTo(0));
+        Assert.That(outcome.Kind, Is.EqualTo("created-dynamic"));
+        Assert.That(await db.Automations.CountAsync(), Is.EqualTo(1));
     }
 
     [Test]

@@ -138,7 +138,8 @@ public class AutomationService(
     IHttpClientFactory? httpFactory = null,
     ComboService? combos = null,
     IConfiguration? config = null,
-    OpenWebUI.Application.Interfaces.IChatRunDispatcher? dispatcher = null)
+    OpenWebUI.Application.Interfaces.IChatRunDispatcher? dispatcher = null,
+    ConfigService? appConfig = null)
 {
     private const string SkillKey = "skill";
 
@@ -368,6 +369,22 @@ public class AutomationService(
             {
                 await RetryDelayAsync(BackoffMs(attempt), ct);
             }
+        }
+    }
+
+    /// <summary>Hash FNV-1a estável entre processos (o GetHashCode de
+    /// string é randomizado por instância — não serve para estado
+    /// persistido em config).</summary>
+    internal static int StableHash(string value)
+    {
+        unchecked
+        {
+            var hash = (int)2166136261;
+            foreach (var c in value)
+            {
+                hash = (hash ^ c) * 16777619;
+            }
+            return hash;
         }
     }
 
@@ -675,8 +692,19 @@ public class AutomationService(
 
         // RF-009: o modelo recebe um prefixo oculto identificando a
         // iteração agendada — a bolha persistida mostra só o prompt.
+        // Loops dinâmicos (SPEC-20261213-loop-dynamic-pacing RF-002)
+        // instruem a decisão de pacing ao final da iteração.
+        var isDynamicLoop = automation.IsSessionLoop
+            && automation.ActionJson is not null
+            && automation.ActionJson.Contains("dynamic", StringComparison.Ordinal);
         var modelPrompt = automation.IsSessionLoop
             ? $"[loop {automation.Id[..8]} — iteração agendada] {automation.Prompt}"
+                + (isDynamicLoop
+                    ? " [instrução de pacing: ao FINAL desta iteração, chame "
+                        + "a tool loop_pace com minutes (1-60, curto se algo "
+                        + "está prestes a mudar, longo se nada pendente) e "
+                        + "reason — o delay escolhido agenda a próxima iteração.]"
+                    : string.Empty)
             : automation.Prompt;
         var history = chat.Messages
             .Where(m => m.Id != userMsg.Id)
@@ -697,6 +725,14 @@ public class AutomationService(
         };
         db.ChatRuns.Add(chatRun);
         await db.SaveChangesAsync(ct);
+
+        // Loop dinâmico: mapeia run ↔ automação para a tool loop_pace
+        // (r:{runId}:loop) e para o rearme do scheduler (loop:{id}:run).
+        if (isDynamicLoop && appConfig is not null)
+        {
+            await appConfig.SetAsync($"r:{chatRun.Id}:loop", automation.Id, ct);
+            await appConfig.SetAsync($"loop:{automation.Id}:run", chatRun.Id, ct);
+        }
 
         if (!dispatcher.Enqueue(chatRun.Id))
         {
@@ -776,6 +812,8 @@ public class AutomationScheduler(
                 .Select(a => a.Id)
                 .ToListAsync(ct);
         }
+        await RearmDynamicLoopsAsync(ct);
+
         if (dueIds.Count == 0)
         {
             return;
@@ -815,6 +853,138 @@ public class AutomationScheduler(
                     _inFlight.TryRemove(automationId, out _);
                 }
             });
+    }
+
+    /// <summary>
+    /// Rearme de loops dinâmicos (SPEC-20261213-loop-dynamic-pacing
+    /// RF-003/005/006): a cada tick, loops com pacing dinâmico cuja
+    /// iteração terminou consomem a decisão <c>loop_pace</c>
+    /// (<c>loop:{id}:pace</c>) — ou o default de 10 min quando a run
+    /// terminou sem decidir — e reagendam a próxima execução. Backoff:
+    /// 3+ iterações sem novidade (mesmo hash da última resposta) dobram
+    /// o delay até o teto de 60 min.
+    /// </summary>
+    private async Task RearmDynamicLoopsAsync(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var appConfig = scope.ServiceProvider.GetService<ConfigService>();
+        var loops = scope.ServiceProvider.GetService<LoopService>();
+        if (appConfig is null || loops is null)
+        {
+            return;
+        }
+
+        var dynamicLoops = await db.Automations
+            .Where(a => a.Enabled && a.IsSessionLoop
+                && a.ActionJson != null && a.ActionJson.Contains("dynamic"))
+            .ToListAsync(ct);
+        foreach (var automation in dynamicLoops)
+        {
+            try
+            {
+                await RearmOneAsync(db, appConfig, loops, automation, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Rearme do loop dinâmico {Id} falhou.", automation.Id);
+            }
+        }
+    }
+
+    /// <summary>Rearma um loop dinâmico quando a iteração anterior terminou.</summary>
+    internal static async Task RearmOneAsync(
+        AppDbContext db, ConfigService appConfig, LoopService loops,
+        Automation automation, CancellationToken ct)
+    {
+        var paceJson = await appConfig.GetAsync<string?>(
+            $"loop:{automation.Id}:pace", null, ct);
+        var runId = await appConfig.GetAsync<string?>(
+            $"loop:{automation.Id}:run", null, ct);
+        if (paceJson is null && runId is null)
+        {
+            return; // iteração ainda não disparou por este mecanismo
+        }
+
+        var minutes = LoopService.DefaultDynamicIntervalMinutes;
+        var reason = string.Empty;
+        var decided = false;
+        if (paceJson is not null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(paceJson);
+                minutes = Math.Clamp(
+                    doc.RootElement.GetProperty("minutes").GetInt32(), 1, 60);
+                reason = doc.RootElement.TryGetProperty("reason", out var r)
+                    ? r.GetString() ?? string.Empty : string.Empty;
+                decided = true;
+            }
+            catch (JsonException)
+            {
+                // payload corrompido — cai no default.
+            }
+        }
+
+        if (!decided)
+        {
+            // Sem decisão de pacing: só rearma quando a run terminou —
+            // em andamento, espera a decisão aparecer (ou o terminal).
+            if (runId is null)
+            {
+                return;
+            }
+            var terminal = await db.ChatRuns
+                .Where(r => r.Id == runId)
+                .Select(r => r.Status)
+                .FirstOrDefaultAsync(ct);
+            if (terminal is ChatRunStatus.Queued or ChatRunStatus.Running or ""
+                || terminal is null)
+            {
+                return;
+            }
+            reason = "sem decisão de pacing — default";
+        }
+
+        // Backoff por no-change (RF-006): mesma última resposta do
+        // assistente que a iteração anterior → streak++ e delay dobra.
+        var lastAssistantHash = await db.ChatMessages
+            .Where(m => m.ChatId == automation.ChatId && m.Role == "assistant")
+            .OrderByDescending(m => m.Timestamp)
+            .Select(m => m.Content)
+            .FirstOrDefaultAsync(ct) is { } lastContent
+                ? AutomationService.StableHash(lastContent)
+                : 0;
+        var prevHash = await appConfig.GetAsync(
+            $"loop:{automation.Id}:lasthash", 0, ct);
+        var streak = await appConfig.GetAsync(
+            $"loop:{automation.Id}:streak", 0, ct);
+        streak = lastAssistantHash != 0 && lastAssistantHash == prevHash
+            ? streak + 1 : 0;
+        var finalMinutes = streak >= 3
+            ? Math.Min(60, minutes * (int)Math.Pow(2, streak - 2))
+            : minutes;
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        automation.IntervalMinutes = finalMinutes;
+        automation.NextRunAt = now + finalMinutes * 60L;
+        automation.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        await appConfig.SetAsync($"loop:{automation.Id}:lasthash", lastAssistantHash, ct);
+        await appConfig.SetAsync($"loop:{automation.Id}:streak", streak, ct);
+        await appConfig.DeleteByPrefixAsync($"loop:{automation.Id}:pace", ct);
+        await appConfig.DeleteByPrefixAsync($"loop:{automation.Id}:run", ct);
+
+        // RF-004: delay escolhido + motivo visíveis como nota no chat.
+        if (automation.ChatId is { } cid
+            && await db.Chats.FirstOrDefaultAsync(c => c.Id == cid, ct) is { } chat)
+        {
+            await loops.PersistSystemMessageAsync(chat,
+                $"loop {automation.Id[..8]}: próxima iteração em "
+                    + $"{LoopService.FormatInterval(finalMinutes)} — {reason}",
+                ct);
+        }
     }
 
     /// <summary>Executa uma automação em escopo próprio e reagenda sempre

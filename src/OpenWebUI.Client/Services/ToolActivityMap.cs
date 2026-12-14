@@ -86,6 +86,8 @@ public static class ToolActivityMap
                 => "chat.activity.gh_comment",
             _ when Contains(name, "gh_pulls") || Contains(name, "gh_view")
                 => "chat.activity.gh_pulls",
+            _ when Contains(name, "loop_pace")
+                => "chat.activity.loop_pace",
             _ when Contains(name, "wait")
                 => "chat.activity.wait",
             _ when Contains(name, "read_pdf")

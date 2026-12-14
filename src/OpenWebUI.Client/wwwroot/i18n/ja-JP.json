@@ -1443,6 +1443,7 @@
   "chat.worklog.collapse": "最小化",
   "chat.status_analyzing": "分析中…",
   "chat.activity.wait": "",
+  "chat.activity.loop_pace": "ループの次のイテレーションをスケジュール中",
   "chat.activity.read_archive": "ー",
   "chat.activity.read_pdf": "PDFを読み込み中",
   "chat.activity.read_sqlite": "ーー",

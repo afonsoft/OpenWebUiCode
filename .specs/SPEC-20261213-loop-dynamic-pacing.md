@@ -1,6 +1,6 @@
 # SPEC-20261213-loop-dynamic-pacing — `/loop` com pacing dinâmico
 
-**Status**: Draft — aguardando aprovação.
+**Status**: Approved — aprovado pelo usuário em 2026-12-14 ("Aprovado, pode implementar tudo").
 **Tipo**: Feature | **Stack**: .NET 10 | **Depende**: SPEC-20261213-loop-command
 
 ## Objetivo
