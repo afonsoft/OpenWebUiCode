@@ -143,6 +143,11 @@ public static class ChatRunEndpoints
             return msgFail;
         }
 
+        // RF-003/005 (SPEC-20261213-loop-context-hygiene): qualquer
+        // mensagem real do usuário retoma loops pausados por no-change
+        // ou erro — retomada registrada como nota de sistema no chat.
+        await ResumePausedLoopsAsync(deps, chat, http, ct);
+
         // Histórico reconstruído no servidor — a fonte da verdade é o banco.
         // O caminho ativo (leaf→raiz, RF-002) substitui a ordenação global por
         // Position: fora dele, mensagens de outros ramos nunca chegam ao modelo.
@@ -215,6 +220,37 @@ public static class ChatRunEndpoints
                 statusCode: 429);
         }
         return Results.Accepted(value: ToResponse(run));
+    }
+
+    /// <summary>Retomada automática de loops pausados do chat: a pausa
+    /// é marcada em config (<c>loop:{id}:paused</c>) — expirados não
+    /// voltam sozinhos, só pausados.</summary>
+    private static async Task ResumePausedLoopsAsync(
+        EnqueueRunDeps deps, Chat chat, HttpContext http, CancellationToken ct)
+    {
+        var paused = await deps.Db.Automations
+            .Where(a => a.ChatId == chat.Id && a.IsSessionLoop && !a.Enabled)
+            .ToListAsync(ct);
+        foreach (var loop in paused)
+        {
+            if (await deps.Config.GetAsync<string?>(
+                    $"loop:{loop.Id}:paused", null, ct) is not { } reason)
+            {
+                continue;
+            }
+            await OpenWebUI.Infrastructure.Services.LoopService.ResumeLoopAsync(
+                deps.Db, loop, ct);
+            await deps.Config.DeleteByPrefixAsync($"loop:{loop.Id}:paused", ct);
+            await deps.Config.SetAsync($"loop:{loop.Id}:streak", 0, ct);
+            if (http.RequestServices
+                    .GetService(typeof(OpenWebUI.Infrastructure.Services.LoopService))
+                is OpenWebUI.Infrastructure.Services.LoopService loops)
+            {
+                await loops.PersistSystemMessageAsync(chat,
+                    $"Loop {loop.Id[..8]} retomado automaticamente "
+                        + $"(pausado por {(reason == "error" ? "falhas" : "falta de novidade")}).", ct);
+            }
+        }
     }
 
     /// <summary>Slash de modo digitado (RF-004): <c>/plan</c>,
