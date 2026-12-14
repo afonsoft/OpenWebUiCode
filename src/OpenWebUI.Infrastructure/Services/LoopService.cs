@@ -355,6 +355,10 @@ public sealed class LoopService(AppDbContext db, ConfigService? config = null)
         var position = await db.ChatMessages
             .Where(m => m.ChatId == chat.Id)
             .MaxAsync(m => (int?)m.Position, ct) is { } max ? max + 1 : 0;
+        // Aresta explícita para o leaf anterior: notas de sistema do
+        // loop também participam da cadeia — sem o ParentId o caminho
+        // ativo quebra e respostas viram ramos alternativos. Leaf
+        // pendente (dangling) cai na aresta legada do BranchService.
         var msg = new ChatMessage
         {
             ChatId = chat.Id,
@@ -362,6 +366,7 @@ public sealed class LoopService(AppDbContext db, ConfigService? config = null)
             Content = content,
             Position = position,
             Timestamp = now,
+            ParentId = chat.LeafMessageId,
         };
         db.ChatMessages.Add(msg);
         chat.LeafMessageId = msg.Id;

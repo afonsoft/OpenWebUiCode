@@ -1806,6 +1806,12 @@
         _parentTitle = null;
         _messages.Clear();
         _viewSource = false;
+        // Ramos: o chip não pode herdar a contagem do chat anterior —
+        // sem o reset, um chat recém-criado exibia "Ramos N" até o
+        // primeiro reload (bug achado na revalidação visual do /loop).
+        _branchCount = 0;
+        _branches = [];
+        _showBranches = false;
         // SPEC-15: conversa nova nasce sem repo — qualquer seleção
         // feita depois fica pendente até o primeiro envio.
         _repo = null;

@@ -220,6 +220,30 @@ public class LoopContextHygieneTests
         Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.EqualTo(0));
     }
 
+    [Test]
+    public async Task SystemNote_EncadeiaNoLeafAnterior()
+    {
+        // Regressão do bug do E2E visual: notas de sistema do loop sem
+        // ParentId quebravam o caminho ativo do chat.
+        using var db = NewDb();
+        var chat = await db.Chats.FirstAsync();
+        db.ChatMessages.Add(new ChatMessage
+        {
+            ChatId = "c1", Role = "user", Content = "original",
+            Position = 0, Timestamp = 1,
+        });
+        await db.SaveChangesAsync();
+        var first = db.ChatMessages.Local.Single();
+        chat.LeafMessageId = first.Id;
+        await db.SaveChangesAsync();
+
+        var service = new LoopService(db);
+        await service.PersistSystemMessageAsync(chat, "nota do loop", default);
+
+        var note = await db.ChatMessages.SingleAsync(m => m.Role == "system");
+        Assert.That(note.ParentId, Is.EqualTo(first.Id));
+    }
+
     // ---- retomada (RF-005) ----
 
     [Test]
