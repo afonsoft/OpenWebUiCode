@@ -46,6 +46,7 @@ builder.Services.AddScoped<ProviderCapabilityService>();
 builder.Services.AddHostedService<ProviderCapabilityBootstrapper>();
 builder.Services.AddHostedService<DeepWikiMcpSeeder>();
 builder.Services.AddScoped<AutomationService>();
+builder.Services.AddScoped<LoopService>();
 builder.Services.AddScoped<ComboService>();
 builder.Services.AddScoped<ExternalAgentService>();
 builder.Services.AddHostedService<AutomationScheduler>();
@@ -776,6 +777,7 @@ static void MapFeatureEndpoints(WebApplication app)
 {
     app.MapImageEndpoints();
     app.MapAutomationEndpoints();
+    app.MapLoopEndpoints();
     app.MapComboEndpoints();
     app.MapMaintenanceEndpoints();
     app.MapExternalAgentEndpoints();

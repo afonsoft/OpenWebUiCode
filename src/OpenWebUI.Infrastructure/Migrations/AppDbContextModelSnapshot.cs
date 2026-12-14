@@ -308,6 +308,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<int>("IntervalMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsSessionLoop")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("MisfirePolicy")
                         .IsRequired()
                         .HasColumnType("TEXT");

@@ -1,6 +1,6 @@
 # SPEC-20261213-loop-command — comando `/loop` no chat
 
-**Status**: Draft — aguardando aprovação.
+**Status**: Approved — aprovado pelo usuário em 2026-12-14 ("Aprovado, pode implementar tudo").
 **Tipo**: Feature | **Stack**: .NET 10 / Blazor WASM
 
 ## Objetivo

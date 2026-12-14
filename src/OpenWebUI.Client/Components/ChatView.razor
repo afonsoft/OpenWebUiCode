@@ -262,6 +262,19 @@
                             i = lastTool + 1;
                             continue;
                         }
+                        if (message.Role == "system")
+                        {
+                            @* Notas de sistema persistidas no chat (ex.: confirmação
+                               de /loop, expiração de loop): linha divisória sutil com
+                               o texto visível — diferente de compaction, não colapsa. *@
+                            <div class="msg-cv flex items-center gap-3 py-1 px-2 text-[11px] text-gray-400 dark:text-gray-500 select-none">
+                                <span class="flex-1 border-t border-gray-200 dark:border-gray-800"></span>
+                                <span class="max-w-[70%] whitespace-pre-wrap text-center">@message.Content</span>
+                                <span class="flex-1 border-t border-gray-200 dark:border-gray-800"></span>
+                            </div>
+                            i++;
+                            continue;
+                        }
                         if (message.Role == "compaction")
                         {
                             @* Marcador de contexto colapsado (resumo automático ou
@@ -2067,6 +2080,13 @@
             // compactação do histórico — o resultado vira toast.
             await CompactNowAsync();
         }
+        else if (item.Command == "loop")
+        {
+            // SPEC-20261213-loop-command: /loop precisa de args (intervalo
+            // + prompt) — o composer fica com o prefixo para o usuário
+            // completar; o envio é interceptado em TryHandleLoopPrefixAsync.
+            _input = "/loop " + builtinArgs;
+        }
         _pendingCommand = null;
     }
 
@@ -2947,6 +2967,62 @@
     }
 
     /// <summary>
+    /// SPEC-20261213-loop-command: "<c>/loop ...</c>" digitado (com ou sem
+    /// seleção da sugestão) vai para o endpoint de loop em vez de virar
+    /// mensagem/run. Cria o chat antes quando é o primeiro envio. Retorna
+    /// true quando o texto foi consumido pelo comando.
+    /// </summary>
+    private async Task<bool> TryHandleLoopPrefixAsync(string text)
+    {
+        const string prefix = "/loop";
+        if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            || (text.Length != prefix.Length && !char.IsWhiteSpace(text[prefix.Length])))
+        {
+            return false;
+        }
+        _input = string.Empty;
+        _promptSuggestions = [];
+        if (_loadedChatId is null && !Playground
+            && !await CreateChatForSendAsync(text))
+        {
+            Toast.Show(L["chat.cmd_loop_failed"], ToastType.Warning);
+            return true;
+        }
+        if (_loadedChatId is null)
+        {
+            // Playground não persiste chat — loops exigem um chat real.
+            Toast.Show(L["chat.cmd_loop_failed"], ToastType.Warning);
+            return true;
+        }
+
+        var args = RepoSlashCommands.ArgsAfter(text);
+        var result = await Api.PostChatLoopAsync(_loadedChatId, args, _model);
+        if (result is null)
+        {
+            Toast.Show(L["chat.cmd_loop_failed"], ToastType.Warning);
+            return true;
+        }
+        Toast.Show(result.Detail,
+            result.Kind == "error" ? ToastType.Warning : ToastType.Success);
+        try
+        {
+            await ReloadChatAsync(scrollToEnd: true);
+        }
+        catch (Exception ex) when (ClientErrors.IsTransient(ex))
+        {
+            // reload best-effort — a confirmação já foi persistida no chat.
+            await Console.Error.WriteLineAsync($"[ChatView] reload pós-loop falhou: {ex.Message}");
+        }
+        if (_pendingNavigateId is not null)
+        {
+            var navId = _pendingNavigateId;
+            _pendingNavigateId = null;
+            Nav.NavigateTo($"/c/{navId}");
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Envia o conteúdo do composer. Retorna <c>true</c> quando a mensagem foi
     /// despachada (run/stream iniciada ou consumida pelo modo plan) — o drain
     /// da fila usa o retorno para devolver o item à fila em vez de perdê-lo.
@@ -2970,6 +3046,12 @@
             return true;
         }
         text = planText;
+        // SPEC-20261213-loop-command: "/loop ..." não vira run — o servidor
+        // cria/lista/cancela o agendamento e persiste a confirmação no chat.
+        if (await TryHandleLoopPrefixAsync(text))
+        {
+            return true;
+        }
         if ((text.Length == 0 && fileIds.Count == 0 && mentionPaths is null) || string.IsNullOrEmpty(_model))
         {
             return false;
@@ -3079,7 +3161,12 @@
         if (created is null)
         {
             _error = L["chat.create_failed"];
-            _messages.RemoveAt(_messages.Count - 1);
+            // No fluxo normal a bolha local do usuário é a última; comandos
+            // interceptados (ex.: /loop) chamam sem bolha — não remover às cegas.
+            if (_messages.Count > 0)
+            {
+                _messages.RemoveAt(_messages.Count - 1);
+            }
             return false;
         }
 

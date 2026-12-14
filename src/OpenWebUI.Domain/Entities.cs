@@ -1205,6 +1205,13 @@ public class Automation
     /// </summary>
     public int ConsecutiveFailures { get; set; }
 
+    /// <summary>
+    /// Loop de sessão de chat (SPEC-20261213-loop-command): automação
+    /// efêmera criada pelo comando <c>/loop</c>, vinculada a um chat —
+    /// escondida da tela de Automações e com expiração por inatividade.
+    /// </summary>
+    public bool IsSessionLoop { get; set; }
+
     /// <summary>Criação (epoch seconds).</summary>
     public long CreatedAt { get; set; }
 

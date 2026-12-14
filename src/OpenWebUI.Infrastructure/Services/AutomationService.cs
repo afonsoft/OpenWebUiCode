@@ -649,6 +649,18 @@ public class AutomationService(
             db.Chats.Add(chat);
         }
 
+        // SPEC-20261213-loop-command RF-010: loop de sessão não empilha —
+        // se ainda há run ativa no chat (iteração anterior ou interação
+        // do usuário em andamento), o disparo é pulado e registrado.
+        if (automation.IsSessionLoop
+            && await db.ChatRuns.AnyAsync(
+                r => r.ChatId == chat.Id
+                    && (r.Status == ChatRunStatus.Queued || r.Status == ChatRunStatus.Running), ct))
+        {
+            return new(ChatId: chat.Id,
+                Output: "skipped: run ativa no chat (overlap guard de loop).");
+        }
+
         var position = chat.Messages.Count == 0 ? 0 : chat.Messages.Max(m => m.Position) + 1;
         var userMsg = new ChatMessage
         {
@@ -661,12 +673,17 @@ public class AutomationService(
         db.ChatMessages.Add(userMsg);
         chat.LeafMessageId = userMsg.Id;
 
+        // RF-009: o modelo recebe um prefixo oculto identificando a
+        // iteração agendada — a bolha persistida mostra só o prompt.
+        var modelPrompt = automation.IsSessionLoop
+            ? $"[loop {automation.Id[..8]} — iteração agendada] {automation.Prompt}"
+            : automation.Prompt;
         var history = chat.Messages
             .Where(m => m.Id != userMsg.Id)
             .OrderBy(m => m.Position)
             .Select(m => new ChatCompletionMessage(
                 m.Role, m.Content, m.ToolCallId, m.ToolCallsJson))
-            .Append(new ChatCompletionMessage("user", automation.Prompt))
+            .Append(new ChatCompletionMessage("user", modelPrompt))
             .ToList();
         var request = new ChatCompletionRequest(
             automation.ModelId, history, Stream: true);
@@ -812,6 +829,39 @@ public class AutomationScheduler(
         if (automation is null || !automation.Enabled)
         {
             return;
+        }
+
+        // SPEC-20261213-loop-command RF-007: loop de sessão expira por
+        // inatividade (24h sem mensagem real do usuário no chat) ou por
+        // teto absoluto (7 dias) — desabilita e avisa no próprio chat.
+        if (automation.IsSessionLoop)
+        {
+            var nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var lastRealUserAt = automation.ChatId is { } loopChatId
+                ? await db.ChatMessages
+                    .Where(m => m.ChatId == loopChatId && m.Role == "user"
+                        && m.Content != automation.Prompt)
+                    .OrderByDescending(m => m.Timestamp)
+                    .Select(m => (long?)m.Timestamp)
+                    .FirstOrDefaultAsync(ct)
+                : null;
+            if (LoopService.IsExpired(automation, nowEpoch, lastRealUserAt))
+            {
+                automation.Enabled = false;
+                automation.NextRunAt = null;
+                await db.SaveChangesAsync(ct);
+                var loops = scope.ServiceProvider.GetService<LoopService>();
+                var chat = automation.ChatId is { } cid
+                    ? await db.Chats.FirstOrDefaultAsync(c => c.Id == cid, ct)
+                    : null;
+                if (loops is not null && chat is not null)
+                {
+                    await loops.PersistSystemMessageAsync(chat,
+                        $"Loop {automation.Id[..8]} expirado por inatividade "
+                        + "— use \"/loop\" novamente para reagendar.", ct);
+                }
+                return;
+            }
         }
 
         var overdue = automation.NextRunAt is { } due
