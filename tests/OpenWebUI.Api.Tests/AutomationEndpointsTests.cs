@@ -161,6 +161,51 @@ public class AutomationEndpointsTests
     }
 
     [Test]
+    public async Task ChatId_DeOutroUsuario_RejeitadoNoCreateENoUpdate()
+    {
+        // Finding de segurança (review SPEC-loop-context-hygiene): o vínculo
+        // de chat da automação deve ser do próprio usuário — sem isso,
+        // notas de sistema de loops/expiração poderiam gravar em chat alheio.
+        var owner = await SignUpAsync("ChatOwner", "owner@auto.local", "senha123");
+        UseToken(owner.Token);
+        var chatResponse = await _client.PostAsJsonAsync("/api/v1/chats",
+            new ChatUpsertRequest("chat do dono", [], []));
+        Assert.That(chatResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var chatId = (await chatResponse.Content.ReadFromJsonAsync<ChatResponse>())!.Id;
+
+        var attacker = await SignUpAsync("Attacker", "attacker@auto.local", "senha123");
+        UseToken(attacker.Token);
+
+        // Create com ChatId alheio → 400.
+        var createReq = NewAutomation() with { ChatId = chatId };
+        var create = await _client.PostAsJsonAsync("/api/v1/automations", createReq);
+        Assert.That(create.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        // Update rebindando para ChatId alheio → 400.
+        var createdOwn = await _client.PostAsJsonAsync("/api/v1/automations", NewAutomation());
+        Assert.That(createdOwn.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var automation = await createdOwn.Content.ReadFromJsonAsync<AutomationResponse>();
+        var update = await _client.PutAsJsonAsync(
+            $"/api/v1/automations/{automation!.Id}", createReq);
+        Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task ChatId_Proprio_AceitoNoCreate()
+    {
+        var owner = await SignUpAsync("OwnerOk", "ownerok@auto.local", "senha123");
+        UseToken(owner.Token);
+        var chatResponse = await _client.PostAsJsonAsync("/api/v1/chats",
+            new ChatUpsertRequest("chat próprio", [], []));
+        var chatId = (await chatResponse.Content.ReadFromJsonAsync<ChatResponse>())!.Id;
+
+        var create = await _client.PostAsJsonAsync("/api/v1/automations",
+            NewAutomation() with { ChatId = chatId });
+        Assert.That(create.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await create.Content.ReadAsStringAsync());
+    }
+
+    [Test]
     public async Task Once_InMinutes_AgendaExecucaoUnica()
     {
         var user = await SignUpAsync("Once", "once@auto.local", "senha123");

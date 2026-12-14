@@ -95,6 +95,25 @@ public static class AutomationEndpoints
     }
 
     /// <summary>Checks do agendamento por kind (interval/once/daily/weekly).</summary>
+    /// <summary>
+    /// Vínculo de chat só é válido para chat do próprio usuário —
+    /// sem isso a automação (e as notas de sistema de loops) poderia
+    /// gravar em chat alheio (finding de segurança do review da
+    /// SPEC-20261213-loop-context-hygiene).
+    /// </summary>
+    internal static async Task<string?> ValidateChatOwnershipAsync(
+        AutomationUpsertRequest r, User user, AppDbContext db,
+        CancellationToken ct)
+    {
+        if (r.ChatId is null)
+        {
+            return null;
+        }
+        var owns = await db.Chats.AnyAsync(
+            c => c.Id == r.ChatId && c.UserId == user.Id, ct);
+        return owns ? null : "Chat não encontrado.";
+    }
+
     private static string? ValidateSchedule(AutomationUpsertRequest r)
     {
         if (!Kinds.Contains(r.ScheduleKind)) return "ScheduleKind deve ser interval, daily, weekly, once ou cron.";
@@ -184,6 +203,8 @@ public static class AutomationEndpoints
 
         var error = Validate(request);
         if (error is not null) return Results.BadRequest(new { detail = error });
+        error = await ValidateChatOwnershipAsync(request, user, db, ct);
+        if (error is not null) return Results.BadRequest(new { detail = error });
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var automation = new Automation { UserId = user.Id, CreatedAt = now, Enabled = true };
@@ -207,6 +228,8 @@ public static class AutomationEndpoints
         if (automation is null) return Results.NotFound();
 
         var error = Validate(request);
+        if (error is not null) return Results.BadRequest(new { detail = error });
+        error = await ValidateChatOwnershipAsync(request, user, db, ct);
         if (error is not null) return Results.BadRequest(new { detail = error });
 
         Apply(automation, request);
