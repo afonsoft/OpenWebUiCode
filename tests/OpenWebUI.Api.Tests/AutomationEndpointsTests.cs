@@ -206,6 +206,39 @@ public class AutomationEndpointsTests
     }
 
     [Test]
+    public async Task RunNow_ChatExistente_MensagensEncadeiamNoLeaf()
+    {
+        // Regressão do bug achado no E2E visual do /loop: mensagens
+        // injetadas pela automação sem ParentId quebravam o caminho
+        // ativo — respostas anteriores viravam ramos alternativos.
+        var user = await SignUpAsync("Chain", "chain@auto.local", "senha123");
+        UseToken(user.Token);
+        var chatResponse = await _client.PostAsJsonAsync("/api/v1/chats",
+            new ChatUpsertRequest("chat existente", [], []));
+        var chatId = (await chatResponse.Content.ReadFromJsonAsync<ChatResponse>())!.Id;
+
+        var created = await _client.PostAsJsonAsync("/api/v1/automations",
+            NewAutomation() with { ChatId = chatId });
+        var automation = await created.Content.ReadFromJsonAsync<AutomationResponse>();
+
+        // Duas execuções seguidas no mesmo chat.
+        await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
+        await _client.PostAsync($"/api/v1/automations/{automation.Id}/run-now", null);
+
+        var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chatId}");
+        var ordered = chat!.Messages.ToList();
+        Assert.That(ordered, Has.Count.EqualTo(4));
+        Assert.Multiple(() =>
+        {
+            // Cada user encadeia no leaf anterior; cada assistant no seu user.
+            Assert.That(ordered[2].ParentId, Is.EqualTo(ordered[1].Id),
+                "segunda iteração deveria encadear na resposta anterior");
+            Assert.That(ordered[1].ParentId, Is.EqualTo(ordered[0].Id));
+            Assert.That(ordered[3].ParentId, Is.EqualTo(ordered[2].Id));
+        });
+    }
+
+    [Test]
     public async Task Once_InMinutes_AgendaExecucaoUnica()
     {
         var user = await SignUpAsync("Once", "once@auto.local", "senha123");

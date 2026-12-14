@@ -582,6 +582,7 @@ public class AutomationService(
             Content = prompt,
             Position = position,
             Timestamp = now,
+            ParentId = BranchService.ResolveLeaf(chat)?.Id,
         };
         chat.Messages.Add(userMsg);
         var assistantMsg = new ChatMessage
@@ -697,6 +698,10 @@ public class AutomationService(
             Content = automation.Prompt,
             Position = position,
             Timestamp = now,
+            // Aresta explícita para o leaf anterior — sem ela a iteração
+            // de loop quebra o caminho ativo: respostas anteriores caem
+            // fora da cadeia e viram "ramos" (bug achado no E2E visual).
+            ParentId = BranchService.ResolveLeaf(chat)?.Id,
         };
         db.ChatMessages.Add(userMsg);
         chat.LeafMessageId = userMsg.Id;
