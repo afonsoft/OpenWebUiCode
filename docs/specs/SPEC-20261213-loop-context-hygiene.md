@@ -1,6 +1,6 @@
 # SPEC-20261213-loop-context-hygiene — anti-ruído de loops longos
 
-**Status**: Draft — aguardando aprovação.
+**Status**: Completed
 **Tipo**: Feature | **Stack**: .NET 10 | **Depende**: SPEC-20261213-loop-command
 
 ## Objetivo
