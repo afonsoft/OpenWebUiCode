@@ -1294,6 +1294,8 @@
   "settings.gateway_pair_ok": "Vinculado: el peer ya puede hablar con tu agente.",
   "settings.gateway_pair_fail": "Código inválido o expirado: envía otro mensaje al bot.",
   "chat.cmd_compact": "Compactar el contexto ahora — el historial se resume",
+  "chat.cmd_loop": "Repite un prompt en este chat — /loop <intervalo> <prompt> (ej.: /loop 5m revisar el deploy)",
+  "chat.cmd_loop_failed": "No se pudo procesar el comando /loop",
   "chat.cmd_compact_empty": "No hay chat cargado para compactar",
   "chat.cmd_compact_failed": "Nada que compactar (o falló)",
   "chat.cmd_compact_native": "Contexto compactado de forma nativa",

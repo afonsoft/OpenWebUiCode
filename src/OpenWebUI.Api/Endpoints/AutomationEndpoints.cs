@@ -150,8 +150,10 @@ public static class AutomationEndpoints
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);
         if (user is null) return Results.Unauthorized();
 
+        // Loops de sessão (/loop) são efêmeros e gerenciados no chat —
+        // não aparecem na tela de Automações (SPEC-20261213-loop-command RF-006).
         var items = await db.Automations.AsNoTracking()
-            .Where(a => a.UserId == user.Id)
+            .Where(a => a.UserId == user.Id && !a.IsSessionLoop)
             .OrderByDescending(a => a.UpdatedAt)
             .ToListAsync(ct);
         return Results.Ok(items.Select(ToResponse));

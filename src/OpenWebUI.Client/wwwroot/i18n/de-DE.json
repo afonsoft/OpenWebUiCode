@@ -1294,6 +1294,8 @@
   "settings.gateway_pair_ok": "Verknüpft — der Peer kann nun mit Ihrem Agenten chatten.",
   "settings.gateway_pair_fail": "Ungültiger oder abgelaufener Code — senden Sie dem Bot eine neue Nachricht.",
   "chat.cmd_compact": "Kontext jetzt komprimieren — Verlauf wird zum kompakten Resume",
+  "chat.cmd_loop": "Prompt in diesem Chat wiederholt ausführen — /loop <intervall> <prompt> (z. B. /loop 5m Deployment prüfen)",
+  "chat.cmd_loop_failed": "Der /loop-Befehl konnte nicht verarbeitet werden",
   "chat.cmd_compact_empty": "Kein geladener Chat zum Komprimieren",
   "chat.cmd_compact_failed": "Nichts zu komprimieren (oder fehlgeschlagen)",
   "chat.cmd_compact_native": "Kontext nativ komprimiert",

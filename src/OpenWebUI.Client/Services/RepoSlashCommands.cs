@@ -31,6 +31,8 @@ public static class RepoSlashCommands
         new SlashItem("code", "chat.cmd_build", "builtin"),
         new SlashItem("chat", "chat.cmd_chat", "builtin"),
         new SlashItem("compact", "chat.cmd_compact", "builtin"),
+        // SPEC-20261213-loop-command: repetição agendada de prompt no chat.
+        new SlashItem("loop", "chat.cmd_loop", "builtin"),
     ];
 
     /// <summary>

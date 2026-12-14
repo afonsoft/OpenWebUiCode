@@ -1616,6 +1616,16 @@ public class ApiService(HttpClient http, AuthService auth)
             + (chatId is null ? "" : ChatIdQueryStart + Uri.EscapeDataString(chatId)),
             new RepoCommandExpandRequest(args));
 
+    /// <summary>
+    /// Processa um comando <c>/loop</c> no chat (SPEC-20261213-loop-command):
+    /// cria/lista/cancela loops de sessão. null em falha de transporte/404.
+    /// </summary>
+    public Task<LoopHandleResponse?> PostChatLoopAsync(
+        string chatId, string text, string? model) =>
+        SendAsync<LoopHandleResponse>(HttpMethod.Post,
+            $"/api/v1/chats/{Uri.EscapeDataString(chatId)}/loop",
+            new LoopHandleRequest(text, model));
+
     /// <summary>Força a compactação do chat (RF-004); null em falha/404.</summary>
     public Task<ChatCompactResponse?> CompactChatAsync(string chatId) =>
         SendAsync<ChatCompactResponse>(HttpMethod.Post,
