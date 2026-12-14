@@ -227,6 +227,26 @@
             else
             {
                 <div class="flex flex-col gap-5 py-4" role="log" aria-live="polite" aria-relevant="additions">
+                    @foreach (var pausedLoop in _disabledLoops.Where(l => !_dismissedLoopBanners.Contains(l.Id)))
+                    {
+                        @* RF-005 (loop-context-hygiene): banner de retomada
+                           quando o usuário volta a um chat com loop pausado/
+                           expirado — retomar reabilita, dispensar esconde. *@
+                        <div class="msg-cv flex items-center gap-2 py-1.5 px-3 mb-2 text-xs rounded-lg border border-yellow-200 dark:border-yellow-900 bg-yellow-50 dark:bg-yellow-950/30 text-yellow-800 dark:text-yellow-200">
+                            <span class="flex-1 truncate">
+                                @L["chat.loop_paused_banner"]: "@pausedLoop.Prompt" (@pausedLoop.ShortId)
+                            </span>
+                            <button type="button" @onclick="() => ResumeLoopAsync(pausedLoop)"
+                                    class="px-2 py-0.5 rounded bg-yellow-200/70 dark:bg-yellow-800/60 hover:bg-yellow-300 dark:hover:bg-yellow-700">
+                                @L["chat.loop_resume"]
+                            </button>
+                            <button type="button" @onclick="() => DismissLoopBanner(pausedLoop)"
+                                    class="px-2 py-0.5 rounded hover:bg-yellow-200/50 dark:hover:bg-yellow-800/40"
+                                    aria-label="@L["chat.loop_dismiss"]">
+                                ✕
+                            </button>
+                        </div>
+                    }
                     @if (_hasMoreMessages)
                     {
                         @* SPEC-20261019-chat-window-perf RF-002: sentinel de
@@ -1214,6 +1234,10 @@
     private InputFile? _fileInput;
     private InputFile? _dirInput;
     private string? _pendingNavigateId;
+    /// <summary>Loops pausados/expirados do chat carregado (banner de retomada, RF-005).</summary>
+    private List<LoopItemResponse> _disabledLoops = [];
+    /// <summary>Ids de loop cujo banner o usuário dispensou nesta sessão de tela.</summary>
+    private readonly HashSet<string> _dismissedLoopBanners = [];
 
     // Streaming de tools (SPEC-20261007-chat-tool-streaming):
     // fase atual, calls ao vivo e pedido de aprovação pendente.
@@ -2190,6 +2214,38 @@
             }
         }
     }
+
+    /// <summary>Retomada de loop pausado pelo banner (RF-005): chama o
+    /// endpoint com "resume <id>" e recarrega — a confirmação vira toast.</summary>
+    private async Task ResumeLoopAsync(LoopItemResponse loop)
+    {
+        if (_loadedChatId is null)
+        {
+            return;
+        }
+        var result = await Api.PostChatLoopAsync(
+            _loadedChatId, $"resume {loop.ShortId}", _model);
+        if (result is null)
+        {
+            Toast.Show(L["chat.cmd_loop_failed"], ToastType.Warning);
+            return;
+        }
+        Toast.Show(result.Detail,
+            result.Kind == "error" ? ToastType.Warning : ToastType.Success);
+        _disabledLoops.RemoveAll(l => l.Id == loop.Id);
+        try
+        {
+            await ReloadChatAsync(scrollToEnd: false);
+        }
+        catch (Exception ex) when (ClientErrors.IsTransient(ex))
+        {
+            await Console.Error.WriteLineAsync($"[ChatView] reload pós-resume falhou: {ex.Message}");
+        }
+    }
+
+    /// <summary>Dispensa o banner de um loop nesta sessão de tela (não altera o loop).</summary>
+    private void DismissLoopBanner(LoopItemResponse loop) =>
+        _dismissedLoopBanners.Add(loop.Id);
 
     /// <summary>
     /// /compact (RF-004): POST /chats/{id}/compact e notifica o resultado
@@ -4725,6 +4781,18 @@
         _hasMoreMessages = chat.MessagesHasMore;
         _chatTitle = chat.Title;
         ChatList.NotifyChanged();
+        // RF-005 (loop-context-hygiene): loops pausados/expirados do chat
+        // alimentam o banner de retomada — falha na listagem não quebra o load.
+        try
+        {
+            _disabledLoops = (await Api.GetChatLoopsAsync(_loadedChatId))
+                .Where(l => !l.Enabled).ToList();
+        }
+        catch (Exception ex) when (ClientErrors.IsTransient(ex))
+        {
+            _disabledLoops = [];
+            await Console.Error.WriteLineAsync($"[ChatView] listar loops falhou: {ex.Message}");
+        }
         await InvokeAsync(StateHasChanged);
         if (scrollToEnd)
         {

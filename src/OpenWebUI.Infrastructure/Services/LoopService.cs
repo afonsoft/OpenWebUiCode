@@ -14,7 +14,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// mesmo chat, herdando modelo/tools/permissões), escondida da tela de
 /// Automações e com expiração por inatividade.
 /// </summary>
-public sealed class LoopService(AppDbContext db)
+public sealed class LoopService(AppDbContext db, ConfigService? config = null)
 {
     /// <summary>Intervalo default do prompt de manutenção (<c>/loop</c> puro).</summary>
     public const int MaintenanceIntervalMinutes = 10;
@@ -125,9 +125,12 @@ public sealed class LoopService(AppDbContext db)
         IReadOnlyList<LoopInfo>? Loops = null);
 
     /// <summary>Resumo de um loop ativo para <c>/loop list</c>.</summary>
+    /// <param name="NoChangeStreak">Iterações consecutivas sem novidade (RF-006).</param>
+    /// <param name="EstimatedTokens">Tokens acumulados estimados das respostas (chars/4, RF-006).</param>
     public sealed record LoopInfo(
         string Id, string ShortId, int IntervalMinutes, string Prompt,
-        long? NextRunAt, int Iterations, bool Enabled);
+        long? NextRunAt, int Iterations, bool Enabled,
+        int NoChangeStreak = 0, long EstimatedTokens = 0);
 
     /// <summary>
     /// Processa o texto após <c>/loop</c> no chat: cria, lista ou cancela
@@ -147,6 +150,10 @@ public sealed class LoopService(AppDbContext db)
         else if (args.Equals("list", StringComparison.OrdinalIgnoreCase))
         {
             outcome = await ListAsync(user, chat, ct);
+        }
+        else if (args.StartsWith("resume", StringComparison.OrdinalIgnoreCase))
+        {
+            outcome = await ResumeAsync(user, chat, args, ct);
         }
         else if (args.StartsWith("cancel", StringComparison.OrdinalIgnoreCase))
         {
@@ -231,14 +238,33 @@ public sealed class LoopService(AppDbContext db)
             .GroupBy(r => r.AutomationId)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
-        var infos = loops.Select(a => new LoopInfo(
-            a.Id, a.Id[..8], a.IntervalMinutes, Cap(a.Prompt),
-            a.NextRunAt, iterations.GetValueOrDefault(a.Id), a.Enabled)).ToList();
+        var infos = new List<LoopInfo>();
+        foreach (var a in loops)
+        {
+            // RF-006: contadores de higiene — streak de no-change (config)
+            // e tokens estimados das respostas do assistente no chat
+            // desde a criação do loop (chars/4, aproximação documentada).
+            var streak = config is null
+                ? 0
+                : await config.GetAsync($"loop:{a.Id}:streak", 0, ct);
+            var assistantChars = await db.ChatMessages
+                .Where(m => m.ChatId == chat.Id && m.Role == "assistant"
+                    && m.Timestamp >= a.CreatedAt)
+                .Select(m => m.Content.Length)
+                .SumAsync(ct);
+            infos.Add(new LoopInfo(
+                a.Id, a.Id[..8], a.IntervalMinutes, Cap(a.Prompt),
+                a.NextRunAt, iterations.GetValueOrDefault(a.Id), a.Enabled,
+                streak, assistantChars / 4L));
+        }
         var detail = infos.Count == 0
             ? "Nenhum loop ativo neste chat."
             : "Loops neste chat:\n" + string.Join("\n", infos.Select(l =>
                 $"- {l.ShortId}: a cada {FormatInterval(l.IntervalMinutes)} "
-                + $"— \"{l.Prompt}\"{(l.Enabled ? "" : " (desabilitado/expirado)")}"));
+                + $"— \"{l.Prompt}\" · {l.Iterations} iterações"
+                + (l.NoChangeStreak > 0 ? $" · {l.NoChangeStreak} sem novidade" : "")
+                + $" · ~{l.EstimatedTokens} tokens"
+                + (l.Enabled ? "" : " (desabilitado/expirado)")));
         return new LoopOutcome("listed", detail, Loops: infos);
     }
 
@@ -271,11 +297,58 @@ public sealed class LoopService(AppDbContext db)
     }
 
     /// <summary>
+    /// Retoma um loop pausado/expirado pelo id curto ou completo
+    /// (SPEC-20261213-loop-context-hygiene RF-005): reabilita, zera o
+    /// streak de no-change e reagenda a próxima execução.
+    /// </summary>
+    private async Task<LoopOutcome> ResumeAsync(
+        User user, Chat chat, string args, CancellationToken ct)
+    {
+        var idArg = args.Length > "resume".Length
+            ? args["resume".Length..].Trim() : string.Empty;
+        if (idArg.Length == 0)
+        {
+            return new LoopOutcome("error",
+                "Informe o id do loop: \"/loop resume <id>\" — veja os ids em \"/loop list\".");
+        }
+
+        var loop = await db.Automations
+            .Where(a => a.UserId == user.Id && a.ChatId == chat.Id && a.IsSessionLoop)
+            .FirstOrDefaultAsync(a => a.Id == idArg || a.Id.StartsWith(idArg), ct);
+        if (loop is null)
+        {
+            return new LoopOutcome("error",
+                $"Loop \"{idArg}\" não encontrado neste chat — veja \"/loop list\".");
+        }
+
+        await ResumeLoopAsync(db, loop, ct);
+        return new LoopOutcome("resumed",
+            $"Loop {loop.Id[..8]} retomado (\"{Cap(loop.Prompt)}\").",
+            LoopId: loop.Id);
+    }
+
+    /// <summary>
+    /// Reabilita um loop pausado: limpa streak/contadores de higiene,
+    /// zera falhas consecutivas e reagenda. Compartilhado entre o
+    /// comando <c>/loop resume</c> e a retomada automática por mensagem
+    /// do usuário (RF-003/005).
+    /// </summary>
+    public static async Task ResumeLoopAsync(
+        AppDbContext db, Automation loop, CancellationToken ct)
+    {
+        loop.Enabled = true;
+        loop.ConsecutiveFailures = 0;
+        loop.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        AutomationService.Reschedule(loop);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
     /// Persiste a confirmação/erro como mensagem de sistema no chat —
     /// visível na UI como divisor sutil e presente no histórico (o modelo
     /// fica ciente de que o loop existe).
     /// </summary>
-    internal async Task PersistSystemMessageAsync(
+    public async Task PersistSystemMessageAsync(
         Chat chat, string content, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

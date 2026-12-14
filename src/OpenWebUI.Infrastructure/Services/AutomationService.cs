@@ -263,7 +263,12 @@ public class AutomationService(
         else
         {
             automation.ConsecutiveFailures++;
-            if (automation.ConsecutiveFailures >= CircuitBreakerThreshold
+            // RF-004 (loop-context-hygiene): loops de sessão pausam mais
+            // cedo — 3 falhas consecutivas em vez do threshold global.
+            var threshold = automation.IsSessionLoop
+                ? Math.Min(3, CircuitBreakerThreshold)
+                : CircuitBreakerThreshold;
+            if (automation.ConsecutiveFailures >= threshold
                 && automation.Enabled)
             {
                 automation.Enabled = false;
@@ -287,6 +292,12 @@ public class AutomationService(
         }
         if (disabled)
         {
+            if (automation.IsSessionLoop && appConfig is not null)
+            {
+                // RF-004: pausa por erro é retomável — qualquer mensagem
+                // do usuário no chat reabilita o loop.
+                await appConfig.SetAsync($"loop:{automation.Id}:paused", "error", ct);
+            }
             await notifications.DispatchAsync("automation.disabled",
                 new { automation.Id, automation.Name,
                     error = $"Desabilitada após {automation.ConsecutiveFailures} falhas consecutivas." },
@@ -713,6 +724,19 @@ public class AutomationService(
                 m.Role, m.Content, m.ToolCallId, m.ToolCallsJson))
             .Append(new ChatCompletionMessage("user", modelPrompt))
             .ToList();
+        if (automation.IsSessionLoop)
+        {
+            // SPEC-20261213-loop-context-hygiene RF-002: checkpoint de
+            // foco — o objetivo fixo do loop é re-injetado como system
+            // no topo de cada iteração (cap 300 chars) contra drift.
+            var focus = automation.Prompt.Length <= 300
+                ? automation.Prompt : automation.Prompt[..300];
+            history.Insert(0, new ChatCompletionMessage("system",
+                $"[objetivo fixo do loop: {focus}]"));
+            // RF-001: iterações anteriores à última colapsam em resumo
+            // de 1 linha — a íntegra permanece no histórico do usuário.
+            history = LoopContextCompactor.Compact(history, modelPrompt);
+        }
         var request = new ChatCompletionRequest(
             automation.ModelId, history, Stream: true);
         var chatRun = new ChatRun
@@ -890,6 +914,88 @@ public class AutomationScheduler(
                 logger.LogDebug(ex, "Rearme do loop dinâmico {Id} falhou.", automation.Id);
             }
         }
+
+        // RF-003 (loop-context-hygiene): loops de intervalo fixo pausam
+        // após N iterações consecutivas sem novidade — o gate é o
+        // contador de runs (só avalia quando uma iteração nova terminou).
+        var fixedLoops = await db.Automations
+            .Where(a => a.Enabled && a.IsSessionLoop
+                && (a.ActionJson == null || !a.ActionJson.Contains("dynamic")))
+            .ToListAsync(ct);
+        foreach (var automation in fixedLoops)
+        {
+            try
+            {
+                await PauseIfNoChangeAsync(db, appConfig, loops, automation, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Higiene do loop {Id} falhou.", automation.Id);
+            }
+        }
+    }
+
+    /// <summary>Iterações consecutivas sem novidade antes da auto-pausa
+    /// (RF-003) — configurável via <c>Loop:NoChangePauseThreshold</c>.</summary>
+    internal const int NoChangePauseThreshold = 5;
+
+    /// <summary>
+    /// Auto-pausa de loops de intervalo fixo por no-change (RF-003):
+    /// quando o contador de iterações avança e a última resposta do
+    /// assistente é idêntica à anterior, o streak cresce; ao atingir
+    /// <see cref="NoChangePauseThreshold"/> o loop é pausado
+    /// (retomável por qualquer mensagem do usuário no chat) e a pausa
+    /// é registrada como mensagem de sistema.
+    /// </summary>
+    internal static async Task PauseIfNoChangeAsync(
+        AppDbContext db, ConfigService appConfig, LoopService loops,
+        Automation automation, CancellationToken ct)
+    {
+        var iterations = await db.AutomationRuns
+            .CountAsync(r => r.AutomationId == automation.Id, ct);
+        var seen = await appConfig.GetAsync($"loop:{automation.Id}:itercount", -1, ct);
+        if (iterations == seen)
+        {
+            return; // nenhuma iteração nova desde o último tick avaliado
+        }
+        await appConfig.SetAsync($"loop:{automation.Id}:itercount", iterations, ct);
+        if (iterations < 2)
+        {
+            return; // precisa de ao menos duas iterações para comparar
+        }
+
+        var lastAssistantHash = await db.ChatMessages
+            .Where(m => m.ChatId == automation.ChatId && m.Role == "assistant")
+            .OrderByDescending(m => m.Timestamp)
+            .Select(m => m.Content)
+            .FirstOrDefaultAsync(ct) is { } lastContent
+                ? AutomationService.StableHash(lastContent)
+                : 0;
+        var prevHash = await appConfig.GetAsync($"loop:{automation.Id}:lasthash", 0, ct);
+        var streak = lastAssistantHash != 0 && lastAssistantHash == prevHash
+            ? await appConfig.GetAsync($"loop:{automation.Id}:streak", 0, ct) + 1
+            : 0;
+        await appConfig.SetAsync($"loop:{automation.Id}:lasthash", lastAssistantHash, ct);
+        await appConfig.SetAsync($"loop:{automation.Id}:streak", streak, ct);
+
+        if (streak < NoChangePauseThreshold)
+        {
+            return;
+        }
+
+        automation.Enabled = false;
+        automation.NextRunAt = null;
+        automation.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await db.SaveChangesAsync(ct);
+        await appConfig.SetAsync($"loop:{automation.Id}:paused", "nochange", ct);
+        if (automation.ChatId is { } cid
+            && await db.Chats.FirstOrDefaultAsync(c => c.Id == cid, ct) is { } chat)
+        {
+            await loops.PersistSystemMessageAsync(chat,
+                $"Loop {automation.Id[..8]} pausado: {streak} iterações "
+                    + "sem novidade. Qualquer mensagem sua neste chat o "
+                    + "retoma — ou use \"/loop resume " + automation.Id[..8] + "\".", ct);
+        }
     }
 
     /// <summary>Rearma um loop dinâmico quando a iteração anterior terminou.</summary>
@@ -961,6 +1067,28 @@ public class AutomationScheduler(
             $"loop:{automation.Id}:streak", 0, ct);
         streak = lastAssistantHash != 0 && lastAssistantHash == prevHash
             ? streak + 1 : 0;
+
+        // RF-003 (loop-context-hygiene): streak alto de no-change pausa
+        // o loop dinâmico em vez de rearmar — retomável pelo usuário.
+        if (streak >= AutomationScheduler.NoChangePauseThreshold)
+        {
+            automation.Enabled = false;
+            automation.NextRunAt = null;
+            automation.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            await db.SaveChangesAsync(ct);
+            await appConfig.SetAsync($"loop:{automation.Id}:paused", "nochange", ct);
+            await appConfig.DeleteByPrefixAsync($"loop:{automation.Id}:pace", ct);
+            await appConfig.DeleteByPrefixAsync($"loop:{automation.Id}:run", ct);
+            if (automation.ChatId is { } pauseCid
+                && await db.Chats.FirstOrDefaultAsync(c => c.Id == pauseCid, ct) is { } pauseChat)
+            {
+                await loops.PersistSystemMessageAsync(pauseChat,
+                    $"Loop {automation.Id[..8]} pausado: iterações sem "
+                        + "novidade. Qualquer mensagem sua neste chat o retoma.", ct);
+            }
+            return;
+        }
+
         var finalMinutes = streak >= 3
             ? Math.Min(60, minutes * (int)Math.Pow(2, streak - 2))
             : minutes;

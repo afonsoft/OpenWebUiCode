@@ -1626,6 +1626,16 @@ public class ApiService(HttpClient http, AuthService auth)
             $"/api/v1/chats/{Uri.EscapeDataString(chatId)}/loop",
             new LoopHandleRequest(text, model));
 
+    /// <summary>
+    /// Lista os loops de sessão do chat — inclui desabilitados para o
+    /// banner de retomada (SPEC-20261213-loop-context-hygiene RF-005).
+    /// Falha devolve lista vazia.
+    /// </summary>
+    public async Task<List<LoopItemResponse>> GetChatLoopsAsync(
+        string chatId, CancellationToken ct = default) =>
+        await SendAsync<List<LoopItemResponse>>(HttpMethod.Get,
+            $"/api/v1/chats/{Uri.EscapeDataString(chatId)}/loops") ?? [];
+
     /// <summary>Força a compactação do chat (RF-004); null em falha/404.</summary>
     public Task<ChatCompactResponse?> CompactChatAsync(string chatId) =>
         SendAsync<ChatCompactResponse>(HttpMethod.Post,
