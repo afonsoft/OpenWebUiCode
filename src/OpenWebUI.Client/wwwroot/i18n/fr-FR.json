@@ -1443,6 +1443,7 @@
   "chat.worklog.collapse": "Réduire",
   "chat.status_analyzing": "Analyse en cours…",
   "chat.activity.wait": "En attente",
+  "chat.activity.loop_pace": "Planification de la prochaine itération de la boucle",
   "chat.activity.read_archive": "Lecture de l'archive",
   "chat.activity.read_pdf": "Lecture du PDF",
   "chat.activity.read_sqlite": "Requête en base de données",

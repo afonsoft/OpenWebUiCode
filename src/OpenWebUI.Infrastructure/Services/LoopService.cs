@@ -19,6 +19,12 @@ public sealed class LoopService(AppDbContext db)
     /// <summary>Intervalo default do prompt de manutenção (<c>/loop</c> puro).</summary>
     public const int MaintenanceIntervalMinutes = 10;
 
+    /// <summary>Delay inicial de um loop dinâmico até a primeira decisão de pacing.</summary>
+    public const int DefaultDynamicIntervalMinutes = 10;
+
+    /// <summary>Marca de pacing dinâmico gravada no ActionJson da automação.</summary>
+    public const string DynamicPacingJson = "{\"pacing\":\"dynamic\"}";
+
     /// <summary>Prompt embutido de manutenção usado por <c>/loop</c> sem args.</summary>
     public const string MaintenancePrompt =
         "[loop de manutenção] Resuma brevemente as pendências deste chat: "
@@ -153,11 +159,11 @@ public sealed class LoopService(AppDbContext db)
         }
         else
         {
-            outcome = new LoopOutcome("error",
-                "Formato: /loop <intervalo> <prompt> — ex.: "
-                + "\"/loop 5m check if the deploy finished\" "
-                + "(unidades s/m/h/d, mínimo 1 minuto), \"/loop list\" ou "
-                + "\"/loop cancel <id>\".");
+            // SPEC-20261213-loop-dynamic-pacing RF-001: sem intervalo o
+            // próprio agente escolhe o delay a cada iteração (loop_pace).
+            outcome = await CreateAsync(
+                user, chat, args, DefaultDynamicIntervalMinutes, modelId, ct,
+                dynamic: true);
         }
 
         if (outcome.Kind is not "listed")
@@ -170,7 +176,7 @@ public sealed class LoopService(AppDbContext db)
     /// <summary>Cria o loop de sessão como automação efêmera bound ao chat.</summary>
     private async Task<LoopOutcome> CreateAsync(
         User user, Chat chat, string prompt, int intervalMinutes,
-        string modelId, CancellationToken ct)
+        string modelId, CancellationToken ct, bool dynamic = false)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var automation = new Automation
@@ -182,6 +188,7 @@ public sealed class LoopService(AppDbContext db)
             ScheduleKind = "interval",
             IntervalMinutes = Math.Max(MinIntervalMinutes, intervalMinutes),
             ActionKind = "run",
+            ActionJson = dynamic ? DynamicPacingJson : null,
             ApprovalPreset = "allow-readonly",
             MisfirePolicy = "skip",
             IsSessionLoop = true,
@@ -201,8 +208,11 @@ public sealed class LoopService(AppDbContext db)
         var next = automation.NextRunAt is { } nxt
             ? DateTimeOffset.FromUnixTimeSeconds(nxt).UtcDateTime.ToString("HH:mm")
             : "?";
-        return new LoopOutcome("created",
-            $"Loop {shortId} criado: a cada {FormatInterval(automation.IntervalMinutes)} "
+        var cadence = dynamic
+            ? "pacing dinâmico (o agente escolhe o delay a cada iteração, 1-60 min)"
+            : $"a cada {FormatInterval(automation.IntervalMinutes)}";
+        return new LoopOutcome(dynamic ? "created-dynamic" : "created",
+            $"Loop {shortId} criado: {cadence} "
             + $"— \"{Cap(prompt)}\". Próxima execução ~{next} UTC. "
             + "Use \"/loop list\" para ver os ativos e "
             + $"\"/loop cancel {shortId}\" para cancelar.",

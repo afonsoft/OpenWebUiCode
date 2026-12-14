@@ -1443,6 +1443,7 @@
   "chat.worklog.collapse": "Minimieren",
   "chat.status_analyzing": "Analysiere…",
   "chat.activity.wait": "Wartet",
+  "chat.activity.loop_pace": "Nächste Loop-Iteration wird geplant",
   "chat.activity.read_archive": "Archiv wird gelesen",
   "chat.activity.read_pdf": "PDF wird gelesen",
   "chat.activity.read_sqlite": "Datenbankabfrage",

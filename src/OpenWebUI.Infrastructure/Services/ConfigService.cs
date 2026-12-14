@@ -105,7 +105,10 @@ public class ConfigService(AppDbContext db, HybridCache cache)
         }
         else
         {
-            await cache.SetAsync(CacheKey<T>(key), value, CacheOptions, cancellationToken: ct);
+            // Tag "config" como no GetOrCreate — sem ela o RemoveByTag do
+            // DeleteByPrefix não evicta entradas gravadas via SetAsync.
+            await cache.SetAsync(CacheKey<T>(key), value, CacheOptions,
+                tags: ["config"], cancellationToken: ct);
         }
     }
 

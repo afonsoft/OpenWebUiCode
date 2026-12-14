@@ -1443,6 +1443,7 @@
   "chat.worklog.collapse": "最小化",
   "chat.status_analyzing": "分析中…",
   "chat.activity.wait": "",
+  "chat.activity.loop_pace": "正在安排下一次循环迭代",
   "chat.activity.read_archive": "",
   "chat.activity.read_pdf": "正在读取 PDF",
   "chat.activity.read_sqlite": "",
