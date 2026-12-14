@@ -1,6 +1,6 @@
 # SPEC-20261213-loop-context-hygiene — anti-ruído de loops longos
 
-**Status**: Draft — aguardando aprovação.
+**Status**: Completed
 **Tipo**: Feature | **Stack**: .NET 10 | **Depende**: SPEC-20261213-loop-command
 
 ## Objetivo
@@ -46,3 +46,8 @@ contexto das iterações.
 - Loop de 50+ iterações não estoura a janela de contexto; foco do
   prompt original se mantém; custo de tokens por iteração decresce
   após compactação.
+
+## Delivered
+
+- PR: https://github.com/afonsoft/OpenWebUiCode/pull/887 (merged)
+- PR: Correção de segurança do review (ownership do ChatId): https://github.com/afonsoft/OpenWebUiCode/pull/889 (merged)

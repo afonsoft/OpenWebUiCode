@@ -1,6 +1,6 @@
 # SPEC-20261213-loop-dynamic-pacing — `/loop` com pacing dinâmico
 
-**Status**: Approved — aprovado pelo usuário em 2026-12-14 ("Aprovado, pode implementar tudo").
+**Status**: Completed
 **Tipo**: Feature | **Stack**: .NET 10 | **Depende**: SPEC-20261213-loop-command
 
 ## Objetivo
@@ -40,3 +40,7 @@ imprimindo delay escolhido + motivo ao final da iteração.
 
 - `/loop check whether CI passed` roda iterativamente com delays
   variáveis visíveis no chat; quiet periods aumentam o intervalo.
+
+## Delivered
+
+- PR: https://github.com/afonsoft/OpenWebUiCode/pull/886 (merged)

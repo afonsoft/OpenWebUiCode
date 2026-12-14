@@ -1,6 +1,6 @@
 # SPEC-20261213-loop-command — comando `/loop` no chat
 
-**Status**: Approved — aprovado pelo usuário em 2026-12-14 ("Aprovado, pode implementar tudo").
+**Status**: Completed
 **Tipo**: Feature | **Stack**: .NET 10 / Blazor WASM
 
 ## Objetivo
@@ -74,3 +74,7 @@ conversa, com escopo de sessão de chat e defaults efêmeros.
 - Build 0 warnings; testes novos verdes; labels i18n nos 8 locales.
 - `/loop 5m check the deploy` cria loop, dispara no intervalo, aparece
   no chat como mensagem de usuário agendada + resposta do assistente.
+
+## Delivered
+
+- PR: https://github.com/afonsoft/OpenWebUiCode/pull/885 (merged)
