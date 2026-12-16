@@ -1,7 +1,9 @@
 using System.Net;
+using System.Reflection;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
@@ -234,6 +236,133 @@ public class AutomationSchedulerRobustnessTests
                 Is.EqualTo(600));
             Assert.That(AutomationScheduler.MissedThresholdSeconds(daily),
                 Is.EqualTo(86400));
+        });
+    }
+
+    // ---------- execução agendada de loops ----------
+
+    private static (AutomationScheduler Scheduler, ServiceProvider Provider) NewScheduler(
+        AppDbContext db, AutomationService service)
+    {
+        var provider = new ServiceCollection()
+            .AddSingleton(db)
+            .AddSingleton(service)
+            .AddSingleton(new LoopService(db))
+            .BuildServiceProvider();
+        var scheduler = new AutomationScheduler(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            new ConfigurationBuilder().Build(),
+            NullLogger<AutomationScheduler>.Instance);
+        return (scheduler, provider);
+    }
+
+    private static async Task InvokeRunOneAsync(AutomationScheduler scheduler, string automationId)
+    {
+        var method = typeof(AutomationScheduler).GetMethod(
+            "RunOneAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        await (Task)method.Invoke(scheduler, [automationId, CancellationToken.None])!;
+    }
+
+    private static async Task InvokeTickAsync(AutomationScheduler scheduler)
+    {
+        var method = typeof(AutomationScheduler).GetMethod(
+            "ExecuteTickAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        await (Task)method.Invoke(scheduler, [CancellationToken.None])!;
+    }
+
+    [Test]
+    public async Task Tick_ExecutaSomenteAutomationsVencidasEHabilitadas()
+    {
+        await using var db = NewDb();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var due = NewAutomation("run");
+        due.NextRunAt = now - 5;
+        var future = NewAutomation("run");
+        future.NextRunAt = now + 3600;
+        var disabled = NewAutomation("run");
+        disabled.Enabled = false;
+        disabled.NextRunAt = now - 5;
+        await PersistAsync(db, due);
+        await PersistAsync(db, future);
+        await PersistAsync(db, disabled);
+        var service = NewService(db);
+        var (scheduler, provider) = NewScheduler(db, service);
+        using (provider)
+        {
+            await InvokeTickAsync(scheduler);
+        }
+
+        var ranIds = await db.AutomationRuns
+            .Select(r => r.AutomationId)
+            .Distinct()
+            .ToListAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(ranIds, Is.EqualTo(new[] { due.Id }));
+            Assert.That(due.NextRunAt, Is.GreaterThan(now));
+            Assert.That(future.NextRunAt, Is.EqualTo(now + 3600));
+            Assert.That(disabled.NextRunAt, Is.EqualTo(now - 5));
+        });
+    }
+
+    [Test]
+    public async Task RunOne_SessionLoopExpirado_DesabilitaEPersisteNota()
+    {
+        await using var db = NewDb();
+        db.Chats.Add(new Chat
+        {
+            Id = "c1", UserId = "u1", Title = "chat",
+            ModelsJson = "[\"fake:1\"]", CreatedAt = 1, UpdatedAt = 1,
+        });
+        await db.SaveChangesAsync();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var automation = NewAutomation("run");
+        automation.IsSessionLoop = true;
+        automation.ChatId = "c1";
+        automation.CreatedAt = now - (long)LoopService.IdleExpiry.TotalSeconds - 60;
+        automation.NextRunAt = now - 30;
+        await PersistAsync(db, automation);
+        var service = NewService(db);
+        var (scheduler, provider) = NewScheduler(db, service);
+        using (provider)
+        {
+            await InvokeRunOneAsync(scheduler, automation.Id);
+        }
+
+        var runCount = await db.AutomationRuns.CountAsync();
+        var note = await db.ChatMessages.SingleAsync(m => m.Role == "system");
+        Assert.Multiple(() =>
+        {
+            Assert.That(automation.Enabled, Is.False);
+            Assert.That(automation.NextRunAt, Is.Null);
+            Assert.That(runCount, Is.EqualTo(0));
+            Assert.That(note.Content, Does.Contain("expirado por inatividade"));
+        });
+    }
+
+    [Test]
+    public async Task RunOne_FalhaDaAutomation_AindaRegistraRunEReagenda()
+    {
+        await using var db = NewDb();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var automation = NewAutomation("run");
+        automation.CreatedAt = now;
+        automation.NextRunAt = now - AutomationScheduler.MissedThresholdSeconds(automation) - 5;
+        await PersistAsync(db, automation);
+        var service = NewService(db);
+        var (scheduler, provider) = NewScheduler(db, service);
+        using (provider)
+        {
+            await InvokeRunOneAsync(scheduler, automation.Id);
+        }
+
+        var run = await db.AutomationRuns.SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Status, Is.EqualTo("failed"));
+            Assert.That(run.Missed, Is.True);
+            Assert.That(automation.NextRunAt, Is.GreaterThan(now));
+            Assert.That(automation.Enabled, Is.True);
         });
     }
 
