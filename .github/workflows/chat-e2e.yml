@@ -7,6 +7,14 @@ on:
     branches:
       - "main"
     types: [opened, synchronize, reopened]
+    # PRs de docs/config/workflow não alteram o comportamento do chat; push na
+    # main continua sempre completo. csproj vive em src/ e tests/, então
+    # atualizações Dependabot de runtime/teste continuam cobertas.
+    paths:
+      - "src/**"
+      - "tests/OpenWebUI.Api.Tests/**"
+      - "OpenWebUI.slnx"
+      - ".github/workflows/chat-e2e.yml"
   push:
     branches:
       - "main"
