@@ -13,6 +13,10 @@ updates:
         patterns:
           - "Microsoft.*"
           - "System.*"
+        exclude-patterns:
+          - "Microsoft.EntityFrameworkCore*"
+          - "Microsoft.NET.Test.Sdk"
+          - "Microsoft.Playwright*"
         update-types: ["minor", "patch"]
       efcore:
         patterns:
