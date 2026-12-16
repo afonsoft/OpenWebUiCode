@@ -278,4 +278,43 @@ public class LoopDynamicPacingTests
         Assert.That(updated.IntervalMinutes, Is.EqualTo(5));
         Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.EqualTo(0));
     }
+
+    [Test]
+    public async Task Rearm_NoChangeAtThreshold_PausesDynamicLoop()
+    {
+        using var db = NewDb();
+        var loop = await SeedDynamicLoopAsync(db);
+        var config = new ConfigService(db, TestCache.Create());
+        db.ChatMessages.Add(new ChatMessage
+        {
+            ChatId = "c1", Role = "assistant", Content = "nada mudou",
+            Position = 0, Timestamp = 100,
+        });
+        await db.SaveChangesAsync();
+        await config.SetAsync($"loop:{loop.Id}:lasthash",
+            AutomationService.StableHash("nada mudou"), default);
+        await config.SetAsync($"loop:{loop.Id}:streak",
+            AutomationScheduler.NoChangePauseThreshold - 1, default);
+        await config.SetAsync($"loop:{loop.Id}:pace",
+            "{\"minutes\": 10, \"reason\": \"sem novidade\"}", default);
+        await config.SetAsync($"loop:{loop.Id}:run", "r1", default);
+
+        await AutomationScheduler.RearmOneAsync(db, config, new LoopService(db), loop, default);
+
+        var updated = await db.Automations.SingleAsync();
+        var note = await db.ChatMessages.SingleAsync(
+            m => m.ChatId == "c1" && m.Role == "system");
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated.Enabled, Is.False);
+            Assert.That(updated.NextRunAt, Is.Null);
+            Assert.That(note.Content, Does.Contain("pausado"));
+        });
+        Assert.That(await config.GetAsync<string?>(
+            $"loop:{loop.Id}:paused", null, default), Is.EqualTo("nochange"));
+        Assert.That(await config.GetAsync<string?>(
+            $"loop:{loop.Id}:pace", null, default), Is.Null);
+        Assert.That(await config.GetAsync<string?>(
+            $"loop:{loop.Id}:run", null, default), Is.Null);
+    }
 }
