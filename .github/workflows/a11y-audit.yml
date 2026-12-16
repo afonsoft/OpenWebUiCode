@@ -5,6 +5,12 @@ permissions: {}
 on:
   pull_request:
     branches: [main]
+    # src/** cobre Client, API/hosting e csproj; .ci/a11y cobre o harness.
+    # Push na main continua sempre completo.
+    paths:
+      - "src/**"
+      - ".ci/a11y/**"
+      - ".github/workflows/a11y-audit.yml"
   push:
     branches: [main]
   workflow_dispatch:

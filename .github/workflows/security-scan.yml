@@ -292,3 +292,45 @@ jobs:
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'
+
+  # Veredito único de segurança: permite que branch protection exija um check
+  # estável sem depender de nomes/quantidade de scanners individuais. Job
+  # skipped-by-design (ex.: Trivy em PR) é aceito; failure/cancelled bloqueia.
+  security-verdict:
+    name: Gate / Security
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    needs:
+      - codeql
+      - secrets
+      - workflow-audit
+      - dependency-audit
+      - docker-lint
+      - snyk
+      - trivy
+    steps:
+      - name: evaluate security admission
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          failed, cancelled = [], []
+          print("| Job | Result |", "|---|---|", sep="\n")
+          for name, data in sorted(needs.items()):
+              result = data["result"]
+              print(f"| {name} | {result} |")
+              if result == "failure":
+                  failed.append(name)
+              if result in ("cancelled", "startup_failure"):
+                  cancelled.append(name)
+          if cancelled:
+              print(f"::error::job(s) cancelled — no verdict reported: {', '.join(cancelled)}")
+          if failed:
+              print(f"::error::security gate(s) failed: {', '.join(failed)}")
+          sys.exit(1 if (failed or cancelled) else 0)
+          PY

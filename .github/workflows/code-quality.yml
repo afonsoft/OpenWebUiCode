@@ -6,6 +6,15 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+    # Evita Qodana/Sonar em PRs de docs/automação sem impacto em código.
+    # Push na main/releases continua sempre completo.
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "OpenWebUI.slnx"
+      - "qodana.sarif.json"
+      - "sonar-project.properties"
+      - ".github/workflows/code-quality.yml"
   push:
     branches:
       - main
