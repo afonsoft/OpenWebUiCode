@@ -58,7 +58,7 @@ public static class ContentSecurityScanner
         TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex ClauseBoundary = new(
-        @"[.!?;:–—]",
+        "[.!?;:–—]",
         RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(100));
 

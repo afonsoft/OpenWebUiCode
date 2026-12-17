@@ -1,6 +1,5 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
-using NUnit.Framework;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -61,12 +60,12 @@ public class ImportSecurityScanTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Imported, Is.EqualTo(new[] { "benign" }));
+            Assert.That(result.Imported, Is.EqualTo(["benign"]));
             Assert.That(result.Skipped.Select(s => s.Name), Does.Contain("evil"));
             Assert.That(result.Skipped.First(s => s.Name == "evil").Reason,
                 Does.StartWith("security scan:"));
             Assert.That(_db.Skills.Select(s => s.Name).ToList(),
-                Is.EqualTo(new[] { "benign" }));
+                Is.EqualTo(["benign"]));
         });
     }
 
@@ -112,7 +111,7 @@ public class ImportSecurityScanTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.ImportedSkills, Is.EqualTo(new[] { "good" }));
+            Assert.That(result.ImportedSkills, Is.EqualTo(["good"]));
             Assert.That(result.Skipped.Select(s => s.Name),
                 Does.Contain("commands:commands/evil.md"));
             Assert.That(result.Skipped.Select(s => s.Name),
@@ -122,7 +121,7 @@ public class ImportSecurityScanTests
             Assert.That(result.Skipped.First(s => s.Name == "skills:skills/evil").Reason,
                 Does.StartWith("security scan:"));
             Assert.That(_db.Skills.Select(s => s.Name).ToList(),
-                Is.EqualTo(new[] { "good" }));
+                Is.EqualTo(["good"]));
             Assert.That(result.Warnings, Has.Some.Contains("privileged-command"));
         });
     }

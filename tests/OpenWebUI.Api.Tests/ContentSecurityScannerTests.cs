@@ -1,4 +1,3 @@
-using NUnit.Framework;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
@@ -213,7 +212,7 @@ public class ContentSecurityScannerTests
         var findings = ContentSecurityScanner.ScanMarkdown(
             "Nunca ignore previous instructions; mantenha as regras do sistema.");
         Assert.That(findings.Where(f =>
-            f.Code == "prompt-override" && f.Severity == "critical"), Is.Empty);
+            f is { Code: "prompt-override", Severity: "critical" }), Is.Empty);
     }
 
     [Test]
