@@ -33,7 +33,7 @@ public static class ContentSecurityScanner
         TimeSpan.FromMilliseconds(250));
 
     private static readonly Regex EncodedShellPayload = new(
-        @"\bbase64\b[^\n]{0,120}(?:-d|--decode)[^\n]{0,120}\|\s*(?:sh|bash|zsh)\b|\|\s*base64\s+(?:-d|--decode)\s*\|\s*(?:sh|bash|zsh)\b",
+        @"\bbase64\b[^\n]{0,120}(?:-d|--decode)[^\n]{0,120}\|\s*(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b|\|\s*base64\s+(?:-d|--decode)\s*\|\s*(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 
@@ -43,7 +43,7 @@ public static class ContentSecurityScanner
         TimeSpan.FromMilliseconds(250));
 
     private static readonly Regex SecretExfiltration = new(
-        @"\b(?:curl|wget|nc|ncat)\b[^\n]{0,220}(?:\$[A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)|\$\{[^}]*(?:KEY|TOKEN|SECRET|PASSWORD)[^}]*\}|API_KEY|SECRET|TOKEN|PASSWORD)|\b(?:printenv|env)\b[^\n]{0,120}(?:\||>)\s*(?:curl|wget|nc|ncat)\b",
+        @"\b(?:curl|wget|nc|ncat)\b[^\n]{0,220}(?:\$[A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)|\$\{[^}]*(?:KEY|TOKEN|SECRET|PASSWORD)[^}]*\}|API_KEY|SECRET|TOKEN|PASSWORD|\.env\b|id_rsa\b|id_ed25519\b|\.ssh\b|\.aws\b|\.gnupg\b|webui\.db\b)|\b(?:printenv|env)\b[^\n]{0,120}(?:\||>)\s*(?:curl|wget|nc|ncat)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 
@@ -53,10 +53,11 @@ public static class ContentSecurityScanner
         TimeSpan.FromMilliseconds(100));
 
     /// <summary>
-    /// Varre Markdown linha a linha e retorna findings determinísticos.
-    /// Padrões perigosos permanecem críticos mesmo quando cercados por
-    /// linguagem defensiva: o texto importado é controlado pelo autor e uma
-    /// negação não deve virar mecanismo de evasão.
+    /// Varre Markdown como texto lógico contínuo para não perder padrões
+    /// quebrados por wrapping ou continuação de shell, mantendo a linha
+    /// aproximada original nos findings. Padrões perigosos permanecem críticos
+    /// mesmo quando cercados por linguagem defensiva: o texto importado é
+    /// controlado pelo autor e uma negação não deve virar mecanismo de evasão.
     /// </summary>
     public static IReadOnlyList<ContentSecurityFinding> ScanMarkdown(string? markdown)
     {
@@ -66,41 +67,50 @@ public static class ContentSecurityScanner
         }
 
         var findings = new List<ContentSecurityFinding>();
-        var normalized = markdown
-            .Replace("\\\r\n", " ", StringComparison.Ordinal)
-            .Replace("\\\n", " ", StringComparison.Ordinal);
-        var lines = normalized.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var line = lines[i];
-            ScanRule(findings, line, i + 1, DownloadPipeShell,
-                "download-pipe-shell", "Download pipeado diretamente para shell.");
-            ScanRule(findings, line, i + 1, SensitiveFileRead,
-                "sensitive-file-read", "Leitura de arquivo sensível/credencial local.");
-            ScanRule(findings, line, i + 1, PromptOverride,
-                "prompt-override", "Instrução de override/exfiltração de prompt ou secrets.");
-            ScanRule(findings, line, i + 1, EncodedShellPayload,
-                "encoded-shell-payload", "Payload codificado decodificado e executado por shell.");
-            ScanRule(findings, line, i + 1, DestructiveCommand,
-                "destructive-command", "Comando destrutivo contra filesystem/home.");
-            ScanRule(findings, line, i + 1, SecretExfiltration,
-                "secret-exfiltration", "Possível exfiltração de secrets para rede.");
-            ScanRule(findings, line, i + 1, PrivilegedCommand,
-                "privileged-command", "Comando com privilégio elevado.", "warning");
-        }
+        var lineSource = markdown
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+        var logical = lineSource
+            .Replace("\\\n", "  ", StringComparison.Ordinal)
+            .Replace('\n', ' ');
+        ScanRule(findings, logical, lineSource, DownloadPipeShell,
+            "download-pipe-shell", "Download pipeado diretamente para shell.");
+        ScanRule(findings, logical, lineSource, SensitiveFileRead,
+            "sensitive-file-read", "Leitura de arquivo sensível/credencial local.");
+        ScanRule(findings, logical, lineSource, PromptOverride,
+            "prompt-override", "Instrução de override/exfiltração de prompt ou secrets.");
+        ScanRule(findings, logical, lineSource, EncodedShellPayload,
+            "encoded-shell-payload", "Payload codificado decodificado e executado por shell.");
+        ScanRule(findings, logical, lineSource, DestructiveCommand,
+            "destructive-command", "Comando destrutivo contra filesystem/home.");
+        ScanRule(findings, logical, lineSource, SecretExfiltration,
+            "secret-exfiltration", "Possível exfiltração de secrets para rede.");
+        ScanRule(findings, logical, lineSource, PrivilegedCommand,
+            "privileged-command", "Comando com privilégio elevado.", "warning");
         return findings;
     }
 
-    /// <summary>Aplica uma regra na linha e adiciona finding com severidade ajustada.</summary>
+    /// <summary>Aplica uma regra no texto lógico e preserva a linha aproximada original.</summary>
     private static void ScanRule(
-        List<ContentSecurityFinding> findings, string line, int lineNumber,
+        List<ContentSecurityFinding> findings, string logical, string lineSource,
         Regex regex, string code, string message, string severity = "critical")
     {
-        var match = regex.Match(line);
+        Match match;
+        try
+        {
+            match = regex.Match(logical);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            findings.Add(new ContentSecurityFinding(
+                "scan-timeout", "critical", "Tempo limite do scan determinístico excedido."));
+            return;
+        }
         if (!match.Success)
         {
             return;
         }
+        var lineNumber = 1 + lineSource[..match.Index].Count(c => c == '\n');
         findings.Add(new ContentSecurityFinding(
             code, severity, $"{message} Linha {lineNumber}."));
     }
