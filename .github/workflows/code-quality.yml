@@ -12,7 +12,7 @@ on:
       - "src/**"
       - "tests/**"
       - "OpenWebUI.slnx"
-      - "qodana.sarif.json"
+      - ".qodana/baseline.sarif.json"
       - "qodana.yaml"
       - "sonar-project.properties"
       - ".github/workflows/code-quality.yml"
@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      checks: write
+      pull-requests: write
 
     steps:
       - name: 📥 Checkout
@@ -43,6 +45,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: ✅ Validate Qodana baseline
+        run: |
+          test -s .qodana/baseline.sarif.json
+          python3 - <<'PY'
+          import json
+
+          with open(".qodana/baseline.sarif.json", encoding="utf-8") as handle:
+              report = json.load(handle)
+          results = report["runs"][0].get("results") or []
+          if not results:
+              raise SystemExit("Qodana baseline has no results")
+          print(f"Qodana baseline loaded: {len(results)} legacy problems")
+          PY
+
       - name: 🔍 Qodana Scan
         id: qodana
         uses: JetBrains/qodana-action@ebc36052f1e11cb3d0c02c2de950d70d538d9e30   # v2026.3.2
@@ -51,13 +67,19 @@ jobs:
           # ao linter Ultimate qodana-dotnet.
           QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
         with:
+          # No modo baseline o threshold conta somente problemas novos; zero
+          # falha o scan quando qualquer achado novo aparece (exit 255).
+          args: --baseline .qodana/baseline.sarif.json --baseline-include-absent --fail-threshold 0
           cache-default-branch-only: true
+          # As chaves default usam github.ref; em PR isso vira refs/pull/N/merge
+          # e nunca encontra o cache salvo pela main. Fixamos o fallback na main
+          # e mantemos o upload restrito à branch default.
+          primary-cache-key: qodana-2026.3-refs/heads/main-${{ github.sha }}
+          additional-cache-key: qodana-2026.3-refs/heads/main
           results-dir: ${{ runner.temp }}/qodana/results
           upload-result: false
-          # Sem baseline, todos os achados históricos aparecem como "new" e o
-          # comentário/anotações viram ruído. Reabilitar quando houver baseline.
-          post-pr-comment: false
-          use-annotations: false
+          post-pr-comment: true
+          use-annotations: true
 
       - name: 📊 Upload Qodana Results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2

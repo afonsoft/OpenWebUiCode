@@ -86,10 +86,32 @@ publica as transcrições como artifact (`chat-e2e-results`).
 
 - **Qodana Community for .NET** (`JetBrains/qodana-action`, `qodana-cdnet`) —
   inspeção .NET da solução inteira sem exigir token do Qodana Cloud, artifact
-  `qodana-report` retido por 14 dias. O scan é somente relatório até existir
-  baseline/quality gate; falhas de infraestrutura ou configuração quebram o job.
-  Comentários/anotações em PR ficam desabilitados até existir baseline porque,
-  sem ela, todos os achados históricos seriam reportados como novos.
+  `qodana-report` retido por 14 dias.
+  - O baseline versionado usa o path convencional do Qodana
+    `.qodana/baseline.sarif.json`. São ~15 MB de SARIF, mas manter o arquivo sem
+    compressão deixa o snapshot revisável/scanneável por ferramentas de secrets
+    baseadas em texto e segue o layout de file baseline documentado pelo Qodana.
+  - Snapshot inicial: commit `b09bd9fc` da `main`, run `49954675590`, com 6.057
+    achados legados (2.291 warnings / 3.766 notes; 2.380 em `src/` e 3.677 em
+    `tests/`). A triagem os aceitou como dívida legada para que achados antigos
+    não afoguem o sinal novo; isso não significa que sejam falsos positivos.
+  - `--fail-threshold 0` conta somente resultados **novos** no modo baseline,
+    então qualquer achado novo falha o scan com exit 255.
+    `--baseline-include-absent` mantém achados legados resolvidos visíveis como
+    `absent` no relatório. Comentários/anotações em PR ficam habilitados porque
+    o Qodana filtra resultados `unchanged` e `absent` do baseline.
+  - As chaves fallback de cache ficam pinadas em `refs/heads/main`: as chaves
+    default usam `github.ref`, que vira `refs/pull/N/merge` em PRs e por isso
+    nunca encontrava o cache salvo pela `main`. Somente a branch default sobe
+    cache (`cache-default-branch-only: true`).
+  - Para atualizar o baseline a partir de um scan verde da `main`, baixe o
+    artifact `qodana-report` e rode
+    `tools/qodana/update-baseline.sh <diretório-do-artifact-ou-qodana.sarif.json>`;
+    revise os contadores validados e abra PR. Achados resolvidos (`absent`) não
+    falham o gate, então refresh de baseline é higiene, não bloqueador.
+  - Ordem sugerida de remediação da dívida existente: lifecycle/disposal (196),
+    XML docs/contrato de API/cultura/comparer (295), código morto/não usado
+    (177), naming (187), depois os grupos amplos de modernização/estilo.
 - **SonarCloud** (`dotnet-sonarscanner`, Java 17) — analisa para
   [`afonsoft_open-webui`](https://sonarcloud.io/project/overview?id=afonsoft_open-webui).
   `sonar-project.properties` mantém diretórios de docs/skills/vendor fora da
@@ -151,6 +173,8 @@ e Docker Hub (`linux/amd64` + `linux/arm64`).
 | `scripts/update-dockerhub-overview.sh` | `dockerhub-overview.yml` | publica `docs/dockerhub/overview.md` no Docker Hub |
 | `.ci/a11y/` | `a11y-audit.yml` | harness Playwright de audit/usability/screenshots |
 | `.ci/coverage-*.txt` | gate de cobertura + ratchet | baselines commitadas de linha/branch |
+| `.qodana/baseline.sarif.json` | baseline do Qodana | snapshot SARIF dos achados legados aceitos |
+| `tools/qodana/update-baseline.sh` | manutenção manual do Qodana | valida um `qodana.sarif.json` novo e substitui o baseline atomicamente |
 | `coverlet.runsettings` | job `test` | coleta e exclusões de cobertura |
 | `sonar-project.properties` | `code-quality.yml` + scans manuais | conjuntos de exclusão do SonarCloud |
 
