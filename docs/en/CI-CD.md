@@ -81,8 +81,10 @@ and prints the transcripts as artifacts (`chat-e2e-results`).
 
 - **Qodana Community for .NET** (`JetBrains/qodana-action`, `qodana-cdnet`) —
   full-solution .NET inspection without requiring a Qodana Cloud token,
-  `qodana-report` artifact. The scan is report-only until a baseline/quality
-  gate is established; infrastructure or configuration failures fail the job.
+  `qodana-report` artifact retained for 14 days. The scan is report-only until
+  a baseline/quality gate is established; infrastructure or configuration
+  failures fail the job. PR comments/annotations stay disabled until a baseline
+  exists because every historical finding would otherwise be reported as new.
 - **SonarCloud** (`dotnet-sonarscanner`, Java 17) — analyzes to
   [`afonsoft_open-webui`](https://sonarcloud.io/project/overview?id=afonsoft_open-webui).
   `sonar-project.properties` keeps docs/skills/vendor directories out of
