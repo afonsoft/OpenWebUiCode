@@ -589,6 +589,11 @@ public class ChatBranchingE2ETests
         return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
     }
 
+    /// <summary>Localiza a mensagem enfileirada mesmo se a resposta do
+    /// assistente já tiver sido anexada pela execução em background.</summary>
+    private static ChatMessageModel MensagemUsuario(ChatResponse chat, string content) =>
+        chat.Messages.Single(m => m.Role == "user" && m.Content == content);
+
     [Test]
     public async Task Ramificar_NaMsg5_EnqueueEnviaApenasCaminhoAoModelo()
     {
@@ -634,7 +639,10 @@ public class ChatBranchingE2ETests
             $"/api/v1/chats/{chat.Id}");
         Assert.That(detalhe!.BranchCount, Is.EqualTo(2));
         Assert.That(detalhe.ActiveLeafId, Is.EqualTo(detalhe.Messages[^1].Id));
-        Assert.That(detalhe.Messages[^1].ParentId, Is.EqualTo(pivot.Id));
+        // A run pode concluir em paralelo e anexar a resposta do assistente —
+        // assert por conteúdo, não por posição (flake sob carga).
+        var alternativa = MensagemUsuario(detalhe, "alternativa");
+        Assert.That(alternativa.ParentId, Is.EqualTo(pivot.Id));
     }
 
     [Test]
@@ -650,9 +658,11 @@ public class ChatBranchingE2ETests
 
         var detalhe = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-        Assert.That(detalhe!.Messages.Select(m => m.Id),
-            Is.EqualTo(chat.Messages.Take(2).Select(m => m.Id)
-                .Concat([detalhe.Messages[^1].Id])));
+        Assert.That(detalhe!.Messages.Take(2).Select(m => m.Id),
+            Is.EqualTo(chat.Messages.Take(2).Select(m => m.Id)));
+        var alternativa = MensagemUsuario(detalhe, "fork direto");
+        Assert.That(detalhe.Messages[2].Id, Is.EqualTo(alternativa.Id));
+        Assert.That(alternativa.ParentId, Is.EqualTo(pivot.Id));
         Assert.That(detalhe.BranchCount, Is.EqualTo(2));
     }
 
@@ -723,8 +733,11 @@ public class ChatBranchingE2ETests
         var run = await EnfileirarAsync(chat.Id, "mais uma");
         var depois = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-        Assert.That(depois!.Messages, Has.Count.EqualTo(9));
-        Assert.That(depois.Messages[^1].ParentId, Is.EqualTo(chat.Messages[^1].Id));
+        // Sob carga, a resposta do assistente pode entrar antes do GET:
+        // 9 msgs sem ela, 10 com ela.
+        Assert.That(depois!.Messages.Count, Is.InRange(9, 10));
+        var nova = MensagemUsuario(depois, "mais uma");
+        Assert.That(nova.ParentId, Is.EqualTo(chat.Messages[^1].Id));
     }
 
     [Test]
@@ -740,7 +753,7 @@ public class ChatBranchingE2ETests
 
         var detalhe = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-        var altMsg = detalhe!.Messages[^1];
+        var altMsg = MensagemUsuario(detalhe!, "alternativa");
         Assert.That(altMsg.ParentId, Is.EqualTo(pivot.Id));
 
         // Deleta a alternativa — o caminho antigo continua intacto.
@@ -801,9 +814,12 @@ public class ChatBranchingE2ETests
         Assert.That(clone.Messages.All(m => m.Id != null
             && !chat.Messages.Any(o => o.Id == m.Id)),
             Is.True, "ids do clone devem ser novos");
-        // O caminho ativo do clone espelha o do original: msg0 → pivot → alt.
-        Assert.That(clone.Messages, Has.Count.EqualTo(3));
-        Assert.That(clone.Messages[^1].ParentId, Is.EqualTo(clone.Messages[1].Id));
+        // O caminho ativo do clone espelha o do original: msg0 → pivot → alt,
+        // com uma possível resposta do assistente se a run concluir antes do clone.
+        Assert.That(clone.Messages.Count, Is.InRange(3, 4));
+        var altClone = MensagemUsuario(clone, "alternativa");
+        Assert.That(clone.Messages[2].Id, Is.EqualTo(altClone.Id));
+        Assert.That(altClone.ParentId, Is.EqualTo(clone.Messages[1].Id));
         Assert.That(clone.ActiveLeafId, Is.EqualTo(clone.Messages[^1].Id));
     }
 
@@ -838,9 +854,9 @@ public class ChatBranchingE2ETests
         var chat = await CriarChatLinearAsync(2);
         var pivot = chat.Messages[0];
         await EnfileirarAsync(chat.Id, "alternativa", pivot.Id);
-        var ativo = await _client.GetFromJsonAsync<ChatResponse>(
-            $"/api/v1/chats/{chat.Id}");
-        var alt = ativo!.Messages[^1];
+        var ativo = (await _client.GetFromJsonAsync<ChatResponse>(
+            $"/api/v1/chats/{chat.Id}"))!;
+        var alt = MensagemUsuario(ativo, "alternativa");
         Assert.That(alt.ParentId, Is.EqualTo(pivot.Id));
 
         // Reenvia o mesmo caminho mas com ParentId nulo (cliente legado).
@@ -910,9 +926,16 @@ public class ChatBranchingE2ETests
         var shared = await _client.GetFromJsonAsync<JsonElement>(
             $"/api/v1/chats/share/{shareId}");
         var msgs = shared.GetProperty("messages").EnumerateArray().ToList();
-        Assert.That(msgs, Has.Count.EqualTo(2),
-            "shared view deve conter só o caminho ativo (raiz + alternativa)");
-        Assert.That(msgs[^1].GetProperty("content").GetString(),
-            Is.EqualTo("alternativa"));
+        Assert.That(msgs.Count, Is.InRange(2, 3),
+            "shared view deve conter só o caminho ativo (raiz + alternativa + resposta opcional)");
+        Assert.That(msgs.Any(m =>
+            m.GetProperty("role").GetString() == "user"
+            && m.GetProperty("content").GetString() == "alternativa"), Is.True);
+        var contents = msgs.Select(m => m.GetProperty("content").GetString()).ToList();
+        Assert.That(contents, Has.None.Contains("pergunta 1")
+            .And.None.Contains("resposta 1")
+            .And.None.Contains("pergunta 2")
+            .And.None.Contains("resposta 2"),
+            "shared view vazou mensagens do ramo abandonado");
     }
 }
