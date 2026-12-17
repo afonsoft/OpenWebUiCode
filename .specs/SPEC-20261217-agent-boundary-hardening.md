@@ -154,8 +154,8 @@ Nenhum endpoint novo. Contratos existentes permanecem compatíveis:
 - [ ] **T1 — Discovery:** ler arquivos da seção 3 e testes existentes; confirmar contratos atuais.
 - [x] **T2 — Hook env red:** escrever teste falhando que prova vazamento de env herdada em hook command.
 - [x] **T3 — Hook env green:** implementar ambiente deny-by-default mínimo e validar testes focados.
-- [ ] **T4 — Scanner red:** escrever testes falhando de findings críticos e benignos.
-- [ ] **T5 — Scanner green:** implementar scanner determinístico mínimo.
+- [x] **T4 — Scanner red:** escrever testes falhando de findings críticos e benignos.
+- [x] **T5 — Scanner green:** implementar scanner determinístico mínimo.
 - [ ] **T6 — Imports red/green:** testar e implementar bloqueio no import direto e plugin.
 - [ ] **T7 — Docs/validação:** documentar, rodar testes focados, build e suíte adequada, preencher DoD.
 - [ ] **T8 — Done + PR:** marcar SPEC Done quando DoD completo, abrir PR e acompanhar CI/review.

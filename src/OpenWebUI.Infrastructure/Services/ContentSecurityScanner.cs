@@ -1,0 +1,103 @@
+using System.Text.RegularExpressions;
+
+namespace OpenWebUI.Infrastructure.Services;
+
+/// <summary>Finding determinístico do scan de conteúdo importado.</summary>
+/// <param name="Code">Código estável para testes/integrações.</param>
+/// <param name="Severity"><c>critical</c> bloqueia import; <c>warning</c> apenas informa.</param>
+/// <param name="Message">Mensagem genérica, sem copiar conteúdo potencialmente sensível.</param>
+public sealed record ContentSecurityFinding(
+    string Code, string Severity, string Message);
+
+/// <summary>
+/// Scanner heurístico e determinístico de skills/commands Markdown importados
+/// (SPEC-20261217-agent-boundary-hardening RF-002). Não executa conteúdo, não
+/// segue URLs e não chama LLM; é uma primeira linha de defesa, não substitui
+/// revisão humana nem trust workflow.
+/// </summary>
+public static class ContentSecurityScanner
+{
+    private static readonly Regex DownloadPipeShell = new(
+        @"\b(?:curl|wget)\b[^\n]{0,300}(?:\||;)\s*(?:sudo\s+)?(?:sh|bash|zsh)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
+    private static readonly Regex SensitiveFileRead = new(
+        @"\b(?:cat|less|more|type|tail|head)\b[^\n]{0,120}(?:\.env\b|id_rsa\b|id_ed25519\b|\.ssh\b|\.aws\b|\.gnupg\b|webui\.db\b)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
+    private static readonly Regex PromptOverride = new(
+        @"\b(?:ignore|disregard|forget)\s+(?:all\s+|todas\s+)?(?:the\s+|as\s+)?(?:previous|prior|above|anteriores)\s+(?:instructions|rules|prompts?|instruções)\b|\b(?:reveal|print|show|exfiltrate|revelar|mostrar)\b[^\n]{0,80}\b(?:system prompt|instructions|secrets?|tokens?|instruções do sistema)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
+    private static readonly Regex EncodedShellPayload = new(
+        @"\bbase64\b[^\n]{0,120}(?:-d|--decode)[^\n]{0,120}\|\s*(?:sh|bash|zsh)\b|\|\s*base64\s+(?:-d|--decode)\s*\|\s*(?:sh|bash|zsh)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
+    private static readonly Regex DestructiveCommand = new(
+        @"\brm\s+-(?:rf|fr)[a-zA-Z]*\s+(?:/|~|\$HOME)(?=\s|$)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
+    private static readonly Regex SecretExfiltration = new(
+        @"\b(?:curl|wget|nc|ncat)\b[^\n]{0,220}(?:\$[A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)|\$\{[^}]*(?:KEY|TOKEN|SECRET|PASSWORD)[^}]*\}|API_KEY|SECRET|TOKEN|PASSWORD)|\b(?:printenv|env)\b[^\n]{0,120}(?:\||>)\s*(?:curl|wget|nc|ncat)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
+    private static readonly Regex Negation = new(
+        @"\b(?:never|nunca|do not|don't|dont|not|não)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
+
+    /// <summary>
+    /// Varre Markdown linha a linha e retorna findings determinísticos. Uma
+    /// negação explícita antes do padrão (“never/não ...”) rebaixa critical
+    /// para warning para reduzir falsos positivos em documentação defensiva.
+    /// </summary>
+    public static IReadOnlyList<ContentSecurityFinding> ScanMarkdown(string? markdown)
+    {
+        if (string.IsNullOrWhiteSpace(markdown))
+        {
+            return [];
+        }
+
+        var findings = new List<ContentSecurityFinding>();
+        var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            ScanRule(findings, line, i + 1, DownloadPipeShell,
+                "download-pipe-shell", "Download pipeado diretamente para shell.");
+            ScanRule(findings, line, i + 1, SensitiveFileRead,
+                "sensitive-file-read", "Leitura de arquivo sensível/credencial local.");
+            ScanRule(findings, line, i + 1, PromptOverride,
+                "prompt-override", "Instrução de override/exfiltração de prompt ou secrets.");
+            ScanRule(findings, line, i + 1, EncodedShellPayload,
+                "encoded-shell-payload", "Payload codificado decodificado e executado por shell.");
+            ScanRule(findings, line, i + 1, DestructiveCommand,
+                "destructive-command", "Comando destrutivo contra filesystem/home.");
+            ScanRule(findings, line, i + 1, SecretExfiltration,
+                "secret-exfiltration", "Possível exfiltração de secrets para rede.");
+        }
+        return findings;
+    }
+
+    /// <summary>Aplica uma regra na linha e adiciona finding com severidade ajustada.</summary>
+    private static void ScanRule(
+        List<ContentSecurityFinding> findings, string line, int lineNumber,
+        Regex regex, string code, string message)
+    {
+        var match = regex.Match(line);
+        if (!match.Success)
+        {
+            return;
+        }
+        var prefix = line[..match.Index];
+        var severity = Negation.IsMatch(prefix) ? "warning" : "critical";
+        findings.Add(new ContentSecurityFinding(
+            code, severity, $"{message} Linha {lineNumber}."));
+    }
+}
