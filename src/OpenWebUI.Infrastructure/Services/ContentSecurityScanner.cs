@@ -52,12 +52,27 @@ public static class ContentSecurityScanner
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(100));
 
+    private static readonly Regex Negation = new(
+        @"\b(?:never|nunca|do not|don't|dont|not|não)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
+
+    private static readonly Regex ClauseBoundary = new(
+        @"[.!?;:–—]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
+
+    private static readonly Regex Contrast = new(
+        @"\b(?:but|however|instead|mas|porém|entretanto)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
+
     /// <summary>
     /// Varre Markdown como texto lógico contínuo para não perder padrões
     /// quebrados por wrapping ou continuação de shell, mantendo a linha
-    /// aproximada original nos findings. Padrões perigosos permanecem críticos
-    /// mesmo quando cercados por linguagem defensiva: o texto importado é
-    /// controlado pelo autor e uma negação não deve virar mecanismo de evasão.
+    /// aproximada original nos findings. Negação simples na mesma cláusula
+    /// rebaixa critical para warning para documentação defensiva; quebras de
+    /// frase ou contraste não rebaixam, evitando evasão trivial.
     /// </summary>
     public static IReadOnlyList<ContentSecurityFinding> ScanMarkdown(string? markdown)
     {
@@ -111,7 +126,34 @@ public static class ContentSecurityScanner
             return;
         }
         var lineNumber = 1 + lineSource[..match.Index].Count(c => c == '\n');
+        var effectiveSeverity = severity == "critical"
+            && HasSimpleNegation(lineSource, match.Index)
+                ? "warning"
+                : severity;
         findings.Add(new ContentSecurityFinding(
-            code, severity, $"{message} Linha {lineNumber}."));
+            code, effectiveSeverity, $"{message} Linha {lineNumber}."));
+    }
+
+    /// <summary>
+    /// Rebaixa apenas negação simples na mesma linha/cláusula. Separadores de
+    /// frase ou contraste (“but/mas”) quebram a relação e evitam evasão.
+    /// </summary>
+    private static bool HasSimpleNegation(string lineSource, int matchIndex)
+    {
+        var lineStart = matchIndex > 0
+            ? lineSource.LastIndexOf('\n', matchIndex - 1) + 1
+            : 0;
+        var prefix = lineSource[lineStart..matchIndex];
+        Match? negation = null;
+        foreach (Match candidate in Negation.Matches(prefix))
+        {
+            negation = candidate;
+        }
+        if (negation is null)
+        {
+            return false;
+        }
+        var gap = prefix[(negation.Index + negation.Length)..];
+        return !ClauseBoundary.IsMatch(gap) && !Contrast.IsMatch(gap);
     }
 }
