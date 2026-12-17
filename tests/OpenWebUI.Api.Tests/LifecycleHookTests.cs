@@ -176,13 +176,14 @@ public class LifecycleHookTests
         {
             var runner = new CommandHookRunner();
             var raw = await runner.ExecAsync(Cmd(
-                $"echo \"secret=$(printenv {name})\"; echo \"project=$(printenv OPENWEBUI_PROJECT_DIR)\""),
+                $"echo \"secret=$(printenv {name})\"; echo \"project=$(printenv OPENWEBUI_PROJECT_DIR)\"; echo \"path=$(printenv PATH)\""),
                 EmptyPayload(), _dir, null, null, default);
             Assert.Multiple(() =>
             {
                 Assert.That(raw.Stdout, Does.Contain("secret=\n").Or.Contain("secret=\r\n"));
                 Assert.That(raw.Stdout, Does.Not.Contain(sentinel));
                 Assert.That(raw.Stdout, Does.Contain($"project={_dir}"));
+                Assert.That(raw.Stdout, Does.Contain("path=/usr/local/bin:/usr/bin:/bin"));
             });
         }
         finally
