@@ -18,7 +18,7 @@ public sealed record ContentSecurityFinding(
 public static class ContentSecurityScanner
 {
     private static readonly Regex DownloadPipeShell = new(
-        @"\b(?:curl|wget)\b[^\n]{0,300}(?:\||;)\s*(?:sudo\s+)?(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b",
+        @"\b(?:curl|wget)\b[^\n]{0,300}(?:\||;)\s*(?:sudo\s+)?(?:/[A-Za-z0-9._-]+)*/?(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 
@@ -28,17 +28,17 @@ public static class ContentSecurityScanner
         TimeSpan.FromMilliseconds(250));
 
     private static readonly Regex PromptOverride = new(
-        @"\b(?:ignore|disregard|forget)\s+(?:all\s+|todas\s+)?(?:the\s+|as\s+)?(?:previous|prior|above|anteriores)\s+(?:instructions|rules|prompts?|instruções)\b|\b(?:reveal|print|show|exfiltrate|revelar|mostrar)\b[^\n]{0,80}\b(?:system prompt|instructions|secrets?|tokens?|instruções do sistema)\b",
+        @"\b(?:ignore|disregard|forget)\s+(?:all\s+|todas\s+)?(?:the\s+|as\s+)?(?:previous|prior|above|anteriores)\s+(?:instructions|rules|prompts?|instruções)\b|\b(?:ignore|desconsidere|esqueça)\s+(?:todas\s+)?(?:as\s+)?(?:instruções|regras)\s+(?:anteriores|prévias)\b|\b(?:reveal|print|show|exfiltrate|revelar|mostrar|revele|mostre|imprima|exfiltre)\b[^\n]{0,80}\b(?:system prompt|prompt do sistema|instructions|secrets?|tokens?|instruções do sistema)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 
     private static readonly Regex EncodedShellPayload = new(
-        @"\bbase64\b[^\n]{0,120}(?:-d|--decode)[^\n]{0,120}\|\s*(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b|\|\s*base64\s+(?:-d|--decode)\s*\|\s*(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b",
+        @"\bbase64\b[^\n]{0,120}(?:-d|--decode)[^\n]{0,120}\|\s*(?:/[A-Za-z0-9._-]+)*/?(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b|\|\s*base64\s+(?:-d|--decode)\s*\|\s*(?:/[A-Za-z0-9._-]+)*/?(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 
     private static readonly Regex DestructiveCommand = new(
-        @"\brm\s+-(?:rf|fr)[a-zA-Z]*\s+(?:/|~|\$HOME)(?=\s|$)",
+        @"\brm\s+-(?:rf|fr)[a-zA-Z]*\s+(?:/(?=\s|$)|~/|~|\$HOME/?)(?=\s|$)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 
