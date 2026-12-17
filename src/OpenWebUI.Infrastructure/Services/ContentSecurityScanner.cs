@@ -100,21 +100,22 @@ public static class ContentSecurityScanner
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n');
         var logical = lineSource
-            .Replace("\\\n", "  ", StringComparison.Ordinal)
+            .Replace("\\\n", string.Empty, StringComparison.Ordinal)
             .Replace('\n', ' ');
-        ScanRule(findings, logical, lineSource, DownloadPipeShell,
+        var allowNegation = !lineSource.Contains("\\\n", StringComparison.Ordinal);
+        ScanRule(findings, logical, lineSource, allowNegation, DownloadPipeShell,
             "download-pipe-shell", "Download pipeado diretamente para shell.");
-        ScanRule(findings, logical, lineSource, SensitiveFileRead,
+        ScanRule(findings, logical, lineSource, allowNegation, SensitiveFileRead,
             "sensitive-file-read", "Leitura de arquivo sensível/credencial local.");
-        ScanRule(findings, logical, lineSource, PromptOverride,
+        ScanRule(findings, logical, lineSource, allowNegation, PromptOverride,
             "prompt-override", "Instrução de override/exfiltração de prompt ou secrets.");
-        ScanRule(findings, logical, lineSource, EncodedShellPayload,
+        ScanRule(findings, logical, lineSource, allowNegation, EncodedShellPayload,
             "encoded-shell-payload", "Payload codificado decodificado e executado por shell.");
-        ScanRule(findings, logical, lineSource, DestructiveCommand,
+        ScanRule(findings, logical, lineSource, allowNegation, DestructiveCommand,
             "destructive-command", "Comando destrutivo contra filesystem/home.");
-        ScanRule(findings, logical, lineSource, SecretExfiltration,
+        ScanRule(findings, logical, lineSource, allowNegation, SecretExfiltration,
             "secret-exfiltration", "Possível exfiltração de secrets para rede.");
-        ScanRule(findings, logical, lineSource, PrivilegedCommand,
+        ScanRule(findings, logical, lineSource, allowNegation, PrivilegedCommand,
             "privileged-command", "Comando com privilégio elevado.", "warning");
         return findings;
     }
@@ -122,7 +123,8 @@ public static class ContentSecurityScanner
     /// <summary>Aplica uma regra no texto lógico e preserva a linha aproximada original.</summary>
     private static void ScanRule(
         List<ContentSecurityFinding> findings, string logical, string lineSource,
-        Regex regex, string code, string message, string severity = "critical")
+        bool allowNegation, Regex regex, string code, string message,
+        string severity = "critical")
     {
         Match? firstWarning = null;
         try
@@ -133,7 +135,7 @@ public static class ContentSecurityScanner
                 {
                     continue;
                 }
-                var effectiveSeverity = severity == "critical"
+                var effectiveSeverity = severity == "critical" && allowNegation
                     && HasSimpleNegation(lineSource, match.Index)
                         ? "warning"
                         : severity;
