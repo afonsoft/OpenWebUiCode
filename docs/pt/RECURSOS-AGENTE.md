@@ -346,6 +346,12 @@ ou digitadas diretamente:
   configurados com cooldown por provider.
 - **Expansão de commands** — slash commands do repo/workspace são expandidos
   server-side com overrides por run.
+- **Hardening de fronteiras** — hooks `command` de ciclo de vida executam com
+  ambiente deny-by-default (`PATH` fixo mais variáveis de correlação
+  `OPENWEBUI_*` apenas). Imports públicos de skills/plugins passam por scan
+  determinístico de segurança; artefatos com findings críticos são pulados.
+  O scan é heurístico e não substitui revisão humana nem um workflow futuro
+  de trust.
 
 ## 18. Workspace e refinamentos de UX
 
