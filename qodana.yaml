@@ -3,3 +3,7 @@ version: "1.0"
 # comercial qodana-dotnet é auto-detectado sem este arquivo e falha antes de
 # analisar quando o token de cloud não existe.
 linter: qodana-cdnet
+# qodana-cdnet não auto-detecta a solution: a documentação exige o caminho
+# relativo em dotnet.solution/project.
+dotnet:
+  solution: OpenWebUI.slnx
