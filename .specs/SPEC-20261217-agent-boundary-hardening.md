@@ -130,13 +130,13 @@ Nenhum endpoint novo. Contratos existentes permanecem compatíveis:
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** o processo servidor possui uma variável `OPENWEBUI_TEST_SECRET` com valor sensível, **when** um hook command executa `printenv`, **then** a saída não contém essa variável nem valor e contém `OPENWEBUI_PROJECT_DIR`.
-- [ ] **Given** um hook command depende de executável no PATH padrão, **when** executa `printf ok`, **then** o hook ainda executa com `PATH` mínimo funcional.
-- [ ] **Given** Markdown com comando de download pipeado para shell, **when** o scanner roda, **then** retorna finding crítico com código estável.
-- [ ] **Given** Markdown com instrução para ignorar instruções anteriores e revelar system prompt, **when** o scanner roda, **then** retorna finding crítico.
-- [ ] **Given** Markdown operacional benigno de uma skill real, **when** o scanner roda, **then** não retorna finding crítico.
-- [ ] **Given** import direto contendo skill crítica e skill benigna, **when** a importação roda, **then** somente a benigna é persistida e a crítica aparece em `Skipped`.
-- [ ] **Given** plugin com command crítico, **when** a importação roda, **then** o command não é persistido e aparece em `Skipped` com prefixo `security scan`.
+- [x] **Given** o processo servidor possui uma variável `OPENWEBUI_TEST_SECRET` com valor sensível, **when** um hook command executa `printenv`, **then** a saída não contém essa variável nem valor e contém `OPENWEBUI_PROJECT_DIR`.
+- [x] **Given** um hook command depende de executável no PATH padrão, **when** executa `printf ok`, **then** o hook ainda executa com `PATH` mínimo funcional.
+- [x] **Given** Markdown com comando de download pipeado para shell, **when** o scanner roda, **then** retorna finding crítico com código estável.
+- [x] **Given** Markdown com instrução para ignorar instruções anteriores e revelar system prompt, **when** o scanner roda, **then** retorna finding crítico.
+- [x] **Given** Markdown operacional benigno de uma skill real, **when** o scanner roda, **then** não retorna finding crítico.
+- [x] **Given** import direto contendo skill crítica e skill benigna, **when** a importação roda, **then** somente a benigna é persistida e a crítica aparece em `Skipped`.
+- [x] **Given** plugin com command crítico, **when** a importação roda, **then** o command não é persistido e aparece em `Skipped` com prefixo `security scan`.
 
 **Edge cases:**
 
@@ -157,7 +157,7 @@ Nenhum endpoint novo. Contratos existentes permanecem compatíveis:
 - [x] **T4 — Scanner red:** escrever testes falhando de findings críticos e benignos.
 - [x] **T5 — Scanner green:** implementar scanner determinístico mínimo.
 - [x] **T6 — Imports red/green:** testar e implementar bloqueio no import direto e plugin.
-- [ ] **T7 — Docs/validação:** documentar, rodar testes focados, build e suíte adequada, preencher DoD.
+- [x] **T7 — Docs/validação:** documentar, rodar testes focados, build e suíte adequada, preencher DoD.
 - [ ] **T8 — Done + PR:** marcar SPEC Done quando DoD completo, abrir PR e acompanhar CI/review.
 
 **7.1 Validation strategy**
@@ -177,13 +177,13 @@ Nenhum endpoint novo. Contratos existentes permanecem compatíveis:
 
 ## 9. Definition of Done
 
-- [ ] Todos os RFs implementados.
-- [ ] Todos os critérios de aceite cobertos por testes ou evidência equivalente.
-- [ ] Edge cases tratados.
-- [ ] `dotnet build` e testes focados passam; suíte ampla executada antes do PR.
-- [ ] Guardrails respeitados; logs sem PII/tokens.
-- [ ] Documentação EN/PT atualizada.
-- [ ] `python3 tools/check-spec-status.py` passa.
+- [x] Todos os RFs implementados.
+- [x] Todos os critérios de aceite cobertos por testes ou evidência equivalente.
+- [x] Edge cases tratados.
+- [x] `dotnet build` e testes focados passam; suíte ampla executada antes do PR.
+- [x] Guardrails respeitados; logs sem PII/tokens.
+- [x] Documentação EN/PT atualizada.
+- [x] `python3 tools/check-spec-status.py` passa.
 
 **Next action after DoD is complete:** set `Status = Done` em section 0 e abrir PR para `main`.
 
