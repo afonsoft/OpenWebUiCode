@@ -81,6 +81,20 @@ public static class ContentSecurityScanner
             return [];
         }
 
+        try
+        {
+            return ScanCore(markdown);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return [new ContentSecurityFinding(
+                "scan-error", "critical", "Falha interna do scan determinístico.")];
+        }
+    }
+
+    /// <summary>Núcleo do scan; exceções viram finding crítico em ScanMarkdown.</summary>
+    private static IReadOnlyList<ContentSecurityFinding> ScanCore(string markdown)
+    {
         var findings = new List<ContentSecurityFinding>();
         var lineSource = markdown
             .Replace("\r\n", "\n", StringComparison.Ordinal)
@@ -110,10 +124,27 @@ public static class ContentSecurityScanner
         List<ContentSecurityFinding> findings, string logical, string lineSource,
         Regex regex, string code, string message, string severity = "critical")
     {
-        Match match;
+        Match? firstWarning = null;
         try
         {
-            match = regex.Match(logical);
+            foreach (Match match in regex.Matches(logical))
+            {
+                if (!match.Success)
+                {
+                    continue;
+                }
+                var effectiveSeverity = severity == "critical"
+                    && HasSimpleNegation(lineSource, match.Index)
+                        ? "warning"
+                        : severity;
+                if (effectiveSeverity == "critical")
+                {
+                    AddFinding(findings, lineSource, match.Index,
+                        code, "critical", message);
+                    return;
+                }
+                firstWarning ??= match;
+            }
         }
         catch (RegexMatchTimeoutException)
         {
@@ -121,17 +152,21 @@ public static class ContentSecurityScanner
                 "scan-timeout", "critical", "Tempo limite do scan determinístico excedido."));
             return;
         }
-        if (!match.Success)
+        if (firstWarning is not null)
         {
-            return;
+            AddFinding(findings, lineSource, firstWarning.Index,
+                code, "warning", message);
         }
-        var lineNumber = 1 + lineSource[..match.Index].Count(c => c == '\n');
-        var effectiveSeverity = severity == "critical"
-            && HasSimpleNegation(lineSource, match.Index)
-                ? "warning"
-                : severity;
+    }
+
+    /// <summary>Adiciona finding com a linha aproximada do texto original.</summary>
+    private static void AddFinding(
+        List<ContentSecurityFinding> findings, string lineSource, int matchIndex,
+        string code, string severity, string message)
+    {
+        var lineNumber = 1 + lineSource[..matchIndex].Count(c => c == '\n');
         findings.Add(new ContentSecurityFinding(
-            code, effectiveSeverity, $"{message} Linha {lineNumber}."));
+            code, severity, $"{message} Linha {lineNumber}."));
     }
 
     /// <summary>
