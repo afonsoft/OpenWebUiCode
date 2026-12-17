@@ -29,7 +29,7 @@ public sealed class LifecycleHookService(
     internal static Func<string> HomeResolver { get; set; } =
         () => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    private readonly Func<string> homePath = homeResolver ?? HomeResolver;
+    private readonly Func<string> _homePath = homeResolver ?? HomeResolver;
 
     /// <summary>Cache por workdir — reload só quando o arquivo muda.</summary>
     private static readonly ConcurrentDictionary<string, CacheEntry> Cache = new();
@@ -74,7 +74,7 @@ public sealed class LifecycleHookService(
     /// <summary>Hooks resolvidos para o workdir (cache com invalidação por fingerprint de conteúdo).</summary>
     public IReadOnlyList<HookDefinition> Resolve(string? workdir)
     {
-        var home = homePath();
+        var home = _homePath();
         var key = workdir ?? "(none)";
         var stamp = StampOf(workdir, home);
         if (Cache.TryGetValue(key, out var hit) && hit.Stamp == stamp)
@@ -117,7 +117,7 @@ public sealed class LifecycleHookService(
         var contexts = new List<string>();
         string? updated = null;
         var trustScope = await TryScopeAsync(run, workdir, ct);
-        var home = homePath();
+        var home = _homePath();
         foreach (var hook in hooks)
         {
             if (!IsUserConfigHook(hook, home)
@@ -185,7 +185,7 @@ public sealed class LifecycleHookService(
 
     /// <summary>True quando a origem é o arquivo global do usuário.</summary>
     public bool IsUserConfigHook(HookDefinition hook) =>
-        IsUserConfigHook(hook, homePath());
+        IsUserConfigHook(hook, _homePath());
 
     /// <summary>True quando a origem é exatamente o arquivo global do usuário.</summary>
     internal static bool IsUserConfigHook(HookDefinition hook, string home)
