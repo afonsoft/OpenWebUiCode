@@ -362,8 +362,10 @@ or typed directly:
   content security scan; artifacts with critical findings are skipped. The
   scan is heuristic and does not replace human review. The hash covers only
   the hook definition, not files or scripts that the command
-  later invokes. Hooks still run as the server user and are not
-  process-sandboxed yet.
+  later invokes. Workspace hook configuration paths that cross a symlink or
+  reparse point are ignored fail-closed so a malicious checkout cannot expose
+  files outside the workspace as hook definitions. Hooks still run as the
+  server user and are not process-sandboxed yet.
 
 ## 18. Workspace & UX refinements
 

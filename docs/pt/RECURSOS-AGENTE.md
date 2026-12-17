@@ -366,8 +366,11 @@ ou digitadas diretamente:
   skills/plugins passam por scan determinístico de segurança; artefatos com
   findings críticos são pulados. O scan é heurístico e não substitui revisão
   humana. O hash cobre apenas a definição do hook, não arquivos ou scripts
-  que o comando invoca depois. Hooks ainda rodam como o
-  usuário do servidor e ainda não têm sandbox de processo.
+  que o comando invoca depois. Caminhos de configuração de hooks do workspace
+  que atravessam symlink/reparse point são ignorados em fail-closed para que
+  um checkout malicioso não exponha arquivos fora do workspace como definições
+  de hook. Hooks ainda rodam como o usuário do servidor e ainda não têm
+  sandbox de processo.
 
 ## 18. Workspace e refinamentos de UX
 
