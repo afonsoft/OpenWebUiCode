@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using OpenWebUI.Domain;
-using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools;
@@ -21,22 +21,41 @@ public sealed class LifecycleHookService(
     CommandHookRunner commands,
     PromptHookEvaluator prompts,
     RunEventWriter? events,
+    HookTrustService trust,
+    Func<string>? homeResolver = null,
     ILogger<LifecycleHookService>? log = null)
 {
+    /// <summary>Seam de isolamento do HOME da conta do servidor nos testes.</summary>
+    internal static Func<string> HomeResolver { get; set; } =
+        () => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    private readonly Func<string> homePath = homeResolver ?? HomeResolver;
+
     /// <summary>Cache por workdir — reload só quando o arquivo muda.</summary>
     private static readonly ConcurrentDictionary<string, CacheEntry> Cache = new();
 
     private sealed record CacheEntry(
-        DateTime LoadedAt, List<HookDefinition> Hooks, long Stamp);
+        List<HookDefinition> Hooks, string Stamp);
 
-    /// <summary>Stamp = soma dos ticks dos arquivos fonte existentes.</summary>
-    private static long StampOf(string? workdir, string home)
-    {
-        var stamp = SourcesOf(workdir, home)
-            .Where(File.Exists)
-            .Sum(p => new FileInfo(p).LastWriteTimeUtc.Ticks);
-        return stamp;
-    }
+    /// <summary>
+    /// Fingerprint dos arquivos fonte. O conteúdo entra no stamp porque o
+    /// trust é do hash semântico: editar o arquivo preservando mtime não pode
+    /// deixar uma versão antiga aprovada executando como se fosse a atual.
+    /// </summary>
+    private static string StampOf(string? workdir, string home) =>
+        string.Join('\n', SourcesOf(workdir, home).Select(path =>
+        {
+            try
+            {
+                using var stream = File.OpenRead(path);
+                return path + "\0" + Convert.ToHexString(SHA256.HashData(stream));
+            }
+            catch (Exception ex) when (ex is FileNotFoundException
+                or DirectoryNotFoundException)
+            {
+                return path + "\0missing";
+            }
+        }));
 
     /// <summary>Caminhos-fonte consultados (mesma ordem do loader).</summary>
     private static IEnumerable<string> SourcesOf(string? workdir, string home)
@@ -52,10 +71,10 @@ public sealed class LifecycleHookService(
         yield return Path.Combine(home, ".config", "openwebui", "hooks.json");
     }
 
-    /// <summary>Hooks resolvidos para o workdir (cache com invalidação por mtime).</summary>
+    /// <summary>Hooks resolvidos para o workdir (cache com invalidação por fingerprint de conteúdo).</summary>
     public IReadOnlyList<HookDefinition> Resolve(string? workdir)
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = homePath();
         var key = workdir ?? "(none)";
         var stamp = StampOf(workdir, home);
         if (Cache.TryGetValue(key, out var hit) && hit.Stamp == stamp)
@@ -63,7 +82,7 @@ public sealed class LifecycleHookService(
             return hit.Hooks;
         }
         var hooks = HookConfigLoader.Load(workdir, log, home);
-        Cache[key] = new CacheEntry(DateTime.UtcNow, hooks, stamp);
+        Cache[key] = new CacheEntry(hooks, stamp);
         return hooks;
     }
 
@@ -97,8 +116,18 @@ public sealed class LifecycleHookService(
         var payload = BuildPayload(eventName, workdir, run, toolName, payloadExtra);
         var contexts = new List<string>();
         string? updated = null;
+        var trustScope = await TryScopeAsync(run, workdir, ct);
+        var home = homePath();
         foreach (var hook in hooks)
         {
+            if (!IsUserConfigHook(hook, home)
+                && !await IsTrustedAsync(run, trustScope, hook, ct))
+            {
+                await AuditUntrustedAsync(run, eventName, hook,
+                    trustScope, ct);
+                continue;
+            }
+
             var sw = Stopwatch.StartNew();
             var outcome = hook.Type.Equals("prompt", StringComparison.OrdinalIgnoreCase)
                 ? await prompts.EvaluateAsync(hook, payload, run, ct)
@@ -117,6 +146,54 @@ public sealed class LifecycleHookService(
         }
         return new HookOutcome(HookDecision.Approve, null, null,
             updated, contexts);
+    }
+
+    /// <summary>Escopo de trust da run; erro falha fechado para hooks do workspace.</summary>
+    private async Task<string?> TryScopeAsync(
+        ChatRun run, string? workdir, CancellationToken ct)
+    {
+        try
+        {
+            return await trust.ScopeAsync(run.UserId, run.ChatId, workdir, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log?.LogWarning(ex, "Hooks: falha ao resolver trust scope — hooks do workspace serão pulados.");
+            return null;
+        }
+    }
+
+    /// <summary>Consulta fail-closed do grant para um hook.</summary>
+    private async Task<bool> IsTrustedAsync(
+        ChatRun run, string? scope, HookDefinition hook, CancellationToken ct)
+    {
+        if (scope is null)
+        {
+            return false;
+        }
+        try
+        {
+            return await trust.IsTrustedAsync(run.UserId, scope,
+                HookTrustService.HashOf(hook), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log?.LogWarning(ex, "Hooks: falha ao consultar trust — hook {Source} pulado.", hook.Source);
+            return false;
+        }
+    }
+
+    /// <summary>True quando a origem é o arquivo global do usuário.</summary>
+    public bool IsUserConfigHook(HookDefinition hook) =>
+        IsUserConfigHook(hook, homePath());
+
+    /// <summary>True quando a origem é exatamente o arquivo global do usuário.</summary>
+    internal static bool IsUserConfigHook(HookDefinition hook, string home)
+    {
+        var userFile = Path.GetFullPath(
+            Path.Combine(home, ".config", "openwebui", "hooks.json"));
+        return string.Equals(Path.GetFullPath(hook.Source), userFile,
+            StringComparison.Ordinal);
     }
 
     /// <summary>Payload JSON do evento nos campos do protocolo (RF-001).</summary>
@@ -148,6 +225,34 @@ public sealed class LifecycleHookService(
             }
         }
         return JsonSerializer.SerializeToElement(dict);
+    }
+
+    /// <summary>Auditoria de hook pulado por falta de trust — nunca executa o conteúdo.</summary>
+    private async Task AuditUntrustedAsync(
+        ChatRun run, string eventName, HookDefinition hook,
+        string? trustScope, CancellationToken ct)
+    {
+        if (events is null)
+        {
+            return;
+        }
+        try
+        {
+            await events.AppendAsync(run.Id, "hook.decision", new
+            {
+                @event = eventName,
+                hook = hook.Source,
+                type = hook.Type,
+                decision = "untrusted",
+                trustHash = HookTrustService.HashOf(hook),
+                trustScope,
+                latencyMs = 0,
+            }, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log?.LogWarning(ex, "Hooks: auditoria de untrusted falhou (run {Run}).", run.Id);
+        }
     }
 
     /// <summary>Auditoria por decisão (RF-008): evento durável na run.</summary>

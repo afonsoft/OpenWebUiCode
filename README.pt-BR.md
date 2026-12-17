@@ -270,8 +270,10 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
 - **Hooks de ciclo de vida** — hooks de comando (`{matcher, command}`) e de
   prompt em `PreToolUse`/`PostToolUse`/`Stop`/`SessionStart`/`SessionEnd`/
   `SubagentStop`/`Notification`/`UserPromptSubmit`/`PreCompact`, configurados
-  via `.openwebui/hooks.json`; decisões de bloqueio injetam notas de steering
-  na rodada seguinte.
+  via `.openwebui/hooks.json`; hooks de workspace/repo só executam depois que
+  o hash exato do conteúdo é aprovado para o escopo usuário+repo/path, e
+  hooks sem trust são auditados como `untrusted` sem bloquear a run. Decisões
+  de bloqueio injetam notas de steering na rodada seguinte.
 - **Permissão inteligente (juiz LLM)** — preset `smart` auto-responde pedidos
   de baixo risco e escala o restante por um classificador LLM por run, com
   nonce no prompt e dedup por sessão.

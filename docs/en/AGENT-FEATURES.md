@@ -345,9 +345,25 @@ or typed directly:
   server-side with per-run overrides.
 - **Boundary hardening** — lifecycle `command` hooks run with a
   deny-by-default environment (fixed `PATH` plus `OPENWEBUI_*` correlation
-  variables only). Public skill/plugin imports pass a deterministic content
-  security scan; artifacts with critical findings are skipped. The scan is
-  heuristic and does not replace human review or a future trust workflow.
+  variables only). Workspace/repo lifecycle hooks (`command` and `prompt`)
+  no longer execute implicitly: the exact hook content hash must be approved
+  for the current user and scope (`repo:{owner/repo}` for a bound repository,
+  `path:{workdir}` for scratch/unbound workspaces). `GET /api/v1/workspace/repo/hooks`
+  exposes `trustHash`, `trusted`, `trustScope` and `userConfig`;
+  `POST …/hooks/trust` approves hashes currently resolved and
+  `DELETE …/hooks/trust/{hash}` revokes them. Editing the hook changes the
+  hash and implicitly disables it again; hooks in the server account's
+  `~/.config/openwebui/hooks.json` remain trusted operator configuration and are
+  hidden from non-admin `GET` responses because their commands may contain
+  operator-only paths, endpoints, or secrets. Admin `PUT …/hooks`
+  auto-approves only the native `.openwebui/hooks.json` it writes, while
+  `POST …/hooks/test` is admin-only. Untrusted hooks are skipped fail-closed
+  and audited as `untrusted`. Public skill/plugin imports pass a deterministic
+  content security scan; artifacts with critical findings are skipped. The
+  scan is heuristic and does not replace human review. The hash covers only
+  the hook definition, not files or scripts that the command
+  later invokes. Hooks still run as the server user and are not
+  process-sandboxed yet.
 
 ## 18. Workspace & UX refinements
 

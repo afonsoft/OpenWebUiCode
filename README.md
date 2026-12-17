@@ -268,7 +268,10 @@ context-tooling design shaped several features below.
 - **Lifecycle hooks** — command (`{matcher, command}`) and prompt hooks across
   `PreToolUse`/`PostToolUse`/`Stop`/`SessionStart`/`SessionEnd`/`SubagentStop`/
   `Notification`/`UserPromptSubmit`/`PreCompact`, configured via `.openwebui/
-  hooks.json`; block decisions inject steering notes into the next round.
+  hooks.json`; workspace/repo hooks execute only after their exact content hash
+  is approved for the user+repo/path scope, with failures audited as `untrusted`
+  instead of blocking the run. Block decisions inject steering notes into the
+  next round.
 - **Smart permission (LLM judge)** — `smart` preset auto-answers low-risk asks
   and escalates the rest through a per-run LLM classifier with nonce prompt and
   session dedup.

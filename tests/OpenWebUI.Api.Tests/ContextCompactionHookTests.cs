@@ -97,8 +97,25 @@ public class ContextCompactionHookTests
             new AsyncCompactionScheduler());
     }
 
-    private LifecycleHookService CommandOnlyHooks() =>
-        new(new CommandHookRunner(), prompts: null!, events: null);
+    private async Task<LifecycleHookService> CommandOnlyHooksAsync(AppDbContext db)
+    {
+        var config = new ConfigService(db, TestCache.Create());
+        var trust = new HookTrustService(config,
+            new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
+        var hooks = new LifecycleHookService(new CommandHookRunner(),
+            prompts: null!, events: null, trust,
+            homeResolver: () => _home);
+        await ApproveWorkspaceHooksAsync(hooks, trust);
+        return hooks;
+    }
+
+    private async Task ApproveWorkspaceHooksAsync(
+        LifecycleHookService hooks, HookTrustService trust)
+    {
+        var scope = await trust.ScopeAsync("u1", "c1", _dir, CancellationToken.None);
+        await trust.ApproveAsync("u1", scope,
+            hooks.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
+    }
 
     private static List<ChatCompletionMessage> Msgs(int n, int chars = 10) =>
         [.. Enumerable.Range(0, n).Select(i =>
@@ -136,7 +153,7 @@ public class ContextCompactionHookTests
         await using var db = NewDb();
         Seed(db);
         var sum = new CaptureSummarizer("RESUMO");
-        var svc = await NewService(db, sum, CommandOnlyHooks());
+        var svc = await NewService(db, sum, await CommandOnlyHooksAsync(db));
 
         var ok = await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
@@ -162,7 +179,7 @@ public class ContextCompactionHookTests
         await using var db = NewDb();
         Seed(db);
         var sum = new CaptureSummarizer("RESUMO");
-        var svc = await NewService(db, sum, CommandOnlyHooks());
+        var svc = await NewService(db, sum, await CommandOnlyHooksAsync(db));
 
         var ok = await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
@@ -195,8 +212,12 @@ public class ContextCompactionHookTests
             (req, uid, ct) => Task.FromResult(new ProviderCompletion(
                 "{\"pass\":true,\"updatedInput\":\"PROMPT-CUSTOM\",\"additionalContext\":\"CTX-P\"}",
                 [], "[]")));
+        var trust = new HookTrustService(config,
+            new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var hooks = new LifecycleHookService(
-            new CommandHookRunner(), prompts, events: null);
+            new CommandHookRunner(), prompts, events: null, trust,
+            homeResolver: () => _home);
+        await ApproveWorkspaceHooksAsync(hooks, trust);
         var sum = new CaptureSummarizer("RESUMO");
         var svc = await NewService(db, sum, hooks, config);
 
@@ -223,7 +244,7 @@ public class ContextCompactionHookTests
         await using var db = NewDb();
         Seed(db);
         var sum = new CaptureSummarizer("RESUMO");
-        var svc = await NewService(db, sum, CommandOnlyHooks());
+        var svc = await NewService(db, sum, await CommandOnlyHooksAsync(db));
 
         var ok = await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
@@ -249,7 +270,7 @@ public class ContextCompactionHookTests
         await using var db = NewDb();
         Seed(db);
         var sum = new CaptureSummarizer("RESUMO");
-        var svc = await NewService(db, sum, CommandOnlyHooks());
+        var svc = await NewService(db, sum, await CommandOnlyHooksAsync(db));
 
         await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);

@@ -358,6 +358,7 @@ builder.Services.AddScoped<IBuiltinChatTool, ToolSearchBuiltinTool>();
 // Plan mode v2 (SPEC-20261031): write_plan + diretório de planos.
 // Lifecycle hooks (SPEC-20261031): command runner + evaluator + orquestrador.
 builder.Services.AddSingleton<CommandHookRunner>();
+builder.Services.AddScoped<HookTrustService>();
 builder.Services.AddScoped<LifecycleHookService>();
 builder.Services.AddScoped<IBuiltinChatTool, WritePlanBuiltinTool>();
 // Agent teams (SPEC-20261021-harness-seams RF-E2).

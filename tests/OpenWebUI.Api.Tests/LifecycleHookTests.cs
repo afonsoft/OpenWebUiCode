@@ -1,7 +1,10 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
 
@@ -259,8 +262,18 @@ public class LifecycleHookTests
               {"hooks": [{"type": "command", "command": "echo '{\"decision\":\"approve\"}'"}]},
               {"hooks": [{"type": "command", "command": "echo b>&2; exit 2"}]}]}}
             """);
+        var opts = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"hook-lifecycle-{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new AppDbContext(opts);
+        var config = new ConfigService(db, TestCache.Create());
+        var trust = new HookTrustService(config,
+            new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var svc = new LifecycleHookService(new CommandHookRunner(),
-            prompts: null!, events: null);
+            prompts: null!, events: null, trust, homeResolver: () => _home);
+        var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
+        await trust.ApproveAsync("u", scope,
+            svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
         var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "anything", null, CancellationToken.None);

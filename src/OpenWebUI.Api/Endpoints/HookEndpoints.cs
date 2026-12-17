@@ -1,6 +1,4 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -21,14 +19,16 @@ public static class HookEndpoints
         var repo = app.MapGroup("/api/v1/workspace/repo").RequireAuthorization();
         repo.MapGet("/hooks", ListAsync);
         repo.MapPut("/hooks", PutAsync);
+        repo.MapPost("/hooks/trust", TrustAsync);
+        repo.MapDelete("/hooks/trust/{hash}", RevokeAsync);
         repo.MapPost("/hooks/test", TestAsync);
     }
 
-    /// <summary><c>GET …/hooks</c> — hooks resolvidos com origem.</summary>
+    /// <summary><c>GET …/hooks</c> — hooks resolvidos; configuração do servidor só para admin.</summary>
     private static async Task<IResult> ListAsync(
         string? chatId, HttpContext http, AppDbContext db,
         WorkspaceRepoService repos, LifecycleHookService service,
-        CancellationToken ct)
+        HookTrustService trust, CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);
         if (user is null)
@@ -36,10 +36,32 @@ public static class HookEndpoints
             return Results.Unauthorized();
         }
         var workdir = await repos.ResolveWorkdirAsync(user.Id, chatId, ct);
+        var scope = await trust.ScopeAsync(user.Id, chatId, workdir, ct);
+        var trusted = await trust.TrustedHashesAsync(user.Id, scope, ct);
+        var isAdmin = user.Role == "admin";
         var hooks = service.Resolve(workdir)
-            .Select(h => new HookItem(
-                h.Event, h.Matcher, h.Type, h.Command,
-                h.TimeoutSeconds, h.Source))
+            // Hooks da conta do servidor podem carregar paths internos,
+            // endpoints ou segredos embutidos pelo operador. Eles executam
+            // para todas as contas, mas só admins podem inspecioná-los.
+            .Where(h => isAdmin || !service.IsUserConfigHook(h))
+            .Select(h =>
+            {
+                var hash = HookTrustService.HashOf(h);
+                var userConfig = service.IsUserConfigHook(h);
+                return new
+                {
+                    h.Event,
+                    h.Matcher,
+                    h.Type,
+                    h.Command,
+                    h.TimeoutSeconds,
+                    h.Source,
+                    TrustHash = hash,
+                    Trusted = userConfig || trusted.Contains(hash),
+                    TrustScope = scope,
+                    UserConfig = userConfig,
+                };
+            })
             .ToList();
         return Results.Ok(hooks);
     }
@@ -48,7 +70,8 @@ public static class HookEndpoints
     private static async Task<IResult> PutAsync(
         string? chatId, JsonElement body, HttpContext http,
         AppDbContext db, WorkspaceRepoService repos,
-        LifecycleHookService service, CancellationToken ct)
+        LifecycleHookService service, HookTrustService trust,
+        CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);
         if (user is null)
@@ -60,21 +83,105 @@ public static class HookEndpoints
             return Results.Forbid();
         }
         var workdir = await repos.ResolveWorkdirAsync(user.Id, chatId, ct);
-        if (workdir is null)
-        {
-            return Results.NotFound(
-                new { detail = "Nenhum repositório vinculado.", bound = false });
-        }
         var dir = Path.Combine(workdir, ".openwebui");
         Directory.CreateDirectory(dir);
-        await File.WriteAllTextAsync(
-            Path.Combine(dir, "hooks.json"), body.GetRawText(), ct);
-        // Invalida o cache local (stamp muda no próximo resolve).
+        var file = Path.Combine(dir, "hooks.json");
+        await File.WriteAllTextAsync(file, body.GetRawText(), ct);
+
+        // A escrita admin do arquivo nativo já é uma aprovação explícita:
+        // sem isso o próprio fluxo de configuração criaria hooks mortos até
+        // um segundo POST. Hooks vindos das outras fontes seguem exigindo
+        // trust separado.
+        var scope = await trust.ScopeAsync(user.Id, chatId, workdir, ct);
+        var native = Path.GetFullPath(file);
+        var resolved = service.Resolve(workdir).ToList();
+        var hashes = resolved
+            .Where(h => string.Equals(Path.GetFullPath(h.Source), native,
+                StringComparison.Ordinal))
+            .Select(HookTrustService.HashOf)
+            .ToList();
+        await trust.ApproveAsync(user.Id, scope, hashes, ct);
         return Results.Ok(new
         {
-            written = $"{".openwebui"}/hooks.json",
-            hooks = service.Resolve(workdir).Count,
+            written = ".openwebui/hooks.json",
+            hooks = resolved.Count,
+            trusted = hashes.Count,
         });
+    }
+
+    /// <summary><c>POST …/hooks/trust</c> — aprova hashes atualmente resolvidos.</summary>
+    private static async Task<IResult> TrustAsync(
+        string? chatId, JsonElement body, HttpContext http,
+        AppDbContext db, WorkspaceRepoService repos,
+        LifecycleHookService service, HookTrustService trust,
+        CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        if (!body.TryGetProperty("hashes", out var raw)
+            || raw.ValueKind != JsonValueKind.Array)
+        {
+            return Results.BadRequest(new { detail = "hashes é obrigatório." });
+        }
+        var elements = raw.EnumerateArray().ToList();
+        if (elements.Count == 0
+            || elements.Any(h => h.ValueKind != JsonValueKind.String))
+        {
+            return Results.BadRequest(new { detail = "hashes deve conter SHA-256 hex." });
+        }
+        var hashes = elements.Select(h => h.GetString()!).ToList();
+        if (hashes.Any(h => !HookTrustService.IsValidHash(h)))
+        {
+            return Results.BadRequest(new { detail = "hashes deve conter SHA-256 hex." });
+        }
+
+        var workdir = await repos.ResolveWorkdirAsync(user.Id, chatId, ct);
+        var resolvedHashes = service.Resolve(workdir)
+            .Where(h => !service.IsUserConfigHook(h))
+            .Select(HookTrustService.HashOf)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var normalized = hashes.Select(h => h.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToList();
+        if (normalized.Any(h => !resolvedHashes.Contains(h)))
+        {
+            return Results.NotFound(new { detail = "Hash não pertence aos hooks resolvidos." });
+        }
+
+        var scope = await trust.ScopeAsync(user.Id, chatId, workdir, ct);
+        var added = await trust.ApproveAsync(user.Id, scope, normalized, ct);
+        return Results.Ok(new
+        {
+            scope,
+            approved = added.Count,
+            trusted = normalized,
+        });
+    }
+
+    /// <summary><c>DELETE …/hooks/trust/{hash}</c> — revoga um hash do escopo.</summary>
+    private static async Task<IResult> RevokeAsync(
+        string hash, string? chatId, HttpContext http,
+        AppDbContext db, WorkspaceRepoService repos,
+        HookTrustService trust, CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        if (!HookTrustService.IsValidHash(hash))
+        {
+            return Results.BadRequest(new { detail = "hash deve ser SHA-256 hex." });
+        }
+        var workdir = await repos.ResolveWorkdirAsync(user.Id, chatId, ct);
+        var scope = await trust.ScopeAsync(user.Id, chatId, workdir, ct);
+        var revoked = await trust.RevokeAsync(user.Id, scope, hash, ct);
+        if (!revoked)
+        {
+            return Results.NotFound(new { detail = "Hash não possui grant neste escopo." });
+        }
+        return Results.Ok(new { scope, revoked });
     }
 
     /// <summary><c>POST …/hooks/test</c> — dry-run de um hook command.</summary>
@@ -87,6 +194,10 @@ public static class HookEndpoints
         if (user is null)
         {
             return Results.Unauthorized();
+        }
+        if (user.Role != "admin")
+        {
+            return Results.Forbid();
         }
         var command = body.TryGetProperty("command", out var c)
             && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
@@ -109,7 +220,7 @@ public static class HookEndpoints
         var payload = body.TryGetProperty("payload", out var p)
             ? p : JsonSerializer.SerializeToElement(new { });
         var raw = await runner.ExecAsync(hook, payload,
-            workdir ?? Directory.GetCurrentDirectory(), null, null, ct);
+            workdir, null, null, ct);
         return Results.Ok(new
         {
             exitCode = raw.ExitCode,
@@ -118,9 +229,4 @@ public static class HookEndpoints
             timedOut = raw.TimedOut,
         });
     }
-
-    /// <summary>Item da listagem de hooks.</summary>
-    public sealed record HookItem(
-        string Event, string? Matcher, string Type, string Command,
-        int TimeoutSeconds, string Source);
 }
