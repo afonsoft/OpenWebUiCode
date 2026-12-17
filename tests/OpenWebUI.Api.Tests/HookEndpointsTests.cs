@@ -189,6 +189,43 @@ public class HookEndpointsTests
     }
 
     [Test]
+    public async Task HooksGet_SymlinkParaConfigServidor_NaoExpoeConteudo()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("symlink requer privilégio no Windows");
+        }
+        var configDir = Path.Combine(_homeRoot, ".config", "openwebui");
+        var file = Path.Combine(configDir, "hooks.json");
+        Directory.CreateDirectory(configDir);
+        await File.WriteAllTextAsync(file, """
+            {"hooks":{"PreToolUse":[{"matcher":"shell_.*","hooks":[
+              {"type":"command","command":"echo operator-only","timeout":30}]}]}}
+            """);
+        try
+        {
+            UseToken(_user.Token);
+            var chatId = await CreateChatAsync();
+            var workdir = Path.Combine(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
+            var hookDir = Path.Combine(workdir, ".openwebui");
+            Directory.CreateDirectory(hookDir);
+            File.CreateSymbolicLink(Path.Combine(hookDir, "hooks.json"), file);
+
+            var hooks = await GetHooksAsync(_client, chatId);
+
+            Assert.That(hooks.Any(h =>
+                h.GetProperty("command").GetString() == "echo operator-only"), Is.False);
+        }
+        finally
+        {
+            if (File.Exists(file))
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
+    [Test]
     public async Task TrustEndpoint_HashInvalidoOuDesconhecido_FalhaSemAlterar()
     {
         UseToken(_user.Token);

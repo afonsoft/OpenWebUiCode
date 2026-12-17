@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools;
 
@@ -33,12 +34,17 @@ public static class HookConfigLoader
         var hooks = new List<HookDefinition>();
         if (!string.IsNullOrWhiteSpace(workdir))
         {
-            LoadFile(hooks, Path.Combine(workdir, ".openwebui", "hooks.json"), log);
-            LoadFile(hooks, Path.Combine(workdir, ".devin", "hooks.v1.json"), log);
-            LoadKey(hooks, Path.Combine(workdir, ".devin", "config.json"), "hooks", log);
+            LoadWorkspaceFile(hooks,
+                Path.Combine(workdir, ".openwebui", "hooks.json"), workdir, log);
+            LoadWorkspaceFile(hooks,
+                Path.Combine(workdir, ".devin", "hooks.v1.json"), workdir, log);
+            LoadWorkspaceKey(hooks,
+                Path.Combine(workdir, ".devin", "config.json"), "hooks", workdir, log);
             var claude = Path.Combine(workdir, ".claude");
-            LoadKey(hooks, Path.Combine(claude, "settings.json"), "hooks", log);
-            LoadKey(hooks, Path.Combine(claude, "settings.local.json"), "hooks", log);
+            LoadWorkspaceKey(hooks,
+                Path.Combine(claude, "settings.json"), "hooks", workdir, log);
+            LoadWorkspaceKey(hooks,
+                Path.Combine(claude, "settings.local.json"), "hooks", workdir, log);
         }
         home ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrEmpty(home))
@@ -46,6 +52,36 @@ public static class HookConfigLoader
             LoadFile(hooks, Path.Combine(home, ".config", "openwebui", "hooks.json"), log);
         }
         return hooks;
+    }
+
+    /// <summary>
+    /// Arquivo de workspace só é lido quando o caminho dentro do checkout não
+    /// atravessa symlink/reparse point. Repositórios são conteúdo hostil: um
+    /// link poderia transformar arquivos fora do workspace em hooks visíveis.
+    /// </summary>
+    private static void LoadWorkspaceFile(
+        List<HookDefinition> hooks, string path, string workdir, ILogger? log)
+    {
+        if (RepoFileIndexService.HasReparsePointInPath(workdir, path))
+        {
+            log?.LogWarning(
+                "Hooks: {Path} atravessa symlink/reparse point — ignorado.", path);
+            return;
+        }
+        LoadFile(hooks, path, log);
+    }
+
+    /// <summary>Variante de settings JSON da guarda de symlink do workspace.</summary>
+    private static void LoadWorkspaceKey(
+        List<HookDefinition> hooks, string path, string key, string workdir, ILogger? log)
+    {
+        if (RepoFileIndexService.HasReparsePointInPath(workdir, path))
+        {
+            log?.LogWarning(
+                "Hooks: {Path} atravessa symlink/reparse point — ignorado.", path);
+            return;
+        }
+        LoadKey(hooks, path, key, log);
     }
 
     /// <summary>Arquivo inteiro = definição (nativo + hooks.v1).</summary>
