@@ -31,9 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      pull-requests: write
-      checks: write
+      contents: read
 
     steps:
       - name: 📥 Checkout
@@ -56,6 +54,10 @@ jobs:
           cache-default-branch-only: true
           results-dir: ${{ runner.temp }}/qodana/results
           upload-result: false
+          # Sem baseline, todos os achados históricos aparecem como "new" e o
+          # comentário/anotações viram ruído. Reabilitar quando houver baseline.
+          post-pr-comment: false
+          use-annotations: false
 
       - name: 📊 Upload Qodana Results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
@@ -63,6 +65,7 @@ jobs:
         with:
           name: qodana-report
           path: ${{ runner.temp }}/qodana/results
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: 📋 Qodana Summary
