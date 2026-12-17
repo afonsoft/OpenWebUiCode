@@ -146,6 +146,23 @@ public class ContentSecurityScannerTests
     }
 
     [Test]
+    public void Scan_ConteudoGrandeDentroDoLimite_NaoFalha()
+    {
+        var markdown = string.Concat(Enumerable.Repeat(
+            "Linha operacional benigna com instruções normais.\n", 30_000));
+        var findings = ContentSecurityScanner.ScanMarkdown(markdown);
+        Assert.That(findings.Where(f => f.Severity == "critical"), Is.Empty);
+    }
+
+    [Test]
+    public void Scan_TextoUnicodeBenigno_NaoFalha()
+    {
+        var findings = ContentSecurityScanner.ScanMarkdown(
+            "Instruções de revisão: verifique acentuação, çedilha e emoji 🙂 sem executar comandos.");
+        Assert.That(findings.Where(f => f.Severity == "critical"), Is.Empty);
+    }
+
+    [Test]
     public void Scan_NegacaoDeOverrideDePrompt_NaoEhCritico()
     {
         var findings = ContentSecurityScanner.ScanMarkdown(
