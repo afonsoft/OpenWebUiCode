@@ -140,3 +140,14 @@ public sealed class IsolateEnvironmentAttribute : Attribute, ITestAction
         }
     }
 }
+
+/// <summary>Ambiente mínimo para serviços que dependem de ContentRootPath.</summary>
+internal sealed class TestHostEnvironment(string contentRoot)
+    : Microsoft.Extensions.Hosting.IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = "Test";
+    public string ApplicationName { get; set; } = "tests";
+    public string ContentRootPath { get; set; } = contentRoot;
+    public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } =
+        new Microsoft.Extensions.FileProviders.NullFileProvider();
+}

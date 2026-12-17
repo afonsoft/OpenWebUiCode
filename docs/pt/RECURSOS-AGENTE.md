@@ -348,10 +348,29 @@ ou digitadas diretamente:
   server-side com overrides por run.
 - **Hardening de fronteiras** — hooks `command` de ciclo de vida executam com
   ambiente deny-by-default (`PATH` fixo mais variáveis de correlação
-  `OPENWEBUI_*` apenas). Imports públicos de skills/plugins passam por scan
-  determinístico de segurança; artefatos com findings críticos são pulados.
-  O scan é heurístico e não substitui revisão humana nem um workflow futuro
-  de trust.
+  `OPENWEBUI_*` apenas). Hooks de ciclo de vida vindos de workspace/repo
+  (`command` e `prompt`) não executam mais implicitamente: o hash exato do
+  conteúdo precisa ser aprovado para o usuário e escopo atuais
+  (`repo:{owner/repo}` em repositório vinculado, `path:{workdir}` em
+  scratch/sem binding). `GET /api/v1/workspace/repo/hooks` expõe
+  `trustHash`, `trusted`, `trustScope` e `userConfig`;
+  `POST …/hooks/trust` aprova hashes atualmente resolvidos e
+  `DELETE …/hooks/trust/{hash}` revoga. Editar o hook muda o hash e o desativa
+  implicitamente; hooks da conta do servidor em
+  `~/.config/openwebui/hooks.json` continuam confiáveis como configuração do
+  operador e ficam ocultos do `GET` para não admins, porque podem conter paths,
+  endpoints ou segredos do operador. O `PUT …/hooks`
+  admin auto-aprova apenas o `.openwebui/hooks.json` nativo que ele grava, e
+  `POST …/hooks/test` passa a ser admin-only. Hooks não confiáveis são pulados
+  em fail-closed e auditados como `untrusted`. Imports públicos de
+  skills/plugins passam por scan determinístico de segurança; artefatos com
+  findings críticos são pulados. O scan é heurístico e não substitui revisão
+  humana. O hash cobre apenas a definição do hook, não arquivos ou scripts
+  que o comando invoca depois. Caminhos de configuração de hooks do workspace
+  que atravessam symlink/reparse point são ignorados em fail-closed para que
+  um checkout malicioso não exponha arquivos fora do workspace como definições
+  de hook. Hooks ainda rodam como o usuário do servidor e ainda não têm
+  sandbox de processo.
 
 ## 18. Workspace e refinamentos de UX
 
