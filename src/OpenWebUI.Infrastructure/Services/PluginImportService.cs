@@ -62,9 +62,9 @@ public sealed partial class PluginImportService(
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
         await ImportManifestSkillsAsync(manifest, files, http, owner, repo,
-            branch, now, linked.Token, importedSkills, skipped);
+            branch, now, linked.Token, importedSkills, skipped, warnings);
         await ImportManifestCommandsAsync(manifest, files, http, owner, repo,
-            branch, now, linked.Token, importedSkills, skipped);
+            branch, now, linked.Token, importedSkills, skipped, warnings);
         await ImportManifestMcpsAsync(manifest, warnings, now, linked.Token,
             importedMcps);
 
@@ -78,7 +78,7 @@ public sealed partial class PluginImportService(
         JsonElement manifest, List<string> files, HttpClient http,
         string owner, string repo, string branch, long now,
         CancellationToken ct, List<string> importedSkills,
-        List<PluginImportSkip> skipped)
+        List<PluginImportSkip> skipped, List<string> warnings)
     {
         foreach (var path in StringsOf(manifest, "skills"))
         {
@@ -101,6 +101,10 @@ public sealed partial class PluginImportService(
                 var (name, description, content, allowedTools) =
                     SkillImportService.ParseSkillMarkdown(body);
                 var skillName = string.IsNullOrWhiteSpace(name) ? path : name;
+                if (!PassesSecurityScan(body, $"skills:{path}", skipped, warnings))
+                {
+                    continue;
+                }
                 await UpsertSkillAsync(skillName, description, content, allowedTools, now, ct);
                 importedSkills.Add(skillName);
             }
@@ -117,7 +121,7 @@ public sealed partial class PluginImportService(
         JsonElement manifest, List<string> files, HttpClient http,
         string owner, string repo, string branch, long now,
         CancellationToken ct, List<string> importedSkills,
-        List<PluginImportSkip> skipped)
+        List<PluginImportSkip> skipped, List<string> warnings)
     {
         foreach (var path in StringsOf(manifest, "commands"))
         {
@@ -139,6 +143,10 @@ public sealed partial class PluginImportService(
                     continue;
                 }
                 var name = Path.GetFileNameWithoutExtension(resolved);
+                if (!PassesSecurityScan(body, $"commands:{path}", skipped, warnings))
+                {
+                    continue;
+                }
                 await UpsertSkillAsync(name, $"Plugin command {name}", body, null, now, ct);
                 importedSkills.Add(name);
             }
@@ -214,6 +222,30 @@ public sealed partial class PluginImportService(
             existing.AllowedTools = allowedTools;
             existing.UpdatedAt = now;
         }
+    }
+
+    /// <summary>Aplica o scan determinístico; critical bloqueia e warning informa.</summary>
+    private static bool PassesSecurityScan(
+        string body, string artifact,
+        List<PluginImportSkip> skipped, List<string> warnings)
+    {
+        var findings = ContentSecurityScanner.ScanMarkdown(body);
+        foreach (var warning in findings.Where(f => f.Severity == "warning"))
+        {
+            warnings.Add($"{artifact}: {warning.Code} — {warning.Message}");
+        }
+        var critical = findings
+            .Where(f => f.Severity == "critical")
+            .Select(f => f.Code)
+            .Distinct()
+            .ToList();
+        if (critical.Count == 0)
+        {
+            return true;
+        }
+        skipped.Add(new PluginImportSkip(artifact,
+            $"security scan: {string.Join(", ", critical)}"));
+        return false;
     }
 
     /// <summary>Path de entrada ("skills/foo" ou "skills/foo/SKILL.md")

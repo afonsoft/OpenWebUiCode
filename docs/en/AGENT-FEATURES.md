@@ -343,6 +343,11 @@ or typed directly:
   with a per-provider cooldown.
 - **Command expansion** — repo/workspace slash commands are expanded
   server-side with per-run overrides.
+- **Boundary hardening** — lifecycle `command` hooks run with a
+  deny-by-default environment (fixed `PATH` plus `OPENWEBUI_*` correlation
+  variables only). Public skill/plugin imports pass a deterministic content
+  security scan; artifacts with critical findings are skipped. The scan is
+  heuristic and does not replace human review or a future trust workflow.
 
 ## 18. Workspace & UX refinements
 

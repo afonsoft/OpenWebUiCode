@@ -18,7 +18,7 @@ public sealed record ContentSecurityFinding(
 public static class ContentSecurityScanner
 {
     private static readonly Regex DownloadPipeShell = new(
-        @"\b(?:curl|wget)\b[^\n]{0,300}(?:\||;)\s*(?:sudo\s+)?(?:sh|bash|zsh)\b",
+        @"\b(?:curl|wget)\b[^\n]{0,300}(?:\||;)\s*(?:sudo\s+)?(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 

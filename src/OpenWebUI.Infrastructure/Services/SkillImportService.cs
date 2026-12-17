@@ -144,6 +144,17 @@ public sealed partial class SkillImportService(
         {
             name = dirName;
         }
+        var critical = ContentSecurityScanner.ScanMarkdown(body)
+            .Where(f => f.Severity == "critical")
+            .Select(f => f.Code)
+            .Distinct()
+            .ToList();
+        if (critical.Count > 0)
+        {
+            skipped.Add(new SkillImportSkip(name,
+                $"security scan: {string.Join(", ", critical)}"));
+            return;
+        }
         if (wanted is not null && !wanted.Contains(dirName) && !wanted.Contains(name))
         {
             skipped.Add(new SkillImportSkip(name, "não selecionado"));
