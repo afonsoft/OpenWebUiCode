@@ -167,6 +167,19 @@ public class LifecycleHookTests
     }
 
     [Test]
+    public async Task Runner_PrintfNoPathMinimo_Executa()
+    {
+        var runner = new CommandHookRunner();
+        var raw = await runner.ExecAsync(Cmd("printf ok"),
+            EmptyPayload(), _dir, null, null, default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(raw.ExitCode, Is.EqualTo(0));
+            Assert.That(raw.Stdout, Is.EqualTo("ok"));
+        });
+    }
+
+    [Test]
     public async Task Runner_AmbienteHerdado_NaoVazaParaHook()
     {
         const string name = "OPENWEBUI_TEST_SECRET_SENTINEL";
