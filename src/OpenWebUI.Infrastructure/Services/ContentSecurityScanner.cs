@@ -181,15 +181,12 @@ public static class ContentSecurityScanner
             ? lineSource.LastIndexOf('\n', matchIndex - 1) + 1
             : 0;
         var prefix = lineSource[lineStart..matchIndex];
-        Match? negation = null;
-        foreach (Match candidate in Negation.Matches(prefix))
-        {
-            negation = candidate;
-        }
-        if (negation is null)
+        var negations = Negation.Matches(prefix);
+        if (negations.Count == 0)
         {
             return false;
         }
+        var negation = negations[^1];
         var gap = prefix[(negation.Index + negation.Length)..];
         return !ClauseBoundary.IsMatch(gap) && !Contrast.IsMatch(gap);
     }

