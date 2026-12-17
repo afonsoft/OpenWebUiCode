@@ -34,3 +34,7 @@ node_modules/
 
 # SonarQube autofix working artifacts (skill sonarqube-autofix)
 .sonar_devin_auto_fix/
+
+# Python cache artifacts
+__pycache__/
+*.py[cod]

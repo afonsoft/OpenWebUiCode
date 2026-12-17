@@ -1,0 +1,5 @@
+version: "1.0"
+# Community for .NET não exige QODANA_TOKEN/licença Ultimate. O linter
+# comercial qodana-dotnet é auto-detectado sem este arquivo e falha antes de
+# analisar quando o token de cloud não existe.
+linter: qodana-cdnet

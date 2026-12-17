@@ -89,6 +89,10 @@ jobs:
       - name: Install aiohttp (perf harness)
         run: 'pip install --quiet --only-binary :all: "aiohttp==3.14.4"'
 
+      - name: Test perf mock planner
+        working-directory: tools/perf
+        run: python3 -m unittest test_mock_ollama.py -v
+
       - name: Start mock Ollama
         run: |
           nohup python3 tools/perf/mock_ollama.py > mock-ollama.log 2>&1 &
@@ -179,12 +183,26 @@ jobs:
               print(f"rps scenario: {len(in_win)} reqs em {t1-t0:.1f}s = {rps:.1f} rps (min {min_rps})")
               if rps < min_rps:
                   print(f"::error::throughput {rps:.1f} rps < {min_rps} rps"); sys.exit(1)
-          # sub-agentes: se o cenário rodou, exige pelo menos um filho spawnado
+          # sub-agentes: spawnar não basta — filhos e pais precisam concluir.
+          # Antes deste gate o cenário passava mesmo com delegações repetidas,
+          # pais em timeout/500 e a maioria dos filhos falhando.
           if "subagents" in windows:
-              spawned = m["counters"].get("subagent_children_spawned", 0)
-              print(f"subagent children spawned: {spawned}")
+              counters = m["counters"]
+              spawned = counters.get("subagent_children_spawned", 0)
+              completed = counters.get("subagent_children_completed", 0)
+              failed = counters.get("subagent_children_failed", 0)
+              parent_failed = sum(
+                  value for key, value in counters.items()
+                  if key.startswith("subagent_parent_status:")
+                  and key != "subagent_parent_status:completed")
+              print(f"subagent children: spawned={spawned} completed={completed} failed={failed}")
+              print(f"subagent parent non-completed: {parent_failed}")
               if spawned < 1:
                   print("::error::cenário subagents rodou mas nenhum filho spawnou"); sys.exit(1)
+              if failed:
+                  print(f"::error::{failed} subagent child run(s) não concluíram com sucesso"); sys.exit(1)
+              if parent_failed:
+                  print(f"::error::{parent_failed} subagent parent run(s) não concluíram com sucesso"); sys.exit(1)
           # endpoints servidos por HybridCache — p95 alto indica cache quebrado
           max_p95 = float(os.environ.get("MAX_CACHED_P95_MS", "1500"))
           for grp in ("models", "mcp_servers", "config_admin"):
