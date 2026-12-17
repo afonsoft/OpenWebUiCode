@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1766000000-agent-boundary-hardening` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | In implementation |
 
 ## 1. User Story
 
@@ -152,8 +152,8 @@ Nenhum endpoint novo. Contratos existentes permanecem compatíveis:
 ## 7. Task Plan (agent execution)
 
 - [ ] **T1 — Discovery:** ler arquivos da seção 3 e testes existentes; confirmar contratos atuais.
-- [ ] **T2 — Hook env red:** escrever teste falhando que prova vazamento de env herdada em hook command.
-- [ ] **T3 — Hook env green:** implementar ambiente deny-by-default mínimo e validar testes focados.
+- [x] **T2 — Hook env red:** escrever teste falhando que prova vazamento de env herdada em hook command.
+- [x] **T3 — Hook env green:** implementar ambiente deny-by-default mínimo e validar testes focados.
 - [ ] **T4 — Scanner red:** escrever testes falhando de findings críticos e benignos.
 - [ ] **T5 — Scanner green:** implementar scanner determinístico mínimo.
 - [ ] **T6 — Imports red/green:** testar e implementar bloqueio no import direto e plugin.

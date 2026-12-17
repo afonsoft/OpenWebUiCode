@@ -73,6 +73,12 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
         string? sessionId, string? promptId, CancellationToken ct)
     {
         var psi = ShellOf(hook.Command, cwd, hook.Command);
+        // SPEC-20261217-agent-boundary-hardening RF-001: hooks não herdam
+        // a env do servidor. O PATH é fixo porque até variáveis aparentemente
+        // operacionais podem carregar configuração controlada pelo repositório
+        // ou valores sensíveis em instalações self-hosted.
+        psi.Environment.Clear();
+        psi.Environment["PATH"] = "/usr/local/bin:/usr/bin:/bin";
         psi.Environment["OPENWEBUI_PROJECT_DIR"] = cwd;
         if (sessionId is not null)
         {

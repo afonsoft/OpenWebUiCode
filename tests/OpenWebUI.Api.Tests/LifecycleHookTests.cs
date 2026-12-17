@@ -167,6 +167,31 @@ public class LifecycleHookTests
     }
 
     [Test]
+    public async Task Runner_AmbienteHerdado_NaoVazaParaHook()
+    {
+        const string name = "OPENWEBUI_TEST_SECRET_SENTINEL";
+        const string sentinel = "sentinel-ficticio";
+        Environment.SetEnvironmentVariable(name, sentinel);
+        try
+        {
+            var runner = new CommandHookRunner();
+            var raw = await runner.ExecAsync(Cmd(
+                $"echo \"secret=$(printenv {name})\"; echo \"project=$(printenv OPENWEBUI_PROJECT_DIR)\""),
+                EmptyPayload(), _dir, null, null, default);
+            Assert.Multiple(() =>
+            {
+                Assert.That(raw.Stdout, Does.Contain("secret=\n").Or.Contain("secret=\r\n"));
+                Assert.That(raw.Stdout, Does.Not.Contain(sentinel));
+                Assert.That(raw.Stdout, Does.Contain($"project={_dir}"));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Test]
     public async Task Runner_UpdatedInputERContexto()
     {
         var runner = new CommandHookRunner();
