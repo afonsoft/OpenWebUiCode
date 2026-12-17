@@ -70,14 +70,20 @@ def _delegate_calls(n: int) -> list:
 def _plan(messages: list):
     """Decide what the mock answers. Returns (kind, payload)."""
     last_user = ""
-    last_role = ""
-    for m in reversed(messages):
-        last_role = m.get("role", "")
-        if last_role == "user":
-            last_user = m.get("content") or ""
+    last_user_index = -1
+    for index in range(len(messages) - 1, -1, -1):
+        if messages[index].get("role") == "user":
+            last_user = messages[index].get("content") or ""
+            last_user_index = index
             break
-    # tool result just came back -> finish with text
-    if messages and messages[-1].get("role") == "tool":
+    # Once the current user turn already produced tool calls (or their
+    # results), the trigger has been consumed. The app can append control
+    # messages after tool output — notably the synthetic <context_usage>
+    # system note — so checking only messages[-1].role == "tool" makes the
+    # stateless mock re-fire the same __delegate__ trigger forever.
+    since_user = messages[last_user_index + 1:] if last_user_index >= 0 else []
+    if any(m.get("role") == "assistant" and m.get("tool_calls") for m in since_user) \
+            or any(m.get("role") == "tool" for m in since_user):
         return ("text", "Tool result processed. Done.", 0)
     if messages and messages[-1].get("role") == "user" and not last_user:
         last_user = messages[-1].get("content") or ""

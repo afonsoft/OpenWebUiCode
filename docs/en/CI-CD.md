@@ -79,8 +79,10 @@ and prints the transcripts as artifacts (`chat-e2e-results`).
 
 ## `code-quality.yml` — static analysis
 
-- **Qodana** (`JetBrains/qodana-action`) — full-solution .NET inspection,
-  `qodana-report` artifact.
+- **Qodana Community for .NET** (`JetBrains/qodana-action`, `qodana-cdnet`) —
+  full-solution .NET inspection without requiring a Qodana Cloud token,
+  `qodana-report` artifact. The scan is report-only until a baseline/quality
+  gate is established; infrastructure or configuration failures fail the job.
 - **SonarCloud** (`dotnet-sonarscanner`, Java 17) — analyzes to
   [`afonsoft_open-webui`](https://sonarcloud.io/project/overview?id=afonsoft_open-webui).
   `sonar-project.properties` keeps docs/skills/vendor directories out of
