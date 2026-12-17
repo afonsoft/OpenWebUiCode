@@ -65,7 +65,10 @@ public static class ContentSecurityScanner
         }
 
         var findings = new List<ContentSecurityFinding>();
-        var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var normalized = markdown
+            .Replace("\\\r\n", " ", StringComparison.Ordinal)
+            .Replace("\\\n", " ", StringComparison.Ordinal);
+        var lines = normalized.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
