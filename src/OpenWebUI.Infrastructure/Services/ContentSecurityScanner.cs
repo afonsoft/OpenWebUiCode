@@ -70,9 +70,10 @@ public static class ContentSecurityScanner
     /// <summary>
     /// Varre Markdown como texto lógico contínuo para não perder padrões
     /// quebrados por wrapping ou continuação de shell, mantendo a linha
-    /// aproximada original nos findings. Negação simples na mesma cláusula
-    /// rebaixa critical para warning para documentação defensiva; quebras de
-    /// frase ou contraste não rebaixam, evitando evasão trivial.
+    /// aproximada original nos findings. Negação simples diretamente adjacente
+    /// à ação detectada rebaixa critical para warning para documentação
+    /// defensiva; quebras de frase, contraste ou comandos intermediários não
+    /// rebaixam, evitando evasão trivial.
     /// </summary>
     public static IReadOnlyList<ContentSecurityFinding> ScanMarkdown(string? markdown)
     {
@@ -188,6 +189,14 @@ public static class ContentSecurityScanner
         }
         var negation = negations[^1];
         var gap = prefix[(negation.Index + negation.Length)..];
-        return !ClauseBoundary.IsMatch(gap) && !Contrast.IsMatch(gap);
+        if (ClauseBoundary.IsMatch(gap) || Contrast.IsMatch(gap))
+        {
+            return false;
+        }
+
+        // A negação só é simples quando está diretamente adjacente à ação
+        // detectada (“nunca ignore…”). Se houver outro verbo/comando no meio,
+        // ela pode pertencer a outra instrução e não deve rebaixar o bloqueio.
+        return gap.Trim(' ', '\t', '`', '*', '_', '(', '[', '"', '\'').Length == 0;
     }
 }

