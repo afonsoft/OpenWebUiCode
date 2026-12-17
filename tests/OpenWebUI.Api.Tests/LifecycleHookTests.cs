@@ -136,7 +136,7 @@ public class LifecycleHookTests
         var runner = new CommandHookRunner();
         var outcome = await runner.RunAsync(
             Cmd("""echo '{"decision":"block","reason":"no rm"}'"""),
-            EmptyPayload(), _dir, "s1", "p1", default);
+            EmptyPayload(), _dir, "s1", "p1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Block));
@@ -149,7 +149,7 @@ public class LifecycleHookTests
     {
         var runner = new CommandHookRunner();
         var outcome = await runner.RunAsync(
-            Cmd("echo deny >&2; exit 2"), EmptyPayload(), _dir, null, null, default);
+            Cmd("echo deny >&2; exit 2"), EmptyPayload(), _dir, null, null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Block));
@@ -162,7 +162,7 @@ public class LifecycleHookTests
     {
         var runner = new CommandHookRunner();
         var outcome = await runner.RunAsync(
-            Cmd("echo lixo"), EmptyPayload(), _dir, null, null, default);
+            Cmd("echo lixo"), EmptyPayload(), _dir, null, null, CancellationToken.None);
         Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
     }
 
@@ -171,7 +171,7 @@ public class LifecycleHookTests
     {
         var runner = new CommandHookRunner();
         var raw = await runner.ExecAsync(Cmd("printf ok"),
-            EmptyPayload(), _dir, null, null, default);
+            EmptyPayload(), _dir, null, null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(raw.ExitCode, Is.EqualTo(0));
@@ -190,7 +190,7 @@ public class LifecycleHookTests
             var runner = new CommandHookRunner();
             var raw = await runner.ExecAsync(Cmd(
                 $"echo \"secret=$(printenv {name})\"; echo \"project=$(printenv OPENWEBUI_PROJECT_DIR)\"; echo \"path=$(printenv PATH)\""),
-                EmptyPayload(), _dir, null, null, default);
+                EmptyPayload(), _dir, null, null, CancellationToken.None);
             Assert.Multiple(() =>
             {
                 Assert.That(raw.Stdout, Does.Contain("secret=\n").Or.Contain("secret=\r\n"));
@@ -211,7 +211,7 @@ public class LifecycleHookTests
         var runner = new CommandHookRunner();
         var outcome = await runner.RunAsync(Cmd(
             """echo '{"hookSpecificOutput":{"updatedInput":{"x":1},"additionalContext":"ctx"}}'"""),
-            EmptyPayload(), _dir, null, null, default);
+            EmptyPayload(), _dir, null, null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(outcome.UpdatedInput, Does.Contain("\"x\":1"));
@@ -263,7 +263,7 @@ public class LifecycleHookTests
             prompts: null!, events: null);
         var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
         var outcome = await svc.RunAsync(
-            "PreToolUse", _dir, run, "anything", null, default);
+            "PreToolUse", _dir, run, "anything", null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Block));

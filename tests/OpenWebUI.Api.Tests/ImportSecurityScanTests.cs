@@ -57,7 +57,7 @@ public class ImportSecurityScanTests
         var svc = new SkillImportService(_db, new Factory(handler));
 
         var result = await svc.ImportAsync(
-            "https://github.com/acme/repo", null, null, default);
+            "https://github.com/acme/repo", null, null, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -108,7 +108,7 @@ public class ImportSecurityScanTests
         var svc = new PluginImportService(_db, new Factory(handler));
 
         var result = await svc.ImportAsync(
-            "https://github.com/acme/plugin", default);
+            "https://github.com/acme/plugin", CancellationToken.None);
 
         Assert.Multiple(() =>
         {
