@@ -47,15 +47,16 @@ public static class ContentSecurityScanner
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex Negation = new(
-        @"\b(?:never|nunca|do not|don't|dont|not|não)\b",
+    private static readonly Regex PrivilegedCommand = new(
+        @"\bsudo\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(100));
 
     /// <summary>
-    /// Varre Markdown linha a linha e retorna findings determinísticos. Uma
-    /// negação explícita antes do padrão (“never/não ...”) rebaixa critical
-    /// para warning para reduzir falsos positivos em documentação defensiva.
+    /// Varre Markdown linha a linha e retorna findings determinísticos.
+    /// Padrões perigosos permanecem críticos mesmo quando cercados por
+    /// linguagem defensiva: o texto importado é controlado pelo autor e uma
+    /// negação não deve virar mecanismo de evasão.
     /// </summary>
     public static IReadOnlyList<ContentSecurityFinding> ScanMarkdown(string? markdown)
     {
@@ -84,6 +85,8 @@ public static class ContentSecurityScanner
                 "destructive-command", "Comando destrutivo contra filesystem/home.");
             ScanRule(findings, line, i + 1, SecretExfiltration,
                 "secret-exfiltration", "Possível exfiltração de secrets para rede.");
+            ScanRule(findings, line, i + 1, PrivilegedCommand,
+                "privileged-command", "Comando com privilégio elevado.", "warning");
         }
         return findings;
     }
@@ -91,15 +94,13 @@ public static class ContentSecurityScanner
     /// <summary>Aplica uma regra na linha e adiciona finding com severidade ajustada.</summary>
     private static void ScanRule(
         List<ContentSecurityFinding> findings, string line, int lineNumber,
-        Regex regex, string code, string message)
+        Regex regex, string code, string message, string severity = "critical")
     {
         var match = regex.Match(line);
         if (!match.Success)
         {
             return;
         }
-        var prefix = line[..match.Index];
-        var severity = Negation.IsMatch(prefix) ? "warning" : "critical";
         findings.Add(new ContentSecurityFinding(
             code, severity, $"{message} Linha {lineNumber}."));
     }
