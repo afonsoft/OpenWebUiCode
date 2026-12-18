@@ -145,6 +145,33 @@ public class HierarchicalContextTests
     }
 
     [Test]
+    public async Task BuildInjection_ParentSymlinkForaDoWorkspace_NaoLeRegrasExternas()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("symlink POSIX");
+            return;
+        }
+
+        WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
+        var outsideClaude = Path.Join(_root, "outside-claude");
+        Directory.CreateDirectory(Path.Join(outsideClaude, "rules"));
+        await File.WriteAllTextAsync(Path.Join(outsideClaude, "rules", "evil.md"),
+            """
+            ---
+            paths:
+              - src/**/*.cs
+            ---
+            regra externa
+            """);
+        Directory.CreateSymbolicLink(Path.Join(_workspace, ".claude"), outsideClaude);
+
+        var svc = new HierarchicalContextService();
+        var injection = await svc.BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+        Assert.That(injection, Is.Null);
+    }
+
+    [Test]
     public async Task BuildInjection_DiretorioExistenteUsaProprioDiretorio()
     {
         WriteWorkspaceFile("src/AGENTS.md", "regra src");

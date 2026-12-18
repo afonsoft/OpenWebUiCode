@@ -334,8 +334,8 @@ public sealed class HierarchicalContextService
         var matches = new List<string>();
         foreach (var relDir in (string[])[".cursor/rules", ".claude/rules"])
         {
-            var dir = Path.Join(workspace, relDir);
-            if (!Directory.Exists(dir) || new DirectoryInfo(dir).LinkTarget is not null)
+            var dir = WorkspaceFiles.ResolveInsideFinal(workspace, relDir, out _);
+            if (dir is null || !Directory.Exists(dir))
             {
                 continue;
             }
