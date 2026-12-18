@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
@@ -55,4 +53,18 @@ public sealed class SlashControlOutputModalTests
         cut.Find("button[aria-label='chat.close_preview']").Click();
         Assert.That(closed, Is.True);
     }
+    [Test]
+    public void Modal_InjecaoDeImagemMarkdown_NaoCarregaRecursoExterno()
+    {
+        using var ctx = Setup();
+        var cut = ctx.Render<SlashControlOutputModal>(p => p
+            .Add(c => c.Title, "/hooks")
+            .Add(c => c.Markdown, "` `![track](https://attacker.example/pixel)` `"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Markup, Does.Not.Contain("<img"));
+        });
+    }
+
 }
