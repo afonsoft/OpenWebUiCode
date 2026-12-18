@@ -585,18 +585,18 @@ public sealed class ChatSlashControlTests
     [Test]
     public async Task AplicarPreflight_PreservaTextoOriginalNoObjetivo()
     {
-        using var ctx = Setup(out _, out var localization, promptQualityTranslations: true);
+        await using var ctx = Setup(out _, out var localization, promptQualityTranslations: true);
         await localization.InitializeAsync();
         var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
         var textarea = cut.Find("#chat-composer-textarea");
-        cut.WaitForAssertion(() =>
+        await cut.WaitForAssertionAsync(() =>
             Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
-        textarea.Input("corrija o bug");
-        cut.WaitForElement("#prompt-quality-hint", TimeSpan.FromSeconds(5));
+        await textarea.InputAsync("corrija o bug");
+        await cut.WaitForElementAsync("#prompt-quality-hint", TimeSpan.FromSeconds(5));
 
-        cut.Find("#prompt-quality-apply").Click();
+        await cut.Find("#prompt-quality-apply").ClickAsync();
 
-        cut.WaitForAssertion(() =>
+        await cut.WaitForAssertionAsync(() =>
         {
             Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty);
             var value = textarea.GetAttribute("value") ?? string.Empty;
