@@ -132,7 +132,7 @@ public sealed class LocalTerminalSpawner : IDisposable
                 await using var scope = _services.CreateAsyncScope();
                 var agentEnv = await scope.ServiceProvider
                     .GetRequiredService<AgentSecretsEnvService>()
-                    .BuildGlobalAsync(ct);
+                    .BuildGlobalAsync(UserSecretsService.TerminalScope, ct);
                 foreach (var (key, value) in agentEnv.Vars)
                 {
                     process.StartInfo.Environment[key] = value;

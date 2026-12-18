@@ -402,8 +402,17 @@ ou digitadas diretamente:
 - **View de fonte markdown** — mensagens do assistente alternam entre
   markdown renderizado e fonte crua, com copiar.
 - **Secrets de agente no env** — secrets chave→valor configurados em nível
-  global de admin e por usuário injetados nos jobs `shell_exec` e no terminal
-  do workspace; o token do GitHub da integração entra por padrão.
+  global de admin e por usuário são injetados nas superfícies de processo do
+  agente; o token do GitHub da integração entra por padrão. Cada secret pode
+  ser opcionalmente limitado a `shell`, `terminal`, `eval` e/ou `scm` em
+  Configurações ou na API de secrets. Secrets legados/sem escopo mantêm o
+  padrão compatível de todos os escopos. O filtro reduz exposição por
+  superfície, mas não é um proxy de credenciais: um processo que recebeu o
+  secret ainda pode usá-lo indevidamente. O kernel persistente de eval é
+  reiniciado quando o ambiente efetivo de secrets muda, descartando o estado
+  Python em memória em vez de reter um secret removido do escopo `eval`.
+  Injeção por host, modo readonly e confirmação por uso continuam como
+  hardening futuro.
 - **Loop visual do browser** — `browser_navigate`/`browser_observe`/
   `browser_act`/`browser_screenshot` (Playwright) com OCR local para loops de
   raciocínio visual.

@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "Rechazar",
   "customize.wiki_repo_invalid": "Use el formato owner/repo.",
   "customize.wiki_load_failed": "No se pudo cargar la wiki de este repositorio.",
-  "customize.wiki_refresh_failed": "No se pudo encolar la actualización de la wiki."
+  "customize.wiki_refresh_failed": "No se pudo encolar la actualización de la wiki.",
+  "settings.secret_scopes": "Ámbitos",
+  "settings.secret_scopes_ph": "ámbitos: shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "Ámbitos opcionales separados por comas. Vacío conserva los actuales; los secrets nuevos usan todos por defecto."
 }

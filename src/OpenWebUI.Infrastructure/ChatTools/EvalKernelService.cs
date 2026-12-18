@@ -94,7 +94,7 @@ public sealed class EvalKernelService : IDisposable
         var key = ScopeKey(context);
         var kernel = _kernels.GetOrAdd(key,
             _ => new Kernel(key, context.WorkspacePath, env, launch));
-        return await kernel.RunAsync(code, timeout, secretsToScrub, bridge, ct);
+        return await kernel.RunAsync(code, timeout, env, secretsToScrub, bridge, ct);
     }
 
     /// <summary>Remove e mata o kernel do escopo. A próxima run recria com estado limpo.</summary>
@@ -162,10 +162,10 @@ public sealed class EvalKernelService : IDisposable
     private sealed class Kernel : IDisposable
     {
         private readonly string _workspace;
-        private readonly IReadOnlyDictionary<string, string>? _env;
         private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly StringBuilder _processStderr = new();
         private readonly EvalKernelLaunchOptions? _launch;
+        private IReadOnlyDictionary<string, string>? _env;
         private Process? _process;
         private SandboxProxyServer? _proxy;
         private int _cells;
@@ -179,7 +179,7 @@ public sealed class EvalKernelService : IDisposable
         {
             Id = id;
             _workspace = workspace;
-            _env = env;
+            _env = CopyEnv(env);
             _launch = launch;
             LastUsed = DateTimeOffset.UtcNow;
         }
@@ -198,7 +198,8 @@ public sealed class EvalKernelService : IDisposable
         /// Executa a operação principal de forma assíncrona.
         /// </summary>
         public async Task<EvalKernelRunResult> RunAsync(
-            string code, TimeSpan timeout, IReadOnlyCollection<string>? secretsToScrub,
+            string code, TimeSpan timeout, IReadOnlyDictionary<string, string>? env,
+            IReadOnlyCollection<string>? secretsToScrub,
             BridgeCallback bridge, CancellationToken ct)
         {
             await _gate.WaitAsync(ct);
@@ -206,6 +207,11 @@ public sealed class EvalKernelService : IDisposable
             {
                 LastUsed = DateTimeOffset.UtcNow;
                 var started = Stopwatch.GetTimestamp();
+                if (!EnvEquals(_env, env))
+                {
+                    Kill();
+                    _env = CopyEnv(env);
+                }
                 await EnsureStartedAsync(ct);
                 if (_process is null || _dead)
                 {
@@ -220,7 +226,7 @@ public sealed class EvalKernelService : IDisposable
                 try
                 {
                     await _process.StandardInput.WriteLineAsync(command);
-                    await _process.StandardInput.FlushAsync();
+                    await _process.StandardInput.FlushAsync(ct);
 
                     while (true)
                     {
@@ -232,7 +238,7 @@ public sealed class EvalKernelService : IDisposable
                                 "Kernel Python terminou inesperadamente." + ProcessStderrSuffix(), started);
                         }
 
-                        JsonDocument? doc = null;
+                        JsonDocument? doc;
                         try
                         {
                             doc = JsonDocument.Parse(line);
@@ -352,7 +358,51 @@ public sealed class EvalKernelService : IDisposable
             }
             audits.Add(new EvalKernelBridgeAudit(name, result.Ok, ElapsedMs(started), result.Refused));
             await _process.StandardInput.WriteLineAsync(response);
-            await _process.StandardInput.FlushAsync();
+            await _process.StandardInput.FlushAsync(ct);
+        }
+
+        /// <summary>
+        /// Copia as variáveis para que mutações do caller não alterem o processo já configurado.
+        /// </summary>
+        private static IReadOnlyDictionary<string, string>? CopyEnv(
+            IReadOnlyDictionary<string, string>? env)
+        {
+            if (env is null)
+            {
+                return null;
+            }
+            var copy = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in env)
+            {
+                copy[key] = value;
+            }
+            return copy;
+        }
+
+        /// <summary>
+        /// Compara variáveis por conteúdo; null e vazio significam ambos ausência de env customizada.
+        /// </summary>
+        private static bool EnvEquals(
+            IReadOnlyDictionary<string, string>? left,
+            IReadOnlyDictionary<string, string>? right)
+        {
+            if (left is null || left.Count == 0)
+            {
+                return right is null || right.Count == 0;
+            }
+            if (right is null || left.Count != right.Count)
+            {
+                return false;
+            }
+            foreach (var (key, value) in left)
+            {
+                if (!right.TryGetValue(key, out var other)
+                    || !string.Equals(value, other, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>
@@ -394,13 +444,17 @@ public sealed class EvalKernelService : IDisposable
             {
                 try
                 {
-                    AppendProcessStderr(await _process.StandardError.ReadToEndAsync());
+                    AppendProcessStderr(await _process.StandardError.ReadToEndAsync(ct));
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // Cancelamento externo já encerra o kernel no caminho principal.
                 }
                 catch (Exception ex) when (_dead || _process.HasExited)
                 {
                     EvalKernelCleanupDiagnostics.Record("stderr-reader", ex);
                 }
-            });
+            }, ct);
 
             using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             startupCts.CancelAfter(TimeSpan.FromSeconds(10));

@@ -27,6 +27,11 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class CoverageRound2Tests
 {
+    private static readonly string[] ExpectedAllScopes = ["shell", "terminal", "eval", "scm"];
+    private static readonly string[] ExpectedEvalScope = ["eval"];
+    private static readonly string[] ExpectedShellEvalScmScopes = ["shell", "eval", "scm"];
+    private static readonly string[] ExpectedLegacyAllKey = ["LEGACY_ALL"];
+
     private string _dbPath = null!;
     private string _tmp = null!;
 
@@ -66,21 +71,21 @@ public class CoverageRound2Tests
         var db = NewDb();
         var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
 
-        Assert.That(await svc.SetGlobalAsync("SONAR_TOKEN", "glob-val", default), Is.Null);
-        Assert.That(await svc.SetUserAsync("u1", "MY_KEY", "user-val", default), Is.Null);
+        Assert.That(await svc.SetGlobalAsync("SONAR_TOKEN", "glob-val", CancellationToken.None), Is.Null);
+        Assert.That(await svc.SetUserAsync("u1", "MY_KEY", "user-val", CancellationToken.None), Is.Null);
 
-        var globals = await svc.ListGlobalAsync(default);
+        var globals = await svc.ListGlobalAsync(CancellationToken.None);
         Assert.That(globals.Select(e => e.Name), Does.Contain("SONAR_TOKEN"));
         Assert.That(globals.First(e => e.Name == "SONAR_TOKEN").Source, Is.EqualTo("global"));
 
-        var resolved = await svc.ResolveValuesAsync("u1", default);
+        var resolved = await svc.ResolveValuesAsync("u1", CancellationToken.None);
         Assert.That(resolved["SONAR_TOKEN"], Is.EqualTo("glob-val"));
         Assert.That(resolved["MY_KEY"], Is.EqualTo("user-val"));
 
         // Delete de nome inexistente é no-op; global some depois do delete.
-        await svc.DeleteUserAsync("u1", "NAO_EXISTE", default);
-        await svc.DeleteGlobalAsync("SONAR_TOKEN", default);
-        Assert.That(await svc.ListGlobalAsync(default), Is.Empty);
+        await svc.DeleteUserAsync("u1", "NAO_EXISTE", CancellationToken.None);
+        await svc.DeleteGlobalAsync("SONAR_TOKEN", CancellationToken.None);
+        Assert.That(await svc.ListGlobalAsync(CancellationToken.None), Is.Empty);
     }
 
     [Test]
@@ -88,8 +93,88 @@ public class CoverageRound2Tests
     {
         var db = NewDb();
         var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
-        var err = await svc.SetUserAsync("u1", "K", new string('x', 20_000), default);
+        var err = await svc.SetUserAsync("u1", "K", new string('x', 20_000), CancellationToken.None);
         Assert.That(err, Does.Contain("excede"));
+    }
+
+
+    [Test]
+    public void SecretScopes_NuloLegado_EhTodosOsScopes()
+    {
+        Assert.That(UserSecretsService.EffectiveScopes(null),
+            Is.EqualTo(ExpectedAllScopes));
+    }
+
+    [Test]
+    public void SecretScopes_Validos_NormalizaCaseEspacosEOrdemCanonico()
+    {
+        Assert.That(UserSecretsService.NormalizeScopes([" eval ", "SHELL", "scm"]),
+            Is.EqualTo(ExpectedShellEvalScmScopes));
+    }
+
+    [Test]
+    public void SecretScopes_Invalidos_RejeitaDesconhecidoDuplicadoEVazio()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(UserSecretsService.ValidateScopes(["host"]), Does.Contain("desconhecido"));
+            Assert.That(UserSecretsService.ValidateScopes(["shell", "SHELL"]), Does.Contain("duplicado"));
+            Assert.That(UserSecretsService.ValidateScopes([]), Does.Contain("ao menos"));
+        });
+    }
+
+
+    [Test]
+    public async Task SecretScopes_LegadoSemMetadata_ListaTodos()
+    {
+        var db = NewDb();
+        var cfg = new ConfigService(db, TestCache.Create());
+        var svc = new UserSecretsService(cfg);
+        await cfg.SetAsync("u:u1:secrets",
+            new Dictionary<string, StoredSecret> { ["LEGACY"] = new("v", 1, 1) }, CancellationToken.None);
+
+        var entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
+        Assert.That(entry.Scopes,
+            Is.EqualTo(ExpectedAllScopes));
+    }
+
+    [Test]
+    public async Task SecretScopes_SetComScopes_UpdateSemScopesPreserva()
+    {
+        var db = NewDb();
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        Assert.That(await svc.SetUserAsync("u1", "K", "v1", ["eval"], CancellationToken.None), Is.Null);
+        var entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
+        Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
+
+        Assert.That(await svc.SetUserAsync("u1", "K", "v2", CancellationToken.None), Is.Null);
+        entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
+        Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
+        Assert.That((await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"].Value, Is.EqualTo("v2"));
+
+        // Cache frio: o JSON persistido precisa desserializar o metadata.
+        var cold = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        Assert.That((await cold.GetUserSecretsAsync("u1", CancellationToken.None))["K"].Scopes,
+            Is.EqualTo(ExpectedEvalScope));
+    }
+
+
+    [Test]
+    public async Task SecretScopes_OverrideUserGlobal_EscopoDoUsuarioVence()
+    {
+        var db = NewDb();
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        Assert.That(await svc.SetGlobalAsync("K", "global", ["shell"], CancellationToken.None), Is.Null);
+        Assert.That(await svc.SetUserAsync("u1", "K", "user", ["eval"], CancellationToken.None), Is.Null);
+
+        var entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
+        var resolved = (await svc.ResolveEntriesAsync("u1", CancellationToken.None))["K"];
+        Assert.Multiple(() =>
+        {
+            Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
+            Assert.That(resolved.Scopes, Is.EqualTo(ExpectedEvalScope));
+            Assert.That(resolved.Value, Is.EqualTo("user"));
+        });
     }
 
     // ---------------- AgentSecretsEnvService ----------------
@@ -106,17 +191,71 @@ public class CoverageRound2Tests
         return new AgentSecretsEnvService(secrets, github, env);
     }
 
+
+    [Test]
+    public async Task Env_BuildAsync_ComScope_FiltraVarsMasScrubTodos()
+    {
+        var db = NewDb();
+        var env = EnvSvc(db, out var secrets);
+        await secrets.SetUserAsync("u1", "EVAL_ONLY", "eval-secret-value", ["eval"], CancellationToken.None);
+        await secrets.SetUserAsync("u1", "LEGACY_ALL", "legacy-secret-value", CancellationToken.None);
+        await secrets.SetGlobalAsync("TERMINAL_ONLY", "terminal-secret-value", ["terminal"], CancellationToken.None);
+
+        var shell = await env.BuildAsync("u1", "shell", CancellationToken.None);
+        var eval = await env.BuildAsync("u1", "eval", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(shell.Vars.Keys, Is.EqualTo(ExpectedLegacyAllKey));
+            Assert.That(eval.Vars["EVAL_ONLY"], Is.EqualTo("eval-secret-value"));
+            Assert.That(eval.Vars["LEGACY_ALL"], Is.EqualTo("legacy-secret-value"));
+            Assert.That(eval.Vars, Does.Not.ContainKey("TERMINAL_ONLY"));
+            Assert.That(shell.SecretsToScrub, Does.Contain("eval-secret-value"));
+            Assert.That(shell.SecretsToScrub, Does.Contain("terminal-secret-value"));
+        });
+    }
+
+
+    [Test]
+    public async Task Env_BuildAsync_SemVarsPermitidas_AindaPreservaScrub()
+    {
+        var db = NewDb();
+        var env = EnvSvc(db, out var secrets);
+        await secrets.SetUserAsync("u1", "EVAL_ONLY", "eval-secret-value", ["eval"], CancellationToken.None);
+
+        var shell = await env.BuildAsync("u1", "shell", CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(shell.Vars, Is.Empty);
+            Assert.That(shell.SecretsToScrub, Does.Contain("eval-secret-value"));
+        });
+    }
+
+    [Test]
+    public async Task Env_BuildGlobal_ComScope_FiltraSomenteCamadaGlobal()
+    {
+        var db = NewDb();
+        var env = EnvSvc(db, out var secrets);
+        await secrets.SetGlobalAsync("TERM_FLAG", "terminal-value", ["terminal"], CancellationToken.None);
+        await secrets.SetGlobalAsync("EVAL_FLAG", "eval-value", ["eval"], CancellationToken.None);
+
+        var terminal = await env.BuildGlobalAsync("terminal", CancellationToken.None);
+        Assert.That(terminal.Vars["TERM_FLAG"], Is.EqualTo("terminal-value"));
+        Assert.That(terminal.Vars, Does.Not.ContainKey("EVAL_FLAG"));
+        Assert.That(terminal.SecretsToScrub, Does.Contain("eval-value"));
+    }
+
     [Test]
     public async Task Env_BuildGlobal_SecretsEPatGlobal_GeraAskpass()
     {
         var db = NewDb();
         var env = EnvSvc(db, out var secrets);
-        await secrets.SetGlobalAsync("MY_FLAG", "f1", default);
+        await secrets.SetGlobalAsync("MY_FLAG", "f1", CancellationToken.None);
         // PAT global direto no kv (mesma chave que GitHubService lê).
         var config = new ConfigService(db, TestCache.Create());
-        await config.SetAsync(GitHubService.GlobalTokenKey, "ghp_globalpat", default);
+        await config.SetAsync(GitHubService.GlobalTokenKey, "ghp_globalpat", CancellationToken.None);
 
-        var agentEnv = await env.BuildGlobalAsync(default);
+        var agentEnv = await env.BuildGlobalAsync(CancellationToken.None);
         Assert.That(agentEnv.Vars["MY_FLAG"], Is.EqualTo("f1"));
         Assert.That(agentEnv.Vars["GITHUB_TOKEN"], Is.EqualTo("ghp_globalpat"));
         Assert.That(agentEnv.Vars["GIT_ASKPASS"], Does.Contain("git-askpass.sh"));
@@ -128,7 +267,7 @@ public class CoverageRound2Tests
     public async Task Env_BuildGlobal_Vazio_DevolveEmpty()
     {
         var env = EnvSvc(NewDb(), out _);
-        var agentEnv = await env.BuildGlobalAsync(default);
+        var agentEnv = await env.BuildGlobalAsync(CancellationToken.None);
         Assert.That(agentEnv.Vars, Is.Empty);
     }
 
@@ -137,14 +276,14 @@ public class CoverageRound2Tests
     {
         var db = NewDb();
         var env = EnvSvc(db, out var secrets);
-        await secrets.SetUserAsync("u1", "ONLY", "v", default);
+        await secrets.SetUserAsync("u1", "ONLY", "v", CancellationToken.None);
         // askpass pré-existente do usuário → sem PAT é removido.
         var credDir = Path.Join(DataPaths.Root(_tmp), "credentials", "u1");
         Directory.CreateDirectory(credDir);
         var askpass = Path.Join(credDir, "git-askpass.sh");
         File.WriteAllText(askpass, "#!/bin/sh\n");
 
-        var agentEnv = await env.BuildAsync("u1", default);
+        var agentEnv = await env.BuildAsync("u1", CancellationToken.None);
         Assert.That(agentEnv.Vars, Does.Not.ContainKey("GIT_ASKPASS"));
         Assert.That(File.Exists(askpass), Is.False);
     }
@@ -195,7 +334,8 @@ public class CoverageRound2Tests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await DatabaseMigrator.MigrateAsync(db);
             var sec = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
-            await sec.SetUserAsync("u1", "JOB_VAR", "job-secret-1", default);
+            await sec.SetUserAsync("u1", "JOB_VAR", "job-secret-1", CancellationToken.None);
+            await sec.SetUserAsync("u1", "JOB_EVAL_ONLY", "eval-only-secret", ["eval"], CancellationToken.None);
         }
 
         var jobs = new ChatJobService(
@@ -203,7 +343,8 @@ public class CoverageRound2Tests
             NullLogger<ChatJobService>.Instance);
         // ChatId null — job fora de chat (FK de ChatJob.ChatId → Chat).
         var job = await jobs.StartAsync(
-            "echo $JOB_VAR", new BuiltinToolContext("u1", null, "r1", ws, ws), default);
+            "echo $JOB_VAR; printf '<%s>' \"$JOB_EVAL_ONLY\"",
+            new BuiltinToolContext("u1", null, "r1", ws, ws), CancellationToken.None);
 
         var deadline = DateTime.UtcNow.AddSeconds(20);
         ChatJob? done = null;
@@ -225,6 +366,8 @@ public class CoverageRound2Tests
         var log = await File.ReadAllTextAsync(done!.OutputPath!);
         Assert.That(log, Does.Not.Contain("job-secret-1"));
         Assert.That(log, Does.Contain("[REDACTED_SECRET]"));
+        Assert.That(log, Does.Contain("<>"), "scope eval não pode entrar na env do job shell");
+        Assert.That(log, Does.Not.Contain("<[REDACTED_SECRET]>"));
     }
 
     // ---------------- WorkspaceGitService ----------------
@@ -304,7 +447,7 @@ public class CoverageRound2Tests
         await GitAsync(dir, "mv", "velho.txt", "novo.txt");
         await CommitAllAsync(dir, "rename");
 
-        var info = await WorkspaceGitService.GetInfoAsync(dir, default, baseRef: baseBranch);
+        var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None, baseRef: baseBranch);
 
         var renamed = info.Files.FirstOrDefault(f => f.Path == "novo.txt");
         Assert.That(renamed, Is.Not.Null);
@@ -323,7 +466,7 @@ public class CoverageRound2Tests
         await CommitAllAsync(dir, "base");
         File.WriteAllText(Path.Join(dir, "x.txt"), "1\n2\n");
 
-        var sha = await WorkspaceGitService.CommitAsync(dir, "commit via servico", default);
+        var sha = await WorkspaceGitService.CommitAsync(dir, "commit via servico", CancellationToken.None);
         Assert.That(sha, Has.Length.GreaterThanOrEqualTo(7));
 
         var lpsi = new ProcessStartInfo("git")
@@ -346,7 +489,7 @@ public class CoverageRound2Tests
     {
         var dir = Path.Join(_tmp, "nao-repo");
         Directory.CreateDirectory(dir);
-        var info = await WorkspaceGitService.GetInfoAsync(dir, default);
+        var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None);
         Assert.That(info.IsRepo, Is.False);
     }
 
@@ -406,12 +549,12 @@ public class CoverageRound2Tests
         var up = Path.Join(_tmp, "up");
         await Act(db, Sessions(page)).ExecuteAsync(
             JsonDocument.Parse("""{"action":"press","index":0,"key":"Enter"}""").RootElement,
-            Ctx(_tmp, up), default);
+            Ctx(_tmp, up), CancellationToken.None);
         await loc.Received(1).PressAsync("Enter", Arg.Any<LocatorPressOptions?>());
 
         await Act(db, Sessions(page)).ExecuteAsync(
             JsonDocument.Parse("""{"action":"select","index":0,"value":"b"}""").RootElement,
-            Ctx(_tmp, up), default);
+            Ctx(_tmp, up), CancellationToken.None);
         await loc.Received(1).SelectOptionAsync("b", Arg.Any<LocatorSelectOptionOptions?>());
     }
 
@@ -428,7 +571,7 @@ public class CoverageRound2Tests
             new TesseractOcr(NullLogger<TesseractOcr>.Instance),
             new ConfigService(db, TestCache.Create()), EnabledCfg(), db);
         var result = await tool.ExecuteAsync(
-            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, Path.Join(_tmp, "up2")), default);
+            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, Path.Join(_tmp, "up2")), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("http://localhost/y"));
     }
 
@@ -445,7 +588,7 @@ public class CoverageRound2Tests
             new TesseractOcr(NullLogger<TesseractOcr>.Instance),
             new ConfigService(db, TestCache.Create()), EnabledCfg(), db);
         var result = await tool.ExecuteAsync(
-            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, _tmp), default);
+            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, _tmp), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("browser_observe falhou"));
         await sessions.DidNotReceive().ResetChatAsync(Arg.Any<string>());
         Assert.That(tool.SafeInParallel, Is.True);
@@ -585,24 +728,24 @@ public class CoverageRound2Tests
         var cfg = new ConfigService(db, TestCache.Create());
         var svc = new UserSecretsService(cfg);
         // Valor acima do limite → erro.
-        var tooBig = await svc.SetUserAsync("u1", "BIG", new string('x', 8193), default);
+        var tooBig = await svc.SetUserAsync("u1", "BIG", new string('x', 8193), CancellationToken.None);
         Assert.That(tooBig, Does.Contain("excede"));
         // Update preserva CreatedAt (dict.TryGetValue true).
-        await svc.SetUserAsync("u1", "K", "v1", default);
-        var first = (await svc.GetUserSecretsAsync("u1", default))["K"];
+        await svc.SetUserAsync("u1", "K", "v1", CancellationToken.None);
+        var first = (await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"];
         await Task.Delay(1100);
-        await svc.SetUserAsync("u1", "K", "v2", default);
-        var second = (await svc.GetUserSecretsAsync("u1", default))["K"];
+        await svc.SetUserAsync("u1", "K", "v2", CancellationToken.None);
+        var second = (await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"];
         Assert.That(second.CreatedAt, Is.EqualTo(first.CreatedAt));
         Assert.That(second.UpdatedAt, Is.GreaterThan(first.UpdatedAt));
         // Limite por nível: preenche o kv direto e tenta adicionar mais um.
         var full = Enumerable.Range(0, 50)
             .ToDictionary(i => $"K{i}", i => new StoredSecret("v", 1, 1));
-        await cfg.SetAsync("u:u1:secrets", full, default);
-        var err = await svc.SetUserAsync("u1", "EXTRA", "v", default);
+        await cfg.SetAsync("u:u1:secrets", full, CancellationToken.None);
+        var err = await svc.SetUserAsync("u1", "EXTRA", "v", CancellationToken.None);
         Assert.That(err, Does.Contain("Limite"));
         // Update em nível cheio passa (ContainsKey true).
-        Assert.That(await svc.SetUserAsync("u1", "K0", "v2", default), Is.Null);
+        Assert.That(await svc.SetUserAsync("u1", "K0", "v2", CancellationToken.None), Is.Null);
     }
 
     // ---------------- WorkspaceGitService delete/rename ----------------
@@ -618,7 +761,7 @@ public class CoverageRound2Tests
         await GitAsync(dir, "checkout", "-b", "run-del");
         File.Delete(Path.Join(dir, "vai.txt"));
 
-        var info = await WorkspaceGitService.GetInfoAsync(dir, default);
+        var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None);
         Assert.That(info.Files.Any(f => f.Status == "D" && f.Path == "vai.txt"),
             Is.True, "arquivo deletado deve aparecer como D");
         Assert.That(info.Diff, Does.Contain("deleted file"));

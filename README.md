@@ -241,8 +241,10 @@ context-tooling design shaped several features below.
 - **Markdown source view** — view/source toggle and copy on assistant
   messages.
 - **Agent secrets env** — key→value secrets (admin-global + per-user
-  overrides) injected into `shell_exec` jobs and the terminal; the GitHub
-  token from the integration is included by default.
+  overrides) injected into agent process surfaces, with optional per-secret
+  scopes (`shell`, `terminal`, `eval`, `scm`); unscoped legacy secrets keep
+  all scopes for compatibility. Scopes reduce exposure but are not a credential
+  proxy. The GitHub token from the integration is included by default.
 - **Browser visual loop** — Playwright browser tools
   (`browser_navigate`/`browser_observe`/`browser_act`/`browser_screenshot`)
   with local OCR for visual-reasoning loops.

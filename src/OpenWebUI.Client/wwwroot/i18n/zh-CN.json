@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "拒绝",
   "customize.wiki_repo_invalid": "请使用 owner/repo 格式。",
   "customize.wiki_load_failed": "无法加载此仓库的 Wiki。",
-  "customize.wiki_refresh_failed": "无法将 Wiki 刷新加入队列。"
+  "customize.wiki_refresh_failed": "无法将 Wiki 刷新加入队列。",
+  "settings.secret_scopes": "作用域",
+  "settings.secret_scopes_ph": "作用域：shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "可选的逗号分隔作用域。留空则保留当前作用域；新机密默认使用全部作用域。"
 }

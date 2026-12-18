@@ -18,6 +18,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class UserSecretsTests
 {
+    private static readonly string[] ExpectedEvalScope = ["eval"];
+    private static readonly string[] ExpectedTerminalScmScopes = ["terminal", "scm"];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -83,6 +86,76 @@ public class UserSecretsTests
         // Valor nunca aparece na listagem.
         var raw = await (await _client.GetAsync("/api/v1/secrets")).Content.ReadAsStringAsync();
         Assert.That(raw, Does.Not.Contain("sqp_global").And.Not.Contain("sqp_user"));
+    }
+
+
+    [Test]
+    public async Task Secrets_ScopesCrud_PreservaEmUpdateSemScopes()
+    {
+        var user = await SignUpAsync("SSCP", "sscp@sec.local");
+        UseToken(user.Token);
+
+        var put = await _client.PutAsJsonAsync(
+            "/api/v1/secrets/EVAL_TOKEN",
+            new SecretUpsertRequest("valor123", ["eval"]));
+        Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await put.Content.ReadAsStringAsync());
+
+        var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
+        Assert.That(list!.Single(s => s.Name == "EVAL_TOKEN").Scopes,
+            Is.EqualTo(ExpectedEvalScope));
+
+        put = await _client.PutAsJsonAsync(
+            "/api/v1/secrets/EVAL_TOKEN", new SecretUpsertRequest("valor456"));
+        Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
+        Assert.That(list!.Single(s => s.Name == "EVAL_TOKEN").Scopes,
+            Is.EqualTo(ExpectedEvalScope), "client antigo sem scopes preserva o conjunto");
+
+        var raw = await (await _client.GetAsync("/api/v1/secrets")).Content.ReadAsStringAsync();
+        Assert.That(raw, Does.Not.Contain("valor123").And.Not.Contain("valor456"));
+    }
+
+
+    [Test]
+    public async Task Secrets_AdminScopesCrud_NormalizaNaListagemGlobal()
+    {
+        UseToken(_admin.Token);
+        var put = await _client.PutAsJsonAsync(
+            "/api/v1/configs/secrets/ADMIN_SCOPED",
+            new SecretUpsertRequest("valor123", [" SCM ", "terminal"]));
+        Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await put.Content.ReadAsStringAsync());
+
+        var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>(
+            "/api/v1/configs/secrets");
+        Assert.That(list!.Single(s => s.Name == "ADMIN_SCOPED").Scopes,
+            Is.EqualTo(ExpectedTerminalScmScopes));
+
+        await _client.DeleteAsync("/api/v1/configs/secrets/ADMIN_SCOPED");
+    }
+
+    [Test]
+    public async Task Secrets_ScopesInvalidos_400SemGravar()
+    {
+        var user = await SignUpAsync("SSCI", "ssci@sec.local");
+        UseToken(user.Token);
+
+        foreach (var scopes in new[]
+        {
+            new[] { "host" }, new[] { "shell", "SHELL" }, Array.Empty<string>(),
+            new[] { "shell", null! }, new[] { "   " },
+        })
+        {
+            var resp = await _client.PutAsJsonAsync(
+                "/api/v1/secrets/BAD_SCOPE",
+                new SecretUpsertRequest("valor123", scopes));
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+                string.Join(',', scopes));
+        }
+
+        var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
+        Assert.That(list!.Any(s => s.Name == "BAD_SCOPE"), Is.False);
     }
 
     [Test]

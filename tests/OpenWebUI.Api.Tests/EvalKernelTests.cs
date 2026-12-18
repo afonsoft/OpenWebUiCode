@@ -251,6 +251,53 @@ public class EvalKernelTests
     }
 
     [Test]
+    public async Task EvalKernel_EnvAlterado_ReiniciaSemSecretRemovido()
+    {
+        var ctx = Ctx("r-env-change");
+        var withSecret = new Dictionary<string, string> { ["EVAL_FIRST_ONLY"] = "first-secret" };
+        await _kernels.RunAsync(
+            ctx, "valor_preservado = 42", TimeSpan.FromSeconds(10), withSecret, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None);
+
+        var result = await _kernels.RunAsync(
+            ctx, "import os\nprint('<%s>' % os.getenv('EVAL_FIRST_ONLY', ''))\nprint('state=%s' % ('valor_preservado' in globals()))",
+            TimeSpan.FromSeconds(10), null, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Stdout, Does.Contain("<>"), result.Error + result.Stderr);
+            Assert.That(result.Stdout, Does.Contain("state=False"));
+            Assert.That(result.Stdout, Does.Not.Contain("first-secret"));
+        });
+    }
+
+    [Test]
+    public async Task EvalKernel_RestartAposMorte_UsaEnvMaisRecente()
+    {
+        var ctx = Ctx("r-env-restart");
+        var withSecret = new Dictionary<string, string> { ["EVAL_RESTART_ONLY"] = "restart-secret" };
+        await _kernels.RunAsync(
+            ctx, "import os\nos._exit(0)", TimeSpan.FromSeconds(10), withSecret, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None);
+
+        var result = await _kernels.RunAsync(
+            ctx, "import os\nprint('<%s>' % os.getenv('EVAL_RESTART_ONLY', ''))",
+            TimeSpan.FromSeconds(10), null, null,
+            static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Stdout, Does.Contain("<>"), result.Error + result.Stderr);
+            Assert.That(result.Stdout, Does.Not.Contain("restart-secret"));
+        });
+    }
+
+    [Test]
     public async Task EvalKernel_SaidaGrandeTruncadaComMarcador()
     {
         var tool = Tool();
@@ -284,6 +331,7 @@ public class EvalKernelTests
     {
         var cycle = new Cycle();
         cycle.Self = cycle;
+        Assert.That(cycle.Self, Is.SameAs(cycle));
         var result = await _kernels.RunAsync(
             Ctx(), "tool('file_read', {'path':'x'})", TimeSpan.FromSeconds(10), null, null,
             (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(true, Result: cycle)),
@@ -356,7 +404,7 @@ public class EvalKernelTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite($"Data Source={dbPath}").Options;
         await using var db = new AppDbContext(options);
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
         var tool = new EvalKernelBuiltinTool(_kernels, config: config);

@@ -73,7 +73,7 @@ public sealed class EvalKernelBuiltinTool(
                 }
                 var env = agentEnv is null
                     ? AgentEnv.Empty
-                    : await agentEnv.BuildAsync(context.UserId, ct);
+                    : await agentEnv.BuildAsync(context.UserId, UserSecretsService.EvalScope, ct);
                 EvalKernelLaunchOptions? launch = null;
                 if (config is not null && await SandboxExec.EnabledAsync(config, ct))
                 {

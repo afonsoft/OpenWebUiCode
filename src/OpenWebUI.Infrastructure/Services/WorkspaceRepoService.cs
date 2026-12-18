@@ -622,8 +622,12 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
             ? await RunGitLoggedAsync(absDir, ct, null, "switch", branch)
             : await RunGitLoggedAsync(absDir, ct, null,
                 "switch", "-c", branch, $"refs/remotes/origin/{branch}");
+        // Integra somente a ref que o fetch acabou de atualizar. Um pull de
+        // "origin" aqui buscaria novamente o remote persistido no checkout —
+        // que pode ser customizado/adulterado — e desviaria o cache
+        // compartilhado da fonte aprovada nesta abertura.
         error ??= await RunGitLoggedAsync(absDir, ct, token,
-            "pull", "--ff-only", "origin", branch);
+            "merge", "--ff-only", $"refs/remotes/origin/{branch}");
         if (error is not null)
         {
             // Checkout base divergiu do remoto (commits locais/espelho

@@ -394,8 +394,16 @@ or typed directly:
 - **Markdown source view** — assistant messages toggle between rendered
   markdown and raw source, with copy.
 - **Agent secrets env** — key→value secrets configured at admin-global and
-  per-user level are injected into `shell_exec` jobs and the workspace
-  terminal; the GitHub token from the integration is included by default.
+  per-user level are injected into agent process surfaces; the GitHub token
+  from the integration is included by default. Each secret can optionally be
+  scoped to `shell`, `terminal`, `eval` and/or `scm` in Settings or the
+  secrets API. Legacy/unscoped secrets keep the compatible default of all
+  scopes. Scope filtering reduces env exposure by surface, but it is not a
+  credential proxy: a process that receives a secret can still misuse it.
+  The persistent eval kernel restarts when its effective secret environment
+  changes, discarding in-memory Python state rather than retaining a secret
+  removed from the `eval` scope. Host-based injection, read-only modes and
+  per-use confirmation remain future hardening work.
 - **Browser visual loop** — `browser_navigate`/`browser_observe`/
   `browser_act`/`browser_screenshot` (Playwright) with local OCR for
   visual-reasoning loops.
