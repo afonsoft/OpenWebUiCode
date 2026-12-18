@@ -210,6 +210,22 @@ public class CoverageRound2Tests
         });
     }
 
+
+    [Test]
+    public async Task Env_BuildAsync_SemVarsPermitidas_AindaPreservaScrub()
+    {
+        var db = NewDb();
+        var env = EnvSvc(db, out var secrets);
+        await secrets.SetUserAsync("u1", "EVAL_ONLY", "eval-secret-value", ["eval"], default);
+
+        var shell = await env.BuildAsync("u1", "shell", default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(shell.Vars, Is.Empty);
+            Assert.That(shell.SecretsToScrub, Does.Contain("eval-secret-value"));
+        });
+    }
+
     [Test]
     public async Task Env_BuildGlobal_ComScope_FiltraSomenteCamadaGlobal()
     {

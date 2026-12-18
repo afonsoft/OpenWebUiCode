@@ -69,7 +69,7 @@ public sealed class AgentSecretsEnvService(
             RemoveAskPass(userId); // PAT removido — artefato não fica órfão.
         }
 
-        return vars.Count == 0 ? AgentEnv.Empty : new AgentEnv(vars, scrub);
+        return vars.Count == 0 && scrub.Count == 0 ? AgentEnv.Empty : new AgentEnv(vars, scrub);
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ public sealed class AgentSecretsEnvService(
             scrub.Insert(0, pat);
         }
 
-        return vars.Count == 0 ? AgentEnv.Empty : new AgentEnv(vars, scrub);
+        return vars.Count == 0 && scrub.Count == 0 ? AgentEnv.Empty : new AgentEnv(vars, scrub);
     }
 
     /// <summary>Dir de credenciais do usuário (fora do workspace/jail das tools).</summary>
