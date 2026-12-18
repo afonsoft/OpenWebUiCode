@@ -127,6 +127,7 @@ builder.Services.AddSingleton<RateLimitService>();
 builder.Services.AddSingleton<ChatRunBroadcaster>();
 builder.Services.AddSingleton<ChatRunApprovals>();
 builder.Services.AddScoped<PermissionRuleEvaluator>();
+builder.Services.AddScoped<PermissionPromptSuggestionService>();
 builder.Services.AddSingleton<OpenWebUI.Infrastructure.Context.RestrictedExecRunner>();
 builder.Services.AddSingleton<OpenWebUI.Infrastructure.Context.StallWatchdog>();
 builder.Services.AddSingleton<OpenWebUI.Infrastructure.Context.ExtendContextBudget>();

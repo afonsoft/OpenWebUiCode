@@ -19,7 +19,10 @@ public sealed class RunEventWriter(
     OpenWebUI.Infrastructure.Runs.AgentRunEventBus? runBus = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly Dictionary<string, long> _seq = new();
+    // Writers vivem em scopes diferentes (executor e endpoints). O cadeado
+    // process-wide serializa max(seq)+insert; o índice (RunId, Seq) torna o
+    // MAX barato e evita cache stale entre bases/reset de testes.
+    private static readonly SemaphoreSlim AppendLock = new(1, 1);
 
     /// <summary>Tipos emitidos pelo loop/executor.</summary>
     public static class Types
@@ -61,26 +64,29 @@ public sealed class RunEventWriter(
     {
         try
         {
-            if (!_seq.TryGetValue(runId, out var seq))
+            var scrubbed = SecretScrubber.Scrub(payloadJson) ?? "";
+            await AppendLock.WaitAsync(ct);
+            try
             {
-                seq = await db.ChatRunEvents.AsNoTracking()
+                var seq = await db.ChatRunEvents.AsNoTracking()
                     .Where(e => e.RunId == runId)
                     .Select(e => (long?)e.Seq)
                     .MaxAsync(ct) ?? 0;
+                seq++;
+                db.ChatRunEvents.Add(new ChatRunEvent
+                {
+                    RunId = runId,
+                    Seq = seq,
+                    Type = type,
+                    PayloadJson = scrubbed,
+                    CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                });
+                await db.SaveChangesAsync(ct);
             }
-            seq++;
-            _seq[runId] = seq;
-
-            var scrubbed = SecretScrubber.Scrub(payloadJson) ?? "";
-            db.ChatRunEvents.Add(new ChatRunEvent
+            finally
             {
-                RunId = runId,
-                Seq = seq,
-                Type = type,
-                PayloadJson = scrubbed,
-                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            });
-            await db.SaveChangesAsync(ct);
+                AppendLock.Release();
+            }
 
             // RF-A1 harness-seams: fan-out read-only aos observers com o
             // mesmo payload persistido (já scrubbed). Falha de observer é

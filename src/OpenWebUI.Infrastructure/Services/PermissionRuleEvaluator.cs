@@ -117,6 +117,27 @@ public class PermissionRuleEvaluator(AppDbContext db)
             return true;
         }
         var regex = WorkspaceFiles.GlobToRegex(pattern);
-        return candidates.Any(regex.IsMatch);
+        return candidates.SelectMany(WithCanonicalBuiltinForm).Any(regex.IsMatch);
+    }
+
+    /// <summary>
+    /// Mantém a forma observada no runtime e adiciona a forma canônica sem
+    /// prefixo de transporte (<c>builtin:</c>/<c>builtin_</c>). Assim regras
+    /// documentadas/geradas como <c>file_write:write:src/**</c> casam a call
+    /// real sem enfraquecer regras já gravadas na forma prefixada.
+    /// </summary>
+    private static IEnumerable<string> WithCanonicalBuiltinForm(string candidate)
+    {
+        yield return candidate;
+        if (candidate.StartsWith(BuiltinToolRegistry.IdPrefix,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            yield return candidate[BuiltinToolRegistry.IdPrefix.Length..];
+        }
+        else if (candidate.StartsWith(BuiltinToolRegistry.SpecPrefix,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            yield return candidate[BuiltinToolRegistry.SpecPrefix.Length..];
+        }
     }
 }

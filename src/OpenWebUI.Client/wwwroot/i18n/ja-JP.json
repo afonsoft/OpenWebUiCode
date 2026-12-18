@@ -1578,5 +1578,14 @@
   "chat.slash_unknown": "不明なスラッシュ制御コマンドです。",
   "chat.slash_question_required": "コマンドの後に質問を入力してください。",
   "chat.slash_conversation_loading": "モデルに一時的に問い合わせています…",
-  "chat.slash_label_repo": "リポジトリ"
+  "chat.slash_label_repo": "リポジトリ",
+  "chat.cmd_slash_fewer_permission_prompts": "狭い権限ルールを提案",
+  "chat.slash_perm_suggestions_title": "権限プロンプトを減らす",
+  "chat.slash_perm_suggestions_window": "期間（日）",
+  "chat.slash_perm_suggestions_inspected": "分析した承認済み決定",
+  "chat.slash_perm_suggestions_empty": "対象となる繰り返し承認はまだありません。新しく記録された決定だけが分析され、一致する決定が3回あると提案が表示されます。",
+  "chat.slash_perm_suggestions_pattern": "ツール · 引数パターン",
+  "chat.slash_perm_suggestions_evidence": "承認数 · 異なる workdir 数",
+  "chat.slash_perm_suggestions_seen": "最初 — 最後の確認（UTC）",
+  "chat.slash_perm_suggestions_readonly": "読み取り専用の提案です。何も適用・変更されていません。必要なら Settings → Permissions で明示的にルールを作成してください。"
 }

@@ -275,10 +275,18 @@ public class AgentModeTests
     }
 
     [Test]
-    public void ArgPattern_FetchUrl_Host() =>
-        Assert.That(PermissionRuleset.ArgPattern(
-            "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com/x/y?z=1\"}"),
-            Is.EqualTo("fetch:https://api.exemplo.com/**"));
+    public void ArgPattern_FetchUrl_Host()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionRuleset.ArgPattern(
+                "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com/x/y?z=1\"}"),
+                Is.EqualTo("fetch:https://api.exemplo.com/**"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}"),
+                Is.EqualTo("fetch:https://api.exemplo.com:8443/**"));
+        });
+    }
 
     [Test]
     public void ArgPattern_OutrasTools_Curinga() =>

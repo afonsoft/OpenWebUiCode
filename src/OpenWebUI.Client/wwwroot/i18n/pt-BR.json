@@ -1578,5 +1578,14 @@
   "chat.slash_unknown": "Comando de controle desconhecido.",
   "chat.slash_question_required": "Digite uma pergunta após o comando.",
   "chat.slash_conversation_loading": "Consultando o modelo de forma efêmera…",
-  "chat.slash_label_repo": "Repositório"
+  "chat.slash_label_repo": "Repositório",
+  "chat.cmd_slash_fewer_permission_prompts": "Sugerir regras estreitas de permissão",
+  "chat.slash_perm_suggestions_title": "Menos prompts de permissão",
+  "chat.slash_perm_suggestions_window": "Janela (dias)",
+  "chat.slash_perm_suggestions_inspected": "Decisões aprovadas analisadas",
+  "chat.slash_perm_suggestions_empty": "Ainda não há aprovações elegíveis repetidas. Somente decisões novas registradas são analisadas; sugestões aparecem após três decisões iguais.",
+  "chat.slash_perm_suggestions_pattern": "Tool · padrão de argumento",
+  "chat.slash_perm_suggestions_evidence": "Aprovações · workdirs distintos",
+  "chat.slash_perm_suggestions_seen": "Primeira — última ocorrência (UTC)",
+  "chat.slash_perm_suggestions_readonly": "Sugestões somente leitura: nada foi aplicado ou alterado. Crie a regra explicitamente em Settings → Permissions se desejar."
 }

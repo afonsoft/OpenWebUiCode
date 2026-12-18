@@ -228,4 +228,121 @@ public class PermissionRulesEndpointsTests
         var missing = await _client.DeleteAsync($"/api/v1/permissions/approvals/{id}");
         Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
+    private static string ApprovalDecisionPayload(
+        string tool, string argPattern, string action, string resource,
+        string workdir = "/repo") =>
+        JsonSerializer.Serialize(new
+        {
+            callId = "call-1",
+            tool,
+            argPattern,
+            approved = true,
+            remember = false,
+            rememberPersist = false,
+            workdir,
+            action,
+            resource,
+        });
+
+    private async Task<ChatResponse> CreateChatAsync()
+    {
+        var created = await _client.PostAsJsonAsync(
+            "/api/v1/chats/", new ChatUpsertRequest("Permissões", ["llama3"], []));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        return (await created.Content.ReadFromJsonAsync<ChatResponse>())!;
+    }
+
+    private async Task SeedApprovalDecisionsAsync(
+        string chatId, string runId, string userId, long firstAt, int count)
+    {
+        await using var db = CreateContext();
+        db.ChatRuns.Add(new ChatRun
+        {
+            Id = runId,
+            ChatId = chatId,
+            UserId = userId,
+            Model = "llama3",
+            Status = ChatRunStatus.Completed,
+            RequestJson = "{}",
+            CreatedAt = firstAt,
+        });
+        for (var i = 0; i < count; i++)
+        {
+            db.ChatRunEvents.Add(new ChatRunEvent
+            {
+                RunId = runId,
+                Seq = i + 1,
+                Type = "approval_decision",
+                PayloadJson = ApprovalDecisionPayload(
+                    "file_write", "write:src/**", "edit", "file_write:write:src/**"),
+                CreatedAt = firstAt + i,
+            });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task PromptSuggestions_RequerAutenticacao()
+    {
+        UseToken(null);
+        var response = await _client.GetAsync("/api/v1/permissions/prompt-suggestions");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task PromptSuggestions_NaoAutenticadoComQueryInvalida_RetornaUnauthorized()
+    {
+        UseToken(null);
+
+        var response = await _client.GetAsync(
+            "/api/v1/permissions/prompt-suggestions?days=0&limit=99");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task PromptSuggestions_AgrupaApenasDecisoesDoUsuarioAutenticado()
+    {
+        var user = await SignUpAsync("suggest@rules.local");
+        var other = await SignUpAsync("other-suggest@rules.local");
+        UseToken(user.Token);
+        var chat = await CreateChatAsync();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await SeedApprovalDecisionsAsync(chat.Id, chat.Id + "-run", user.User.Id, now - 10, 3);
+        await SeedApprovalDecisionsAsync(chat.Id, chat.Id + "-other-run", other.User.Id, now - 10, 4);
+        await SeedApprovalDecisionsAsync(chat.Id, chat.Id + "-old-run", user.User.Id,
+            now - (31L * 24 * 60 * 60), 4);
+
+        var response = await _client.GetAsync("/api/v1/permissions/prompt-suggestions");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await response.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var suggestions = doc.RootElement.GetProperty("suggestions");
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("days").GetInt32(), Is.EqualTo(30));
+            Assert.That(doc.RootElement.GetProperty("inspectedDecisions").GetInt32(), Is.EqualTo(3));
+            Assert.That(suggestions.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(suggestions[0].GetProperty("approvalCount").GetInt32(), Is.EqualTo(3));
+            Assert.That(suggestions[0].GetProperty("resource").GetString(),
+                Is.EqualTo("file_write:write:src/**"));
+        });
+    }
+
+    [TestCase(0, 10)]
+    [TestCase(91, 10)]
+    [TestCase(30, 0)]
+    [TestCase(30, 21)]
+    public async Task PromptSuggestions_ValidaJanelaELimite(int days, int limit)
+    {
+        var user = await SignUpAsync($"validation-{days}-{limit}@rules.local");
+        UseToken(user.Token);
+
+        var response = await _client.GetAsync(
+            $"/api/v1/permissions/prompt-suggestions?days={days}&limit={limit}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
 }

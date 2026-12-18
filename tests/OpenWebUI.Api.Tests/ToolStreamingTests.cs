@@ -596,6 +596,31 @@ public class ToolStreamingTests
                     && e.Data.Contains("resultado-eco")), Is.True,
                 "tool não executou após aprovação");
         });
+
+        // SPEC-20261218-fewer-permission-prompts RF-001: decisão real vira
+        // evento durável estrutural, sem argumentos/conteúdo sensível.
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var audit = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
+            && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType);
+        Assert.That(audit, Is.Not.Null, "faltou approval_decision durável");
+        using var payload = JsonDocument.Parse(audit!.PayloadJson);
+        var root = payload.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("callId").GetString(), Is.EqualTo("call-1"));
+            Assert.That(root.GetProperty("tool").GetString(), Is.EqualTo("eco"));
+            Assert.That(root.GetProperty("argPattern").GetString(), Is.EqualTo("*"));
+            Assert.That(root.GetProperty("approved").GetBoolean(), Is.True);
+            Assert.That(root.GetProperty("remember").GetBoolean(), Is.False);
+            Assert.That(root.GetProperty("rememberPersist").GetBoolean(), Is.False);
+            Assert.That(root.GetProperty("workdir").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(root.GetProperty("action").GetString(), Is.EqualTo("eco"));
+            Assert.That(root.GetProperty("resource").GetString(), Is.EqualTo("eco:*"));
+            Assert.That(root.TryGetProperty("argumentsJson", out _), Is.False);
+            Assert.That(root.TryGetProperty("arguments", out _), Is.False);
+            Assert.That(audit.PayloadJson, Does.Not.Contain("texto"));
+        });
     }
 
     // ---- agent-steps-usage (SPEC-20261016) ----

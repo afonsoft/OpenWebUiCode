@@ -130,6 +130,23 @@ public sealed class ChatSlashControlTests
                 new { id = "a1", workdir = "/repo", tool = "shell_exec", argPattern = "dotnet test*", decision = "allow", createdAt = 1L },
             });
         }
+        if (path == "/api/v1/permissions/prompt-suggestions")
+        {
+            return Json(new
+            {
+                days = 30,
+                inspectedDecisions = 12,
+                suggestions = new[]
+                {
+                    new
+                    {
+                        action = "edit", resource = "file_write:write:src/**", effect = "allow",
+                        tool = "file_write", argPattern = "write:src/**", approvalCount = 4,
+                        distinctWorkdirs = 1, firstSeenAt = 1000L, lastSeenAt = 2000L,
+                    },
+                },
+            });
+        }
         if (path == "/api/v1/workspace/repo/hooks")
         {
             return Json(new[]
@@ -354,6 +371,7 @@ public sealed class ChatSlashControlTests
             ("model", "gpt-test"),
             ("mode", "smart"),
             ("permissions", "shell_exec"),
+            ("fewer-permission-prompts", "file_write:write:src/**"),
             ("hooks", "PreToolUse"),
             ("tasks", "Implementar fatia"),
             ("diff", "feature/x"),
@@ -375,6 +393,27 @@ public sealed class ChatSlashControlTests
         }
 
         Assert.That(posts, Is.Empty);
+    }
+
+    [Test]
+    public void FewerPermissionPromptsDigitado_NaoExigeChatPersistido()
+    {
+        using var ctx = Setup(out var posts);
+        var cut = ctx.Render<ChatView>();
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/fewer-permission");
+        var option = cut.WaitForElement("[role=listbox] [role=option]", TimeSpan.FromSeconds(5));
+        option.Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var dialog = cut.Find("[role=dialog][aria-label='/fewer-permission-prompts']");
+            Assert.That(dialog.InnerHtml, Does.Contain("file_write:write:src/**"));
+            Assert.That(posts, Is.Empty);
+        }, TimeSpan.FromSeconds(5));
     }
 
     [Test]

@@ -319,7 +319,8 @@ public static class PermissionRuleset
     /// sessão" (RF-005): reduz os args a um padrão estável que reaprova a
     /// mesma classe de ação — <c>exec:{comando}</c> pelo primeiro token,
     /// <c>write:{dir}/**</c> pelo diretório, <c>fetch:{scheme}://{host}/**</c>
-    /// pelo host e <c>*</c> (tool inteira) no resto. Matching é glob
+    /// pelo host (com porta não-default quando presente) e <c>*</c> (tool
+    /// inteira) no resto. Matching é glob
     /// (<see cref="WorkspaceFiles.GlobToRegex"/>).
     /// </summary>
     public static string ArgPattern(string toolName, string? argumentsJson)
@@ -345,9 +346,15 @@ public static class PermissionRuleset
             case "fetch_url":
             {
                 var url = TryGetString(argumentsJson, "url") ?? string.Empty;
-                return Uri.TryCreate(url, UriKind.Absolute, out var uri)
-                    ? $"fetch:{uri.Scheme}://{uri.Host}/**"
-                    : "fetch:*";
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                {
+                    return "fetch:*";
+                }
+                // Inclui porta não-default: sem isso aprovar localhost:3000
+                // cobriria qualquer porta do mesmo host — amplo demais para
+                // remember/regras derivadas (SPEC-20261218-fewer-permission-prompts).
+                var host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+                return $"fetch:{uri.Scheme}://{host}/**";
             }
             case "delegate_task":
             {

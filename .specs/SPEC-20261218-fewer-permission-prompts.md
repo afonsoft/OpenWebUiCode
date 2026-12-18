@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797611000-fewer-permission-prompts` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | In implementation |
 
 ## 1. User Story
 
@@ -45,6 +45,9 @@
 - `src/OpenWebUI.Api/Endpoints/ChatRunEndpoints.cs` — grava evento durável `approval_decision` quando uma pendência real é resolvida.
 - `src/OpenWebUI.Api/Endpoints/PermissionEndpoints.cs` — endpoint de sugestões.
 - `src/OpenWebUI.Infrastructure/Services/PermissionPromptSuggestionService.cs` — análise/agrupamento determinístico.
+- `src/OpenWebUI.Infrastructure/Services/RunEventWriter.cs` — serialização de `max(seq)+insert` entre writers de scopes distintos.
+- `src/OpenWebUI.Infrastructure/ChatTools/PermissionRuleset.cs` — porta não-default entra na assinatura de fetch para não ampliar host indevidamente.
+- `src/OpenWebUI.Infrastructure/Services/PermissionRuleEvaluator.cs` — aliases `builtin:`/`builtin_` casam a forma canônica documentada das regras.
 - `src/OpenWebUI.Application/Contracts/` — contratos do endpoint.
 - `src/OpenWebUI.Client/Services/SlashControlCommands.cs`, `ApiService.cs` e `Components/ChatView.razor` — comando/modal.
 - `tests/OpenWebUI.Api.Tests/`, `tests/OpenWebUI.Client.Tests/` — testes.
@@ -71,7 +74,7 @@
 
 - Elegíveis somente:
   - `file_write`/`file_edit` com `write:{dir}/**` onde `{dir}` é relativo, não vazio, não root/`.`/`**` e sem traversal;
-  - `fetch_url` com `fetch:http(s)://{host}/**` e host válido;
+  - `fetch_url` com `fetch:http(s)://{host}/**` e host válido (incluindo porta não-default quando presente);
   - `delegate_task` com `agent:{name}` simples e limitado.
 - Inelegíveis sempre: shell/exec/code interpreter, resources `*`, external directory, MCP/HTTP/python genéricos, perguntas, plan mode, qualquer pattern com traversal ou shape inesperado.
 - Não sugerir quando uma regra allow/deny do usuário já cobre o resource ou quando existe `SavedApproval` allow/deny equivalente para `(userId, tool, argPattern)`.
@@ -124,19 +127,19 @@ Erros: 401 sem autenticação; 400 para `days`/`limit` fora da faixa.
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** uma decisão manual resolvida para aprovação pendente, **when** o endpoint conclui, **then** `ChatRunEvents` contém `approval_decision` estrutural sem argumentos brutos/mensagem.
-- [ ] **Given** 3 aprovações manuais elegíveis do mesmo `(action, resource)` na janela, **when** consulta sugestões, **then** a regra aparece com evidência agregada.
-- [ ] **Given** aprovações shell/exec, resource `*`, write root/traversal ou shape inválido, **when** consulta sugestões, **then** nada disso é sugerido.
-- [ ] **Given** regra allow/deny existente ou SavedApproval equivalente, **when** consulta sugestões, **then** o item é omitido.
-- [ ] **Given** usuário autenticado diferente, **when** consulta o endpoint, **then** nenhum evento de outro usuário aparece.
-- [ ] **Given** `/fewer-permission-prompts` no composer, **when** executado, **then** abre modal read-only e nenhuma mensagem/run é criada.
+- [x] **Given** uma decisão manual resolvida para aprovação pendente, **when** o endpoint conclui, **then** `ChatRunEvents` contém `approval_decision` estrutural sem argumentos brutos/mensagem.
+- [x] **Given** 3 aprovações manuais elegíveis do mesmo `(action, resource)` na janela, **when** consulta sugestões, **then** a regra aparece com evidência agregada.
+- [x] **Given** aprovações shell/exec, resource `*`, write root/traversal ou shape inválido, **when** consulta sugestões, **then** nada disso é sugerido.
+- [x] **Given** regra allow/deny existente ou SavedApproval equivalente, **when** consulta sugestões, **then** o item é omitido.
+- [x] **Given** usuário autenticado diferente, **when** consulta o endpoint, **then** nenhum evento de outro usuário aparece.
+- [x] **Given** `/fewer-permission-prompts` no composer, **when** executado, **then** abre modal read-only e nenhuma mensagem/run é criada.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Red análise/auditoria:** testes do agrupamento, filtros conservadores e payload/evento de decisão.
-- [ ] **T2 — Green análise/auditoria:** implementar serviço e gravação estrutural da decisão.
-- [ ] **T3 — Red endpoint/slash:** testes do endpoint owner-only/validação e do comando/modal sem run.
-- [ ] **T4 — Green endpoint/slash:** implementar contrato, endpoint, registry, formatador, client e i18n.
+- [x] **T1 — Red análise/auditoria:** testes do agrupamento, filtros conservadores e payload/evento de decisão.
+- [x] **T2 — Green análise/auditoria:** implementar serviço e gravação estrutural da decisão.
+- [x] **T3 — Red endpoint/slash:** testes do endpoint owner-only/validação e do comando/modal sem run.
+- [x] **T4 — Green endpoint/slash:** implementar contrato, endpoint, registry, formatador, client e i18n.
 - [ ] **T5 — Docs/validação:** docs EN/PT, build/testes, guards e PR.
 - [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 

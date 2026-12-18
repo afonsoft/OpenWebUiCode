@@ -24,6 +24,7 @@ public static class SlashControlCommands
         new("tasks", "chat.cmd_slash_tasks", "control"),
         new("diff", "chat.cmd_slash_diff", "control"),
         new("rewind", "chat.cmd_slash_rewind", "control"),
+        new("fewer-permission-prompts", "chat.cmd_slash_fewer_permission_prompts", "control"),
     ];
 
     /// <summary>Nomes aceitos pelo executor local.</summary>
@@ -294,6 +295,39 @@ public static class SlashControlCommands
         return sb.ToString();
     }
 
+    /// <summary>Renderiza sugestões read-only de regras estreitas de permissão.</summary>
+    public static string FormatPermissionPromptSuggestions(
+        PermissionPromptSuggestionsResponse response,
+        Func<string, string> localize)
+    {
+        var sb = Title("chat.slash_perm_suggestions_title", localize);
+        Line(sb, localize("chat.slash_perm_suggestions_window"),
+            response.Days.ToString(CultureInfo.InvariantCulture));
+        Line(sb, localize("chat.slash_perm_suggestions_inspected"),
+            response.InspectedDecisions.ToString(CultureInfo.InvariantCulture));
+        if (response.Suggestions.Count == 0)
+        {
+            sb.AppendLine().AppendLine(localize("chat.slash_perm_suggestions_empty"));
+            return sb.ToString();
+        }
+
+        foreach (var suggestion in response.Suggestions)
+        {
+            sb.AppendLine().Append("### `").Append(Md(suggestion.Effect))
+                .Append("` `").Append(Md(suggestion.Action)).Append("` `")
+                .Append(Md(suggestion.Resource)).AppendLine("`");
+            Line(sb, localize("chat.slash_perm_suggestions_pattern"),
+                $"{suggestion.Tool} · {suggestion.ArgPattern}");
+            Line(sb, localize("chat.slash_perm_suggestions_evidence"),
+                $"{suggestion.ApprovalCount} · {suggestion.DistinctWorkdirs}");
+            Line(sb, localize("chat.slash_perm_suggestions_seen"),
+                $"{Utc(suggestion.FirstSeenAt)} — {Utc(suggestion.LastSeenAt)}");
+        }
+        sb.AppendLine().Append('_')
+            .Append(localize("chat.slash_perm_suggestions_readonly")).AppendLine("_");
+        return sb.ToString();
+    }
+
     public static string FormatRewind(
         IReadOnlyList<WorkspaceCheckpointItem> checkpoints,
         Func<string, string> localize)
@@ -344,6 +378,10 @@ public static class SlashControlCommands
 
     private static string Usd(double value) =>
         "$" + value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    private static string Utc(long epochSeconds) =>
+        DateTimeOffset.FromUnixTimeSeconds(epochSeconds)
+            .UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     private static string Md(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal)

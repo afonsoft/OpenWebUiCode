@@ -1578,5 +1578,14 @@
   "chat.slash_unknown": "Comando di controllo barra sconosciuto.",
   "chat.slash_question_required": "Digita una domanda dopo il comando.",
   "chat.slash_conversation_loading": "Consultazione effimera del modello…",
-  "chat.slash_label_repo": "Deposito"
+  "chat.slash_label_repo": "Deposito",
+  "chat.cmd_slash_fewer_permission_prompts": "Suggerisci regole di autorizzazione mirate",
+  "chat.slash_perm_suggestions_title": "Meno richieste di autorizzazione",
+  "chat.slash_perm_suggestions_window": "Finestra (giorni)",
+  "chat.slash_perm_suggestions_inspected": "Decisioni approvate analizzate",
+  "chat.slash_perm_suggestions_empty": "Non ci sono ancora approvazioni idonee ripetute. Vengono analizzate solo le nuove decisioni registrate; i suggerimenti compaiono dopo tre decisioni corrispondenti.",
+  "chat.slash_perm_suggestions_pattern": "Tool · pattern argomento",
+  "chat.slash_perm_suggestions_evidence": "Approvazioni · workdir distinti",
+  "chat.slash_perm_suggestions_seen": "Prima — ultima occorrenza (UTC)",
+  "chat.slash_perm_suggestions_readonly": "Suggerimenti di sola lettura: nulla è stato applicato o modificato. Crea esplicitamente la regola in Settings → Permissions se la desideri."
 }

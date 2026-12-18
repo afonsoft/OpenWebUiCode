@@ -3328,6 +3328,7 @@
                 "model" => SlashControlCommands.FormatModel(state, L.T),
                 "mode" => SlashControlCommands.FormatMode(state, L.T),
                 "permissions" => await FormatSlashPermissionsAsync(),
+                "fewer-permission-prompts" => await FormatSlashPermissionPromptsAsync(),
                 "hooks" => await FormatSlashHooksAsync(),
                 "tasks" => await FormatSlashTasksAsync(),
                 "diff" => await FormatSlashDiffAsync(),
@@ -3369,6 +3370,14 @@
         var rules = await Api.GetPermissionRulesAsync() ?? [];
         var approvals = await Api.GetSavedApprovalsAsync() ?? [];
         return SlashControlCommands.FormatPermissions(rules, approvals, L.T);
+    }
+
+    private async Task<string> FormatSlashPermissionPromptsAsync()
+    {
+        var response = await Api.GetPermissionPromptSuggestionsAsync();
+        return response is null
+            ? throw new SlashControlUnavailableException("chat.slash_command_failed")
+            : SlashControlCommands.FormatPermissionPromptSuggestions(response, L.T);
     }
 
     private async Task<string> FormatSlashHooksAsync()

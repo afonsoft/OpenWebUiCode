@@ -1578,5 +1578,14 @@
   "chat.slash_unknown": "Commande de contrôle de barre oblique inconnue.",
   "chat.slash_question_required": "Saisissez une question après la commande.",
   "chat.slash_conversation_loading": "Consultation éphémère du modèle…",
-  "chat.slash_label_repo": "Dépôt"
+  "chat.slash_label_repo": "Dépôt",
+  "chat.cmd_slash_fewer_permission_prompts": "Suggérer des règles de permission étroites",
+  "chat.slash_perm_suggestions_title": "Moins de demandes de permission",
+  "chat.slash_perm_suggestions_window": "Fenêtre (jours)",
+  "chat.slash_perm_suggestions_inspected": "Décisions approuvées analysées",
+  "chat.slash_perm_suggestions_empty": "Aucune approbation éligible répétée pour le moment. Seules les nouvelles décisions enregistrées sont analysées ; les suggestions apparaissent après trois décisions identiques.",
+  "chat.slash_perm_suggestions_pattern": "Tool · motif d’argument",
+  "chat.slash_perm_suggestions_evidence": "Approbations · workdirs distincts",
+  "chat.slash_perm_suggestions_seen": "Première — dernière occurrence (UTC)",
+  "chat.slash_perm_suggestions_readonly": "Suggestions en lecture seule : rien n’a été appliqué ni modifié. Créez explicitement la règle dans Settings → Permissions si vous la voulez."
 }

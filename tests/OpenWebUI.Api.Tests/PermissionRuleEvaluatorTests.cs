@@ -131,6 +131,26 @@ public class PermissionRuleEvaluatorTests
     }
 
     [Test]
+    public async Task EvaluateAsync_BuiltinPrefixedCandidates_TambemCasamFormaCanonica()
+    {
+        await using var db = CreateContext();
+        db.UserPermissionRules.Add(Rule(
+            "edit", "file_write:write:src/**", "allow", 1));
+        await db.SaveChangesAsync();
+
+        var eval = CreateEvaluator(db);
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await eval.EvaluateAsync("u1", "edit",
+                ["builtin:file_write", "builtin:file_write:write:src/x.cs"]),
+                Is.EqualTo("allow"));
+            Assert.That(await eval.EvaluateAsync("u1", "edit",
+                ["builtin_file_write", "builtin_file_write:write:src/x.cs"]),
+                Is.EqualTo("allow"));
+        });
+    }
+
+    [Test]
     public async Task SavedDecisionAsync_ScopePorWorkdirETool()
     {
         await using var db = CreateContext();

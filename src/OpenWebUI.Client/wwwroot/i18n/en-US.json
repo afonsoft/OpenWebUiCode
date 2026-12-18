@@ -1578,5 +1578,14 @@
   "chat.slash_unknown": "Unknown slash control command.",
   "chat.slash_question_required": "Type a question after the command.",
   "chat.slash_conversation_loading": "Consulting the model ephemerally…",
-  "chat.slash_label_repo": "Repository"
+  "chat.slash_label_repo": "Repository",
+  "chat.cmd_slash_fewer_permission_prompts": "Suggest narrow permission rules",
+  "chat.slash_perm_suggestions_title": "Fewer permission prompts",
+  "chat.slash_perm_suggestions_window": "Window (days)",
+  "chat.slash_perm_suggestions_inspected": "Approved decisions analyzed",
+  "chat.slash_perm_suggestions_empty": "No repeated eligible approvals yet. Only newly recorded decisions are analyzed; suggestions appear after three matching decisions.",
+  "chat.slash_perm_suggestions_pattern": "Tool · argument pattern",
+  "chat.slash_perm_suggestions_evidence": "Approvals · distinct workdirs",
+  "chat.slash_perm_suggestions_seen": "First — last seen (UTC)",
+  "chat.slash_perm_suggestions_readonly": "Read-only suggestions: nothing was applied or changed. Create the rule explicitly in Settings → Permissions if you want it."
 }
