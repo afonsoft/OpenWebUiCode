@@ -364,8 +364,15 @@ or typed directly:
   the hook definition, not files or scripts that the command
   later invokes. Workspace hook configuration paths that cross a symlink or
   reparse point are ignored fail-closed so a malicious checkout cannot expose
-  files outside the workspace as hook definitions. Hooks still run as the
-  server user and are not process-sandboxed yet.
+  files outside the workspace as hook definitions. When `Sandbox:Enabled` is
+  true and bubblewrap is available, lifecycle `command` hooks execute in the
+  same sandbox scope as shell tools, still with the fixed minimal environment;
+  this includes server-account hooks unless the admin deliberately adds
+  `lifecycle_hook` to `Sandbox:ExcludedTools`. Without bubblewrap (or when the
+  launcher cannot spawn) the hook falls back once to direct execution, and
+  `hook.decision` audits `sandboxed`/`sandboxMode` as `sandboxed`, `disabled`,
+  `excluded`, `degraded` or `spawn-fallback`. Prompt hooks do not spawn a
+  process and are unchanged.
 
 ## 18. Workspace & UX refinements
 

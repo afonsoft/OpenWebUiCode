@@ -276,9 +276,10 @@ context-tooling design shaped several features below.
   and escalates the rest through a per-run LLM classifier with nonce prompt and
   session dedup.
 - **Sandboxed execution** — `Sandbox:Enabled` confines `shell_exec`/background
-  jobs inside `bubblewrap` (fake home, ro-binds, net off) behind a
-  domain-allowlist network proxy; per-scope tool exclusions and a matching
-  `autonomous` approval preset; `GET /api/v1/system/sandbox` reports status.
+  jobs and lifecycle `command` hooks inside `bubblewrap` (fake home, ro-binds,
+  net off) behind a domain-allowlist network proxy; per-scope tool exclusions
+  (`lifecycle_hook` exempts hooks deliberately) and a matching `autonomous`
+  approval preset; `GET /api/v1/system/sandbox` reports status.
 - **Permissions v2** — ordered user rules `{action, resource glob, effect}`
   (last match wins) evaluated between admin policies and risk presets; "Sempre"
   answers persist as per-workdir `SavedApproval`s revocable individually;

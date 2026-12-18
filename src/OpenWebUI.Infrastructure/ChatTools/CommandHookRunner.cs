@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using OpenWebUI.Infrastructure.Sandbox;
 
 namespace OpenWebUI.Infrastructure.ChatTools;
 
@@ -34,7 +35,9 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
 
     /// <summary>Resultado bruto de um processo de hook.</summary>
     public sealed record RawResult(
-        int ExitCode, string Stdout, string Stderr, bool TimedOut);
+        int ExitCode, string Stdout, string Stderr, bool TimedOut,
+        bool UsedSandbox = false, string? SandboxMode = null,
+        bool StartFailed = false);
 
     /// <summary>
     /// Executa o hook: stdin = payload JSON; devolve o
@@ -43,34 +46,118 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
     /// </summary>
     public async Task<HookOutcome> RunAsync(
         HookDefinition hook, JsonElement payload, string cwd,
-        string? sessionId, string? promptId, CancellationToken ct)
+        string? sessionId, string? promptId, CancellationToken ct,
+        SandboxScope? sandboxScope = null)
     {
-        var raw = await ExecAsync(hook, payload, cwd, sessionId, promptId, ct);
+        var raw = await ExecAsync(hook, payload, cwd, sessionId, promptId, ct,
+            sandboxScope);
         if (raw.TimedOut)
         {
             log?.LogWarning("Hook {Source} timeout após {S}s — ignorado.",
                 hook.Source, hook.TimeoutSeconds);
-            return HookOutcome.ApproveNone;
+            return HookOutcome.ApproveNone with
+            {
+                Sandboxed = raw.UsedSandbox,
+                SandboxMode = raw.SandboxMode,
+            };
         }
         if (raw.ExitCode == 2)
         {
             return new HookOutcome(HookDecision.Block,
                 string.IsNullOrWhiteSpace(raw.Stderr) ? "blocked by hook" : raw.Stderr.Trim(),
-                hook.Source, null, []);
+                hook.Source, null, [], raw.UsedSandbox, raw.SandboxMode);
         }
         if (raw.ExitCode != 0)
         {
             log?.LogWarning("Hook {Source} exit {Code}: {Err} — não-bloqueante.",
                 hook.Source, raw.ExitCode, raw.Stderr.Trim());
-            return HookOutcome.ApproveNone;
+            return HookOutcome.ApproveNone with
+            {
+                Sandboxed = raw.UsedSandbox,
+                SandboxMode = raw.SandboxMode,
+            };
         }
-        return ParseStdout(raw.Stdout, hook, log);
+        return ParseStdout(raw.Stdout, hook, log) with
+        {
+            Sandboxed = raw.UsedSandbox,
+            SandboxMode = raw.SandboxMode,
+        };
     }
 
     /// <summary>Roda o processo coletando stdout/stderr com timeout.</summary>
     public async Task<RawResult> ExecAsync(
         HookDefinition hook, JsonElement payload, string cwd,
-        string? sessionId, string? promptId, CancellationToken ct)
+        string? sessionId, string? promptId, CancellationToken ct,
+        SandboxScope? sandboxScope = null)
+    {
+        var env = HookEnvironment(cwd, sessionId, promptId);
+        if (sandboxScope is not null && BwrapBuilder.FindBwrap() is { } bwrap)
+        {
+            SandboxProxyServer? proxy = null;
+            RawResult sandboxed;
+            try
+            {
+                int? proxyPort = null;
+                var effectiveScope = sandboxScope;
+                if (sandboxScope.NetworkEnabled)
+                {
+                    try
+                    {
+                        proxy = SandboxProxyServer.Start(sandboxScope.AllowedDomains);
+                        proxyPort = proxy.Port;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // Igual ao sandbox das tools: proxy indisponível não
+                        // vira rede livre; cai para --unshare-net.
+                        log?.LogWarning(ex,
+                            "Hook {Source}: proxy do sandbox indisponível — rede desligada.",
+                            hook.Source);
+                        effectiveScope = sandboxScope with { NetworkEnabled = false };
+                    }
+                }
+                var sandboxPsi = BwrapBuilder.Build(bwrap, hook.Command, cwd,
+                    effectiveScope, proxyPort, env, clearEnvironment: true);
+                // O launcher também não herda a env do servidor; as variáveis
+                // mínimas entram dentro do namespace via --setenv.
+                sandboxPsi.Environment.Clear();
+                sandboxed = await ExecProcessAsync(sandboxPsi, hook, payload,
+                    ct, usedSandbox: true, sandboxMode: "sandboxed");
+            }
+            finally
+            {
+                if (proxy is not null)
+                {
+                    await proxy.DisposeAsync();
+                }
+            }
+            if (!sandboxed.StartFailed)
+            {
+                return sandboxed;
+            }
+
+            log?.LogWarning(
+                "Hook {Source}: bwrap falhou ao iniciar ({Error}) — fallback sem confinamento.",
+                hook.Source, sandboxed.Stderr);
+            var fallbackPsi = DirectStartInfo(hook, cwd, env);
+            return await ExecProcessAsync(fallbackPsi, hook, payload,
+                ct, usedSandbox: false, sandboxMode: "spawn-fallback");
+        }
+
+        if (sandboxScope is not null)
+        {
+            log?.LogWarning(
+                "Hook {Source}: bwrap indisponível — executando sem confinamento.",
+                hook.Source);
+        }
+        var psi = DirectStartInfo(hook, cwd, env);
+        return await ExecProcessAsync(psi, hook, payload, ct,
+            usedSandbox: false, sandboxMode: sandboxScope is null ? null : "degraded");
+    }
+
+    /// <summary>Shell direto com a env mínima do hook.</summary>
+    private static ProcessStartInfo DirectStartInfo(
+        HookDefinition hook, string cwd, IReadOnlyDictionary<string, string> env)
     {
         var psi = ShellOf(hook.Command, cwd, hook.Command);
         // SPEC-20261217-agent-boundary-hardening RF-001: hooks não herdam
@@ -78,56 +165,99 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
         // operacionais podem carregar configuração controlada pelo repositório
         // ou valores sensíveis em instalações self-hosted.
         psi.Environment.Clear();
-        psi.Environment["PATH"] = "/usr/local/bin:/usr/bin:/bin";
-        psi.Environment["OPENWEBUI_PROJECT_DIR"] = cwd;
-        if (sessionId is not null)
+        foreach (var (key, value) in env)
         {
-            psi.Environment["OPENWEBUI_SESSION_ID"] = sessionId;
+            psi.Environment[key] = value;
         }
-        if (promptId is not null)
-        {
-            psi.Environment["OPENWEBUI_PROMPT_ID"] = promptId;
-        }
+        return psi;
+    }
+
+    /// <summary>Executa um psi já montado preservando stdout/stderr separados.</summary>
+    private async Task<RawResult> ExecProcessAsync(
+        ProcessStartInfo psi, HookDefinition hook, JsonElement payload,
+        CancellationToken ct, bool usedSandbox, string? sandboxMode)
+    {
+        Process? proc;
         try
         {
-            using var proc = Process.Start(psi)!;
-            try
-            {
-                await proc.StandardInput.WriteAsync(payload.GetRawText());
-                proc.StandardInput.Close();
-            }
-            catch (IOException ex)
-            {
-                // Comando que não lê stdin pode sair antes do write —
-                // broken pipe não é falha do hook.
-                log?.LogDebug(ex,
-                    "Hook {Source} fechou stdin antes do write.",
-                    hook.Source);
-            }
-            var stdout = proc.StandardOutput.ReadToEndAsync(ct);
-            var stderr = proc.StandardError.ReadToEndAsync(ct);
-            using var timeout = new CancellationTokenSource(
-                TimeSpan.FromSeconds(hook.TimeoutSeconds));
-            using var linked = CancellationTokenSource
-                .CreateLinkedTokenSource(ct, timeout.Token);
-            try
-            {
-                await proc.WaitForExitAsync(linked.Token);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                try { proc.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { /* processo já encerrou */ }
-                return new RawResult(-1, "", "timeout", TimedOut: true);
-            }
-            return new RawResult(
-                proc.ExitCode, await stdout, await stderr, TimedOut: false);
+            proc = Process.Start(psi);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log?.LogWarning(ex, "Hook {Source} falhou ao iniciar.", hook.Source);
-            return new RawResult(-1, "", ex.Message, TimedOut: false);
+            return new RawResult(-1, "", ex.Message, TimedOut: false,
+                usedSandbox, sandboxMode, StartFailed: true);
         }
+        if (proc is null)
+        {
+            return new RawResult(-1, "", "processo não iniciou", TimedOut: false,
+                usedSandbox, sandboxMode, StartFailed: true);
+        }
+
+        try
+        {
+            using (proc)
+            {
+                try
+                {
+                    await proc.StandardInput.WriteAsync(payload.GetRawText());
+                    proc.StandardInput.Close();
+                }
+                catch (IOException ex)
+                {
+                    // Comando que não lê stdin pode sair antes do write —
+                    // broken pipe não é falha do hook.
+                    log?.LogDebug(ex,
+                        "Hook {Source} fechou stdin antes do write.",
+                        hook.Source);
+                }
+                var stdout = proc.StandardOutput.ReadToEndAsync(ct);
+                var stderr = proc.StandardError.ReadToEndAsync(ct);
+                using var timeout = new CancellationTokenSource(
+                    TimeSpan.FromSeconds(hook.TimeoutSeconds));
+                using var linked = CancellationTokenSource
+                    .CreateLinkedTokenSource(ct, timeout.Token);
+                try
+                {
+                    await proc.WaitForExitAsync(linked.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    try { proc.Kill(entireProcessTree: true); }
+                    catch (InvalidOperationException) { /* processo já encerrou */ }
+                    return new RawResult(-1, "", "timeout", TimedOut: true,
+                        usedSandbox, sandboxMode);
+                }
+                return new RawResult(
+                    proc.ExitCode, await stdout, await stderr, TimedOut: false,
+                    usedSandbox, sandboxMode);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log?.LogWarning(ex, "Hook {Source} falhou durante a execução.", hook.Source);
+            return new RawResult(-1, "", ex.Message, TimedOut: false,
+                usedSandbox, sandboxMode);
+        }
+    }
+
+    /// <summary>Ambiente mínimo do hook, dentro ou fora do sandbox.</summary>
+    private static Dictionary<string, string> HookEnvironment(
+        string cwd, string? sessionId, string? promptId)
+    {
+        var env = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["PATH"] = "/usr/local/bin:/usr/bin:/bin",
+            ["OPENWEBUI_PROJECT_DIR"] = cwd,
+        };
+        if (sessionId is not null)
+        {
+            env["OPENWEBUI_SESSION_ID"] = sessionId;
+        }
+        if (promptId is not null)
+        {
+            env["OPENWEBUI_PROMPT_ID"] = promptId;
+        }
+        return env;
     }
 
     /// <summary>Interpreta o stdout JSON do hook (exit 0).</summary>

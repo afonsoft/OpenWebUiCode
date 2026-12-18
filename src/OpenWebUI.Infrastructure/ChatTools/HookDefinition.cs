@@ -33,7 +33,9 @@ public enum HookDecision
     Ask,
 }
 
-/// <summary>Resultado agregado da execução dos hooks de um evento.</summary>
+/// <summary>Resultado agregado da execução dos hooks de um evento;
+/// <c>Sandboxed</c>/<c>SandboxMode</c> informam o modo de processo de hooks
+/// command quando aplicável.</summary>
 public sealed record HookOutcome(
     HookDecision Decision,
     string? Reason,
@@ -42,7 +44,9 @@ public sealed record HookOutcome(
     /// <summary>JSON reescrito dos args da tool (só PreToolUse).</summary>
     string? UpdatedInput,
     /// <summary>Contextos injetados (mensagens system efêmeras).</summary>
-    IReadOnlyList<string> AdditionalContexts)
+    IReadOnlyList<string> AdditionalContexts,
+    bool Sandboxed = false,
+    string? SandboxMode = null)
 {
     /// <summary>Aprovação vazia — segue o fluxo.</summary>
     public static readonly HookOutcome ApproveNone =
