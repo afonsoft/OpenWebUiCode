@@ -14,8 +14,8 @@
 
 ## 1. User Story
 
-**As a** administrador que habilita o sandbox de execução do OpenWebUiCode  
-**I want** hooks `command` de lifecycle também rodem dentro do mesmo confinamento  
+**As a** administrador que habilita o sandbox de execução do OpenWebUiCode
+**I want** hooks `command` de lifecycle também rodem dentro do mesmo confinamento
 **So that** aprovar um hook não conceda implicitamente mais acesso ao host do que uma tool shell aprovada no mesmo workspace.
 
 **Problem context:**
