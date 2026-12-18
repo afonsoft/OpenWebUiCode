@@ -223,6 +223,17 @@ public sealed class ChatSlashControlTests
         List<string>? completionPayloads = null,
         bool completionFails = false,
         List<string>? messagePayloads = null,
+        bool promptQualityTranslations = false) =>
+        Setup(out messagePosts, out _, chatMessages, completionPayloads,
+            completionFails, messagePayloads, promptQualityTranslations);
+
+    private static BunitContext Setup(
+        out List<string> messagePosts,
+        out LocalizationService localization,
+        object[]? chatMessages = null,
+        List<string>? completionPayloads = null,
+        bool completionFails = false,
+        List<string>? messagePayloads = null,
         bool promptQualityTranslations = false)
     {
         var posts = new List<string>();
@@ -235,11 +246,7 @@ public sealed class ChatSlashControlTests
             BaseAddress = new Uri("http://localhost/"),
         };
         ctx.Services.AddSingleton(http);
-        var localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
-        if (promptQualityTranslations)
-        {
-            localization.InitializeAsync().GetAwaiter().GetResult();
-        }
+        localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
         var storage = new BrowserStorage(ctx.JSInterop.JSRuntime);
         var auth = new AuthService(http, storage, localization);
         var api = new ApiService(http, auth);
@@ -576,9 +583,10 @@ public sealed class ChatSlashControlTests
     }
 
     [Test]
-    public void AplicarPreflight_PreservaTextoOriginalNoObjetivo()
+    public async Task AplicarPreflight_PreservaTextoOriginalNoObjetivo()
     {
-        using var ctx = Setup(out _, promptQualityTranslations: true);
+        using var ctx = Setup(out _, out var localization, promptQualityTranslations: true);
+        await localization.InitializeAsync();
         var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
         var textarea = cut.Find("#chat-composer-textarea");
         cut.WaitForAssertion(() =>
