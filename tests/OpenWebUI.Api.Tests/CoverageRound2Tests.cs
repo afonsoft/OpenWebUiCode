@@ -27,6 +27,11 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class CoverageRound2Tests
 {
+    private static readonly string[] ExpectedAllScopes = ["shell", "terminal", "eval", "scm"];
+    private static readonly string[] ExpectedEvalScope = ["eval"];
+    private static readonly string[] ExpectedShellEvalScmScopes = ["shell", "eval", "scm"];
+    private static readonly string[] ExpectedLegacyAllKey = ["LEGACY_ALL"];
+
     private string _dbPath = null!;
     private string _tmp = null!;
 
@@ -97,14 +102,14 @@ public class CoverageRound2Tests
     public void SecretScopes_NuloLegado_EhTodosOsScopes()
     {
         Assert.That(UserSecretsService.EffectiveScopes(null),
-            Is.EqualTo(new[] { "shell", "terminal", "eval", "scm" }));
+            Is.EqualTo(ExpectedAllScopes));
     }
 
     [Test]
     public void SecretScopes_Validos_NormalizaCaseEspacosEOrdemCanonico()
     {
         Assert.That(UserSecretsService.NormalizeScopes([" eval ", "SHELL", "scm"]),
-            Is.EqualTo(new[] { "shell", "eval", "scm" }));
+            Is.EqualTo(ExpectedShellEvalScmScopes));
     }
 
     [Test]
@@ -130,7 +135,7 @@ public class CoverageRound2Tests
 
         var entry = (await svc.ListResolvedAsync("u1", default)).Single();
         Assert.That(entry.Scopes,
-            Is.EqualTo(new[] { "shell", "terminal", "eval", "scm" }));
+            Is.EqualTo(ExpectedAllScopes));
     }
 
     [Test]
@@ -140,17 +145,17 @@ public class CoverageRound2Tests
         var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
         Assert.That(await svc.SetUserAsync("u1", "K", "v1", ["eval"], default), Is.Null);
         var entry = (await svc.ListResolvedAsync("u1", default)).Single();
-        Assert.That(entry.Scopes, Is.EqualTo(new[] { "eval" }));
+        Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
 
-        Assert.That(await svc.SetUserAsync("u1", "K", "v2", default), Is.Null);
+        Assert.That(await svc.SetUserAsync("u1", "K", "v2", CancellationToken.None), Is.Null);
         entry = (await svc.ListResolvedAsync("u1", default)).Single();
-        Assert.That(entry.Scopes, Is.EqualTo(new[] { "eval" }));
-        Assert.That((await svc.GetUserSecretsAsync("u1", default))["K"].Value, Is.EqualTo("v2"));
+        Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
+        Assert.That((await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"].Value, Is.EqualTo("v2"));
 
         // Cache frio: o JSON persistido precisa desserializar o metadata.
         var cold = new UserSecretsService(new ConfigService(db, TestCache.Create()));
         Assert.That((await cold.GetUserSecretsAsync("u1", default))["K"].Scopes,
-            Is.EqualTo(new[] { "eval" }));
+            Is.EqualTo(ExpectedEvalScope));
     }
 
 
@@ -166,8 +171,8 @@ public class CoverageRound2Tests
         var resolved = (await svc.ResolveEntriesAsync("u1", default))["K"];
         Assert.Multiple(() =>
         {
-            Assert.That(entry.Scopes, Is.EqualTo(new[] { "eval" }));
-            Assert.That(resolved.Scopes, Is.EqualTo(new[] { "eval" }));
+            Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
+            Assert.That(resolved.Scopes, Is.EqualTo(ExpectedEvalScope));
             Assert.That(resolved.Value, Is.EqualTo("user"));
         });
     }
@@ -201,7 +206,7 @@ public class CoverageRound2Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(shell.Vars.Keys, Is.EqualTo(new[] { "LEGACY_ALL" }));
+            Assert.That(shell.Vars.Keys, Is.EqualTo(ExpectedLegacyAllKey));
             Assert.That(eval.Vars["EVAL_ONLY"], Is.EqualTo("eval-secret-value"));
             Assert.That(eval.Vars["LEGACY_ALL"], Is.EqualTo("legacy-secret-value"));
             Assert.That(eval.Vars, Does.Not.ContainKey("TERMINAL_ONLY"));
@@ -461,7 +466,7 @@ public class CoverageRound2Tests
         await CommitAllAsync(dir, "base");
         File.WriteAllText(Path.Join(dir, "x.txt"), "1\n2\n");
 
-        var sha = await WorkspaceGitService.CommitAsync(dir, "commit via servico", default);
+        var sha = await WorkspaceGitService.CommitAsync(dir, "commit via servico", CancellationToken.None);
         Assert.That(sha, Has.Length.GreaterThanOrEqualTo(7));
 
         var lpsi = new ProcessStartInfo("git")
@@ -484,7 +489,7 @@ public class CoverageRound2Tests
     {
         var dir = Path.Join(_tmp, "nao-repo");
         Directory.CreateDirectory(dir);
-        var info = await WorkspaceGitService.GetInfoAsync(dir, default);
+        var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None);
         Assert.That(info.IsRepo, Is.False);
     }
 
@@ -544,12 +549,12 @@ public class CoverageRound2Tests
         var up = Path.Join(_tmp, "up");
         await Act(db, Sessions(page)).ExecuteAsync(
             JsonDocument.Parse("""{"action":"press","index":0,"key":"Enter"}""").RootElement,
-            Ctx(_tmp, up), default);
+            Ctx(_tmp, up), CancellationToken.None);
         await loc.Received(1).PressAsync("Enter", Arg.Any<LocatorPressOptions?>());
 
         await Act(db, Sessions(page)).ExecuteAsync(
             JsonDocument.Parse("""{"action":"select","index":0,"value":"b"}""").RootElement,
-            Ctx(_tmp, up), default);
+            Ctx(_tmp, up), CancellationToken.None);
         await loc.Received(1).SelectOptionAsync("b", Arg.Any<LocatorSelectOptionOptions?>());
     }
 
@@ -566,7 +571,7 @@ public class CoverageRound2Tests
             new TesseractOcr(NullLogger<TesseractOcr>.Instance),
             new ConfigService(db, TestCache.Create()), EnabledCfg(), db);
         var result = await tool.ExecuteAsync(
-            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, Path.Join(_tmp, "up2")), default);
+            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, Path.Join(_tmp, "up2")), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("http://localhost/y"));
     }
 
@@ -583,7 +588,7 @@ public class CoverageRound2Tests
             new TesseractOcr(NullLogger<TesseractOcr>.Instance),
             new ConfigService(db, TestCache.Create()), EnabledCfg(), db);
         var result = await tool.ExecuteAsync(
-            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, _tmp), default);
+            JsonDocument.Parse("{}").RootElement, Ctx(_tmp, _tmp), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("browser_observe falhou"));
         await sessions.DidNotReceive().ResetChatAsync(Arg.Any<string>());
         Assert.That(tool.SafeInParallel, Is.True);
@@ -723,24 +728,24 @@ public class CoverageRound2Tests
         var cfg = new ConfigService(db, TestCache.Create());
         var svc = new UserSecretsService(cfg);
         // Valor acima do limite → erro.
-        var tooBig = await svc.SetUserAsync("u1", "BIG", new string('x', 8193), default);
+        var tooBig = await svc.SetUserAsync("u1", "BIG", new string('x', 8193), CancellationToken.None);
         Assert.That(tooBig, Does.Contain("excede"));
         // Update preserva CreatedAt (dict.TryGetValue true).
-        await svc.SetUserAsync("u1", "K", "v1", default);
-        var first = (await svc.GetUserSecretsAsync("u1", default))["K"];
+        await svc.SetUserAsync("u1", "K", "v1", CancellationToken.None);
+        var first = (await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"];
         await Task.Delay(1100);
-        await svc.SetUserAsync("u1", "K", "v2", default);
-        var second = (await svc.GetUserSecretsAsync("u1", default))["K"];
+        await svc.SetUserAsync("u1", "K", "v2", CancellationToken.None);
+        var second = (await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"];
         Assert.That(second.CreatedAt, Is.EqualTo(first.CreatedAt));
         Assert.That(second.UpdatedAt, Is.GreaterThan(first.UpdatedAt));
         // Limite por nível: preenche o kv direto e tenta adicionar mais um.
         var full = Enumerable.Range(0, 50)
             .ToDictionary(i => $"K{i}", i => new StoredSecret("v", 1, 1));
-        await cfg.SetAsync("u:u1:secrets", full, default);
-        var err = await svc.SetUserAsync("u1", "EXTRA", "v", default);
+        await cfg.SetAsync("u:u1:secrets", full, CancellationToken.None);
+        var err = await svc.SetUserAsync("u1", "EXTRA", "v", CancellationToken.None);
         Assert.That(err, Does.Contain("Limite"));
         // Update em nível cheio passa (ContainsKey true).
-        Assert.That(await svc.SetUserAsync("u1", "K0", "v2", default), Is.Null);
+        Assert.That(await svc.SetUserAsync("u1", "K0", "v2", CancellationToken.None), Is.Null);
     }
 
     // ---------------- WorkspaceGitService delete/rename ----------------
@@ -756,7 +761,7 @@ public class CoverageRound2Tests
         await GitAsync(dir, "checkout", "-b", "run-del");
         File.Delete(Path.Join(dir, "vai.txt"));
 
-        var info = await WorkspaceGitService.GetInfoAsync(dir, default);
+        var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None);
         Assert.That(info.Files.Any(f => f.Status == "D" && f.Path == "vai.txt"),
             Is.True, "arquivo deletado deve aparecer como D");
         Assert.That(info.Diff, Does.Contain("deleted file"));

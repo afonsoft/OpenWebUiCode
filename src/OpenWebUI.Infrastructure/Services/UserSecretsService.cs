@@ -57,7 +57,7 @@ public sealed class UserSecretsService(ConfigService config)
     public const string ScmScope = "scm";
 
     /// <summary>Scopes de processo suportados na v1.</summary>
-    public static IReadOnlyList<string> AllScopes { get; } =
+    private static IReadOnlyList<string> AllScopes { get; } =
         Array.AsReadOnly([ShellScope, TerminalScope, EvalScope, ScmScope]);
 
     /// <summary>Scope efetivo: null legado significa todos os scopes.</summary>
@@ -218,11 +218,6 @@ public sealed class UserSecretsService(ConfigService config)
     public async Task<IReadOnlyDictionary<string, StoredSecret>> ResolveGlobalEntriesAsync(
         CancellationToken ct) =>
         await GetGlobalSecretsAsync(ct);
-
-    /// <summary>Mapa só da camada global (processos compartilhados — ex.: terminal local).</summary>
-    public async Task<IReadOnlyDictionary<string, string>> ResolveGlobalValuesAsync(
-        CancellationToken ct) =>
-        (await ResolveGlobalEntriesAsync(ct)).ToDictionary(kv => kv.Key, kv => kv.Value.Value);
 
     /// <summary>Se a entrada pode ser injetada na superfície solicitada.</summary>
     public static bool AllowsSurface(StoredSecret secret, string? surface) =>

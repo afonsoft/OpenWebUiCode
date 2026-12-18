@@ -4,7 +4,6 @@ using System.Text.Json;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.JSInterop;
 using OpenWebUI.Client.Components;
 using OpenWebUI.Client.Services;
 
@@ -14,6 +13,9 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class SettingsSecretsTests
 {
+    private static readonly string[] ExpectedEvalScope = ["eval"];
+    private static readonly string[] ExpectedEvalShellScopes = ["eval", "shell"];
+
     private sealed class TestNav : NavigationManager
     {
         public TestNav() => Initialize("http://localhost/", "http://localhost/");
@@ -48,7 +50,7 @@ public sealed class SettingsSecretsTests
                 source = "user",
                 createdAt = 1,
                 updatedAt = 2,
-                scopes = new[] { "eval" },
+                scopes = ExpectedEvalScope,
             },
         };
 
@@ -83,13 +85,13 @@ public sealed class SettingsSecretsTests
 
         secretPuts = puts;
         ctx.Services.AddSingleton(http);
-        var l10n = new LocalizationService(http, ctx.JSInterop.JSRuntime);
-        var auth = new AuthService(http, new BrowserStorage(ctx.JSInterop.JSRuntime), l10n);
+        var localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
+        var auth = new AuthService(http, new BrowserStorage(ctx.JSInterop.JSRuntime), localization);
         var api = new ApiService(http, auth);
         var toast = new ToastService();
         var realtime = new RealtimeService();
         var nav = new TestNav();
-        ctx.Services.AddSingleton(l10n);
+        ctx.Services.AddSingleton(localization);
         ctx.Services.AddSingleton(auth);
         ctx.Services.AddSingleton(api);
         ctx.Services.AddSingleton(new ThemeService(ctx.JSInterop.JSRuntime,
@@ -140,11 +142,11 @@ public sealed class SettingsSecretsTests
         using var doc = JsonDocument.Parse(puts[0]);
         var scopes = doc.RootElement.GetProperty("scopes")
             .EnumerateArray().Select(x => x.GetString()).ToArray();
+        var secretValue = doc.RootElement.GetProperty("value").GetString();
         Assert.Multiple(() =>
         {
-            Assert.That(scopes, Is.EqualTo(new[] { "eval", "shell" }));
-            Assert.That(doc.RootElement.GetProperty("value").GetString(),
-                Is.EqualTo("write-only-value"));
+            Assert.That(scopes, Is.EqualTo(ExpectedEvalShellScopes));
+            Assert.That(secretValue, Is.EqualTo("write-only-value"));
         });
     }
 }

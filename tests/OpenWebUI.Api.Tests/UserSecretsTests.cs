@@ -18,6 +18,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class UserSecretsTests
 {
+    private static readonly string[] ExpectedEvalScope = ["eval"];
+    private static readonly string[] ExpectedTerminalScmScopes = ["terminal", "scm"];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -100,14 +103,14 @@ public class UserSecretsTests
 
         var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
         Assert.That(list!.Single(s => s.Name == "EVAL_TOKEN").Scopes,
-            Is.EqualTo(new[] { "eval" }));
+            Is.EqualTo(ExpectedEvalScope));
 
         put = await _client.PutAsJsonAsync(
             "/api/v1/secrets/EVAL_TOKEN", new SecretUpsertRequest("valor456"));
         Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
         Assert.That(list!.Single(s => s.Name == "EVAL_TOKEN").Scopes,
-            Is.EqualTo(new[] { "eval" }), "client antigo sem scopes preserva o conjunto");
+            Is.EqualTo(ExpectedEvalScope), "client antigo sem scopes preserva o conjunto");
 
         var raw = await (await _client.GetAsync("/api/v1/secrets")).Content.ReadAsStringAsync();
         Assert.That(raw, Does.Not.Contain("valor123").And.Not.Contain("valor456"));
@@ -127,7 +130,7 @@ public class UserSecretsTests
         var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>(
             "/api/v1/configs/secrets");
         Assert.That(list!.Single(s => s.Name == "ADMIN_SCOPED").Scopes,
-            Is.EqualTo(new[] { "terminal", "scm" }));
+            Is.EqualTo(ExpectedTerminalScmScopes));
 
         await _client.DeleteAsync("/api/v1/configs/secrets/ADMIN_SCOPED");
     }
