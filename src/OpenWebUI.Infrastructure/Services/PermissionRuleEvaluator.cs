@@ -103,10 +103,13 @@ public class PermissionRuleEvaluator(AppDbContext db)
             .Where(s => s.UserId == userId && s.Workdir == workdir
                 && s.Tool == toolName)
             .ToListAsync(ct);
-        var candidates = PermissionRuleset.ArgPatternAliases(argPattern);
+        var candidates = PermissionRuleset.ArgPatternAliases(argPattern)
+            .Select(PermissionRuleset.NormalizeWriteArgPattern)
+            .ToList();
         var match = saved
             .LastOrDefault(s => s.ArgPattern == "*"
-                || candidates.Any(WorkspaceFiles.GlobToRegex(s.ArgPattern).IsMatch));
+                || candidates.Any(WorkspaceFiles.GlobToRegex(
+                    PermissionRuleset.NormalizeWriteArgPattern(s.ArgPattern)).IsMatch));
         return match is null ? null : match.Decision == "allow";
     }
 
@@ -117,8 +120,11 @@ public class PermissionRuleEvaluator(AppDbContext db)
         {
             return true;
         }
-        var regex = WorkspaceFiles.GlobToRegex(pattern);
-        return candidates.SelectMany(WithCanonicalBuiltinForm).Any(regex.IsMatch);
+        var regex = WorkspaceFiles.GlobToRegex(
+            PermissionRuleset.NormalizeWriteResourcePattern(pattern));
+        return candidates.SelectMany(WithCanonicalBuiltinForm)
+            .Select(PermissionRuleset.NormalizeWriteResourcePattern)
+            .Any(regex.IsMatch);
     }
 
     /// <summary>

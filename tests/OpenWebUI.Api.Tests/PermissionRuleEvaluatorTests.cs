@@ -205,6 +205,30 @@ public class PermissionRuleEvaluatorTests
     }
 
     [Test]
+    public async Task RegrasEDeniesLegadasComPontoInicial_CasamFormaNormalizada()
+    {
+        await using var db = CreateContext();
+        db.UserPermissionRules.Add(Rule(
+            "edit", "file_write:write:./src/**", "deny", 1));
+        db.SavedApprovals.Add(new SavedApproval
+        {
+            UserId = "u1", Workdir = "/repo", Tool = "file_write",
+            ArgPattern = "write:./src/**", Decision = "deny",
+        });
+        await db.SaveChangesAsync();
+
+        var eval = CreateEvaluator(db);
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await eval.EvaluateAsync("u1", "edit",
+                ["builtin:file_write", "builtin:file_write:write:src/**"]),
+                Is.EqualTo("deny"));
+            Assert.That(await eval.SavedDecisionAsync(
+                "u1", "/repo", "file_write", "write:src/**"), Is.False);
+        });
+    }
+
+    [Test]
     public void ActionOf_MapasDeFerramenta()
     {
         Assert.Multiple(() =>

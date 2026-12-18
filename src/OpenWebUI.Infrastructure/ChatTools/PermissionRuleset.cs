@@ -479,6 +479,34 @@ public static class PermissionRuleset
         return joined.Length == 0 ? prefix : prefix + "/" + joined;
     }
 
+    /// <summary>
+    /// Canonica a forma <c>write:{dir}/**</c> para comparar regras antigas
+    /// com assinaturas novas sem depender de <c>.</c>, barras duplicadas ou
+    /// sequências de traversal lexicalmente equivalentes.
+    /// </summary>
+    public static string NormalizeWriteArgPattern(string pattern)
+    {
+        const string prefix = "write:";
+        const string suffix = "/**";
+        if (!pattern.StartsWith(prefix, StringComparison.Ordinal)
+            || !pattern.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return pattern;
+        }
+        var directory = pattern[prefix.Length..^suffix.Length];
+        var normalized = NormalizePatternPath(directory);
+        return $"write:{(normalized.Length == 0 ? "." : normalized)}/**";
+    }
+
+    /// <summary>Canonica apenas recursos <c>tool:write:...</c>.</summary>
+    public static string NormalizeWriteResourcePattern(string resource)
+    {
+        var marker = resource.IndexOf(":write:", StringComparison.Ordinal);
+        return marker < 0
+            ? resource
+            : resource[..(marker + 1)] + NormalizeWriteArgPattern(resource[(marker + 1)..]);
+    }
+
     /// <summary>Lê um campo string do JSON de argumentos (defensivo).</summary>
     private static string? TryGetString(string? json, string field)
     {
