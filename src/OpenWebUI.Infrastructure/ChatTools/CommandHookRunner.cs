@@ -33,6 +33,10 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
             return psi;
         };
 
+    /// <summary>Seam de teste para localizar o binário bwrap.</summary>
+    internal static Func<string?> BwrapResolver { get; set; } =
+        BwrapBuilder.FindBwrap;
+
     /// <summary>Resultado bruto de um processo de hook.</summary>
     public sealed record RawResult(
         int ExitCode, string Stdout, string Stderr, bool TimedOut,
@@ -91,7 +95,7 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
         SandboxScope? sandboxScope = null)
     {
         var env = HookEnvironment(cwd, sessionId, promptId);
-        if (sandboxScope is not null && BwrapBuilder.FindBwrap() is { } bwrap)
+        if (sandboxScope is not null && BwrapResolver() is { } bwrap)
         {
             SandboxProxyServer? proxy = null;
             RawResult sandboxed;
