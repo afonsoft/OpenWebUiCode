@@ -345,6 +345,7 @@ builder.Services.AddScoped<IBuiltinChatTool, ReadPdfBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, GhPullsBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, GhViewBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, GhDiffBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, ReviewContextBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, GhCommentBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, CheckpointBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, RewindBuiltinTool>();

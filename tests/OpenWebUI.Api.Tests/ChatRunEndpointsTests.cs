@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -917,6 +918,142 @@ public class ChatRunEndpointsTests
             File.Delete(Path.Join(cmdDir, "zz-sub.md"));
             SkillDiscoveryService.Invalidate("");
         }
+    }
+
+    [Test]
+    public async Task Enqueue_ComAgentDefToolsBare_SerializaIdsBuiltinResolviveis()
+    {
+        var auth = await SignUpAsync("CT", "ct@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync([]);
+        var cmdDir = Path.Join(TestHomeIsolation.Home, ".agents", "commands");
+        var agentDir = Path.Join(TestInfra.IsolatedHome, ".agents", "agents");
+        Directory.CreateDirectory(cmdDir);
+        Directory.CreateDirectory(agentDir);
+        await File.WriteAllTextAsync(Path.Join(agentDir, "zz-tools.agent.md"),
+            "---\nname: zz-tools\ndescription: helper\ntools: [file_read, review_context]\n---\nPrompt do helper.");
+        await File.WriteAllTextAsync(Path.Join(cmdDir, "zz-tools.md"),
+            "---\nagent: zz-tools\n---\nRode $ARGUMENTS\n");
+        SkillDiscoveryService.Invalidate("");
+        try
+        {
+            var res = await _client.PostAsJsonAsync(
+                $"/api/v1/chats/{chat.Id}/messages",
+                new EnqueueChatRunRequest(
+                    "x", "llama3", Command: "zz-tools", CommandArgs: "isto"));
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+                await res.Content.ReadAsStringAsync());
+            var run = (await res.Content
+                .ReadFromJsonAsync<ChatRunResponse>())!;
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.ChatRuns.AsNoTracking()
+                .Where(r => r.Id == run.Id)
+                .Select(r => r.RequestJson)
+                .SingleAsync();
+            using var json = JsonDocument.Parse(stored);
+            List<string?> toolIds = [.. json.RootElement.GetProperty("toolIds")
+                .EnumerateArray().Select(e => e.GetString())];
+            Assert.Multiple(() =>
+            {
+                Assert.That(toolIds, Does.Contain("builtin:file_read"));
+                Assert.That(toolIds, Does.Contain("builtin:review_context"));
+                Assert.That(toolIds, Does.Not.Contain("file_read"));
+                Assert.That(toolIds, Does.Not.Contain("review_context"));
+            });
+        }
+        finally
+        {
+            File.Delete(Path.Join(cmdDir, "zz-tools.md"));
+            File.Delete(Path.Join(agentDir, "zz-tools.agent.md"));
+            SkillDiscoveryService.Invalidate("");
+        }
+    }
+
+    [Test]
+    public async Task Enqueue_ComAgentDefToolsForaDeBuiltin_SelecaoDoUsuarioVence()
+    {
+        var auth = await SignUpAsync("CI", "ci@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync([]);
+        var cmdDir = Path.Join(TestHomeIsolation.Home, ".agents", "commands");
+        var agentDir = Path.Join(TestInfra.IsolatedHome, ".agents", "agents");
+        Directory.CreateDirectory(cmdDir);
+        Directory.CreateDirectory(agentDir);
+        await File.WriteAllTextAsync(Path.Join(agentDir, "zz-readonly.agent.md"),
+            "---\nname: zz-readonly\ndescription: helper\ntools: [file_read]\n---\nPrompt do helper.");
+        await File.WriteAllTextAsync(Path.Join(cmdDir, "zz-readonly.md"),
+            "---\nagent: zz-readonly\n---\nRode $ARGUMENTS\n");
+        SkillDiscoveryService.Invalidate("");
+        try
+        {
+            var res = await _client.PostAsJsonAsync(
+                $"/api/v1/chats/{chat.Id}/messages",
+                new EnqueueChatRunRequest(
+                    "x", "llama3", ToolIds: ["builtin:file_write"],
+                    Command: "zz-readonly", CommandArgs: "isto"));
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+                await res.Content.ReadAsStringAsync());
+            var run = (await res.Content
+                .ReadFromJsonAsync<ChatRunResponse>())!;
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.ChatRuns.AsNoTracking()
+                .Where(r => r.Id == run.Id)
+                .Select(r => r.RequestJson)
+                .SingleAsync();
+            using var json = JsonDocument.Parse(stored);
+            List<string?> toolIds = [.. json.RootElement.GetProperty("toolIds")
+                .EnumerateArray().Select(e => e.GetString())];
+            Assert.Multiple(() =>
+            {
+                Assert.That(toolIds, Does.Contain("builtin:file_write"));
+                Assert.That(toolIds, Does.Not.Contain("builtin:file_read"));
+            });
+        }
+        finally
+        {
+            File.Delete(Path.Join(cmdDir, "zz-readonly.md"));
+            File.Delete(Path.Join(agentDir, "zz-readonly.agent.md"));
+            SkillDiscoveryService.Invalidate("");
+        }
+    }
+
+    [Test]
+    public async Task Enqueue_BuiltinReview_RestrictsToOrchestratorReadOnlyTools()
+    {
+        var auth = await SignUpAsync("RV", "rv@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync([]);
+
+        var res = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "x", "llama3", ToolIds: ["builtin:file_write"],
+                Command: "review", CommandArgs: "standard o diff"));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await res.Content.ReadAsStringAsync());
+        var run = (await res.Content
+            .ReadFromJsonAsync<ChatRunResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.ToolIds, Does.Contain("builtin:review_context"));
+            Assert.That(request.ToolIds, Does.Contain("builtin:delegate_task"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_write"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_edit"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:shell_exec"));
+        });
     }
 
     [Test]

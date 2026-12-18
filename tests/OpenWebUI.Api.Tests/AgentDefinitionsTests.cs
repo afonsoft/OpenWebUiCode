@@ -198,6 +198,62 @@ public class AgentDefinitionsTests
         await Task.CompletedTask;
     }
 
+    [Test]
+    public async Task Discovery_ReviewAgentsBuiltin_ContratosReadOnlyEOrchestracao()
+    {
+        var svc = _provider.GetRequiredService<AgentDefinitionService>();
+        var catalog = await svc.ListAsync("u1", null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(catalog.ContainsKey("review-orchestrator"), Is.True);
+            Assert.That(catalog.ContainsKey("review-correctness"), Is.True);
+            Assert.That(catalog.ContainsKey("review-security"), Is.True);
+            Assert.That(catalog.ContainsKey("review-performance"), Is.True);
+            Assert.That(catalog.ContainsKey("review-maintainability"), Is.True);
+        });
+
+        var orchestrator = catalog["review-orchestrator"];
+        Assert.Multiple(() =>
+        {
+            Assert.That(orchestrator.Source, Is.EqualTo("builtin"));
+            Assert.That(orchestrator.Spawns, Is.EqualTo(new[]
+            {
+                "review-correctness", "review-security",
+                "review-performance", "review-maintainability",
+            }));
+            Assert.That(orchestrator.MaxDepth, Is.EqualTo(1));
+            Assert.That(orchestrator.Tools, Does.Contain("delegate_task"));
+            Assert.That(orchestrator.Tools, Does.Contain("review_context"));
+            Assert.That(orchestrator.Tools, Does.Not.Contain("file_write"));
+            Assert.That(orchestrator.Tools, Does.Not.Contain("file_edit"));
+            Assert.That(orchestrator.Tools, Does.Not.Contain("shell_exec"));
+            Assert.That(orchestrator.SystemPrompt, Does.Contain("quick"));
+            Assert.That(orchestrator.SystemPrompt, Does.Contain("standard"));
+            Assert.That(orchestrator.SystemPrompt, Does.Contain("deep"));
+        });
+
+        foreach (var lens in new[]
+        {
+            "review-correctness", "review-security",
+            "review-performance", "review-maintainability",
+        })
+        {
+            var agent = catalog[lens];
+            Assert.Multiple(() =>
+            {
+                Assert.That(agent.Source, Is.EqualTo("builtin"));
+                Assert.That(agent.MaxDepth, Is.EqualTo(0), lens);
+                Assert.That(agent.Spawns, Is.Empty, lens);
+                Assert.That(agent.Tools, Does.Contain("review_context"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("delegate_task"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("file_write"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("file_edit"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("shell_exec"), lens);
+            });
+        }
+    }
+
     // ---------------- Discovery + precedência (RF-002) ----------------
 
     [Test]

@@ -54,6 +54,41 @@ public static class ChatRunEndpoints
     }
 
     /// <summary>
+    /// Resolve tools de um command agent: a allowlist explícita de um agente
+    /// builtin é o contrato da run; fora do builtin a seleção explícita do
+    /// usuário mantém a precedência histórica. Sem allowlist (ou wildcard),
+    /// a seleção do usuário segue valendo. Aliases bare estilo Claude
+    /// (<c>file_read</c>) viram ids executáveis <c>builtin:file_read</c>.
+    /// </summary>
+    private static IReadOnlyList<string>? ResolveCommandAgentToolIds(
+        BuiltinToolRegistry builtins, IReadOnlyList<string>? agentTools,
+        IReadOnlyList<string>? requestedToolIds, bool enforceAgentContract)
+    {
+        if (agentTools is null || agentTools.Contains("*"))
+        {
+            return requestedToolIds;
+        }
+
+        if (!enforceAgentContract && requestedToolIds is not null)
+        {
+            return requestedToolIds;
+        }
+
+        // Tools de agente builtin são o contrato do command: a seleção persistente
+        // do usuário nunca amplia o conjunto (ex.: /review read-only) e a versão
+        // antiga dessa seleção não remove builtins read-only introduzidos depois.
+        List<string> normalized = [];
+        foreach (var raw in agentTools)
+        {
+            var bare = PermissionRuleset.BuiltinName(raw);
+            normalized.Add(builtins.TierOfName(bare) is not null
+                ? $"{BuiltinToolRegistry.IdPrefix}{bare}"
+                : raw);
+        }
+        return [.. normalized.Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>
     /// Persiste a mensagem do usuário, cria a run queued e enfileira no
     /// dispatcher. Responde 202 + snapshot da run (o cliente abre o attach).
     /// </summary>
@@ -172,7 +207,9 @@ public static class ChatRunEndpoints
         var completionRequest = new ChatCompletionRequest(
             request.Model, history, Stream: true,
             FileIds: request.FileIds, Params: runParams,
-            ToolIds: request.ToolIds ?? commandAgentDef?.Tools,
+            ToolIds: ResolveCommandAgentToolIds(
+                deps.Builtins, commandAgentDef?.Tools, request.ToolIds,
+                commandAgentDef?.Source == "builtin"),
             WebSearch: request.WebSearch,
             MentionPaths: request.MentionPaths);
 
@@ -1439,6 +1476,7 @@ public static class ChatRunEndpoints
         ContextBoundaryService Boundaries, BranchService Branches,
         WorkspaceRepoService Repos, RepoCommandService Commands,
         AgentDefinitionService AgentDefs, ConfigService Config,
+        BuiltinToolRegistry Builtins,
         BudgetPolicyService Budgets, LifecycleHookService Hooks);
 
     /// <summary>Bundle DI do resume de run (S107).</summary>
