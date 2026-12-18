@@ -91,6 +91,30 @@ public class PythonToolExecutorTests
     }
 
     [Test]
+    public async Task ProcessoSaiAntesDoStdin_NaoVazaBrokenPipe()
+    {
+        if (!File.Exists("/bin/true"))
+        {
+            Assert.Ignore("requer /bin/true POSIX");
+            return;
+        }
+
+        // Payload maior que o pipe buffer: /bin/true sai sem ler stdin e a
+        // escrita encontra o pipe fechado. O executor deve relatar o outcome
+        // do processo em vez de vazar IOException de transporte.
+        var executor = new PythonToolExecutor(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Python:Path"] = "/bin/true",
+            })
+            .Build());
+        var args = "{\"big\":\"" + new string('x', 256 * 1024) + "\"}";
+        var result = await executor.ExecuteAsync(CodeTool("x=1"), "f", args);
+        Assert.That(result,
+            Is.EqualTo("Erro: tool 'f' terminou com código 0 sem resultado."));
+    }
+
+    [Test]
     public async Task ResultadoNaoString_SerializaJson()
     {
         if (!HasPython()) Assert.Ignore("python3 não disponível no ambiente.");
