@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797594300-slash-conversation` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -94,8 +94,8 @@ Nenhum endpoint/contrato servidor novo. O client usa `POST /api/chat/completions
 - [x] **T2 — Green helper:** implementar `SlashConversationCommands`.
 - [x] **T3 — Red componente:** testes de envio digitado, SSE mockado, ausência de run e pergunta vazia.
 - [x] **T4 — Green componente:** integrar ChatView/i18n.
-- [ ] **T5 — Docs/validação:** docs EN/PT, build/testes, drift guards e PR.
-- [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+- [x] **T5 — Docs/validação:** docs EN/PT, build/testes, drift guards e PR.
+- [x] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 
 ## 8. Organization Guardrails
 
@@ -108,11 +108,18 @@ Nenhum endpoint/contrato servidor novo. O client usa `POST /api/chat/completions
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT atualizadas.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT atualizadas.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/921 (merged)
+- Correção dos achados Qodana dos testes: https://github.com/afonsoft/OpenWebUiCode/pull/922 (merged)
+- Devin Review dos PRs #921/#922 concluído sem findings.
+- CI pós-merge na `main` verificado verde no commit `1b5c8bab` (26 passaram / 0 falharam / 1 skipped).
