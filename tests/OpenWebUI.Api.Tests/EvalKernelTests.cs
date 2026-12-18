@@ -260,10 +260,9 @@ public class EvalKernelTests
             static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
             CancellationToken.None);
 
-        var withoutSecret = new Dictionary<string, string>();
         var result = await _kernels.RunAsync(
             ctx, "import os\nprint('<%s>' % os.getenv('EVAL_FIRST_ONLY', ''))\nprint('state=%s' % ('valor_preservado' in globals()))",
-            TimeSpan.FromSeconds(10), withoutSecret, null,
+            TimeSpan.FromSeconds(10), null, null,
             static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
             CancellationToken.None);
 
@@ -287,7 +286,7 @@ public class EvalKernelTests
 
         var result = await _kernels.RunAsync(
             ctx, "import os\nprint('<%s>' % os.getenv('EVAL_RESTART_ONLY', ''))",
-            TimeSpan.FromSeconds(10), new Dictionary<string, string>(), null,
+            TimeSpan.FromSeconds(10), null, null,
             static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
             CancellationToken.None);
 
