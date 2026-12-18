@@ -304,6 +304,42 @@ public class HookSandboxTests
 
 
     [Test]
+    public async Task Service_ServerAccountHook_TambemUsaSandbox()
+    {
+        // Covers RF-001/edge: config da conta do servidor é confiável, mas também confinada.
+        var log = await InstallFakeBwrapAsync();
+        var home = Path.Combine(_dir, "home");
+        var configDir = Path.Combine(home, ".config", "openwebui");
+        Directory.CreateDirectory(configDir);
+        await File.WriteAllTextAsync(Path.Combine(configDir, "hooks.json"), """
+            {"hooks":{"PreToolUse":[{"hooks":[
+              {"type":"command","command":"printf ok"}]}]}}
+            """);
+        var opts = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"hook-sandbox-server-{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new AppDbContext(opts);
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
+        var trust = new HookTrustService(config,
+            new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
+        var svc = new LifecycleHookService(new CommandHookRunner(),
+            prompts: null!, events: null, trust, config,
+            homeResolver: () => home);
+        var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
+
+        var outcome = await svc.RunAsync(
+            "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
+            Assert.That(File.Exists(log), Is.True,
+                "hook da conta do servidor deveria passar pelo bwrap fake");
+        });
+    }
+
+    [Test]
     public async Task Service_PromptHookComSandboxEnabled_NaoRecebeModoDeProcesso()
     {
         // Covers RF-001/RF-005/AC-06: prompt hook não vira processo nem herda
