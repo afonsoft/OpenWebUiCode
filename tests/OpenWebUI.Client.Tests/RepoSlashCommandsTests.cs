@@ -19,8 +19,10 @@ public class RepoSlashCommandsTests
     private static RepoSkillItemResponse Skill(string name, string desc = "d") =>
         new(name, desc, "skill", "skills/" + name + "/SKILL.md");
 
-    private static RepoCommandItemResponse Cmd(string name, string desc = "d") =>
-        new(name, desc, null, null, false, "command", ".opencode/command/" + name + ".md");
+    private static RepoCommandItemResponse Cmd(
+        string name, string desc = "d", string scope = "project") =>
+        new(name, desc, null, null, false, "command",
+            ".opencode/command/" + name + ".md", scope);
 
     [Test]
     public void Merge_MesclaFontes_ComBadge()
@@ -31,6 +33,19 @@ public class RepoSlashCommandsTests
             Is.EqualTo(new[] { "prompt", "skill", "command" }));
         Assert.That(items.Select(i => i.Command),
             Is.EqualTo(new[] { "fix", "review", "deploy" }));
+    }
+
+    [Test]
+    public void Merge_CommandPackBuiltin_ViraPackComChaveI18n()
+    {
+        var items = RepoSlashCommands.Merge([], [],
+            [Cmd("verify", "chat.cmd_pack_verify", "builtin")], "ver");
+        Assert.Multiple(() =>
+        {
+            Assert.That(items[0].Source, Is.EqualTo("pack"));
+            Assert.That(items[0].Title, Is.EqualTo("chat.cmd_pack_verify"));
+            Assert.That(items[0].Command, Is.EqualTo("verify"));
+        });
     }
 
     [Test]

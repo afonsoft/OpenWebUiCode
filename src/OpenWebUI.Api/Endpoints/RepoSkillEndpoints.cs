@@ -116,15 +116,15 @@ public static class RepoSkillEndpoints
         string? chatId, string? scope, HttpContext http, AppDbContext db, WorkspaceRepoService repos,
         SkillDiscoveryService skills, CancellationToken ct)
     {
-        var (_, workdir, reject) = await BoundWorkdirAsync(http, db, repos, chatId, ct);
+        var (_, workdir, reject) = await CommandsWorkdirAsync(http, db, repos, chatId, ct);
         if (reject is not null)
         {
             return reject;
         }
 
-        var scan = skills.Scan(workdir!);
+        var scan = skills.Scan(workdir);
         return Results.Ok(scan.Commands
-            .Where(c => scope is not ("global" or "project") || c.Scope == scope)
+            .Where(c => scope is not ("global" or "project" or "builtin") || c.Scope == scope)
             .Select(c => new RepoCommandItemResponse(
                 c.Name, c.Description, c.Agent, c.Model, c.Subtask, "command", c.Path, c.Scope))
             .ToList());
@@ -143,7 +143,7 @@ public static class RepoSkillEndpoints
             return reject;
         }
 
-        var entry = skills.Scan(workdir!).Commands
+        var entry = skills.Scan(workdir).Commands
             .FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         return entry is null
             ? Results.NotFound(new { detail = $"Command '{name}' não encontrado no repositório." })
@@ -163,7 +163,7 @@ public static class RepoSkillEndpoints
         string? chatId, HttpContext http, [AsParameters] ExpandCommandDeps deps,
         CancellationToken ct)
     {
-        var (userId, workdir, reject) = await BoundWorkdirAsync(
+        var (userId, workdir, reject) = await CommandsWorkdirAsync(
             http, deps.Db, deps.Repos, chatId, ct);
         if (reject is not null)
         {
@@ -171,7 +171,7 @@ public static class RepoSkillEndpoints
         }
 
         var (result, error) = await deps.Commands.ExpandAsync(
-            userId!, workdir!, name, request.Args, ct);
+            userId!, workdir, name, request.Args, ct);
         if (result is null)
         {
             return error is null
@@ -185,6 +185,33 @@ public static class RepoSkillEndpoints
 
         return Results.Ok(new RepoCommandExpandResponse(
             result.Prompt, result.Agent, result.Model, result.Mode, result.Subagent));
+    }
+
+    /// <summary>
+    /// Guard de commands: usuário autenticado + chat válido, mas sem exigir
+    /// repo vinculado. Sem binding o workdir é null — o scan fica limitado a
+    /// commands globais/embutidos e endpoints de leitura não materializam a
+    /// pasta scratch da conversa.
+    /// </summary>
+    private static async Task<(string? UserId, string? Workdir, IResult? Reject)> CommandsWorkdirAsync(
+        HttpContext http, AppDbContext db, WorkspaceRepoService repos, string? chatId, CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return (null, null, Results.Unauthorized());
+        }
+
+        if (chatId is not null
+            && !await db.Chats.AsNoTracking().AnyAsync(c => c.Id == chatId && c.UserId == user.Id, ct))
+        {
+            return (null, null, Results.NotFound(new { detail = "Chat não encontrado." }));
+        }
+
+        var binding = await repos.ResolveEffectiveBindingAsync(user.Id, chatId, ct);
+        return binding is null
+            ? (user.Id, null, null)
+            : (user.Id, await repos.ResolveWorkdirAsync(user.Id, chatId, ct), null);
     }
 
     /// <summary>Guard comum: usuário autenticado + repo vinculado → workdir.</summary>

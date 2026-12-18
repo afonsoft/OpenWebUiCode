@@ -45,13 +45,68 @@ public class SkillDiscoveryTests
     }
 
     [Test]
-    public void Scan_WorkdirVazio_DevolveListasVazias()
+    public void Scan_WorkdirVazio_SkillsVaziasECommandsBuiltin()
     {
         var scan = _svc.Scan(_dir);
         Assert.Multiple(() =>
         {
             Assert.That(scan.Skills, Is.Empty);
-            Assert.That(scan.Commands, Is.Empty);
+            Assert.That(scan.Commands, Has.Count.EqualTo(6));
+            Assert.That(scan.Commands.Select(c => c.Scope), Is.All.EqualTo("builtin"));
+        });
+    }
+
+    [Test]
+    public void Scan_WorkdirVazio_IncluiCommandPackEngineering()
+    {
+        var scan = _svc.Scan(_dir);
+        var commands = scan.Commands.Where(c => c.Scope == "builtin").ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(commands.Select(c => c.Name), Is.EquivalentTo(
+                (string[])["verify", "review", "security-review", "deep-research", "doctor", "init"]));
+            Assert.That(commands.Select(c => c.Path), Has.All.StartsWith("builtin:commands/"));
+            Assert.That(commands.Single(c => c.Name == "verify").Mode, Is.EqualTo("build"));
+            Assert.That(commands.Single(c => c.Name == "review").Mode, Is.EqualTo("plan"));
+            Assert.That(commands.Single(c => c.Name == "security-review").Mode, Is.EqualTo("plan"));
+            Assert.That(commands.Single(c => c.Name == "deep-research").Mode, Is.EqualTo("plan"));
+            Assert.That(commands.Single(c => c.Name == "doctor").Mode, Is.EqualTo("plan"));
+            Assert.That(commands.Single(c => c.Name == "init").Mode, Is.EqualTo("build"));
+            Assert.That(commands.Select(c => c.Body), Has.All.Not.Contains("!`"));
+        });
+    }
+
+    [Test]
+    public void Scan_CommandPack_TemplatesCobremContratosDeSeguranca()
+    {
+        var commands = _svc.Scan(_dir).Commands.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+        Assert.Multiple(() =>
+        {
+            Assert.That(commands["review"].Body, Does.Contain("Do not modify files"));
+            Assert.That(commands["review"].Body, Does.Contain("file:line"));
+            Assert.That(commands["security-review"].Body, Does.Contain("authentication/authorization"));
+            Assert.That(commands["security-review"].Body, Does.Contain("injection"));
+            Assert.That(commands["security-review"].Body, Does.Contain("secret"));
+            Assert.That(commands["security-review"].Body, Does.Contain("trust boundaries"));
+            Assert.That(commands["deep-research"].Body, Does.Contain("direct URL citations"));
+            Assert.That(commands["doctor"].Body, Does.Contain("Do not change files"));
+            Assert.That(commands["init"].Body, Does.Contain("Never overwrite"));
+            Assert.That(commands["init"].Body, Does.Contain("confirmation"));
+            Assert.That(commands["init"].Body, Does.Contain("bind or select a repository"));
+        });
+    }
+
+    [Test]
+    public void Scan_CommandDoProjetoComMesmoNome_SubstituiBuiltin()
+    {
+        WriteFile(".claude/commands/review.md", "review customizado do projeto");
+        var scan = _svc.Scan(_dir);
+        var review = scan.Commands.Single(c => c.Name == "review");
+        Assert.Multiple(() =>
+        {
+            Assert.That(review.Scope, Is.EqualTo("project"));
+            Assert.That(review.Body, Is.EqualTo("review customizado do projeto"));
+            Assert.That(scan.Commands.Count(c => c.Name == "review"), Is.EqualTo(1));
         });
     }
 
@@ -106,8 +161,9 @@ public class SkillDiscoveryTests
         var scan = _svc.Scan(_dir);
         Assert.Multiple(() =>
         {
-            Assert.That(scan.Commands, Has.Count.EqualTo(2));
-            Assert.That(scan.Commands.Select(c => c.Name), Is.EquivalentTo(new[] { "build", "deploy" }));
+            var project = scan.Commands.Where(c => c.Scope == "project").ToList();
+            Assert.That(project, Has.Count.EqualTo(2));
+            Assert.That(project.Select(c => c.Name), Is.EquivalentTo(new[] { "build", "deploy" }));
         });
     }
 
@@ -306,7 +362,7 @@ public class SkillDiscoveryTests
         // ".md" sem basename → GetFileNameWithoutExtension == "" → entrada nula.
         WriteFile(".claude/commands/.md", "conteudo sem nome");
         var scan = _svc.Scan(_dir);
-        Assert.That(scan.Commands, Is.Empty);
+        Assert.That(scan.Commands.Where(c => c.Scope != "builtin"), Is.Empty);
     }
 
     [Test]

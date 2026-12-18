@@ -1534,7 +1534,7 @@ public class ApiService(HttpClient http, AuthService auth)
             $"/api/v1/workspace/repo/skills/{Uri.EscapeDataString(name)}"
             + (chatId is null ? "" : ChatIdQueryStart + Uri.EscapeDataString(chatId)));
 
-    /// <summary>Catálogo de commands markdown do repo vinculado.</summary>
+    /// <summary>Catálogo de commands markdown do projeto/global mais command pack embutido.</summary>
     public async Task<List<RepoCommandItemResponse>> GetRepoCommandsAsync(string? chatId = null) =>
         await SendAsync<List<RepoCommandItemResponse>>(HttpMethod.Get,
             "/api/v1/workspace/repo/commands"

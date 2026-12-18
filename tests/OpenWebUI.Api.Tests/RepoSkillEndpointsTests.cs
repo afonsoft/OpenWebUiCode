@@ -76,6 +76,94 @@ public class RepoSkillEndpointsTests
     }
 
     [Test]
+    public async Task Commands_SemRepo_ExpoeCommandPackMasSkillsContinuam404()
+    {
+        using var ctx = await NewAppAsync(bound: false);
+        var skills = await ctx.Client.GetAsync("/api/v1/workspace/repo/skills");
+        Assert.That(skills.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        var res = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands");
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await res.Content.ReadAsStringAsync());
+        var items = (await res.Content
+            .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(items.Where(c => c.Scope == "builtin").Select(c => c.Name),
+                Is.SupersetOf((string[])["verify", "review", "security-review", "deep-research", "doctor", "init"]));
+            Assert.That(items.Single(c => c.Name == "verify").Description,
+                Is.EqualTo("chat.cmd_pack_verify"));
+        });
+
+        var scoped = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands?scope=builtin");
+        var scopedItems = (await scoped.Content
+            .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(scopedItems, Has.Count.EqualTo(6));
+            Assert.That(scopedItems.Select(c => c.Scope), Is.All.EqualTo("builtin"));
+        });
+    }
+
+
+    [Test]
+    public async Task Commands_SemRepoComChat_NaoMaterializaScratch()
+    {
+        using var ctx = await NewAppAsync(bound: false);
+        var created = await ctx.Client.PostAsJsonAsync(
+            "/api/v1/chats", new ChatUpsertRequest("sem repo", ["fake:1"], []));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        var chat = (await created.Content.ReadFromJsonAsync<ChatResponse>())!;
+        var scratch = Path.Join(_apiDir, "data", "workspaces", ctx.UserId,
+            "scratch", chat.Id);
+        Assert.That(Directory.Exists(scratch), Is.False);
+
+        var res = await ctx.Client.GetAsync(
+            $"/api/v1/workspace/repo/commands?chatId={chat.Id}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(Directory.Exists(scratch), Is.False,
+                "listar commands é leitura: não pode criar nem inicializar scratch");
+        });
+    }
+
+    [Test]
+    public async Task Commands_SemRepo_ExpandeVerifyEDeepResearchComModos()
+    {
+        using var ctx = await NewAppAsync(bound: false);
+        var verify = await ctx.Client.PostAsJsonAsync(
+            "/api/v1/workspace/repo/commands/verify/expand",
+            new RepoCommandExpandRequest("o diff atual"));
+        Assert.That(verify.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await verify.Content.ReadAsStringAsync());
+        var verifyExp = (await verify.Content
+            .ReadFromJsonAsync<RepoCommandExpandResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(verifyExp.Mode, Is.EqualTo("build"));
+            Assert.That(verifyExp.Prompt, Does.Contain("o diff atual"));
+            Assert.That(verifyExp.Prompt, Does.Not.Contain("$ARGUMENTS"));
+        });
+
+        var research = await ctx.Client.PostAsJsonAsync(
+            "/api/v1/workspace/repo/commands/deep-research/expand",
+            new RepoCommandExpandRequest("estado atual do MCP"));
+        Assert.That(research.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await research.Content.ReadAsStringAsync());
+        var researchExp = (await research.Content
+            .ReadFromJsonAsync<RepoCommandExpandResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(researchExp.Mode, Is.EqualTo("plan"));
+            Assert.That(researchExp.Prompt, Does.Contain("estado atual do MCP"));
+            Assert.That(researchExp.Prompt.ToLowerInvariant(), Does.Contain("cit"));
+        });
+    }
+
+    [Test]
     public async Task Commands_ListaEDetalhe()
     {
         using var ctx = await NewAppAsync(bound: true);
@@ -87,9 +175,11 @@ public class RepoSkillEndpointsTests
         var list = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands");
         var items = (await list.Content
             .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
-        Assert.That(items, Has.Count.EqualTo(1));
-        Assert.That(items[0].Name, Is.EqualTo("deploy"));
-        Assert.That(items[0].Subtask, Is.True);
+        var project = items.Where(c => c.Scope == "project").ToList();
+        Assert.That(project, Has.Count.EqualTo(1));
+        Assert.That(project[0].Name, Is.EqualTo("deploy"));
+        Assert.That(project[0].Subtask, Is.True);
+        Assert.That(items.Count(c => c.Scope == "builtin"), Is.EqualTo(6));
 
         var detail = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands/deploy");
         var det = (await detail.Content

@@ -50,7 +50,7 @@ public sealed record RepoScanResult(
 /// </summary>
 public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
 {
-    /// <summary>Máximo de skills e de commands retornados por scan.</summary>
+    /// <summary>Máximo de skills e de commands descobertos por scan; o command pack embutido é adicionado fora dessa cota.</summary>
     public const int MaxItems = 50;
 
     private const string AgentKind = "agent";
@@ -251,9 +251,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     /// </summary>
     private static IReadOnlyList<RepoEntry> ScanCommands(
         string? workdir, bool includeGlobal, string? home) =>
-        ScanRoots(RootsInPrecedenceOrder(
+        EngineeringCommandPack.MergeWithDefaults(ScanRoots(RootsInPrecedenceOrder(
             workdir, CommandRoots, includeGlobal ? GlobalCommandRoots : null, home),
-            "*.md", filePerEntry: false);
+            "*.md", filePerEntry: false));
 
     /// <summary>
     /// Lista (dir, scope, baseDir) na ordem de varredura baixa→alta

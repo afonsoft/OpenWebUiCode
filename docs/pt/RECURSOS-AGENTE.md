@@ -473,7 +473,7 @@ gastam tokens. O resultado abre em um modal markdown efêmero com cópia.
 
 | Comando | Comportamento |
 |---|---|
-| `/help` | Lista comandos builtin de modo/ação e controle. |
+| `/help` | Lista comandos builtin de modo/ação, controle e commands de repo/globais/engenharia carregados. |
 | `/context` | Mostra estado local do chat/run, modelo, modo, preset de aprovação e contagem de mensagens carregadas. |
 | `/usage` | Mostra uso do chat mais uso/cap do mês atual quando disponível. |
 | `/model` | Mostra o modelo efetivo, incluindo decomposição Fusion leader/sidekick. |
@@ -490,6 +490,31 @@ anterior. Alterar modelo/modo/permissões/hooks ou reverter checkpoint continua
 acontecendo apenas pela UI existente, com confirmação/autorização normais.
 
 
+
+## 21. Command pack de engenharia
+
+O servidor traz seis slash commands de expansão de prompt como defaults de
+baixa precedência. Eles são templates markdown no pipeline já existente de
+repo commands: o composer expande no servidor antes de criar a run, então um
+command de projeto/global com o mesmo nome substitui o builtin. Nenhum
+template embutido usa shell expansion nem contém credenciais.
+
+| Comando | Modo | Comportamento |
+|---|---|---|
+| `/verify [alvo]` | `build` | Escolhe validação estreita com evidência primeiro, reporta comandos/resultados exatos e o que não foi verificado. |
+| `/review [alvo]` | `plan` | Revisão read-only de correção/regressões com achados verificados, severidade e evidência file:line. |
+| `/security-review [alvo]` | `plan` | Revisão read-only de problemas concretos de authz/authn, injection, secrets, crypto, dependências/workflows e fronteiras de trust. |
+| `/deep-research <pergunta>` | `plan` | Cruza fontes primárias/oficiais atuais e devolve relatório conciso com citações. |
+| `/doctor [alvo]` | `plan` | Diagnóstico read-only de instruções, validação, hooks, permissões e gaps de setup do agente/workspace. |
+| `/init [alvo]` | `build` | Cria ou melhora instruções concisas do agente; conteúdo existente exige diff proposto e confirmação antes de overwrite. |
+
+Esses commands ficam disponíveis mesmo sem repositório vinculado: commands de
+projeto ficam ausentes, enquanto commands globais e o pack embutido continuam
+visíveis em `GET /api/v1/workspace/repo/commands` e no endpoint de expansão já
+existente. Skills continuam exigindo binding. No composer eles usam badge de
+origem `pack`, descrições localizadas e aparecem no `/help` depois que o
+catálogo carrega.
+
 ## Referência rápida de API
 
 | Superfície | Rota |
@@ -503,6 +528,7 @@ acontecendo apenas pela UI existente, com confirmação/autorização normais.
 | Runs ativas | `GET /api/v1/chats/runs` |
 | Binding de repo | `GET`/`PUT /api/v1/chats/{id}/workspace-repo` |
 | Lifecycle hooks | `GET /api/v1/workspace/repo/hooks` |
+| Commands repo/global/builtin | `GET /api/v1/workspace/repo/commands`, `POST .../commands/{name}/expand` |
 | Automações | `GET`/`POST`/`PUT`/`DELETE /api/v1/automations[/{id}]` (+ `/run`, `/run-now`) |
 | Combos | `GET`/`POST`/`PUT`/`DELETE /api/v1/combos[/{id}]` (+ `/{id}/status`) |
 | Personas | `GET`/`POST`/`PUT`/`DELETE /api/v1/agent-personas[/{id}]` (+ `/{id}/message`, `/{id}/audit`) |
