@@ -428,7 +428,8 @@ public static class PermissionRuleset
     /// </summary>
     private static string NormalizePatternPath(string path)
     {
-        var value = path.Replace('\\', '/');
+        var windowsPaths = OperatingSystem.IsWindows();
+        var value = windowsPaths ? path.Replace('\\', '/') : path;
         var prefix = string.Empty;
         var rest = value;
         if (rest.StartsWith('/'))
@@ -436,7 +437,7 @@ public static class PermissionRuleset
             prefix = "/";
             rest = rest[1..];
         }
-        else if (rest.Length > 1 && char.IsAsciiLetter(rest[0]) && rest[1] == ':')
+        else if (windowsPaths && rest.Length > 1 && char.IsAsciiLetter(rest[0]) && rest[1] == ':')
         {
             prefix = rest[..2];
             rest = rest[2..];
@@ -476,6 +477,38 @@ public static class PermissionRuleset
             return prefix + joined;
         }
         return joined.Length == 0 ? prefix : prefix + "/" + joined;
+    }
+
+    /// <summary>
+    /// Canonica a forma <c>write:{dir}/**</c> para comparar regras antigas
+    /// com assinaturas novas sem depender de <c>.</c>, barras duplicadas ou
+    /// sequências de traversal lexicalmente equivalentes.
+    /// </summary>
+    public static string NormalizeWriteArgPattern(string pattern)
+    {
+        const string prefix = "write:";
+        const string suffix = "/**";
+        if (!pattern.StartsWith(prefix, StringComparison.Ordinal)
+            || !pattern.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return pattern;
+        }
+        var directory = pattern[prefix.Length..^suffix.Length];
+        if (directory.Any(c => c is '*' or '?' or '[' or ']' or '{' or '}'))
+        {
+            return pattern;
+        }
+        var normalized = NormalizePatternPath(directory);
+        return $"write:{(normalized.Length == 0 ? "." : normalized)}/**";
+    }
+
+    /// <summary>Canonica apenas recursos <c>tool:write:...</c>.</summary>
+    public static string NormalizeWriteResourcePattern(string resource)
+    {
+        var marker = resource.IndexOf(":write:", StringComparison.Ordinal);
+        return marker < 0
+            ? resource
+            : resource[..(marker + 1)] + NormalizeWriteArgPattern(resource[(marker + 1)..]);
     }
 
     /// <summary>Lê um campo string do JSON de argumentos (defensivo).</summary>

@@ -199,6 +199,35 @@ public sealed class PermissionPromptSuggestionTests
     }
 
     [Test]
+    public void Analyze_RegraOuSavedComPontoInicial_OmiteFormaNormalizada()
+    {
+        var rules = new List<UserPermissionRule>
+        {
+            new()
+            {
+                UserId = "u1", Action = "edit",
+                Resource = "file_write:write:./src/**", Effect = "allow",
+            },
+        };
+        var saved = new List<SavedApproval>
+        {
+            new()
+            {
+                UserId = "u1", Workdir = "/repo", Tool = "file_write",
+                ArgPattern = "write:./src/**", Decision = "allow",
+            },
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
+                ThreeEligible(), rules, [], limit: 10), Is.Empty);
+            Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
+                ThreeEligible(), [], saved, limit: 10), Is.Empty);
+        });
+    }
+
+    [Test]
     public void Analyze_EventoMalformedOuNegado_EIgnorado()
     {
         var events = ThreeEligible();
