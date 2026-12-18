@@ -141,13 +141,13 @@ Nenhum endpoint novo. `GET /api/v1/system/sandbox` continua reportando capabilit
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `Sandbox:Enabled=true` e bwrap disponível, **when** um hook `command` aprovado executa, **then** os argumentos do bwrap contêm `--clearenv`, bind do workspace e os `--setenv` mínimos.
-- [ ] **Given** a mesma configuração, **when** o servidor possui uma variável sentinel, **then** ela não aparece no ambiente do hook.
-- [ ] **Given** `Sandbox:Enabled=false`, **when** o hook executa, **then** o comportamento direto atual é preservado e a auditoria marca `disabled`.
-- [ ] **Given** `Sandbox:ExcludedTools` contém `lifecycle_hook`, **when** o hook executa, **then** ele roda fora do sandbox e a auditoria marca `excluded`.
-- [ ] **Given** sandbox enabled sem bwrap, **when** o hook executa, **then** há fallback direto único e auditoria `degraded`.
-- [ ] **Given** hook `prompt`, **when** sandbox está enabled, **then** ele segue o caminho LLM atual sem processo bwrap.
-- [ ] **Given** hook não confiável, **when** sandbox está enabled, **then** ele continua skipped como `untrusted` e nenhum processo é iniciado.
+- [x] **Given** `Sandbox:Enabled=true` e bwrap disponível, **when** um hook `command` aprovado executa, **then** os argumentos do bwrap contêm `--clearenv`, bind do workspace e os `--setenv` mínimos.
+- [x] **Given** a mesma configuração, **when** o servidor possui uma variável sentinel, **then** ela não aparece no ambiente do hook.
+- [x] **Given** `Sandbox:Enabled=false`, **when** o hook executa, **then** o comportamento direto atual é preservado e a auditoria marca `disabled`.
+- [x] **Given** `Sandbox:ExcludedTools` contém `lifecycle_hook`, **when** o hook executa, **then** ele roda fora do sandbox e a auditoria marca `excluded`.
+- [x] **Given** sandbox enabled sem bwrap, **when** o hook executa, **then** há fallback direto único e auditoria `degraded`.
+- [x] **Given** hook `prompt`, **when** sandbox está enabled, **then** ele segue o caminho LLM atual sem processo bwrap.
+- [x] **Given** hook não confiável, **when** sandbox está enabled, **then** ele continua skipped como `untrusted` e nenhum processo é iniciado.
 
 **Edge cases:**
 
@@ -161,10 +161,10 @@ Nenhum endpoint novo. `GET /api/v1/system/sandbox` continua reportando capabilit
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red runner:** testes de bwrap fake/ambiente/metadados falhando no `CommandHookRunner`.
-- [ ] **T2 — Green runner:** integrar `BwrapBuilder`+proxy mantendo stdout/stderr separados.
-- [ ] **T3 — Red service:** testes de `Sandbox:Enabled`, `lifecycle_hook` excluded, prompt inalterado e untrusted.
-- [ ] **T4 — Green service:** carregar escopo via `ConfigService`, auditar modo e passar ao runner.
+- [x] **T1 — Red runner:** testes de bwrap fake/ambiente/metadados falhando no `CommandHookRunner`.
+- [x] **T2 — Green runner:** integrar `BwrapBuilder`+proxy mantendo stdout/stderr separados.
+- [x] **T3 — Red service:** testes de `Sandbox:Enabled`, `lifecycle_hook` excluded, prompt inalterado e untrusted.
+- [x] **T4 — Green service:** carregar escopo via `ConfigService`, auditar modo e passar ao runner.
 - [ ] **T5 — Docs/validação:** documentação EN/PT, build, testes focados, suíte ampla/cobertura.
 - [ ] **T6 — Done + PR:** abrir PR, corrigir CI/review e acompanhar pós-merge.
 

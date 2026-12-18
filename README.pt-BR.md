@@ -277,9 +277,10 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
 - **Permissão inteligente (juiz LLM)** — preset `smart` auto-responde pedidos
   de baixo risco e escala o restante por um classificador LLM por run, com
   nonce no prompt e dedup por sessão.
-- **Execução em sandbox** — `Sandbox:Enabled` confina `shell_exec`/jobs em
-  `bubblewrap` (home fake, ro-binds, rede off) atrás de um proxy de allowlist
-  de domínios; exclusões de tools por escopo e preset `autonomous`
+- **Execução em sandbox** — `Sandbox:Enabled` confina `shell_exec`/jobs e
+  hooks `command` de ciclo de vida em `bubblewrap` (home fake, ro-binds, rede
+  off) atrás de um proxy de allowlist de domínios; exclusões de tools por
+  escopo (`lifecycle_hook` isenta hooks deliberadamente) e preset `autonomous`
   correspondente; `GET /api/v1/system/sandbox` expõe o status.
 - **Permissões v2** — regras ordenadas do usuário `{ação, recurso glob, efeito}`
   (última correspondência vence) avaliadas entre as policies de admin e os

@@ -369,8 +369,15 @@ ou digitadas diretamente:
   que o comando invoca depois. Caminhos de configuração de hooks do workspace
   que atravessam symlink/reparse point são ignorados em fail-closed para que
   um checkout malicioso não exponha arquivos fora do workspace como definições
-  de hook. Hooks ainda rodam como o usuário do servidor e ainda não têm
-  sandbox de processo.
+  de hook. Quando `Sandbox:Enabled` está ativo e o bubblewrap está disponível,
+  hooks `command` de ciclo de vida executam no mesmo escopo de sandbox das
+  tools shell, ainda com o ambiente mínimo fixo; isso inclui hooks da conta do
+  servidor, salvo se o admin deliberadamente adicionar `lifecycle_hook` a
+  `Sandbox:ExcludedTools`. Sem bubblewrap (ou quando o launcher não inicia) o
+  hook cai uma única vez para execução direta, e `hook.decision` audita
+  `sandboxed`/`sandboxMode` como `sandboxed`, `disabled`, `excluded`,
+  `degraded` ou `spawn-fallback`. Hooks `prompt` não criam processo e não
+  mudam.
 
 ## 18. Workspace e refinamentos de UX
 
