@@ -99,13 +99,16 @@ public sealed class ReviewContextBuiltinTool : IBuiltinChatTool
                 files.Add(rel);
             }
         }
+        // Credenciais precisam ser excluídas antes do cap de exibição —
+        // caso contrário um path sensível além dos primeiros 200 ainda
+        // apareceria no patch completo.
+        List<string> secretFiles = [.. files.Where(SecretPathGuard.IsSecretPath)];
         var filesTruncated = files.Count > MaxChangedFiles;
         if (filesTruncated)
         {
             files = files[..MaxChangedFiles];
         }
 
-        List<string> secretFiles = [.. files.Where(SecretPathGuard.IsSecretPath)];
         var stat = await WorktreeService.GitOutputAsync(workspace, ct,
             DiffArgs(baseRef, secretFiles, "--stat"));
         var patch = await WorktreeService.GitOutputAsync(workspace, ct,
