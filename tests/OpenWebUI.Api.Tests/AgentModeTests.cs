@@ -335,6 +335,23 @@ public class AgentModeTests
     }
 
     [Test]
+    public void ArgPattern_FileWrite_BackslashSegueSemanticaDaPlataforma()
+    {
+        var expectedSimple = OperatingSystem.IsWindows() ? "write:src/**" : "write:./**";
+        var expectedTraversal = OperatingSystem.IsWindows() ? "write:other/**" : "write:./**";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", """{"path":"src\\x.txt"}"""),
+                Is.EqualTo(expectedSimple));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", """{"path":"src\\..\\other\\x.txt"}"""),
+                Is.EqualTo(expectedTraversal));
+        });
+    }
+
+    [Test]
     public void ArgPattern_OutrasTools_Curinga() =>
         Assert.That(PermissionRuleset.ArgPattern("code_interpreter", "{}"), Is.EqualTo("*"));
 
