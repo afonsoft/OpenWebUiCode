@@ -368,6 +368,10 @@ public class AgentModeTests
                 Is.EqualTo("write:/etc/**"));
             Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:./**"),
                 Is.EqualTo("write:./**"));
+            Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:/./**"),
+                Is.EqualTo("write:/**"));
+            Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:/tmp/../**"),
+                Is.EqualTo("write:/**"));
         });
     }
 

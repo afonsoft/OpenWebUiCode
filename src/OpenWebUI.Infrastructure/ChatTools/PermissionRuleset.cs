@@ -503,7 +503,14 @@ public static class PermissionRuleset
             return pattern;
         }
         var normalized = NormalizePatternPath(directory);
-        return $"write:{(normalized.Length == 0 ? "." : normalized)}/**";
+        var canonicalDirectory = normalized switch
+        {
+            "" => ".",
+            "/" => "",
+            _ when normalized.Length > 1 && normalized.EndsWith('/') => normalized.TrimEnd('/'),
+            _ => normalized,
+        };
+        return $"write:{canonicalDirectory}/**";
     }
 
     /// <summary>Canonica apenas recursos <c>tool:write:...</c>.</summary>
