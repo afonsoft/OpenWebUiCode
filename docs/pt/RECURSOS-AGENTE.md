@@ -408,8 +408,11 @@ ou digitadas diretamente:
   Configurações ou na API de secrets. Secrets legados/sem escopo mantêm o
   padrão compatível de todos os escopos. O filtro reduz exposição por
   superfície, mas não é um proxy de credenciais: um processo que recebeu o
-  secret ainda pode usá-lo indevidamente. Injeção por host, modo readonly e
-  confirmação por uso continuam como hardening futuro.
+  secret ainda pode usá-lo indevidamente. O kernel persistente de eval é
+  reiniciado quando o ambiente efetivo de secrets muda, descartando o estado
+  Python em memória em vez de reter um secret removido do escopo `eval`.
+  Injeção por host, modo readonly e confirmação por uso continuam como
+  hardening futuro.
 - **Loop visual do browser** — `browser_navigate`/`browser_observe`/
   `browser_act`/`browser_screenshot` (Playwright) com OCR local para loops de
   raciocínio visual.

@@ -68,6 +68,7 @@ src/OpenWebUI.Client/Components/SettingsModal.razor
 src/OpenWebUI.Client/wwwroot/i18n/*.json
 tests/OpenWebUI.Api.Tests/UserSecretsTests.cs
 tests/OpenWebUI.Api.Tests/CoverageRound2Tests.cs
+tests/OpenWebUI.Api.Tests/EvalKernelTests.cs
 docs/en/AGENT-FEATURES.md
 docs/pt/RECURSOS-AGENTE.md
 ```
@@ -83,7 +84,7 @@ docs/pt/RECURSOS-AGENTE.md
 ### RF-002: Resolução filtrada por superfície
 
 - **Description:** `ResolveValuesAsync`/`AgentSecretsEnvService` filtram as variáveis injetadas pela superfície solicitada.
-- **Rules:** `shell_exec`, jobs e `tool_install` usam `shell`; PTY/terminal local usam `terminal`; `eval_kernel` usa `eval`; `scm_loop` e dev pipeline usam `scm`; o scrub continua incluindo todos os valores resolvidos, mesmo quando não injetados; PAT gerenciado GitHub segue o comportamento atual.
+- **Rules:** `shell_exec`, jobs e `tool_install` usam `shell`; PTY/terminal local usam `terminal`; `eval_kernel` usa `eval`; `scm_loop` e dev pipeline usam `scm`; o scrub continua incluindo todos os valores resolvidos, mesmo quando não injetados; PAT gerenciado GitHub segue o comportamento atual. Como o kernel Python é persistente, mudança no ambiente efetivo de secrets reinicia o kernel em vez de reter um secret removido/alterado.
 - **Input → Output:** secret com scope `eval` → presente no kernel Python, ausente de shell, mas ainda mascarado em saídas.
 
 ### RF-003: API aditiva de scopes
