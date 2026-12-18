@@ -85,6 +85,7 @@
                     @* attachments-v2 RF-004: paste > 16 KB vira anexo pasted-*.txt (default on). *@
                     <SettingsSection Title="@L["settings.sec_composer"]">
                         <label class="check"><input type="checkbox" checked="@_pasteToFile" @onchange="OnPasteToFileChanged" /> @L["settings.composer_paste_file"]</label>
+                        <label class="check"><input type="checkbox" checked="@_promptPreflight" @onchange="OnPromptPreflightChanged" /> @L["settings.composer_prompt_preflight"]</label>
                     </SettingsSection>
                 }
                 else if (_tab == "account")
@@ -2592,6 +2593,10 @@
                 await JS.InvokeAsync<string?>(
                     "localStorage.getItem", "webui.composer.paste_file"),
                 "false", StringComparison.Ordinal);
+            _promptPreflight = !string.Equals(
+                await JS.InvokeAsync<string?>(
+                    "localStorage.getItem", "webui.chat.prompt_preflight"),
+                "false", StringComparison.Ordinal);
             await InvokeAsync(StateHasChanged);
 
             if (Auth.CurrentUser?.Role != "admin")
@@ -2798,6 +2803,16 @@
         _pasteToFile = e.Value is true;
         await JS.InvokeVoidAsync("localStorage.setItem",
             "webui.composer.paste_file", _pasteToFile ? "true" : "false");
+    }
+
+    /// <summary>Toggle do preflight de qualidade de prompt (default on).</summary>
+    private bool _promptPreflight = true;
+
+    private async Task OnPromptPreflightChanged(ChangeEventArgs e)
+    {
+        _promptPreflight = e.Value is true;
+        await JS.InvokeVoidAsync("localStorage.setItem",
+            "webui.chat.prompt_preflight", _promptPreflight ? "true" : "false");
     }
 
     private async Task SaveProfileAsync()

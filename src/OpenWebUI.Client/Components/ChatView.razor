@@ -729,6 +729,30 @@
                         @bind:after="OnComposerInputAsync"
                         @onkeydown="OnKeyDown"
                         disabled="@_loading"></textarea>
+                    @if (_promptQualityVisible)
+                    {
+                        @* SPEC-20261218-prompt-quality-preflight: hint opcional e
+                           não bloqueante — nunca intercepta o envio. *@
+                        <div id="prompt-quality-hint" role="status"
+                             class="mx-1 mb-2 flex flex-col gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100 sm:flex-row sm:items-center">
+                            <div class="min-w-0 flex-1">
+                                <div class="font-medium">@L["chat.prompt_quality_title"]</div>
+                                <div class="text-blue-700 dark:text-blue-200/80">@L["chat.prompt_quality_body"]</div>
+                            </div>
+                            <div class="flex flex-none items-center gap-2">
+                                <button id="prompt-quality-apply" type="button"
+                                        class="rounded-lg bg-blue-600 px-2.5 py-1.5 font-medium text-white transition hover:bg-blue-700"
+                                        @onclick="ApplyPromptQualityTemplate">
+                                    @L["chat.prompt_quality_apply"]
+                                </button>
+                                <button id="prompt-quality-dismiss" type="button"
+                                        class="rounded-lg px-2.5 py-1.5 text-blue-700 transition hover:bg-blue-100 dark:text-blue-200 dark:hover:bg-blue-900/40"
+                                        @onclick="DismissPromptQualityHint">
+                                    @L["chat.prompt_quality_dismiss"]
+                                </button>
+                            </div>
+                        </div>
+                    }
                 </div>
 
                 <div id="chat-composer-toolbar" class="flex justify-between mt-0.5 mb-2 mx-0.5 max-w-full" dir="ltr">
@@ -1183,6 +1207,9 @@
     private string _chatTitle = "New Chat";
     private string? _model;
     private string _input = string.Empty;
+    private bool _promptQualityEnabled = true;
+    private bool _promptQualityVisible;
+    private string? _promptQualityDismissedFor;
     // SPEC-20261016-commands-v2 T6: command expandido via /expand cujo texto
     // ainda não foi editado — o submit reenvia Command/CommandArgs para o
     // servidor aplicar os overrides declarados (agent/model/mode/subagent).
@@ -1410,9 +1437,10 @@
             var modelsTask = Api.GetModelsConfigAsync();
             var configTask = Api.GetAppConfigCachedAsync();
             var storedTask = StoredWebSearchAsync();
+            var promptPreflightTask = StoredPromptPreflightEnabledAsync();
             var mcpPromptsTask = Api.GetMcpPromptsAsync();
             await Task.WhenAll(promptsTask, toolsTask, modelsTask, configTask,
-                storedTask, mcpPromptsTask);
+                storedTask, promptPreflightTask, mcpPromptsTask);
 
             _prompts = await promptsTask;
             _tools = await toolsTask;
@@ -1437,6 +1465,7 @@
             var storedWebSearch = await storedTask;
             // Busca web habilitada por default em novos chats, respeitando preferência salva explicitamente.
             _webSearch = (storedWebSearch is null || storedWebSearch == "true") && _webSearchAvailable;
+            _promptQualityEnabled = await promptPreflightTask;
         }
         catch (Exception ex) when (ClientErrors.IsTransient(ex))
         {
@@ -1482,6 +1511,21 @@
         {
             Console.WriteLine($"localStorage indisponível: {ex.Message}");
             return null;
+        }
+    }
+
+    private async Task<bool> StoredPromptPreflightEnabledAsync()
+    {
+        try
+        {
+            return !string.Equals(
+                await Storage.GetAsync("webui.chat.prompt_preflight"),
+                "false", StringComparison.Ordinal);
+        }
+        catch (JSException ex)
+        {
+            Console.WriteLine($"localStorage indisponível: {ex.Message}");
+            return true;
         }
     }
 
@@ -2459,10 +2503,36 @@
         // ainda não recebeu o char digitado (a lista ficava 1 tecla atrasada
         // e '/' sozinho não abria nada).
         UpdatePromptSuggestions();
+        // Relê a preferência local para que o toggle em Settings valha para o
+        // composer já aberto, sem exigir reload da conversa.
+        _promptQualityEnabled = await StoredPromptPreflightEnabledAsync();
+        UpdatePromptQualityHint();
         QueueMentionLookup();
         QueueBangLookup();
         QueueHashLookup();
         await SaveDraftAsync();
+    }
+
+    private void UpdatePromptQualityHint()
+    {
+        var text = _input.Trim();
+        _promptQualityVisible = _promptQualityEnabled
+            && PromptQualityPreflight.ShouldSuggest(text)
+            && !string.Equals(_promptQualityDismissedFor, text, StringComparison.Ordinal);
+    }
+
+    private void ApplyPromptQualityTemplate()
+    {
+        var original = _input.Trim();
+        _input = L.T("chat.prompt_quality_template", ("goal", original));
+        _promptQualityVisible = false;
+        _promptQualityDismissedFor = null;
+    }
+
+    private void DismissPromptQualityHint()
+    {
+        _promptQualityDismissedFor = _input.Trim();
+        _promptQualityVisible = false;
     }
 
     /// <summary>
@@ -3388,6 +3458,8 @@
             return false;
         }
 
+        _promptQualityVisible = false;
+        _promptQualityDismissedFor = null;
         _input = string.Empty;
         _promptSuggestions = [];
         _mentionItems = [];
