@@ -42,7 +42,11 @@ public sealed record HookOutcome(
     /// <summary>JSON reescrito dos args da tool (só PreToolUse).</summary>
     string? UpdatedInput,
     /// <summary>Contextos injetados (mensagens system efêmeras).</summary>
-    IReadOnlyList<string> AdditionalContexts)
+    IReadOnlyList<string> AdditionalContexts,
+    /// <summary>Se o processo do hook executou confinado pelo bwrap.</summary>
+    bool Sandboxed = false,
+    /// <summary>Modo de sandbox efetivo da execução.</summary>
+    string? SandboxMode = null)
 {
     /// <summary>Aprovação vazia — segue o fluxo.</summary>
     public static readonly HookOutcome ApproveNone =

@@ -288,7 +288,8 @@ public class HookTrustTests
 
     private LifecycleHookService NewLifecycleService(RunEventWriter? events = null) =>
         new(new CommandHookRunner(), prompts: null!, events,
-            _trust, homeResolver: () => _home);
+            _trust, new ConfigService(_db, TestCache.Create()),
+            homeResolver: () => _home);
 
     private HookTrustService NewTrust(AppDbContext db)
     {

@@ -103,7 +103,7 @@ public class ContextCompactionHookTests
         var trust = new HookTrustService(config,
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var hooks = new LifecycleHookService(new CommandHookRunner(),
-            prompts: null!, events: null, trust,
+            prompts: null!, events: null, trust, config,
             homeResolver: () => _home);
         await ApproveWorkspaceHooksAsync(hooks, trust);
         return hooks;
@@ -215,7 +215,7 @@ public class ContextCompactionHookTests
         var trust = new HookTrustService(config,
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var hooks = new LifecycleHookService(
-            new CommandHookRunner(), prompts, events: null, trust,
+            new CommandHookRunner(), prompts, events: null, trust, config,
             homeResolver: () => _home);
         await ApproveWorkspaceHooksAsync(hooks, trust);
         var sum = new CaptureSummarizer("RESUMO");

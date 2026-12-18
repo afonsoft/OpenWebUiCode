@@ -270,7 +270,7 @@ public class LifecycleHookTests
         var trust = new HookTrustService(config,
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var svc = new LifecycleHookService(new CommandHookRunner(),
-            prompts: null!, events: null, trust, homeResolver: () => _home);
+            prompts: null!, events: null, trust, config, homeResolver: () => _home);
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);

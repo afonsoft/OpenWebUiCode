@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.Sandbox;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools;
@@ -22,6 +23,7 @@ public sealed class LifecycleHookService(
     PromptHookEvaluator prompts,
     RunEventWriter? events,
     HookTrustService trust,
+    ConfigService config,
     Func<string>? homeResolver = null,
     ILogger<LifecycleHookService>? log = null)
 {
@@ -117,6 +119,10 @@ public sealed class LifecycleHookService(
         var contexts = new List<string>();
         string? updated = null;
         var trustScope = await TryScopeAsync(run, workdir, ct);
+        var sandbox = hooks.Any(h =>
+            h.Type.Equals("command", StringComparison.OrdinalIgnoreCase))
+                ? await TryHookSandboxAsync(run, ct)
+                : null;
         var home = _homePath();
         foreach (var hook in hooks)
         {
@@ -129,11 +135,19 @@ public sealed class LifecycleHookService(
             }
 
             var sw = Stopwatch.StartNew();
-            var outcome = hook.Type.Equals("prompt", StringComparison.OrdinalIgnoreCase)
-                ? await prompts.EvaluateAsync(hook, payload, run, ct)
-                : await commands.RunAsync(hook, payload,
+            var isCommand = hook.Type.Equals("command", StringComparison.OrdinalIgnoreCase);
+            var outcome = isCommand
+                ? await commands.RunAsync(hook, payload,
                     workdir ?? Directory.GetCurrentDirectory(),
-                    run.Id, run.ChatId, ct);
+                    run.Id, run.ChatId, ct, sandbox?.Scope)
+                : await prompts.EvaluateAsync(hook, payload, run, ct);
+            if (isCommand && sandbox is not null)
+            {
+                outcome = outcome with
+                {
+                    SandboxMode = outcome.SandboxMode ?? sandbox.Mode,
+                };
+            }
             sw.Stop();
             contexts.AddRange(outcome.AdditionalContexts);
             updated ??= outcome.UpdatedInput;
@@ -147,6 +161,34 @@ public sealed class LifecycleHookService(
         return new HookOutcome(HookDecision.Approve, null, null,
             updated, contexts);
     }
+
+    /// <summary>Escopo de sandbox dos hooks command da run.</summary>
+    private async Task<HookSandboxResolution?> TryHookSandboxAsync(
+        ChatRun run, CancellationToken ct)
+    {
+        try
+        {
+            if (!await SandboxExec.EnabledAsync(config, ct))
+            {
+                return new HookSandboxResolution(null, "disabled");
+            }
+            var sessionKey = run.Id ?? run.ChatId ?? run.UserId;
+            var scope = await SandboxScope.LoadAsync(config, sessionKey, ct);
+            if (scope.IsExcluded("lifecycle_hook"))
+            {
+                return new HookSandboxResolution(null, "excluded");
+            }
+            return new HookSandboxResolution(scope, "degraded");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log?.LogWarning(ex, "Hooks: falha ao carregar sandbox — execução direta degradada.");
+            return new HookSandboxResolution(null, "degraded");
+        }
+    }
+
+    private sealed record HookSandboxResolution(
+        SandboxScope? Scope, string Mode);
 
     /// <summary>Escopo de trust da run; erro falha fechado para hooks do workspace.</summary>
     private async Task<string?> TryScopeAsync(
@@ -272,6 +314,8 @@ public sealed class LifecycleHookService(
                 hook = hook.Source,
                 type = hook.Type,
                 decision = outcome.Decision.ToString().ToLowerInvariant(),
+                sandboxed = outcome.Sandboxed,
+                sandboxMode = outcome.SandboxMode,
                 latencyMs = (int)elapsed.TotalMilliseconds,
             }, ct);
         }
