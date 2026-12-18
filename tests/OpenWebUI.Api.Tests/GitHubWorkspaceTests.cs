@@ -587,6 +587,12 @@ public class GitHubWorkspaceTests
         RequireGit();
         var originA = CriarOrigem("main");
         var originB = CriarOrigem("main");
+        // Divergência determinística: sem um segundo commit, os dois remotes
+        // podem ter o mesmo SHA quando criados dentro do mesmo segundo e o
+        // desvio de pull para originB passa despercebido.
+        File.WriteAllText(Path.Join(originB, "readme.md"), "desviado\n");
+        Git(originB, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".");
+        Git(originB, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "custom");
         try
         {
             var (binding, error) = await _repos.OpenAsync(
