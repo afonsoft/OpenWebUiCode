@@ -174,6 +174,22 @@ public sealed record WorkspaceCheckpointRevertRequest(bool? Force);
 public sealed record WorkspaceCheckpointRevertResponse(
     IReadOnlyList<string> Reverted, IReadOnlyList<string> Conflicts);
 
+/// <summary>Hook de lifecycle resolvido para o workspace, com estado de trust.</summary>
+/// <param name="Event">Evento do ciclo de vida.</param>
+/// <param name="Matcher">Regex opcional sobre tool_name.</param>
+/// <param name="Type">command ou prompt.</param>
+/// <param name="Command">Comando/instrução declarada.</param>
+/// <param name="TimeoutSeconds">Timeout em segundos.</param>
+/// <param name="Source">Arquivo de origem.</param>
+/// <param name="TrustHash">Hash semântico exato do hook.</param>
+/// <param name="Trusted">Se o hash está aprovado para o usuário+escopo.</param>
+/// <param name="TrustScope">Escopo no qual o trust vale.</param>
+/// <param name="UserConfig">Se veio da configuração da conta do servidor.</param>
+public sealed record WorkspaceRepoHookResponse(
+    string Event, string? Matcher, string Type, string Command,
+    int TimeoutSeconds, string Source, string TrustHash, bool Trusted,
+    string TrustScope, bool UserConfig);
+
 // ---------- LSP do editor (SPEC-20261009-lsp-diagnostics, E16 S8) ----------
 
 /// <summary>Sync do documento para o LSP (didOpen/didChange/didClose).</summary>

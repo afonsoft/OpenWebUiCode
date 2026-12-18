@@ -6,7 +6,7 @@ namespace OpenWebUI.Client.Services;
 /// <summary>Item de sugestão do composer para <c>/</c> — de qualquer fonte.</summary>
 /// <param name="Command">Nome após a barra.</param>
 /// <param name="Title">Descrição curta exibida na lista.</param>
-/// <param name="Source"><c>prompt</c> | <c>skill</c> | <c>command</c> | <c>mcp</c> | <c>builtin</c>.</param>
+/// <param name="Source"><c>prompt</c> | <c>skill</c> | <c>command</c> | <c>mcp</c> | <c>builtin</c> | <c>control</c>.</param>
 public sealed record SlashItem(string Command, string Title, string Source);
 
 /// <summary>

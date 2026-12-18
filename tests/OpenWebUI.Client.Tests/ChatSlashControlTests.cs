@@ -1,0 +1,307 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
+using OpenWebUI.Client.Components;
+using OpenWebUI.Client.Services;
+
+namespace OpenWebUI.Client.Tests;
+
+/// <summary>
+/// SPEC-20261218-slash-control-plane RF-002/RF-003: comandos de controle
+/// reconhecidos abrem output efêmero e nunca criam mensagem/run.
+/// </summary>
+[TestFixture]
+public sealed class ChatSlashControlTests
+{
+    private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> route)
+        : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(route(request));
+    }
+
+    private static HttpResponseMessage Json(object body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(
+            JsonSerializer.Serialize(body,
+                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }),
+            Encoding.UTF8, "application/json"),
+    };
+
+    private static HttpResponseMessage EmptyOk() => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(string.Empty, Encoding.UTF8, "application/json"),
+    };
+
+    private static object Chat() => new
+    {
+        id = "c1", title = "Chat de teste", models = new[] { "gpt-test" },
+        messages = Array.Empty<object>(), pinned = false, archived = false,
+        tags = Array.Empty<string>(), folderId = (string?)null, shareId = (string?)null,
+        toolIds = Array.Empty<string>(), createdAt = 1L, updatedAt = 1L,
+        approvalPreset = "smart", mode = "build", parentChatId = (string?)null,
+        parentTitle = (string?)null, advisorEnabled = false,
+        activeLeafId = (string?)null, branchCount = 0, messagesHasMore = false,
+    };
+
+    private static HttpResponseMessage Route(
+        HttpRequestMessage req, List<string> messagePosts)
+    {
+        var path = req.RequestUri?.AbsolutePath ?? "";
+        if (req.Method == HttpMethod.Post && path == "/api/v1/chats/c1/messages")
+        {
+            messagePosts.Add(path);
+            return Json(new { id = "run-unexpected" });
+        }
+        if (path == "/api/v1/chats/c1") return Json(Chat());
+        if (path == "/api/v1/chats/c1/workspace-repo")
+            return Json(new { binding = (object?)null, source = "none" });
+        if (path == "/api/v1/chats/c1/runs/active") return EmptyOk();
+        if (path == "/api/v1/usage/chats/c1")
+        {
+            return Json(new
+            {
+                chatId = "c1",
+                totals = new { runs = 1, promptTokens = 1000, completionTokens = 500, reasoningTokens = 40, costUsd = 0.123 },
+                models = new[]
+                {
+                    new { modelId = "gpt-test", runs = 1, promptTokens = 1000, completionTokens = 500, reasoningTokens = 40, tokens = 1540, costUsd = 0.123 },
+                },
+                runs = Array.Empty<object>(),
+            });
+        }
+        if (path == "/api/v1/usage/me")
+        {
+            return Json(new
+            {
+                month = "2026-12", promptTokens = 5000, completionTokens = 2000,
+                costUsd = 1.5, runs = 9, cap = new { usdPerMonth = 10.0, usedPct = 15.0 },
+            });
+        }
+        if (path == "/api/v1/permissions/rules")
+        {
+            return Json(new[]
+            {
+                new { id = "r1", action = "tool", resource = "shell_exec", effect = "ask", position = 1, createdAt = 1L },
+            });
+        }
+        if (path == "/api/v1/permissions/approvals")
+        {
+            return Json(new[]
+            {
+                new { id = "a1", workdir = "/repo", tool = "shell_exec", argPattern = "dotnet test*", decision = "allow", createdAt = 1L },
+            });
+        }
+        if (path == "/api/v1/workspace/repo/hooks")
+        {
+            return Json(new[]
+            {
+                new
+                {
+                    @event = "PreToolUse", matcher = "shell", type = "command", command = "./check.sh",
+                    timeoutSeconds = 60, source = ".openwebui/hooks.json", trustHash = "abcdef1234567890",
+                    trusted = true, trustScope = "repo:test/repo", userConfig = false,
+                },
+            });
+        }
+        if (path == "/api/v1/chats/c1/task-lists")
+        {
+            return Json(new[]
+            {
+                new
+                {
+                    runId = "r1", chatId = "c1", chatTitle = "Chat de teste", runStatus = "completed", model = "gpt-test", createdAt = 1L,
+                    items = new[] { new { id = "t1", content = "Implementar fatia", status = "completed" } },
+                },
+            });
+        }
+        if (path == "/api/v1/chats/c1/runs")
+        {
+            return Json(new[]
+            {
+                new
+                {
+                    id = "r1", chatId = "c1", status = "completed", model = "gpt-test",
+                    partialContent = (string?)null, error = (string?)null, createdAt = 1L,
+                    startedAt = 1L, completedAt = 2L, parentRunId = (string?)null,
+                },
+            });
+        }
+        if (path == "/api/v1/chats/c1/runs/r1/diff")
+        {
+            return Json(new
+            {
+                git = true, branch = "feature/x", added = 12, removed = 3,
+                files = new[] { new { path = "src/a.cs", added = 10, removed = 2, status = "M", oldPath = (string?)null } },
+                diff = "diff --git grande", diffTruncated = true, worktree = false, gitWrite = false,
+                baseRef = "origin/main", baseSha = "abc",
+            });
+        }
+        if (path == "/api/v1/workspace/repo/checkpoints")
+        {
+            return Json(new[]
+            {
+                new { hash = "abcdef", turn = 2, createdAt = 1800000000L },
+            });
+        }
+        if (path.Contains("/tree")) return Json(new { path = "", entries = Array.Empty<object>(), nextCursor = default(string), truncated = false });
+        if (path.Contains("/prompts") || path.Contains("/tools") || path.Contains("/jobs")
+            || path.Contains("/mcps") || path.Contains("/commands") || path.Contains("/skills")
+            || path.Contains("/references") || path.Contains("/checkpoints"))
+        {
+            return Json(Array.Empty<object>());
+        }
+        if (path.EndsWith("/api/models")) return Json(new { data = Array.Empty<object>() });
+        if (path.EndsWith("/models/")) return Json(Array.Empty<object>());
+        return Json(new { });
+    }
+
+    private static BunitContext Setup(out List<string> messagePosts)
+    {
+        var posts = new List<string>();
+        var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var http = new HttpClient(new FakeHandler(req => Route(req, posts)))
+        {
+            BaseAddress = new Uri("http://localhost/"),
+        };
+        ctx.Services.AddSingleton(http);
+        var l10n = new LocalizationService(http, ctx.JSInterop.JSRuntime);
+        var storage = new BrowserStorage(ctx.JSInterop.JSRuntime);
+        var auth = new AuthService(http, storage, l10n);
+        var api = new ApiService(http, auth);
+        ctx.Services.AddSingleton(api);
+        ctx.Services.AddSingleton(l10n);
+        ctx.Services.AddSingleton(auth);
+        ctx.Services.AddSingleton(storage);
+        ctx.Services.AddSingleton(new ChatStreamService(http, auth));
+        ctx.Services.AddSingleton(new ChatListState());
+        ctx.Services.AddSingleton(new RealtimeService());
+        ctx.Services.AddSingleton(new DialogService());
+        ctx.Services.AddSingleton(new ToastService());
+        ctx.Services.AddSingleton(new IdeTestRunService(api));
+        ctx.Services.AddSingleton(new AttentionInboxState(api));
+        messagePosts = posts;
+        return ctx;
+    }
+
+    [Test]
+    public void HelpDigitado_AbreModalENaoCriaRun()
+    {
+        using var ctx = Setup(out var posts);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/help");
+        textarea.KeyDown("Enter");
+
+        cut.WaitForAssertion(() =>
+        {
+            var dialog = cut.Find("[role=dialog][aria-label='/help']");
+            Assert.That(dialog.TextContent, Does.Contain("chat.slash_help_title"));
+            Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
+            Assert.That(posts, Is.Empty);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void UsageDigitado_CarregaUsoENaoCriaRun()
+    {
+        using var ctx = Setup(out var posts);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/usage");
+        textarea.KeyDown("Enter");
+
+        cut.WaitForAssertion(() =>
+        {
+            var dialog = cut.Find("[role=dialog][aria-label='/usage']");
+            Assert.That(dialog.InnerHtml, Does.Contain("gpt-test"));
+            Assert.That(dialog.InnerHtml, Does.Contain("2026-12"));
+            Assert.That(posts, Is.Empty);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void ComandosReadOnly_CobremSuperficiesPrincipaisSemRun()
+    {
+        using var ctx = Setup(out var posts);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        var cases = new[]
+        {
+            ("context", "gpt-test"),
+            ("model", "gpt-test"),
+            ("mode", "smart"),
+            ("permissions", "shell_exec"),
+            ("hooks", "PreToolUse"),
+            ("tasks", "Implementar fatia"),
+            ("diff", "feature/x"),
+            ("rewind", "abcdef"),
+        };
+        foreach (var (command, expected) in cases)
+        {
+            textarea.Input("/" + command);
+            textarea.KeyDown("Enter");
+            cut.WaitForAssertion(() =>
+            {
+                var dialog = cut.Find($"[role=dialog][aria-label='/{command}']");
+                Assert.That(dialog.InnerHtml, Does.Contain(expected));
+            }, TimeSpan.FromSeconds(5));
+            cut.Find($"[role=dialog][aria-label='/{command}']").KeyDown("Escape");
+            cut.WaitForAssertion(() =>
+                Assert.That(cut.FindAll($"[role=dialog][aria-label='/{command}']"), Is.Empty),
+                TimeSpan.FromSeconds(3));
+        }
+
+        Assert.That(posts, Is.Empty);
+    }
+
+    [Test]
+    public void Autocomplete_MostraComandoDeControle()
+    {
+        using var ctx = Setup(out _);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+
+        textarea.Input("/us");
+        var option = cut.WaitForElement("[role=listbox] [role=option]", TimeSpan.FromSeconds(5));
+
+        Assert.That(option.TextContent, Does.Contain("/usage"));
+        Assert.That(option.TextContent, Does.Contain("control").Or.Contain("controle").Or.Contain("chat.src_control"));
+    }
+    [Test]
+    public void SelecionarSugestaoDeControle_ExecutaSemCriarRun()
+    {
+        using var ctx = Setup(out var posts);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/us");
+        var option = cut.WaitForElement("[role=listbox] [role=option]", TimeSpan.FromSeconds(5));
+        option.Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Find("[role=dialog][aria-label='/usage']").InnerHtml,
+                Does.Contain("gpt-test"));
+            Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
+            Assert.That(posts, Is.Empty);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+}

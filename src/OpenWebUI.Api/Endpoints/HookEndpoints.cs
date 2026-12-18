@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -48,19 +49,17 @@ public static class HookEndpoints
             {
                 var hash = HookTrustService.HashOf(h);
                 var userConfig = service.IsUserConfigHook(h);
-                return new
-                {
+                return new WorkspaceRepoHookResponse(
                     h.Event,
                     h.Matcher,
                     h.Type,
                     h.Command,
                     h.TimeoutSeconds,
                     h.Source,
-                    TrustHash = hash,
-                    Trusted = userConfig || trusted.Contains(hash),
-                    TrustScope = scope,
-                    UserConfig = userConfig,
-                };
+                    hash,
+                    userConfig || trusted.Contains(hash),
+                    scope,
+                    userConfig);
             })
             .ToList();
         return Results.Ok(hooks);

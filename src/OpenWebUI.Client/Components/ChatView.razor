@@ -649,7 +649,7 @@
                                         role="option"
                                         @onclick="() => SelectPrompt(p)">
                                     <span class="text-[10px] uppercase tracking-wide px-1 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 shrink-0">@L[$"chat.src_{p.Source}"]</span>
-                                    <span class="truncate">/@p.Command @(p.Source == "builtin" ? L[p.Title] : p.Title)</span>
+                                    <span class="truncate">/@p.Command @(p.Source is "builtin" or "control" ? L[p.Title] : p.Title)</span>
                                 </button>
                             }
                         </div>
@@ -1097,6 +1097,12 @@
         </aside>
     </div>
 }
+
+@if (_slashOutputMarkdown is not null)
+{
+    <SlashControlOutputModal Title="@_slashOutputTitle" Markdown="@_slashOutputMarkdown"
+                             OnClose="() => _slashOutputMarkdown = null" />
+}
 </div>
 
 @code {
@@ -1126,6 +1132,8 @@
     private List<PromptResponse> _prompts = [];
     private List<PromptSuggestion> _suggestions = [];
     private List<SlashItem> _promptSuggestions = [];
+    private string? _slashOutputTitle;
+    private string? _slashOutputMarkdown;
     // @menções de arquivos do workdir (SPEC-20261009-ide-mentions-tests RF-001):
     // dropdown de sugestões + chips selecionados + cache da árvore.
     private List<WorkspaceFileEntryResponse> _mentionItems = [];
@@ -2072,6 +2080,10 @@
             case "builtin":
                 await SelectBuiltinAsync(item);
                 break;
+            case "control":
+                _input = string.Empty;
+                await ExecuteSlashControlAsync(item.Command);
+                break;
             case "prompt":
                 SelectStoredPrompt(item);
                 break;
@@ -2804,8 +2816,9 @@
         _promptSuggestions = prefix is null
             ? []
             : RepoSlashCommands.Merge(_prompts, _repoSkills, _repoCommands, prefix,
-                builtins: RepoSlashCommands.Builtins.Concat(
-                    _mcpPrompts.Select(p => new SlashItem(
+                builtins: RepoSlashCommands.Builtins
+                    .Concat(SlashControlCommands.Items)
+                    .Concat(_mcpPrompts.Select(p => new SlashItem(
                         $"{p.Server}:{p.Name}", p.Description ?? "", "mcp"))));
     }
 
@@ -3084,6 +3097,141 @@
         return true;
     }
 
+    /// <summary>Erro interno de comando indisponível no estado atual — vira toast localizado.</summary>
+    private sealed class SlashControlUnavailableException(string key) : Exception
+    {
+        public string Key { get; } = key;
+    }
+
+    /// <summary>Intercepta comandos do control-plane digitados manualmente.</summary>
+    private async Task<bool> TryHandleSlashControlAsync(string text)
+    {
+        var command = SlashControlCommands.ParseCommand(text);
+        if (command is null)
+        {
+            return false;
+        }
+        _input = string.Empty;
+        _promptSuggestions = [];
+        await ExecuteSlashControlAsync(command);
+        return true;
+    }
+
+    /// <summary>Estado local mostrado pelos comandos read-only.</summary>
+    private SlashControlCommands.LocalState CurrentSlashControlState() => new(
+        _loadedChatId,
+        _chatTitle,
+        _model,
+        EffectiveAgentMode,
+        _approvalPreset,
+        _messages.Count,
+        _activeRunId,
+        _activeRunId is null ? null : _paused ? "paused" : _streaming ? "running" : "active",
+        Playground,
+        _repo?.Repo,
+        _repo?.Branch);
+
+    /// <summary>Executor local dos comandos read-only do control-plane.</summary>
+    private async Task ExecuteSlashControlAsync(string command)
+    {
+        try
+        {
+            _ = GuardedAsync(
+                Storage.RemoveAsync($"chat:draft:{_loadedChatId ?? "new"}").AsTask(),
+                "limpar rascunho de slash control");
+            var state = CurrentSlashControlState();
+            string markdown = command switch
+            {
+                "help" => SlashControlCommands.HelpMarkdown(
+                    RepoSlashCommands.Builtins.Concat(SlashControlCommands.Items), L.T),
+                "context" => SlashControlCommands.FormatContext(state, L.T),
+                "usage" => await FormatSlashUsageAsync(),
+                "model" => SlashControlCommands.FormatModel(state, L.T),
+                "mode" => SlashControlCommands.FormatMode(state, L.T),
+                "permissions" => await FormatSlashPermissionsAsync(),
+                "hooks" => await FormatSlashHooksAsync(),
+                "tasks" => await FormatSlashTasksAsync(),
+                "diff" => await FormatSlashDiffAsync(),
+                "rewind" => await FormatSlashRewindAsync(),
+                _ => throw new SlashControlUnavailableException("chat.slash_unknown"),
+            };
+            _slashOutputTitle = "/" + command;
+            _slashOutputMarkdown = markdown;
+        }
+        catch (SlashControlUnavailableException ex)
+        {
+            Toast.Show(L[ex.Key], ToastType.Warning);
+        }
+        catch (Exception ex) when (ClientErrors.IsTransient(ex))
+        {
+            Toast.Show(L["chat.slash_command_failed"], ToastType.Warning);
+        }
+        catch (Exception ex)
+        {
+            await Console.Error.WriteLineAsync(
+                $"[ChatView] slash control '{command}' falhou: {ex.Message}");
+            Toast.Show(L["chat.slash_command_failed"], ToastType.Warning);
+        }
+    }
+
+    private string RequireSlashChat() => _loadedChatId
+        ?? throw new SlashControlUnavailableException("chat.slash_requires_chat");
+
+    private async Task<string> FormatSlashUsageAsync()
+    {
+        var chatId = RequireSlashChat();
+        var chatUsage = await Api.GetChatUsageAsync(chatId);
+        var monthly = await Api.GetMyUsageAsync();
+        return SlashControlCommands.FormatUsage(chatUsage, monthly, L.T);
+    }
+
+    private async Task<string> FormatSlashPermissionsAsync()
+    {
+        var rules = await Api.GetPermissionRulesAsync() ?? [];
+        var approvals = await Api.GetSavedApprovalsAsync() ?? [];
+        return SlashControlCommands.FormatPermissions(rules, approvals, L.T);
+    }
+
+    private async Task<string> FormatSlashHooksAsync()
+    {
+        var chatId = RequireSlashChat();
+        var hooks = await Api.GetRepoHooksAsync(chatId);
+        return SlashControlCommands.FormatHooks(hooks, L.T);
+    }
+
+    private async Task<string> FormatSlashTasksAsync()
+    {
+        var chatId = RequireSlashChat();
+        var entries = await Api.GetTaskListsAsync(chatId);
+        return SlashControlCommands.FormatTasks(entries, L.T);
+    }
+
+    private async Task<string> FormatSlashDiffAsync()
+    {
+        var chatId = RequireSlashChat();
+        var runId = _activeRunId;
+        if (runId is null)
+        {
+            var runs = await Api.GetChatRunsAsync(chatId);
+            runId = runs.FirstOrDefault()?.Id;
+        }
+        if (runId is null)
+        {
+            throw new SlashControlUnavailableException("chat.slash_requires_run");
+        }
+        var diff = await Api.GetRunDiffAsync(chatId, runId);
+        return diff is null
+            ? throw new SlashControlUnavailableException("chat.slash_command_failed")
+            : SlashControlCommands.FormatDiff(diff, runId, L.T);
+    }
+
+    private async Task<string> FormatSlashRewindAsync()
+    {
+        var chatId = RequireSlashChat();
+        var checkpoints = await Api.GetCheckpointsAsync(chatId);
+        return SlashControlCommands.FormatRewind(checkpoints, L.T);
+    }
+
     /// <summary>
     /// Envia o conteúdo do composer. Retorna <c>true</c> quando a mensagem foi
     /// despachada (run/stream iniciada ou consumida pelo modo plan) — o drain
@@ -3111,6 +3259,12 @@
         // SPEC-20261213-loop-command: "/loop ..." não vira run — o servidor
         // cria/lista/cancela o agendamento e persiste a confirmação no chat.
         if (await TryHandleLoopPrefixAsync(text))
+        {
+            return true;
+        }
+        // SPEC-20261218-slash-control-plane: comandos de controle são
+        // locais/read-only e nunca viram mensagem/run ou contexto do modelo.
+        if (await TryHandleSlashControlAsync(text))
         {
             return true;
         }
