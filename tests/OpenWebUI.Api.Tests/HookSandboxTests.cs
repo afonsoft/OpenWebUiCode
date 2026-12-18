@@ -340,6 +340,45 @@ public class HookSandboxTests
     }
 
     [Test]
+    public async Task Service_TipoDesconhecido_ComandoContinuaConfinado()
+    {
+        // Covers RF-001/compat: o runner historicamente trata qualquer tipo
+        // não-prompt como command; esses hooks não podem escapar do sandbox.
+        var log = await InstallFakeBwrapAsync();
+        var hookDir = Path.Combine(_dir, ".openwebui");
+        Directory.CreateDirectory(hookDir);
+        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+            {"hooks":{"PreToolUse":[{"hooks":[
+              {"type":"shell","command":"printf ok"}]}]}}
+            """);
+        var opts = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"hook-sandbox-type-{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new AppDbContext(opts);
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
+        var trust = new HookTrustService(config,
+            new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
+        var svc = new LifecycleHookService(new CommandHookRunner(),
+            prompts: null!, events: null, trust, config,
+            homeResolver: () => Path.Combine(_dir, "home"));
+        var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
+        await trust.ApproveAsync("u", scope,
+            svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
+        var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
+
+        var outcome = await svc.RunAsync(
+            "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
+            Assert.That(File.Exists(log), Is.True,
+                "tipo desconhecido executa como command e deve usar o bwrap fake");
+        });
+    }
+
+    [Test]
     public async Task Service_PromptHookComSandboxEnabled_NaoRecebeModoDeProcesso()
     {
         // Covers RF-001/RF-005/AC-06: prompt hook não vira processo nem herda

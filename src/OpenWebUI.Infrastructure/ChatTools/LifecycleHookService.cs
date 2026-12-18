@@ -120,7 +120,7 @@ public sealed class LifecycleHookService(
         string? updated = null;
         var trustScope = await TryScopeAsync(run, workdir, ct);
         var sandbox = hooks.Any(h =>
-            h.Type.Equals("command", StringComparison.OrdinalIgnoreCase))
+            !h.Type.Equals("prompt", StringComparison.OrdinalIgnoreCase))
                 ? await TryHookSandboxAsync(run, ct)
                 : null;
         var home = _homePath();
@@ -135,13 +135,13 @@ public sealed class LifecycleHookService(
             }
 
             var sw = Stopwatch.StartNew();
-            var isCommand = hook.Type.Equals("command", StringComparison.OrdinalIgnoreCase);
-            var outcome = isCommand
+            var runsAsCommand = !hook.Type.Equals("prompt", StringComparison.OrdinalIgnoreCase);
+            var outcome = runsAsCommand
                 ? await commands.RunAsync(hook, payload,
                     workdir ?? Directory.GetCurrentDirectory(),
                     run.Id, run.ChatId, ct, sandbox?.Scope)
                 : await prompts.EvaluateAsync(hook, payload, run, ct);
-            if (isCommand && sandbox is not null)
+            if (runsAsCommand && sandbox is not null)
             {
                 outcome = outcome with
                 {
