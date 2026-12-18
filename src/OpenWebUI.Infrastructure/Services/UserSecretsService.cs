@@ -68,7 +68,7 @@ public sealed class UserSecretsService(ConfigService config)
     public static IReadOnlyList<string> NormalizeScopes(IEnumerable<string> scopes)
     {
         var lowered = scopes
-            .Select(s => s.Trim())
+            .Select(s => s?.Trim() ?? string.Empty)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return AllScopes.Where(lowered.Contains).ToArray();
     }
@@ -84,7 +84,11 @@ public sealed class UserSecretsService(ConfigService config)
         {
             return "Informe ao menos um scope.";
         }
-        var normalized = scopes.Select(s => s.Trim()).ToList();
+        if (scopes.Count > AllScopes.Count)
+        {
+            return $"Informe no máximo {AllScopes.Count} scopes.";
+        }
+        var normalized = scopes.Select(s => s?.Trim() ?? string.Empty).ToList();
         if (normalized.Any(string.IsNullOrWhiteSpace))
         {
             return "Scope desconhecido ou vazio.";
