@@ -74,6 +74,18 @@ public class PromptInjectionProbeFeatureTests
     }
 
     [Test]
+    public async Task Enabled_EnvInvalida_UsaConfigPersistida()
+    {
+        var (db, service) = await NewServiceAsync();
+        await using (db)
+        {
+            await service.SetEnabledAsync(false, default);
+            Environment.SetEnvironmentVariable("PROMPT_INJECTION_PROBE_ENABLED", "not-a-bool");
+            Assert.That(await service.EnabledAsync(default), Is.False);
+        }
+    }
+
+    [Test]
     public async Task Annotate_ResultadoSuspeito_PreservaConteudoEAdicionaAviso()
     {
         var (db, service) = await NewServiceAsync();
