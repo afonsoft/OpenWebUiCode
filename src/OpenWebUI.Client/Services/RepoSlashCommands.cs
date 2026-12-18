@@ -54,10 +54,19 @@ public static class RepoSlashCommands
             .Concat(skills.Where(s => Match(s.Name))
                 .Select(s => new SlashItem(s.Name, Scoped(s.Description, s.Scope), "skill")))
             .Concat(commands.Where(c => Match(c.Name))
-                .Select(c => new SlashItem(c.Name, Scoped(c.Description, c.Scope), "command")))
+                .Select(FromRepoCommand))
             .Take(take)
             .ToList();
     }
+
+    /// <summary>
+    /// Converte um command descoberto no servidor. Commands do command pack
+    /// embutido usam source <c>pack</c> para badge/i18n, mas continuam sendo
+    /// expandidos pelo endpoint de repo commands.
+    /// </summary>
+    public static SlashItem FromRepoCommand(RepoCommandItemResponse command) =>
+        new(command.Name, Scoped(command.Description, command.Scope),
+            command.Scope == "builtin" ? "pack" : "command");
 
     /// <summary>Sufixa <c>· global</c> em itens vindos de <c>~/.agents</c> (RF-005).</summary>
     private static string Scoped(string description, string? scope) =>

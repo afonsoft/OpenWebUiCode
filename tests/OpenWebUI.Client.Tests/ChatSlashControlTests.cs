@@ -147,9 +147,32 @@ public sealed class ChatSlashControlTests
                 new { hash = "abcdef", turn = 2, createdAt = 1800000000L },
             });
         }
+        if (path == "/api/v1/workspace/repo/commands")
+        {
+            var semChatId = string.IsNullOrEmpty(req.RequestUri?.Query);
+            var items = new List<object>
+            {
+                new
+                {
+                    name = "verify", description = "chat.cmd_pack_verify", agent = (string?)null,
+                    model = (string?)null, subtask = false, source = "command",
+                    path = "builtin:commands/verify.md", scope = "builtin",
+                },
+            };
+            if (semChatId)
+            {
+                items.Add(new
+                {
+                    name = "global-leak", description = "projeto do binding global", agent = (string?)null,
+                    model = (string?)null, subtask = false, source = "command",
+                    path = ".claude/commands/global-leak.md", scope = "project",
+                });
+            }
+            return Json(items);
+        }
         if (path.Contains("/tree")) return Json(new { path = "", entries = Array.Empty<object>(), nextCursor = default(string), truncated = false });
         if (path.Contains("/prompts") || path.Contains("/tools") || path.Contains("/jobs")
-            || path.Contains("/mcps") || path.Contains("/commands") || path.Contains("/skills")
+            || path.Contains("/mcps") || path.Contains("/skills")
             || path.Contains("/references") || path.Contains("/checkpoints"))
         {
             return Json(Array.Empty<object>());
@@ -204,8 +227,34 @@ public sealed class ChatSlashControlTests
         {
             var dialog = cut.Find("[role=dialog][aria-label='/help']");
             Assert.That(dialog.TextContent, Does.Contain("chat.slash_help_title"));
+            Assert.That(dialog.TextContent, Does.Contain("/verify"));
             Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
             Assert.That(posts, Is.Empty);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void CommandPackAutocomplete_ChatNovoSemRepo_ApareceVerify()
+    {
+        using var ctx = Setup(out _);
+        var cut = ctx.Render<ChatView>();
+        var textarea = cut.Find("#chat-composer-textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/ver");
+        cut.WaitForAssertion(() =>
+        {
+            var options = cut.FindAll("[role=option]");
+            Assert.That(options.Select(o => o.TextContent), Has.Some.Contains("/verify"));
+        }, TimeSpan.FromSeconds(5));
+
+        textarea.Input("/g");
+        cut.WaitForAssertion(() =>
+        {
+            var options = cut.FindAll("[role=option]");
+            Assert.That(options.Select(o => o.TextContent), Has.None.Contains("global-leak"),
+                "chat novo não herda commands de projeto do binding global legado");
         }, TimeSpan.FromSeconds(5));
     }
 

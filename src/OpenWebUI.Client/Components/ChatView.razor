@@ -649,7 +649,7 @@
                                         role="option"
                                         @onclick="() => SelectPrompt(p)">
                                     <span class="text-[10px] uppercase tracking-wide px-1 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 shrink-0">@L[$"chat.src_{p.Source}"]</span>
-                                    <span class="truncate">/@p.Command @(p.Source is "builtin" or "control" ? L[p.Title] : p.Title)</span>
+                                    <span class="truncate">/@p.Command @(p.Source is "builtin" or "control" or "pack" ? L[p.Title] : p.Title)</span>
                                 </button>
                             }
                         </div>
@@ -1424,6 +1424,12 @@
             _scratch = null;
             _repoSkills = [];
             _repoCommands = [];
+            if (ChatId is null)
+            {
+                // Primeiro render já nasce em chat novo: ChatId == _loadedChatId
+                // (null) faz OnParametersSetAsync retornar sem ResetForNewChatAsync.
+                await LoadRepoCommandsAsync(null);
+            }
             var features = (await configTask)?.Features;
             _webSearchAvailable = features?.EnableWebSearch ?? false;
             _imageGenEnabled = features?.EnableImageGeneration ?? false;
@@ -1836,11 +1842,29 @@
             _approvalPreset = await StoredPresetAsync();
             _agentMode = await StoredAgentModeAsync();
             await LoadComposerStateAsync(null);
+            await LoadRepoCommandsAsync(null);
         }
         catch (Exception ex) when (ClientErrors.IsTransient(ex) || ex is InvalidOperationException)
         {
             // Interop indisponível: segue com defaults (lifecycle nunca propaga).
             await Console.Error.WriteLineAsync($"[ChatView] composer state falhou: {ex.Message}");
+        }
+    }
+
+    /// <summary>Carrega commands globais/embutidos + project quando há chat.</summary>
+    private async Task LoadRepoCommandsAsync(string? chatId)
+    {
+        try
+        {
+            var items = await Api.GetRepoCommandsAsync(chatId);
+            _repoCommands = chatId is null
+                ? items.Where(c => c.Scope != "project").ToList()
+                : items;
+        }
+        catch (Exception ex) when (ClientErrors.IsTransient(ex))
+        {
+            _repoCommands = [];
+            await Console.Error.WriteLineAsync($"[ChatView] repo commands falhou: {ex.Message}");
         }
     }
 
@@ -1867,20 +1891,21 @@
             try
             {
                 _repoSkills = await Api.GetRepoSkillsAsync(chatId);
-                _repoCommands = await Api.GetRepoCommandsAsync(chatId);
             }
             catch (Exception ex) when (ClientErrors.IsTransient(ex))
             {
                 _repoSkills = [];
-                _repoCommands = [];
                 await Console.Error.WriteLineAsync($"[ChatView] repo skills falhou: {ex.Message}");
             }
         }
         else
         {
             _repoSkills = [];
-            _repoCommands = [];
         }
+
+        // SPEC-20261218-command-pack-engineering: commands embutidos/globais
+        // existem mesmo sem repo vinculado; skills continuam repo-scoped.
+        await LoadRepoCommandsAsync(chatId);
     }
 
     /// <summary>
@@ -3143,7 +3168,9 @@
             string markdown = command switch
             {
                 "help" => SlashControlCommands.HelpMarkdown(
-                    RepoSlashCommands.Builtins.Concat(SlashControlCommands.Items), L.T),
+                    RepoSlashCommands.Builtins
+                        .Concat(SlashControlCommands.Items)
+                        .Concat(_repoCommands.Select(RepoSlashCommands.FromRepoCommand)), L.T),
                 "context" => SlashControlCommands.FormatContext(state, L.T),
                 "usage" => await FormatSlashUsageAsync(),
                 "model" => SlashControlCommands.FormatModel(state, L.T),
@@ -5105,13 +5132,12 @@
             if (_repo?.Repo is not null)
             {
                 _repoSkills = await Api.GetRepoSkillsAsync(_loadedChatId);
-                _repoCommands = await Api.GetRepoCommandsAsync(_loadedChatId);
             }
             else
             {
                 _repoSkills = [];
-                _repoCommands = [];
             }
+            await LoadRepoCommandsAsync(_loadedChatId);
             // SPEC-20261122 RF-002: desvincular não derruba o modo — build
             // segue válido na pasta scratch da conversa (SPEC-20261027).
         }

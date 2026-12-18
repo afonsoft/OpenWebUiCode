@@ -460,7 +460,7 @@ The result opens in an ephemeral markdown modal with copy support.
 
 | Command | Behavior |
 |---|---|
-| `/help` | Lists builtin mode/action and control commands. |
+| `/help` | Lists builtin mode/action, control and loaded repo/global/engineering commands. |
 | `/context` | Shows local chat/run state, model, mode, approval preset and loaded message count. |
 | `/usage` | Shows chat usage plus current-month usage and cap when available. |
 | `/model` | Shows the effective model, including Fusion leader/sidekick decomposition. |
@@ -477,6 +477,30 @@ run. Mutating model/mode/permissions/hooks or reverting a checkpoint still
 happens only through the existing UI with its normal confirmation/authorization.
 
 
+
+## 21. Engineering command pack
+
+The server ships six prompt-expanding slash commands as low-precedence
+defaults. They are markdown templates in the existing repo-command pipeline:
+the composer expands them server-side before creating the run, so a project or
+global command with the same name replaces the builtin. None of the builtin
+templates uses shell expansion or contains credentials.
+
+| Command | Mode | Behavior |
+|---|---|---|
+| `/verify [target]` | `build` | Chooses narrow validation evidence-first, reports exact commands/results and what was not verified. |
+| `/review [target]` | `plan` | Read-only correctness/regression review with verified findings, severity and file:line evidence. |
+| `/security-review [target]` | `plan` | Read-only review for concrete authz/authn, injection, secret, crypto, dependency/workflow and trust-boundary issues. |
+| `/deep-research <question>` | `plan` | Cross-checks current primary/official sources and returns a concise cited report. |
+| `/doctor [target]` | `plan` | Read-only diagnosis of agent/workspace instructions, validation, hooks, permissions and setup gaps. |
+| `/init [target]` | `build` | Creates or improves concise agent instructions; existing content requires a proposed diff and confirmation before overwrite. |
+
+These commands are available even when no repository is bound: project
+commands are absent, while global commands and the builtin pack remain visible
+through `GET /api/v1/workspace/repo/commands` and the existing expand endpoint.
+Skills remain repository-bound. In the composer they use the `pack` source
+badge, localized descriptions and appear in `/help` after the catalog loads.
+
 ## API quick reference
 
 | Surface | Route |
@@ -490,6 +514,7 @@ happens only through the existing UI with its normal confirmation/authorization.
 | Active runs | `GET /api/v1/chats/runs` |
 | Repo binding | `GET`/`PUT /api/v1/chats/{id}/workspace-repo` |
 | Lifecycle hooks | `GET /api/v1/workspace/repo/hooks` |
+| Repo/global/builtin commands | `GET /api/v1/workspace/repo/commands`, `POST .../commands/{name}/expand` |
 | Automations | `GET`/`POST`/`PUT`/`DELETE /api/v1/automations[/{id}]` (+ `/run`, `/run-now`) |
 | Combos | `GET`/`POST`/`PUT`/`DELETE /api/v1/combos[/{id}]` (+ `/{id}/status`) |
 | Personas | `GET`/`POST`/`PUT`/`DELETE /api/v1/agent-personas[/{id}]` (+ `/{id}/message`, `/{id}/audit`) |
