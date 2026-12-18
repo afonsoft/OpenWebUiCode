@@ -149,6 +149,39 @@ public class RunAuditEndpointsTests
         });
     }
 
+
+    [Test]
+    public async Task AuditExport_EventoLegadoComPayloadInvalido_RetornaString()
+    {
+        var owner = await SignUpAsync("AuditF", "auditf@audit.local");
+        UseToken(owner.Token);
+        var chat = await CriarChatAsync();
+        var run = await InsertRunWithEventsAsync(owner.User.Id, chat.Id);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ChatRunEvents.Add(new ChatRunEvent
+            {
+                RunId = run.Id,
+                Seq = 3,
+                Type = "legacy",
+                PayloadJson = "{broken",
+                CreatedAt = 13,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var audit = await _client.GetFromJsonAsync<RunAuditResponse>(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/audit");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(audit!.Events.Select(e => e.Seq), Is.EqualTo([1L, 2L, 3L]));
+            Assert.That(audit.Events[2].Payload.ValueKind, Is.EqualTo(System.Text.Json.JsonValueKind.String));
+            Assert.That(audit.Events[2].Payload.GetString(), Is.EqualTo("{broken"));
+        });
+    }
+
     private async Task<ChatRun> InsertRunWithEventsAsync(string userId, string chatId)
     {
         using var scope = _factory.Services.CreateScope();

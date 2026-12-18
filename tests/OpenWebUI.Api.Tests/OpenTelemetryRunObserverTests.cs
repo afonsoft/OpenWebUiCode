@@ -144,6 +144,64 @@ public class OpenTelemetryRunObserverTests
         Assert.Pass("observer ignorou resultado órfão sem exceção");
     }
 
+
+    [Test]
+    public async Task Observer_CancellationTokenCancelado_IgnoraEvento()
+    {
+        var observer = new OpenTelemetryRunObserver();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("run-cancel", "chat", "user", "run.started", "{}"),
+            cts.Token);
+    }
+
+    [Test]
+    public async Task Observer_EventosIncompletosOuForaDoEscopo_SaoIgnoradosSemFalha()
+    {
+        var observer = new OpenTelemetryRunObserver();
+
+        await PublishAsync(observer, "tool_call", """{"name":"builtin_shell_exec"}""");
+        await PublishAsync(observer, "tool_result", """{"denied":false}""");
+        await PublishAsync(observer, "step_started", """{"step":1}""");
+        await PublishAsync(observer, "permission.deny", "{}");
+        await PublishAsync(observer, "run.failed", "{}");
+    }
+
+    [Test]
+    public async Task Observer_ToolComIdsAlternativosEDeniedInvalido_ConcluiSemFalha()
+    {
+        var observer = new OpenTelemetryRunObserver();
+
+        await PublishAsync(observer, "tool_call",
+            """{"callId":"call-alt","name":"mcp_tool"}""");
+        await PublishAsync(observer, "tool_result",
+            """{"id":"call-alt","denied":"not-a-boolean"}""");
+    }
+
+    [Test]
+    public async Task Observer_RunReiniciadaSemIds_EncerraSpanAnterior()
+    {
+        var stopped = new List<Activity>();
+        using var listener = new ActivityListener();
+        listener.ShouldListenTo = static source => source.Name == AgentTelemetry.ActivitySourceName;
+        listener.Sample = SampleAllDataAndRecorded;
+        listener.ActivityStopped = stopped.Add;
+        ActivitySource.AddActivityListener(listener);
+        var observer = new OpenTelemetryRunObserver();
+
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("run-a", null, null, "run.started", "{}"),
+            CancellationToken.None);
+        await PublishAsync(observer, "run.started", "{}");
+        await PublishAsync(observer, "run.completed", "{}");
+
+        Assert.That(
+            stopped.Count(activity => activity.OperationName == "agent.run"),
+            Is.GreaterThanOrEqualTo(2));
+    }
+
     private static ActivitySamplingResult SampleAllDataAndRecorded(
         ref ActivityCreationOptions<ActivityContext> _) =>
         ActivitySamplingResult.AllDataAndRecorded;

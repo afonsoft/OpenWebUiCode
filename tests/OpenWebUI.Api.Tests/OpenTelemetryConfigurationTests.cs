@@ -74,6 +74,13 @@ public class OpenTelemetryConfigurationTests
                 ["OpenTelemetry:Endpoint"] = "nota-url",
             })));
         Assert.That(ex!.Message, Does.Contain("OpenTelemetry endpoint"));
+        var invalidScheme = Assert.Throws<InvalidOperationException>(() =>
+            OpenTelemetryConfiguration.Resolve(Configuration(new Dictionary<string, string?>
+            {
+                ["OpenTelemetry:Enabled"] = "true",
+                ["OpenTelemetry:Endpoint"] = "ftp://collector:4317",
+            })));
+        Assert.That(invalidScheme!.Message, Does.Contain("OpenTelemetry endpoint"));
     }
 
     private static IConfiguration Configuration(Dictionary<string, string?> values) =>
