@@ -247,6 +247,33 @@ public class SkillDiscoveryTests
     }
 
     [Test]
+    public void LoadProjectInstructions_RegraPathScoped_NaoEntraEager()
+    {
+        WriteFile(".claude/rules/global.md", "regra global");
+        WriteFile(".claude/rules/dotnet.md", """
+            ---
+            paths:
+              - "**/*.cs"
+            ---
+            regra dotnet
+            """);
+        WriteFile(".claude/rules/invalida.md", """
+            ---
+            paths:
+            ---
+            regra fallback global
+            """);
+        var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Does.Contain("regra global"));
+            Assert.That(text, Does.Not.Contain("regra dotnet"));
+            Assert.That(text, Does.Contain("regra fallback global"),
+                "paths vazio/malformado permanece global para não desaparecer");
+        });
+    }
+
+    [Test]
     public void LoadProjectInstructions_SemArquivos_Null()
     {
         Assert.That(SkillDiscoveryService.LoadProjectInstructions(_dir), Is.Null);

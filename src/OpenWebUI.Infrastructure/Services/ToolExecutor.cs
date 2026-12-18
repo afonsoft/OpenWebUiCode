@@ -27,7 +27,8 @@ public class ToolExecutor(
     McpClientService mcp,
     BuiltinToolRegistry builtins,
     ConfigService config,
-    ToolOutputService? toolOutputs = null)
+    ToolOutputService? toolOutputs = null,
+    HierarchicalContextService? hierarchicalContext = null)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
     private const int MaxOutputChars = 4000;
@@ -227,7 +228,38 @@ public class ToolExecutor(
             }
         }
 
+        if (!outcome.Refused && hierarchicalContext is not null)
+        {
+            var lazyContext = await LazyContextFor(
+                argumentsJson, builtinContext, hierarchicalContext, ct);
+            if (!string.IsNullOrWhiteSpace(lazyContext))
+            {
+                text = lazyContext + "\n\n" + text;
+            }
+        }
+
         return new(text, result);
+    }
+
+    /// <summary>Extrai paths conhecidos dos argumentos e resolve instruções
+    /// hierárquicas/path-scoped que ainda não foram injetadas neste executor.</summary>
+    private static async Task<string?> LazyContextFor(
+        string argumentsJson, BuiltinToolContext builtinContext,
+        HierarchicalContextService hierarchicalContext, CancellationToken ct)
+    {
+        try
+        {
+            var args = BuiltinToolRegistry.NormalizeArgs(argumentsJson);
+            var paths = HierarchicalContextService.ExtractCandidatePaths(args);
+            return paths.Count == 0
+                ? null
+                : await hierarchicalContext.BuildInjectionAsync(
+                    builtinContext.WorkspacePath, paths, ct);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Caminho HTTP: POST do argumentsJson na Url da tool com

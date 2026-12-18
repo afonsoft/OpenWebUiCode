@@ -166,6 +166,41 @@ chat dono.
   `REPO_WIKI_ENABLED` e `REPO_WIKI_DEEPWIKI_ENABLED` têm precedência sobre a
   configuração persistida.
 
+### 6.2 Instruções hierárquicas e com escopo de path
+
+- `AGENTS.md`/`CLAUDE.md` da raiz e regras globais continuam nas instruções
+  estáticas do projeto. Regras em `.cursor/rules/*.md` ou `.claude/rules/*.md`
+  com frontmatter `paths:` deixam de ser carregadas eager; elas entram apenas
+  quando uma tool do workspace toca um path correspondente.
+- `AGENTS.md`/`CLAUDE.md` aninhados são descobertos lazy nos diretórios
+  ancestrais do path tocado, do mais externo para o mais interno. A raiz do
+  workspace não é repetida porque já está no prompt estático.
+- As formas suportadas são lista YAML simples ou lista inline separada por
+  vírgula:
+
+  ```markdown
+  ---
+  paths:
+    - "src/**/*.cs"
+    - "tests/**"
+  ---
+  ```
+
+  ou `paths: [src/**/*.cs, "tests/**"]`.
+- O glob é determinístico e relativo ao workspace: `*` e `?` não cruzam `/`,
+  `**` cruza diretórios, pattern sem `/` casa basename em qualquer profundidade,
+  `/` final significa conteúdo recursivo e a comparação é case-insensitive.
+  Um `paths:` vazio ou malformado mantém a regra no conjunto global estático
+  para que ela não desapareça silenciosamente.
+- O injetor lazy lê argumentos `path`/`paths` e paths embutidos em patches do
+  `apply_patch`. Pseudo-paths (`history://`, `ref://`), traversal e paths fora
+  do workspace são ignorados; symlinks não são seguidos como arquivos de
+  instrução. Cada arquivo entra no máximo uma vez por run, com cap de 4 KiB
+  por arquivo e 8 KiB por output de tool.
+- A v1 não varre diretórios de regras aninhados e não implementa YAML completo,
+  globs negados, imports ou mudanças de permissão. O conteúdo injetado é texto
+  do repositório para orientação do modelo — nunca é executado.
+
 ## 7. Rotinas e lembretes
 
 Sobre o engine de Automações (entidade + scheduler de 15s + CRUD REST em

@@ -175,10 +175,13 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
             seen.Add(full);
         }
 
-        // Rules referenciadas pelas instruções.
+        // Rules globais referenciadas pelas instruções. Regras com
+        // frontmatter paths: são lazy/path-scoped e entram sob demanda no
+        // output das tools que tocam arquivos correspondentes.
         foreach (var rulesDir in new[] { ".cursor/rules", ".claude/rules" })
         {
-            budget = AppendDirMarkdown(sb, workdir, rulesDir, budget, seen);
+            budget = AppendDirMarkdown(sb, workdir, rulesDir, budget, seen,
+                skipPathScoped: true);
         }
 
         // Harness do repo (CONTEXT.md, RULES.md, MEMORY.md, TOOLS.md,
@@ -206,7 +209,7 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     /// skills.sh pode linkar <c>.claude/x → .agents/x</c>).</summary>
     private static int AppendDirMarkdown(
         StringBuilder sb, string workdir, string relDir, int budget,
-        HashSet<string> seen)
+        HashSet<string> seen, bool skipPathScoped = false)
     {
         var dir = Path.Join(workdir, relDir);
         if (!Directory.Exists(dir) || IsReparsePoint(dir))
@@ -232,7 +235,10 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
             {
                 continue;
             }
-            budget -= AppendFile(sb, file, Relative(workdir, file), budget);
+            budget -= AppendFile(sb, file, Relative(workdir, file), budget,
+                include: !skipPathScoped
+                    ? null
+                    : text => HierarchicalContextService.ParsePathScopes(text).Count == 0);
         }
         return budget;
     }
@@ -666,7 +672,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     /// <summary>
     /// Acrescenta arquivo.
     /// </summary>
-    private static int AppendFile(StringBuilder sb, string full, string rel, int budget)
+    private static int AppendFile(
+        StringBuilder sb, string full, string rel, int budget,
+        Func<string, bool>? include = null)
     {
         FileInfo info;
         try
@@ -686,6 +694,11 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         }
         catch (IOException) { return 0; }
         catch (UnauthorizedAccessException) { return 0; }
+
+        if (include?.Invoke(text) == false)
+        {
+            return 0;
+        }
 
         var take = Math.Min(text.Length, Math.Max(0, budget - rel.Length - 16));
         if (take <= 0)
