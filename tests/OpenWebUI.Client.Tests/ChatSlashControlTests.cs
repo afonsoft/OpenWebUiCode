@@ -237,6 +237,10 @@ public sealed class ChatSlashControlTests
         return ctx;
     }
 
+    private static bool ToolIdsAreAbsentOrNull(JsonDocument doc) =>
+        !doc.RootElement.TryGetProperty("toolIds", out var toolIds)
+        || toolIds.ValueKind == JsonValueKind.Null;
+
     [Test]
     public void HelpDigitado_AbreModalENaoCriaRun()
     {
@@ -407,12 +411,14 @@ public sealed class ChatSlashControlTests
 
         using var doc = JsonDocument.Parse(completions[0]);
         var payloadMessages = doc.RootElement.GetProperty("messages").EnumerateArray().ToArray();
+        var hasContext = payloadMessages.Any(m => m.GetProperty("content").GetString() == "contexto principal");
+        var lastContent = payloadMessages.Last().GetProperty("content").GetString();
+        var toolIdsAbsent = ToolIdsAreAbsentOrNull(doc);
         Assert.Multiple(() =>
         {
-            Assert.That(payloadMessages.Any(m => m.GetProperty("content").GetString() == "contexto principal"), Is.True);
-            Assert.That(payloadMessages.Last().GetProperty("content").GetString(), Is.EqualTo("resuma o contexto"));
-            Assert.That(!doc.RootElement.TryGetProperty("toolIds", out var toolIds)
-                || toolIds.ValueKind == JsonValueKind.Null, Is.True);
+            Assert.That(hasContext, Is.True);
+            Assert.That(lastContent, Is.EqualTo("resuma o contexto"));
+            Assert.That(toolIdsAbsent, Is.True);
         });
     }
 
@@ -455,14 +461,14 @@ public sealed class ChatSlashControlTests
     public async Task AskSemPergunta_NaoChamaCompletionNemRun()
     {
         var completions = new List<string>();
-        using var ctx = Setup(out var posts, completionPayloads: completions);
+        await using var ctx = Setup(out var posts, completionPayloads: completions);
         var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
         var textarea = cut.Find("textarea");
-        cut.WaitForAssertion(() =>
+        await cut.WaitForAssertionAsync(() =>
             Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
 
-        textarea.Input("/ask");
-        textarea.KeyDown("Enter");
+        await textarea.InputAsync("/ask");
+        await textarea.KeyDownAsync("Enter");
         await Task.Delay(200);
 
         Assert.Multiple(() =>
