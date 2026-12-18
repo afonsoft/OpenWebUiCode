@@ -556,6 +556,27 @@ A v1 agrega o stream SSE e exibe o markdown final ao terminar; ela não cria
 subagente/fork no servidor nem fornece tools read-only de workspace. Pergunta
 vazia é rejeitada localmente antes de qualquer chamada HTTP.
 
+
+## 20.2 Preflight de qualidade do prompt
+
+O composer aplica um preflight determinístico e local a prompts curtos que
+começam com verbos imperativos genéricos (por exemplo, "corrija", "implemente",
+"fix" ou "improve") e não trazem evidência concreta. Quando isso acontece, um
+hint não bloqueante com `role=status` oferece aplicar uma estrutura de seis
+linhas: objetivo, arquivos/componentes, referência/erro, validação,
+restrições/não fazer e entregável. O texto original é preservado na linha de
+objetivo.
+
+O hint nunca intercepta nem altera o envio: enviar com o hint visível manda o
+texto exatamente como digitado. "Dispensar" suprime o hint apenas para aquele
+texto inalterado; editar o composer reavalia a heurística. Prompts com slash
+inicial, várias linhas, estrutura existente ou evidência concreta (paths,
+URLs, identificadores/números, erros/stack traces, testes/build/CI) não
+disparam. A preferência `webui.chat.prompt_preflight` fica ligada por default
+e pode ser alterada em **Configurações → Composer**. A v1 não usa LLM,
+endpoint, schema ou persistência de resultado — é apenas assistência
+client-side.
+
 ## 21. Command pack de engenharia
 
 O servidor traz seis slash commands de expansão de prompt como defaults de

@@ -50,12 +50,26 @@ public sealed class ChatSlashControlTests
     private static HttpResponseMessage Route(
         HttpRequestMessage req, List<string> messagePosts,
         object[]? chatMessages = null, List<string>? completionPayloads = null,
-        bool completionFails = false)
+        bool completionFails = false, List<string>? messagePayloads = null,
+        bool promptQualityTranslations = false)
     {
         var path = req.RequestUri?.AbsolutePath ?? "";
+        if (promptQualityTranslations && path == "/i18n/locales.json")
+        {
+            return Json(new { locales = new[] { new { code = "pt-BR", name = "Português" } } });
+        }
+        if (promptQualityTranslations && path is "/i18n/pt-BR.json" or "/i18n/en-US.json")
+        {
+            return Json(new Dictionary<string, string>
+            {
+                ["chat.prompt_quality_template"] = "Objetivo: {{goal}}\nArquivos/componentes:\nReferência/erro:\nValidação:\nRestrições/não fazer:\nEntregável:",
+            });
+        }
         if (req.Method == HttpMethod.Post && path == "/api/v1/chats/c1/messages")
         {
             messagePosts.Add(path);
+            messagePayloads?.Add(
+                req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
             return Json(new { id = "run-unexpected" });
         }
         if (req.Method == HttpMethod.Post && path == "/api/chat/completions")
@@ -207,18 +221,25 @@ public sealed class ChatSlashControlTests
         out List<string> messagePosts,
         object[]? chatMessages = null,
         List<string>? completionPayloads = null,
-        bool completionFails = false)
+        bool completionFails = false,
+        List<string>? messagePayloads = null,
+        bool promptQualityTranslations = false)
     {
         var posts = new List<string>();
         var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var http = new HttpClient(new FakeHandler(
-            req => Route(req, posts, chatMessages, completionPayloads, completionFails)))
+            req => Route(req, posts, chatMessages, completionPayloads,
+                completionFails, messagePayloads, promptQualityTranslations)))
         {
             BaseAddress = new Uri("http://localhost/"),
         };
         ctx.Services.AddSingleton(http);
         var localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
+        if (promptQualityTranslations)
+        {
+            localization.InitializeAsync().GetAwaiter().GetResult();
+        }
         var storage = new BrowserStorage(ctx.JSInterop.JSRuntime);
         var auth = new AuthService(http, storage, localization);
         var api = new ApiService(http, auth);
@@ -517,6 +538,123 @@ public sealed class ChatSlashControlTests
                 Assert.That(cut.FindAll("[role=dialog][aria-label='/ask']"), Is.Empty);
             });
         }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void PromptVago_MostraPreflightSemBloquearComposer()
+    {
+        using var ctx = Setup(out _);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("#chat-composer-textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("corrija o bug");
+
+        cut.WaitForAssertion(() =>
+        {
+            var hint = cut.Find("#prompt-quality-hint");
+            Assert.That(hint.GetAttribute("role"), Is.EqualTo("status"));
+            Assert.That(hint.TextContent, Does.Contain("chat.prompt_quality_title"));
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void PromptConcreto_NaoMostraPreflight()
+    {
+        using var ctx = Setup(out _);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("#chat-composer-textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("corrija NullReferenceException em src/Auth.cs");
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty),
+            TimeSpan.FromSeconds(3));
+    }
+
+    [Test]
+    public void AplicarPreflight_PreservaTextoOriginalNoObjetivo()
+    {
+        using var ctx = Setup(out _, promptQualityTranslations: true);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("#chat-composer-textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+        textarea.Input("corrija o bug");
+        cut.WaitForElement("#prompt-quality-hint", TimeSpan.FromSeconds(5));
+
+        cut.Find("#prompt-quality-apply").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty);
+            var value = textarea.GetAttribute("value") ?? string.Empty;
+            Assert.That(value, Does.Contain("corrija o bug"));
+            Assert.That(value, Does.Not.Contain("{{goal}}"));
+            Assert.That(value.Split('\n'), Has.Length.EqualTo(6));
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void DispensarPreflight_NaoReapareceParaMesmoTexto()
+    {
+        using var ctx = Setup(out _);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("#chat-composer-textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+        textarea.Input("corrija o bug");
+        cut.WaitForElement("#prompt-quality-hint", TimeSpan.FromSeconds(5));
+
+        cut.Find("#prompt-quality-dismiss").Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty),
+            TimeSpan.FromSeconds(3));
+    }
+
+    [Test]
+    public void EnviarComPreflightVisivel_NaoAlteraPayload()
+    {
+        var payloads = new List<string>();
+        using var ctx = Setup(out _, messagePayloads: payloads);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("#chat-composer-textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+        textarea.Input("corrija o bug");
+        cut.WaitForElement("#prompt-quality-hint", TimeSpan.FromSeconds(5));
+
+        textarea.KeyDown("Enter");
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(payloads.Count, Is.EqualTo(1));
+            using var doc = JsonDocument.Parse(payloads[0]);
+            Assert.That(doc.RootElement.GetProperty("content").GetString(),
+                Is.EqualTo("corrija o bug"));
+            Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void PromptPreflightDesligado_NaoMostraHint()
+    {
+        using var ctx = Setup(out _);
+        ctx.JSInterop.Setup<string?>(
+            "localStorage.getItem", "webui.chat.prompt_preflight").SetResult("false");
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("#chat-composer-textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("corrija o bug");
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty),
+            TimeSpan.FromSeconds(3));
     }
 
 }
