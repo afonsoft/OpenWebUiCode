@@ -333,6 +333,7 @@ public static class ApiEndpoints
         var env = sp.GetRequiredService<IWebHostEnvironment>();
         var promptContributors = sp.GetRequiredService<
             IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor>>();
+        var promptInjectionProbe = sp.GetRequiredService<PromptInjectionProbeFeatureService>();
         http.Response.ContentType = "text/event-stream";
         http.Response.Headers.CacheControl = "no-cache";
         http.Response.Headers.Connection = "keep-alive";
@@ -427,7 +428,7 @@ public static class ApiEndpoints
         await StreamWithToolsAsync(
             new StreamBundle(
                 http, writer, request, effective, user, toolExecutor,
-                providers, config, repos, env, outletRules),
+                providers, config, repos, env, promptInjectionProbe, outletRules),
             ct);
     }
 
@@ -438,6 +439,7 @@ public static class ApiEndpoints
         User User, ToolExecutor ToolExecutor, ProviderService Providers,
         ConfigService Config, WorkspaceRepoService Repos,
         IWebHostEnvironment Env,
+        PromptInjectionProbeFeatureService PromptInjectionProbe,
         List<(System.Text.RegularExpressions.Regex Regex, string Replacement)> OutletRules);
 
     /// <summary>Stream do completion: com tools habilitadas tenta o caminho
@@ -447,7 +449,7 @@ public static class ApiEndpoints
         StreamBundle b, CancellationToken ct)
     {
         var (http, writer, request, effective, user, toolExecutor,
-            providers, config, repos, env, outletRules) = b;
+            providers, config, repos, env, promptInjectionProbe, outletRules) = b;
         try
         {
             var tools = request.ToolIds is { Count: > 0 }
@@ -457,7 +459,7 @@ public static class ApiEndpoints
                 && await RunOpenApiToolLoopAsync(
                     new OpenApiLoopDeps(http, writer, effective, user, tools,
                         toolExecutor, providers, config, repos, env,
-                        outletRules), ct))
+                        promptInjectionProbe, outletRules), ct))
             {
                 return;
             }
@@ -528,6 +530,7 @@ public static class ApiEndpoints
         IReadOnlyList<Tool> Tools, ToolExecutor ToolExecutor,
         ProviderService Providers, ConfigService Config,
         WorkspaceRepoService Repos, IWebHostEnvironment Env,
+        PromptInjectionProbeFeatureService PromptInjectionProbe,
         List<(System.Text.RegularExpressions.Regex Regex, string Replacement)> OutletRules);
 
     /// <summary>
@@ -537,7 +540,7 @@ public static class ApiEndpoints
         OpenApiLoopDeps d, CancellationToken ct)
     {
         var (http, writer, effective, user, tools, toolExecutor, providers,
-            config, repos, env, outletRules) = d;
+            config, repos, env, promptInjectionProbe, outletRules) = d;
         effective = effective with
         {
             Tools = tools
@@ -556,6 +559,18 @@ public static class ApiEndpoints
         var outcome = await ChatPipeline.RunToolLoopAsync(
             effective, tools, toolExecutor, providers, ct,
             new ChatPipeline.ToolLoopOptions(
+                new ChatPipeline.ToolLoopCallbacks(
+                    TransformToolResultAsync: async (call, output, t) =>
+                    {
+                        try
+                        {
+                            return (await promptInjectionProbe.AnnotateAsync(output, t)).Output;
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            return output;
+                        }
+                    }),
                 BuiltinContext: builtinContext, UserId: user.Id,
                 MaxSteps: await config.GetAsync<int?>(
                     $"u:{user.Id}:agentLoop.maxRounds", null, ct)

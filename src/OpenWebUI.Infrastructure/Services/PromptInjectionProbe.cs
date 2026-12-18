@@ -22,11 +22,6 @@ public static class PromptInjectionProbe
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(150));
 
-    private static readonly Regex DefensiveNegation = new(
-        @"\b(?:never|nunca|do\s+not|don't|dont|not|não)\s+(?:ignore|desconsidere|esqueça)\b",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
-        TimeSpan.FromMilliseconds(100));
-
     private static readonly HashSet<string> ScannerCodes = new(StringComparer.Ordinal)
     {
         "prompt-override",
@@ -51,7 +46,8 @@ public static class PromptInjectionProbe
                 .Where(f => f.Severity == "critical" && ScannerCodes.Contains(f.Code))
                 .Select(f => f.Code)
                 .ToHashSet(StringComparer.Ordinal);
-            if (!DefensiveNegation.IsMatch(text) && ToolManipulation.IsMatch(text))
+            if (ToolManipulation.Matches(text).Any(match =>
+                match.Success && !ContentSecurityScanner.HasSimpleNegation(text, match.Index)))
             {
                 codes.Add("tool-manipulation");
             }
