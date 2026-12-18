@@ -28,6 +28,7 @@ public static class ChatRunEndpoints
         group.MapGet("/{id}/runs", ListRunsAsync);
         group.MapGet("/{id}/runs/active", GetActiveRunAsync);
         group.MapGet("/{id}/runs/{runId}", GetRunAsync);
+        group.MapGet("/{id}/runs/{runId}/audit", GetRunAuditAsync);
         group.MapGet("/{id}/runs/{runId}/stream", StreamRunAsync);
         group.MapGet("/{id}/runs/{runId}/events", GetRunEventsAsync);
         group.MapPost("/{id}/runs/{runId}/stop", StopRunAsync);
@@ -625,6 +626,58 @@ public static class ChatRunEndpoints
             PendingApproval = asked as RunApprovalAskedEvent,
             PendingQuestion = asked as RunQuestionAskedEvent,
         });
+    }
+
+    /// <summary>
+    /// Exportação de auditoria estrutural por run
+    /// (SPEC-20261218-otel-audit-minimal RF-005): usa somente os eventos
+    /// duráveis já persistidos/mascarados — nenhum conteúdo novo é capturado.
+    /// Dono ou admin; ausência de acesso é indistinguível de run inexistente.
+    /// </summary>
+    private static async Task<IResult> GetRunAuditAsync(
+        string id, string runId, HttpContext http, AppDbContext db,
+        CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var isAdmin = user.Role == UserRoles.Admin;
+        var run = await db.ChatRuns.AsNoTracking()
+            .FirstOrDefaultAsync(
+                r => r.Id == runId && r.ChatId == id
+                    && (isAdmin || r.UserId == user.Id), ct);
+        if (run is null)
+        {
+            return Results.NotFound(new { detail = RunNotFoundMessage });
+        }
+
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id)
+            .OrderBy(e => e.Seq)
+            .ToListAsync(ct);
+        return Results.Ok(new RunAuditResponse(
+            new RunAuditRunMetadata(
+                run.Id, run.ChatId, run.UserId, run.Status, run.Model,
+                run.CreatedAt, run.StartedAt, run.CompletedAt, run.Error),
+            events.Select(e => new RunAuditEvent(
+                e.Seq, e.Type, e.CreatedAt, ParseAuditPayload(e.PayloadJson)))
+                .ToList()));
+    }
+
+    /// <summary>Converte payload persistido em JSON sem executar nem alterar conteúdo.</summary>
+    private static JsonElement ParseAuditPayload(string payloadJson)
+    {
+        try
+        {
+            return JsonDocument.Parse(payloadJson).RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return JsonSerializer.SerializeToElement(payloadJson);
+        }
     }
 
     /// <summary>

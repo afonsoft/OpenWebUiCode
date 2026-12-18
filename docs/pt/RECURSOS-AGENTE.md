@@ -388,6 +388,38 @@ ou digitadas diretamente:
   positivos/negativos continuam possíveis e ela não substitui permissões,
   sandbox ou revisão humana.
 
+
+### 17.1 OpenTelemetry e exportação de auditoria
+
+- **OpenTelemetry é opt-in** e fica desligado por padrão. Defina
+  `OTEL_ENABLED=true` (ou `OpenTelemetry__Enabled=true`) para exportar traces
+  e métricas via OTLP/gRPC. Configurações opcionais: `OTEL_SERVICE_NAME` /
+  `OpenTelemetry__ServiceName` (default `openwebui-dotnet`) e
+  `OTEL_EXPORTER_OTLP_ENDPOINT` / `OpenTelemetry__Endpoint` (default
+  `http://localhost:4317`). URL de endpoint inválida falha o startup
+  explicitamente.
+- A instrumentação automática cobre requests ASP.NET Core de entrada e chamadas
+  `HttpClient` de saída. Runs do agente adicionam spans estruturais
+  `agent.run`/`agent.tool` e métricas `openwebui.agent.*` de taxa, outcome e
+  duração. Decisões de segurança já presentes nos eventos de run são agregadas
+  em `openwebui.security.events`.
+- Labels de métricas são propositalmente limitados (`outcome`, `tool_class`,
+  `security_event`, `decision`). Nomes brutos de tools custom/MCP, user ids,
+  run ids, URLs e texto de erro nunca viram labels. Texto de prompt, argumentos
+  de tool, saída de tool, secrets e mensagens completas de erro não são
+  copiados para spans ou métricas. URLs de spans HTTP exportados são
+  sanitizadas para remover path concreto, query string, fragmento e userinfo
+  da URI, porque URLs de webhook/API podem carregar tokens em qualquer
+  uma dessas partes.
+- `GET /api/v1/chats/{id}/runs/{runId}/audit` exporta a trilha estrutural
+  durável de uma run para o dono ou admin: metadata da run e eventos
+  persistidos em ordem de sequência. O endpoint não captura conteúdo novo;
+  ele retorna os payloads já existentes, que são mascarados contra secrets
+  quando persistidos.
+- A v1 não exporta logs via OTel nem entrega dashboards/alertas específicos de
+  backend. OTLP/gRPC é o caminho suportado; collectors podem encaminhar para
+  Jaeger, Tempo, Prometheus ou outro backend.
+
 ## 18. Workspace e refinamentos de UX
 
 - **IDE estilo VS Code** (`/ide`) — views Explorer/Busca/SCM/Outline/Zen sobre
@@ -440,6 +472,7 @@ ou digitadas diretamente:
 | Steer/queue | `POST /api/v1/chats/{id}/runs/{runId}/steer` |
 | Resume do stream | `GET /api/v1/chats/{id}/runs/{runId}/stream?lastSeq=` |
 | Diff da run | `GET /api/v1/chats/{id}/runs/{runId}/diff` |
+| Auditoria da run | `GET /api/v1/chats/{id}/runs/{runId}/audit` |
 | Filhos | `GET /api/v1/chats/{id}/children` |
 | Runs ativas | `GET /api/v1/chats/runs` |
 | Binding de repo | `GET`/`PUT /api/v1/chats/{id}/workspace-repo` |
