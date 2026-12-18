@@ -44,9 +44,21 @@ public sealed class UserSecretsService(ConfigService config)
     /// <summary>Chave kv dos defaults globais do admin.</summary>
     public const string GlobalKey = "secrets";
 
+    /// <summary>Scope de comandos shell/jobs.</summary>
+    public const string ShellScope = "shell";
+
+    /// <summary>Scope de terminais interativos.</summary>
+    public const string TerminalScope = "terminal";
+
+    /// <summary>Scope de kernels/eval de código.</summary>
+    public const string EvalScope = "eval";
+
+    /// <summary>Scope de operações SCM/dev pipeline.</summary>
+    public const string ScmScope = "scm";
+
     /// <summary>Scopes de processo suportados na v1.</summary>
     public static IReadOnlyList<string> AllScopes { get; } =
-        Array.AsReadOnly(["shell", "terminal", "eval", "scm"]);
+        Array.AsReadOnly([ShellScope, TerminalScope, EvalScope, ScmScope]);
 
     /// <summary>Scope efetivo: null legado significa todos os scopes.</summary>
     public static IReadOnlyList<string> EffectiveScopes(IReadOnlyList<string>? scopes) =>

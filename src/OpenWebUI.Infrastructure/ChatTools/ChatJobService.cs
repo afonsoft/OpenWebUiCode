@@ -50,7 +50,7 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
                 .GetService<AgentSecretsEnvService>();
             if (envService is not null)
             {
-                agentEnv = await envService.BuildAsync(context.UserId, "shell", ct);
+                agentEnv = await envService.BuildAsync(context.UserId, UserSecretsService.ShellScope, ct);
             }
         }
 

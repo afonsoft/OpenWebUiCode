@@ -1845,7 +1845,7 @@ public sealed class DevPipelineService(
                 .GetService<AgentSecretsEnvService>();
             if (secrets is not null)
             {
-                var env = await secrets.BuildAsync(state.UserId, "scm", ct);
+                var env = await secrets.BuildAsync(state.UserId, UserSecretsService.ScmScope, ct);
                 state.PrUrl = await WorktreeService.TryCreatePrAsync(
                     workdir, env.Vars, ct);
             }

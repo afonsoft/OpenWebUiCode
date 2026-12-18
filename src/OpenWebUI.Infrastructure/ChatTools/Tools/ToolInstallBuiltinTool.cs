@@ -122,7 +122,7 @@ public sealed class ToolInstallBuiltinTool(
         var command = BuildCommand(manager, package);
         var env = agentEnv is null || runner is not null
             ? AgentEnv.Empty
-            : await agentEnv.BuildAsync(context.UserId, "shell", ct);
+            : await agentEnv.BuildAsync(context.UserId, UserSecretsService.ShellScope, ct);
         var (prepared, stdin) = PrepareSudo(command, args);
         var install = await RunAsync(
             prepared, context, timeout,

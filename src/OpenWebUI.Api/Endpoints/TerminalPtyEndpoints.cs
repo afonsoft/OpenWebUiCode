@@ -116,7 +116,7 @@ public static class TerminalPtyEndpoints
 
         // Secrets do usuário ∪ global ∪ managed GitHub entram na env da PTY
         // (SPEC-20261017-agent-secrets-env RF-006) — sessão é por usuário.
-        var secrets = await deps.AgentEnv.BuildAsync(user.Id, "terminal", ct);
+        var secrets = await deps.AgentEnv.BuildAsync(user.Id, UserSecretsService.TerminalScope, ct);
         try
         {
             var id = deps.Terminals.Create(
@@ -472,7 +472,7 @@ public static class TerminalPtyEndpoints
             return;
         }
 
-        var secrets = await deps.AgentEnv.BuildAsync(uid, "terminal", ct);
+        var secrets = await deps.AgentEnv.BuildAsync(uid, UserSecretsService.TerminalScope, ct);
         try
         {
             var newSid = deps.Terminals.Create(
