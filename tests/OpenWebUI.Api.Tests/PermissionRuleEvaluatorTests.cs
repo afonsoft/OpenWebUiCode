@@ -229,6 +229,19 @@ public class PermissionRuleEvaluatorTests
     }
 
     [Test]
+    public async Task EvaluateAsync_DenyRaizAbsoluta_ContinuaCobrindoSubdiretorios()
+    {
+        await using var db = CreateContext();
+        db.UserPermissionRules.Add(Rule(
+            "edit", "file_write:write:/**", "deny", 1));
+        await db.SaveChangesAsync();
+
+        Assert.That(await CreateEvaluator(db).EvaluateAsync("u1", "edit",
+            ["builtin:file_write", "builtin:file_write:write:/etc/**"]),
+            Is.EqualTo("deny"));
+    }
+
+    [Test]
     public void ActionOf_MapasDeFerramenta()
     {
         Assert.Multiple(() =>
