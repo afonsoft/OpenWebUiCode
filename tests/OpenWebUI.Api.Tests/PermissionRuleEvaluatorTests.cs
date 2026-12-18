@@ -189,6 +189,22 @@ public class PermissionRuleEvaluatorTests
     }
 
     [Test]
+    public async Task SavedDecisionAsync_FetchComPorta_UsaAliasLegadoSomenteHost()
+    {
+        await using var db = CreateContext();
+        db.SavedApprovals.Add(new SavedApproval
+        {
+            UserId = "u1", Workdir = "/repo", Tool = "fetch_url",
+            ArgPattern = "fetch:https://api.exemplo.com/**", Decision = "deny",
+        });
+        await db.SaveChangesAsync();
+
+        Assert.That(await CreateEvaluator(db).SavedDecisionAsync(
+            "u1", "/repo", "fetch_url",
+            "fetch:https://api.exemplo.com:8443/**"), Is.False);
+    }
+
+    [Test]
     public void ActionOf_MapasDeFerramenta()
     {
         Assert.Multiple(() =>

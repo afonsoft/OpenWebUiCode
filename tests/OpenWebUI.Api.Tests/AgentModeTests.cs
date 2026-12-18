@@ -289,6 +289,30 @@ public class AgentModeTests
     }
 
     [Test]
+    public void ArgPattern_FetchUrlComPorta_TemAliasLegadoSomenteHost()
+    {
+        var candidates = PermissionRuleset.ArgPatternCandidates(
+            "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(candidates, Is.EqualTo(new[]
+            {
+                "fetch:https://api.exemplo.com:8443/**",
+                "fetch:https://api.exemplo.com/**",
+            }));
+            Assert.That(PermissionRuleset.ResourceCandidates(
+                "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}"),
+                Is.EqualTo(new[]
+                {
+                    "builtin:fetch_url",
+                    "builtin:fetch_url:fetch:https://api.exemplo.com:8443/**",
+                    "builtin:fetch_url:fetch:https://api.exemplo.com/**",
+                }));
+        });
+    }
+
+    [Test]
     public void ArgPattern_OutrasTools_Curinga() =>
         Assert.That(PermissionRuleset.ArgPattern("code_interpreter", "{}"), Is.EqualTo("*"));
 

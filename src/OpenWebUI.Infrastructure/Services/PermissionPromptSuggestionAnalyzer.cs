@@ -208,7 +208,8 @@ public static class PermissionPromptSuggestionAnalyzer
             string.Equals(rule.Action, decision.Action, StringComparison.OrdinalIgnoreCase)
             && (string.Equals(rule.Effect, "allow", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rule.Effect, "deny", StringComparison.OrdinalIgnoreCase))
-            && GlobMatches(CanonicalBuiltinForm(rule.Resource), decision.Resource));
+            && ResourceAliases(decision).Any(candidate =>
+                GlobMatches(CanonicalBuiltinForm(rule.Resource), candidate)));
 
     private static bool CoveredBySavedApproval(
         Decision decision, IReadOnlyCollection<SavedApproval> savedApprovals) =>
@@ -217,7 +218,12 @@ public static class PermissionPromptSuggestionAnalyzer
                 decision.Tool, StringComparison.Ordinal)
             && (string.Equals(saved.Decision, "allow", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(saved.Decision, "deny", StringComparison.OrdinalIgnoreCase))
-            && GlobMatches(saved.ArgPattern, decision.ArgPattern));
+            && PermissionRuleset.ArgPatternAliases(decision.ArgPattern).Any(candidate =>
+                GlobMatches(saved.ArgPattern, candidate)));
+
+    private static IEnumerable<string> ResourceAliases(Decision decision) =>
+        PermissionRuleset.ArgPatternAliases(decision.ArgPattern)
+            .Select(pattern => $"{decision.Tool}:{pattern}");
 
     private static string CanonicalBuiltinForm(string value)
     {

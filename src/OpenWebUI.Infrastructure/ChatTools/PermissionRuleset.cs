@@ -374,6 +374,52 @@ public static class PermissionRuleset
         }
     }
 
+
+    /// <summary>
+    /// Assinatura primária mais aliases de compatibilidade segura. Em fetch
+    /// com porta não-default, inclui a forma legada somente-host para que
+    /// policies/regras/admin denials existentes por host continuem cobrindo
+    /// todas as portas; a forma primária exata permanece primeiro.
+    /// </summary>
+    public static IReadOnlyList<string> ArgPatternCandidates(
+        string toolName, string? argumentsJson) =>
+        ArgPatternAliases(ArgPattern(toolName, argumentsJson));
+
+    /// <summary>
+    /// Candidatos de recurso usados pelos gates de policy/regras: nome da
+    /// tool seguido de cada forma <c>tool:arg-pattern</c>, exata e aliases.
+    /// </summary>
+    public static IReadOnlyList<string> ResourceCandidates(
+        string toolName, string? argumentsJson)
+    {
+        var candidates = new List<string> { toolName };
+        candidates.AddRange(ArgPatternCandidates(toolName, argumentsJson)
+            .Select(pattern => $"{toolName}:{pattern}"));
+        return candidates;
+    }
+
+    /// <summary>Devolve a assinatura e aliases estruturalmente equivalentes.</summary>
+    public static IReadOnlyList<string> ArgPatternAliases(string argPattern)
+    {
+        const string prefix = "fetch:";
+        const string suffix = "/**";
+        if (!argPattern.StartsWith(prefix, StringComparison.Ordinal)
+            || !argPattern.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return [argPattern];
+        }
+        var origin = argPattern[prefix.Length..^suffix.Length];
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+            || uri.IsDefaultPort)
+        {
+            return [argPattern];
+        }
+        var hostOnly = $"fetch:{uri.Scheme}://{uri.Host}/**";
+        return string.Equals(hostOnly, argPattern, StringComparison.Ordinal)
+            ? [argPattern]
+            : [argPattern, hostOnly];
+    }
+
     /// <summary>Lê um campo string do JSON de argumentos (defensivo).</summary>
     private static string? TryGetString(string? json, string field)
     {

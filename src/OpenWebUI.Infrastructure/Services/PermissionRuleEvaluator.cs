@@ -103,9 +103,10 @@ public class PermissionRuleEvaluator(AppDbContext db)
             .Where(s => s.UserId == userId && s.Workdir == workdir
                 && s.Tool == toolName)
             .ToListAsync(ct);
+        var candidates = PermissionRuleset.ArgPatternAliases(argPattern);
         var match = saved
             .LastOrDefault(s => s.ArgPattern == "*"
-                || WorkspaceFiles.GlobToRegex(s.ArgPattern).IsMatch(argPattern));
+                || candidates.Any(WorkspaceFiles.GlobToRegex(s.ArgPattern).IsMatch));
         return match is null ? null : match.Decision == "allow";
     }
 

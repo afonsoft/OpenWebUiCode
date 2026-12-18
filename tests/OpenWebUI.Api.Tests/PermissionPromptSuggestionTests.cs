@@ -168,6 +168,37 @@ public sealed class PermissionPromptSuggestionTests
     }
 
     [Test]
+    public void Analyze_RegraOuSavedSomenteHost_OmiteFetchComPorta()
+    {
+        var events = ThreeEligible("fetch_url", "fetch:https://example.com:8443/**",
+            "webfetch", "fetch_url:fetch:https://example.com:8443/**");
+        var rules = new List<UserPermissionRule>
+        {
+            new()
+            {
+                UserId = "u1", Action = "webfetch",
+                Resource = "fetch_url:fetch:https://example.com/**", Effect = "allow",
+            },
+        };
+        var saved = new List<SavedApproval>
+        {
+            new()
+            {
+                UserId = "u1", Workdir = "/repo", Tool = "fetch_url",
+                ArgPattern = "fetch:https://example.com/**", Decision = "allow",
+            },
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
+                events, rules, [], limit: 10), Is.Empty);
+            Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
+                events, [], saved, limit: 10), Is.Empty);
+        });
+    }
+
+    [Test]
     public void Analyze_EventoMalformedOuNegado_EIgnorado()
     {
         var events = ThreeEligible();
