@@ -400,8 +400,9 @@ or typed directly:
   `security_event`, `decision`). Raw custom/MCP tool names, user ids, run ids,
   URLs and error text are never metric labels. Prompt text, tool arguments,
   tool output, secrets and full error messages are not copied into spans or
-  metrics. Exported HTTP span URLs are sanitized to remove query strings,
-  fragments and URI userinfo because query parameters often carry tokens.
+  metrics. Exported HTTP span URLs are sanitized to remove concrete paths, query
+  strings, fragments and URI userinfo because webhook/API URLs can carry
+  tokens in any of those parts.
 - `GET /api/v1/chats/{id}/runs/{runId}/audit` exports the durable structural
   audit trail for one run to its owner or an admin: run metadata plus persisted
   events ordered by sequence. It does not capture new content; it returns the

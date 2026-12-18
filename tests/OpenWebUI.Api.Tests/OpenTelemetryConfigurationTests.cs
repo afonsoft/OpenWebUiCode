@@ -87,7 +87,7 @@ public class OpenTelemetryConfigurationTests
 public class SanitizingHttpActivityProcessorTests
 {
     [Test]
-    public void Processor_UrlComQuerySecreta_RemoveQueryAntesDaExportacao()
+    public void Processor_UrlComSegredos_RemovePathEQueryAntesDaExportacao()
     {
         using var source = new System.Diagnostics.ActivitySource("test-http-sanitizer");
         using var listener = new System.Diagnostics.ActivityListener
@@ -101,21 +101,56 @@ public class SanitizingHttpActivityProcessorTests
         using var activity = source.StartActivity("http.client")!;
         activity.SetTag("url.full", "https://api.example/path?api_key=secret-token&x=1");
         activity.SetTag("http.url", "https://api.example/path?access_token=secret-token");
-        activity.SetTag("http.target", "/path?sig=secret-token");
+        activity.SetTag("http.target", "/api/v1/hooks/secret-token?sig=secret-token");
+        activity.DisplayName = "POST /api/v1/hooks/secret-token";
         activity.SetTag("url.query", "api_key=secret-token");
         activity.SetTag("http.query", "api_key=secret-token");
+        activity.SetTag("url.path", "/bot123456789:AA-secret-token/sendMessage");
+        activity.SetTag("http.path", "/bot123456789:AA-secret-token/sendMessage");
 
         new SanitizingHttpActivityProcessor().OnEnd(activity);
 
         var serialized = string.Join('|', activity.Tags.Select(t => $"{t.Key}={t.Value}"));
         Assert.Multiple(() =>
         {
-            Assert.That(activity.GetTagItem("url.full"), Is.EqualTo("https://api.example/path"));
-            Assert.That(activity.GetTagItem("http.url"), Is.EqualTo("https://api.example/path"));
-            Assert.That(activity.GetTagItem("http.target"), Is.EqualTo("/path"));
+            Assert.That(activity.GetTagItem("url.full"), Is.EqualTo("https://api.example/"));
+            Assert.That(activity.GetTagItem("http.url"), Is.EqualTo("https://api.example/"));
+            Assert.That(activity.GetTagItem("http.target"), Is.EqualTo("/"));
+            Assert.That(activity.DisplayName, Is.EqualTo("POST /"));
+            Assert.That(activity.GetTagItem("url.path"), Is.EqualTo("/"));
+            Assert.That(activity.GetTagItem("http.path"), Is.EqualTo("/"));
             Assert.That(activity.GetTagItem("url.query"), Is.Null);
             Assert.That(activity.GetTagItem("http.query"), Is.Null);
             Assert.That(serialized, Does.Not.Contain("secret-token"));
         });
     }
+
+    [Test]
+    public void Processor_UrlTelegramComTokenNoPath_RemoveCredencial()
+    {
+        using var source = new System.Diagnostics.ActivitySource("test-http-sanitizer-telegram");
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
+                System.Diagnostics.ActivitySamplingResult.AllData,
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+
+        using var activity = source.StartActivity("http.client")!;
+        const string token = "123456789:AA-secret-token";
+        activity.SetTag("url.full", $"https://api.telegram.org/bot{token}/sendMessage");
+        activity.DisplayName = $"GET /bot{token}/sendMessage";
+
+        new SanitizingHttpActivityProcessor().OnEnd(activity);
+
+        var serialized = string.Join('|', activity.Tags.Select(t => $"{t.Key}={t.Value}"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(activity.GetTagItem("url.full"), Is.EqualTo("https://api.telegram.org/"));
+            Assert.That(activity.DisplayName, Is.EqualTo("GET /"));
+            Assert.That(serialized + activity.DisplayName, Does.Not.Contain(token));
+        });
+    }
+
 }

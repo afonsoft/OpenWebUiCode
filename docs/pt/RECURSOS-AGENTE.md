@@ -408,8 +408,9 @@ ou digitadas diretamente:
   run ids, URLs e texto de erro nunca viram labels. Texto de prompt, argumentos
   de tool, saída de tool, secrets e mensagens completas de erro não são
   copiados para spans ou métricas. URLs de spans HTTP exportados são
-  sanitizadas para remover query string, fragmento e userinfo da URI,
-  porque query parameters costumam carregar tokens.
+  sanitizadas para remover path concreto, query string, fragmento e userinfo
+  da URI, porque URLs de webhook/API podem carregar tokens em qualquer
+  uma dessas partes.
 - `GET /api/v1/chats/{id}/runs/{runId}/audit` exporta a trilha estrutural
   durável de uma run para o dono ou admin: metadata da run e eventos
   persistidos em ordem de sequência. O endpoint não captura conteúdo novo;
