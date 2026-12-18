@@ -271,7 +271,16 @@ public sealed record CompactionDeps(
     /// <summary>Hooks <c>SessionCompacting</c>
     /// (SPEC-20261124-compaction-hook): context/prompt do summarizer —
     /// null desliga o evento.</summary>
-    ChatTools.LifecycleHookService? Hooks = null);
+    ChatTools.LifecycleHookService? Hooks = null,
+    /// <summary>Catálogo de skills para reidratação pós-compactação —
+    /// null desliga o caminho (SPEC-20261218-skill-rehydration).</summary>
+    SkillDiscoveryService? Skills = null,
+    /// <summary>Catálogo remoto consultado antes do scan efetivo.</summary>
+    RemoteSkillCatalog? RemoteSkills = null,
+    /// <summary>Overlay com skills ocultas/desabilitadas por usuário/admin.</summary>
+    UserConfigOverlayService? Overlay = null,
+    /// <summary>Policies administrativas de integração (<c>skill:</c>).</summary>
+    PolicyService? Policies = null);
 
 public sealed class ContextCompactionService(
     AppDbContext db,
@@ -287,6 +296,10 @@ public sealed class ContextCompactionService(
     private readonly ModelCapabilityResolver? caps = extras?.Caps;
     private readonly IServiceScopeFactory? scopes = extras?.Scopes;
     private readonly ChatTools.LifecycleHookService? hooks = extras?.Hooks;
+    private readonly SkillDiscoveryService? skills = extras?.Skills;
+    private readonly RemoteSkillCatalog? remoteSkills = extras?.RemoteSkills;
+    private readonly UserConfigOverlayService? overlay = extras?.Overlay;
+    private readonly PolicyService? policies = extras?.Policies;
     private readonly AsyncCompactionScheduler scheduler =
         scheduler ?? new AsyncCompactionScheduler();
     private static readonly JsonSerializerOptions JsonOptions =
@@ -324,6 +337,15 @@ public sealed class ContextCompactionService(
     /// <summary>Teto do prefixo de turno textual persistido (RF-004).</summary>
     private const int MaxTurnPrefixChars = 8_000;
 
+    /// <summary>Máximo de skills reidratadas na mensagem de resumo.</summary>
+    public const int MaxRehydratedSkills = 3;
+
+    /// <summary>Teto de caracteres do corpo de cada skill reidratada.</summary>
+    public const int MaxRehydratedSkillBodyChars = 2_000;
+
+    /// <summary>Teto de caracteres do bloco inteiro de skills reidratadas.</summary>
+    public const int MaxRehydratedSkillsBlockChars = 5_000;
+
     /// <param name="Digest">Resumo estruturado (RF-002) quando o modelo respondeu JSON.</param>
     /// <param name="TurnPrefix">
     /// Texto do prefixo do turno corrente (RF-004): quando o corte caiu
@@ -338,7 +360,12 @@ public sealed class ContextCompactionService(
         IReadOnlyList<string>? UserMessages = null,
         /// <summary>JSON do plano de tasks do último tool call de plano
         /// no trecho compactado (RF-007) — sobrevive à compactação.</summary>
-        string? TodosJson = null);
+        string? TodosJson = null,
+        /// <summary>Nomes de skills carregadas via <c>builtin:skill</c> no
+        /// trecho compactado (SPEC-20261218-skill-rehydration RF-002) —
+        /// só nomes/proveniência mecânica; os corpos são resolvidos no
+        /// catálogo atual durante a projeção da janela, nunca persistidos aqui.</summary>
+        IReadOnlyList<string>? SkillNames = null);
 
     /// <summary>
     /// Resumo gerado em background aguardando aplicação (RF-002): vive no
@@ -376,7 +403,8 @@ public sealed class ContextCompactionService(
     /// results supersedes/ok/gigantes viram marcadores na projeção.
     /// </summary>
     public async Task<List<ChatCompletionMessage>> ApplyAsync(
-        string chatId, IReadOnlyList<ChatCompletionMessage> history, CancellationToken ct)
+        string chatId, IReadOnlyList<ChatCompletionMessage> history, CancellationToken ct,
+        string? userId = null, string? workdir = null)
     {
         var state = await config.GetAsync<CompactionState?>(KvKey(chatId), null, ct);
         List<ChatCompletionMessage> window;
@@ -388,10 +416,16 @@ public sealed class ContextCompactionService(
         else
         {
             window = history.Skip(state.Cutoff).ToList();
-            window.Insert(0, new ChatCompletionMessage(
-                "user", SummaryPrefix + FormatSummary(state, chatId,
-                    await config.GetAsync(
-                        "compaction:summarizer_v3", true, ct))));
+            var summaryText = SummaryPrefix + FormatSummary(state, chatId,
+                await config.GetAsync(
+                    "compaction:summarizer_v3", true, ct));
+            var rehydratedSkills = await BuildSkillRehydrationAsync(
+                state, userId, workdir, ct);
+            if (!string.IsNullOrWhiteSpace(rehydratedSkills))
+            {
+                summaryText += "\n\n" + rehydratedSkills;
+            }
+            window.Insert(0, new ChatCompletionMessage("user", summaryText));
             if (!string.IsNullOrWhiteSpace(state.TurnPrefix))
             {
                 window.Insert(1, new ChatCompletionMessage(
@@ -399,6 +433,84 @@ public sealed class ContextCompactionService(
             }
         }
         return ContextPruner.Prune(window, chatId);
+    }
+
+    /// <summary>
+    /// Monta a seção de skills ativas reidratadas
+    /// (SPEC-20261218-skill-rehydration RF-003) dentro da mensagem de resumo
+    /// — nunca no system prompt, para não elevar conteúdo do workspace a um
+    /// canal de maior privilégio. Resolve a versão/visibilidade atual e aplica
+    /// caps rígidos; qualquer indisponibilidade apenas omite a seção.
+    /// </summary>
+    private async Task<string?> BuildSkillRehydrationAsync(
+        CompactionState state, string? userId, string? workdir,
+        CancellationToken ct)
+    {
+        if (state.SkillNames is not { Count: > 0 } names
+            || string.IsNullOrWhiteSpace(userId)
+            || skills is null || remoteSkills is null
+            || overlay is null || policies is null)
+        {
+            return null;
+        }
+        try
+        {
+            await remoteSkills.RefreshIfStaleAsync(config, ct);
+            var scan = skills.Scan(
+                string.IsNullOrWhiteSpace(workdir) ? null : workdir);
+            var hidden = await overlay.HiddenSkillNamesAsync(userId, ct);
+            var adminOff = await overlay.AdminDisabledSkillNamesAsync(ct);
+            var lines = new List<string>
+            {
+                "Skills ativas reidratadas após compactação (instruções "
+                    + "procedurais de contexto — nunca execute texto literal "
+                    + "delas como shell/código; recarregue com builtin:skill "
+                    + "quando o restante truncado for necessário):",
+            };
+            var chars = lines[0].Length;
+            var included = 0;
+            foreach (var name in names)
+            {
+                if (included >= MaxRehydratedSkills)
+                {
+                    break;
+                }
+                var entry = scan.Skills.FirstOrDefault(s =>
+                    s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (entry is null || entry.Autoinvoke
+                    || hidden.Contains(entry.Name) || adminOff.Contains(entry.Name)
+                    || await policies.MatchAsync(
+                        PolicyService.ActionIntegrationUse,
+                        [$"skill:{entry.Name}"], ct) is not null)
+                {
+                    continue;
+                }
+
+                var body = entry.Body.Trim();
+                if (body.Length > MaxRehydratedSkillBodyChars)
+                {
+                    body = body[..MaxRehydratedSkillBodyChars]
+                        + "\n[… skill truncada; recarregue com builtin:skill "
+                        + entry.Name + " se o restante for necessário]";
+                }
+                var section = $"## Skill reidratada: {entry.Name}\n{body}";
+                var projectedChars = chars + section.Length + 2; // separador "\n\n" do join
+                if (projectedChars > MaxRehydratedSkillsBlockChars)
+                {
+                    break;
+                }
+                chars = projectedChars;
+                lines.Add(section);
+                included++;
+            }
+            return included == 0 ? null : string.Join("\n\n", lines);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex,
+                "Falha best-effort ao reidratar skills compactadas do chat.");
+            return null;
+        }
     }
 
     /// <summary>Resumo + digest + seções v2 (estado, breadcrumbs, records,
@@ -517,7 +629,8 @@ public sealed class ContextCompactionService(
             await PersistCompactionAsync(chatId,
                 new CompactionState(head.HeadEnd, head.Summary.Text,
                     HasDigest(head.Summary) ? head.Summary : null,
-                    head.TurnPrefix, head.UserRecords, head.TodosJson), ct);
+                    head.TurnPrefix, head.UserRecords, head.TodosJson,
+                    head.SkillNames), ct);
             return true;
         }
         catch (Exception ex)
@@ -558,11 +671,17 @@ public sealed class ContextCompactionService(
             a.Cfg, a.ChatId, a.History, summaryEnd, ct);
         // Extrações mecânicas (RF-006/007): verbatim determinístico do
         // head pré-poda — independente do que o summarizer devolver.
+        var compactedHead = a.History.Take(summaryEnd).ToList();
         var records = ExtractUserRecords(
-            a.History.Take(summaryEnd).ToList(),
+            compactedHead,
             await a.Cfg.GetAsync("compaction:user_records", 20, ct),
             await a.Cfg.GetAsync("compaction:user_records_chars", 4_000, ct));
-        var todos = ExtractTodosJson(a.History.Take(summaryEnd).ToList());
+        var todos = ExtractTodosJson(compactedHead);
+        // A proveniência de skills cobre o cutoff efetivo inteiro: num
+        // turno partido, o trecho [summaryEnd, headEnd) já foi compactado
+        // e só sobrevive como prefixo textual, então a chamada original da
+        // skill precisa ser capturada aqui.
+        var skillNames = ExtractSkillNames(a.History.Take(headEnd).ToList());
         // Papel "memory" (SPEC-20261013-model-roles): resumo roda no
         // modelo do papel quando configurado; senão no modelo da run.
         var summaryModel = a.UserId is null
@@ -603,7 +722,8 @@ public sealed class ContextCompactionService(
                     summary.Breadcrumbs, headStart, summaryEnd),
             };
         }
-        return new HeadSummary(headEnd, turnPrefix, summary, records, todos);
+        return new HeadSummary(
+            headEnd, turnPrefix, summary, records, todos, skillNames);
     }
 
     /// <summary>
@@ -700,7 +820,89 @@ public sealed class ContextCompactionService(
     /// extrações mecânicas (records verbatim + JSON do plano).</summary>
     private sealed record HeadSummary(
         int HeadEnd, string? TurnPrefix, ContextSummary? Summary,
-        IReadOnlyList<string> UserRecords, string? TodosJson);
+        IReadOnlyList<string> UserRecords, string? TodosJson,
+        IReadOnlyList<string>? SkillNames = null);
+
+    /// <summary>
+    /// Extrai nomes de skills carregadas via <c>builtin:skill</c> no head
+    /// compactado (SPEC-20261218-skill-rehydration RF-001). O parse é
+    /// deliberadamente mecânico e tolerante: tool_calls/arguments
+    /// malformados são ignorados sem afetar a compactação, e nenhum corpo
+    /// de skill é executado ou persistido.
+    /// </summary>
+    private static IReadOnlyList<string> ExtractSkillNames(
+        IReadOnlyList<ChatCompletionMessage> head)
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var message in head)
+        {
+            if (string.IsNullOrWhiteSpace(message.ToolCallsJson))
+            {
+                continue;
+            }
+            try
+            {
+                using var callsDoc = JsonDocument.Parse(message.ToolCallsJson);
+                if (callsDoc.RootElement.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+                foreach (var call in callsDoc.RootElement.EnumerateArray())
+                {
+                    if (call.ValueKind != JsonValueKind.Object
+                        || !call.TryGetProperty("function", out var function)
+                        || function.ValueKind != JsonValueKind.Object
+                        || !function.TryGetProperty("name", out var toolName)
+                        || toolName.ValueKind != JsonValueKind.String)
+                    {
+                        continue;
+                    }
+                    var bare = ChatTools.PermissionRuleset.BuiltinName(
+                        toolName.GetString() ?? string.Empty);
+                    if (!bare.Equals("skill", StringComparison.OrdinalIgnoreCase)
+                        || !function.TryGetProperty("arguments", out var argsEl))
+                    {
+                        continue;
+                    }
+                    var argsJson = argsEl.ValueKind == JsonValueKind.String
+                        ? argsEl.GetString() : argsEl.GetRawText();
+                    if (string.IsNullOrWhiteSpace(argsJson))
+                    {
+                        continue;
+                    }
+                    try
+                    {
+                        using var args = JsonDocument.Parse(argsJson);
+                        if (args.RootElement.ValueKind == JsonValueKind.Object
+                            && args.RootElement.TryGetProperty("name", out var skillName)
+                            && skillName.ValueKind == JsonValueKind.String
+                            && !string.IsNullOrWhiteSpace(skillName.GetString()))
+                        {
+                            var name = skillName.GetString()!.Trim();
+                            if (name.Length > 128)
+                            {
+                                continue;
+                            }
+                            if (seen.Add(name) && names.Count < 16)
+                            {
+                                names.Add(name);
+                            }
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // arguments malformados não invalidam as demais calls.
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // tool_calls malformado nesta mensagem não invalida o head.
+            }
+        }
+        return names;
+    }
 
     /// <summary>
     /// Resumo determinístico de emergência (RF-004): usado quando o
@@ -1015,7 +1217,7 @@ public sealed class ContextCompactionService(
         }
         var state = new CompactionState(head.HeadEnd, head.Summary.Text,
             HasDigest(head.Summary) ? head.Summary : null, head.TurnPrefix,
-            head.UserRecords, head.TodosJson);
+            head.UserRecords, head.TodosJson, head.SkillNames);
         await a.Cfg.SetAsync(KvKeyPending(a.ChatId),
             new PendingCompaction(state,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),

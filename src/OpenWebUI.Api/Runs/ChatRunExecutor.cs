@@ -1171,7 +1171,7 @@ public sealed class ChatRunExecutor(
                 workdir: hooksWorkdir);
         }
         var compacted = await compaction.ApplyAsync(
-            run.ChatId, request.Messages, ct);
+            run.ChatId, request.Messages, ct, user.Id, hooksWorkdir);
         if (compacted.Count != request.Messages.Count)
         {
             await PublishPhaseAsync(run, "compacting", null);
@@ -1776,7 +1776,8 @@ public sealed class ChatRunExecutor(
                     applied_at = DateTimeOffset.UtcNow
                         .ToUnixTimeMilliseconds(),
                 }, t);
-            return await compaction.ApplyAsync(run.ChatId, history, t);
+            return await compaction.ApplyAsync(
+                run.ChatId, history, t, run.UserId, workdir);
         }
         var didCompact = await compaction.MaybeCompactAsync(
             run.ChatId, history, effective.Model, t, run.UserId,
@@ -1790,7 +1791,8 @@ public sealed class ChatRunExecutor(
             return null;
         }
         await PublishPhaseAsync(run, "compacting", null);
-        return await compaction.ApplyAsync(run.ChatId, history, t);
+        return await compaction.ApplyAsync(
+            run.ChatId, history, t, run.UserId, workdir);
     }
 
     /// <summary>Fronteira de rodada: claimed do steer/queue passa pelos

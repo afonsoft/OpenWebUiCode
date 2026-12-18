@@ -219,6 +219,17 @@ Long chats are compacted inside the run pipeline: old turns are summarized by
 the configured model and a per-chat cutoff key (`chat:{id}:compact.*`) tells the
 next run to replay `[summary] + tail` instead of the full history.
 
+Skills loaded through `builtin:skill` survive compaction procedurally: the
+compactor mechanically preserves only their names, and the synthetic summary
+message (`role=user`) resolves the current catalog entry again when the compacted
+window is applied — the content is not elevated into the system prompt. Hidden,
+admin-disabled, policy-denied and `autoinvoke` skills are not duplicated through
+this path. Rehydration is capped at 3 skills, 2,000 characters per skill body
+and 5,000 characters for the whole block; truncated skills can be reloaded
+explicitly with `builtin:skill`. Skill text is never executed. Bodies pasted
+manually through the composer `!skill` trigger are outside v1 because they have
+no reliable provenance after becoming ordinary user text.
+
 ## 9. Data retention
 
 `RetentionService` (24h tick) keeps the SQLite store lean:
