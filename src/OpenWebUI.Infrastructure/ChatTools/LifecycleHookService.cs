@@ -172,7 +172,7 @@ public sealed class LifecycleHookService(
             {
                 return new HookSandboxResolution(null, "disabled");
             }
-            var sessionKey = run.Id ?? run.ChatId ?? run.UserId;
+            var sessionKey = run.Id;
             var scope = await SandboxScope.LoadAsync(config, sessionKey, ct);
             if (scope.IsExcluded("lifecycle_hook"))
             {

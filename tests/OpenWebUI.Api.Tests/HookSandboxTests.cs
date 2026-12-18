@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
@@ -403,7 +402,7 @@ public class HookSandboxTests
             _ => Task.FromResult(new List<ModelInfo>()),
             NullLogger<ModelRoleResolver>.Instance);
         var prompts = new PromptHookEvaluator(roles, config,
-            (req, uid, ct) => Task.FromResult(new ProviderCompletion(
+            (_, _, _) => Task.FromResult(new ProviderCompletion(
                 "approve", [], "[]")));
         var trust = new HookTrustService(config,
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
