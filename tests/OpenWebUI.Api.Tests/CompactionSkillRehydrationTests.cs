@@ -164,6 +164,32 @@ public class CompactionSkillRehydrationTests
     }
 
     [Test]
+    public async Task SkillRehydration_TurnoParcialNoCutoff_PreservaCallDaSkill()
+    {
+        await WriteSkillAsync("repo-rules", "corpo do turno parcial");
+        var (compaction, _, _) = await NewCompactionAsync();
+        var history = Enumerable.Range(0, 7)
+            .Select(i => new ChatCompletionMessage(
+                i % 2 == 0 ? "user" : "assistant", "xxxxx"))
+            .ToList();
+        var calls = """[{"id":"c0","type":"function","function":{"name":"builtin_skill","arguments":"{\"name\":\"repo-rules\"}"}}]""";
+        history.Add(new ChatCompletionMessage(
+            "assistant", "carregando skill", ToolCallsJson: calls));
+        history.Add(new ChatCompletionMessage("tool", "skill carregada", "c0"));
+        history.Add(new ChatCompletionMessage("tool", "outra tool", "c1"));
+        history.Add(new ChatCompletionMessage("user", "tail"));
+
+        Assert.That(await compaction.MaybeCompactAsync(
+            "c1", history, "m", CancellationToken.None,
+            userId: "u1", workdir: _workdir), Is.True);
+        var window = await compaction.ApplyAsync(
+            "c1", history, CancellationToken.None,
+            userId: "u1", workdir: _workdir);
+
+        Assert.That(window[0].Content, Does.Contain("corpo do turno parcial"));
+    }
+
+    [Test]
     public async Task SkillRehydration_SemUsuarioEfetivo_OmitePorFailSafe()
     {
         await WriteSkillAsync("repo-rules", "corpo");

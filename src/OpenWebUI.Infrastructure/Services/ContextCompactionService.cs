@@ -677,7 +677,11 @@ public sealed class ContextCompactionService(
             await a.Cfg.GetAsync("compaction:user_records", 20, ct),
             await a.Cfg.GetAsync("compaction:user_records_chars", 4_000, ct));
         var todos = ExtractTodosJson(compactedHead);
-        var skillNames = ExtractSkillNames(compactedHead);
+        // A proveniência de skills cobre o cutoff efetivo inteiro: num
+        // turno partido, o trecho [summaryEnd, headEnd) já foi compactado
+        // e só sobrevive como prefixo textual, então a chamada original da
+        // skill precisa ser capturada aqui.
+        var skillNames = ExtractSkillNames(a.History.Take(headEnd).ToList());
         // Papel "memory" (SPEC-20261013-model-roles): resumo roda no
         // modelo do papel quando configurado; senão no modelo da run.
         var summaryModel = a.UserId is null
