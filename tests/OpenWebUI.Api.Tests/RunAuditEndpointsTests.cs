@@ -69,8 +69,15 @@ public class RunAuditEndpointsTests
             Assert.That(audit.Run.ChatId, Is.EqualTo(chat.Id));
             Assert.That(audit.Run.UserId, Is.EqualTo(owner.User.Id));
             Assert.That(audit.Run.Status, Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(audit.Run.Model, Is.EqualTo("llama3"));
+            Assert.That(audit.Run.CreatedAt, Is.EqualTo(10));
+            Assert.That(audit.Run.StartedAt, Is.EqualTo(11));
+            Assert.That(audit.Run.CompletedAt, Is.EqualTo(12));
+            Assert.That(audit.Run.Error, Is.Null);
             Assert.That(audit.Events.Select(e => e.Seq), Is.EqualTo([1L, 2L]));
             Assert.That(audit.Events[0].Type, Is.EqualTo("step_started"));
+            Assert.That(audit.Events[0].CreatedAt, Is.EqualTo(11));
+            Assert.That(audit.Events[1].CreatedAt, Is.EqualTo(12));
             Assert.That(audit.Events[0].Payload.GetProperty("step").GetInt32(), Is.EqualTo(1));
             Assert.That(audit.Events[1].Payload.GetProperty("denied").GetBoolean(), Is.False);
         });

@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Caching.Hybrid;
-using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -147,27 +146,27 @@ builder.Services.AddScoped<RunEventWriter>();
 // Seams internos de run (SPEC-20261021-harness-seams RF-A1/A2/A3):
 // barramento de eventos read-only + waterfall de interceptors +
 // contribuidores compostáveis de system prompt.
-builder.Services.AddScoped<OpenWebUI.Infrastructure.Runs.AgentRunEventBus>();
-builder.Services.AddScoped<OpenWebUI.Infrastructure.Runs.RunInterceptorRunner>();
-builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
-    OpenWebUI.Infrastructure.Runs.TelemetryObserver>();
+builder.Services.AddScoped<AgentRunEventBus>();
+builder.Services.AddScoped<RunInterceptorRunner>();
+builder.Services.AddScoped<IAgentRunObserver,
+    TelemetryObserver>();
 if (openTelemetrySettings.Enabled)
 {
-    builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
-        OpenWebUI.Infrastructure.Runs.OpenTelemetryRunObserver>();
+    builder.Services.AddScoped<IAgentRunObserver,
+        OpenTelemetryRunObserver>();
 }
 // Inbox de atenção: run.completed/failed → item persistido (SPEC-20261022 RF-C2).
-builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
-    OpenWebUI.Infrastructure.Runs.AttentionObserver>();
+builder.Services.AddScoped<IAgentRunObserver,
+    AttentionObserver>();
 // Instincts (SPEC-20261023-instincts-learning): extração pós-run via
 // observer; injeção session-start via contributor; núcleo no service.
-builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.InstinctService>();
-builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
-    OpenWebUI.Infrastructure.Runs.InstinctExtractor>();
-builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IRunInterceptor,
-    OpenWebUI.Infrastructure.Runs.CriticalToolCallGuard>();
-builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IRunInterceptor,
-    OpenWebUI.Infrastructure.Runs.RepeatToolGuard>();
+builder.Services.AddScoped<InstinctService>();
+builder.Services.AddScoped<IAgentRunObserver,
+    InstinctExtractor>();
+builder.Services.AddScoped<IRunInterceptor,
+    CriticalToolCallGuard>();
+builder.Services.AddScoped<IRunInterceptor,
+    RepeatToolGuard>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,
     OpenWebUI.Api.Completions.Contributors.BaseAgentContributor>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor,

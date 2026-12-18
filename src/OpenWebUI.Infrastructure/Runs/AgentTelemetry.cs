@@ -62,8 +62,7 @@ public static class AgentTelemetry
         _ => "unknown",
     };
 
-    /// <summary>Normaliza decisões de segurança para label controlada.</summary>
-    public static string NormalizeDecision(string? value) => value?.ToLowerInvariant() switch
+    private static string NormalizeDecision(string? value) => value?.ToLowerInvariant() switch
     {
         "allow" or "allowed" => "allow",
         "deny" or "denied" => "deny",

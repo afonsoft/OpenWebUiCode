@@ -17,13 +17,10 @@ public class OpenTelemetryRunObserverTests
     public async Task Observer_RunETool_CriaSpansEstruturaisSemConteudoSensivel()
     {
         var stopped = new List<Activity>();
-        using var listener = new ActivityListener
-        {
-            ShouldListenTo = source => source.Name == AgentTelemetry.ActivitySourceName,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) =>
-                ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity => stopped.Add(activity),
-        };
+        using var listener = new ActivityListener();
+        listener.ShouldListenTo = static source => source.Name == AgentTelemetry.ActivitySourceName;
+        listener.Sample = SampleAllDataAndRecorded;
+        listener.ActivityStopped = stopped.Add;
         ActivitySource.AddActivityListener(listener);
 
         var observer = new OpenTelemetryRunObserver();
@@ -58,15 +55,13 @@ public class OpenTelemetryRunObserverTests
     public async Task Observer_Metricas_UsaLabelsControladasENuncaNomeBrutoDaTool()
     {
         var measurements = new List<(string Instrument, double Value, Dictionary<string, string?> Tags)>();
-        using var listener = new MeterListener
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = static (instrument, meterListener) =>
         {
-            InstrumentPublished = (instrument, meterListener) =>
+            if (instrument.Meter.Name == AgentTelemetry.MeterName)
             {
-                if (instrument.Meter.Name == AgentTelemetry.MeterName)
-                {
-                    meterListener.EnableMeasurementEvents(instrument);
-                }
-            },
+                meterListener.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
             measurements.Add((instrument.Name, value, CopyTags(tags))));
@@ -104,15 +99,13 @@ public class OpenTelemetryRunObserverTests
     public async Task Observer_EventosSeguranca_ContaTiposConhecidosEIgnotaPayloadInvalido()
     {
         var measurements = new List<(string Instrument, Dictionary<string, string?> Tags)>();
-        using var listener = new MeterListener
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = static (instrument, meterListener) =>
         {
-            InstrumentPublished = (instrument, meterListener) =>
+            if (instrument.Meter.Name == AgentTelemetry.MeterName)
             {
-                if (instrument.Meter.Name == AgentTelemetry.MeterName)
-                {
-                    meterListener.EnableMeasurementEvents(instrument);
-                }
-            },
+                meterListener.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
             measurements.Add((instrument.Name, CopyTags(tags))));
@@ -150,6 +143,10 @@ public class OpenTelemetryRunObserverTests
         await PublishAsync(observer, "run.stopped", "{}");
         Assert.Pass("observer ignorou resultado órfão sem exceção");
     }
+
+    private static ActivitySamplingResult SampleAllDataAndRecorded(
+        ref ActivityCreationOptions<ActivityContext> _) =>
+        ActivitySamplingResult.AllDataAndRecorded;
 
     private static async Task PublishAsync(
         OpenTelemetryRunObserver observer, string type, string payload) =>
