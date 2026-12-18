@@ -115,8 +115,17 @@ __owui_main__()
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
         var stderrTask = process.StandardError.ReadToEndAsync(ct);
-        await process.StandardInput.WriteAsync(payload);
-        process.StandardInput.Close();
+        try
+        {
+            await process.StandardInput.WriteAsync(payload);
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // O interpretador pode sair antes de consumir stdin (ex.: SystemExit
+            // no import). Broken pipe é transporte, não o resultado da tool:
+            // stdout/stderr/exit code continuam sendo a fonte autoritativa.
+        }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(Timeout);
