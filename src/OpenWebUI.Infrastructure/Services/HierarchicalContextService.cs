@@ -20,6 +20,7 @@ public sealed class HierarchicalContextService
     /// <summary>Cap total do bloco lazy adicionado a um output.</summary>
     public const int MaxInjectionChars = 8 * 1024;
 
+    private static readonly TimeSpan GlobMatchTimeout = TimeSpan.FromMilliseconds(100);
     private static readonly ConcurrentDictionary<string, Regex> GlobCache = new();
     private readonly ConcurrentDictionary<string, byte> _injectedFiles =
         new(StringComparer.OrdinalIgnoreCase);
@@ -108,7 +109,14 @@ public sealed class HierarchicalContextService
         }
 
         var regex = GlobCache.GetOrAdd(normalizedPattern, CompileGlob);
-        return regex.IsMatch(normalizedPath);
+        try
+        {
+            return regex.IsMatch(normalizedPath);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -552,6 +560,9 @@ public sealed class HierarchicalContextService
             body = body[..^3] + "(?:/.*)?";
         }
 
-        return new Regex(body + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return new Regex(
+            body + "$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            GlobMatchTimeout);
     }
 }

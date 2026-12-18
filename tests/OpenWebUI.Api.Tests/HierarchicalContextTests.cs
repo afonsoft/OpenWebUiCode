@@ -63,6 +63,23 @@ public class HierarchicalContextTests
     }
 
     [Test]
+    public void GlobMatches_GlobComBacktrackingExponencial_NaoBloqueiaExecutor()
+    {
+        var pattern = string.Concat(Enumerable.Repeat("*a", 4)) + "*X";
+        var input = new string('a', 100);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var matched = HierarchicalContextService.GlobMatches(pattern, input);
+        sw.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(matched, Is.False);
+            Assert.That(sw.ElapsedMilliseconds, Is.LessThan(500),
+                "globs não confiáveis devem falhar fechado em vez de bloquear a tool");
+        });
+    }
+
+    [Test]
     public void GlobMatches_SemanticaDeDiretorio()
     {
         Assert.Multiple(() =>
