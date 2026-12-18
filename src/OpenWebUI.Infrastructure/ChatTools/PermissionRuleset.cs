@@ -494,6 +494,10 @@ public static class PermissionRuleset
             return pattern;
         }
         var directory = pattern[prefix.Length..^suffix.Length];
+        if (directory.Any(c => c is '*' or '?' or '[' or ']' or '{' or '}'))
+        {
+            return pattern;
+        }
         var normalized = NormalizePatternPath(directory);
         return $"write:{(normalized.Length == 0 ? "." : normalized)}/**";
     }

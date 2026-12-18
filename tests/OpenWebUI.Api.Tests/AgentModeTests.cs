@@ -352,6 +352,15 @@ public class AgentModeTests
     }
 
     [Test]
+    public void NormalizeWriteArgPattern_PreservaGlobsComMetaCaracteres()
+    {
+        const string pattern = "write:src/*/../secret/**";
+
+        Assert.That(PermissionRuleset.NormalizeWriteArgPattern(pattern),
+            Is.EqualTo(pattern));
+    }
+
+    [Test]
     public void ArgPattern_OutrasTools_Curinga() =>
         Assert.That(PermissionRuleset.ArgPattern("code_interpreter", "{}"), Is.EqualTo("*"));
 
