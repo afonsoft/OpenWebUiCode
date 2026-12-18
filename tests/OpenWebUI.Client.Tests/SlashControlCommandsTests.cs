@@ -22,6 +22,7 @@ public class SlashControlCommandsTests
             {
                 "help", "context", "usage", "model", "mode",
                 "permissions", "hooks", "tasks", "diff", "rewind",
+                "fewer-permission-prompts",
             })
             {
                 Assert.That(commands, Does.Contain(expected));
@@ -211,6 +212,39 @@ public class SlashControlCommandsTests
     {
         Assert.That(SlashControlCommands.FormatRewind([], T),
             Does.Contain("chat.slash_rewind_empty"));
+    }
+
+    [Test]
+    public void FormatPermissionPromptSuggestions_SemDados_TemMensagemClara()
+    {
+        var markdown = SlashControlCommands.FormatPermissionPromptSuggestions(
+            new PermissionPromptSuggestionsResponse(30, 0, []), T);
+
+        Assert.That(markdown, Does.Contain("chat.slash_perm_suggestions_empty"));
+    }
+
+    [Test]
+    public void FormatPermissionPromptSuggestions_MostraEvidenciaSemAplicar()
+    {
+        var response = new PermissionPromptSuggestionsResponse(30, 12,
+        [
+            new PermissionPromptSuggestion(
+                "edit", "file_write:write:src/**", "allow", "file_write",
+                "write:src/**", 4, 2, 1000, 2000),
+        ]);
+
+        var markdown = SlashControlCommands.FormatPermissionPromptSuggestions(response, T);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(markdown, Does.Contain("file_write:write:src/**"));
+            Assert.That(markdown, Does.Contain("write:src/**"));
+            Assert.That(markdown, Does.Contain("4"));
+            Assert.That(markdown, Does.Contain("2"));
+            Assert.That(markdown, Does.Contain("chat.slash_perm_suggestions_readonly"));
+            Assert.That(markdown, Does.Not.Contain("curl"));
+            Assert.That(markdown, Does.Not.Contain("POST"));
+        });
     }
 
 }

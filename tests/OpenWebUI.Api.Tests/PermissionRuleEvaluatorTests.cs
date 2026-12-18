@@ -131,6 +131,26 @@ public class PermissionRuleEvaluatorTests
     }
 
     [Test]
+    public async Task EvaluateAsync_BuiltinPrefixedCandidates_TambemCasamFormaCanonica()
+    {
+        await using var db = CreateContext();
+        db.UserPermissionRules.Add(Rule(
+            "edit", "file_write:write:src/**", "allow", 1));
+        await db.SaveChangesAsync();
+
+        var eval = CreateEvaluator(db);
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await eval.EvaluateAsync("u1", "edit",
+                ["builtin:file_write", "builtin:file_write:write:src/x.cs"]),
+                Is.EqualTo("allow"));
+            Assert.That(await eval.EvaluateAsync("u1", "edit",
+                ["builtin_file_write", "builtin_file_write:write:src/x.cs"]),
+                Is.EqualTo("allow"));
+        });
+    }
+
+    [Test]
     public async Task SavedDecisionAsync_ScopePorWorkdirETool()
     {
         await using var db = CreateContext();
@@ -166,6 +186,22 @@ public class PermissionRuleEvaluatorTests
         // Arg glob casa prefixo.
         Assert.That(await eval.SavedDecisionAsync(
             "u1", "/repo", "shell_exec", "cargo build --release"), Is.False);
+    }
+
+    [Test]
+    public async Task SavedDecisionAsync_FetchComPorta_UsaAliasLegadoSomenteHost()
+    {
+        await using var db = CreateContext();
+        db.SavedApprovals.Add(new SavedApproval
+        {
+            UserId = "u1", Workdir = "/repo", Tool = "fetch_url",
+            ArgPattern = "fetch:https://api.exemplo.com/**", Decision = "deny",
+        });
+        await db.SaveChangesAsync();
+
+        Assert.That(await CreateEvaluator(db).SavedDecisionAsync(
+            "u1", "/repo", "fetch_url",
+            "fetch:https://api.exemplo.com:8443/**"), Is.False);
     }
 
     [Test]

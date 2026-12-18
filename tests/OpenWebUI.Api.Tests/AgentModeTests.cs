@@ -275,10 +275,64 @@ public class AgentModeTests
     }
 
     [Test]
-    public void ArgPattern_FetchUrl_Host() =>
-        Assert.That(PermissionRuleset.ArgPattern(
-            "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com/x/y?z=1\"}"),
-            Is.EqualTo("fetch:https://api.exemplo.com/**"));
+    public void ArgPattern_FetchUrl_Host()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionRuleset.ArgPattern(
+                "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com/x/y?z=1\"}"),
+                Is.EqualTo("fetch:https://api.exemplo.com/**"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}"),
+                Is.EqualTo("fetch:https://api.exemplo.com:8443/**"));
+        });
+    }
+
+    [Test]
+    public void ArgPattern_FetchUrlComPorta_TemAliasLegadoSomenteHost()
+    {
+        var candidates = PermissionRuleset.ArgPatternCandidates(
+            "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(candidates, Is.EqualTo(new[]
+            {
+                "fetch:https://api.exemplo.com:8443/**",
+                "fetch:https://api.exemplo.com/**",
+            }));
+            Assert.That(PermissionRuleset.ResourceCandidates(
+                "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}"),
+                Is.EqualTo(new[]
+                {
+                    "builtin:fetch_url",
+                    "builtin:fetch_url:fetch:https://api.exemplo.com:8443/**",
+                    "builtin:fetch_url:fetch:https://api.exemplo.com/**",
+                }));
+        });
+    }
+
+    [Test]
+    public void ArgPattern_FileWrite_NormalizaTraversalLexico()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"src/../other/x.txt\"}"),
+                Is.EqualTo("write:other/**"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"src/../../outside/x.txt\"}"),
+                Is.EqualTo("write:../outside/**"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"./src/x.txt\"}"),
+                Is.EqualTo("write:src/**"));
+            var exploit = PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"src/../other/x.txt\"}");
+            Assert.That(OpenWebUI.Infrastructure.ChatTools.WorkspaceFiles
+                .GlobToRegex("file_write:write:src/**")
+                .IsMatch($"file_write:{exploit}"), Is.False);
+        });
+    }
 
     [Test]
     public void ArgPattern_OutrasTools_Curinga() =>

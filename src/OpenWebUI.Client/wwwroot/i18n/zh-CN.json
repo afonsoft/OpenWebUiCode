@@ -1578,5 +1578,14 @@
   "chat.slash_unknown": "未知的斜杠控制命令。",
   "chat.slash_question_required": "请在命令后输入问题。",
   "chat.slash_conversation_loading": "正在临时咨询模型…",
-  "chat.slash_label_repo": "仓库"
+  "chat.slash_label_repo": "仓库",
+  "chat.cmd_slash_fewer_permission_prompts": "建议狭窄的权限规则",
+  "chat.slash_perm_suggestions_title": "减少权限提示",
+  "chat.slash_perm_suggestions_window": "窗口（天）",
+  "chat.slash_perm_suggestions_inspected": "已分析的批准决定",
+  "chat.slash_perm_suggestions_empty": "尚无重复且符合条件的批准。系统只分析新记录的决定；出现三次匹配决定后会显示建议。",
+  "chat.slash_perm_suggestions_pattern": "工具 · 参数模式",
+  "chat.slash_perm_suggestions_evidence": "批准数 · 不同 workdir 数",
+  "chat.slash_perm_suggestions_seen": "首次 — 最后出现（UTC）",
+  "chat.slash_perm_suggestions_readonly": "只读建议：未应用或更改任何内容。如需要，请在 Settings → Permissions 中明确创建规则。"
 }

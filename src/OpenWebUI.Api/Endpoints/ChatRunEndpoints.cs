@@ -1246,11 +1246,61 @@ public static class ChatRunEndpoints
         // A mensagem vai mesmo em approve: no ask_user a resposta do dono
         // é justamente decision=approve + message (RF-005); numa aprovação
         // comum, message em approve é ignorada pelo gate.
-        return deps.Approvals.Resolve(
-            run.Id, run.ChatId, callId, approved, request.Remember,
-            request.Message)
-            ? Results.Ok(new StatusResponse(true))
-            : Results.NotFound(new { detail = "Aprovação não está pendente." });
+        var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
+        // Resolve o workdir antes de consumir a pendência, ainda com o ct da
+        // request; o append pós-resolve usa None para uma desconexão do
+        // cliente não transformar uma decisão já aplicada em erro sem auditoria.
+        string? decisionWorkdir = null;
+        if (pending is not null)
+        {
+            try
+            {
+                decisionWorkdir = await deps.Repos.ResolveWorkdirAsync(
+                    user.Id, run.ChatId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A auditoria é best-effort como os demais eventos duráveis:
+                // falha ao materializar/resolver workspace não pode impedir
+                // uma decisão de segurança já solicitada pelo runtime.
+                deps.Logger.LogWarning(ex,
+                    "Workdir da aprovação {CallId} na run {RunId} não resolveu.",
+                    callId, run.Id);
+                decisionWorkdir = null;
+            }
+        }
+        if (!deps.Approvals.Resolve(
+                run.Id, run.ChatId, callId, approved, request.Remember,
+                request.Message))
+        {
+            return Results.NotFound(new { detail = "Aprovação não está pendente." });
+        }
+
+        // SPEC-20261218-fewer-permission-prompts RF-001: só depois de uma
+        // pendência real ser resolvida, persistimos metadados estruturais da
+        // decisão. Arguments/conteúdo nunca entram no payload — o evento é a
+        // base read-only das sugestões de regras estreitas.
+        if (pending is { } info)
+        {
+            var tool = PermissionRuleset.BuiltinName(info.ToolName);
+            var action = PermissionRuleEvaluator.ActionOf(info.ToolName);
+            await deps.Events.AppendAsync(
+                run.Id,
+                PermissionPromptSuggestionService.ApprovalDecisionType,
+                new
+                {
+                    callId,
+                    tool,
+                    argPattern = info.ArgPattern,
+                    approved,
+                    remember = request.Remember,
+                    rememberPersist = request.RememberPersist,
+                    workdir = decisionWorkdir,
+                    action,
+                    resource = $"{tool}:{info.ArgPattern}",
+                }, CancellationToken.None);
+        }
+        return Results.Ok(new StatusResponse(true));
     }
 
     /// <summary>RF-002 "Sempre": upsert da SavedApproval durável por
@@ -1400,7 +1450,8 @@ public static class ChatRunEndpoints
     internal sealed record ApprovalDeps(
         AppDbContext Db, ChatRunApprovals Approvals,
         ToolApprovalOverrideService ToolOverrides,
-        WorkspaceRepoService Repos);
+        WorkspaceRepoService Repos, RunEventWriter Events,
+        ILogger<Program> Logger);
 
     /// <summary>Bundle DI do diff da run (S107).</summary>
     internal sealed record RunDiffDeps(

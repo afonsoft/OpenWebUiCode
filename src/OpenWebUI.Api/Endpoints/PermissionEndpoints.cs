@@ -23,6 +23,7 @@ public static class PermissionEndpoints
         group.MapDelete("/rules/{id}", DeleteRuleAsync);
         group.MapGet("/approvals", ListApprovalsAsync);
         group.MapDelete("/approvals/{id}", DeleteApprovalAsync);
+        group.MapGet("/prompt-suggestions", PromptSuggestionsAsync);
 
         return group;
     }
@@ -126,6 +127,30 @@ public static class PermissionEndpoints
         db.UserPermissionRules.Remove(rule);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Retorna sugestões read-only de regras estreitas derivadas de aprovações
+    /// manuais repetidas; nunca aplica nem altera permissões.
+    /// </summary>
+    private static async Task<IResult> PromptSuggestionsAsync(
+        HttpContext http, AppDbContext db,
+        PermissionPromptSuggestionService suggestions,
+        int days = 30, int limit = 10, CancellationToken ct = default)
+    {
+        if (days is < 1 or > 90 || limit is < 1 or > 20)
+        {
+            return Results.BadRequest(new
+            {
+                detail = "days deve estar entre 1 e 90; limit entre 1 e 20.",
+            });
+        }
+        if (await AuthEndpoints.FindUserAsync(http, db, ct) is not { } user)
+        {
+            return Results.Unauthorized();
+        }
+        return Results.Ok(await suggestions.GetSuggestionsAsync(
+            user.Id, days, limit, ct));
     }
 
     /// <summary>

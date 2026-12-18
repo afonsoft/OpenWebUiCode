@@ -319,7 +319,8 @@ public static class PermissionRuleset
     /// sessão" (RF-005): reduz os args a um padrão estável que reaprova a
     /// mesma classe de ação — <c>exec:{comando}</c> pelo primeiro token,
     /// <c>write:{dir}/**</c> pelo diretório, <c>fetch:{scheme}://{host}/**</c>
-    /// pelo host e <c>*</c> (tool inteira) no resto. Matching é glob
+    /// pelo host (com porta não-default quando presente) e <c>*</c> (tool
+    /// inteira) no resto. Matching é glob
     /// (<see cref="WorkspaceFiles.GlobToRegex"/>).
     /// </summary>
     public static string ArgPattern(string toolName, string? argumentsJson)
@@ -337,17 +338,23 @@ public static class PermissionRuleset
             case "file_write":
             case "file_edit":
             {
-                var path = (TryGetString(argumentsJson, "path") ?? string.Empty)
-                    .Replace('\\', '/');
+                var path = NormalizePatternPath(
+                    TryGetString(argumentsJson, "path") ?? string.Empty);
                 var dir = path.Contains('/') ? path[..path.LastIndexOf('/')] : ".";
                 return $"write:{dir}/**";
             }
             case "fetch_url":
             {
                 var url = TryGetString(argumentsJson, "url") ?? string.Empty;
-                return Uri.TryCreate(url, UriKind.Absolute, out var uri)
-                    ? $"fetch:{uri.Scheme}://{uri.Host}/**"
-                    : "fetch:*";
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                {
+                    return "fetch:*";
+                }
+                // Inclui porta não-default: sem isso aprovar localhost:3000
+                // cobriria qualquer porta do mesmo host — amplo demais para
+                // remember/regras derivadas (SPEC-20261218-fewer-permission-prompts).
+                var host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+                return $"fetch:{uri.Scheme}://{host}/**";
             }
             case "delegate_task":
             {
@@ -365,6 +372,110 @@ public static class PermissionRuleset
             default:
                 return "*";
         }
+    }
+
+
+    /// <summary>
+    /// Assinatura primária mais aliases de compatibilidade segura. Em fetch
+    /// com porta não-default, inclui a forma legada somente-host para que
+    /// policies/regras/admin denials existentes por host continuem cobrindo
+    /// todas as portas; a forma primária exata permanece primeiro.
+    /// </summary>
+    public static IReadOnlyList<string> ArgPatternCandidates(
+        string toolName, string? argumentsJson) =>
+        ArgPatternAliases(ArgPattern(toolName, argumentsJson));
+
+    /// <summary>
+    /// Candidatos de recurso usados pelos gates de policy/regras: nome da
+    /// tool seguido de cada forma <c>tool:arg-pattern</c>, exata e aliases.
+    /// </summary>
+    public static IReadOnlyList<string> ResourceCandidates(
+        string toolName, string? argumentsJson)
+    {
+        var candidates = new List<string> { toolName };
+        candidates.AddRange(ArgPatternCandidates(toolName, argumentsJson)
+            .Select(pattern => $"{toolName}:{pattern}"));
+        return candidates;
+    }
+
+    /// <summary>Devolve a assinatura e aliases estruturalmente equivalentes.</summary>
+    public static IReadOnlyList<string> ArgPatternAliases(string argPattern)
+    {
+        const string prefix = "fetch:";
+        const string suffix = "/**";
+        if (!argPattern.StartsWith(prefix, StringComparison.Ordinal)
+            || !argPattern.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return [argPattern];
+        }
+        var origin = argPattern[prefix.Length..^suffix.Length];
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+            || uri.IsDefaultPort)
+        {
+            return [argPattern];
+        }
+        var hostOnly = $"fetch:{uri.Scheme}://{uri.Host}/**";
+        return string.Equals(hostOnly, argPattern, StringComparison.Ordinal)
+            ? [argPattern]
+            : [argPattern, hostOnly];
+    }
+
+    /// <summary>
+    /// Normaliza separadores e resolve <c>.</c>/<c>..</c> lexicalmente antes
+    /// de derivar o diretório. Sem isso <c>src/../other/x</c> ainda começa
+    /// textualmente por <c>src/</c> e uma regra estreita de <c>src</c>
+    /// cobriria escrita em <c>other</c>.
+    /// </summary>
+    private static string NormalizePatternPath(string path)
+    {
+        var value = path.Replace('\\', '/');
+        var prefix = string.Empty;
+        var rest = value;
+        if (rest.StartsWith('/'))
+        {
+            prefix = "/";
+            rest = rest[1..];
+        }
+        else if (rest.Length > 1 && char.IsAsciiLetter(rest[0]) && rest[1] == ':')
+        {
+            prefix = rest[..2];
+            rest = rest[2..];
+            if (rest.StartsWith('/'))
+            {
+                prefix += "/";
+                rest = rest[1..];
+            }
+        }
+
+        var rooted = prefix.EndsWith('/');
+        var segments = new List<string>();
+        foreach (var segment in rest.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".")
+            {
+                continue;
+            }
+            if (segment != "..")
+            {
+                segments.Add(segment);
+                continue;
+            }
+            if (segments.Count > 0 && segments[^1] != "..")
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else if (!rooted)
+            {
+                segments.Add("..");
+            }
+        }
+
+        var joined = string.Join('/', segments);
+        if (prefix.Length == 0 || prefix.EndsWith('/'))
+        {
+            return prefix + joined;
+        }
+        return joined.Length == 0 ? prefix : prefix + "/" + joined;
     }
 
     /// <summary>Lê um campo string do JSON de argumentos (defensivo).</summary>

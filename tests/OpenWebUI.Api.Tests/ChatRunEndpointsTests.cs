@@ -729,6 +729,15 @@ public class ChatRunEndpointsTests
             $"/api/v1/chats/{chat.Id}/runs/{runId}/approvals/c1",
             new { decision = "approve" });
         Assert.That(alien.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        // SPEC-20261218-fewer-permission-prompts RF-001: validação, run
+        // finalizada/inexistente ou call não pendente nunca geram auditoria.
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.That(db.ChatRunEvents.Count(e =>
+            (e.RunId == runId || e.RunId == done)
+            && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType),
+            Is.EqualTo(0));
     }
 
     [Test]

@@ -3204,10 +3204,10 @@ public sealed class ChatRunExecutor(
     private async Task<ToolGateDecision?> PolicyDeniedAsync(
         ChatRun run, ProviderToolCall call, CancellationToken ct)
     {
-        var argPattern = PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson);
         if (policies is not null
             && await policies.DenyAsync(PolicyService.ActionToolUse,
-                new[] { call.Name, $"{call.Name}:{argPattern}" }, run.UserId, ct) is { } denied)
+                PermissionRuleset.ResourceCandidates(call.Name, call.ArgumentsJson),
+                run.UserId, ct) is { } denied)
         {
             return new ToolGateDecision(true, Output:
                 "Erro: " + PolicyService.DeniedMessage(denied, call.Name));
@@ -3243,7 +3243,7 @@ public sealed class ChatRunExecutor(
         // RF-001: regras ordenadas — a última que casa decide.
         var action = PermissionRuleEvaluator.ActionOf(call.Name);
         var effect = await rules.EvaluateAsync(run.UserId, action,
-            new[] { call.Name, $"{call.Name}:{argPattern}" }, ct);
+            PermissionRuleset.ResourceCandidates(call.Name, call.ArgumentsJson), ct);
         switch (effect?.ToLowerInvariant())
         {
             case "deny":

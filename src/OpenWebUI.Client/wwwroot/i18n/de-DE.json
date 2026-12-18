@@ -1578,5 +1578,14 @@
   "chat.slash_unknown": "Unbekannter Slash-Steuerbefehl.",
   "chat.slash_question_required": "Gib eine Frage nach dem Befehl ein.",
   "chat.slash_conversation_loading": "Modell wird flüchtig abgefragt…",
-  "chat.slash_label_repo": "Repository"
+  "chat.slash_label_repo": "Repository",
+  "chat.cmd_slash_fewer_permission_prompts": "Enge Berechtigungsregeln vorschlagen",
+  "chat.slash_perm_suggestions_title": "Weniger Berechtigungsabfragen",
+  "chat.slash_perm_suggestions_window": "Zeitraum (Tage)",
+  "chat.slash_perm_suggestions_inspected": "Analysierte genehmigte Entscheidungen",
+  "chat.slash_perm_suggestions_empty": "Noch keine wiederholten geeigneten Genehmigungen. Nur neu aufgezeichnete Entscheidungen werden analysiert; Vorschläge erscheinen nach drei übereinstimmenden Entscheidungen.",
+  "chat.slash_perm_suggestions_pattern": "Tool · Argumentmuster",
+  "chat.slash_perm_suggestions_evidence": "Genehmigungen · unterschiedliche Workdirs",
+  "chat.slash_perm_suggestions_seen": "Zuerst — zuletzt gesehen (UTC)",
+  "chat.slash_perm_suggestions_readonly": "Nur-Lese-Vorschläge: Nichts wurde angewendet oder geändert. Erstelle die Regel bei Bedarf explizit unter Settings → Permissions."
 }

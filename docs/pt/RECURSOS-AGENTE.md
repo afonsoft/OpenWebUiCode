@@ -525,6 +525,7 @@ gastam tokens. O resultado abre em um modal markdown efêmero com cópia.
 | `/model` | Mostra o modelo efetivo, incluindo decomposição Fusion leader/sidekick. |
 | `/mode` | Mostra modo do agente e preset de aprovação. |
 | `/permissions` | Lista regras de permissão e aprovações duráveis. |
+| `/fewer-permission-prompts` | Mostra sugestões read-only de regras estreitas de permissão derivadas de aprovações manuais repetidas. |
 | `/hooks` | Lista lifecycle hooks resolvidos com estado/escopo de trust. |
 | `/tasks` | Mostra os snapshots mais recentes de task lists do chat. |
 | `/diff` | Mostra branch/base/added/removed/arquivos da run ativa ou mais recente. |
@@ -534,6 +535,11 @@ A v1 é intencionalmente read-only. `/usage`, `/hooks`, `/tasks`, `/diff` e
 `/rewind` exigem chat persistido; `/diff` também exige uma run ativa ou
 anterior. Alterar modelo/modo/permissões/hooks ou reverter checkpoint continua
 acontecendo apenas pela UI existente, com confirmação/autorização normais.
+
+`/fewer-permission-prompts` não exige chat nem repositório. Ele lê
+`GET /api/v1/permissions/prompt-suggestions` (default `days=30`, `limit=10`)
+e mostra regras candidatas com evidência — contagem de aprovações, workdirs
+distintos e timestamps da primeira/última ocorrência — sem aplicar nada.
 
 
 
@@ -576,6 +582,41 @@ disparam. A preferência `webui.chat.prompt_preflight` fica ligada por default
 e pode ser alterada em **Configurações → Composer**. A v1 não usa LLM,
 endpoint, schema ou persistência de resultado — é apenas assistência
 client-side.
+
+
+## 20.3 Menos prompts de permissão
+
+Quando o dono resolve uma aprovação real pendente, o servidor grava um evento
+durável `approval_decision` na run somente com metadados estruturais: id da
+call, tool canônica, padrão de argumento, flags approved/remember, workdir,
+action e resource. Ele nunca armazena `argumentsJson`, previews de argumentos,
+texto do usuário, conteúdo de arquivos ou secrets. Falhas de validação, calls
+expiradas/inexistentes, runs finalizadas e chamadas auto-aprovadas não geram
+essa auditoria.
+
+O endpoint de análise é read-only e escopado ao usuário:
+`GET /api/v1/permissions/prompt-suggestions?days=30&limit=10` (`days` 1–90,
+`limit` 1–20, no máximo 5.000 eventos recentes). Ele inspeciona apenas
+decisões manuais aprovadas e agrupa por `(action, resource)`. Uma candidata
+aparece depois de pelo menos três aprovações iguais, ordenada por contagem e
+recência.
+
+A v1 é deliberadamente conservadora. Só são elegíveis shapes estreitos:
+padrões de diretório de `file_write`/`file_edit` como `write:src/**`, padrões
+de fetch HTTP(S) específicos por host como `fetch:https://example.com/**`
+(incluindo a porta não default quando presente) e padrões de delegação por
+agente como `agent:reviewer`. Shell/exec, paths raiz
+ou externos, traversal, wildcards amplos, perguntas, plan exit, tools MCP/
+HTTP/Python genéricas e shapes malformados/inesperados nunca viram sugestão.
+Candidatas já cobertas por regra allow/deny do usuário ou por aprovação
+durável equivalente são omitidas. Prefixos de transporte builtin
+(`builtin:`/`builtin_`) são normalizados no match de regras para que uma
+regra canônica documentada como `file_write:write:src/**` valha para a call
+real do runtime.
+
+O endpoint nunca cria nem altera permissões. Use a saída como evidência e
+crie a regra explicitamente em **Configurações → Permissions** somente após
+revisá-la.
 
 ## 21. Command pack de engenharia
 

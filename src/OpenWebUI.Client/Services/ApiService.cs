@@ -1842,7 +1842,6 @@ public class ApiService(HttpClient http, AuthService auth)
         SendAsync<WorkspacePullsResponse>(HttpMethod.Get, "/api/v1/workspace/repo/pulls"
             + (chatId is null ? "" : ChatIdQueryStart + Uri.EscapeDataString(chatId)));
 
-
     // ---------------- Run artifacts (artifact review loop) ----------------
 
     /// <summary>Lista artifacts ativos de um chat, opcionalmente por run.</summary>
@@ -2055,6 +2054,11 @@ public class ApiService(HttpClient http, AuthService auth)
     /// <summary>Revoga uma aprovação durável pelo id.</summary>
     public Task<bool> DeleteSavedApprovalAsync(string id) =>
         SendStatusAsync(HttpMethod.Delete, $"/api/v1/permissions/approvals/{id}");
+
+    /// <summary>Sugestões read-only de regras estreitas para reduzir prompts.</summary>
+    public Task<PermissionPromptSuggestionsResponse?> GetPermissionPromptSuggestionsAsync() =>
+        SendAsync<PermissionPromptSuggestionsResponse>(
+            HttpMethod.Get, "/api/v1/permissions/prompt-suggestions");
 
     // ---------------- Gen-context wizard (SPEC-20261027-context-gen-wizard) ----------------
 
@@ -2599,7 +2603,6 @@ public sealed record SharedChatResponse(
 /// <param name="Name">Nome de exibição.</param>
 public sealed record SharedChatUser(string? Name);
 
-
 /// <summary>Resposta {deleted: n} de operações em lote.</summary>
 public sealed record DeletedCountResponse(int Deleted);
 
@@ -2618,7 +2621,6 @@ public sealed record OllamaTagsResponse(IReadOnlyList<OllamaModelInfo> Models);
 /// <param name="Size">Tamanho em bytes.</param>
 /// <param name="ModifiedAt">Última modificação (ISO-8601 do Ollama).</param>
 public sealed record OllamaModelInfo(string? Name, long? Size, string? ModifiedAt);
-
 
 /// <summary>Statement de policy administrativa.</summary>
 public sealed record AdminPolicyStatementResponse(
