@@ -259,6 +259,11 @@ public sealed class LlmContextSummarizer(
 /// são ordenados por Position (o cutoff é contagem de mensagens desde o início).
 /// Best-effort: falha no summarizer nunca bloqueia a run.
 /// </summary>
+/// <param name="Skills">Catálogo de skills para reidratação pós-compactação —
+/// null desliga o caminho (SPEC-20261218-skill-rehydration).</param>
+/// <param name="RemoteSkills">Catálogo remoto consultado antes do scan efetivo.</param>
+/// <param name="Overlay">Overlay com skills ocultas/desabilitadas por usuário/admin.</param>
+/// <param name="Policies">Policies administrativas de integração (<c>skill:</c>).</param>
 public sealed record CompactionDeps(
     INativeContextCompactor? Native = null,
     ProviderService? Providers = null,
@@ -272,14 +277,9 @@ public sealed record CompactionDeps(
     /// (SPEC-20261124-compaction-hook): context/prompt do summarizer —
     /// null desliga o evento.</summary>
     ChatTools.LifecycleHookService? Hooks = null,
-    /// <summary>Catálogo de skills para reidratação pós-compactação —
-    /// null desliga o caminho (SPEC-20261218-skill-rehydration).</summary>
     SkillDiscoveryService? Skills = null,
-    /// <summary>Catálogo remoto consultado antes do scan efetivo.</summary>
     RemoteSkillCatalog? RemoteSkills = null,
-    /// <summary>Overlay com skills ocultas/desabilitadas por usuário/admin.</summary>
     UserConfigOverlayService? Overlay = null,
-    /// <summary>Policies administrativas de integração (<c>skill:</c>).</summary>
     PolicyService? Policies = null);
 
 public sealed class ContextCompactionService(
@@ -296,10 +296,10 @@ public sealed class ContextCompactionService(
     private readonly ModelCapabilityResolver? caps = extras?.Caps;
     private readonly IServiceScopeFactory? scopes = extras?.Scopes;
     private readonly ChatTools.LifecycleHookService? hooks = extras?.Hooks;
-    private readonly SkillDiscoveryService? skills = extras?.Skills;
-    private readonly RemoteSkillCatalog? remoteSkills = extras?.RemoteSkills;
-    private readonly UserConfigOverlayService? overlay = extras?.Overlay;
-    private readonly PolicyService? policies = extras?.Policies;
+    private readonly SkillDiscoveryService? _skills = extras?.Skills;
+    private readonly RemoteSkillCatalog? _remoteSkills = extras?.RemoteSkills;
+    private readonly UserConfigOverlayService? _overlay = extras?.Overlay;
+    private readonly PolicyService? _policies = extras?.Policies;
     private readonly AsyncCompactionScheduler scheduler =
         scheduler ?? new AsyncCompactionScheduler();
     private static readonly JsonSerializerOptions JsonOptions =
@@ -352,6 +352,10 @@ public sealed class ContextCompactionService(
     /// dentro de um turno, a parte já executada dele vai separada do
     /// resumo para não cortar um par tool_call/tool_result.
     /// </param>
+    /// <param name="SkillNames">Nomes de skills carregadas via <c>builtin:skill</c>
+    /// no trecho compactado (SPEC-20261218-skill-rehydration RF-002) — só
+    /// nomes/proveniência mecânica; os corpos são resolvidos no catálogo atual
+    /// durante a projeção da janela, nunca persistidos aqui.</param>
     private sealed record CompactionState(
         int Cutoff, string Summary,
         ContextSummary? Digest = null, string? TurnPrefix = null,
@@ -361,10 +365,6 @@ public sealed class ContextCompactionService(
         /// <summary>JSON do plano de tasks do último tool call de plano
         /// no trecho compactado (RF-007) — sobrevive à compactação.</summary>
         string? TodosJson = null,
-        /// <summary>Nomes de skills carregadas via <c>builtin:skill</c> no
-        /// trecho compactado (SPEC-20261218-skill-rehydration RF-002) —
-        /// só nomes/proveniência mecânica; os corpos são resolvidos no
-        /// catálogo atual durante a projeção da janela, nunca persistidos aqui.</summary>
         IReadOnlyList<string>? SkillNames = null);
 
     /// <summary>
@@ -448,18 +448,18 @@ public sealed class ContextCompactionService(
     {
         if (state.SkillNames is not { Count: > 0 } names
             || string.IsNullOrWhiteSpace(userId)
-            || skills is null || remoteSkills is null
-            || overlay is null || policies is null)
+            || _skills is null || _remoteSkills is null
+            || _overlay is null || _policies is null)
         {
             return null;
         }
         try
         {
-            await remoteSkills.RefreshIfStaleAsync(config, ct);
-            var scan = skills.Scan(
+            await _remoteSkills.RefreshIfStaleAsync(config, ct);
+            var scan = _skills.Scan(
                 string.IsNullOrWhiteSpace(workdir) ? null : workdir);
-            var hidden = await overlay.HiddenSkillNamesAsync(userId, ct);
-            var adminOff = await overlay.AdminDisabledSkillNamesAsync(ct);
+            var hidden = await _overlay.HiddenSkillNamesAsync(userId, ct);
+            var adminOff = await _overlay.AdminDisabledSkillNamesAsync(ct);
             var lines = new List<string>
             {
                 "Skills ativas reidratadas após compactação (instruções "
@@ -479,7 +479,7 @@ public sealed class ContextCompactionService(
                     s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (entry is null || entry.Autoinvoke
                     || hidden.Contains(entry.Name) || adminOff.Contains(entry.Name)
-                    || await policies.MatchAsync(
+                    || await _policies.MatchAsync(
                         PolicyService.ActionIntegrationUse,
                         [$"skill:{entry.Name}"], ct) is not null)
                 {

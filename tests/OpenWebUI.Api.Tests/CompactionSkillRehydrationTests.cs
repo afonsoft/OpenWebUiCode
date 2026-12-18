@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
@@ -127,7 +126,7 @@ public class CompactionSkillRehydrationTests
         await WriteSkillAsync("repo-rules", "corpo");
         var (compaction, _, _) = await NewCompactionAsync();
         var uncompacted = Enumerable.Range(0, 10)
-            .Select(i => new ChatCompletionMessage("user", "xxxxx"))
+            .Select(_ => new ChatCompletionMessage("user", "xxxxx"))
             .ToList();
 
         var projected = await compaction.ApplyAsync(
@@ -247,7 +246,7 @@ public class CompactionSkillRehydrationTests
         var (compaction, _, _) = await NewCompactionAsync();
         var window = await CompactHistoryWithSkillAsync(
             compaction, "skill-1", "skill-2", "skill-3", "skill-4");
-        var summary = window[0].Content!;
+        var summary = window[0].Content;
 
         Assert.Multiple(() =>
         {
