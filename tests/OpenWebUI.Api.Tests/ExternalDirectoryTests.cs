@@ -173,7 +173,7 @@ public class ExternalDirectoryTests
                 Args(JsonSerializer.Serialize(new { path = logical, content = "gravado" })),
                 Ctx(_workspace), CancellationToken.None);
 
-            Assert.Multiple(async () =>
+            await Assert.MultipleAsync(async () =>
             {
                 Assert.That(res.Text, Does.Not.Contain("negad"));
                 Assert.That(File.Exists(outside), Is.True);
