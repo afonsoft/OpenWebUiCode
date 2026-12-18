@@ -392,7 +392,7 @@ public static class PermissionRuleset
     public static IReadOnlyList<string> ResourceCandidates(
         string toolName, string? argumentsJson)
     {
-        var candidates = new List<string> { toolName };
+        List<string> candidates = [toolName];
         candidates.AddRange(ArgPatternCandidates(toolName, argumentsJson)
             .Select(pattern => $"{toolName}:{pattern}"));
         return candidates;

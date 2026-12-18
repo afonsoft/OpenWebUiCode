@@ -21,7 +21,7 @@ public sealed record PermissionPromptDecisionEvent(string PayloadJson, long Crea
 public static class PermissionPromptSuggestionAnalyzer
 {
     /// <summary>Limiar mínimo de aprovações manuais repetidas.</summary>
-    public const int MinimumApprovals = 3;
+    private const int MinimumApprovals = 3;
 
     private sealed record Decision(
         string Tool,

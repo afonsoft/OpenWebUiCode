@@ -296,19 +296,17 @@ public class AgentModeTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(candidates, Is.EqualTo(new[]
-            {
+            Assert.That(candidates, Is.EqualTo([
                 "fetch:https://api.exemplo.com:8443/**",
                 "fetch:https://api.exemplo.com/**",
-            }));
+            ]));
             Assert.That(PermissionRuleset.ResourceCandidates(
                 "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}"),
-                Is.EqualTo(new[]
-                {
+                Is.EqualTo([
                     "builtin:fetch_url",
                     "builtin:fetch_url:fetch:https://api.exemplo.com:8443/**",
                     "builtin:fetch_url:fetch:https://api.exemplo.com/**",
-                }));
+                ]));
         });
     }
 
@@ -328,7 +326,7 @@ public class AgentModeTests
                 Is.EqualTo("write:src/**"));
             var exploit = PermissionRuleset.ArgPattern(
                 "file_write", "{\"path\":\"src/../other/x.txt\"}");
-            Assert.That(OpenWebUI.Infrastructure.ChatTools.WorkspaceFiles
+            Assert.That(WorkspaceFiles
                 .GlobToRegex("file_write:write:src/**")
                 .IsMatch($"file_write:{exploit}"), Is.False);
         });

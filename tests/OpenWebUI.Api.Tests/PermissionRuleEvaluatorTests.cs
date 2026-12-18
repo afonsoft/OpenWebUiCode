@@ -139,7 +139,7 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await eval.EvaluateAsync("u1", "edit",
                 ["builtin:file_write", "builtin:file_write:write:src/x.cs"]),
@@ -218,7 +218,7 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await eval.EvaluateAsync("u1", "edit",
                 ["builtin:file_write", "builtin:file_write:write:src/**"]),

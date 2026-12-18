@@ -319,14 +319,18 @@ public class PermissionRulesEndpointsTests
             await response.Content.ReadAsStringAsync());
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var suggestions = doc.RootElement.GetProperty("suggestions");
+        var days = doc.RootElement.GetProperty("days").GetInt32();
+        var inspected = doc.RootElement.GetProperty("inspectedDecisions").GetInt32();
+        var count = suggestions.GetArrayLength();
+        var approvalCount = suggestions[0].GetProperty("approvalCount").GetInt32();
+        var resource = suggestions[0].GetProperty("resource").GetString();
         Assert.Multiple(() =>
         {
-            Assert.That(doc.RootElement.GetProperty("days").GetInt32(), Is.EqualTo(30));
-            Assert.That(doc.RootElement.GetProperty("inspectedDecisions").GetInt32(), Is.EqualTo(3));
-            Assert.That(suggestions.GetArrayLength(), Is.EqualTo(1));
-            Assert.That(suggestions[0].GetProperty("approvalCount").GetInt32(), Is.EqualTo(3));
-            Assert.That(suggestions[0].GetProperty("resource").GetString(),
-                Is.EqualTo("file_write:write:src/**"));
+            Assert.That(days, Is.EqualTo(30));
+            Assert.That(inspected, Is.EqualTo(3));
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(approvalCount, Is.EqualTo(3));
+            Assert.That(resource, Is.EqualTo("file_write:write:src/**"));
         });
     }
 
