@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797601000-skill-rehydration` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -85,11 +85,11 @@ Nenhum endpoint/contrato externo novo. Apenas comportamento interno da projeçã
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** histórico com `builtin_skill` chamando `{"name":"repo-rules"}`, **when** compacta e aplica, **then** a mensagem sintética de resumo contém o corpo atual de `repo-rules` dentro dos limites, sem entrar no system prompt.
-- [ ] **Given** chamada malformada ou arguments inválidos, **when** compacta, **then** a compactação continua e a entrada inválida é ignorada.
-- [ ] **Given** skill oculta, admin-disabled, policy-denied ou `autoinvoke`, **when** reidrata, **then** ela não é duplicada/injetada por este caminho.
-- [ ] **Given** mais de 3 skills ou corpo longo, **when** reidrata, **then** aplica caps determinísticos e marcador de truncamento.
-- [ ] **Given** chat sem compactação válida para a janela, **when** aplica a projeção, **then** nenhuma seção de reidratação aparece.
+- [x] **Given** histórico com `builtin_skill` chamando `{"name":"repo-rules"}`, **when** compacta e aplica, **then** a mensagem sintética de resumo contém o corpo atual de `repo-rules` dentro dos limites, sem entrar no system prompt.
+- [x] **Given** chamada malformada ou arguments inválidos, **when** compacta, **then** a compactação continua e a entrada inválida é ignorada.
+- [x] **Given** skill oculta, admin-disabled, policy-denied ou `autoinvoke`, **when** reidrata, **then** ela não é duplicada/injetada por este caminho.
+- [x] **Given** mais de 3 skills ou corpo longo, **when** reidrata, **then** aplica caps determinísticos e marcador de truncamento.
+- [x] **Given** chat sem compactação válida para a janela, **when** aplica a projeção, **then** nenhuma seção de reidratação aparece.
 
 ## 7. Task Plan
 
@@ -97,8 +97,8 @@ Nenhum endpoint/contrato externo novo. Apenas comportamento interno da projeçã
 - [x] **T2 — Green extração/estado:** implementar extração e estado backward-compatible.
 - [x] **T3 — Red projeção:** testes de reidratação, gates, caps e janela inválida.
 - [x] **T4 — Green projeção:** implementar reidratação na janela e passar contexto efetivo no executor.
-- [ ] **T5 — Docs/validação:** docs EN/PT, build/testes focados, guards e PR.
-- [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+- [x] **T5 — Docs/validação:** docs EN/PT, build/testes focados, guards e PR.
+- [x] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 
 ## 8. Organization Guardrails
 
@@ -111,11 +111,19 @@ Nenhum endpoint/contrato externo novo. Apenas comportamento interno da projeçã
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT atualizadas.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT atualizadas.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/924 (merged)
+- Correção dos achados Qodana: https://github.com/afonsoft/OpenWebUiCode/pull/925 (merged)
+- Devin Review dos PRs #924/#925 concluído sem findings.
+- CI pós-merge na `main` verificado verde no commit `b9a9b51d` (26 passaram / 0 falharam / 1 skipped).
+
