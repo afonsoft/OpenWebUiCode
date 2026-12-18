@@ -106,4 +106,68 @@ public class CommandExpansionTests
             Assert.That(seenDir, Is.EqualTo("/work/dir"));
         });
     }
+
+    [Test]
+    public async Task Expand_ShellOn_BlocoVindoDosArgs_NaoExecuta()
+    {
+        var calls = 0;
+        var prompt = await CommandExpansion.ExpandAsync(
+            "Verifique $ARGUMENTS", "!`echo pwned`",
+            allowShell: true, workdir: "/tmp",
+            shellRunner: (_, _, _) =>
+            {
+                calls++;
+                return Task.FromResult("PWNED");
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(calls, Is.EqualTo(0));
+            Assert.That(prompt, Is.EqualTo("Verifique !`echo pwned`"));
+            Assert.That(prompt, Does.Not.Contain("<shell-output"));
+        });
+    }
+
+    [Test]
+    public async Task Expand_ShellOn_BlocoDoTemplatePodeInterpolarArgs()
+    {
+        string? seenCmd = null;
+        var prompt = await CommandExpansion.ExpandAsync(
+            "Resumo !`echo $1` fim", "abc",
+            allowShell: true, workdir: "/tmp",
+            shellRunner: (cmd, _, _) =>
+            {
+                seenCmd = cmd;
+                return Task.FromResult("OK");
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(seenCmd, Is.EqualTo("echo abc"));
+            Assert.That(prompt, Is.EqualTo(
+                "Resumo <shell-output cmd=\"echo abc\">OK</shell-output> fim"));
+        });
+    }
+
+    [Test]
+    public async Task Expand_ShellOn_SaidaDoShell_NaoViraNovoBlocoOuPlaceholder()
+    {
+        var calls = 0;
+        var prompt = await CommandExpansion.ExpandAsync(
+            "X !`echo primeiro`", string.Empty,
+            allowShell: true, workdir: "/tmp",
+            shellRunner: (_, _, _) =>
+            {
+                calls++;
+                return Task.FromResult("$ARGUMENTS !`echo segundo`");
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(prompt, Does.Contain("$ARGUMENTS !`echo segundo`"));
+            Assert.That(prompt, Does.Not.Contain("segundo</shell-output>"));
+        });
+    }
+
 }

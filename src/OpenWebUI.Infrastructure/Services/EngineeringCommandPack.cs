@@ -61,21 +61,21 @@ internal static class EngineeringCommandPack
         """;
 
     /// <summary>Entries embutidos, em ordem estável de exibição.</summary>
-    internal static IReadOnlyList<RepoEntry> Entries { get; } =
+    private static IReadOnlyList<RepoEntry> Entries { get; } =
     [
-        new RepoEntry("verify", "chat.cmd_pack_verify",
+        new("verify", "chat.cmd_pack_verify",
             "builtin:commands/verify.md", Verify, Scope: "builtin", Mode: "build"),
-        new RepoEntry("review", "chat.cmd_pack_review",
+        new("review", "chat.cmd_pack_review",
             "builtin:commands/review.md", Review, Scope: "builtin", Mode: "plan"),
-        new RepoEntry("security-review", "chat.cmd_pack_security_review",
+        new("security-review", "chat.cmd_pack_security_review",
             "builtin:commands/security-review.md", SecurityReview,
             Scope: "builtin", Mode: "plan"),
-        new RepoEntry("deep-research", "chat.cmd_pack_deep_research",
+        new("deep-research", "chat.cmd_pack_deep_research",
             "builtin:commands/deep-research.md", DeepResearch,
             Scope: "builtin", Mode: "plan"),
-        new RepoEntry("doctor", "chat.cmd_pack_doctor",
+        new("doctor", "chat.cmd_pack_doctor",
             "builtin:commands/doctor.md", Doctor, Scope: "builtin", Mode: "plan"),
-        new RepoEntry("init", "chat.cmd_pack_init",
+        new("init", "chat.cmd_pack_init",
             "builtin:commands/init.md", Init, Scope: "builtin", Mode: "build"),
     ];
 
