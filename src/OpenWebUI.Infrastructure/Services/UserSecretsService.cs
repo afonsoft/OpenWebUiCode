@@ -7,6 +7,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <param name="Source"><c>user</c> quando definido pelo usuário (override), <c>global</c> quando herdado do default do admin.</param>
 /// <param name="CreatedAt">Epoch seconds da criação.</param>
 /// <param name="UpdatedAt">Epoch seconds da última edição.</param>
+/// <param name="Scopes">Superfícies efetivas de injeção.</param>
 public sealed record SecretEntry(
     string Name,
     string Source,
@@ -15,6 +16,10 @@ public sealed record SecretEntry(
     IReadOnlyList<string>? Scopes = null);
 
 /// <summary>Valor persistido no kv (com timestamps para a listagem).</summary>
+/// <param name="Value">Valor write-only do secret.</param>
+/// <param name="CreatedAt">Epoch seconds da criação.</param>
+/// <param name="UpdatedAt">Epoch seconds da última edição.</param>
+/// <param name="Scopes">Superfícies permitidas; null é o formato legado (todas).</param>
 public sealed record StoredSecret(
     string Value,
     long CreatedAt,
@@ -40,7 +45,8 @@ public sealed class UserSecretsService(ConfigService config)
     public const string GlobalKey = "secrets";
 
     /// <summary>Scopes de processo suportados na v1.</summary>
-    public static readonly IReadOnlyList<string> AllScopes = ["shell", "terminal", "eval", "scm"];
+    public static IReadOnlyList<string> AllScopes { get; } =
+        Array.AsReadOnly(["shell", "terminal", "eval", "scm"]);
 
     /// <summary>Scope efetivo: null legado significa todos os scopes.</summary>
     public static IReadOnlyList<string> EffectiveScopes(IReadOnlyList<string>? scopes) =>
@@ -144,11 +150,13 @@ public sealed class UserSecretsService(ConfigService config)
         var merged = new Dictionary<string, SecretEntry>(StringComparer.Ordinal);
         foreach (var (name, s) in await GetGlobalSecretsAsync(ct))
         {
-            merged[name] = new SecretEntry(name, "global", s.CreatedAt, s.UpdatedAt, EffectiveScopes(s.Scopes));
+            merged[name] = new SecretEntry(
+                name, "global", s.CreatedAt, s.UpdatedAt, EffectiveScopes(s.Scopes));
         }
         foreach (var (name, s) in await GetUserSecretsAsync(userId, ct))
         {
-            merged[name] = new SecretEntry(name, "user", s.CreatedAt, s.UpdatedAt, EffectiveScopes(s.Scopes));
+            merged[name] = new SecretEntry(
+                name, "user", s.CreatedAt, s.UpdatedAt, EffectiveScopes(s.Scopes));
         }
         return merged.Values.OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
     }
@@ -156,7 +164,9 @@ public sealed class UserSecretsService(ConfigService config)
     /// <summary>Lista do nível global (admin) — sem valores.</summary>
     public async Task<IReadOnlyList<SecretEntry>> ListGlobalAsync(CancellationToken ct) =>
         (await GetGlobalSecretsAsync(ct))
-            .Select(kv => new SecretEntry(kv.Key, "global", kv.Value.CreatedAt, kv.Value.UpdatedAt, EffectiveScopes(kv.Value.Scopes)))
+            .Select(kv => new SecretEntry(
+                kv.Key, "global", kv.Value.CreatedAt, kv.Value.UpdatedAt,
+                EffectiveScopes(kv.Value.Scopes)))
             .OrderBy(e => e.Name, StringComparer.Ordinal)
             .ToList();
 

@@ -146,6 +146,11 @@ public class CoverageRound2Tests
         entry = (await svc.ListResolvedAsync("u1", default)).Single();
         Assert.That(entry.Scopes, Is.EqualTo(new[] { "eval" }));
         Assert.That((await svc.GetUserSecretsAsync("u1", default))["K"].Value, Is.EqualTo("v2"));
+
+        // Cache frio: o JSON persistido precisa desserializar o metadata.
+        var cold = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        Assert.That((await cold.GetUserSecretsAsync("u1", default))["K"].Scopes,
+            Is.EqualTo(new[] { "eval" }));
     }
 
 
