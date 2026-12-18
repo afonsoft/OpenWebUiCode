@@ -313,6 +313,28 @@ public class AgentModeTests
     }
 
     [Test]
+    public void ArgPattern_FileWrite_NormalizaTraversalLexico()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"src/../other/x.txt\"}"),
+                Is.EqualTo("write:other/**"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"src/../../outside/x.txt\"}"),
+                Is.EqualTo("write:../outside/**"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"./src/x.txt\"}"),
+                Is.EqualTo("write:src/**"));
+            var exploit = PermissionRuleset.ArgPattern(
+                "file_write", "{\"path\":\"src/../other/x.txt\"}");
+            Assert.That(OpenWebUI.Infrastructure.ChatTools.WorkspaceFiles
+                .GlobToRegex("file_write:write:src/**")
+                .IsMatch($"file_write:{exploit}"), Is.False);
+        });
+    }
+
+    [Test]
     public void ArgPattern_OutrasTools_Curinga() =>
         Assert.That(PermissionRuleset.ArgPattern("code_interpreter", "{}"), Is.EqualTo("*"));
 

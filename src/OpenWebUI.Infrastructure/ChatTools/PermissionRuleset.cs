@@ -338,8 +338,8 @@ public static class PermissionRuleset
             case "file_write":
             case "file_edit":
             {
-                var path = (TryGetString(argumentsJson, "path") ?? string.Empty)
-                    .Replace('\\', '/');
+                var path = NormalizePatternPath(
+                    TryGetString(argumentsJson, "path") ?? string.Empty);
                 var dir = path.Contains('/') ? path[..path.LastIndexOf('/')] : ".";
                 return $"write:{dir}/**";
             }
@@ -418,6 +418,64 @@ public static class PermissionRuleset
         return string.Equals(hostOnly, argPattern, StringComparison.Ordinal)
             ? [argPattern]
             : [argPattern, hostOnly];
+    }
+
+    /// <summary>
+    /// Normaliza separadores e resolve <c>.</c>/<c>..</c> lexicalmente antes
+    /// de derivar o diretório. Sem isso <c>src/../other/x</c> ainda começa
+    /// textualmente por <c>src/</c> e uma regra estreita de <c>src</c>
+    /// cobriria escrita em <c>other</c>.
+    /// </summary>
+    private static string NormalizePatternPath(string path)
+    {
+        var value = path.Replace('\\', '/');
+        var prefix = string.Empty;
+        var rest = value;
+        if (rest.StartsWith('/'))
+        {
+            prefix = "/";
+            rest = rest[1..];
+        }
+        else if (rest.Length > 1 && char.IsAsciiLetter(rest[0]) && rest[1] == ':')
+        {
+            prefix = rest[..2];
+            rest = rest[2..];
+            if (rest.StartsWith('/'))
+            {
+                prefix += "/";
+                rest = rest[1..];
+            }
+        }
+
+        var rooted = prefix.EndsWith('/');
+        var segments = new List<string>();
+        foreach (var segment in rest.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".")
+            {
+                continue;
+            }
+            if (segment != "..")
+            {
+                segments.Add(segment);
+                continue;
+            }
+            if (segments.Count > 0 && segments[^1] != "..")
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else if (!rooted)
+            {
+                segments.Add("..");
+            }
+        }
+
+        var joined = string.Join('/', segments);
+        if (prefix.Length == 0 || prefix.EndsWith('/'))
+        {
+            return prefix + joined;
+        }
+        return joined.Length == 0 ? prefix : prefix + "/" + joined;
     }
 
     /// <summary>Lê um campo string do JSON de argumentos (defensivo).</summary>
