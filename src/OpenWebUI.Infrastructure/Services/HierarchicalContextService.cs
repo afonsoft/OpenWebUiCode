@@ -15,7 +15,7 @@ namespace OpenWebUI.Infrastructure.Services;
 public sealed class HierarchicalContextService
 {
     /// <summary>Cap de caracteres lidos de cada arquivo de instrução.</summary>
-    public const int MaxInstructionFileChars = 4 * 1024;
+    private const int MaxInstructionFileChars = 4 * 1024;
 
     /// <summary>Cap total do bloco lazy adicionado a um output.</summary>
     public const int MaxInjectionChars = 8 * 1024;
@@ -272,9 +272,9 @@ public sealed class HierarchicalContextService
             return null;
         }
 
-        string relative;
         try
         {
+            string relative;
             var root = Path.GetFullPath(workspace);
             if (Path.IsPathRooted(input))
             {
@@ -386,7 +386,7 @@ public sealed class HierarchicalContextService
         try
         {
             var info = new FileInfo(path);
-            return info.Exists && info.LinkTarget is null;
+            return info is { Exists: true, LinkTarget: null };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }

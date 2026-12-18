@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -38,12 +37,11 @@ public class HierarchicalContextTests
         catch (IOException) { }
     }
 
-    private string WriteWorkspaceFile(string rel, string content)
+    private void WriteWorkspaceFile(string rel, string content)
     {
         var full = Path.Join(_workspace, rel.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, content);
-        return full;
     }
 
     [Test]
@@ -111,7 +109,8 @@ public class HierarchicalContextTests
         Assert.Multiple(() =>
         {
             Assert.That(first, Does.Contain("<path_scoped_instructions>"));
-            Assert.That(first!.IndexOf("regra src"), Is.LessThan(first.IndexOf("regra api")));
+            Assert.That(first!.IndexOf("regra src", StringComparison.Ordinal),
+                Is.LessThan(first.IndexOf("regra api", StringComparison.Ordinal)));
             Assert.That(second, Is.Null, "dedupe por arquivo no executor/run");
         });
     }
