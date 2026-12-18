@@ -10,7 +10,7 @@
 | Repository | `/home/ubuntu/repos/OpenWebUiCode` |
 | Branch | `devin/1797569964-otel-audit-minimal` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | `In implementation` |
+| Status | Done |
 
 ## 1. User Story
 
@@ -167,7 +167,7 @@ Erros esperados: 401 sem autenticação; 404 quando a run não existe ou não é
 - [x] **T3 — Red audit endpoint:** testes de owner/admin/outro usuário, ordenação e payload.
 - [x] **T4 — Green audit endpoint:** contrato + endpoint.
 - [x] **T5 — Docs/env:** variáveis e documentação EN/PT.
-- [ ] **T6 — Validação/PR:** build, testes focados, guards, CI/review.
+- [x] **T6 — Validação/PR:** build, testes focados, guards, CI/review.
 
 **7.1 Validation strategy**
 
@@ -187,14 +187,19 @@ Erros esperados: 401 sem autenticação; 404 quando a run não existe ou não é
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Acceptance criteria cobertos por testes passando.
-- [ ] Edge cases tratados.
-- [ ] Build/testes focados verdes e guards limpos.
-- [ ] Documentação EN/PT atualizada.
-- [ ] Nenhum secret/conteúdo sensível em telemetria, API, logs, testes ou docs.
-- [ ] PR aberto e CI/review acompanhados.
+- [x] Todos os requisitos implementados.
+- [x] Acceptance criteria cobertos por testes passando.
+- [x] Edge cases tratados.
+- [x] Build/testes focados verdes e guards limpos.
+- [x] Documentação EN/PT atualizada.
+- [x] Nenhum secret/conteúdo sensível em telemetria, API, logs, testes ou docs.
+- [x] PR aberto e CI/review acompanhados.
 
 ## Open Questions / Pending Ambiguity
 
 - OTLP/HTTP/protobuf, Prometheus endpoint e logs OTel ficam para evolução posterior conforme a infraestrutura real dos operadores.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/911 (merged)
+- CI pós-merge na `main` verificado verde.
