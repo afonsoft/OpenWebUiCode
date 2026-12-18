@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797578765-slash-control-plane` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -175,16 +175,16 @@ Erros permanecem os existentes: 401 sem autenticação; hooks da conta do servid
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `/` no composer, **when** o usuário digita `us`, **then** `/usage` aparece no autocomplete com descrição localizada.
-- [ ] **Given** `/help`, **when** enviado, **then** abre modal com tabela dos comandos e nenhuma mensagem/run é criada.
-- [ ] **Given** `/usage` num chat persistido, **when** enviado, **then** o modal mostra totais do chat e do mês/cap quando disponíveis.
-- [ ] **Given** `/model` ou `/mode`, **when** enviado sem chat, **then** mostra estado local sem erro de chat ausente.
-- [ ] **Given** `/permissions`, **when** enviado, **then** lista regras/aprovações sem expor valores sensíveis.
-- [ ] **Given** `/hooks`, **when** enviado com repo vinculado, **then** mostra hooks e estado trusted/userConfig; sem repo mostra mensagem clara.
-- [ ] **Given** `/tasks` sem snapshots, **when** enviado, **then** informa vazio sem falhar.
-- [ ] **Given** `/diff` com run ativa/recente, **when** enviado, **then** mostra branch/base/added/removed/arquivos; sem run mostra erro claro.
-- [ ] **Given** `/rewind`, **when** enviado, **then** lista checkpoints e informa que não reverte automaticamente.
-- [ ] **Given** qualquer comando de controle reconhecido, **when** enviado, **then** o histórico do chat não recebe mensagem de usuário nem assistant.
+- [x] **Given** `/` no composer, **when** o usuário digita `us`, **then** `/usage` aparece no autocomplete com descrição localizada.
+- [x] **Given** `/help`, **when** enviado, **then** abre modal com tabela dos comandos e nenhuma mensagem/run é criada.
+- [x] **Given** `/usage` num chat persistido, **when** enviado, **then** o modal mostra totais do chat e do mês/cap quando disponíveis.
+- [x] **Given** `/model` ou `/mode`, **when** enviado sem chat, **then** mostra estado local sem erro de chat ausente.
+- [x] **Given** `/permissions`, **when** enviado, **then** lista regras/aprovações sem expor valores sensíveis.
+- [x] **Given** `/hooks`, **when** enviado com repo vinculado, **then** mostra hooks e estado trusted/userConfig; sem repo mostra mensagem clara.
+- [x] **Given** `/tasks` sem snapshots, **when** enviado, **then** informa vazio sem falhar.
+- [x] **Given** `/diff` com run ativa/recente, **when** enviado, **then** mostra branch/base/added/removed/arquivos; sem run mostra erro claro.
+- [x] **Given** `/rewind`, **when** enviado, **then** lista checkpoints e informa que não reverte automaticamente.
+- [x] **Given** qualquer comando de controle reconhecido, **when** enviado, **then** o histórico do chat não recebe mensagem de usuário nem assistant.
 
 **Edge cases:**
 
@@ -204,7 +204,7 @@ Erros permanecem os existentes: 401 sem autenticação; hooks da conta do servid
 - [x] **T4 — Green API/modal:** contrato compartilhado, wrappers client e modal acessível.
 - [x] **T5 — Integração ChatView:** autocomplete, seleção, interceptação no envio e carregamento dos dados por comando.
 - [x] **T6 — i18n/docs/guards:** 8 locales, documentação EN/PT, Tailwind/drift guards.
-- [ ] **T7 — Validação/PR:** build, testes focados, suíte ampla/CI/review/pós-merge.
+- [x] **T7 — Validação/PR:** build, testes focados, suíte ampla/CI/review/pós-merge.
 
 **7.1 Validation strategy**
 
@@ -226,14 +226,20 @@ Erros permanecem os existentes: 401 sem autenticação; hooks da conta do servid
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Acceptance criteria cobertos por testes passando.
-- [ ] Edge cases tratados.
-- [ ] Build/testes focados verdes e guards limpos.
-- [ ] Documentação EN/PT atualizada.
-- [ ] Nenhum secret/conteúdo sensível em outputs, logs, testes ou docs.
-- [ ] PR aberto e CI/review acompanhados.
+- [x] Todos os requisitos implementados.
+- [x] Acceptance criteria cobertos por testes passando.
+- [x] Edge cases tratados.
+- [x] Build/testes focados verdes e guards limpos.
+- [x] Documentação EN/PT atualizada.
+- [x] Nenhum secret/conteúdo sensível em outputs, logs, testes ou docs.
+- [x] PR aberto e CI/review acompanhados.
 
 ## Open Questions / Pending Ambiguity
 
 Nenhuma bloqueante. O usuário aprovou a implementação sequencial das recomendações com “Aprovado, pode implementar”. Esta SPEC escolhe conscientemente uma v1 read-only/client-side porque os dados já existem em endpoints autenticados; um registry server-side dinâmico e comandos mutáveis ficam para evolução posterior.
+
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/913 (merged)
+- CI pós-merge na `main` verificado verde no commit `f2383676`.

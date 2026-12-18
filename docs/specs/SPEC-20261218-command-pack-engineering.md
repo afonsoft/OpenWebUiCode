@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797584056-command-pack-engineering` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -180,16 +180,16 @@ Erros permanecem: 401 sem auth; 404 command inexistente/chat inexistente; 400 pa
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** scan de workdir vazio, **when** `SkillDiscoveryService.Scan` executa, **then** os 6 commands embutidos existem com scope `builtin`.
-- [ ] **Given** command custom `review` no projeto, **when** scan/expand executa, **then** o corpo customizado vence o embutido.
-- [ ] **Given** usuário autenticado sem repo, **when** GET `/commands`, **then** recebe os embutidos; GET `/skills` continua 404 `bound:false`.
-- [ ] **Given** `/verify abc` expansion, **when** POST expand executa, **then** o prompt contém `abc` e `mode=build`.
-- [ ] **Given** `/review` expansion, **when** POST expand executa, **then** o prompt instrui não modificar arquivos e `mode=plan`.
-- [ ] **Given** `/security-review` expansion, **when** POST expand executa, **then** cobre authz/injection/secrets/trust boundaries e `mode=plan`.
-- [ ] **Given** `/deep-research` expansion, **when** POST expand executa, **then** exige fontes/citações e `mode=plan`.
-- [ ] **Given** `/init` expansion, **when** POST expand executa, **then** proíbe overwrite sem confirmação e `mode=build`.
-- [ ] **Given** autocomplete `/ver`, **when** catálogo carregado, **then** `/verify` aparece com descrição localizada e expande pelo endpoint existente.
-- [ ] **Given** `/help`, **when** catálogo carregado, **then** os commands embutidos aparecem sem criar mensagem/run.
+- [x] **Given** scan de workdir vazio, **when** `SkillDiscoveryService.Scan` executa, **then** os 6 commands embutidos existem com scope `builtin`.
+- [x] **Given** command custom `review` no projeto, **when** scan/expand executa, **then** o corpo customizado vence o embutido.
+- [x] **Given** usuário autenticado sem repo, **when** GET `/commands`, **then** recebe os embutidos; GET `/skills` continua 404 `bound:false`.
+- [x] **Given** `/verify abc` expansion, **when** POST expand executa, **then** o prompt contém `abc` e `mode=build`.
+- [x] **Given** `/review` expansion, **when** POST expand executa, **then** o prompt instrui não modificar arquivos e `mode=plan`.
+- [x] **Given** `/security-review` expansion, **when** POST expand executa, **then** cobre authz/injection/secrets/trust boundaries e `mode=plan`.
+- [x] **Given** `/deep-research` expansion, **when** POST expand executa, **then** exige fontes/citações e `mode=plan`.
+- [x] **Given** `/init` expansion, **when** POST expand executa, **then** proíbe overwrite sem confirmação e `mode=build`.
+- [x] **Given** autocomplete `/ver`, **when** catálogo carregado, **then** `/verify` aparece com descrição localizada e expande pelo endpoint existente.
+- [x] **Given** `/help`, **when** catálogo carregado, **then** os commands embutidos aparecem sem criar mensagem/run.
 
 **Edge cases:**
 
@@ -207,7 +207,7 @@ Erros permanecem: 401 sem auth; 404 command inexistente/chat inexistente; 400 pa
 - [x] **T2 — Green command pack:** implementar catálogo embutido, merge/precedência e disponibilidade sem repo.
 - [x] **T3 — Red UX/i18n/help:** testes falhando de badge/descrição localizada e help.
 - [x] **T4 — Green UX/i18n/help:** client merge/render/help, chaves nos 8 locales.
-- [ ] **T5 — Docs/validação/PR:** docs EN/PT, guards, build/testes, PR, CI/review/pós-merge.
+- [x] **T5 — Docs/validação/PR:** docs EN/PT, guards, build/testes, PR, CI/review/pós-merge.
 
 **7.1 Validation strategy**
 
@@ -224,3 +224,10 @@ Erros permanecem: 401 sem auth; 404 command inexistente/chat inexistente; 400 pa
 - Não modificar `.github/workflows/` nesta fatia.
 - Não commitar secrets, `.env`, `webui.db` ou bases SQLite.
 - Manter TDD red→green e documentação XML em APIs públicas.
+
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/914 (merged)
+- Follow-up de segurança exigido pelo edge case de shell expansion: https://github.com/afonsoft/OpenWebUiCode/pull/915 (merged)
+- CI pós-merge na `main` verificado verde no commit `2d2f30e5`.
