@@ -368,6 +368,9 @@
                                             @(isMine ? L["settings.cfg_source_user"] : L["settings.cfg_source_global"])
                                             · @DateTimeOffset.FromUnixTimeSeconds(entry.UpdatedAt).LocalDateTime.ToString("d")
                                         </div>
+                                        <div class="text-xs text-gray-400 font-mono">
+                                            @L["settings.secret_scopes"]: @string.Join(",", entry.Scopes ?? ["shell", "terminal", "eval", "scm"])
+                                        </div>
                                     </div>
                                     @if (isMine)
                                     {
@@ -392,14 +395,17 @@
                             <div class="field mt-2">
                                 <div class="field-label">@L["settings.secrets_add"]</div>
                                 <div class="flex gap-2 flex-wrap">
-                                    <input class="input flex-1 min-w-32 font-mono" @bind="_secretName" aria-label="@L["settings.secret_name_ph"]"
+                                    <input id="secret-name" class="input flex-1 min-w-32 font-mono" @bind="_secretName" aria-label="@L["settings.secret_name_ph"]"
                                            placeholder="@L["settings.secret_name_ph"]" spellcheck="false" />
-                                    <input class="input flex-1 min-w-32" type="password" autocomplete="off" @bind="_secretValue" aria-label="@L["settings.secret_value_ph"]"
+                                    <input id="secret-value" class="input flex-1 min-w-32" type="password" autocomplete="off" @bind="_secretValue" aria-label="@L["settings.secret_value_ph"]"
                                            placeholder="@L["settings.secret_value_ph"]" />
-                                    <button class="primary-btn flex-none" disabled="@(_secretsBusy || string.IsNullOrWhiteSpace(_secretName) || string.IsNullOrEmpty(_secretValue))"
+                                    <input id="secret-scopes" class="input flex-1 min-w-36 font-mono" @bind="_secretScopes" aria-label="@L["settings.secret_scopes_ph"]"
+                                           placeholder="@L["settings.secret_scopes_ph"]" spellcheck="false" />
+                                    <button id="secret-add" class="primary-btn flex-none" disabled="@(_secretsBusy || string.IsNullOrWhiteSpace(_secretName) || string.IsNullOrEmpty(_secretValue))"
                                             @onclick="AddSecretAsync">@L["common.add"]</button>
                                 </div>
                                 <div class="field-note">@L["settings.secrets_never_shown"]</div>
+                                <div class="field-note">@L["settings.secret_scopes_hint"]</div>
                             </div>
                         }
                     </SettingsSection>
@@ -1437,6 +1443,9 @@
                                                 <div class="text-xs text-gray-400">
                                                     @DateTimeOffset.FromUnixTimeSeconds(entry.UpdatedAt).LocalDateTime.ToString("d")
                                                 </div>
+                                                <div class="text-xs text-gray-400 font-mono">
+                                                    @L["settings.secret_scopes"]: @string.Join(",", entry.Scopes ?? ["shell", "terminal", "eval", "scm"])
+                                                </div>
                                             </div>
                                             <button type="button" class="msg-action danger" disabled="@_adminSecretsBusy"
                                                     aria-label="@($"{entry.Name} remove")"
@@ -1452,14 +1461,17 @@
                                         <div class="field-note">@_adminSecretsMessage</div>
                                     }
                                     <div class="flex gap-2 flex-wrap mt-1">
-                                        <input class="input flex-1 min-w-32 font-mono" @bind="_adminSecretName" aria-label="@L["settings.secret_name_ph"]"
+                                        <input id="admin-secret-name" class="input flex-1 min-w-32 font-mono" @bind="_adminSecretName" aria-label="@L["settings.secret_name_ph"]"
                                                placeholder="@L["settings.secret_name_ph"]" spellcheck="false" />
-                                        <input class="input flex-1 min-w-32" type="password" autocomplete="off" @bind="_adminSecretValue" aria-label="@L["settings.secret_value_ph"]"
+                                        <input id="admin-secret-value" class="input flex-1 min-w-32" type="password" autocomplete="off" @bind="_adminSecretValue" aria-label="@L["settings.secret_value_ph"]"
                                                placeholder="@L["settings.secret_value_ph"]" />
-                                        <button class="primary-btn flex-none" disabled="@(_adminSecretsBusy || string.IsNullOrWhiteSpace(_adminSecretName) || string.IsNullOrEmpty(_adminSecretValue))"
+                                        <input id="admin-secret-scopes" class="input flex-1 min-w-36 font-mono" @bind="_adminSecretScopes" aria-label="@L["settings.secret_scopes_ph"]"
+                                               placeholder="@L["settings.secret_scopes_ph"]" spellcheck="false" />
+                                        <button id="admin-secret-add" class="primary-btn flex-none" disabled="@(_adminSecretsBusy || string.IsNullOrWhiteSpace(_adminSecretName) || string.IsNullOrEmpty(_adminSecretValue))"
                                                 @onclick="AddAdminSecretAsync">@L["common.add"]</button>
                                     </div>
                                     <div class="field-note">@L["settings.secrets_never_shown"]</div>
+                                    <div class="field-note">@L["settings.secret_scopes_hint"]</div>
                                 }
                             </div>
                             <label class="toggle">
@@ -1812,6 +1824,7 @@
     private List<SecretEntryResponse>? _secrets;
     private string _secretName = string.Empty;
     private string _secretValue = string.Empty;
+    private string _secretScopes = string.Empty;
     private bool _secretsBusy;
     private string? _secretsMessage;
 
@@ -1835,7 +1848,7 @@
     {
         _secretsBusy = true;
         _secretsMessage = null;
-        var err = await Api.PutSecretAsync(_secretName.Trim(), _secretValue);
+        var err = await Api.PutSecretAsync(_secretName.Trim(), _secretValue, _secretScopes);
         _secretsBusy = false;
         if (err is not null)
         {
@@ -1844,6 +1857,7 @@
         }
         _secretName = string.Empty;
         _secretValue = string.Empty;
+        _secretScopes = string.Empty;
         await LoadSecretsAsync();
     }
 
@@ -2233,6 +2247,7 @@
     private List<SecretEntryResponse>? _adminSecrets;
     private string _adminSecretName = string.Empty;
     private string _adminSecretValue = string.Empty;
+    private string _adminSecretScopes = string.Empty;
     private bool _adminSecretsBusy;
     private string? _adminSecretsMessage;
 
@@ -2241,7 +2256,7 @@
     {
         _adminSecretsBusy = true;
         _adminSecretsMessage = null;
-        var err = await Api.PutGlobalSecretAsync(_adminSecretName.Trim(), _adminSecretValue);
+        var err = await Api.PutGlobalSecretAsync(_adminSecretName.Trim(), _adminSecretValue, _adminSecretScopes);
         _adminSecretsBusy = false;
         if (err is not null)
         {
@@ -2250,6 +2265,7 @@
         }
         _adminSecretName = string.Empty;
         _adminSecretValue = string.Empty;
+        _adminSecretScopes = string.Empty;
         _adminSecrets = await Api.GetGlobalSecretsAsync() ?? [];
     }
 

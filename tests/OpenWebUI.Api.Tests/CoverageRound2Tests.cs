@@ -148,6 +148,25 @@ public class CoverageRound2Tests
         Assert.That((await svc.GetUserSecretsAsync("u1", default))["K"].Value, Is.EqualTo("v2"));
     }
 
+
+    [Test]
+    public async Task SecretScopes_OverrideUserGlobal_EscopoDoUsuarioVence()
+    {
+        var db = NewDb();
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        Assert.That(await svc.SetGlobalAsync("K", "global", ["shell"], default), Is.Null);
+        Assert.That(await svc.SetUserAsync("u1", "K", "user", ["eval"], default), Is.Null);
+
+        var entry = (await svc.ListResolvedAsync("u1", default)).Single();
+        var resolved = (await svc.ResolveEntriesAsync("u1", default))["K"];
+        Assert.Multiple(() =>
+        {
+            Assert.That(entry.Scopes, Is.EqualTo(new[] { "eval" }));
+            Assert.That(resolved.Scopes, Is.EqualTo(new[] { "eval" }));
+            Assert.That(resolved.Value, Is.EqualTo("user"));
+        });
+    }
+
     // ---------------- AgentSecretsEnvService ----------------
 
     private AgentSecretsEnvService EnvSvc(AppDbContext db, out UserSecretsService secrets)

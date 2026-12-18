@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "Rejeitar",
   "customize.wiki_repo_invalid": "Use o formato owner/repo.",
   "customize.wiki_load_failed": "Não foi possível carregar a wiki deste repositório.",
-  "customize.wiki_refresh_failed": "Não foi possível enfileirar a atualização da wiki."
+  "customize.wiki_refresh_failed": "Não foi possível enfileirar a atualização da wiki.",
+  "settings.secret_scopes": "Escopos",
+  "settings.secret_scopes_ph": "escopos: shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "Escopos opcionais separados por vírgula. Vazio mantém os escopos atuais; novos secrets usam todos por padrão."
 }

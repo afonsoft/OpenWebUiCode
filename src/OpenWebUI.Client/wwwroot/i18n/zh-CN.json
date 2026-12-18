@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "拒绝",
   "customize.wiki_repo_invalid": "请使用 owner/repo 格式。",
   "customize.wiki_load_failed": "无法加载此仓库的 Wiki。",
-  "customize.wiki_refresh_failed": "无法将 Wiki 刷新加入队列。"
+  "customize.wiki_refresh_failed": "无法将 Wiki 刷新加入队列。",
+  "settings.secret_scopes": "",
+  "settings.secret_scopes_ph": "：shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "。；。"
 }

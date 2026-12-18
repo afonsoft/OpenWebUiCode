@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "Ablehnen",
   "customize.wiki_repo_invalid": "Verwenden Sie das Format owner/repo.",
   "customize.wiki_load_failed": "Wiki dieses Repositorys konnte nicht geladen werden.",
-  "customize.wiki_refresh_failed": "Wiki-Aktualisierung konnte nicht eingeplant werden."
+  "customize.wiki_refresh_failed": "Wiki-Aktualisierung konnte nicht eingeplant werden.",
+  "settings.secret_scopes": "Bereiche",
+  "settings.secret_scopes_ph": "Bereiche: shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "Optionale kommagetrennte Bereiche. Leer behält die aktuellen Bereiche; neue Secrets verwenden standardmäßig alle."
 }

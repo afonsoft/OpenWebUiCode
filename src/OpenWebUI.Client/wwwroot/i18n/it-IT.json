@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "Rifiuta",
   "customize.wiki_repo_invalid": "Usa il formato owner/repo.",
   "customize.wiki_load_failed": "Impossibile caricare la wiki di questo repository.",
-  "customize.wiki_refresh_failed": "Impossibile accodare l’aggiornamento della wiki."
+  "customize.wiki_refresh_failed": "Impossibile accodare l’aggiornamento della wiki.",
+  "settings.secret_scopes": "Ambiti",
+  "settings.secret_scopes_ph": "ambiti: shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "Ambiti facoltativi separati da virgole. Vuoto mantiene quelli attuali; i nuovi secret usano tutti gli ambiti."
 }

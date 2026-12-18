@@ -243,8 +243,11 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
 - **View de fonte markdown** — toggle view/source e copiar nas mensagens do
   assistente.
 - **Secrets de agente no env** — secrets chave→valor (global de admin +
-  override por usuário) injetados nos jobs `shell_exec` e no terminal; o token
-  do GitHub da integração entra por padrão.
+  override por usuário) injetados nas superfícies de processo do agente, com
+  escopos opcionais por secret (`shell`, `terminal`, `eval`, `scm`); secrets
+  legados sem escopo mantêm todos por compatibilidade. Escopos reduzem a
+  exposição, mas não são um proxy de credenciais. O token do GitHub da
+  integração entra por padrão.
 - **Loop visual do browser** — tools de browser via Playwright
   (`browser_navigate`/`browser_observe`/`browser_act`/`browser_screenshot`)
   com OCR local para loops de raciocínio visual.

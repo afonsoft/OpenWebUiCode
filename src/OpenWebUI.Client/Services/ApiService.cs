@@ -392,11 +392,13 @@ public class ApiService(HttpClient http, AuthService auth)
         SendAsync<List<SecretEntryResponse>>(HttpMethod.Get, "/api/v1/secrets");
 
     /// <summary>Upsert de secret do usuário — devolve o detail do 400 ou null no OK.</summary>
-    public async Task<string?> PutSecretAsync(string name, string value)
+    public async Task<string?> PutSecretAsync(
+        string name, string value, string? scopesCsv = null)
     {
         using var request = auth.CreateRequest(HttpMethod.Put,
             $"/api/v1/secrets/{Uri.EscapeDataString(name)}");
-        request.Content = JsonContent.Create(new SecretUpsertRequest(value), options: JsonOptions);
+        request.Content = JsonContent.Create(
+            new SecretUpsertRequest(value, ParseSecretScopes(scopesCsv)), options: JsonOptions);
         using var response = await http.SendAsync(request);
         if (response.IsSuccessStatusCode)
         {
@@ -405,6 +407,15 @@ public class ApiService(HttpClient http, AuthService auth)
         var node = await response.Content.ReadFromJsonAsync<JsonObject>(JsonOptions);
         return node?[DetailKey]?.GetValue<string>() ?? "Erro ao salvar o secret.";
     }
+
+    /// <summary>Normaliza CSV de scopes sem expor valores; vazio significa omissão.</summary>
+    private static IReadOnlyList<string>? ParseSecretScopes(string? scopesCsv) =>
+        string.IsNullOrWhiteSpace(scopesCsv)
+            ? null
+            : scopesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(scope => scope.ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
 
     /// <summary>Remove o secret do usuário (o global de mesmo nome volta a valer).</summary>
     public Task<bool> DeleteSecretAsync(string name) =>
@@ -453,11 +464,13 @@ public class ApiService(HttpClient http, AuthService auth)
         SendAsync<List<SecretEntryResponse>>(HttpMethod.Get, "/api/v1/configs/secrets");
 
     /// <summary>Upsert de secret global (admin) — devolve o detail do 400 ou null.</summary>
-    public async Task<string?> PutGlobalSecretAsync(string name, string value)
+    public async Task<string?> PutGlobalSecretAsync(
+        string name, string value, string? scopesCsv = null)
     {
         using var request = auth.CreateRequest(HttpMethod.Put,
             $"/api/v1/configs/secrets/{Uri.EscapeDataString(name)}");
-        request.Content = JsonContent.Create(new SecretUpsertRequest(value), options: JsonOptions);
+        request.Content = JsonContent.Create(
+            new SecretUpsertRequest(value, ParseSecretScopes(scopesCsv)), options: JsonOptions);
         using var response = await http.SendAsync(request);
         if (response.IsSuccessStatusCode)
         {

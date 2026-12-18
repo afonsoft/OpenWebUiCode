@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "却下",
   "customize.wiki_repo_invalid": "owner/repo 形式で指定してください。",
   "customize.wiki_load_failed": "このリポジトリのWikiを読み込めませんでした。",
-  "customize.wiki_refresh_failed": "Wikiの更新をキューに登録できませんでした。"
+  "customize.wiki_refresh_failed": "Wikiの更新をキューに登録できませんでした。",
+  "settings.secret_scopes": "ー",
+  "settings.secret_scopes_ph": "ー: shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "ー。ー、ーー。"
 }

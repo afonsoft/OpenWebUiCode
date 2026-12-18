@@ -1484,5 +1484,8 @@
   "customize.wiki_reject": "Reject",
   "customize.wiki_repo_invalid": "Use the owner/repo format.",
   "customize.wiki_load_failed": "Could not load this repository wiki.",
-  "customize.wiki_refresh_failed": "Could not queue the wiki refresh."
+  "customize.wiki_refresh_failed": "Could not queue the wiki refresh.",
+  "settings.secret_scopes": "Scopes",
+  "settings.secret_scopes_ph": "scopes: shell,terminal,eval,scm",
+  "settings.secret_scopes_hint": "Optional comma-separated scopes. Empty keeps the current scopes; new secrets default to all scopes."
 }
