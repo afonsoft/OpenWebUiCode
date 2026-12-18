@@ -10,7 +10,7 @@
 | Repository | `/home/ubuntu/repos/OpenWebUiCode` |
 | Branch | `devin/1797560400-secret-scope-inventory` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | `In implementation` |
+| Status | Done |
 
 ## 1. User Story
 
@@ -164,7 +164,7 @@ Erros esperados: 400 validação; 401 sem autenticação; 403 não admin no nív
 - [x] **T3 — Red env:** testes falhando de filtragem por superfície e scrub total.
 - [x] **T4 — Green env:** filtragem e wiring dos consumidores.
 - [x] **T5 — UI/i18n/docs:** inventário/campo CSV, locales e documentação EN/PT.
-- [ ] **T6 — Validação/PR:** build, testes focados, guards, CI/review.
+- [x] **T6 — Validação/PR:** build, testes focados, guards, CI/review.
 
 **7.1 Validation strategy**
 
@@ -184,14 +184,19 @@ Erros esperados: 400 validação; 401 sem autenticação; 403 não admin no nív
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Acceptance criteria cobertos por testes passando.
-- [ ] Edge cases tratados.
-- [ ] Build/testes focados verdes e guards limpos.
-- [ ] Documentação EN/PT atualizada.
-- [ ] Nenhum valor secret em API, logs, testes ou docs.
-- [ ] PR aberto e CI/review acompanhados.
+- [x] Todos os requisitos implementados.
+- [x] Acceptance criteria cobertos por testes passando.
+- [x] Edge cases tratados.
+- [x] Build/testes focados verdes e guards limpos.
+- [x] Documentação EN/PT atualizada.
+- [x] Nenhum valor secret em API, logs, testes ou docs.
+- [x] PR aberto e CI/review acompanhados.
 
 ## Open Questions / Pending Ambiguity
 
 - Defaults mais restritivos para novos secrets e escopo/proxy do PAT gerenciado serão decididos na próxima fatia, depois do inventário/scope compatível.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/909 (merged)
+- CI pós-merge na `main` verificado verde.
