@@ -5,6 +5,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Caching.Hybrid;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -14,15 +18,37 @@ using OpenWebUI.Api;
 using OpenWebUI.Api.Endpoints;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Api.Notifications;
+using OpenWebUI.Api.Telemetry;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Infrastructure.Services;
 using OpenWebUI.Infrastructure.Services.Image;
 using OpenWebUI.Infrastructure.Services.Video;
 using OpenWebUI.Infrastructure.Terminal;
 using OpenWebUI.Infrastructure.Lsp;
+using OpenWebUI.Infrastructure.Runs;
 using OpenWebUI.Application.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// OpenTelemetry é opt-in (SPEC-20261218-otel-audit-minimal RF-001):
+// sem configuração nenhum exporter/SDK é registrado.
+var openTelemetrySettings = OpenTelemetryConfiguration.Resolve(builder.Configuration);
+if (openTelemetrySettings.Enabled)
+{
+    builder.Services.AddOpenTelemetry()
+        .ConfigureResource(resource => resource.AddService(openTelemetrySettings.ServiceName))
+        .WithTracing(tracing => tracing
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddSource(AgentTelemetry.ActivitySourceName)
+            .AddProcessor(new SanitizingHttpActivityProcessor())
+            .AddOtlpExporter(options => options.Endpoint = openTelemetrySettings.Endpoint))
+        .WithMetrics(metrics => metrics
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddMeter(AgentTelemetry.MeterName)
+            .AddOtlpExporter(options => options.Endpoint = openTelemetrySettings.Endpoint));
+}
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Data Source=data/openwebui.db";
@@ -125,6 +151,11 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.Runs.AgentRunEventBus>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Runs.RunInterceptorRunner>();
 builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
     OpenWebUI.Infrastructure.Runs.TelemetryObserver>();
+if (openTelemetrySettings.Enabled)
+{
+    builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
+        OpenWebUI.Infrastructure.Runs.OpenTelemetryRunObserver>();
+}
 // Inbox de atenção: run.completed/failed → item persistido (SPEC-20261022 RF-C2).
 builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IAgentRunObserver,
     OpenWebUI.Infrastructure.Runs.AttentionObserver>();

@@ -365,3 +365,42 @@ public sealed record WorkspaceGitResponse(
     bool GitWrite = false,
     string? BaseRef = null,
     string? BaseSha = null);
+
+/// <summary>Metadata exportável de uma run para auditoria estrutural.</summary>
+/// <param name="Id">Identificador da run.</param>
+/// <param name="ChatId">Chat da run.</param>
+/// <param name="UserId">Dono da run.</param>
+/// <param name="Status">Status persistido.</param>
+/// <param name="Model">Modelo pedido.</param>
+/// <param name="CreatedAt">Criação (epoch seconds).</param>
+/// <param name="StartedAt">Início (epoch seconds), quando presente.</param>
+/// <param name="CompletedAt">Término (epoch seconds), quando presente.</param>
+/// <param name="Error">Erro final persistido, quando presente.</param>
+public sealed record RunAuditRunMetadata(
+    string Id,
+    string ChatId,
+    string UserId,
+    string Status,
+    string Model,
+    long CreatedAt,
+    long? StartedAt,
+    long? CompletedAt,
+    string? Error);
+
+/// <summary>Evento durável exportado na auditoria estrutural de uma run.</summary>
+/// <param name="Seq">Sequência monotônica na run.</param>
+/// <param name="Type">Tipo do evento.</param>
+/// <param name="CreatedAt">Criação (epoch seconds).</param>
+/// <param name="Payload">Payload já persistido/mascarado; objeto JSON quando parseável.</param>
+public sealed record RunAuditEvent(
+    long Seq,
+    string Type,
+    long CreatedAt,
+    JsonElement Payload);
+
+/// <summary>Exportação de auditoria estrutural de uma run.</summary>
+/// <param name="Run">Metadata da run.</param>
+/// <param name="Events">Eventos duráveis em ordem de sequência.</param>
+public sealed record RunAuditResponse(
+    RunAuditRunMetadata Run,
+    IReadOnlyList<RunAuditEvent> Events);

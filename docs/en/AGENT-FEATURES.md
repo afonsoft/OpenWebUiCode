@@ -382,6 +382,34 @@ or typed directly:
   probe is heuristic, so false positives/negatives remain possible and it does
   not replace permissions, sandboxing, or human review.
 
+
+### 17.1 OpenTelemetry & audit export
+
+- **OpenTelemetry is opt-in** and disabled by default. Set `OTEL_ENABLED=true`
+  (or `OpenTelemetry__Enabled=true`) to export traces and metrics over
+  OTLP/gRPC. Optional settings: `OTEL_SERVICE_NAME` /
+  `OpenTelemetry__ServiceName` (default `openwebui-dotnet`) and
+  `OTEL_EXPORTER_OTLP_ENDPOINT` / `OpenTelemetry__Endpoint` (default
+  `http://localhost:4317`). Invalid endpoint URLs fail startup explicitly.
+- Automatic instrumentation covers inbound ASP.NET Core requests and outbound
+  `HttpClient` calls. Agent runs add structural `agent.run`/`agent.tool` spans
+  plus `openwebui.agent.*` metrics for run/tool rate, outcome and duration.
+  Security decisions already present in run events are aggregated in
+  `openwebui.security.events`.
+- Metric labels are deliberately bounded (`outcome`, `tool_class`,
+  `security_event`, `decision`). Raw custom/MCP tool names, user ids, run ids,
+  URLs and error text are never metric labels. Prompt text, tool arguments,
+  tool output, secrets and full error messages are not copied into spans or
+  metrics. Exported HTTP span URLs are sanitized to remove query strings,
+  fragments and URI userinfo because query parameters often carry tokens.
+- `GET /api/v1/chats/{id}/runs/{runId}/audit` exports the durable structural
+  audit trail for one run to its owner or an admin: run metadata plus persisted
+  events ordered by sequence. It does not capture new content; it returns the
+  existing event payloads, which are already secret-scrubbed when persisted.
+- v1 does not export logs through OTel and does not ship backend-specific
+  dashboards or alerts. OTLP/gRPC is the supported exporter path; collectors
+  can forward to Jaeger, Tempo, Prometheus or another vendor-specific backend.
+
 ## 18. Workspace & UX refinements
 
 - **VS Code-style IDE** (`/ide`) — Explorer/Search/SCM/Outline/Zen views over
@@ -430,6 +458,7 @@ or typed directly:
 | Steer/queue | `POST /api/v1/chats/{id}/runs/{runId}/steer` |
 | Resume stream | `GET /api/v1/chats/{id}/runs/{runId}/stream?lastSeq=` |
 | Run diff | `GET /api/v1/chats/{id}/runs/{runId}/diff` |
+| Run audit export | `GET /api/v1/chats/{id}/runs/{runId}/audit` |
 | Children | `GET /api/v1/chats/{id}/children` |
 | Active runs | `GET /api/v1/chats/runs` |
 | Repo binding | `GET`/`PUT /api/v1/chats/{id}/workspace-repo` |
