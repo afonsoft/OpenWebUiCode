@@ -1073,6 +1073,17 @@ public class ApiService(HttpClient http, AuthService auth)
         SendAsync<WorkspaceGitResponse>(
             HttpMethod.Get, $"/api/v1/chats/{chatId}/runs/{runId}/diff");
 
+    /// <summary>Runs recentes do chat (máx. 20 no backend); lista vazia em falha de rede.</summary>
+    public async Task<List<ChatRunResponse>> GetChatRunsAsync(string chatId) =>
+        await SendAsync<List<ChatRunResponse>>(HttpMethod.Get,
+            $"/api/v1/chats/{Uri.EscapeDataString(chatId)}/runs") ?? [];
+
+    /// <summary>Hooks resolvidos do workspace do chat, com estado de trust.</summary>
+    public async Task<List<WorkspaceRepoHookResponse>> GetRepoHooksAsync(string? chatId = null) =>
+        await SendAsync<List<WorkspaceRepoHookResponse>>(HttpMethod.Get,
+            "/api/v1/workspace/repo/hooks"
+            + (chatId is null ? "" : ChatIdQueryStart + Uri.EscapeDataString(chatId))) ?? [];
+
     /// <summary>
     /// Lista consolidada das runs do usuário (console de runs paralelas —
     /// SPEC-20261010-parallel-runs-console): status + chat + hierarquia.

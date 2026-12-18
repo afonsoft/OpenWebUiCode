@@ -464,6 +464,32 @@ ou digitadas diretamente:
 
 ![Configurações → Manutenção](../screenshots/settings-maintenance.png)
 
+## 20. Control-plane de slash commands (transparência read-only)
+
+O composer tem um control-plane local separado dos comandos de repo que
+expandem prompt. Os comandos são resolvidos antes da criação da run: nunca
+viram mensagem de usuário/assistant, nunca entram no contexto do modelo e não
+gastam tokens. O resultado abre em um modal markdown efêmero com cópia.
+
+| Comando | Comportamento |
+|---|---|
+| `/help` | Lista comandos builtin de modo/ação e controle. |
+| `/context` | Mostra estado local do chat/run, modelo, modo, preset de aprovação e contagem de mensagens carregadas. |
+| `/usage` | Mostra uso do chat mais uso/cap do mês atual quando disponível. |
+| `/model` | Mostra o modelo efetivo, incluindo decomposição Fusion leader/sidekick. |
+| `/mode` | Mostra modo do agente e preset de aprovação. |
+| `/permissions` | Lista regras de permissão e aprovações duráveis. |
+| `/hooks` | Lista lifecycle hooks resolvidos com estado/escopo de trust. |
+| `/tasks` | Mostra os snapshots mais recentes de task lists do chat. |
+| `/diff` | Mostra branch/base/added/removed/arquivos da run ativa ou mais recente. |
+| `/rewind` | Lista checkpoints do workspace; nunca reverte automaticamente. |
+
+A v1 é intencionalmente read-only. `/usage`, `/hooks`, `/tasks`, `/diff` e
+`/rewind` exigem chat persistido; `/diff` também exige uma run ativa ou
+anterior. Alterar modelo/modo/permissões/hooks ou reverter checkpoint continua
+acontecendo apenas pela UI existente, com confirmação/autorização normais.
+
+
 ## Referência rápida de API
 
 | Superfície | Rota |
@@ -476,6 +502,7 @@ ou digitadas diretamente:
 | Filhos | `GET /api/v1/chats/{id}/children` |
 | Runs ativas | `GET /api/v1/chats/runs` |
 | Binding de repo | `GET`/`PUT /api/v1/chats/{id}/workspace-repo` |
+| Lifecycle hooks | `GET /api/v1/workspace/repo/hooks` |
 | Automações | `GET`/`POST`/`PUT`/`DELETE /api/v1/automations[/{id}]` (+ `/run`, `/run-now`) |
 | Combos | `GET`/`POST`/`PUT`/`DELETE /api/v1/combos[/{id}]` (+ `/{id}/status`) |
 | Personas | `GET`/`POST`/`PUT`/`DELETE /api/v1/agent-personas[/{id}]` (+ `/{id}/message`, `/{id}/audit`) |

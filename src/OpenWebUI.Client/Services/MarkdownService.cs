@@ -12,11 +12,25 @@ public static partial class MarkdownService
         .Build();
 
     private static readonly HtmlSanitizer Sanitizer = CreateSanitizer();
+    private static readonly HtmlSanitizer NoMediaSanitizer = CreateNoMediaSanitizer();
 
     /// <summary>Converte Markdown em HTML sanitizado.</summary>
     /// <param name="markdown">Texto em Markdown.</param>
     /// <returns>HTML seguro para injeção via MarkupString.</returns>
-    public static string ToHtml(string? markdown)
+    public static string ToHtml(string? markdown) =>
+        ToHtml(markdown, Sanitizer);
+
+    /// <summary>
+    /// Converte Markdown sem mídias embutidas. Usado em superfícies efêmeras
+    /// com dados de repositório ainda não confiáveis: impedir tags de mídia
+    /// evita requisições externas de rastreamento ao abrir o output.
+    /// </summary>
+    /// <param name="markdown">Texto em Markdown.</param>
+    /// <returns>HTML seguro para injeção via MarkupString.</returns>
+    public static string ToHtmlWithoutMedia(string? markdown) =>
+        ToHtml(markdown, NoMediaSanitizer);
+
+    private static string ToHtml(string? markdown, HtmlSanitizer sanitizer)
     {
         if (string.IsNullOrWhiteSpace(markdown))
         {
@@ -24,7 +38,7 @@ public static partial class MarkdownService
         }
 
         var html = Markdown.ToHtml(markdown, Pipeline);
-        return OpenLinksInNewTab(Sanitizer.Sanitize(html));
+        return OpenLinksInNewTab(sanitizer.Sanitize(html));
     }
 
     /// <summary>
@@ -53,6 +67,24 @@ public static partial class MarkdownService
         var sanitizer = new HtmlSanitizer();
         sanitizer.AllowedAttributes.Add("class");
         sanitizer.AllowedAttributes.Add("id");
+        return sanitizer;
+    }
+
+    /// <summary>
+    /// Cria sanitizer sem mídias embutidas ou frames — tags que disparam
+    /// requisições externas apenas por renderizarem na tela.
+    /// </summary>
+    private static HtmlSanitizer CreateNoMediaSanitizer()
+    {
+        var sanitizer = CreateSanitizer();
+        foreach (var tag in new[]
+        {
+            "img", "picture", "video", "audio", "source", "track",
+            "iframe", "embed", "object", "svg",
+        })
+        {
+            sanitizer.AllowedTags.Remove(tag);
+        }
         return sanitizer;
     }
 }

@@ -451,6 +451,32 @@ or typed directly:
 
 ![Settings → Manutenção](../screenshots/settings-maintenance.png)
 
+## 20. Slash control-plane (read-only transparency)
+
+The composer has a local control-plane separate from prompt-expanding repo
+commands. Commands are resolved before a run is created: they never become a
+user/assistant message, never enter the model context and do not spend tokens.
+The result opens in an ephemeral markdown modal with copy support.
+
+| Command | Behavior |
+|---|---|
+| `/help` | Lists builtin mode/action and control commands. |
+| `/context` | Shows local chat/run state, model, mode, approval preset and loaded message count. |
+| `/usage` | Shows chat usage plus current-month usage and cap when available. |
+| `/model` | Shows the effective model, including Fusion leader/sidekick decomposition. |
+| `/mode` | Shows agent mode and approval preset. |
+| `/permissions` | Lists permission rules and durable approvals. |
+| `/hooks` | Lists resolved lifecycle hooks with trust state/scope. |
+| `/tasks` | Shows the latest task-list snapshots of the chat. |
+| `/diff` | Shows branch/base/added/removed/files for the active or latest run. |
+| `/rewind` | Lists workspace checkpoints; it never reverts automatically. |
+
+v1 is intentionally read-only. `/usage`, `/hooks`, `/tasks`, `/diff` and
+`/rewind` require a persisted chat; `/diff` also needs an active or previous
+run. Mutating model/mode/permissions/hooks or reverting a checkpoint still
+happens only through the existing UI with its normal confirmation/authorization.
+
+
 ## API quick reference
 
 | Surface | Route |
@@ -463,6 +489,7 @@ or typed directly:
 | Children | `GET /api/v1/chats/{id}/children` |
 | Active runs | `GET /api/v1/chats/runs` |
 | Repo binding | `GET`/`PUT /api/v1/chats/{id}/workspace-repo` |
+| Lifecycle hooks | `GET /api/v1/workspace/repo/hooks` |
 | Automations | `GET`/`POST`/`PUT`/`DELETE /api/v1/automations[/{id}]` (+ `/run`, `/run-now`) |
 | Combos | `GET`/`POST`/`PUT`/`DELETE /api/v1/combos[/{id}]` (+ `/{id}/status`) |
 | Personas | `GET`/`POST`/`PUT`/`DELETE /api/v1/agent-personas[/{id}]` (+ `/{id}/message`, `/{id}/audit`) |
