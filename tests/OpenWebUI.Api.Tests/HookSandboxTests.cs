@@ -34,6 +34,7 @@ public class HookSandboxTests
     [TearDown]
     public void TearDown()
     {
+        CommandHookRunner.BwrapResolver = BwrapBuilder.FindBwrap;
         Environment.SetEnvironmentVariable("PATH", _originalPath);
         if (Directory.Exists(_dir))
         {
@@ -57,10 +58,6 @@ public class HookSandboxTests
         {
             Assert.Ignore("fake bwrap depende de shell script — só Linux.");
         }
-        if (BwrapBuilder.FindBwrap() is not null)
-        {
-            Assert.Ignore("bwrap real instalado — o fake competiria com ele.");
-        }
         var log = Path.Combine(_dir, "bwrap-args.log");
         var envLog = Path.Combine(_dir, "bwrap-env.log");
         var bwrap = Path.Combine(_bin, "bwrap");
@@ -79,6 +76,7 @@ public class HookSandboxTests
         }
         Environment.SetEnvironmentVariable("PATH",
             _bin + Path.PathSeparator + (_originalPath ?? string.Empty));
+        CommandHookRunner.BwrapResolver = () => bwrap;
         return log;
     }
 
@@ -438,11 +436,7 @@ public class HookSandboxTests
     {
         // Covers RF-004/RF-005/AC-05: sem bwrap o hook executa uma vez e a
         // auditoria deixa explícito que não houve confinamento.
-        if (BwrapBuilder.FindBwrap() is not null)
-        {
-            Assert.Ignore("requer ausência de bwrap real no ambiente.");
-        }
-        Environment.SetEnvironmentVariable("PATH", _bin);
+        CommandHookRunner.BwrapResolver = () => null;
         var hookDir = Path.Combine(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
         await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
@@ -505,11 +499,7 @@ public class HookSandboxTests
     public async Task Runner_SemBwrap_FallbackDiretoComModoDegraded()
     {
         // Covers RF-004/AC-05: ausência do bwrap degrada sem bloquear o hook.
-        if (BwrapBuilder.FindBwrap() is not null)
-        {
-            Assert.Ignore("requer ausência de bwrap real no ambiente.");
-        }
-        Environment.SetEnvironmentVariable("PATH", _bin);
+        CommandHookRunner.BwrapResolver = () => null;
         var runner = new CommandHookRunner();
 
         var raw = await runner.ExecAsync(Cmd("printf ok"),
@@ -568,14 +558,9 @@ public class HookSandboxTests
         {
             Assert.Ignore("execução POSIX depende de Linux.");
         }
-        if (BwrapBuilder.FindBwrap() is not null)
-        {
-            Assert.Ignore("bwrap real instalado — não simula falha de spawn.");
-        }
         var bwrap = Path.Combine(_bin, "bwrap");
         await File.WriteAllTextAsync(bwrap, "not executable");
-        Environment.SetEnvironmentVariable("PATH",
-            _bin + Path.PathSeparator + (_originalPath ?? string.Empty));
+        CommandHookRunner.BwrapResolver = () => bwrap;
         var countFile = Path.Combine(_dir, "count");
         var runner = new CommandHookRunner();
 
