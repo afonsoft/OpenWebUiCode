@@ -494,11 +494,12 @@ public sealed class ContextCompactionService(
                         + entry.Name + " se o restante for necessário]";
                 }
                 var section = $"## Skill reidratada: {entry.Name}\n{body}";
-                if (chars + section.Length > MaxRehydratedSkillsBlockChars)
+                var projectedChars = chars + section.Length + 2; // separador "\n\n" do join
+                if (projectedChars > MaxRehydratedSkillsBlockChars)
                 {
                     break;
                 }
-                chars += section.Length;
+                chars = projectedChars;
                 lines.Add(section);
                 included++;
             }

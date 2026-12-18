@@ -73,7 +73,7 @@ public class CompactionSkillRehydrationTests
         return (compaction, config, db);
     }
 
-    private List<ChatCompletionMessage> BuildHistoryWithSkill(params string[] skillNames)
+    private static List<ChatCompletionMessage> BuildHistoryWithSkill(params string[] skillNames)
     {
         var calls = "[" + string.Join(",", skillNames.Select((name, i) =>
             "{\"id\":\"c" + i + "\",\"type\":\"function\",\"function\":{\"name\":\"builtin_skill\",\"arguments\":\"{\\\"name\\\":\\\"" + name + "\\\"}\"}}")) + "]";
