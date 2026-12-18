@@ -220,6 +220,17 @@ Chats longos são compactados dentro do pipeline: os turnos antigos são
 resumidos pelo modelo configurado e um cutoff por chat (`chat:{id}:compact.*`)
 faz a próxima run reprocessar `[resumo] + cauda` em vez do histórico inteiro.
 
+Skills carregadas por `builtin:skill` sobrevivem proceduralmente à compactação:
+o compactador preserva mecanicamente apenas os nomes, e a mensagem sintética de
+resumo (`role=user`) resolve a entrada atual do catálogo quando a janela
+compactada é aplicada — o conteúdo não é elevado ao system prompt. Skills
+ocultas, desabilitadas pelo admin, negadas por policy ou `autoinvoke` não são
+duplicadas por esse caminho. A reidratação é limitada a 3 skills, 2.000
+caracteres por corpo e 5.000 caracteres no bloco total; skills truncadas podem
+ser recarregadas explicitamente com `builtin:skill`. O texto da skill nunca é
+executado. Corpos colados manualmente pelo gatilho `!skill` do composer ficam
+fora da v1 porque viram texto comum do usuário, sem proveniência confiável.
+
 ## 9. Retenção de dados
 
 `RetentionService` (tick de 24h) mantém o SQLite enxuto:

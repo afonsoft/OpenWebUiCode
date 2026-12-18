@@ -155,6 +155,62 @@ public class ContextCompactionTests
     }
 
     [Test]
+    public async Task MaybeCompact_ComSkillToolCall_PreservaNomesNoKv()
+    {
+        await using var db = NewDb();
+        db.Users.Add(new User { Id = "u1", Name = "U1", Email = "u1@t.local", Role = "user" });
+        db.Chats.Add(new Chat { Id = "c1", UserId = "u1", Title = "t" });
+        await db.SaveChangesAsync();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("compaction:threshold", 10);
+        await config.SetAsync("compaction:tail_messages", 2);
+        var svc = NewService(db, new FakeSummarizer("RESUMO"), config);
+        const string calls = """
+            [{"id":"call1","type":"function","function":{"name":"builtin_skill","arguments":"{\"name\":\"repo-rules\"}"}},
+             {"id":"call2","type":"function","function":{"name":"builtin:skill","arguments":{"name":"REPO-RULES"}}},
+             {"id":"call3","type":"function","function":{"name":"skill","arguments":"{\"name\":\"second-skill\"}"}}]
+            """;
+        var history = Msgs(10, 5);
+        history[1] = new ChatCompletionMessage(
+            "assistant", "carregando skill", ToolCallsJson: calls);
+
+        Assert.That(await svc.MaybeCompactAsync(
+            "c1", history, "m", CancellationToken.None), Is.True);
+
+        var kv = await config.GetAsync<System.Text.Json.JsonElement>(
+            "chat:c1:compaction", default);
+        var names = kv.GetProperty("skillNames").EnumerateArray()
+            .Select(e => e.GetString()).ToArray();
+        Assert.That(names, Is.EqualTo((string[])["repo-rules", "second-skill"]));
+    }
+
+    [Test]
+    public async Task MaybeCompact_ComSkillCallMalformada_IgnoraSemFalhar()
+    {
+        await using var db = NewDb();
+        db.Users.Add(new User { Id = "u1", Name = "U1", Email = "u1@t.local", Role = "user" });
+        db.Chats.Add(new Chat { Id = "c1", UserId = "u1", Title = "t" });
+        await db.SaveChangesAsync();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("compaction:threshold", 10);
+        await config.SetAsync("compaction:tail_messages", 2);
+        var svc = NewService(db, new FakeSummarizer("RESUMO"), config);
+        var history = Msgs(10, 5);
+        history[1] = new ChatCompletionMessage(
+            "assistant", "call quebrada",
+            ToolCallsJson: """[{"function":{"name":"builtin_skill","arguments":"{bad json"}}]""");
+
+        Assert.That(await svc.MaybeCompactAsync(
+            "c1", history, "m", CancellationToken.None), Is.True);
+
+        var kv = await config.GetAsync<System.Text.Json.JsonElement>(
+            "chat:c1:compaction", default);
+        Assert.That(
+            !kv.TryGetProperty("skillNames", out var names)
+            || names.GetArrayLength() == 0, Is.True);
+    }
+
+    [Test]
     public async Task MaybeCompact_SummarizerNullNaoQuebra()
     {
         await using var db = NewDb();
