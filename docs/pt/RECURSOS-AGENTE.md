@@ -526,6 +526,25 @@ acontecendo apenas pela UI existente, com confirmação/autorização normais.
 
 
 
+## 20.1 Slash commands de conversação (`/ask`, `/btw`)
+
+`/ask` e `/btw` são comandos efêmeros de conversação, diferentes tanto do
+control-plane read-only quanto dos repo commands que expandem prompt. Eles
+chamam o endpoint SSE de completion já existente, mas o request é construído
+sem `ToolIds`: o modelo não consegue executar tools nessa
+chamada one-shot. Pergunta e resposta nunca viram mensagens do chat, nunca
+criam run, não mudam modo do agente/preset de aprovação e aparecem apenas no
+modal markdown efêmero.
+
+| Comando | Contexto enviado | Uso pretendido |
+|---|---|---|
+| `/ask <pergunta>` | Instrução de sistema read-only, até 12 mensagens user/assistant recentes já carregadas no client, limitadas a 24.000 caracteres, mais a pergunta. | Perguntar sobre a conversa atual sem adicionar a troca permanentemente a ela. |
+| `/btw <pergunta>` | Instrução de sistema read-only mais apenas a pergunta; sem histórico do chat. | Pergunta lateral barata que não polui nem depende do contexto principal. |
+
+A v1 agrega o stream SSE e exibe o markdown final ao terminar; ela não cria
+subagente/fork no servidor nem fornece tools read-only de workspace. Pergunta
+vazia é rejeitada localmente antes de qualquer chamada HTTP.
+
 ## 21. Command pack de engenharia
 
 O servidor traz seis slash commands de expansão de prompt como defaults de

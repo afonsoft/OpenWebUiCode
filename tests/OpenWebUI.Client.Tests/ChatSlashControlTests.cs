@@ -36,10 +36,10 @@ public sealed class ChatSlashControlTests
         Content = new StringContent(string.Empty, Encoding.UTF8, "application/json"),
     };
 
-    private static object Chat() => new
+    private static object Chat(object[]? messages = null) => new
     {
         id = "c1", title = "Chat de teste", models = new[] { "gpt-test" },
-        messages = Array.Empty<object>(), pinned = false, archived = false,
+        messages = messages ?? Array.Empty<object>(), pinned = false, archived = false,
         tags = Array.Empty<string>(), folderId = (string?)null, shareId = (string?)null,
         toolIds = Array.Empty<string>(), createdAt = 1L, updatedAt = 1L,
         approvalPreset = "smart", mode = "build", parentChatId = (string?)null,
@@ -48,7 +48,9 @@ public sealed class ChatSlashControlTests
     };
 
     private static HttpResponseMessage Route(
-        HttpRequestMessage req, List<string> messagePosts)
+        HttpRequestMessage req, List<string> messagePosts,
+        object[]? chatMessages = null, List<string>? completionPayloads = null,
+        bool completionFails = false)
     {
         var path = req.RequestUri?.AbsolutePath ?? "";
         if (req.Method == HttpMethod.Post && path == "/api/v1/chats/c1/messages")
@@ -56,7 +58,26 @@ public sealed class ChatSlashControlTests
             messagePosts.Add(path);
             return Json(new { id = "run-unexpected" });
         }
-        if (path == "/api/v1/chats/c1") return Json(Chat());
+        if (req.Method == HttpMethod.Post && path == "/api/chat/completions")
+        {
+            completionPayloads?.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            if (completionFails)
+            {
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                };
+            }
+            var chunk = JsonSerializer.Serialize(new
+            {
+                choices = new[] { new { delta = new { content = "resposta efêmera" } } },
+            });
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"data: {chunk}\n\n", Encoding.UTF8, "text/event-stream"),
+            };
+        }
+        if (path == "/api/v1/chats/c1") return Json(Chat(chatMessages));
         if (path == "/api/v1/chats/c1/workspace-repo")
             return Json(new { binding = (object?)null, source = "none" });
         if (path == "/api/v1/chats/c1/runs/active") return EmptyOk();
@@ -182,12 +203,17 @@ public sealed class ChatSlashControlTests
         return Json(new { });
     }
 
-    private static BunitContext Setup(out List<string> messagePosts)
+    private static BunitContext Setup(
+        out List<string> messagePosts,
+        object[]? chatMessages = null,
+        List<string>? completionPayloads = null,
+        bool completionFails = false)
     {
         var posts = new List<string>();
         var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        var http = new HttpClient(new FakeHandler(req => Route(req, posts)))
+        var http = new HttpClient(new FakeHandler(
+            req => Route(req, posts, chatMessages, completionPayloads, completionFails)))
         {
             BaseAddress = new Uri("http://localhost/"),
         };
@@ -228,6 +254,8 @@ public sealed class ChatSlashControlTests
             var dialog = cut.Find("[role=dialog][aria-label='/help']");
             Assert.That(dialog.TextContent, Does.Contain("chat.slash_help_title"));
             Assert.That(dialog.TextContent, Does.Contain("/verify"));
+            Assert.That(dialog.TextContent, Does.Contain("/ask"));
+            Assert.That(dialog.TextContent, Does.Contain("/btw"));
             Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
             Assert.That(posts, Is.Empty);
         }, TimeSpan.FromSeconds(5));
@@ -349,6 +377,139 @@ public sealed class ChatSlashControlTests
                 Does.Contain("gpt-test"));
             Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
             Assert.That(posts, Is.Empty);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void AskDigitado_UsaContextoLimitadoSemCriarRun()
+    {
+        var completions = new List<string>();
+        var messages = new object[]
+        {
+            new { id = "m1", role = "user", content = "contexto principal", model = (string?)null, timestamp = 1L, parentId = (string?)null },
+        };
+        using var ctx = Setup(out var posts, messages, completions);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/ask resuma o contexto");
+        textarea.KeyDown("Enter");
+
+        cut.WaitForAssertion(() =>
+        {
+            var dialog = cut.Find("[role=dialog][aria-label='/ask']");
+            Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
+            Assert.That(posts, Is.Empty);
+            Assert.That(completions.Count, Is.EqualTo(1));
+        }, TimeSpan.FromSeconds(5));
+
+        using var doc = JsonDocument.Parse(completions[0]);
+        var payloadMessages = doc.RootElement.GetProperty("messages").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(payloadMessages.Any(m => m.GetProperty("content").GetString() == "contexto principal"), Is.True);
+            Assert.That(payloadMessages.Last().GetProperty("content").GetString(), Is.EqualTo("resuma o contexto"));
+            Assert.That(!doc.RootElement.TryGetProperty("toolIds", out var toolIds)
+                || toolIds.ValueKind == JsonValueKind.Null, Is.True);
+        });
+    }
+
+    [Test]
+    public void BtwDigitado_NaoUsaHistoricoNemCriaRun()
+    {
+        var completions = new List<string>();
+        var messages = new object[]
+        {
+            new { id = "m1", role = "user", content = "contexto principal", model = (string?)null, timestamp = 1L, parentId = (string?)null },
+        };
+        using var ctx = Setup(out var posts, messages, completions);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/btw pergunta lateral");
+        textarea.KeyDown("Enter");
+
+        cut.WaitForAssertion(() =>
+        {
+            var dialog = cut.Find("[role=dialog][aria-label='/btw']");
+            Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
+            Assert.That(posts, Is.Empty);
+            Assert.That(completions.Count, Is.EqualTo(1));
+        }, TimeSpan.FromSeconds(5));
+
+        using var doc = JsonDocument.Parse(completions[0]);
+        var payloadMessages = doc.RootElement.GetProperty("messages").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(payloadMessages.Length, Is.EqualTo(2));
+            Assert.That(payloadMessages.Any(m => m.GetProperty("content").GetString() == "contexto principal"), Is.False);
+            Assert.That(payloadMessages.Last().GetProperty("content").GetString(), Is.EqualTo("pergunta lateral"));
+        });
+    }
+
+    [Test]
+    public async Task AskSemPergunta_NaoChamaCompletionNemRun()
+    {
+        var completions = new List<string>();
+        using var ctx = Setup(out var posts, completionPayloads: completions);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/ask");
+        textarea.KeyDown("Enter");
+        await Task.Delay(200);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(completions, Is.Empty);
+            Assert.That(posts, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Autocomplete_MostraAskEBtw()
+    {
+        using var ctx = Setup(out _);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+
+        textarea.Input("/as");
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.FindAll("[role=option]").Select(o => o.TextContent),
+                Has.Some.Contains("/ask")), TimeSpan.FromSeconds(5));
+        textarea.Input("/bt");
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.FindAll("[role=option]").Select(o => o.TextContent),
+                Has.Some.Contains("/btw")), TimeSpan.FromSeconds(5));
+    }
+
+    [Test]
+    public void AskFalhaNaCompletion_NaoDeixaModalParcialNemCriaRun()
+    {
+        var completions = new List<string>();
+        using var ctx = Setup(out var posts, completionPayloads: completions, completionFails: true);
+        var cut = ctx.Render<ChatView>(p => p.Add(c => c.ChatId, "c1"));
+        var textarea = cut.Find("textarea");
+        cut.WaitForAssertion(() =>
+            Assert.That(textarea.GetAttribute("disabled"), Is.Null), TimeSpan.FromSeconds(5));
+
+        textarea.Input("/ask resuma");
+        textarea.KeyDown("Enter");
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(completions.Count, Is.EqualTo(1));
+                Assert.That(posts, Is.Empty);
+                Assert.That(cut.FindAll("[role=dialog][aria-label='/ask']"), Is.Empty);
+            });
         }, TimeSpan.FromSeconds(5));
     }
 

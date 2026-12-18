@@ -1498,6 +1498,8 @@
   "chat.cmd_slash_tasks": "Zeigen Sie die neuesten Aufgabenlisten an",
   "chat.cmd_slash_diff": "Zeigt die Diff-Zusammenfassung des aktiven oder letzten Laufs an",
   "chat.cmd_slash_rewind": "Arbeitsbereichsprüfpunkte auflisten, ohne sie wiederherzustellen",
+  "chat.cmd_slash_ask": "Eine schreibgeschützte Frage mit aktuellem Kontext stellen",
+  "chat.cmd_slash_btw": "Eine flüchtige Nebenfrage ohne Verlauf stellen",
   "chat.cmd_pack_verify": "Änderungen mit Nachweisen validieren",
   "chat.cmd_pack_review": "Diff auf Korrektheit und Regressionen prüfen",
   "chat.cmd_pack_security_review": "Diff auf konkrete Sicherheitsprobleme prüfen",
@@ -1505,6 +1507,7 @@
   "chat.cmd_pack_doctor": "Agent- und Workspace-Setup diagnostizieren",
   "chat.cmd_pack_init": "Prägnante Agent-Anweisungen initialisieren",
   "chat.src_control": "control",
+  "chat.src_conversation": "Konversation",
   "chat.src_pack": "Paket",
   "chat.slash_help_title": "Slash-Befehle",
   "chat.slash_command": "Befehl",
@@ -1567,5 +1570,7 @@
   "chat.slash_requires_run": "Dieser Befehl erfordert eine aktive oder vorherige Ausführung in diesem Chat.",
   "chat.slash_command_failed": "Der Slash-Befehl konnte nicht ausgeführt werden.",
   "chat.slash_unknown": "Unbekannter Slash-Steuerbefehl.",
+  "chat.slash_question_required": "Gib eine Frage nach dem Befehl ein.",
+  "chat.slash_conversation_loading": "Modell wird flüchtig abgefragt…",
   "chat.slash_label_repo": "Repository"
 }

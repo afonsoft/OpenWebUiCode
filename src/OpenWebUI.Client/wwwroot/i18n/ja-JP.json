@@ -1498,6 +1498,8 @@
   "chat.cmd_slash_tasks": "最新のタスクリストを表示する",
   "chat.cmd_slash_diff": "アクティブな実行または最新の実行の差分概要を表示します",
   "chat.cmd_slash_rewind": "元に戻さずにワークスペースのチェックポイントをリストする",
+  "chat.cmd_slash_ask": "最近のコンテキストで読み取り専用の質問をする",
+  "chat.cmd_slash_btw": "履歴なしで一時的な補足質問をする",
   "chat.cmd_pack_verify": "証拠付きで変更を検証",
   "chat.cmd_pack_review": "正確性とリグレッションについて差分をレビュー",
   "chat.cmd_pack_security_review": "具体的なセキュリティ問題について差分をレビュー",
@@ -1505,6 +1507,7 @@
   "chat.cmd_pack_doctor": "エージェントとワークスペースの設定を診断",
   "chat.cmd_pack_init": "簡潔なエージェント指示を初期化",
   "chat.src_control": "control",
+  "chat.src_conversation": "会話",
   "chat.src_pack": "パック",
   "chat.slash_help_title": "スラッシュコマンド",
   "chat.slash_command": "コマンド",
@@ -1567,5 +1570,7 @@
   "chat.slash_requires_run": "このコマンドには、このチャットでのアクティブな実行または以前の実行が必要です。",
   "chat.slash_command_failed": "スラッシュコマンドを完了できませんでした。",
   "chat.slash_unknown": "不明なスラッシュ制御コマンドです。",
+  "chat.slash_question_required": "コマンドの後に質問を入力してください。",
+  "chat.slash_conversation_loading": "モデルに一時的に問い合わせています…",
   "chat.slash_label_repo": "リポジトリ"
 }

@@ -1498,6 +1498,8 @@
   "chat.cmd_slash_tasks": "Mostra gli ultimi elenchi di attività",
   "chat.cmd_slash_diff": "Mostra il riepilogo delle differenze della corsa attiva o più recente",
   "chat.cmd_slash_rewind": "Elenca i checkpoint dell'area di lavoro senza ripristinare",
+  "chat.cmd_slash_ask": "Fai una domanda di sola lettura con il contesto recente",
+  "chat.cmd_slash_btw": "Fai una domanda laterale effimera senza cronologia",
   "chat.cmd_pack_verify": "Convalidare le modifiche con evidenze",
   "chat.cmd_pack_review": "Esaminare il diff per correttezza e regressioni",
   "chat.cmd_pack_security_review": "Esaminare il diff per problemi di sicurezza concreti",
@@ -1505,6 +1507,7 @@
   "chat.cmd_pack_doctor": "Diagnosticare la configurazione di agente e workspace",
   "chat.cmd_pack_init": "Inizializzare istruzioni concise per l’agente",
   "chat.src_control": "control",
+  "chat.src_conversation": "conversazione",
   "chat.src_pack": "pacchetto",
   "chat.slash_help_title": "Comandi barra",
   "chat.slash_command": "Comando",
@@ -1567,5 +1570,7 @@
   "chat.slash_requires_run": "Questo comando richiede un'esecuzione attiva o precedente in questa chat.",
   "chat.slash_command_failed": "Impossibile completare il comando barra.",
   "chat.slash_unknown": "Comando di controllo barra sconosciuto.",
+  "chat.slash_question_required": "Digita una domanda dopo il comando.",
+  "chat.slash_conversation_loading": "Consultazione effimera del modello…",
   "chat.slash_label_repo": "Deposito"
 }

@@ -1498,6 +1498,8 @@
   "chat.cmd_slash_tasks": "显示最新的任务列表",
   "chat.cmd_slash_diff": "显示活动或最新运行的差异摘要",
   "chat.cmd_slash_rewind": "列出工作区检查点而不恢复",
+  "chat.cmd_slash_ask": "使用最近上下文提出只读问题",
+  "chat.cmd_slash_btw": "提出不带历史记录的临时旁路问题",
   "chat.cmd_pack_verify": "通过证据验证更改",
   "chat.cmd_pack_review": "审查差异中的正确性和回归问题",
   "chat.cmd_pack_security_review": "审查差异中的具体安全问题",
@@ -1505,6 +1507,7 @@
   "chat.cmd_pack_doctor": "诊断代理和工作区设置",
   "chat.cmd_pack_init": "初始化简洁的代理说明",
   "chat.src_control": "control",
+  "chat.src_conversation": "对话",
   "chat.src_pack": "命令包",
   "chat.slash_help_title": "斜杠命令",
   "chat.slash_command": "命令",
@@ -1567,5 +1570,7 @@
   "chat.slash_requires_run": "此命令需要在此聊天中处于活动状态或之前运行过。",
   "chat.slash_command_failed": "无法完成斜杠命令。",
   "chat.slash_unknown": "未知的斜杠控制命令。",
+  "chat.slash_question_required": "请在命令后输入问题。",
+  "chat.slash_conversation_loading": "正在临时咨询模型…",
   "chat.slash_label_repo": "仓库"
 }
