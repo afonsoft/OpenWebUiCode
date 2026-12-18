@@ -161,6 +161,35 @@ public class ExternalDirectoryTests
     }
 
     [Test]
+    public async Task FileWrite_PathExternoComBackslash_UsaMesmoDestinoLiberado()
+    {
+        var outside = Path.Join(Path.GetTempPath(), $"owui-ext-write-{Guid.NewGuid():N}.txt");
+        var registry = new ExternalAccessRegistry();
+        registry.Allow("r1", outside);
+        var logical = "..\\" + Path.GetFileName(outside);
+        try
+        {
+            var res = await new FileWriteBuiltinTool(external: registry).ExecuteAsync(
+                Args(JsonSerializer.Serialize(new { path = logical, content = "gravado" })),
+                Ctx(_workspace), CancellationToken.None);
+
+            await Assert.MultipleAsync(async () =>
+            {
+                Assert.That(res.Text, Does.Not.Contain("negad"));
+                Assert.That(File.Exists(outside), Is.True);
+                Assert.That(await File.ReadAllTextAsync(outside), Is.EqualTo("gravado"));
+            });
+        }
+        finally
+        {
+            if (File.Exists(outside))
+            {
+                File.Delete(outside);
+            }
+        }
+    }
+
+    [Test]
     public void Registry_ClearPorRun_LimpaSoEla()
     {
         var registry = new ExternalAccessRegistry();

@@ -3405,7 +3405,7 @@ public sealed class ChatRunExecutor(
     /// <summary>Absolutiza o path contra o workdir (null = inválido).</summary>
     private static string? ResolveAbsolute(string workspace, string candidate)
     {
-        var trimmed = candidate.Trim();
+        var trimmed = candidate.Trim().Replace('\\', '/');
         if (trimmed.StartsWith('~') || trimmed.StartsWith('$'))
         {
             trimmed = trimmed[1..].TrimStart('/', '\\');

@@ -52,7 +52,7 @@ public sealed class ExternalAccessRegistry
         {
             return null;
         }
-        var trimmed = candidate.Trim();
+        var trimmed = candidate.Trim().Replace('\\', '/');
         string full;
         try
         {

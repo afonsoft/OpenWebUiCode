@@ -139,7 +139,7 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await eval.EvaluateAsync("u1", "edit",
                 ["builtin:file_write", "builtin:file_write:write:src/x.cs"]),
@@ -218,7 +218,7 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await eval.EvaluateAsync("u1", "edit",
                 ["builtin:file_write", "builtin:file_write:write:src/**"]),
@@ -226,6 +226,19 @@ public class PermissionRuleEvaluatorTests
             Assert.That(await eval.SavedDecisionAsync(
                 "u1", "/repo", "file_write", "write:src/**"), Is.False);
         });
+    }
+
+    [Test]
+    public async Task EvaluateAsync_DenyRaizAbsoluta_ContinuaCobrindoSubdiretorios()
+    {
+        await using var db = CreateContext();
+        db.UserPermissionRules.Add(Rule(
+            "edit", "file_write:write:/**", "deny", 1));
+        await db.SaveChangesAsync();
+
+        Assert.That(await CreateEvaluator(db).EvaluateAsync("u1", "edit",
+            ["builtin:file_write", "builtin:file_write:write:/etc/**"]),
+            Is.EqualTo("deny"));
     }
 
     [Test]

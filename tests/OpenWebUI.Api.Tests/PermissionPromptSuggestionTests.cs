@@ -34,7 +34,7 @@ public sealed class PermissionPromptSuggestionTests
         string tool = "file_write", string pattern = "write:src/**",
         string action = "edit", string resource = "file_write:write:src/**") =>
     [
-        Event(Payload(tool, pattern, action, resource, workdir: "/repo"), 1_000),
+        Event(Payload(tool, pattern, action, resource, workdir: "/repo")),
         Event(Payload(tool, pattern, action, resource, workdir: "/repo"), 2_000),
         Event(Payload(tool, pattern, action, resource, workdir: "/other"), 3_000),
     ];
@@ -49,7 +49,7 @@ public sealed class PermissionPromptSuggestionTests
         var suggestion = result[0];
         Assert.Multiple(() =>
         {
-            Assert.That(suggestion!.Action, Is.EqualTo("edit"));
+            Assert.That(suggestion.Action, Is.EqualTo("edit"));
             Assert.That(suggestion.Resource, Is.EqualTo("file_write:write:src/**"));
             Assert.That(suggestion.Effect, Is.EqualTo("allow"));
             Assert.That(suggestion.Tool, Is.EqualTo("file_write"));
@@ -231,7 +231,7 @@ public sealed class PermissionPromptSuggestionTests
     public void Analyze_EventoMalformedOuNegado_EIgnorado()
     {
         var events = ThreeEligible();
-        events[0] = Event("not-json", 1_000);
+        events[0] = Event("not-json");
         events[1] = Event(Payload("file_write", "write:src/**",
             "edit", "file_write:write:src/**", approved: false), 2_000);
 
@@ -244,7 +244,7 @@ public sealed class PermissionPromptSuggestionTests
     [Test]
     public void Analyze_FormasElegiveis_IncluemFetchHostEDelegacao()
     {
-        var events = new List<PermissionPromptDecisionEvent>();
+        List<PermissionPromptDecisionEvent> events = [];
         events.AddRange(ThreeEligible("fetch_url", "fetch:https://example.com/**",
             "webfetch", "fetch_url:fetch:https://example.com/**"));
         events.AddRange(ThreeEligible("fetch_url", "fetch:https://example.com:8443/**",
@@ -256,20 +256,18 @@ public sealed class PermissionPromptSuggestionTests
             events, [], [], limit: 10);
 
         Assert.That(result.Select(s => s.Resource), Is.EquivalentTo(
-            new[]
-            {
+            [
                 "fetch_url:fetch:https://example.com/**",
                 "fetch_url:fetch:https://example.com:8443/**",
                 "delegate_task:agent:reviewer",
-            }));
+            ]));
     }
 
     [Test]
     public void Analyze_EmpateOrdenaPorUltimaOcorrenciaERespeitaLimite()
     {
-        var events = new List<PermissionPromptDecisionEvent>();
-        events.AddRange(ThreeEligible("file_write", "write:src/**",
-            "edit", "file_write:write:src/**"));
+        List<PermissionPromptDecisionEvent> events = [];
+        events.AddRange(ThreeEligible());
         events.AddRange(ThreeEligible("delegate_task", "agent:reviewer",
             "subagent", "delegate_task:agent:reviewer"));
         // Empata a contagem, mas deixa delegate_task mais recente.

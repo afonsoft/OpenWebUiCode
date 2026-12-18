@@ -392,7 +392,7 @@ public static class PermissionRuleset
     public static IReadOnlyList<string> ResourceCandidates(
         string toolName, string? argumentsJson)
     {
-        var candidates = new List<string> { toolName };
+        List<string> candidates = [toolName];
         candidates.AddRange(ArgPatternCandidates(toolName, argumentsJson)
             .Select(pattern => $"{toolName}:{pattern}"));
         return candidates;
@@ -429,7 +429,7 @@ public static class PermissionRuleset
     private static string NormalizePatternPath(string path)
     {
         var windowsPaths = OperatingSystem.IsWindows();
-        var value = windowsPaths ? path.Replace('\\', '/') : path;
+        var value = path.Replace('\\', '/');
         var prefix = string.Empty;
         var rest = value;
         if (rest.StartsWith('/'))
@@ -494,12 +494,23 @@ public static class PermissionRuleset
             return pattern;
         }
         var directory = pattern[prefix.Length..^suffix.Length];
+        if (directory.Length == 0)
+        {
+            return pattern;
+        }
         if (directory.Any(c => c is '*' or '?' or '[' or ']' or '{' or '}'))
         {
             return pattern;
         }
         var normalized = NormalizePatternPath(directory);
-        return $"write:{(normalized.Length == 0 ? "." : normalized)}/**";
+        var canonicalDirectory = normalized switch
+        {
+            "" => ".",
+            "/" => "",
+            _ when normalized.Length > 1 && normalized.EndsWith('/') => normalized.TrimEnd('/'),
+            _ => normalized,
+        };
+        return $"write:{canonicalDirectory}/**";
     }
 
     /// <summary>Canonica apenas recursos <c>tool:write:...</c>.</summary>
