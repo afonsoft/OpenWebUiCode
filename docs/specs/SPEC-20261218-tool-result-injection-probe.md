@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797557044-tool-result-injection-probe` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | In implementation |
+| Status | Done |
 
 ## 1. User Story
 
@@ -158,8 +158,8 @@ Erros: 401 sem autenticação; 403 não admin no POST; 400 payload inválido/aus
 - [x] **T3 — Red pipeline/executor:** escrever testes falhando provando que resultado suspeito vira warning antes do provider e gera auditoria sem conteúdo.
 - [x] **T4 — Green pipeline/executor:** adicionar hook de transformação/auditoria no fluxo de tool result.
 - [x] **T5 — Red/green config:** testar e implementar feature flag + endpoint admin.
-- [ ] **T6 — Docs/validação:** documentação EN/PT, build, focused tests, suíte ampla/cobertura.
-- [ ] **T7 — Done + PR:** abrir PR, corrigir CI/review e acompanhar pós-merge.
+- [x] **T6 — Docs/validação:** documentação EN/PT, build, focused tests, suíte ampla/cobertura.
+- [x] **T7 — Done + PR:** abrir PR, corrigir CI/review e acompanhar pós-merge.
 
 **7.1 Validation strategy**
 
@@ -178,16 +178,20 @@ Erros: 401 sem autenticação; 403 não admin no POST; 400 payload inválido/aus
 
 ## 9. Definition of Done
 
-- [ ] Todos os RFs implementados.
-- [ ] Todos os critérios de aceite cobertos por testes ou evidência equivalente.
-- [ ] Edge cases tratados.
-- [ ] `dotnet build` e testes focados passam; suíte ampla executada antes do PR.
-- [ ] Guardrails respeitados; logs/eventos sem PII/tokens/output suspeito.
-- [ ] Documentação EN/PT atualizada.
-- [ ] `python3 tools/check-spec-status.py` passa.
+- [x] Todos os RFs implementados.
+- [x] Todos os critérios de aceite cobertos por testes ou evidência equivalente.
+- [x] Edge cases tratados.
+- [x] `dotnet build` e testes focados passam; suíte ampla executada antes do PR.
+- [x] Guardrails respeitados; logs/eventos sem PII/tokens/output suspeito.
+- [x] Documentação EN/PT atualizada.
+- [x] `python3 tools/check-spec-status.py` passa.
 
 **Next action after DoD is complete:** abrir PR para `main`, acompanhar CI/review e, após merge, arquivar a SPEC conforme o fluxo do repositório.
 
 ## Open Questions / Pending Ambiguity
 
 Nenhuma bloqueante. O usuário aprovou a implementação sequencial das recomendações com “Aprovado, pode implementar”; esta SPEC registra a próxima fatia P0 após boundary hardening, hook trust e hook sandbox. A escolha conscientemente começa com sonda determinística default-on porque ela não adiciona custo de tokens em resultados limpos nem dependência externa; classificador probabilístico/LLM pode ser avaliado depois com dados de falsos positivos.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/908 (merged)

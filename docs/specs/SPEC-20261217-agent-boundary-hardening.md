@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1766000000-agent-boundary-hardening` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | In implementation |
+| Status | Done |
 
 ## 1. User Story
 
@@ -158,7 +158,7 @@ Nenhum endpoint novo. Contratos existentes permanecem compatíveis:
 - [x] **T5 — Scanner green:** implementar scanner determinístico mínimo.
 - [x] **T6 — Imports red/green:** testar e implementar bloqueio no import direto e plugin.
 - [x] **T7 — Docs/validação:** documentar, rodar testes focados, build e suíte adequada, preencher DoD.
-- [ ] **T8 — Done + PR:** marcar SPEC Done quando DoD completo, abrir PR e acompanhar CI/review.
+- [x] **T8 — Done + PR:** marcar SPEC Done quando DoD completo, abrir PR e acompanhar CI/review.
 
 **7.1 Validation strategy**
 
@@ -190,3 +190,7 @@ Nenhum endpoint novo. Contratos existentes permanecem compatíveis:
 ## Open Questions / Pending Ambiguity
 
 Nenhuma bloqueante. O usuário aprovou implementar a análise na mensagem “Aprovado, pode implementar”; esta SPEC registra a primeira fatia security-first. Trust workflow, sandbox de hooks, prompt-injection probe, secrets proxy e OTel ficam para SPECs subsequentes.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/903 (merged)

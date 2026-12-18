@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797541797-hooks-trust` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -197,7 +197,7 @@ Erros: 401 sem auth; 400 hash inválido/ausente; 404 hash não pertence aos hook
 - [x] **T3 — Trust green:** implementar `HookTrustService` + enforcement no `LifecycleHookService`.
 - [x] **T4 — API red/green:** testar e implementar status/approve/revoke, auto-trust no PUT admin e 403 no dry-run não admin.
 - [x] **T5 — Docs/validação:** documentação EN/PT, testes focados, build e suíte ampla.
-- [ ] **T6 — Done + PR:** abrir PR e acompanhar CI/review.
+- [x] **T6 — Done + PR:** abrir PR e acompanhar CI/review.
 
 **7.1 Validation strategy**
 
@@ -229,3 +229,7 @@ Erros: 401 sem auth; 400 hash inválido/ausente; 404 hash não pertence aos hook
 ## Open Questions / Pending Ambiguity
 
 Nenhuma bloqueante. O usuário aprovou a implementação das recomendações na mensagem “Aprovado, pode implementar”; esta SPEC registra a próxima fatia security-first da Wave 0. A aprovação é por usuário porque o risco principal é conteúdo de repositório executar sem consentimento; o modelo não tenta resolver ainda a separação de privilégios do processo servidor, que depende da fatia de sandbox.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/904 (merged)
