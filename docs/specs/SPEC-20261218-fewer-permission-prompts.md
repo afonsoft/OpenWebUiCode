@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797611000-fewer-permission-prompts` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | In implementation |
+| Status | Done |
 
 ## 1. User Story
 
@@ -140,8 +140,8 @@ Erros: 401 sem autenticação; 400 para `days`/`limit` fora da faixa.
 - [x] **T2 — Green análise/auditoria:** implementar serviço e gravação estrutural da decisão.
 - [x] **T3 — Red endpoint/slash:** testes do endpoint owner-only/validação e do comando/modal sem run.
 - [x] **T4 — Green endpoint/slash:** implementar contrato, endpoint, registry, formatador, client e i18n.
-- [ ] **T5 — Docs/validação:** docs EN/PT, build/testes, guards e PR.
-- [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+- [x] **T5 — Docs/validação:** docs EN/PT, build/testes, guards e PR.
+- [x] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 
 ## 8. Organization Guardrails
 
@@ -155,11 +155,19 @@ Erros: 401 sem autenticação; 400 para `days`/`limit` fora da faixa.
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-006 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT atualizadas.
-- [ ] Drift guards aplicáveis verdes, incluindo CSS/a11y/i18n/SPEC.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-006 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT atualizadas.
+- [x] Drift guards aplicáveis verdes, incluindo CSS/a11y/i18n/SPEC.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/928 (merged)
+- Correções de compatibilidade/segurança de permissões: https://github.com/afonsoft/OpenWebUiCode/pull/929 e https://github.com/afonsoft/OpenWebUiCode/pull/930 (merged)
+- Correção dos achados Qodana pós-merge: https://github.com/afonsoft/OpenWebUiCode/pull/931 (merged)
+- Findings de Devin Review das rodadas de permissões foram triados/resolvidos; as revisões finais dos PRs #930/#931 terminaram sem findings.
+- CI pós-merge na `main` verificado verde no commit `b0a5b667` (26 passaram / 0 falharam / 1 skipped).
