@@ -964,7 +964,7 @@ public class GitHubWorkspaceTests
     {
         var dir = Path.Join(_root, "data", "workspaces", "u1", "repos", "a__b");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Join(dir, "outro.txt"), "x");
+        await File.WriteAllTextAsync(Path.Join(dir, "outro.txt"), "x");
 
         var (binding, error) = await _repos.OpenAsync(
             "u1", "a/b", "main", "unused", null, default);
