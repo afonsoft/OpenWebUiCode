@@ -3158,6 +3158,80 @@ public class ProviderServiceTests
         + "]}}]}\n\ndata: [DONE]\n\n";
 
     [Test]
+    public async Task RunToolLoop_ResultadoTransformado_EntraNoHistoricoAntesDoFooter()
+    {
+        // SPEC-20261218-tool-result-injection-probe RF-001/RF-002: a
+        // transformação de segurança acontece antes do histórico/provider
+        // e antes do footer operacional, sem esconder o output original.
+        var (executor, tools) = NewExecutorWith(
+            [new FakeReadTool("t1", 1)]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var seenByCallback = string.Empty;
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, output, _, _, _) =>
+            {
+                seenByCallback = output;
+                return Task.CompletedTask;
+            },
+            ToolResultFooter: "FOOTER",
+            TransformToolResultAsync: (_, output, _) =>
+                Task.FromResult(output + "\n\nprobe-warning"));
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(callbacks,
+                BuiltinContext: TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance));
+
+        var toolMessage = outcome!.ToolMessages.Single(m => m.Role == "tool");
+        Assert.Multiple(() =>
+        {
+            Assert.That(seenByCallback, Is.EqualTo("ok-t1\n\nprobe-warning"));
+            Assert.That(toolMessage.Content,
+                Is.EqualTo("ok-t1\n\nprobe-warning\n\nFOOTER"));
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_ResultadoNegado_NaoPassaPelaTransformacao()
+    {
+        // SPEC-20261218 RF-001 edge: deny do gate não é conteúdo externo
+        // executado; a sonda não deve gastar scan nem adicionar warning.
+        var (executor, tools) = NewExecutorWith(
+            [new FakeReadTool("t1", 1)]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var transformCalls = 0;
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            GateAsync: (_, _) => Task.FromResult(ToolGateDecision.Deny),
+            TransformToolResultAsync: (_, output, _) =>
+            {
+                transformCalls++;
+                return Task.FromResult(output + "\n\nprobe-warning");
+            });
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(callbacks,
+                BuiltinContext: TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(transformCalls, Is.Zero);
+            Assert.That(outcome!.ToolMessages.Single(m => m.Role == "tool").Content,
+                Does.Not.Contain("probe-warning"));
+        });
+    }
+
+    [Test]
     public async Task RunToolLoop_BatchParalelo_ConcorrenciaEOrdem()
     {
         // 3 leituras num único round: executam concorrentes (max ≥2) e as

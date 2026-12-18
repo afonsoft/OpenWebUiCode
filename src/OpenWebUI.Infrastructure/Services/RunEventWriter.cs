@@ -50,6 +50,9 @@ public sealed class RunEventWriter(
         /// <summary>Aviso de aproximação do teto de budget
         /// (SPEC-20261023-run-cost-budgets).</summary>
         public const string BudgetWarning = "budget_warning";
+        /// <summary>Suspeita de prompt injection em resultado de tool
+        /// (SPEC-20261218-tool-result-injection-probe).</summary>
+        public const string PromptInjectionProbe = "prompt_injection_probe";
     }
 
     /// <summary>Append de um evento com payload já serializado.</summary>

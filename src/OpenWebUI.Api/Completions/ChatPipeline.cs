@@ -452,6 +452,13 @@ public static class ChatPipeline
     /// de texto conforme o modelo gera (round streamed; no fallback
     /// buffered o conteúdo inteiro chega numa chamada só).
     /// </summary>
+    /// <param name="TransformToolResultAsync">
+    /// Transformação read-only do texto de uma tool antes de callbacks,
+    /// histórico e footer (SPEC-20261218-tool-result-injection-probe):
+    /// usada para anexar avisos de segurança sem alterar o resultado
+    /// estruturado nem bloquear o conteúdo original. Não é chamada para
+    /// resultados negados pelo gate.
+    /// </param>
     public sealed record ToolLoopCallbacks(
         Func<string, string?, CancellationToken, Task>? OnPhaseAsync = null,
         Func<ProviderToolCall, CancellationToken, Task>? OnCallAsync = null,
@@ -556,7 +563,8 @@ public static class ChatPipeline
         /// re-promptar (máx <see cref="MaxTurnNudges"/> por turno); null
         /// permite o encerramento.
         /// </summary>
-        Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null);
+        Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null,
+        Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null);
 
     /// <summary>
     /// Loop de tool calling: chama o modelo com tools até resposta final
@@ -1567,6 +1575,10 @@ public static class ChatPipeline
         var (state, _, _, builtinContext, _, callbacks, log, _) = ctx;
         var denied = !gate.Approved;
         var output = outcome.Text;
+        if (!denied && callbacks?.TransformToolResultAsync is { } transform)
+        {
+            output = await transform(call, output, ct);
+        }
         if (repairedIds.Contains(call.Id))
         {
             // SPEC-20261123-tool-arg-repair: o modelo vê que os args foram

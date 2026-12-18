@@ -176,7 +176,7 @@ public static class ContentSecurityScanner
     /// Rebaixa apenas negação simples na mesma linha/cláusula. Separadores de
     /// frase ou contraste (“but/mas”) quebram a relação e evitam evasão.
     /// </summary>
-    private static bool HasSimpleNegation(string lineSource, int matchIndex)
+    internal static bool HasSimpleNegation(string lineSource, int matchIndex)
     {
         var lineStart = matchIndex > 0
             ? lineSource.LastIndexOf('\n', matchIndex - 1) + 1

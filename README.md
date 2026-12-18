@@ -272,6 +272,10 @@ context-tooling design shaped several features below.
   is approved for the user+repo/path scope, with failures audited as `untrusted`
   instead of blocking the run. Block decisions inject steering notes into the
   next round.
+- **Prompt-injection probe** — tool results pass through a deterministic
+  read-only scan before returning to the model. Suspicious content is preserved
+  but marked with a compact untrusted-data warning; audits carry only metadata.
+  Enabled by default, admin-configurable at `/api/v1/configs/prompt_injection_probe`.
 - **Smart permission (LLM judge)** — `smart` preset auto-answers low-risk asks
   and escalates the rest through a per-run LLM classifier with nonce prompt and
   session dedup.

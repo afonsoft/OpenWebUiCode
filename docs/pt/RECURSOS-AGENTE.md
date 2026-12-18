@@ -377,7 +377,16 @@ ou digitadas diretamente:
   hook cai uma única vez para execução direta, e `hook.decision` audita
   `sandboxed`/`sandboxMode` como `sandboxed`, `disabled`, `excluded`,
   `degraded` ou `spawn-fallback`. Hooks `prompt` não criam processo e não
-  mudam.
+  mudam. Resultados de tools também passam por uma sonda determinística de
+  prompt injection antes de voltar ao modelo. A sonda nunca executa, bloqueia
+  ou reescreve o conteúdo externo: resultados suspeitos preservam o texto
+  original e ganham um aviso compacto de dado não confiável, enquanto a
+  auditoria da run registra apenas metadados de call/tool/regra — nunca o
+  conteúdo suspeito. Ela fica ligada por padrão; admins podem alterar
+  `/api/v1/configs/prompt_injection_probe`, com `PROMPT_INJECTION_PROBE_ENABLED`
+  tendo precedência operacional. A sonda é heurística, portanto falsos
+  positivos/negativos continuam possíveis e ela não substitui permissões,
+  sandbox ou revisão humana.
 
 ## 18. Workspace e refinamentos de UX
 

@@ -274,6 +274,11 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
   o hash exato do conteúdo é aprovado para o escopo usuário+repo/path, e
   hooks sem trust são auditados como `untrusted` sem bloquear a run. Decisões
   de bloqueio injetam notas de steering na rodada seguinte.
+- **Sonda de prompt injection** — resultados de tools passam por scan
+  determinístico read-only antes de voltar ao modelo. Conteúdo suspeito é
+  preservado, mas marcado com aviso compacto de dado não confiável; auditorias
+  carregam só metadados. Ligada por padrão e configurável por admin em
+  `/api/v1/configs/prompt_injection_probe`.
 - **Permissão inteligente (juiz LLM)** — preset `smart` auto-responde pedidos
   de baixo risco e escala o restante por um classificador LLM por run, com
   nonce no prompt e dedup por sessão.

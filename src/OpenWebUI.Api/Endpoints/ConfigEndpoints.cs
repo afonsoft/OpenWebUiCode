@@ -63,6 +63,9 @@ public static class ConfigEndpoints
         group.MapGet("/repo_wiki", GetRepoWikiConfigAsync);
         group.MapPost("/repo_wiki", UpdateRepoWikiConfigAsync);
 
+        group.MapGet("/prompt_injection_probe", GetPromptInjectionProbeConfigAsync);
+        group.MapPost("/prompt_injection_probe", UpdatePromptInjectionProbeConfigAsync);
+
         group.MapGet("/jwt", GetJwtExpiryAsync);
         group.MapPost("/jwt", UpdateJwtExpiryAsync);
 
@@ -439,6 +442,24 @@ public static class ConfigEndpoints
         await config.SetAsync("repowiki.deepwiki.enabled", request.DeepWikiEnabled, ct);
         return Results.Ok(new RepoWikiFeatureConfig(
             await features.EnabledAsync(ct), await features.DeepWikiEnabledAsync(ct)));
+    }
+
+    /// <summary>Obtém a flag efetiva da sonda de prompt injection.</summary>
+    private static async Task<IResult> GetPromptInjectionProbeConfigAsync(
+        PromptInjectionProbeFeatureService probe, CancellationToken ct) =>
+        Results.Ok(new FeatureToggle(await probe.EnabledAsync(ct)));
+
+    /// <summary>Atualiza a flag persistida da sonda de prompt injection (admin).</summary>
+    private static async Task<IResult> UpdatePromptInjectionProbeConfigAsync(
+        FeatureToggle request, HttpContext http,
+        PromptInjectionProbeFeatureService probe, CancellationToken ct)
+    {
+        if (!IsAdmin(http))
+        {
+            return Results.Forbid();
+        }
+        await probe.SetEnabledAsync(request.Enabled, ct);
+        return Results.Ok(new FeatureToggle(await probe.EnabledAsync(ct)));
     }
 
     /// <summary>
