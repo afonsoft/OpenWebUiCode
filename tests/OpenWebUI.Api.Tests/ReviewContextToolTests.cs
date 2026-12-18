@@ -216,6 +216,7 @@ public class ReviewContextToolTests
         if (OperatingSystem.IsWindows())
         {
             Assert.Ignore("mode bits unix são necessários para manter o patch pequeno");
+            return;
         }
         for (var i = 0; i < 200; i++)
         {
