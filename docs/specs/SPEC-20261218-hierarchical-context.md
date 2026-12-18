@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797588200-hierarchical-context` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -171,7 +171,7 @@ Nenhum endpoint novo ou shape externo de API é alterado. A mudança é interna 
 - [x] **T3 — Red lazy/executor:** testes falhando de discovery hierárquica, dedupe, limits e extração de paths/patch no `ToolExecutor`.
 - [x] **T4 — Green lazy/executor:** implementar `HierarchicalContextService`, registrar DI e integrar `ToolExecutor`.
 - [x] **T5 — Docs/validação:** docs EN/PT, build, testes focados, guardas e PR.
-- [ ] **T6 — CI/review/pós-merge:** corrigir findings, merge condicional aprovado e verificar CI final.
+- [x] **T6 — CI/review/pós-merge:** corrigir findings, merge condicional aprovado e verificar CI final.
 
 **7.1 Validation strategy**
 
@@ -194,12 +194,18 @@ Nenhum endpoint novo ou shape externo de API é alterado. A mudança é interna 
 ## 9. Definition of Done
 
 - [x] Todos os requisitos RF-001…RF-008 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
+- [x] Testes novos/adaptados verdes localmente e no CI.
 - [x] Build Release sem warnings.
 - [x] Docs EN/PT atualizadas.
 - [x] `python3 tools/check-spec-status.py` verde.
-- [ ] PR aberto com validação descrita.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] Merge somente com CI verde, conforme aprovação automática condicional do usuário.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] PR aberto com validação descrita.
+- [x] Qodana/security verdes; findings de segurança corrigidos no follow-up #919, cuja Devin Review terminou sem findings.
+- [x] Merge realizado e CI completo pós-merge verificado verde.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered`.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/918 (merged)
+- Hardening pós-review/Qodana: https://github.com/afonsoft/OpenWebUiCode/pull/919 (merged)
+- CI pós-merge na `main` verificado verde no commit `1649debb` (26 passaram / 0 falharam / 1 skipped).
