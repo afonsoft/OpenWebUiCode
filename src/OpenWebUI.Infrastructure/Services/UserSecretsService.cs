@@ -68,7 +68,7 @@ public sealed class UserSecretsService(ConfigService config)
     public static IReadOnlyList<string> NormalizeScopes(IEnumerable<string> scopes)
     {
         var lowered = scopes
-            .Select(s => s?.Trim() ?? string.Empty)
+            .Select(NormalizeScope)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return AllScopes.Where(lowered.Contains).ToArray();
     }
@@ -88,7 +88,7 @@ public sealed class UserSecretsService(ConfigService config)
         {
             return $"Informe no máximo {AllScopes.Count} scopes.";
         }
-        var normalized = scopes.Select(s => s?.Trim() ?? string.Empty).ToList();
+        var normalized = scopes.Select(NormalizeScope).ToList();
         if (normalized.Any(string.IsNullOrWhiteSpace))
         {
             return "Scope desconhecido ou vazio.";
@@ -101,6 +101,9 @@ public sealed class UserSecretsService(ConfigService config)
             ? "Scope desconhecido — use shell, terminal, eval ou scm."
             : null;
     }
+
+
+    private static string NormalizeScope(string? scope) => scope?.Trim() ?? string.Empty;
 
     /// <summary>
     /// Retorna a chave de cache ou estado para usuário.
