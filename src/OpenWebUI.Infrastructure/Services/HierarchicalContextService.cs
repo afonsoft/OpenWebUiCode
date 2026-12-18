@@ -1,0 +1,557 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using OpenWebUI.Infrastructure.ChatTools;
+
+namespace OpenWebUI.Infrastructure.Services;
+
+/// <summary>
+/// Carrega instruções hierárquicas/path-scoped sob demanda. Regras com
+/// frontmatter <c>paths:</c> e <c>AGENTS.md</c>/<c>CLAUDE.md</c> de
+/// subdiretórios são injetadas quando uma tool de workspace toca um path
+/// correspondente, evitando contexto eager irrelevante em monorepos.
+/// </summary>
+public sealed class HierarchicalContextService
+{
+    /// <summary>Cap de caracteres lidos de cada arquivo de instrução.</summary>
+    public const int MaxInstructionFileChars = 4 * 1024;
+
+    /// <summary>Cap total do bloco lazy adicionado a um output.</summary>
+    public const int MaxInjectionChars = 8 * 1024;
+
+    private static readonly ConcurrentDictionary<string, Regex> GlobCache = new();
+    private readonly ConcurrentDictionary<string, byte> _injectedFiles =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Extrai os padrões de um frontmatter YAML simples <c>paths:</c>.
+    /// Suporta lista YAML e forma inline/scalar separada por vírgula.
+    /// </summary>
+    /// <param name="content">Conteúdo markdown da regra.</param>
+    /// <returns>Padrões declarados ou lista vazia.</returns>
+    public static IReadOnlyList<string> ParsePathScopes(string content)
+    {
+        var lines = content.Replace("\r\n", "\n").Split('\n');
+        if (lines.Length == 0 || lines[0].Trim() != "---")
+        {
+            return [];
+        }
+
+        var result = new List<string>();
+        var inPathsList = false;
+        for (var i = 1; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.Trim();
+            if (trimmed == "---")
+            {
+                break;
+            }
+
+            if (inPathsList)
+            {
+                if (trimmed.Length == 0)
+                {
+                    continue;
+                }
+
+                if (trimmed.StartsWith('-'))
+                {
+                    AddPattern(result, trimmed[1..].Trim());
+                    continue;
+                }
+
+                inPathsList = false;
+            }
+
+            if (!trimmed.StartsWith("paths:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var rest = trimmed["paths:".Length..].Trim();
+            if (rest.Length == 0)
+            {
+                inPathsList = true;
+                continue;
+            }
+
+            foreach (var item in SplitInlinePatterns(rest))
+            {
+                AddPattern(result, item);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Compara um glob relativo POSIX com um path relativo POSIX. <c>*</c> e
+    /// <c>?</c> não cruzam diretórios; <c>**</c> cruza. Pattern sem slash casa
+    /// basename em qualquer profundidade. Comparação é case-insensitive.
+    /// </summary>
+    /// <param name="pattern">Glob declarado na regra.</param>
+    /// <param name="relativePath">Path relativo ao workspace.</param>
+    public static bool GlobMatches(string pattern, string relativePath)
+    {
+        var normalizedPattern = NormalizePosix(pattern).TrimStart('/');
+        var normalizedPath = NormalizePosix(relativePath).TrimStart('/');
+        if (normalizedPattern.Length == 0 || normalizedPath.Length == 0)
+        {
+            return false;
+        }
+
+        if (normalizedPattern.EndsWith('/'))
+        {
+            normalizedPattern += "**";
+        }
+
+        var regex = GlobCache.GetOrAdd(normalizedPattern, CompileGlob);
+        return regex.IsMatch(normalizedPath);
+    }
+
+    /// <summary>
+    /// Extrai paths candidatos dos argumentos de uma tool: <c>path</c>,
+    /// <c>paths</c> (strings ou objetos com <c>path</c>) e headers de patch
+    /// apply-patch.
+    /// </summary>
+    /// <param name="args">Argumentos JSON da tool.</param>
+    public static IReadOnlyList<string> ExtractCandidatePaths(JsonElement args)
+    {
+        if (args.ValueKind != JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        var result = new List<string>();
+        foreach (var prop in args.EnumerateObject())
+        {
+            if (prop.NameEquals("path") && prop.Value.ValueKind == JsonValueKind.String)
+            {
+                AddPath(result, prop.Value.GetString());
+            }
+            else if (prop.NameEquals("paths"))
+            {
+                ExtractPathsArray(result, prop.Value);
+            }
+            else if (prop.NameEquals("patch") && prop.Value.ValueKind == JsonValueKind.String)
+            {
+                foreach (var patchPath in ExtractPatchPaths(prop.Value.GetString()))
+                {
+                    AddPath(result, patchPath);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Monta o bloco de instruções lazy para os paths tocados, com dedupe por
+    /// executor/run e caps previsíveis. Paths fora do workspace, pseudo-paths
+    /// e erros de IO são ignorados.
+    /// </summary>
+    /// <param name="workspace">Raiz confinada do workspace.</param>
+    /// <param name="rawPaths">Paths extraídos dos argumentos da tool.</param>
+    /// <param name="ct">Cancelamento da tool chamadora.</param>
+    /// <returns>Bloco XML-like ou null quando não há instrução nova.</returns>
+    public async Task<string?> BuildInjectionAsync(
+        string workspace, IEnumerable<string?> rawPaths, CancellationToken ct = default)
+    {
+        var normalized = new List<NormalizedWorkspacePath>();
+        var normalizedSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in rawPaths.Select(p => NormalizeInside(workspace, p)))
+        {
+            if (path is not null && normalizedSeen.Add(path.FullPath))
+            {
+                normalized.Add(path);
+            }
+        }
+        if (normalized.Count == 0)
+        {
+            return null;
+        }
+
+        var candidates = new List<string>();
+        var candidateSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in normalized)
+        {
+            foreach (var file in HierarchicalInstructionFiles(workspace, path.FullPath))
+            {
+                AddCandidate(file);
+            }
+        }
+
+        foreach (var path in normalized)
+        {
+            foreach (var file in await MatchingScopedRulesAsync(workspace, path.RelativePath, ct))
+            {
+                AddCandidate(file);
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var inner = new StringBuilder();
+        foreach (var file in candidates)
+        {
+            var full = Path.GetFullPath(file);
+            if (!_injectedFiles.TryAdd(full, 0))
+            {
+                continue;
+            }
+
+            var readFile = await TryReadLimitedAsync(full, MaxInstructionFileChars, ct);
+            if (!readFile.Success || string.IsNullOrWhiteSpace(readFile.Content))
+            {
+                continue;
+            }
+            var content = readFile.Content;
+            var truncated = readFile.Truncated;
+
+            var rel = Path.GetRelativePath(Path.GetFullPath(workspace), full)
+                .Replace(Path.DirectorySeparatorChar, '/');
+            inner.Append("--- ").Append(rel).Append(" ---\n");
+            inner.Append(content.Trim());
+            if (truncated)
+            {
+                inner.Append("\n[…truncated]");
+            }
+            inner.Append("\n\n");
+        }
+
+        if (inner.Length == 0)
+        {
+            return null;
+        }
+
+        var innerText = inner.ToString().TrimEnd();
+        if (innerText.Length > MaxInjectionChars)
+        {
+            innerText = innerText[..Math.Max(0, MaxInjectionChars - 24)]
+                + "\n[…truncated]";
+        }
+
+        return "<path_scoped_instructions>\n"
+            + innerText
+            + "\n</path_scoped_instructions>";
+
+        void AddCandidate(string file)
+        {
+            if (candidateSeen.Add(Path.GetFullPath(file)))
+            {
+                candidates.Add(file);
+            }
+        }
+    }
+
+    private sealed record NormalizedWorkspacePath(string FullPath, string RelativePath);
+
+    private static NormalizedWorkspacePath? NormalizeInside(string workspace, string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw.Contains("://", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var input = raw.Trim();
+        if (input.StartsWith('~') || input.StartsWith('$'))
+        {
+            return null;
+        }
+
+        string relative;
+        try
+        {
+            var root = Path.GetFullPath(workspace);
+            if (Path.IsPathRooted(input))
+            {
+                var absolute = Path.GetFullPath(input);
+                if (!CommandRiskClassifier.PathInside(root, absolute))
+                {
+                    return null;
+                }
+                relative = Path.GetRelativePath(root, absolute);
+            }
+            else
+            {
+                relative = input;
+            }
+
+            var full = WorkspaceFiles.ResolveInsideFinal(workspace, relative, out _);
+            if (full is null || !CommandRiskClassifier.PathInside(root, full))
+            {
+                return null;
+            }
+
+            var rel = Path.GetRelativePath(root, full).Replace(Path.DirectorySeparatorChar, '/');
+            return rel == "." ? null : new NormalizedWorkspacePath(full, rel);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<string> HierarchicalInstructionFiles(string workspace, string fullPath)
+    {
+        var root = Path.GetFullPath(workspace)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var isDirectory = Directory.Exists(fullPath);
+        var start = isDirectory
+            ? new DirectoryInfo(fullPath)
+            : new DirectoryInfo(Path.GetDirectoryName(fullPath) ?? root);
+        var dirs = new List<DirectoryInfo>();
+        for (var current = start;
+             current is not null
+             && current.FullName.Length > root.Length
+             && CommandRiskClassifier.PathInside(root, current.FullName);
+             current = current.Parent)
+        {
+            dirs.Add(current);
+        }
+
+        for (var i = dirs.Count - 1; i >= 0; i--)
+        {
+            foreach (var name in (string[])["AGENTS.md", "CLAUDE.md"])
+            {
+                var candidate = Path.Join(dirs[i].FullName, name);
+                if (IsRegularNonLinkFile(candidate))
+                {
+                    yield return candidate;
+                }
+            }
+        }
+    }
+
+    private static async Task<List<string>> MatchingScopedRulesAsync(
+        string workspace, string relativePath, CancellationToken ct)
+    {
+        var matches = new List<string>();
+        foreach (var relDir in (string[])[".cursor/rules", ".claude/rules"])
+        {
+            var dir = Path.Join(workspace, relDir);
+            if (!Directory.Exists(dir) || new DirectoryInfo(dir).LinkTarget is not null)
+            {
+                continue;
+            }
+
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(dir, "*.md")
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+
+            foreach (var file in files)
+            {
+                if (!IsRegularNonLinkFile(file))
+                {
+                    continue;
+                }
+
+                var read = await TryReadLimitedAsync(file, MaxInstructionFileChars, ct);
+                if (!read.Success)
+                {
+                    continue;
+                }
+
+                var scopes = ParsePathScopes(read.Content);
+                if (scopes.Count > 0 && scopes.Any(p => GlobMatches(p, relativePath)))
+                {
+                    matches.Add(file);
+                }
+            }
+        }
+
+        return matches;
+    }
+
+    private static bool IsRegularNonLinkFile(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists && info.LinkTarget is null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static async Task<LimitedFileRead> TryReadLimitedAsync(
+        string path, int maxChars, CancellationToken ct)
+    {
+        try
+        {
+            using var reader = new StreamReader(path);
+            var buffer = new char[maxChars + 1];
+            var read = 0;
+            while (read < buffer.Length)
+            {
+                var count = await reader.ReadAsync(buffer.AsMemory(read, buffer.Length - read), ct);
+                if (count == 0)
+                {
+                    break;
+                }
+                read += count;
+            }
+
+            return new LimitedFileRead(
+                true,
+                new string(buffer, 0, Math.Min(read, maxChars)),
+                read > maxChars);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return LimitedFileRead.Failure;
+        }
+    }
+
+    private sealed record LimitedFileRead(bool Success, string Content, bool Truncated)
+    {
+        public static LimitedFileRead Failure { get; } = new(false, string.Empty, false);
+    }
+
+    private static void ExtractPathsArray(List<string> result, JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            AddPath(result, value.GetString());
+            return;
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                AddPath(result, item.GetString());
+            }
+            else if (item.ValueKind == JsonValueKind.Object
+                     && item.TryGetProperty("path", out var path)
+                     && path.ValueKind == JsonValueKind.String)
+            {
+                AddPath(result, path.GetString());
+            }
+        }
+    }
+
+    private static IEnumerable<string> ExtractPatchPaths(string? patch)
+    {
+        if (string.IsNullOrWhiteSpace(patch))
+        {
+            yield break;
+        }
+
+        foreach (var line in patch.Replace("\r\n", "\n").Split('\n'))
+        {
+            foreach (var prefix in (string[])
+                     [
+                         "*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:",
+                     ])
+            {
+                if (line.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    var path = line[prefix.Length..].Trim();
+                    if (path.Length > 0)
+                    {
+                        yield return path;
+                    }
+                }
+            }
+        }
+    }
+
+    private static void AddPath(List<string> result, string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path)
+            && !result.Contains(path, StringComparer.OrdinalIgnoreCase))
+        {
+            result.Add(path);
+        }
+    }
+
+    private static IEnumerable<string> SplitInlinePatterns(string raw)
+    {
+        var value = raw.Trim();
+        if (value.StartsWith('[') && value.EndsWith(']'))
+        {
+            value = value[1..^1];
+        }
+
+        return value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private static void AddPattern(List<string> result, string? pattern)
+    {
+        var normalized = pattern?.Trim().Trim('"', '\'');
+        if (!string.IsNullOrWhiteSpace(normalized)
+            && !result.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+        {
+            result.Add(normalized);
+        }
+    }
+
+    private static string NormalizePosix(string value) =>
+        value.Replace('\\', '/').Replace("./", string.Empty, StringComparison.Ordinal);
+
+    private static Regex CompileGlob(string pattern)
+    {
+        var sb = new StringBuilder("^");
+        if (!pattern.Contains('/'))
+        {
+            sb.Append("(?:.*/)?");
+        }
+
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            var c = pattern[i];
+            if (c == '*')
+            {
+                if (i + 1 < pattern.Length && pattern[i + 1] == '*')
+                {
+                    if (i + 2 < pattern.Length && pattern[i + 2] == '/')
+                    {
+                        sb.Append("(?:.*/)?");
+                        i += 2;
+                    }
+                    else
+                    {
+                        sb.Append(".*");
+                        i++;
+                    }
+                }
+                else
+                {
+                    sb.Append("[^/]*");
+                }
+            }
+            else if (c == '?')
+            {
+                sb.Append("[^/]");
+            }
+            else
+            {
+                sb.Append(Regex.Escape(c.ToString()));
+            }
+        }
+
+        var body = sb.ToString();
+        if (pattern.EndsWith("/**", StringComparison.Ordinal)
+            && body.EndsWith("/.*", StringComparison.Ordinal))
+        {
+            body = body[..^3] + "(?:/.*)?";
+        }
+
+        return new Regex(body + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+}

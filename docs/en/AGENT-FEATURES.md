@@ -165,6 +165,41 @@ the owning chat.
   `repowiki.deepwiki.enabled`; `REPO_WIKI_ENABLED` and
   `REPO_WIKI_DEEPWIKI_ENABLED` override persisted configuration.
 
+### 6.2 Hierarchical and path-scoped instructions
+
+- Root `AGENTS.md`/`CLAUDE.md` and global rules remain in the static project
+  instructions. Rules in `.cursor/rules/*.md` or `.claude/rules/*.md` with a
+  `paths:` frontmatter are no longer loaded eagerly; they are injected only
+  when a workspace tool touches a matching path.
+- Nested `AGENTS.md`/`CLAUDE.md` files are discovered lazily in ancestor
+  directories of the touched path, from the outermost to the innermost
+  directory. The workspace root is not repeated because it is already in the
+  static prompt.
+- Supported frontmatter forms are a simple YAML list or inline comma list:
+
+  ```markdown
+  ---
+  paths:
+    - "src/**/*.cs"
+    - "tests/**"
+  ---
+  ```
+
+  or `paths: [src/**/*.cs, "tests/**"]`.
+- Glob semantics are deterministic and workspace-relative: `*` and `?` do not
+  cross `/`, `**` crosses directories, a pattern without `/` matches a
+  basename at any depth, a trailing `/` means recursive contents, and matching
+  is case-insensitive. A malformed or empty `paths:` value keeps the rule in
+  the static global set so it does not disappear silently.
+- The lazy injector reads `path`/`paths` arguments and file paths embedded in
+  `apply_patch` patches. Pseudo-paths (`history://`, `ref://`), traversal and
+  paths outside the workspace are ignored; symlinks are not followed as
+  instruction files. Each instruction file is injected at most once per run,
+  with a 4 KiB per-file cap and 8 KiB per tool-output cap.
+- v1 does not scan nested rules directories and does not implement full YAML,
+  negated globs, imports or permission changes. The injected content is repo
+  text for model guidance only — it is never executed.
+
 ## 7. Routines & reminders
 
 Built on the Automations engine (entity + 15s scheduler + REST CRUD at
