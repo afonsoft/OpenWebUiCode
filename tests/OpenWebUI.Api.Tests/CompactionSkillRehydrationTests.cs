@@ -140,6 +140,30 @@ public class CompactionSkillRehydrationTests
     }
 
     [Test]
+    public async Task SkillRehydration_SegundaCompactacao_PreservaSkillOriginal()
+    {
+        await WriteSkillAsync("repo-rules", "corpo persistente");
+        var (compaction, _, _) = await NewCompactionAsync();
+        var history = BuildHistoryWithSkill("repo-rules");
+        Assert.That(await compaction.MaybeCompactAsync(
+            "c1", history, "m", CancellationToken.None,
+            userId: "u1", workdir: _workdir), Is.True);
+        var extended = history.Concat(Enumerable.Range(0, 8)
+            .Select(i => new ChatCompletionMessage(
+                i % 2 == 0 ? "user" : "assistant", "yyyyy")))
+            .ToList();
+
+        Assert.That(await compaction.MaybeCompactAsync(
+            "c1", extended, "m", CancellationToken.None,
+            userId: "u1", workdir: _workdir), Is.True);
+        var window = await compaction.ApplyAsync(
+            "c1", extended, CancellationToken.None,
+            userId: "u1", workdir: _workdir);
+
+        Assert.That(window[0].Content, Does.Contain("corpo persistente"));
+    }
+
+    [Test]
     public async Task SkillRehydration_SemUsuarioEfetivo_OmitePorFailSafe()
     {
         await WriteSkillAsync("repo-rules", "corpo");
