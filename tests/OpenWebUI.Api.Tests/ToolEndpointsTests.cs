@@ -241,14 +241,12 @@ public class ToolEndpointsTests
         UseToken(user.Token);
         var tool = await CreateToolAsync();
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat/completions")
-        {
-            Content = JsonContent.Create(new ChatCompletionRequest(
-                "gpt-mock",
-                [new ChatCompletionMessage("user", "quanto é?")],
-                Stream: true,
-                ToolIds: [tool.Id])),
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat/completions");
+        request.Content = JsonContent.Create(new ChatCompletionRequest(
+            "gpt-mock",
+            [new ChatCompletionMessage("user", "quanto é?")],
+            Stream: true,
+            ToolIds: [tool.Id]));
         var response = await _client.SendAsync(request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
@@ -271,14 +269,12 @@ public class ToolEndpointsTests
         var tool = await CreateToolAsync($"{_mockBaseUrl}/tool-evil");
         _providerSawWarning = false;
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat/completions")
-        {
-            Content = JsonContent.Create(new ChatCompletionRequest(
-                "gpt-mock",
-                [new ChatCompletionMessage("user", "quanto é?")],
-                Stream: true,
-                ToolIds: [tool.Id])),
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat/completions");
+        request.Content = JsonContent.Create(new ChatCompletionRequest(
+            "gpt-mock",
+            [new ChatCompletionMessage("user", "quanto é?")],
+            Stream: true,
+            ToolIds: [tool.Id]));
         var response = await _client.SendAsync(request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         _ = await response.Content.ReadAsStringAsync();

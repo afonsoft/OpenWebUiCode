@@ -560,7 +560,7 @@ public static class ApiEndpoints
             effective, tools, toolExecutor, providers, ct,
             new ChatPipeline.ToolLoopOptions(
                 new ChatPipeline.ToolLoopCallbacks(
-                    TransformToolResultAsync: async (call, output, t) =>
+                    TransformToolResultAsync: async (_, output, t) =>
                     {
                         try
                         {

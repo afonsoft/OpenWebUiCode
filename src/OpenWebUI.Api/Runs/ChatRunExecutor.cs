@@ -67,7 +67,7 @@ public sealed class ChatRunExecutor(
     private readonly IWebHostEnvironment env = pipeline.Env;
     private readonly IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> promptContributors
         = pipeline.PromptContributors;
-    private readonly PromptInjectionProbeFeatureService promptInjectionProbe
+    private readonly PromptInjectionProbeFeatureService _promptInjectionProbe
         = pipeline.PromptInjectionProbe;
     private readonly WorktreeService worktrees = tools.Worktrees;
     private readonly BuiltinToolRegistry builtins = tools.Builtins;
@@ -1486,7 +1486,7 @@ public sealed class ChatRunExecutor(
     {
         try
         {
-            var annotated = await promptInjectionProbe.AnnotateAsync(output, ct);
+            var annotated = await _promptInjectionProbe.AnnotateAsync(output, ct);
             if (!annotated.Suspicious)
             {
                 return annotated.Output;

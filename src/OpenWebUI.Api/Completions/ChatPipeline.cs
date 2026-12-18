@@ -452,6 +452,13 @@ public static class ChatPipeline
     /// de texto conforme o modelo gera (round streamed; no fallback
     /// buffered o conteúdo inteiro chega numa chamada só).
     /// </summary>
+    /// <param name="TransformToolResultAsync">
+    /// Transformação read-only do texto de uma tool antes de callbacks,
+    /// histórico e footer (SPEC-20261218-tool-result-injection-probe):
+    /// usada para anexar avisos de segurança sem alterar o resultado
+    /// estruturado nem bloquear o conteúdo original. Não é chamada para
+    /// resultados negados pelo gate.
+    /// </param>
     public sealed record ToolLoopCallbacks(
         Func<string, string?, CancellationToken, Task>? OnPhaseAsync = null,
         Func<ProviderToolCall, CancellationToken, Task>? OnCallAsync = null,
@@ -557,13 +564,6 @@ public static class ChatPipeline
         /// permite o encerramento.
         /// </summary>
         Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null,
-        /// <summary>
-        /// Transformação read-only do texto de uma tool antes de callbacks,
-        /// histórico e footer (SPEC-20261218-tool-result-injection-probe):
-        /// usada para anexar avisos de segurança sem alterar o resultado
-        /// estruturado nem bloquear o conteúdo original. Não é chamada para
-        /// resultados negados pelo gate.
-        /// </summary>
         Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null);
 
     /// <summary>

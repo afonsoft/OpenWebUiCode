@@ -16,7 +16,7 @@ public sealed record PromptInjectionAnnotation(
 public sealed class PromptInjectionProbeFeatureService(ConfigService config)
 {
     /// <summary>Chave persistida administrativa da sonda.</summary>
-    public const string EnabledKey = "security.prompt_injection_probe.enabled";
+    private const string EnabledKey = "security.prompt_injection_probe.enabled";
 
     private const string EnvName = "PROMPT_INJECTION_PROBE_ENABLED";
 
