@@ -15,11 +15,12 @@ namespace OpenWebUI.Infrastructure.Services;
 public sealed class HierarchicalContextService
 {
     /// <summary>Cap de caracteres lidos de cada arquivo de instrução.</summary>
-    public const int MaxInstructionFileChars = 4 * 1024;
+    private const int MaxInstructionFileChars = 4 * 1024;
 
     /// <summary>Cap total do bloco lazy adicionado a um output.</summary>
     public const int MaxInjectionChars = 8 * 1024;
 
+    private static readonly TimeSpan GlobMatchTimeout = TimeSpan.FromMilliseconds(100);
     private static readonly ConcurrentDictionary<string, Regex> GlobCache = new();
     private readonly ConcurrentDictionary<string, byte> _injectedFiles =
         new(StringComparer.OrdinalIgnoreCase);
@@ -108,7 +109,14 @@ public sealed class HierarchicalContextService
         }
 
         var regex = GlobCache.GetOrAdd(normalizedPattern, CompileGlob);
-        return regex.IsMatch(normalizedPath);
+        try
+        {
+            return regex.IsMatch(normalizedPath);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -264,9 +272,9 @@ public sealed class HierarchicalContextService
             return null;
         }
 
-        string relative;
         try
         {
+            string relative;
             var root = Path.GetFullPath(workspace);
             if (Path.IsPathRooted(input))
             {
@@ -334,8 +342,8 @@ public sealed class HierarchicalContextService
         var matches = new List<string>();
         foreach (var relDir in (string[])[".cursor/rules", ".claude/rules"])
         {
-            var dir = Path.Join(workspace, relDir);
-            if (!Directory.Exists(dir) || new DirectoryInfo(dir).LinkTarget is not null)
+            var dir = WorkspaceFiles.ResolveInsideFinal(workspace, relDir, out _);
+            if (dir is null || !Directory.Exists(dir))
             {
                 continue;
             }
@@ -378,7 +386,7 @@ public sealed class HierarchicalContextService
         try
         {
             var info = new FileInfo(path);
-            return info.Exists && info.LinkTarget is null;
+            return info is { Exists: true, LinkTarget: null };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
@@ -552,6 +560,9 @@ public sealed class HierarchicalContextService
             body = body[..^3] + "(?:/.*)?";
         }
 
-        return new Regex(body + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return new Regex(
+            body + "$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            GlobMatchTimeout);
     }
 }

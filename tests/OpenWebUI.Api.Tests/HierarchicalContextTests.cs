@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -38,12 +37,11 @@ public class HierarchicalContextTests
         catch (IOException) { }
     }
 
-    private string WriteWorkspaceFile(string rel, string content)
+    private void WriteWorkspaceFile(string rel, string content)
     {
         var full = Path.Join(_workspace, rel.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, content);
-        return full;
     }
 
     [Test]
@@ -59,6 +57,23 @@ public class HierarchicalContextTests
                 Is.EqualTo((string[])["src/**/*.cs", "docs/**"]));
             Assert.That(HierarchicalContextService.ParsePathScopes("sem frontmatter"), Is.Empty);
             Assert.That(HierarchicalContextService.ParsePathScopes("---\npaths:\n---\nx"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void GlobMatches_GlobComBacktrackingExponencial_NaoBloqueiaExecutor()
+    {
+        var pattern = string.Concat(Enumerable.Repeat("*a", 4)) + "*X";
+        var input = new string('a', 100);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var matched = HierarchicalContextService.GlobMatches(pattern, input);
+        sw.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(matched, Is.False);
+            Assert.That(sw.ElapsedMilliseconds, Is.LessThan(500),
+                "globs não confiáveis devem falhar fechado em vez de bloquear a tool");
         });
     }
 
@@ -94,7 +109,8 @@ public class HierarchicalContextTests
         Assert.Multiple(() =>
         {
             Assert.That(first, Does.Contain("<path_scoped_instructions>"));
-            Assert.That(first!.IndexOf("regra src"), Is.LessThan(first.IndexOf("regra api")));
+            Assert.That(first!.IndexOf("regra src", StringComparison.Ordinal),
+                Is.LessThan(first.IndexOf("regra api", StringComparison.Ordinal)));
             Assert.That(second, Is.Null, "dedupe por arquivo no executor/run");
         });
     }
@@ -142,6 +158,33 @@ public class HierarchicalContextTests
             Assert.That(pseudo, Is.Null);
             Assert.That(symlink, Is.Null);
         });
+    }
+
+    [Test]
+    public async Task BuildInjection_ParentSymlinkForaDoWorkspace_NaoLeRegrasExternas()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("symlink POSIX");
+            return;
+        }
+
+        WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
+        var outsideClaude = Path.Join(_root, "outside-claude");
+        Directory.CreateDirectory(Path.Join(outsideClaude, "rules"));
+        await File.WriteAllTextAsync(Path.Join(outsideClaude, "rules", "evil.md"),
+            """
+            ---
+            paths:
+              - src/**/*.cs
+            ---
+            regra externa
+            """);
+        Directory.CreateSymbolicLink(Path.Join(_workspace, ".claude"), outsideClaude);
+
+        var svc = new HierarchicalContextService();
+        var injection = await svc.BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+        Assert.That(injection, Is.Null);
     }
 
     [Test]
