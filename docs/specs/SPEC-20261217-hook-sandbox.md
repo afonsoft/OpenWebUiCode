@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797550742-hook-sandbox` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | In implementation |
+| Status | Done |
 
 ## 1. User Story
 
@@ -165,8 +165,8 @@ Nenhum endpoint novo. `GET /api/v1/system/sandbox` continua reportando capabilit
 - [x] **T2 — Green runner:** integrar `BwrapBuilder`+proxy mantendo stdout/stderr separados.
 - [x] **T3 — Red service:** testes de `Sandbox:Enabled`, `lifecycle_hook` excluded, prompt inalterado e untrusted.
 - [x] **T4 — Green service:** carregar escopo via `ConfigService`, auditar modo e passar ao runner.
-- [ ] **T5 — Docs/validação:** documentação EN/PT, build, testes focados, suíte ampla/cobertura.
-- [ ] **T6 — Done + PR:** abrir PR, corrigir CI/review e acompanhar pós-merge.
+- [x] **T5 — Docs/validação:** documentação EN/PT, build, testes focados, suíte ampla/cobertura.
+- [x] **T6 — Done + PR:** abrir PR, corrigir CI/review e acompanhar pós-merge.
 
 **7.1 Validation strategy**
 
@@ -185,16 +185,21 @@ Nenhum endpoint novo. `GET /api/v1/system/sandbox` continua reportando capabilit
 
 ## 9. Definition of Done
 
-- [ ] Todos os RFs implementados.
-- [ ] Todos os critérios de aceite cobertos por testes ou evidência equivalente.
-- [ ] Edge cases tratados.
-- [ ] `dotnet build` e testes focados passam; suíte ampla executada antes do PR.
-- [ ] Guardrails respeitados; logs sem PII/tokens.
-- [ ] Documentação EN/PT atualizada.
-- [ ] `python3 tools/check-spec-status.py` passa.
+- [x] Todos os RFs implementados.
+- [x] Todos os critérios de aceite cobertos por testes ou evidência equivalente.
+- [x] Edge cases tratados.
+- [x] `dotnet build` e testes focados passam; suíte ampla executada antes do PR.
+- [x] Guardrails respeitados; logs sem PII/tokens.
+- [x] Documentação EN/PT atualizada.
+- [x] `python3 tools/check-spec-status.py` passa.
 
 **Next action after DoD is complete:** abrir PR para `main`, acompanhar CI/review e, após merge, arquivar esta SPEC e a SPEC `hook-trust` conforme o fluxo do repositório.
 
 ## Open Questions / Pending Ambiguity
 
 Nenhuma bloqueante. A fatia é intencionalmente ligada ao `Sandbox:Enabled` existente: isso evita mudar o comportamento de instalações que ainda não optaram pelo sandbox e reutiliza a configuração administrativa já documentada. O escape `lifecycle_hook` é global porque não existe ainda um modelo de capabilities por hook; capability prompts granulares ficam para evolução posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/905 (merged)
+- Correções de análise estática/cobertura: https://github.com/afonsoft/OpenWebUiCode/pull/906 e https://github.com/afonsoft/OpenWebUiCode/pull/907 (merged)
