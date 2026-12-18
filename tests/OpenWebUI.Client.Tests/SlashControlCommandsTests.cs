@@ -1,4 +1,3 @@
-using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Client.Services;
 
@@ -29,7 +28,7 @@ public class SlashControlCommandsTests
             }
             Assert.That(commands, Is.Unique);
             Assert.That(SlashControlCommands.Items.Select(i => i.Source).Distinct(),
-                Is.EqualTo(new[] { "control" }));
+                Is.EqualTo((string[])["control"]));
         });
     }
 
@@ -51,7 +50,7 @@ public class SlashControlCommandsTests
     {
         var merged = RepoSlashCommands.Merge([], [], [], "us",
             builtins: RepoSlashCommands.Builtins.Concat(SlashControlCommands.Items));
-        Assert.That(merged.Select(i => i.Command), Is.EqualTo(new[] { "usage" }));
+        Assert.That(merged.Select(i => i.Command), Is.EqualTo((string[])["usage"]));
         Assert.That(merged[0].Source, Is.EqualTo("control"));
     }
 
@@ -128,7 +127,7 @@ public class SlashControlCommandsTests
     {
         var diff = new WorkspaceGitResponse(
             true, "feature/x", 12, 3,
-            [new WorkspaceGitFileResponse("src/a.cs", 10, 2, "M", null)],
+            [new WorkspaceGitFileResponse("src/a.cs", 10, 2, "M")],
             "diff --git enorme", true, BaseRef: "origin/main", BaseSha: "abc");
         var markdown = SlashControlCommands.FormatDiff(diff, "run-1", T);
         Assert.Multiple(() =>

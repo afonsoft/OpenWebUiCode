@@ -1,7 +1,7 @@
 @* SPEC-20261218-slash-control-plane: output efêmero de comandos de
    controle — markdown sanitizado, copiável, nunca persistido no chat. *@
 @inject LocalizationService L
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
 <div class="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-black/70 backdrop-blur-sm"
      role="dialog" aria-modal="true" aria-label="@Title"
@@ -65,7 +65,7 @@
     {
         if (!string.IsNullOrEmpty(Markdown))
         {
-            await JS.InvokeVoidAsync("openwebui.copyText", Markdown);
+            await Js.InvokeVoidAsync("openwebui.copyText", Markdown);
             _copied = true;
         }
     }

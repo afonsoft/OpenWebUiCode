@@ -14,20 +14,20 @@ public static class SlashControlCommands
     /// <summary>Comandos de transparência locais da v1.</summary>
     public static IReadOnlyList<SlashItem> Items { get; } =
     [
-        new SlashItem("help", "chat.cmd_slash_help", "control"),
-        new SlashItem("context", "chat.cmd_slash_context", "control"),
-        new SlashItem("usage", "chat.cmd_slash_usage", "control"),
-        new SlashItem("model", "chat.cmd_slash_model", "control"),
-        new SlashItem("mode", "chat.cmd_slash_mode", "control"),
-        new SlashItem("permissions", "chat.cmd_slash_permissions", "control"),
-        new SlashItem("hooks", "chat.cmd_slash_hooks", "control"),
-        new SlashItem("tasks", "chat.cmd_slash_tasks", "control"),
-        new SlashItem("diff", "chat.cmd_slash_diff", "control"),
-        new SlashItem("rewind", "chat.cmd_slash_rewind", "control"),
+        new("help", "chat.cmd_slash_help", "control"),
+        new("context", "chat.cmd_slash_context", "control"),
+        new("usage", "chat.cmd_slash_usage", "control"),
+        new("model", "chat.cmd_slash_model", "control"),
+        new("mode", "chat.cmd_slash_mode", "control"),
+        new("permissions", "chat.cmd_slash_permissions", "control"),
+        new("hooks", "chat.cmd_slash_hooks", "control"),
+        new("tasks", "chat.cmd_slash_tasks", "control"),
+        new("diff", "chat.cmd_slash_diff", "control"),
+        new("rewind", "chat.cmd_slash_rewind", "control"),
     ];
 
     /// <summary>Nomes aceitos pelo executor local.</summary>
-    public static bool IsControlCommand(string command) =>
+    private static bool IsControlCommand(string command) =>
         Items.Any(i => string.Equals(i.Command, command, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Extrai o comando quando o texto começa exatamente por ele.</summary>
@@ -229,7 +229,7 @@ public static class SlashControlCommands
                 : $"{hook.Event} · {hook.Matcher}";
             sb.Append("| `").Append(Md(eventCell)).Append("` | `")
                 .Append(Md(hook.Type)).Append(" · ").Append(hook.TimeoutSeconds).Append("s` | ").Append(trust)
-                .Append(" | `").Append(Md(Cell(hook.Command, 96))).Append("`")
+                .Append(" | `").Append(Md(Cell(hook.Command))).Append("`")
                 .Append("<br>`").Append(Md(hook.TrustHash[..Math.Min(12, hook.TrustHash.Length)]))
                 .Append("` — ").Append(Md(hook.TrustScope))
                 .Append(" — ").Append(Md(Cell(hook.Source, 72))).AppendLine(" |");

@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.JSInterop;
 using OpenWebUI.Client.Components;
 using OpenWebUI.Client.Services;
 
@@ -170,12 +169,12 @@ public sealed class ChatSlashControlTests
             BaseAddress = new Uri("http://localhost/"),
         };
         ctx.Services.AddSingleton(http);
-        var l10n = new LocalizationService(http, ctx.JSInterop.JSRuntime);
+        var localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
         var storage = new BrowserStorage(ctx.JSInterop.JSRuntime);
-        var auth = new AuthService(http, storage, l10n);
+        var auth = new AuthService(http, storage, localization);
         var api = new ApiService(http, auth);
         ctx.Services.AddSingleton(api);
-        ctx.Services.AddSingleton(l10n);
+        ctx.Services.AddSingleton(localization);
         ctx.Services.AddSingleton(auth);
         ctx.Services.AddSingleton(storage);
         ctx.Services.AddSingleton(new ChatStreamService(http, auth));
