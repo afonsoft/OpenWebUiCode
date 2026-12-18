@@ -58,6 +58,10 @@ public class HookSandboxTests
         {
             Assert.Ignore("fake bwrap depende de shell script — só Linux.");
         }
+        if (BwrapBuilder.FindBwrap() is not null)
+        {
+            Assert.Ignore("bwrap real instalado — o fake competiria com ele.");
+        }
         var log = Path.Combine(_dir, "bwrap-args.log");
         var envLog = Path.Combine(_dir, "bwrap-env.log");
         var bwrap = Path.Combine(_bin, "bwrap");
@@ -213,7 +217,6 @@ public class HookSandboxTests
         });
     }
 
-
     [Test]
     public async Task Service_SandboxDisabled_NaoUsaBwrapEAuditaDisabled()
     {
@@ -300,8 +303,6 @@ public class HookSandboxTests
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxMode\":\"excluded\""));
         });
     }
-
-
 
     [Test]
     public async Task Service_ServerAccountHook_TambemUsaSandbox()
@@ -433,6 +434,51 @@ public class HookSandboxTests
         });
     }
 
+    [Test]
+    public async Task Service_SemBwrap_FallbackDiretoAuditaDegraded()
+    {
+        // Covers RF-004/RF-005/AC-05: sem bwrap o hook executa uma vez e a
+        // auditoria deixa explícito que não houve confinamento.
+        if (BwrapBuilder.FindBwrap() is not null)
+        {
+            Assert.Ignore("requer ausência de bwrap real no ambiente.");
+        }
+        Environment.SetEnvironmentVariable("PATH", _bin);
+        var hookDir = Path.Combine(_dir, ".openwebui");
+        Directory.CreateDirectory(hookDir);
+        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+            {"hooks":{"PreToolUse":[{"hooks":[
+              {"type":"command","command":"printf ok"}]}]}}
+            """);
+        var opts = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"hook-sandbox-degraded-{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new AppDbContext(opts);
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
+        var trust = new HookTrustService(config,
+            new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
+        var writer = new RunEventWriter(db, NullLogger<RunEventWriter>.Instance);
+        var svc = new LifecycleHookService(new CommandHookRunner(),
+            prompts: null!, events: writer, trust, config,
+            homeResolver: () => Path.Combine(_dir, "home"));
+        var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
+        await trust.ApproveAsync("u", scope,
+            svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
+        var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
+
+        var outcome = await svc.RunAsync(
+            "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
+
+        var evt = db.ChatRunEvents.Single(e =>
+            e.RunId == "r" && e.Type == "hook.decision");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
+            Assert.That(evt.PayloadJson, Does.Contain("\"sandboxed\":false"));
+            Assert.That(evt.PayloadJson, Does.Contain("\"sandboxMode\":\"degraded\""));
+        });
+    }
 
     [Test]
     public async Task Runner_TimeoutDentroDoSandbox_MataHookComoNaoBloqueante()
@@ -460,6 +506,10 @@ public class HookSandboxTests
     public async Task Runner_SemBwrap_FallbackDiretoComModoDegraded()
     {
         // Covers RF-004/AC-05: ausência do bwrap degrada sem bloquear o hook.
+        if (BwrapBuilder.FindBwrap() is not null)
+        {
+            Assert.Ignore("requer ausência de bwrap real no ambiente.");
+        }
         Environment.SetEnvironmentVariable("PATH", _bin);
         var runner = new CommandHookRunner();
 
@@ -518,6 +568,10 @@ public class HookSandboxTests
         if (!OperatingSystem.IsLinux())
         {
             Assert.Ignore("execução POSIX depende de Linux.");
+        }
+        if (BwrapBuilder.FindBwrap() is not null)
+        {
+            Assert.Ignore("bwrap real instalado — não simula falha de spawn.");
         }
         var bwrap = Path.Combine(_bin, "bwrap");
         await File.WriteAllTextAsync(bwrap, "not executable");
