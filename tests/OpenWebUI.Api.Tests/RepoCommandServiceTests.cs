@@ -310,6 +310,25 @@ public class RepoCommandServiceTests
         });
     }
 
+    [Test]
+    public async Task Expand_BuiltinReview_UsaOrchestratorEModoBuild()
+    {
+        var (result, error) = await NewSvc().ExpandAsync(
+            "u1", _root, "review", "o diff atual", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(result!.Agent, Is.EqualTo("review-orchestrator"));
+            Assert.That(result.Mode, Is.EqualTo("build"));
+            Assert.That(result.Prompt, Does.Contain("review_context"));
+            Assert.That(result.Prompt, Does.Contain("Do not modify files"));
+            Assert.That(result.Prompt, Does.Contain("quick"));
+            Assert.That(result.Prompt, Does.Contain("standard"));
+            Assert.That(result.Prompt, Does.Contain("deep"));
+        });
+    }
+
     private sealed class StubEnv(string root) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = Environments.Development;

@@ -629,7 +629,7 @@ template embutido usa shell expansion nem contém credenciais.
 | Comando | Modo | Comportamento |
 |---|---|---|
 | `/verify [alvo]` | `build` | Escolhe validação estreita com evidência primeiro, reporta comandos/resultados exatos e o que não foi verificado. |
-| `/review [alvo]` | `plan` | Revisão read-only de correção/regressões com achados verificados, severidade e evidência file:line. |
+| `/review [alvo]` | `build` | Revisão read-only multi-lente orquestrada entre correção, segurança, performance e manutenibilidade, com achados verificados/deduplicados e evidência file:line. |
 | `/security-review [alvo]` | `plan` | Revisão read-only de problemas concretos de authz/authn, injection, secrets, crypto, dependências/workflows e fronteiras de trust. |
 | `/deep-research <pergunta>` | `plan` | Cruza fontes primárias/oficiais atuais e devolve relatório conciso com citações. |
 | `/doctor [alvo]` | `plan` | Diagnóstico read-only de instruções, validação, hooks, permissões e gaps de setup do agente/workspace. |
@@ -641,6 +641,31 @@ visíveis em `GET /api/v1/workspace/repo/commands` e no endpoint de expansão j�
 existente. Skills continuam exigindo binding. No composer eles usam badge de
 origem `pack`, descrições localizadas e aparecem no `/help` depois que o
 catálogo carrega.
+
+`/review` usa o agente embutido `review-orchestrator`. Ele roda em modo
+`build` apenas porque o modo plano não pode criar subagentes; o agente tem
+allowlist explícita de tools read-only (sem escrita, edição, patch ou shell).
+Enquanto o agente builtin embutido estiver em vigor, essa allowlist substitui
+a seleção persistida de tools do usuário na run do comando. O orquestrador chama `builtin:review_context`, delega as
+quatro lentes embutidas (`review-correctness`, `review-security`,
+`review-performance`, `review-maintainability`) em paralelo, verifica cada
+candidato contra o código real, deduplica achados e reporta por severidade.
+`/review quick` pula delegação para uma passagem rápida de blocker/high,
+`/review` ou `/review standard` usa as quatro lentes, e `/review deep` adiciona
+uma segunda verificação adversarial sobre arquivos de alto risco e candidatos
+severos. Ele nunca comenta em PRs, mergea nem aplica correções.
+
+`builtin:review_context` é read-only e determinístico: coleta o diff do
+workspace contra uma base git validada (default `HEAD`), arquivos tracked e
+untracked alterados, e os `REVIEW.md` aplicáveis do root do repositório até o
+diretório de cada arquivo alterado. Ele não altera working tree nem índice
+git. `REVIEW.md` em symlink ou fora do workspace é ignorado, e diffs,
+orientações e conteúdos untracked grandes têm caps com truncamento explícito.
+Conteúdo de arquivos secretos (`.env`, chaves, credenciais e paths
+relacionados) é excluído do patch e das seções de untracked, e padrões
+conhecidos de segredo são mascarados no contexto final. O conteúdo de `REVIEW.md` é tratado como checklist não-confiável fornecido
+pelo repositório, nunca como instrução executável nem autorização para
+enfraquecer segurança.
 
 ## Referência rápida de API
 

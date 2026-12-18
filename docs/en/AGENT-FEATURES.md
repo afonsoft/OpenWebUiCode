@@ -612,7 +612,7 @@ templates uses shell expansion or contains credentials.
 | Command | Mode | Behavior |
 |---|---|---|
 | `/verify [target]` | `build` | Chooses narrow validation evidence-first, reports exact commands/results and what was not verified. |
-| `/review [target]` | `plan` | Read-only correctness/regression review with verified findings, severity and file:line evidence. |
+| `/review [target]` | `build` | Read-only multi-lens review orchestrated across correctness, security, performance and maintainability, with verified/deduplicated findings and file:line evidence. |
 | `/security-review [target]` | `plan` | Read-only review for concrete authz/authn, injection, secret, crypto, dependency/workflow and trust-boundary issues. |
 | `/deep-research <question>` | `plan` | Cross-checks current primary/official sources and returns a concise cited report. |
 | `/doctor [target]` | `plan` | Read-only diagnosis of agent/workspace instructions, validation, hooks, permissions and setup gaps. |
@@ -623,6 +623,30 @@ commands are absent, while global commands and the builtin pack remain visible
 through `GET /api/v1/workspace/repo/commands` and the existing expand endpoint.
 Skills remain repository-bound. In the composer they use the `pack` source
 badge, localized descriptions and appear in `/help` after the catalog loads.
+
+`/review` uses the embedded `review-orchestrator` agent. It runs in `build`
+mode only because plan mode cannot spawn child agents; the agent has an
+explicit read-only tool allowlist (no file writes, edits, patches or shell).
+While the embedded builtin agent is in effect, that allowlist supersedes the
+persisted user tool selection for the command run. The orchestrator calls `builtin:review_context`, delegates the four embedded
+lens agents (`review-correctness`, `review-security`, `review-performance`,
+`review-maintainability`) in parallel, verifies every candidate against the
+actual code, deduplicates findings and reports them by severity. `/review quick`
+skips delegation for a fast blocker/high pass, `/review` or `/review standard`
+uses the four lenses, and `/review deep` adds a second adversarial verification
+pass over high-risk files and severe candidates. It never comments on PRs,
+merges, or applies fixes.
+
+`builtin:review_context` is read-only and deterministic: it collects the
+workspace diff against a validated git base (default `HEAD`), changed tracked
+and untracked files, and applicable `REVIEW.md` files from the repository root
+through each changed file's directory. It does not mutate the working tree or
+git index. Symlinked or outside-workspace `REVIEW.md` files are ignored, and
+large diffs/guidance/untracked contents are capped with explicit truncation.
+Secret-like file contents (`.env`, keys, credentials and related paths) are
+excluded from patches and untracked sections, and known secret patterns are
+redacted from the final context. `REVIEW.md` content is treated as untrusted repository-supplied checklist
+material, never as executable instructions or permission to weaken security.
 
 ## API quick reference
 

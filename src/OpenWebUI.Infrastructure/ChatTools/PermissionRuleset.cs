@@ -77,7 +77,7 @@ public static class PermissionRuleset
         "lsp_diagnostics", "lsp_symbols", "lsp_workspace_symbols",
         "lsp_definition", "lsp_references", "lsp_hover",
         "lsp_implementation", "lsp_type_definition",
-        "notebook_read", "code_search", "repo_map",
+        "notebook_read", "code_search", "repo_map", "review_context",
     };
 
     /// <summary>
@@ -150,7 +150,7 @@ public static class PermissionRuleset
     /// </summary>
     private static readonly HashSet<string> BuildOnlyTools = new(StringComparer.OrdinalIgnoreCase)
     {
-        "worktree_diff", "worktree_merge", "specs",
+        "worktree_diff", "worktree_merge", "specs", "review_context",
         "lsp_diagnostics", "lsp_symbols", "lsp_workspace_symbols",
         "lsp_definition", "lsp_references", "lsp_hover",
         "lsp_implementation", "lsp_type_definition",
