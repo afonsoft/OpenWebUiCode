@@ -287,6 +287,29 @@ public class RepoCommandServiceTests
         });
     }
 
+
+    [Test]
+    public async Task Expand_BuiltinVerify_ArgsNaoExecutamShellMesmoComOptIn()
+    {
+        var cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["RepoCommands:AllowShellExpansion"] = "true",
+            })
+            .Build();
+        var svc = NewSvc(cfg);
+        var (result, error) = await svc.ExpandAsync(
+            "u1", _root, "verify", "!`echo pwned`", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(result!.Prompt, Does.Contain("!`echo pwned`"));
+            Assert.That(result.Prompt, Does.Not.Contain("<shell-output"));
+            Assert.That(result.Prompt, Does.Not.Contain("pwned</shell-output>"));
+        });
+    }
+
     private sealed class StubEnv(string root) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = Environments.Development;

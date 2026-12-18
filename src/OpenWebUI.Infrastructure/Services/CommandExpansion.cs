@@ -12,9 +12,10 @@ namespace OpenWebUI.Infrastructure.Services;
 /// agrupam); o <b>último</b> placeholder numérico do template absorve o
 /// resto dos tokens; <c>$0</c> e <c>$10+</c> são literais;</item>
 /// <item>template sem placeholder → args anexados após linha em branco;</item>
-/// <item>blocos <c>!`cmd`</c> → executados somente quando
+/// <item>blocos <c>!`cmd`</c> do template → executados somente quando
 /// <paramref name="allowShell"/> (default off →
-/// <c>[shell block omitted: disabled]</c>).</item>
+/// <c>[shell block omitted: disabled]</c>); args/saída de shell são dados e
+/// nunca criam novos blocos executáveis.</item>
 /// </list>
 /// </summary>
 public static class CommandExpansion
@@ -46,18 +47,24 @@ public static class CommandExpansion
         Func<string, string?, CancellationToken, Task<string>>? shellRunner,
         CancellationToken ct = default)
     {
-        var expanded = Interpolate(template, args);
-        if (!ShellBlock.IsMatch(expanded))
+        if (!ShellBlock.IsMatch(template))
         {
-            return expanded;
+            return Interpolate(template, args);
         }
 
-        var sb = new StringBuilder(expanded.Length + 256);
+        // Segurança: o padrão !`...` é avaliado no template original, nunca no
+        // resultado da interpolação. Args e saída de shell são dados — um
+        // bloco digitado em /cmd ou lido de um arquivo não vira execução.
+        var tokens = Tokenize(args);
+        var numeric = HighestNumericPlaceholder(template);
+        var sb = new StringBuilder(template.Length + args.Length + 256);
         var last = 0;
-        foreach (Match m in ShellBlock.Matches(expanded))
+        foreach (Match m in ShellBlock.Matches(template))
         {
-            sb.Append(expanded, last, m.Index - last);
-            var cmd = m.Groups[1].Value.Trim();
+            sb.Append(InterpolateCore(
+                template[last..m.Index], tokens, numeric, args));
+            var cmd = InterpolateCore(
+                m.Groups[1].Value.Trim(), tokens, numeric, args);
             if (!allowShell || shellRunner is null)
             {
                 sb.Append(ShellDisabledLiteral);
@@ -70,8 +77,8 @@ public static class CommandExpansion
             }
             last = m.Index + m.Length;
         }
-        sb.Append(expanded, last, expanded.Length - last);
-        return sb.ToString();
+        sb.Append(InterpolateCore(template[last..], tokens, numeric, args));
+        return AppendArgsFallback(template, sb.ToString(), args, numeric);
     }
 
     /// <summary>Interpolação pura (sem shell) — mesma regra do opencode.</summary>
@@ -79,6 +86,15 @@ public static class CommandExpansion
     {
         var tokens = Tokenize(args);
         var numeric = HighestNumericPlaceholder(template);
+        var result = InterpolateCore(template, tokens, numeric, args);
+        return AppendArgsFallback(template, result, args, numeric);
+    }
+
+    /// <summary>Interpola placeholders sem o fallback de anexar args — usado
+    /// por segmentos para que texto de args/saída de shell seja sempre dado.</summary>
+    private static string InterpolateCore(
+        string template, List<string> tokens, int numeric, string args)
+    {
         var sb = new StringBuilder(template.Length + args.Length);
         var i = 0;
         while (i < template.Length)
@@ -94,16 +110,20 @@ public static class CommandExpansion
             }
         }
 
-        var result = sb.ToString();
+        return sb.ToString();
+    }
+
+    /// <summary>Aplica o fallback do opencode uma única vez ao template inteiro.</summary>
+    private static string AppendArgsFallback(
+        string template, string result, string args, int numeric)
+    {
         // Sem nenhum placeholder: args vão anexados após linha em branco
         // (fallback do opencode para "/cmd x" com template fixo).
-        if (!string.IsNullOrWhiteSpace(args)
+        return !string.IsNullOrWhiteSpace(args)
             && !template.Contains("$ARGUMENTS", StringComparison.Ordinal)
-            && numeric == 0)
-        {
-            result = result.TrimEnd() + "\n\n" + args;
-        }
-        return result;
+            && numeric == 0
+                ? result.TrimEnd() + "\n\n" + args
+                : result;
     }
 
     /// <summary>Expande o placeholder na posição <paramref name="i"/>
