@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797557044-tool-result-injection-probe` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | In implementation |
 
 ## 1. User Story
 
@@ -153,11 +153,11 @@ Erros: 401 sem autenticação; 403 não admin no POST; 400 payload inválido/aus
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red probe:** escrever testes falhando das regras determinísticas e falsos positivos defensivos.
-- [ ] **T2 — Green probe:** implementar `PromptInjectionProbe` puro com timeout/códigos estáveis.
-- [ ] **T3 — Red pipeline/executor:** escrever testes falhando provando que resultado suspeito vira warning antes do provider e gera auditoria sem conteúdo.
-- [ ] **T4 — Green pipeline/executor:** adicionar hook de transformação/auditoria no fluxo de tool result.
-- [ ] **T5 — Red/green config:** testar e implementar feature flag + endpoint admin.
+- [x] **T1 — Red probe:** escrever testes falhando das regras determinísticas e falsos positivos defensivos.
+- [x] **T2 — Green probe:** implementar `PromptInjectionProbe` puro com timeout/códigos estáveis.
+- [x] **T3 — Red pipeline/executor:** escrever testes falhando provando que resultado suspeito vira warning antes do provider e gera auditoria sem conteúdo.
+- [x] **T4 — Green pipeline/executor:** adicionar hook de transformação/auditoria no fluxo de tool result.
+- [x] **T5 — Red/green config:** testar e implementar feature flag + endpoint admin.
 - [ ] **T6 — Docs/validação:** documentação EN/PT, build, focused tests, suíte ampla/cobertura.
 - [ ] **T7 — Done + PR:** abrir PR, corrigir CI/review e acompanhar pós-merge.
 

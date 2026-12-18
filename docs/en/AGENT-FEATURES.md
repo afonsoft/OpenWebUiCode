@@ -372,7 +372,15 @@ or typed directly:
   launcher cannot spawn) the hook falls back once to direct execution, and
   `hook.decision` audits `sandboxed`/`sandboxMode` as `sandboxed`, `disabled`,
   `excluded`, `degraded` or `spawn-fallback`. Prompt hooks do not spawn a
-  process and are unchanged.
+  process and are unchanged. Tool results also pass through a deterministic
+  prompt-injection probe before they return to the model. The probe never
+  executes, blocks, or rewrites external content: suspicious results keep the
+  original text plus one compact untrusted-data warning, and the run audit
+  records only call/tool/rule metadata — never the suspicious content. It is
+  enabled by default; admins can change `/api/v1/configs/prompt_injection_probe`,
+  with `PROMPT_INJECTION_PROBE_ENABLED` taking operational precedence. The
+  probe is heuristic, so false positives/negatives remain possible and it does
+  not replace permissions, sandboxing, or human review.
 
 ## 18. Workspace & UX refinements
 

@@ -25,7 +25,8 @@ public sealed record ChatRunPipelineDeps(
     RagService Rag, ToolExecutor ToolExecutor, PipelineClientService Pipelines,
     WebSearchService WebSearch, WorkspaceRepoService Repos,
     IWebHostEnvironment Env,
-    IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors);
+    IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors,
+    PromptInjectionProbeFeatureService PromptInjectionProbe);
 
 public sealed record ChatRunToolsDeps(
     WorktreeService Worktrees, BuiltinToolRegistry Builtins,
@@ -66,6 +67,8 @@ public sealed class ChatRunExecutor(
     private readonly IWebHostEnvironment env = pipeline.Env;
     private readonly IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> promptContributors
         = pipeline.PromptContributors;
+    private readonly PromptInjectionProbeFeatureService promptInjectionProbe
+        = pipeline.PromptInjectionProbe;
     private readonly WorktreeService worktrees = tools.Worktrees;
     private readonly BuiltinToolRegistry builtins = tools.Builtins;
     private readonly ToolApprovalOverrideService toolOverrides = tools.ToolOverrides;
@@ -1475,6 +1478,40 @@ public sealed class ChatRunExecutor(
         BuiltinToolContext BuiltinContext, RunStreamState State);
 
     /// <summary>
+    /// Aplica a sonda de prompt injection ao texto da tool e registra apenas
+    /// metadados estruturais. Falha da sonda/configuração não derruba a run.
+    /// </summary>
+    private async Task<string> TransformToolResultForSecurityAsync(
+        ChatRun run, ProviderToolCall call, string output, CancellationToken ct)
+    {
+        try
+        {
+            var annotated = await promptInjectionProbe.AnnotateAsync(output, ct);
+            if (!annotated.Suspicious)
+            {
+                return annotated.Output;
+            }
+            await runEvents.AppendAsync(run.Id,
+                RunEventWriter.Types.PromptInjectionProbe,
+                new
+                {
+                    callId = call.Id,
+                    tool = call.Name,
+                    codes = annotated.Codes,
+                    count = annotated.Codes.Count,
+                }, ct);
+            return annotated.Output;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex,
+                "Sonda de prompt injection falhou na run {RunId}; resultado segue sem anotação.",
+                run.Id);
+            return output;
+        }
+    }
+
+    /// <summary>
     /// Constrói ferramenta loop callbacks.
     /// </summary>
     private ChatPipeline.ToolLoopCallbacks BuildToolLoopCallbacks(
@@ -1629,6 +1666,8 @@ public sealed class ChatRunExecutor(
             ToolResultFooter: cfg["AgentLoop:ToolResultFooter"] is { Length: > 0 } footer
                 ? footer
                 : "First privately list what you need next; then request every item that doesn't depend on another's result in this one response",
+            TransformToolResultAsync: (call, output, t) =>
+                TransformToolResultForSecurityAsync(run, call, output, t),
             OnResultAsync: (call, output, result, denied, t) =>
                 OnToolResultAsync(
                     new ToolResultEvent(run, cbTools, builtinContext, state,

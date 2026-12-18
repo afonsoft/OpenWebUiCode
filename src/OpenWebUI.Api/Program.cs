@@ -92,6 +92,7 @@ builder.Services.AddSingleton<LocalTerminalSpawner>();
 builder.Services.AddSingleton<TerminalSessionManager>();
 builder.Services.AddScoped<ScimService>();
 builder.Services.AddScoped<SamlService>();
+builder.Services.AddScoped<PromptInjectionProbeFeatureService>();
 builder.Services.AddScoped<PipelineClientService>();
 builder.Services.AddScoped<McpClientService>();
 builder.Services.AddSingleton<RateLimitService>();

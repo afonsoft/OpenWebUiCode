@@ -214,6 +214,37 @@ public class ConfigV2Tests
     }
 
     [Test]
+    public async Task PromptInjectionProbeConfig_DefaultTrue_AdminRoundtrip_ENaoAdminForbidden()
+    {
+        // SPEC-20261218-tool-result-injection-probe RF-005: a sonda nasce
+        // ligada; leitura é autenticada e escrita é admin-only.
+        UseToken(_admin.Token);
+        var inicial = await _client.GetFromJsonAsync<FeatureToggle>(
+            "/api/v1/configs/prompt_injection_probe");
+        Assert.That(inicial!.Enabled, Is.True);
+
+        var desligada = await _client.PostAsJsonAsync(
+            "/api/v1/configs/prompt_injection_probe", new FeatureToggle(false));
+        Assert.That(desligada.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var efetiva = await _client.GetFromJsonAsync<FeatureToggle>(
+            "/api/v1/configs/prompt_injection_probe");
+        Assert.That(efetiva!.Enabled, Is.False);
+
+        var user = await SignUpAsync("Probe User", "probe-user@cfgv2.local");
+        UseToken(user.Token);
+        var leituraUsuario = await _client.GetAsync(
+            "/api/v1/configs/prompt_injection_probe");
+        Assert.That(leituraUsuario.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var escritaUsuario = await _client.PostAsJsonAsync(
+            "/api/v1/configs/prompt_injection_probe", new FeatureToggle(true));
+        Assert.That(escritaUsuario.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        UseToken(_admin.Token);
+        await _client.PostAsJsonAsync(
+            "/api/v1/configs/prompt_injection_probe", new FeatureToggle(true));
+    }
+
+    [Test]
     public async Task JwtConfig_Roundtrip_E_Validacao()
     {
         UseToken(_admin.Token);
