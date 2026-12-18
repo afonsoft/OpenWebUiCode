@@ -7,10 +7,19 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <param name="Source"><c>user</c> quando definido pelo usuário (override), <c>global</c> quando herdado do default do admin.</param>
 /// <param name="CreatedAt">Epoch seconds da criação.</param>
 /// <param name="UpdatedAt">Epoch seconds da última edição.</param>
-public sealed record SecretEntry(string Name, string Source, long CreatedAt, long UpdatedAt);
+public sealed record SecretEntry(
+    string Name,
+    string Source,
+    long CreatedAt,
+    long UpdatedAt,
+    IReadOnlyList<string>? Scopes = null);
 
 /// <summary>Valor persistido no kv (com timestamps para a listagem).</summary>
-public sealed record StoredSecret(string Value, long CreatedAt, long UpdatedAt);
+public sealed record StoredSecret(
+    string Value,
+    long CreatedAt,
+    long UpdatedAt,
+    IReadOnlyList<string>? Scopes = null);
 
 /// <summary>
 /// Store de secrets chave→valor em dois níveis
@@ -29,6 +38,47 @@ public sealed class UserSecretsService(ConfigService config)
 
     /// <summary>Chave kv dos defaults globais do admin.</summary>
     public const string GlobalKey = "secrets";
+
+    /// <summary>Scopes de processo suportados na v1.</summary>
+    public static readonly IReadOnlyList<string> AllScopes = ["shell", "terminal", "eval", "scm"];
+
+    /// <summary>Scope efetivo: null legado significa todos os scopes.</summary>
+    public static IReadOnlyList<string> EffectiveScopes(IReadOnlyList<string>? scopes) =>
+        scopes is null ? AllScopes : NormalizeScopes(scopes);
+
+    /// <summary>Normaliza case/espaços e ordena no cânone estável da feature.</summary>
+    public static IReadOnlyList<string> NormalizeScopes(IEnumerable<string> scopes)
+    {
+        var lowered = scopes
+            .Select(s => s.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return AllScopes.Where(lowered.Contains).ToArray();
+    }
+
+    /// <summary>Valida scopes opcionais; null representa omissão/compatibilidade.</summary>
+    public static string? ValidateScopes(IReadOnlyList<string>? scopes)
+    {
+        if (scopes is null)
+        {
+            return null;
+        }
+        if (scopes.Count == 0)
+        {
+            return "Informe ao menos um scope.";
+        }
+        var normalized = scopes.Select(s => s.Trim()).ToList();
+        if (normalized.Any(string.IsNullOrWhiteSpace))
+        {
+            return "Scope desconhecido ou vazio.";
+        }
+        if (normalized.Distinct(StringComparer.OrdinalIgnoreCase).Count() != normalized.Count)
+        {
+            return "Scope duplicado.";
+        }
+        return normalized.Any(s => !AllScopes.Contains(s, StringComparer.OrdinalIgnoreCase))
+            ? "Scope desconhecido — use shell, terminal, eval ou scm."
+            : null;
+    }
 
     /// <summary>
     /// Retorna a chave de cache ou estado para usuário.
@@ -94,11 +144,11 @@ public sealed class UserSecretsService(ConfigService config)
         var merged = new Dictionary<string, SecretEntry>(StringComparer.Ordinal);
         foreach (var (name, s) in await GetGlobalSecretsAsync(ct))
         {
-            merged[name] = new SecretEntry(name, "global", s.CreatedAt, s.UpdatedAt);
+            merged[name] = new SecretEntry(name, "global", s.CreatedAt, s.UpdatedAt, EffectiveScopes(s.Scopes));
         }
         foreach (var (name, s) in await GetUserSecretsAsync(userId, ct))
         {
-            merged[name] = new SecretEntry(name, "user", s.CreatedAt, s.UpdatedAt);
+            merged[name] = new SecretEntry(name, "user", s.CreatedAt, s.UpdatedAt, EffectiveScopes(s.Scopes));
         }
         return merged.Values.OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
     }
@@ -106,46 +156,74 @@ public sealed class UserSecretsService(ConfigService config)
     /// <summary>Lista do nível global (admin) — sem valores.</summary>
     public async Task<IReadOnlyList<SecretEntry>> ListGlobalAsync(CancellationToken ct) =>
         (await GetGlobalSecretsAsync(ct))
-            .Select(kv => new SecretEntry(kv.Key, "global", kv.Value.CreatedAt, kv.Value.UpdatedAt))
+            .Select(kv => new SecretEntry(kv.Key, "global", kv.Value.CreatedAt, kv.Value.UpdatedAt, EffectiveScopes(kv.Value.Scopes)))
             .OrderBy(e => e.Name, StringComparer.Ordinal)
             .ToList();
+
+    /// <summary>Entradas efetivas com metadata — uso interno, nunca serializar valores.</summary>
+    public async Task<IReadOnlyDictionary<string, StoredSecret>> ResolveEntriesAsync(
+        string userId, CancellationToken ct)
+    {
+        var merged = new Dictionary<string, StoredSecret>(StringComparer.Ordinal);
+        foreach (var (name, secret) in await GetGlobalSecretsAsync(ct))
+        {
+            merged[name] = secret;
+        }
+        foreach (var (name, secret) in await GetUserSecretsAsync(userId, ct))
+        {
+            merged[name] = secret;
+        }
+        return merged;
+    }
 
     /// <summary>
     /// Mapa nome→valor efetivo para o env do processo: global ∪ user
     /// (user sobrescreve). Uso interno — nunca serializar.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, string>> ResolveValuesAsync(
-        string userId, CancellationToken ct)
-    {
-        var env = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (name, s) in await GetGlobalSecretsAsync(ct))
-        {
-            env[name] = s.Value;
-        }
-        foreach (var (name, s) in await GetUserSecretsAsync(userId, ct))
-        {
-            env[name] = s.Value;
-        }
-        return env;
-    }
+        string userId, CancellationToken ct) =>
+        (await ResolveEntriesAsync(userId, ct))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.Value);
+
+    /// <summary>Entradas só da camada global — processos compartilhados.</summary>
+    public async Task<IReadOnlyDictionary<string, StoredSecret>> ResolveGlobalEntriesAsync(
+        CancellationToken ct) =>
+        await GetGlobalSecretsAsync(ct);
 
     /// <summary>Mapa só da camada global (processos compartilhados — ex.: terminal local).</summary>
     public async Task<IReadOnlyDictionary<string, string>> ResolveGlobalValuesAsync(
         CancellationToken ct) =>
-        (await GetGlobalSecretsAsync(ct)).ToDictionary(kv => kv.Key, kv => kv.Value.Value);
+        (await ResolveGlobalEntriesAsync(ct)).ToDictionary(kv => kv.Key, kv => kv.Value.Value);
+
+    /// <summary>Se a entrada pode ser injetada na superfície solicitada.</summary>
+    public static bool AllowsSurface(StoredSecret secret, string? surface) =>
+        surface is null
+        || EffectiveScopes(secret.Scopes).Contains(surface, StringComparer.Ordinal);
 
     /// <summary>
     /// Upsert de secret do usuário. Devolve mensagem de erro ou null.
     /// Cadastrar nome já existente no global vira override legítimo.
     /// </summary>
-    public async Task<string?> SetUserAsync(
+    public Task<string?> SetUserAsync(
         string userId, string name, string value, CancellationToken ct) =>
-        await SetAsync(UserKey(userId), name, value, ct);
+        SetUserAsync(userId, name, value, null, ct);
+
+    /// <summary>Upsert de secret do usuário com scopes opcionais.</summary>
+    public Task<string?> SetUserAsync(
+        string userId, string name, string value,
+        IReadOnlyList<string>? scopes, CancellationToken ct) =>
+        SetAsync(UserKey(userId), name, value, scopes, ct);
 
     /// <summary>Upsert de secret global (admin). Devolve mensagem de erro ou null.</summary>
-    public async Task<string?> SetGlobalAsync(
+    public Task<string?> SetGlobalAsync(
         string name, string value, CancellationToken ct) =>
-        await SetAsync(GlobalKey, name, value, ct);
+        SetGlobalAsync(name, value, null, ct);
+
+    /// <summary>Upsert de secret global com scopes opcionais.</summary>
+    public Task<string?> SetGlobalAsync(
+        string name, string value,
+        IReadOnlyList<string>? scopes, CancellationToken ct) =>
+        SetAsync(GlobalKey, name, value, scopes, ct);
 
     /// <summary>Remove secret do usuário (o global de mesmo nome volta a valer).</summary>
     public async Task DeleteUserAsync(string userId, string name, CancellationToken ct) =>
@@ -159,7 +237,8 @@ public sealed class UserSecretsService(ConfigService config)
     /// Atualiza os dados de estado de forma assíncrona.
     /// </summary>
     private async Task<string?> SetAsync(
-        string key, string name, string value, CancellationToken ct)
+        string key, string name, string value,
+        IReadOnlyList<string>? scopes, CancellationToken ct)
     {
         if (ValidateName(name) is { } error)
         {
@@ -169,6 +248,10 @@ public sealed class UserSecretsService(ConfigService config)
         {
             return $"Valor excede {MaxValueChars} chars.";
         }
+        if (ValidateScopes(scopes) is { } scopeError)
+        {
+            return scopeError;
+        }
         var dict = await config.GetAsync<Dictionary<string, StoredSecret>?>(
             key, null, ct) ?? [];
         if (!dict.ContainsKey(name) && dict.Count >= MaxPerLevel)
@@ -176,8 +259,12 @@ public sealed class UserSecretsService(ConfigService config)
             return $"Limite de {MaxPerLevel} secrets por nível.";
         }
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var created = dict.TryGetValue(name, out var existing) ? existing.CreatedAt : now;
-        dict[name] = new StoredSecret(value, created, now);
+        var existing = dict.GetValueOrDefault(name);
+        var created = existing?.CreatedAt ?? now;
+        var effectiveScopes = scopes is null
+            ? existing?.Scopes
+            : NormalizeScopes(scopes);
+        dict[name] = new StoredSecret(value, created, now, effectiveScopes);
         await config.SetAsync(key, dict, ct);
         return null;
     }

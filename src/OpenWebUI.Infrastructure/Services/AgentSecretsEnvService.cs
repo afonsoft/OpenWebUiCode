@@ -38,11 +38,19 @@ public sealed class AgentSecretsEnvService(
     /// <c>$GITHUB_TOKEN</c> — o segredo nunca vai a disco nem a .git/config.
     /// Sem nada resolvido devolve <see cref="AgentEnv.Empty"/>.
     /// </summary>
-    public async Task<AgentEnv> BuildAsync(string userId, CancellationToken ct)
+    public Task<AgentEnv> BuildAsync(string userId, CancellationToken ct) =>
+        BuildAsync(userId, null, ct);
+
+    /// <summary>Versão com filtro por superfície de processo (SPEC-20261218).</summary>
+    public async Task<AgentEnv> BuildAsync(
+        string userId, string? surface, CancellationToken ct)
     {
-        var vars = new Dictionary<string, string>(
-            await secrets.ResolveValuesAsync(userId, ct), StringComparer.Ordinal);
-        var scrub = vars.Values
+        var entries = await secrets.ResolveEntriesAsync(userId, ct);
+        var vars = entries
+            .Where(kv => UserSecretsService.AllowsSurface(kv.Value, surface))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.Value, StringComparer.Ordinal);
+        var scrub = entries.Values
+            .Select(secret => secret.Value)
             .Where(v => v.Length >= MinScrubLength)
             .OrderByDescending(v => v.Length) // sobreposição: o maior primeiro
             .ToList();
@@ -70,11 +78,18 @@ public sealed class AgentSecretsEnvService(
     /// vazar num processo que serve vários usuários. Inclui as vars
     /// gerenciadas quando o PAT <i>global</i> existe.
     /// </summary>
-    public async Task<AgentEnv> BuildGlobalAsync(CancellationToken ct)
+    public Task<AgentEnv> BuildGlobalAsync(CancellationToken ct) =>
+        BuildGlobalAsync(null, ct);
+
+    /// <summary>Versão global com filtro por superfície de processo (SPEC-20261218).</summary>
+    public async Task<AgentEnv> BuildGlobalAsync(string? surface, CancellationToken ct)
     {
-        var vars = new Dictionary<string, string>(
-            await secrets.ResolveGlobalValuesAsync(ct), StringComparer.Ordinal);
-        var scrub = vars.Values
+        var entries = await secrets.ResolveGlobalEntriesAsync(ct);
+        var vars = entries
+            .Where(kv => UserSecretsService.AllowsSurface(kv.Value, surface))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.Value, StringComparer.Ordinal);
+        var scrub = entries.Values
+            .Select(secret => secret.Value)
             .Where(v => v.Length >= MinScrubLength)
             .OrderByDescending(v => v.Length)
             .ToList();

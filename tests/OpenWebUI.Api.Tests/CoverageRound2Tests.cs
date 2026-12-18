@@ -92,6 +92,62 @@ public class CoverageRound2Tests
         Assert.That(err, Does.Contain("excede"));
     }
 
+
+    [Test]
+    public void SecretScopes_NuloLegado_EhTodosOsScopes()
+    {
+        Assert.That(UserSecretsService.EffectiveScopes(null),
+            Is.EqualTo(new[] { "shell", "terminal", "eval", "scm" }));
+    }
+
+    [Test]
+    public void SecretScopes_Validos_NormalizaCaseEspacosEOrdemCanonico()
+    {
+        Assert.That(UserSecretsService.NormalizeScopes([" eval ", "SHELL", "scm"]),
+            Is.EqualTo(new[] { "shell", "eval", "scm" }));
+    }
+
+    [Test]
+    public void SecretScopes_Invalidos_RejeitaDesconhecidoDuplicadoEVazio()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(UserSecretsService.ValidateScopes(["host"]), Does.Contain("desconhecido"));
+            Assert.That(UserSecretsService.ValidateScopes(["shell", "SHELL"]), Does.Contain("duplicado"));
+            Assert.That(UserSecretsService.ValidateScopes([]), Does.Contain("ao menos"));
+        });
+    }
+
+
+    [Test]
+    public async Task SecretScopes_LegadoSemMetadata_ListaTodos()
+    {
+        var db = NewDb();
+        var cfg = new ConfigService(db, TestCache.Create());
+        var svc = new UserSecretsService(cfg);
+        await cfg.SetAsync("u:u1:secrets",
+            new Dictionary<string, StoredSecret> { ["LEGACY"] = new("v", 1, 1) }, default);
+
+        var entry = (await svc.ListResolvedAsync("u1", default)).Single();
+        Assert.That(entry.Scopes,
+            Is.EqualTo(new[] { "shell", "terminal", "eval", "scm" }));
+    }
+
+    [Test]
+    public async Task SecretScopes_SetComScopes_UpdateSemScopesPreserva()
+    {
+        var db = NewDb();
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        Assert.That(await svc.SetUserAsync("u1", "K", "v1", ["eval"], default), Is.Null);
+        var entry = (await svc.ListResolvedAsync("u1", default)).Single();
+        Assert.That(entry.Scopes, Is.EqualTo(new[] { "eval" }));
+
+        Assert.That(await svc.SetUserAsync("u1", "K", "v2", default), Is.Null);
+        entry = (await svc.ListResolvedAsync("u1", default)).Single();
+        Assert.That(entry.Scopes, Is.EqualTo(new[] { "eval" }));
+        Assert.That((await svc.GetUserSecretsAsync("u1", default))["K"].Value, Is.EqualTo("v2"));
+    }
+
     // ---------------- AgentSecretsEnvService ----------------
 
     private AgentSecretsEnvService EnvSvc(AppDbContext db, out UserSecretsService secrets)
@@ -104,6 +160,44 @@ public class CoverageRound2Tests
         env.ContentRootFileProvider.Returns(new PhysicalFileProvider(_tmp));
         env.EnvironmentName.Returns("Development");
         return new AgentSecretsEnvService(secrets, github, env);
+    }
+
+
+    [Test]
+    public async Task Env_BuildAsync_ComScope_FiltraVarsMasScrubTodos()
+    {
+        var db = NewDb();
+        var env = EnvSvc(db, out var secrets);
+        await secrets.SetUserAsync("u1", "EVAL_ONLY", "eval-secret-value", ["eval"], default);
+        await secrets.SetUserAsync("u1", "LEGACY_ALL", "legacy-secret-value", default);
+        await secrets.SetGlobalAsync("TERMINAL_ONLY", "terminal-secret-value", ["terminal"], default);
+
+        var shell = await env.BuildAsync("u1", "shell", default);
+        var eval = await env.BuildAsync("u1", "eval", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(shell.Vars.Keys, Is.EqualTo(new[] { "LEGACY_ALL" }));
+            Assert.That(eval.Vars["EVAL_ONLY"], Is.EqualTo("eval-secret-value"));
+            Assert.That(eval.Vars["LEGACY_ALL"], Is.EqualTo("legacy-secret-value"));
+            Assert.That(eval.Vars, Does.Not.ContainKey("TERMINAL_ONLY"));
+            Assert.That(shell.SecretsToScrub, Does.Contain("eval-secret-value"));
+            Assert.That(shell.SecretsToScrub, Does.Contain("terminal-secret-value"));
+        });
+    }
+
+    [Test]
+    public async Task Env_BuildGlobal_ComScope_FiltraSomenteCamadaGlobal()
+    {
+        var db = NewDb();
+        var env = EnvSvc(db, out var secrets);
+        await secrets.SetGlobalAsync("TERM_FLAG", "terminal-value", ["terminal"], default);
+        await secrets.SetGlobalAsync("EVAL_FLAG", "eval-value", ["eval"], default);
+
+        var terminal = await env.BuildGlobalAsync("terminal", default);
+        Assert.That(terminal.Vars["TERM_FLAG"], Is.EqualTo("terminal-value"));
+        Assert.That(terminal.Vars, Does.Not.ContainKey("EVAL_FLAG"));
+        Assert.That(terminal.SecretsToScrub, Does.Contain("eval-value"));
     }
 
     [Test]
