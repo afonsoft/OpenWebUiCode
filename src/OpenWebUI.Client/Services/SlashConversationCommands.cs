@@ -14,7 +14,7 @@ public static class SlashConversationCommands
 
     private const string AskSystemPrompt =
         "You are answering a one-shot /ask question. This request is read-only " +
-        "and ephemeral: no workspace-mutating tools are available. Use only the " +
+        "and ephemeral: no tools are available. Use only the " +
         "supplied recent conversation context; if evidence is missing, say what " +
         "is missing. Answer in the user's language.";
 
@@ -33,17 +33,16 @@ public static class SlashConversationCommands
     /// <summary>Extrai o comando quando o texto começa exatamente por ele.</summary>
     public static string? ParseCommand(string input)
     {
-        var text = input.TrimStart();
-        if (!text.StartsWith('/') || text.Length == 1)
+        if (!input.StartsWith('/') || input.Length == 1)
         {
             return null;
         }
         var end = 1;
-        while (end < text.Length && !char.IsWhiteSpace(text[end]))
+        while (end < input.Length && !char.IsWhiteSpace(input[end]))
         {
             end++;
         }
-        var token = text[1..end];
+        var token = input[1..end];
         return Items.Any(i => string.Equals(i.Command, token, StringComparison.OrdinalIgnoreCase))
             ? token.ToLowerInvariant()
             : null;

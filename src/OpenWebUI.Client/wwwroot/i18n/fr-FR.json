@@ -1498,6 +1498,8 @@
   "chat.cmd_slash_tasks": "Afficher les dernières listes de tâches",
   "chat.cmd_slash_diff": "Afficher le résumé des différences de l'exécution active ou de la dernière exécution",
   "chat.cmd_slash_rewind": "Répertorier les points de contrôle de l'espace de travail sans revenir en arrière",
+  "chat.cmd_slash_ask": "Poser une question en lecture seule avec le contexte récent",
+  "chat.cmd_slash_btw": "Poser une question latérale éphémère sans historique",
   "chat.cmd_pack_verify": "Valider les changements avec des preuves",
   "chat.cmd_pack_review": "Examiner le diff pour détecter erreurs et régressions",
   "chat.cmd_pack_security_review": "Examiner le diff pour détecter des problèmes de sécurité concrets",
@@ -1505,6 +1507,7 @@
   "chat.cmd_pack_doctor": "Diagnostiquer la configuration de l’agent et de l’espace de travail",
   "chat.cmd_pack_init": "Initialiser des instructions concises pour l’agent",
   "chat.src_control": "control",
+  "chat.src_conversation": "conversation",
   "chat.src_pack": "pack",
   "chat.slash_help_title": "Commandes barre oblique",
   "chat.slash_command": "Commande",
@@ -1567,5 +1570,7 @@
   "chat.slash_requires_run": "Cette commande nécessite une exécution active ou précédente dans ce chat.",
   "chat.slash_command_failed": "Impossible de terminer la commande slash.",
   "chat.slash_unknown": "Commande de contrôle de barre oblique inconnue.",
+  "chat.slash_question_required": "Saisissez une question après la commande.",
+  "chat.slash_conversation_loading": "Consultation éphémère du modèle…",
   "chat.slash_label_repo": "Dépôt"
 }

@@ -25,7 +25,7 @@
 - Registry client-side separado para slash conversation commands: `/ask` e `/btw`.
 - `/ask <pergunta>` usa contexto recente da conversa ativa, com limites determinísticos.
 - `/btw <pergunta>` envia somente a pergunta lateral, sem histórico do chat.
-- Ambos chamam o endpoint SSE de completion existente sem `ToolIds`, portanto sem capacidade de mutação de workspace.
+- Ambos chamam o endpoint SSE de completion existente sem `ToolIds`, portanto sem capacidade de mutação de workspace e com custo/latência deterministicamente limitados à completion.
 - Resposta aparece em output modal efêmero, igual ao slash control-plane; nada é persistido como mensagem/run.
 - Testes unitários/componentes e documentação EN/PT.
 
@@ -82,18 +82,18 @@ Nenhum endpoint/contrato servidor novo. O client usa `POST /api/chat/completions
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `/ask qual é o resumo?` num chat com histórico, **when** enviado, **then** o request SSE inclui histórico recente limitado e pergunta, sem `ToolIds`, e nenhum POST de mensagem/run ocorre.
-- [ ] **Given** `/btw pergunta lateral`, **when** enviado, **then** o request SSE contém apenas system + pergunta e nenhum histórico do chat.
-- [ ] **Given** `/ask` sem pergunta, **when** enviado, **then** nenhuma chamada HTTP de completion acontece.
-- [ ] **Given** resposta SSE válida, **when** concluída, **then** o modal efêmero exibe o texto agregado.
-- [ ] **Given** autocomplete, **when** usuário digita `/as` ou `/bt`, **then** os comandos correspondentes aparecem com descrição localizada.
+- [x] **Given** `/ask qual é o resumo?` num chat com histórico, **when** enviado, **then** o request SSE inclui histórico recente limitado e pergunta, sem `ToolIds`, e nenhum POST de mensagem/run ocorre.
+- [x] **Given** `/btw pergunta lateral`, **when** enviado, **then** o request SSE contém apenas system + pergunta e nenhum histórico do chat.
+- [x] **Given** `/ask` sem pergunta, **when** enviado, **then** nenhuma chamada HTTP de completion acontece.
+- [x] **Given** resposta SSE válida, **when** concluída, **then** o modal efêmero exibe o texto agregado.
+- [x] **Given** autocomplete, **when** usuário digita `/as` ou `/bt`, **then** os comandos correspondentes aparecem com descrição localizada.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Red helper:** testes de parsing, autocomplete registry e construção `/ask`/`/btw`.
-- [ ] **T2 — Green helper:** implementar `SlashConversationCommands`.
-- [ ] **T3 — Red componente:** testes de envio digitado, SSE mockado, ausência de run e pergunta vazia.
-- [ ] **T4 — Green componente:** integrar ChatView/i18n.
+- [x] **T1 — Red helper:** testes de parsing, autocomplete registry e construção `/ask`/`/btw`.
+- [x] **T2 — Green helper:** implementar `SlashConversationCommands`.
+- [x] **T3 — Red componente:** testes de envio digitado, SSE mockado, ausência de run e pergunta vazia.
+- [x] **T4 — Green componente:** integrar ChatView/i18n.
 - [ ] **T5 — Docs/validação:** docs EN/PT, build/testes, drift guards e PR.
 - [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 

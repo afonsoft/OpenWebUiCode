@@ -2109,6 +2109,16 @@
                 _input = string.Empty;
                 await ExecuteSlashControlAsync(item.Command);
                 break;
+            case "conversation":
+                var conversationArgs = RepoSlashCommands.ArgsAfter(_input);
+                if (conversationArgs.Length == 0)
+                {
+                    _input = "/" + item.Command + " ";
+                    break;
+                }
+                _input = string.Empty;
+                await ExecuteSlashConversationAsync(item.Command, conversationArgs);
+                break;
             case "prompt":
                 SelectStoredPrompt(item);
                 break;
@@ -2843,6 +2853,7 @@
             : RepoSlashCommands.Merge(_prompts, _repoSkills, _repoCommands, prefix,
                 builtins: RepoSlashCommands.Builtins
                     .Concat(SlashControlCommands.Items)
+                    .Concat(SlashConversationCommands.Items)
                     .Concat(_mcpPrompts.Select(p => new SlashItem(
                         $"{p.Server}:{p.Name}", p.Description ?? "", "mcp"))));
     }
@@ -3142,6 +3153,76 @@
         return true;
     }
 
+    /// <summary>Intercepta /ask e /btw digitados manualmente.</summary>
+    private async Task<bool> TryHandleSlashConversationAsync(string text)
+    {
+        var command = SlashConversationCommands.ParseCommand(text);
+        if (command is null)
+        {
+            return false;
+        }
+        _input = string.Empty;
+        _promptSuggestions = [];
+        var question = RepoSlashCommands.ArgsAfter(text);
+        if (question.Length == 0)
+        {
+            Toast.Show(L["chat.slash_question_required"], ToastType.Warning);
+            return true;
+        }
+        await ExecuteSlashConversationAsync(command, question);
+        return true;
+    }
+
+    /// <summary>
+    /// Executa pergunta one-shot efêmera. ToolIds fica null por construção —
+    /// mesmo com tools habilitadas no chat, esta completion não recebe
+    /// capacidade de mutação. A resposta agregada vive só no modal local.
+    /// </summary>
+    private async Task ExecuteSlashConversationAsync(string command, string question)
+    {
+        if (string.IsNullOrEmpty(_model))
+        {
+            Toast.Show(L["chat.slash_command_failed"], ToastType.Warning);
+            return;
+        }
+
+        _slashOutputTitle = "/" + command;
+        _slashOutputMarkdown = L["chat.slash_conversation_loading"];
+        try
+        {
+            var history = _messages
+                .Select(m => new ChatCompletionMessage(m.Role, m.Content))
+                .ToList();
+            var request = SlashConversationCommands.BuildRequest(
+                command, _model, question, history);
+            var content = new System.Text.StringBuilder();
+            await foreach (var delta in ChatStream.StreamCompletionAsync(request))
+            {
+                content.Append(delta);
+            }
+
+            if (content.Length == 0)
+            {
+                _slashOutputMarkdown = null;
+                Toast.Show(L["chat.slash_command_failed"], ToastType.Warning);
+                return;
+            }
+            _slashOutputMarkdown = content.ToString();
+        }
+        catch (Exception ex) when (ClientErrors.IsTransient(ex) || ex is HttpRequestException)
+        {
+            _slashOutputMarkdown = null;
+            Toast.Show(L["chat.slash_command_failed"], ToastType.Warning);
+        }
+        catch (Exception ex)
+        {
+            _slashOutputMarkdown = null;
+            await Console.Error.WriteLineAsync(
+                $"[ChatView] slash conversation '{command}' falhou: {ex.Message}");
+            Toast.Show(L["chat.slash_command_failed"], ToastType.Warning);
+        }
+    }
+
     /// <summary>Estado local mostrado pelos comandos read-only.</summary>
     private SlashControlCommands.LocalState CurrentSlashControlState() => new(
         _loadedChatId,
@@ -3170,6 +3251,7 @@
                 "help" => SlashControlCommands.HelpMarkdown(
                     RepoSlashCommands.Builtins
                         .Concat(SlashControlCommands.Items)
+                        .Concat(SlashConversationCommands.Items)
                         .Concat(_repoCommands.Select(RepoSlashCommands.FromRepoCommand)), L.T),
                 "context" => SlashControlCommands.FormatContext(state, L.T),
                 "usage" => await FormatSlashUsageAsync(),
@@ -3292,6 +3374,12 @@
         // SPEC-20261218-slash-control-plane: comandos de controle são
         // locais/read-only e nunca viram mensagem/run ou contexto do modelo.
         if (await TryHandleSlashControlAsync(text))
+        {
+            return true;
+        }
+        // SPEC-20261218-slash-conversation: /ask e /btw chamam completion
+        // efêmera sem tools e nunca viram mensagem/run persistente.
+        if (await TryHandleSlashConversationAsync(text))
         {
             return true;
         }

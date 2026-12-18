@@ -23,6 +23,7 @@ public sealed class SlashConversationCommandsTests
             Assert.That(SlashConversationCommands.ParseCommand("/btw pergunta lateral"), Is.EqualTo("btw"));
             Assert.That(SlashConversationCommands.ParseCommand("/asked não"), Is.Null);
             Assert.That(SlashConversationCommands.ParseCommand("ask sem barra"), Is.Null);
+            Assert.That(SlashConversationCommands.ParseCommand("  /ask indentado"), Is.Null);
         });
     }
 

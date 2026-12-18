@@ -513,6 +513,25 @@ happens only through the existing UI with its normal confirmation/authorization.
 
 
 
+## 20.1 Slash conversation commands (`/ask`, `/btw`)
+
+`/ask` and `/btw` are ephemeral conversation commands, distinct from both the
+read-only control-plane and prompt-expanding repo commands. They call the
+existing completion SSE endpoint, but the request is built without `ToolIds`:
+the model cannot execute tools in that one-shot call. The
+question and answer never become chat messages, never create a run, do not
+change agent mode/approval preset and are shown only in the ephemeral markdown
+modal.
+
+| Command | Context sent | Intended use |
+|---|---|---|
+| `/ask <question>` | Read-only system instruction, up to 12 recent user/assistant messages already loaded in the client, capped at 24,000 characters, plus the question. | Ask about the current conversation without permanently adding the exchange to it. |
+| `/btw <question>` | Read-only system instruction plus only the question; no chat history. | Cheap side question that does not pollute or depend on the main context. |
+
+v1 aggregates the SSE stream and displays the final markdown when it finishes;
+it does not create a server-side subagent/fork and does not provide read-only
+workspace tools. An empty question is rejected locally before any HTTP call.
+
 ## 21. Engineering command pack
 
 The server ships six prompt-expanding slash commands as low-precedence
