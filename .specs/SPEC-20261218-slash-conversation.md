@@ -1,0 +1,118 @@
+# SPEC-20261218-slash-conversation
+
+## 0. Metadata
+
+| Field | Value |
+| --- | --- |
+| Feature | `slash-conversation` |
+| Type | Feature / Frontend |
+| Stack | .NET 10 / Blazor WASM |
+| Repository | afonsoft/OpenWebUiCode |
+| Branch | `devin/1797594300-slash-conversation` |
+| Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
+| Status | Approved |
+
+## 1. User Story
+
+**As a** usuário do chat agente
+**I want** comandos `/ask` e `/btw` para perguntas one-shot que não viram mensagem persistente nem run
+**So that** eu possa consultar o modelo lateralmente sem poluir o contexto principal, sem alterar modo/workspace e sem pagar tokens de histórico desnecessário.
+
+## 2. Scope
+
+**In scope:**
+
+- Registry client-side separado para slash conversation commands: `/ask` e `/btw`.
+- `/ask <pergunta>` usa contexto recente da conversa ativa, com limites determinísticos.
+- `/btw <pergunta>` envia somente a pergunta lateral, sem histórico do chat.
+- Ambos chamam o endpoint SSE de completion existente sem `ToolIds`, portanto sem capacidade de mutação de workspace.
+- Resposta aparece em output modal efêmero, igual ao slash control-plane; nada é persistido como mensagem/run.
+- Testes unitários/componentes e documentação EN/PT.
+
+**Out of scope:**
+
+- Novo endpoint servidor, subagente real, fork persistido ou ferramentas read-only server-side.
+- Streaming token-a-token dentro do modal; v1 agrega e exibe ao final.
+- `/goal` real, Ship/Steward ou mudanças no executor de runs.
+- Mudanças de workflows `.github/workflows/`, schema/migrations ou endpoints.
+
+## 3. Technical Context
+
+**Where the change happens:**
+
+- `src/OpenWebUI.Client/Services/SlashConversationCommands.cs` — novo registry/parsing/c construção de requests.
+- `src/OpenWebUI.Client/Components/ChatView.razor` — autocomplete, interceptação antes do envio normal, execução SSE e output efêmero.
+- `src/OpenWebUI.Client/wwwroot/i18n/*.json` — descrições/estados localizados.
+- `tests/OpenWebUI.Client.Tests/` — testes do helper e do componente.
+- `docs/en/AGENT-FEATURES.md`, `docs/pt/RECURSOS-AGENTE.md` — documentação.
+
+## 4. Requirements
+
+### RF-001: Registry e autocomplete
+
+- `/ask` e `/btw` aparecem nas sugestões slash com source própria e descrição i18n.
+- Parsing exige comando exato no início do texto e argumentos não vazios para executar.
+
+### RF-002: `/ask` com contexto limitado
+
+- Constrói request com system instruction read-only, até 12 mensagens recentes user/assistant e no máximo 24.000 caracteres de histórico.
+- Seleciona mensagens da mais recente para a mais antiga sem exceder os limites; mensagens vazias ou de sistema do transcript local não entram.
+- A pergunta atual é sempre a última mensagem user.
+
+### RF-003: `/btw` sem histórico
+
+- Constrói request com system instruction de pergunta lateral efêmera e somente a pergunta como user message.
+- Não inclui mensagens do chat, anexos, mentions nem tool ids.
+
+### RF-004: Execução efêmera e segurança
+
+- Ambos usam `ChatStreamService.StreamCompletionAsync` com `Stream=true` e `ToolIds=null`.
+- Nenhuma mensagem é adicionada ao transcript local, nenhum POST de chat message/run é feito e o modo/preset do chat não muda.
+- O composer é limpo quando o comando é consumido. Pergunta vazia vira aviso localizado e não chama o modelo.
+- Falha do provider vira toast de erro e não deixa resposta parcial como se fosse sucesso.
+
+### RF-005: Output e documentação
+
+- O modal efêmero mostra um estado de consulta e, ao final, a resposta markdown agregada.
+- Documentação EN/PT explica a diferença: `/ask` carrega contexto recente limitado; `/btw` não carrega histórico; ambos não persistem mensagem nem executam tools.
+
+## 5. API Contract
+
+Nenhum endpoint/contrato servidor novo. O client usa `POST /api/chat/completions` já existente.
+
+## 6. Acceptance Criteria
+
+- [ ] **Given** `/ask qual é o resumo?` num chat com histórico, **when** enviado, **then** o request SSE inclui histórico recente limitado e pergunta, sem `ToolIds`, e nenhum POST de mensagem/run ocorre.
+- [ ] **Given** `/btw pergunta lateral`, **when** enviado, **then** o request SSE contém apenas system + pergunta e nenhum histórico do chat.
+- [ ] **Given** `/ask` sem pergunta, **when** enviado, **then** nenhuma chamada HTTP de completion acontece.
+- [ ] **Given** resposta SSE válida, **when** concluída, **then** o modal efêmero exibe o texto agregado.
+- [ ] **Given** autocomplete, **when** usuário digita `/as` ou `/bt`, **then** os comandos correspondentes aparecem com descrição localizada.
+
+## 7. Task Plan
+
+- [ ] **T1 — Red helper:** testes de parsing, autocomplete registry e construção `/ask`/`/btw`.
+- [ ] **T2 — Green helper:** implementar `SlashConversationCommands`.
+- [ ] **T3 — Red componente:** testes de envio digitado, SSE mockado, ausência de run e pergunta vazia.
+- [ ] **T4 — Green componente:** integrar ChatView/i18n.
+- [ ] **T5 — Docs/validação:** docs EN/PT, build/testes, drift guards e PR.
+- [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+
+## 8. Organization Guardrails
+
+- Nunca commit direto em `main`; usar a branch do metadata.
+- Não modificar `.github/workflows/` nesta fatia.
+- Nunca commitar secrets, `.env`, `webui.db` ou bases SQLite.
+- Não usar `--no-verify` ou `--force` sem aprovação explícita.
+- Não adicionar suppressions/`NOSONAR`/`ExcludeFromCodeCoverage`.
+- Mudanças seguem TDD estrito: teste falhando antes de produção.
+
+## 9. Definition of Done
+
+- [ ] RF-001…RF-005 implementados.
+- [ ] Testes novos/adaptados verdes localmente e no CI.
+- [ ] Build Release sem warnings.
+- [ ] Docs EN/PT atualizadas.
+- [ ] Drift guards aplicáveis verdes.
+- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [ ] CI pós-merge da `main` verificado verde.
+- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
