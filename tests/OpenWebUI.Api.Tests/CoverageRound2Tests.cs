@@ -290,6 +290,7 @@ public class CoverageRound2Tests
             await DatabaseMigrator.MigrateAsync(db);
             var sec = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
             await sec.SetUserAsync("u1", "JOB_VAR", "job-secret-1", default);
+            await sec.SetUserAsync("u1", "JOB_EVAL_ONLY", "eval-only-secret", ["eval"], default);
         }
 
         var jobs = new ChatJobService(
@@ -297,7 +298,8 @@ public class CoverageRound2Tests
             NullLogger<ChatJobService>.Instance);
         // ChatId null — job fora de chat (FK de ChatJob.ChatId → Chat).
         var job = await jobs.StartAsync(
-            "echo $JOB_VAR", new BuiltinToolContext("u1", null, "r1", ws, ws), default);
+            "echo $JOB_VAR; printf '<%s>' \"$JOB_EVAL_ONLY\"",
+            new BuiltinToolContext("u1", null, "r1", ws, ws), default);
 
         var deadline = DateTime.UtcNow.AddSeconds(20);
         ChatJob? done = null;
@@ -319,6 +321,8 @@ public class CoverageRound2Tests
         var log = await File.ReadAllTextAsync(done!.OutputPath!);
         Assert.That(log, Does.Not.Contain("job-secret-1"));
         Assert.That(log, Does.Contain("[REDACTED_SECRET]"));
+        Assert.That(log, Does.Contain("<>"), "scope eval não pode entrar na env do job shell");
+        Assert.That(log, Does.Not.Contain("<[REDACTED_SECRET]>"));
     }
 
     // ---------------- WorkspaceGitService ----------------

@@ -194,7 +194,7 @@ public sealed class ShellExecBuiltinTool(
         // são mascarados na saída (SPEC-20261017-agent-secrets-env RF-005/007).
         var env = agentEnv is null
             ? AgentEnv.Empty
-            : await agentEnv.BuildAsync(context.UserId, ct);
+            : await agentEnv.BuildAsync(context.UserId, "shell", ct);
 
         if (persistent)
         {

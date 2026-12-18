@@ -39,7 +39,7 @@ public sealed class ScmLoopBuiltinTool(
         IReadOnlyCollection<string>? secrets = null;
         try
         {
-            var agent = agentEnv is null ? AgentEnv.Empty : await agentEnv.BuildAsync(context.UserId, ct);
+            var agent = agentEnv is null ? AgentEnv.Empty : await agentEnv.BuildAsync(context.UserId, "scm", ct);
             secrets = agent.SecretsToScrub;
             var workdir = context.WorkspacePath;
             var binding = await repos.ResolveEffectiveBindingAsync(

@@ -43,7 +43,7 @@ public static class SecretEndpoints
         }
         var list = await secrets.ListResolvedAsync(user.Id, ct);
         return Results.Ok(list.Select(e =>
-            new SecretEntryResponse(e.Name, e.Source, e.CreatedAt, e.UpdatedAt)));
+            new SecretEntryResponse(e.Name, e.Source, e.CreatedAt, e.UpdatedAt, e.Scopes)));
     }
 
     /// <summary>PUT /api/v1/secrets/{name} — upsert no nível do usuário (override de global).</summary>
@@ -61,7 +61,7 @@ public static class SecretEndpoints
         {
             return Results.BadRequest(new { detail = "value é obrigatório." });
         }
-        var error = await secrets.SetUserAsync(user.Id, name, request.Value, ct);
+        var error = await secrets.SetUserAsync(user.Id, name, request.Value, request.Scopes, ct);
         return error is null
             ? Results.Ok(new SecretUpsertResponse(name))
             : Results.BadRequest(new { detail = error });
@@ -93,7 +93,7 @@ public static class SecretEndpoints
         }
         var list = await secrets.ListGlobalAsync(ct);
         return Results.Ok(list.Select(e =>
-            new SecretEntryResponse(e.Name, e.Source, e.CreatedAt, e.UpdatedAt)));
+            new SecretEntryResponse(e.Name, e.Source, e.CreatedAt, e.UpdatedAt, e.Scopes)));
     }
 
     /// <summary>PUT /api/v1/configs/secrets/{name} — upsert global (admin).</summary>
@@ -109,7 +109,7 @@ public static class SecretEndpoints
         {
             return Results.BadRequest(new { detail = "value é obrigatório." });
         }
-        var error = await secrets.SetGlobalAsync(name, request.Value, ct);
+        var error = await secrets.SetGlobalAsync(name, request.Value, request.Scopes, ct);
         return error is null
             ? Results.Ok(new SecretUpsertResponse(name))
             : Results.BadRequest(new { detail = error });

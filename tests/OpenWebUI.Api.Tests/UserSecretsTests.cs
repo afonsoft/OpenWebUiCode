@@ -85,6 +85,53 @@ public class UserSecretsTests
         Assert.That(raw, Does.Not.Contain("sqp_global").And.Not.Contain("sqp_user"));
     }
 
+
+    [Test]
+    public async Task Secrets_ScopesCrud_PreservaEmUpdateSemScopes()
+    {
+        var user = await SignUpAsync("SSCP", "sscp@sec.local");
+        UseToken(user.Token);
+
+        var put = await _client.PutAsJsonAsync(
+            "/api/v1/secrets/EVAL_TOKEN",
+            new SecretUpsertRequest("valor123", ["eval"]));
+        Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await put.Content.ReadAsStringAsync());
+
+        var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
+        Assert.That(list!.Single(s => s.Name == "EVAL_TOKEN").Scopes,
+            Is.EqualTo(new[] { "eval" }));
+
+        put = await _client.PutAsJsonAsync(
+            "/api/v1/secrets/EVAL_TOKEN", new SecretUpsertRequest("valor456"));
+        Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
+        Assert.That(list!.Single(s => s.Name == "EVAL_TOKEN").Scopes,
+            Is.EqualTo(new[] { "eval" }), "client antigo sem scopes preserva o conjunto");
+
+        var raw = await (await _client.GetAsync("/api/v1/secrets")).Content.ReadAsStringAsync();
+        Assert.That(raw, Does.Not.Contain("valor123").And.Not.Contain("valor456"));
+    }
+
+    [Test]
+    public async Task Secrets_ScopesInvalidos_400SemGravar()
+    {
+        var user = await SignUpAsync("SSCI", "ssci@sec.local");
+        UseToken(user.Token);
+
+        foreach (var scopes in new[] { new[] { "host" }, new[] { "shell", "SHELL" }, Array.Empty<string>() })
+        {
+            var resp = await _client.PutAsJsonAsync(
+                "/api/v1/secrets/BAD_SCOPE",
+                new SecretUpsertRequest("valor123", scopes));
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+                string.Join(',', scopes));
+        }
+
+        var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
+        Assert.That(list!.Any(s => s.Name == "BAD_SCOPE"), Is.False);
+    }
+
     [Test]
     public async Task Secrets_NomesReservados_EInvalidos_400()
     {
