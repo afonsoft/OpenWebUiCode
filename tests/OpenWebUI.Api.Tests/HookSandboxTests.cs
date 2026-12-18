@@ -107,6 +107,8 @@ public class HookSandboxTests
             Assert.Multiple(() =>
             {
                 Assert.That(args, Does.Contain("--clearenv"));
+                Assert.That(args, Does.Contain("--unshare-net"));
+                Assert.That(args, Does.Contain("--bind\n" + _dir + "\n" + _dir));
                 Assert.That(args, Does.Contain("OPENWEBUI_PROJECT_DIR"));
                 Assert.That(args, Does.Contain(_dir));
                 Assert.That(args, Does.Contain("OPENWEBUI_SESSION_ID"));
@@ -127,6 +129,7 @@ public class HookSandboxTests
             Environment.SetEnvironmentVariable(name, null);
         }
     }
+
     [Test]
     public async Task Service_SandboxEnabled_HookAprovadoExecutaViaBwrap()
     {
@@ -134,6 +137,7 @@ public class HookSandboxTests
         var log = await InstallFakeBwrapAsync();
         var hookDir = Path.Combine(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
+        await File.WriteAllTextAsync(Path.Combine(_dir, ".env"), "sentinel-ficticio");
         await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
@@ -163,6 +167,10 @@ public class HookSandboxTests
             Assert.That(File.Exists(log), Is.True,
                 "hook deveria ter passado pelo bwrap fake");
         });
+        var args = await File.ReadAllTextAsync(log);
+        Assert.That(args, Does.Contain(
+            "--ro-bind\n/dev/null\n" + Path.Combine(_dir, ".env")),
+            "deny-read default do .env deve entrar no bwrap do hook");
     }
 
     [Test]
