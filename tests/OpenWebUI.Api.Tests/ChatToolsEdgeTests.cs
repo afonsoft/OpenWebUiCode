@@ -688,6 +688,13 @@ public class ChatToolsEdgeTests
             Assert.That(ok, Is.EqualTo(
                 Path.GetFullPath(Path.Join(_workspace, "sub/dir/f.txt"))));
             Assert.That(e5, Is.Empty);
+            // O formato lógico de path do workspace aceita '\' como separador
+            // em qualquer host, mantendo a assinatura de permissão e a
+            // resolução real alinhadas inclusive no Linux.
+            Assert.That(WorkspaceFiles.ResolveInside(_workspace, "sub\\dir\\f.txt", out _),
+                Is.EqualTo(ok));
+            Assert.That(WorkspaceFiles.ResolveInside(_workspace, "..\\fora", out var e6), Is.Null);
+            Assert.That(e6, Does.Contain("escapa"));
         });
     }
 

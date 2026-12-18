@@ -429,7 +429,7 @@ public static class PermissionRuleset
     private static string NormalizePatternPath(string path)
     {
         var windowsPaths = OperatingSystem.IsWindows();
-        var value = windowsPaths ? path.Replace('\\', '/') : path;
+        var value = path.Replace('\\', '/');
         var prefix = string.Empty;
         var rest = value;
         if (rest.StartsWith('/'))

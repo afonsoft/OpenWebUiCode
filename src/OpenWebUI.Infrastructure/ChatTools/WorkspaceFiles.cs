@@ -25,6 +25,11 @@ public static class WorkspaceFiles
     public static string? ResolveInside(string workspace, string? relative, out string error)
     {
         var rel = string.IsNullOrWhiteSpace(relative) ? "." : relative.Trim();
+        // Paths de workspace são lógicos/portáveis: '\' é separador em
+        // qualquer host, assim como a assinatura de permissão já representa.
+        // Sem essa canonicalização o Linux trataria o caractere como nome
+        // literal e o gate verificaria um diretório diferente do destino.
+        rel = rel.Replace('\\', '/');
         if (rel.StartsWith('~') || rel.StartsWith('$'))
         {
             error = $"Caminho '{rel}' não resolve dentro do workspace.";
