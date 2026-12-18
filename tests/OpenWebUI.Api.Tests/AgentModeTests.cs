@@ -361,6 +361,20 @@ public class AgentModeTests
     }
 
     [Test]
+    public void NormalizeWriteArgPattern_PreservaRaizAbsoluta()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:/**"),
+                Is.EqualTo("write:/**"));
+            Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:/tmp/../etc/**"),
+                Is.EqualTo("write:/etc/**"));
+            Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:./**"),
+                Is.EqualTo("write:./**"));
+        });
+    }
+
+    [Test]
     public void ArgPattern_OutrasTools_Curinga() =>
         Assert.That(PermissionRuleset.ArgPattern("code_interpreter", "{}"), Is.EqualTo("*"));
 

@@ -494,6 +494,10 @@ public static class PermissionRuleset
             return pattern;
         }
         var directory = pattern[prefix.Length..^suffix.Length];
+        if (directory.Length == 0)
+        {
+            return pattern;
+        }
         if (directory.Any(c => c is '*' or '?' or '[' or ']' or '{' or '}'))
         {
             return pattern;
