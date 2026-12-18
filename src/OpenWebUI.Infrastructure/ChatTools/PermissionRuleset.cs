@@ -392,10 +392,12 @@ public static class PermissionRuleset
     public static IReadOnlyList<string> ResourceCandidates(
         string toolName, string? argumentsJson)
     {
-        List<string> candidates = [toolName];
-        candidates.AddRange(ArgPatternCandidates(toolName, argumentsJson)
-            .Select(pattern => $"{toolName}:{pattern}"));
-        return candidates;
+        return
+        [
+            toolName,
+            .. ArgPatternCandidates(toolName, argumentsJson)
+                .Select(pattern => $"{toolName}:{pattern}"),
+        ];
     }
 
     /// <summary>Devolve a assinatura e aliases estruturalmente equivalentes.</summary>

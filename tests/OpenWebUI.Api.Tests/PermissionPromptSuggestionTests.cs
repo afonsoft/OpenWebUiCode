@@ -244,13 +244,15 @@ public sealed class PermissionPromptSuggestionTests
     [Test]
     public void Analyze_FormasElegiveis_IncluemFetchHostEDelegacao()
     {
-        List<PermissionPromptDecisionEvent> events = [];
-        events.AddRange(ThreeEligible("fetch_url", "fetch:https://example.com/**",
-            "webfetch", "fetch_url:fetch:https://example.com/**"));
-        events.AddRange(ThreeEligible("fetch_url", "fetch:https://example.com:8443/**",
-            "webfetch", "fetch_url:fetch:https://example.com:8443/**"));
-        events.AddRange(ThreeEligible("delegate_task", "agent:reviewer",
-            "subagent", "delegate_task:agent:reviewer"));
+        List<PermissionPromptDecisionEvent> events =
+        [
+            .. ThreeEligible("fetch_url", "fetch:https://example.com/**",
+                "webfetch", "fetch_url:fetch:https://example.com/**"),
+            .. ThreeEligible("fetch_url", "fetch:https://example.com:8443/**",
+                "webfetch", "fetch_url:fetch:https://example.com:8443/**"),
+            .. ThreeEligible("delegate_task", "agent:reviewer",
+                "subagent", "delegate_task:agent:reviewer"),
+        ];
 
         var result = PermissionPromptSuggestionAnalyzer.Analyze(
             events, [], [], limit: 10);
@@ -266,10 +268,12 @@ public sealed class PermissionPromptSuggestionTests
     [Test]
     public void Analyze_EmpateOrdenaPorUltimaOcorrenciaERespeitaLimite()
     {
-        List<PermissionPromptDecisionEvent> events = [];
-        events.AddRange(ThreeEligible());
-        events.AddRange(ThreeEligible("delegate_task", "agent:reviewer",
-            "subagent", "delegate_task:agent:reviewer"));
+        List<PermissionPromptDecisionEvent> events =
+        [
+            .. ThreeEligible(),
+            .. ThreeEligible("delegate_task", "agent:reviewer",
+                "subagent", "delegate_task:agent:reviewer"),
+        ];
         // Empata a contagem, mas deixa delegate_task mais recente.
         events = events.Select((e, i) => i < 3
             ? e with { CreatedAt = 1_000 + i }
