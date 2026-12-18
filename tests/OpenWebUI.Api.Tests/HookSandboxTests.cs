@@ -59,9 +59,11 @@ public class HookSandboxTests
             Assert.Ignore("fake bwrap depende de shell script — só Linux.");
         }
         var log = Path.Combine(_dir, "bwrap-args.log");
+        var envLog = Path.Combine(_dir, "bwrap-env.log");
         var bwrap = Path.Combine(_bin, "bwrap");
         await File.WriteAllTextAsync(bwrap, $"""
             #!/bin/sh
+            /usr/bin/env > '{envLog}' 2>/dev/null || true
             printf '%s\n' "$@" > '{log}'
             while [ "$1" != "--" ]; do shift; done
             shift
@@ -111,6 +113,13 @@ public class HookSandboxTests
                 Assert.That(args, Does.Contain("sess-hook"));
                 Assert.That(args, Does.Not.Contain(name));
                 Assert.That(args, Does.Not.Contain(sentinel));
+            });
+            var launcherEnv = await File.ReadAllTextAsync(
+                Path.Combine(_dir, "bwrap-env.log"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(launcherEnv, Does.Not.Contain(name));
+                Assert.That(launcherEnv, Does.Not.Contain(sentinel));
             });
         }
         finally
