@@ -33,7 +33,9 @@ public enum HookDecision
     Ask,
 }
 
-/// <summary>Resultado agregado da execução dos hooks de um evento.</summary>
+/// <summary>Resultado agregado da execução dos hooks de um evento;
+/// <c>Sandboxed</c>/<c>SandboxMode</c> informam o modo de processo de hooks
+/// command quando aplicável.</summary>
 public sealed record HookOutcome(
     HookDecision Decision,
     string? Reason,
@@ -43,9 +45,7 @@ public sealed record HookOutcome(
     string? UpdatedInput,
     /// <summary>Contextos injetados (mensagens system efêmeras).</summary>
     IReadOnlyList<string> AdditionalContexts,
-    /// <summary>Se o processo do hook executou confinado pelo bwrap.</summary>
     bool Sandboxed = false,
-    /// <summary>Modo de sandbox efetivo da execução.</summary>
     string? SandboxMode = null)
 {
     /// <summary>Aprovação vazia — segue o fluxo.</summary>
