@@ -1588,5 +1588,7 @@
   "chat.slash_perm_suggestions_pattern": "Tool · padrão de argumento",
   "chat.slash_perm_suggestions_evidence": "Aprovações · workdirs distintos",
   "chat.slash_perm_suggestions_seen": "Primeira — última ocorrência (UTC)",
-  "chat.slash_perm_suggestions_readonly": "Sugestões somente leitura: nada foi aplicado ou alterado. Crie a regra explicitamente em Settings → Permissions se desejar."
+  "chat.slash_perm_suggestions_readonly": "Sugestões somente leitura: nada foi aplicado ou alterado. Crie a regra explicitamente em Settings → Permissions se desejar.",
+  "chat.cmd_pack_ship": "Conduzir validação, branch, PR e CI sem mergear",
+  "chat.cmd_pack_steward": "Observar CI e review do PR e aplicar correções aprovadas"
 }

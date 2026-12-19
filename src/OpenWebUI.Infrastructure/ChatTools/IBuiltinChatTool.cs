@@ -48,6 +48,14 @@ public interface IBuiltinExplicitApprovalTool
     /// <summary>Se estes argumentos exigem aprovação explícita do dono.</summary>
     bool RequiresExplicitApproval(JsonElement args);
 
+    /// <summary>
+    /// Se uma regra/override/aprovação durável previamente configurada pelo
+    /// dono pode autorizar esta operação sem nova decisão. O default preserva
+    /// o modelo de permissions-v2; capabilities externas de entrega podem
+    /// recusar pré-autorização para garantir consentimento fresco por push/PR.
+    /// </summary>
+    bool AllowsDurablePreauthorization => true;
+
     /// <summary>Resumo estrutural seguro para o prompt de aprovação; null usa só os args.</summary>
     Task<string?> DescribeExplicitApprovalAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct);

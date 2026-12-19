@@ -371,6 +371,34 @@ public class RepoCommandServiceTests
         });
     }
 
+
+    [Test]
+    public async Task Expand_BuiltinShipSteward_UsamOrchestratorsEModoBuild()
+    {
+        // RF-004: /ship e /steward usam build para permitir delivery_scm e
+        // delivery_validate sob gate normal, mas o contrato continua no-merge.
+        var (ship, shipError) = await NewSvc().ExpandAsync(
+            "u1", _root, "ship", "entregar a mudança atual", CancellationToken.None);
+        var (steward, stewardError) = await NewSvc().ExpandAsync(
+            "u1", _root, "steward", "observar PR 945", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(shipError, Is.Null);
+            Assert.That(ship!.Agent, Is.EqualTo("ship-orchestrator"));
+            Assert.That(ship.Mode, Is.EqualTo("build"));
+            Assert.That(ship.Prompt, Does.Contain("delivery_scm"));
+            Assert.That(ship.Prompt, Does.Contain("Never merge"));
+            Assert.That(ship.Prompt, Does.Contain("delivery_validate"));
+            Assert.That(stewardError, Is.Null);
+            Assert.That(steward!.Agent, Is.EqualTo("steward-orchestrator"));
+            Assert.That(steward.Mode, Is.EqualTo("build"));
+            Assert.That(steward.Prompt, Does.Contain("observe first"));
+            Assert.That(steward.Prompt, Does.Contain("Never merge"));
+            Assert.That(steward.Prompt, Does.Contain("explicit confirmation"));
+        });
+    }
+
     private sealed class StubEnv(string root) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = Environments.Development;

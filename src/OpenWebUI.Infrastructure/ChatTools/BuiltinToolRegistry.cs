@@ -171,7 +171,7 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
     /// </summary>
     public bool RequiresExplicitApproval(Tool tool, string argumentsJson)
     {
-        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true
+        if (!tool.Url.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase)
             || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
             || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
         {
@@ -182,6 +182,32 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
             var args = NormalizeArgs(argumentsJson);
             return args.ValueKind == JsonValueKind.Object
                 && explicitApproval.RequiresExplicitApproval(args);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Se a call exige aprovação explícita e a tool recusa pré-autorização
+    /// durável. Usado pelo gate para tratar regra/override/saved allow como
+    /// inertes nesta operação, sem enfraquecer deny/ask correspondentes.
+    /// </summary>
+    public bool RequiresUnpreauthorizedExplicitApproval(Tool tool, string argumentsJson)
+    {
+        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true
+            || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
+            || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
+        {
+            return false;
+        }
+        try
+        {
+            var args = NormalizeArgs(argumentsJson);
+            return args.ValueKind == JsonValueKind.Object
+                && explicitApproval.RequiresExplicitApproval(args)
+                && !explicitApproval.AllowsDurablePreauthorization;
         }
         catch (JsonException)
         {

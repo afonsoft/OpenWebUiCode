@@ -214,6 +214,7 @@ public class AgentLoopAutoChainTests
                             "ask_senha" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-ask\",\"function\":{\"name\":\"builtin:ask_user\",\"arguments\":{\"question\":\"Qual a senha do sudo?\"}}}]}}",
                             "ask_plain" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-ask\",\"function\":{\"name\":\"builtin:ask_user\",\"arguments\":{\"question\":\"Posso seguir com a tarefa?\"}}}]}}",
                             "eval_create" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-eval\",\"function\":{\"name\":\"builtin:eval_harness\",\"arguments\":{\"op\":\"create_run\",\"datasetId\":\"eval-ds-security\",\"modelId\":\"fake:1\",\"k\":1}}}]}}",
+                            "delivery_push" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-delivery-push\",\"function\":{\"name\":\"builtin:delivery_scm\",\"arguments\":{\"action\":\"push\"}}}]}}",
                             _ => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-todo\",\"function\":{\"name\":\"builtin:todo_write\",\"arguments\":{\"todos\":[{\"content\":\"tarefa pendente\",\"status\":\"pending\"}]}}}]}}",
                         }
                         : "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
@@ -829,6 +830,74 @@ public class AgentLoopAutoChainTests
             approved: false, remember: false, message: null), Is.True);
     }
 
+    /// <summary>
+    /// SEC ship/steward: uma regra permanente allow não pode substituir a
+    /// decisão fresca exigida para push externo — deny/ask continuam valendo,
+    /// mas allow vira apenas pré-configuração inerte para essa capability.
+    /// </summary>
+    [Test]
+    public async Task DeliveryScm_PushComRegraAllow_ExigeAprovacaoFresca()
+    {
+        _emit = "delivery_push";
+        await SetAgentLoopAsync(null, null, null);
+        string ruleId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = new UserPermissionRule
+            {
+                UserId = _userId,
+                Action = "delivery_scm",
+                Resource = "delivery_scm:*",
+                Effect = "allow",
+                Position = 1,
+                CreatedAt = 1,
+            };
+            db.UserPermissionRules.Add(rule);
+            await db.SaveChangesAsync();
+            ruleId = rule.Id;
+        }
+
+        try
+        {
+            var chat = await CriarChatBuildAsync();
+            var approvals = _factory.Services.GetRequiredService<Runs.ChatRunApprovals>();
+            var run = await EnfileirarAsync(chat.Id, "builtin:delivery_scm");
+
+            var limite = DateTime.UtcNow.AddSeconds(8);
+            while (!approvals.PendingChatIds().Contains(chat.Id))
+            {
+                using var scope = _factory.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var status = await db.ChatRuns.AsNoTracking()
+                    .Where(r => r.Id == run.Id)
+                    .Select(r => r.Status)
+                    .SingleAsync();
+                Assert.That(status, Is.Not.EqualTo(ChatRunStatus.Completed),
+                    "regra permanente allow não pode publicar push sem decisão fresca.");
+                Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                    "delivery_scm push deveria pedir aprovação explícita fresca.");
+                await Task.Delay(200);
+            }
+
+            var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
+            Assert.That(asked?.ArgsPreview, Does.Contain("delivery_scm push"));
+            Assert.That(approvals.Resolve(run.Id, chat.Id, "call-delivery-push",
+                approved: false, remember: false, message: null), Is.True);
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = await db.UserPermissionRules.FindAsync(ruleId);
+            if (rule is not null)
+            {
+                db.UserPermissionRules.Remove(rule);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
     /// <summary>Regressão: override "prompt" do dono não pode estacionar
     /// a run em always-allow — o preset é automático de verdade (só
     /// negações duras seguem vencendo). Antes do fix a run ficava em
@@ -850,7 +919,7 @@ public class AgentLoopAutoChainTests
         }
         try
         {
-            var chat = await CriarChatBuildAsync("always-allow");
+            var chat = await CriarChatBuildAsync();
             await EnfileirarAsync(chat.Id, "builtin:todo_write");
             var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
 
