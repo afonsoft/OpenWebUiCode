@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797696679-batch-guided` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sequência da análise Claude/Devin |
-| Status | In implementation |
+| Status | Done |
 
 ## 1. User Story
 
@@ -127,23 +127,23 @@ Resultado inicial estrutural:
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** menos de 5 itens, **when** `builtin:batch` executa, **then** retorna erro controlado e nenhum pipeline é criado.
-- [ ] **Given** ids duplicados ou inválidos, **when** a tool executa, **then** rejeita antes de criar estado.
-- [ ] **Given** path absoluto/traversal em `files`, **when** a tool executa, **then** rejeita antes de criar estado.
-- [ ] **Given** um batch válido, **when** a tool executa, **then** o workflow criado tem `approve-plan` antes de `fanout` e nenhum step commit/push/arbitrário.
-- [ ] **Given** um batch válido, **when** o gate não foi respondido ou foi rejeitado, **then** nenhum worker do `parallel` é despachado.
-- [ ] **Given** preset autônomo, **when** o agente tenta resolver `dev_pipeline op=answer`, **then** a plataforma exige decisão explícita/fresca do dono e não oferece grant durável.
-- [ ] **Given** workers paralelos concluídos, **when** o step termina, **then** `PhaseResults["fanout"]` contém resumo agregado utilizável por `{summary:fanout}`.
-- [ ] **Given** `/batch`, **when** commands são listados/expandidos, **then** aparece como builtin mode `build` e o catálogo totaliza 11 commands.
-- [ ] **Given** docs/i18n, **when** validação roda, **then** paridade das 8 locales e docs EN/PT passam.
+- [x] **Given** menos de 5 itens, **when** `builtin:batch` executa, **then** retorna erro controlado e nenhum pipeline é criado.
+- [x] **Given** ids duplicados ou inválidos, **when** a tool executa, **then** rejeita antes de criar estado.
+- [x] **Given** path absoluto/traversal em `files`, **when** a tool executa, **then** rejeita antes de criar estado.
+- [x] **Given** um batch válido, **when** a tool executa, **then** o workflow criado tem `approve-plan` antes de `fanout` e nenhum step commit/push/arbitrário.
+- [x] **Given** um batch válido, **when** o gate não foi respondido ou foi rejeitado, **then** nenhum worker do `parallel` é despachado.
+- [x] **Given** preset autônomo, **when** o agente tenta resolver `dev_pipeline op=answer`, **then** a plataforma exige decisão explícita/fresca do dono e não oferece grant durável.
+- [x] **Given** workers paralelos concluídos, **when** o step termina, **then** `PhaseResults["fanout"]` contém resumo agregado utilizável por `{summary:fanout}`.
+- [x] **Given** `/batch`, **when** commands são listados/expandidos, **then** aparece como builtin mode `build` e o catálogo totaliza 11 commands.
+- [x] **Given** docs/i18n, **when** validação roda, **then** paridade das 8 locales e docs EN/PT passam.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Red façade:** testes de validação estrutural, workflow fixo e gate-first.
-- [ ] **T2 — Green façade:** implementar `BatchBuiltinTool`, DI e classificação de workspace/build.
-- [ ] **T3 — Red agregação/command:** testes de `PhaseResult` paralelo agregado, catálogo/expansão `/batch` e contagem 11.
-- [ ] **T4 — Green agregação/command:** implementar agregação, command, i18n e docs EN/PT.
-- [ ] **T5 — Validation:** build/focused tests/guards, PR, CI/Qodana/review, fixes, merge e pós-merge.
+- [x] **T1 — Red façade:** testes de validação estrutural, workflow fixo e gate-first.
+- [x] **T2 — Green façade:** implementar `BatchBuiltinTool`, DI e classificação de workspace/build.
+- [x] **T3 — Red agregação/command:** testes de `PhaseResult` paralelo agregado, catálogo/expansão `/batch` e contagem 11.
+- [x] **T4 — Green agregação/command:** implementar agregação, command, i18n e docs EN/PT.
+- [x] **T5 — Validation:** build/focused tests/guards, PR, CI/Qodana/review, fixes, merge e pós-merge.
 
 ## 8. Organization Guardrails
 
@@ -156,11 +156,23 @@ Resultado inicial estrutural:
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT e i18n atualizados.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT e i18n atualizados.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/953 (merged)
+- Hardening pós-merge: https://github.com/afonsoft/OpenWebUiCode/pull/954 (merged)
+- Limpeza Qodana: https://github.com/afonsoft/OpenWebUiCode/pull/955 (merged)
+- Finding de segurança do review corrigido no PR #954: steps `tool` server-side de workflows não podem mais invocar operações que exigem aprovação explícita/fresca, como `dev_pipeline op=answer`; regressão E2E cobre que esse caminho não contorna o gate humano do batch.
+- O PR #954 também tornou estrita a validação dos tipos opcionais (`context`, `max_parallel`, `validate` e `aggregate`), evitando fallback silencioso para defaults quando o caller envia JSON fora do schema.
+- Os 8 achados novos do Qodana no merge inicial foram resolvidos no PR #955 sem supressões nem atualização de baseline.
+- Devin Review final sem findings nos PRs #954/#955; Qodana final sem novos problemas.
+- CI pós-merge na `main` verificado verde no commit `f2fec739` (26 passaram / 0 falharam / 1 skipped).
+
