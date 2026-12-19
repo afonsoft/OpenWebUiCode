@@ -86,6 +86,39 @@ public class ChatRunApprovalsTests
     }
 
     [Test]
+    public async Task Resolve_RememberEmReject_NaoGuarda()
+    {
+        var approvals = new ChatRunApprovals();
+        var wait = WaitForPendingAsync(approvals, "r1", "c1", "k1", "shell", Approval("k1"));
+
+        Assert.That(approvals.Resolve("r1", "c1", "k1",
+            approved: false, remember: true), Is.True);
+
+        Assert.That((await wait).Approved, Is.False);
+        Assert.That(approvals.IsRemembered("c1", "shell"), Is.False,
+            "remember só vale para aprovação — reject não pode virar grant.");
+    }
+
+    [Test]
+    public async Task WaitAsync_CallDuplicada_NaoSubstituiPendencia()
+    {
+        var approvals = new ChatRunApprovals();
+        var first = approvals.WaitAsync("r1", "c1", "k1", "shell",
+            CancellationToken.None, askedPayload: Approval("k1"));
+        await Task.Delay(50);
+
+        var duplicate = await approvals.WaitAsync("r1", "c1", "k1", "shell",
+            CancellationToken.None, askedPayload: Approval("k1"));
+
+        Assert.That(duplicate.Approved, Is.False,
+            "a segunda espera na mesma call falha fechada em vez de substituir a pendência.");
+        Assert.That(approvals.Resolve("r1", "c1", "k1",
+            approved: true, remember: false), Is.True);
+        Assert.That((await first).Approved, Is.True,
+            "a pendência original continua sendo a que recebe a decisão.");
+    }
+
+    [Test]
     public async Task Resolve_Approve_NaoCascata()
     {
         var approvals = new ChatRunApprovals();

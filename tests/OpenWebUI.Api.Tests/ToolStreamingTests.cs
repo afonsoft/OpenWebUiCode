@@ -579,7 +579,7 @@ public class ToolStreamingTests
             // 200 marca que o gate pediu aprovação.
             var decidido = await _client.PostAsJsonAsync(
                 $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-1",
-                new RunApprovalDecisionRequest("approve", Remember: true));
+                new RunApprovalDecisionRequest("approve", Remember: true, RememberPersist: true));
             temPedido = decidido.StatusCode == HttpStatusCode.OK;
             if (!temPedido)
             {
@@ -613,7 +613,7 @@ public class ToolStreamingTests
             Assert.That(root.GetProperty("argPattern").GetString(), Is.EqualTo("*"));
             Assert.That(root.GetProperty("approved").GetBoolean(), Is.True);
             Assert.That(root.GetProperty("remember").GetBoolean(), Is.True);
-            Assert.That(root.GetProperty("rememberPersist").GetBoolean(), Is.False);
+            Assert.That(root.GetProperty("rememberPersist").GetBoolean(), Is.True);
             Assert.That(root.GetProperty("workdir").GetString(), Is.Not.Null.And.Not.Empty);
             Assert.That(root.GetProperty("action").GetString(), Is.EqualTo("eco"));
             Assert.That(root.GetProperty("resource").GetString(), Is.EqualTo("eco:*"));
@@ -626,6 +626,11 @@ public class ToolStreamingTests
             s.UserId == auth.User.Id && s.Tool == "eco" && s.ArgPattern == "*");
         Assert.That(saved?.Decision, Is.EqualTo("allow"),
             "remember de tool comum continua gerando aprovação durável.");
+        var overrideService = scope.ServiceProvider
+            .GetRequiredService<ToolApprovalOverrideService>();
+        var overrides = await overrideService.GetAsync(auth.User.Id, CancellationToken.None);
+        Assert.That(overrides.GetValueOrDefault("eco"), Is.EqualTo("allow"),
+            "rememberPersist de tool comum continua gerando override persistente.");
     }
 
     // ---- agent-steps-usage (SPEC-20261016) ----
