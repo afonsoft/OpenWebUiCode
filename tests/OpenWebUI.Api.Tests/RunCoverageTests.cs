@@ -31,6 +31,7 @@ public class RunCoverageTests
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
     private readonly ConcurrentQueue<string> _received = new();
+    private readonly ConcurrentQueue<string[]> _completionToolNames = new();
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -181,9 +182,34 @@ public class RunCoverageTests
     }
 
     /// <summary>Completion OpenAI-compatível: stream → SSE; não-stream → loop de tools.</summary>
+    private static string[] ExtractToolNames(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("tools", out var tools)
+                || tools.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+            return tools.EnumerateArray()
+                .Select(t => t.TryGetProperty("function", out var fn)
+                    && fn.TryGetProperty("name", out var name)
+                        ? name.GetString() ?? string.Empty
+                        : string.Empty)
+                .Where(name => name.Length > 0)
+                .ToArray();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
     private async Task ServeChatCompletionsAsync(
         HttpListenerContext ctx, string body, CancellationToken ct)
     {
+        _completionToolNames.Enqueue(ExtractToolNames(body));
         if (_chatFailModel is { } failToken
             && TryReadModel(body) is { } calledModel
             && calledModel.Contains(failToken, StringComparison.Ordinal))
@@ -297,11 +323,13 @@ public class RunCoverageTests
 
     private async Task<ChatRunResponse> EnfileirarAsync(
         string chatId, string content, string model = "llama3",
-        IReadOnlyList<string>? toolIds = null)
+        IReadOnlyList<string>? toolIds = null, string? command = null,
+        string? commandArgs = null)
     {
         var response = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chatId}/messages",
-            new EnqueueChatRunRequest(content, model, ToolIds: toolIds));
+            new EnqueueChatRunRequest(content, model, ToolIds: toolIds,
+                Command: command, CommandArgs: commandArgs));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
@@ -1044,6 +1072,38 @@ public class RunCoverageTests
         {
             _chatFailModel = null;
         }
+    }
+
+    [Test]
+    public async Task Fusion_CommandBuiltinReadOnly_NaoAmpliaContratoDeTools()
+    {
+        // `/security-review` tem contrato read-only do agente builtin: mesmo
+        // quando o modelo é fusion, o executor não pode acrescentar tools de
+        // team/todo fora dessa allowlist.
+        await ConfigurarOpenAiMockAsync();
+        var auth = await SignUpAsync("FusSec", $"fussec-{Guid.NewGuid():N}@cov.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync();
+        _completionToolNames.Clear();
+
+        var run = await EnfileirarAsync(chat.Id, "x",
+            model: "fusion:gpt-mock-2>gpt-mock",
+            command: "security-review", commandArgs: "quick o diff atual");
+        var final = await AguardarFinalAsync(chat.Id, run.Id);
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+
+        var toolNames = _completionToolNames.FirstOrDefault(names => names.Length > 0);
+        Assert.That(toolNames, Is.Not.Null, "completion inicial não anunciou tools");
+        Assert.Multiple(() =>
+        {
+            Assert.That(toolNames, Does.Contain("builtin_delegate_task"));
+            Assert.That(toolNames, Does.Contain("builtin_review_context"));
+            Assert.That(toolNames, Does.Not.Contain("builtin_team_task"));
+            Assert.That(toolNames, Does.Not.Contain("builtin_team_message"));
+            Assert.That(toolNames, Does.Not.Contain("builtin_team_status"));
+            Assert.That(toolNames, Does.Not.Contain("builtin_agent_catalog"));
+            Assert.That(toolNames, Does.Not.Contain("builtin_todo_write"));
+        });
     }
 
     // Toda a cadeia falha → a run termina failed com erro de provedor.
