@@ -630,7 +630,7 @@ template embutido usa shell expansion nem contém credenciais.
 |---|---|---|
 | `/verify [alvo]` | `build` | Escolhe validação estreita com evidência primeiro, reporta comandos/resultados exatos e o que não foi verificado. |
 | `/review [alvo]` | `build` | Revisão read-only multi-lente orquestrada entre correção, segurança, performance e manutenibilidade, com achados verificados/deduplicados e evidência file:line. |
-| `/security-review [alvo]` | `plan` | Revisão read-only de problemas concretos de authz/authn, injection, secrets, crypto, dependências/workflows e fronteiras de trust. |
+| `/security-review [alvo]` | `build` | Revisão dedicada read-only de segurança orquestrada pelas lentes application security, secrets/supply-chain, trust boundaries e privacy/logging. |
 | `/deep-research <pergunta>` | `plan` | Cruza fontes primárias/oficiais atuais e devolve relatório conciso com citações. |
 | `/doctor [alvo]` | `plan` | Diagnóstico read-only de instruções, validação, hooks, permissões e gaps de setup do agente/workspace. |
 | `/init [alvo]` | `build` | Cria ou melhora instruções concisas do agente; conteúdo existente exige diff proposto e confirmação antes de overwrite. |
@@ -654,6 +654,20 @@ candidato contra o código real, deduplica achados e reporta por severidade.
 `/review` ou `/review standard` usa as quatro lentes, e `/review deep` adiciona
 uma segunda verificação adversarial sobre arquivos de alto risco e candidatos
 severos. Ele nunca comenta em PRs, mergea nem aplica correções.
+
+`/security-review` usa o agente embutido `security-review-orchestrator` com o
+mesmo contrato read-only de tools builtin. Ele roda em modo `build` apenas
+para poder delegar as lentes restritas; não tem escrita, edição, patch ou
+shell. `standard` (default) delega `security-appsec`,
+`security-secrets-supply-chain`, `security-trust-boundaries` e
+`security-privacy-logging` em paralelo. `quick` pula delegação para uma
+passagem rápida de blocker/high, e `deep` adiciona uma segunda verificação
+adversarial. O orquestrador verifica exploitability no código real, deduplica
+achados, ordena por severidade e nunca comenta em PRs, mergea nem aplica
+correções. Use `/review` para qualidade ampla de código e `/security-review`
+quando a pergunta principal for exploitability ou postura de segurança. A
+lente de supply-chain pode usar consulta web read-only apenas para verificar
+uma alegação concreta de dependência em fonte primária/oficial.
 
 `builtin:review_context` é read-only e determinístico: coleta o diff do
 workspace contra uma base git validada (default `HEAD`), arquivos tracked e

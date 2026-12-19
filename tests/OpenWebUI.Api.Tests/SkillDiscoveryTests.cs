@@ -68,7 +68,7 @@ public class SkillDiscoveryTests
             Assert.That(commands.Select(c => c.Path), Has.All.StartsWith("builtin:commands/"));
             Assert.That(commands.Single(c => c.Name == "verify").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "review").Mode, Is.EqualTo("build"));
-            Assert.That(commands.Single(c => c.Name == "security-review").Mode, Is.EqualTo("plan"));
+            Assert.That(commands.Single(c => c.Name == "security-review").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "deep-research").Mode, Is.EqualTo("plan"));
             Assert.That(commands.Single(c => c.Name == "doctor").Mode, Is.EqualTo("plan"));
             Assert.That(commands.Single(c => c.Name == "init").Mode, Is.EqualTo("build"));

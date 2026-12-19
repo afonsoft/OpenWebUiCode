@@ -1057,6 +1057,42 @@ public class ChatRunEndpointsTests
     }
 
     [Test]
+    public async Task Enqueue_BuiltinSecurityReview_RestrictsToOrchestratorReadOnlyTools()
+    {
+        var auth = await SignUpAsync("SR", "sr@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync([]);
+
+        var res = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "x", "llama3", ToolIds: ["builtin:file_write", "builtin:shell_exec"],
+                Command: "security-review", CommandArgs: "standard o diff"));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await res.Content.ReadAsStringAsync());
+        var run = (await res.Content
+            .ReadFromJsonAsync<ChatRunResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.ToolIds, Does.Contain("builtin:review_context"));
+            Assert.That(request.ToolIds, Does.Contain("builtin:delegate_task"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_write"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_edit"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:shell_exec"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:apply_patch"));
+        });
+    }
+
+    [Test]
     public async Task Enqueue_ComAgentDef_AplicaOverrideDeAgente()
     {
         var auth = await SignUpAsync("CA", "ca@runs.local");

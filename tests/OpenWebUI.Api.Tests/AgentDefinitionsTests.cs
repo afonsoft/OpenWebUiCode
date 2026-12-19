@@ -254,6 +254,60 @@ public class AgentDefinitionsTests
         }
     }
 
+    [Test]
+    public async Task Discovery_SecurityReviewAgentsBuiltin_ContratosReadOnlyEOrchestracao()
+    {
+        // RF-001/RF-002: orchestrador e lentes dedicadas de segurança são
+        // read-only, com delegação restrita às quatro lentes.
+        var svc = _provider.GetRequiredService<AgentDefinitionService>();
+        var catalog = await svc.ListAsync("u1", null, CancellationToken.None);
+        string[] lenses =
+        [
+            "security-appsec", "security-secrets-supply-chain",
+            "security-trust-boundaries", "security-privacy-logging",
+        ];
+
+        Assert.That(catalog.ContainsKey("security-review-orchestrator"), Is.True);
+        foreach (var lens in lenses)
+        {
+            Assert.That(catalog.ContainsKey(lens), Is.True, lens);
+        }
+
+        var orchestrator = catalog["security-review-orchestrator"];
+        Assert.Multiple(() =>
+        {
+            Assert.That(orchestrator.Source, Is.EqualTo("builtin"));
+            Assert.That(orchestrator.Spawns, Is.EqualTo(lenses));
+            Assert.That(orchestrator.MaxDepth, Is.EqualTo(1));
+            Assert.That(orchestrator.Tools, Does.Contain("delegate_task"));
+            Assert.That(orchestrator.Tools, Does.Contain("review_context"));
+            Assert.That(orchestrator.Tools, Does.Not.Contain("file_write"));
+            Assert.That(orchestrator.Tools, Does.Not.Contain("file_edit"));
+            Assert.That(orchestrator.Tools, Does.Not.Contain("shell_exec"));
+            Assert.That(orchestrator.Tools, Does.Not.Contain("apply_patch"));
+            Assert.That(orchestrator.SystemPrompt, Does.Contain("quick"));
+            Assert.That(orchestrator.SystemPrompt, Does.Contain("standard"));
+            Assert.That(orchestrator.SystemPrompt, Does.Contain("deep"));
+        });
+
+        foreach (var lens in lenses)
+        {
+            var agent = catalog[lens];
+            Assert.Multiple(() =>
+            {
+                Assert.That(agent.Source, Is.EqualTo("builtin"), lens);
+                Assert.That(agent.MaxDepth, Is.EqualTo(0), lens);
+                Assert.That(agent.Spawns, Is.Empty, lens);
+                Assert.That(agent.Tools, Does.Contain("review_context"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("delegate_task"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("file_write"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("file_edit"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("shell_exec"), lens);
+                Assert.That(agent.Tools, Does.Not.Contain("apply_patch"), lens);
+            });
+        }
+    }
+
     // ---------------- Discovery + precedência (RF-002) ----------------
 
     [Test]
