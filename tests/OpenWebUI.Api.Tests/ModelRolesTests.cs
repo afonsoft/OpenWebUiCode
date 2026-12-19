@@ -69,6 +69,20 @@ public class ModelRolesTests
     }
 
     [Test]
+    public async Task Resolve_ChainComoStringUnica_MantemCompatibilidade()
+    {
+        await using var db = NewDb();
+        db.Users.Add(NewUser("u1",
+            """{"modelRoles":{"tasks":"tiny"}}"""));
+        await db.SaveChangesAsync();
+
+        var roles = NewResolver(db, "tiny");
+        Assert.That(await roles.ResolveAsync("tasks", "u1", "chat-model",
+            CancellationToken.None), Is.EqualTo("tiny"),
+            "o formato legado de string única continua sendo aceito.");
+    }
+
+    [Test]
     public async Task Resolve_CadeiaFallback_PulaIdDesconhecido()
     {
         await using var db = NewDb();
