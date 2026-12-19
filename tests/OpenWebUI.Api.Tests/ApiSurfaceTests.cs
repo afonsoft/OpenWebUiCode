@@ -336,6 +336,36 @@ public class ApiSurfaceTests
     }
 
     [Test]
+    public async Task ConfigExport_Admin_OmiteEstadoEfemeroDeRuns()
+    {
+        UseToken(_adminToken);
+        var imported = await _client.PostAsJsonAsync(
+            "/api/v1/configs/import", new Dictionary<string, object>
+            {
+                ["r:run-secret:goal.state"] = new
+                {
+                    goal = "use token sk-live-secret",
+                    status = "active",
+                    continuations = 0,
+                    maxContinuations = 3,
+                },
+            });
+        Assert.That(imported.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await imported.Content.ReadAsStringAsync());
+
+        var export = await _client.GetAsync("/api/v1/configs/export");
+        Assert.That(export.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var exported = JsonDocument.Parse(await export.Content.ReadAsStringAsync());
+        var keys = exported.RootElement.EnumerateObject().Select(p => p.Name).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(keys, Has.Some.EqualTo("admin.config"));
+            Assert.That(keys.Where(k => k.StartsWith("r:", StringComparison.Ordinal)),
+                Is.Empty, "exportação de configuração não pode vazar estado efêmero/user-content de runs");
+        });
+    }
+
+    [Test]
     public async Task Completions_ModeloCustomizado_AplicaBaseSystemEParams()
     {
         var user = await SignUpAsync("Custom", "custom@surface.local", "senha123");

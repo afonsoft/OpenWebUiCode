@@ -932,7 +932,11 @@ public static class ApiEndpoints
             return Results.Forbid();
         }
 
+        // Estado r:{runId} é efêmero de orquestração e pode conter
+        // user-content; exportação de configuração cobre config durável,
+        // não execution state/importável de runs.
         var entries = await db.ConfigEntries.AsNoTracking()
+            .Where(e => !e.Key.StartsWith("r:"))
             .ToDictionaryAsync(e => e.Key, e => e.ValueJson, ct);
         return Results.Ok(entries);
     }
