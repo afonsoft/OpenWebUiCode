@@ -638,7 +638,8 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                 node["callId"]?.GetValue<string>() ?? string.Empty,
                 node["toolName"]?.GetValue<string>() ?? "tool",
                 node["kind"]?.GetValue<string>() ?? "http",
-                node["argsPreview"]?.GetValue<string>()));
+                node["argsPreview"]?.GetValue<string>(),
+                node["canRemember"]?.GetValue<bool>() ?? true));
 
     /// <summary>
     /// Analisa os dados de mode.

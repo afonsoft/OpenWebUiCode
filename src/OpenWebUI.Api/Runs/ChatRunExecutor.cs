@@ -3124,6 +3124,19 @@ public sealed class ChatRunExecutor(
             return overrideDecision;
         }
 
+        // Gasto cobrável declarado pela própria built-in não pode ser
+        // autorizado por auto-pick/autonomia genérica. Regras/overrides
+        // explícitos do dono já foram avaliados acima; sem eles, a call
+        // cai no prompt com os args completos mesmo em always-allow/auto/
+        // smart/autonomous. Em allow-readonly o preset de negação abaixo
+        // continua intacto.
+        if (tool is not null
+            && gateInfo?.ApprovalPreset != "allow-readonly"
+            && builtins.RequiresExplicitApproval(tool, call.ArgumentsJson))
+        {
+            return await AskToolApprovalAsync(run, call, tool, builtinContext, ct);
+        }
+
         // always-allow é automático de verdade: as negações duras já
         // foram avaliadas (ruleset/admin, regra deny, aprovação salva
         // deny, override deny) — regra ask e override prompt não seguram
@@ -3607,7 +3620,8 @@ public sealed class ChatRunExecutor(
     /// <summary>Parâmetros da espera de aprovação (S107).</summary>
     private sealed record ApprovalWait(
         string RunId, string ChatId, string CallId, string ToolName,
-        string ArgPattern, object? AskedPayload, string? UserId);
+        string ArgPattern, object? AskedPayload, string? UserId,
+        bool CanRemember = true);
 
     /// <summary>
     /// Aguarda approval de forma assíncrona.
@@ -3619,10 +3633,10 @@ public sealed class ChatRunExecutor(
         if (interval <= 0)
         {
             return await approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
-                w.ToolName, ct, w.ArgPattern, w.AskedPayload);
+                w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
         }
         var wait = approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
-            w.ToolName, ct, w.ArgPattern, w.AskedPayload);
+            w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
         var delay = TimeSpan.FromSeconds(interval);
         var model = w.RunId is null ? null : ModelOfRun(w.RunId);
         while (!wait.IsCompleted)
@@ -3743,6 +3757,12 @@ public sealed class ChatRunExecutor(
         BuiltinToolContext builtinContext, CancellationToken ct)
     {
         var argsPreview = Scrub(Truncate(call.ArgumentsJson, PreviewChars));
+        if (await builtins.ExplicitApprovalSummaryAsync(
+                tool, call.ArgumentsJson, builtinContext, ct) is { } explicitSummary)
+        {
+            argsPreview = Scrub(Truncate(
+                explicitSummary + "\nargs=" + call.ArgumentsJson, PreviewChars));
+        }
         var kind = tool switch
         {
             _ when !string.IsNullOrWhiteSpace(tool.Code) => "python",
@@ -3752,14 +3772,16 @@ public sealed class ChatRunExecutor(
         };
         broadcaster.Publish(run.Id,
             $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
-        var asked = new RunApprovalAskedEvent(call.Id, call.Name, kind, argsPreview);
+        var canRemember = !builtins.RequiresExplicitApproval(tool, call.ArgumentsJson);
+        var asked = new RunApprovalAskedEvent(
+            call.Id, call.Name, kind, argsPreview, canRemember);
         broadcaster.Publish(run.Id,
             $"event: approval_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
         await KickAdvisorAsync(run, "pause", builtinContext, ct);
         var result = await WaitApprovalAsync(
             new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
                 PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
-                asked, run.UserId), ct);
+                asked, run.UserId, canRemember), ct);
         var message = string.IsNullOrWhiteSpace(result.Message)
             ? null
             : Scrub(Truncate(result.Message, PreviewChars));

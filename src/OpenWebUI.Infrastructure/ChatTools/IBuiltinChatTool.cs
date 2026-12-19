@@ -39,6 +39,21 @@ public enum ApprovalTier
 }
 
 /// <summary>
+/// Contrato opcional para operações que exigem aprovação explícita do dono
+/// mesmo em presets autônomos — usado para gasto cobrável/ações externas que
+/// não podem ser inferidas de uma resposta auto-pick do <c>ask_user</c>.
+/// </summary>
+public interface IBuiltinExplicitApprovalTool
+{
+    /// <summary>Se estes argumentos exigem aprovação explícita do dono.</summary>
+    bool RequiresExplicitApproval(JsonElement args);
+
+    /// <summary>Resumo estrutural seguro para o prompt de aprovação; null usa só os args.</summary>
+    Task<string?> DescribeExplicitApprovalAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct);
+}
+
+/// <summary>
 /// Tool built-in do chat (SPEC-20261007-chat-agent-tools): implementação em
 /// processo registrada com id <c>builtin:{name}</c>, despatched pelo
 /// <see cref="Services.ToolExecutor"/> quando a URL do Tool é

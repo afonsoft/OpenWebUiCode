@@ -255,6 +255,39 @@ public class AgentDefinitionsTests
     }
 
     [Test]
+    public async Task Discovery_EvalBuilderAgentBuiltin_ContratoControladoSemShellOuEscrita()
+    {
+        // RF-003: o eval-builder pode medir e recomendar, mas não edita
+        // REVIEW.md/policies nem executa shell — só lê contexto/PRs, pergunta
+        // ao usuário e opera o harness owner-scoped.
+        var svc = _provider.GetRequiredService<AgentDefinitionService>();
+        var catalog = await svc.ListAsync("u1", null, CancellationToken.None);
+
+        Assert.That(catalog.ContainsKey("eval-builder-orchestrator"), Is.True);
+        var agent = catalog["eval-builder-orchestrator"];
+        Assert.Multiple(() =>
+        {
+            Assert.That(agent.Source, Is.EqualTo("builtin"));
+            Assert.That(agent.MaxDepth, Is.EqualTo(0));
+            Assert.That(agent.Spawns, Is.Empty);
+            Assert.That(agent.Tools, Does.Contain("eval_harness"));
+            Assert.That(agent.Tools, Does.Contain("ask_user"));
+            Assert.That(agent.Tools, Does.Contain("review_context"));
+            Assert.That(agent.Tools, Does.Contain("gh_pulls"));
+            Assert.That(agent.Tools, Does.Contain("gh_view"));
+            Assert.That(agent.Tools, Does.Contain("gh_diff"));
+            Assert.That(agent.Tools, Does.Not.Contain("delegate_task"));
+            Assert.That(agent.Tools, Does.Not.Contain("file_write"));
+            Assert.That(agent.Tools, Does.Not.Contain("file_edit"));
+            Assert.That(agent.Tools, Does.Not.Contain("apply_patch"));
+            Assert.That(agent.Tools, Does.Not.Contain("shell_exec"));
+            Assert.That(agent.SystemPrompt, Does.Contain("false positives"));
+            Assert.That(agent.SystemPrompt, Does.Contain("ask_user"));
+            Assert.That(agent.SystemPrompt, Does.Contain("Do not apply fixes"));
+        });
+    }
+
+    [Test]
     public async Task Discovery_SecurityReviewAgentsBuiltin_ContratosReadOnlyEOrchestracao()
     {
         // RF-001/RF-002: orchestrador e lentes dedicadas de segurança são

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Services;
@@ -356,6 +358,21 @@ public static class PermissionRuleset
                 var host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
                 return $"fetch:{uri.Scheme}://{host}/**";
             }
+            case "eval_harness":
+            {
+                // create_run gasta modelo e pode executar o toolset alvo —
+                // remember/regras derivadas ficam escopados ao payload exato
+                // (hash fail-closed), nunca à tool inteira.
+                var normalized = NormalizeJsonArgs(argumentsJson);
+                var op = TryGetString(normalized, "op")?.ToLowerInvariant();
+                if (!string.Equals(op, "create_run", StringComparison.Ordinal))
+                {
+                    return string.IsNullOrWhiteSpace(op) ? "eval:unknown" : $"eval:{op}";
+                }
+                var hash = Convert.ToHexString(SHA256.HashData(
+                    Encoding.UTF8.GetBytes(normalized ?? "{}")))[..16];
+                return $"eval:create_run:{hash}";
+            }
             case "delegate_task":
             {
                 // SPEC-20261124-denied-agents-hidden (opencode dev):
@@ -522,6 +539,34 @@ public static class PermissionRuleset
         return marker < 0
             ? resource
             : resource[..(marker + 1)] + NormalizeWriteArgPattern(resource[(marker + 1)..]);
+    }
+
+    /// <summary>Normaliza args possivelmente double-encoded para hashing/assinatura.</summary>
+    private static string? NormalizeJsonArgs(string? json)
+    {
+        var current = json;
+        for (var i = 0; i < 3 && !string.IsNullOrWhiteSpace(current); i++)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(current);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    return doc.RootElement.GetRawText();
+                }
+                if (doc.RootElement.ValueKind != JsonValueKind.String
+                    || doc.RootElement.GetString() is not { Length: > 0 } inner)
+                {
+                    return current;
+                }
+                current = inner;
+            }
+            catch (JsonException)
+            {
+                return current;
+            }
+        }
+        return current;
     }
 
     /// <summary>Lê um campo string do JSON de argumentos (defensivo).</summary>

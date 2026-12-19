@@ -1504,6 +1504,7 @@
   "chat.cmd_pack_verify": "通过证据验证更改",
   "chat.cmd_pack_review": "审查差异中的正确性和回归问题",
   "chat.cmd_pack_security_review": "审查差异中的具体安全问题",
+  "chat.cmd_pack_eval_builder": "构建评估数据集并衡量审查行为",
   "chat.cmd_pack_deep_research": "通过引用来源研究问题",
   "chat.cmd_pack_doctor": "诊断代理和工作区设置",
   "chat.cmd_pack_init": "初始化简洁的代理说明",

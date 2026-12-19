@@ -149,9 +149,12 @@ public sealed record RunPhaseEvent(
 /// Evento SSE <c>approval_asked</c> (RF-003): a run pausou aguardando
 /// decisão do dono sobre a tool mutável <paramref name="ToolName"/>.
 /// <paramref name="Kind"/> descreve o tipo de execução (python|mcp|http).
+/// <paramref name="CanRemember"/> é false quando a operação exige decisão
+/// explícita a cada execução (ex.: gasto cobrável) e não pode virar grant.
 /// </summary>
 public sealed record RunApprovalAskedEvent(
-    string CallId, string ToolName, string Kind, string? ArgsPreview);
+    string CallId, string ToolName, string Kind, string? ArgsPreview,
+    bool CanRemember = true);
 
 /// <summary>
 /// Evento SSE <c>question_asked</c> (SPEC-20261007-chat-agent-ux RF-005):

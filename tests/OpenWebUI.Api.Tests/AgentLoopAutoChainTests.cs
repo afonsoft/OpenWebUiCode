@@ -213,6 +213,7 @@ public class AgentLoopAutoChainTests
                             "new_context" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-nc\",\"function\":{\"name\":\"builtin:new_context\",\"arguments\":{}}}]}}",
                             "ask_senha" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-ask\",\"function\":{\"name\":\"builtin:ask_user\",\"arguments\":{\"question\":\"Qual a senha do sudo?\"}}}]}}",
                             "ask_plain" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-ask\",\"function\":{\"name\":\"builtin:ask_user\",\"arguments\":{\"question\":\"Posso seguir com a tarefa?\"}}}]}}",
+                            "eval_create" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-eval\",\"function\":{\"name\":\"builtin:eval_harness\",\"arguments\":{\"op\":\"create_run\",\"datasetId\":\"eval-ds-security\",\"modelId\":\"fake:1\",\"k\":1}}}]}}",
                             _ => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-todo\",\"function\":{\"name\":\"builtin:todo_write\",\"arguments\":{\"todos\":[{\"content\":\"tarefa pendente\",\"status\":\"pending\"}]}}}]}}",
                         }
                         : "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
@@ -742,6 +743,90 @@ public class AgentLoopAutoChainTests
         // substring ASCII da AutonomousAnswer: "…decida pela melhor…".
         Assert.That(_bodies.Any(b => b.Contains("decida pela melhor")), Is.True,
             "A resposta autônoma deveria ter voltado ao modelo como tool result.");
+    }
+
+    /// <summary>
+    /// SEC eval-builder: mesmo em always-allow, agendar uma avaliação paga
+    /// exige aprovação explícita do dono — ask_user pode ser auto-respondido
+    /// nesse preset e não prova consentimento de gasto.
+    /// </summary>
+    [Test]
+    public async Task EvalHarness_CreateRunEmAlwaysAllow_ExigeAprovacaoExplicita()
+    {
+        _emit = "eval_create";
+        await SetAgentLoopAsync(null, null, null);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!await db.EvalDatasets.AnyAsync(d => d.Id == "eval-ds-security"))
+            {
+                db.EvalDatasets.Add(new EvalDataset
+                {
+                    Id = "eval-ds-security", UserId = _userId,
+                    Name = "security", CreatedAt = 1,
+                });
+                db.EvalCases.AddRange(
+                    new EvalCase
+                    {
+                        DatasetId = "eval-ds-security", Prompt = "case", CreatedAt = 1,
+                    },
+                    new EvalCase
+                    {
+                        DatasetId = "eval-ds-security", Prompt = "case2", CreatedAt = 2,
+                    },
+                    new EvalCase
+                    {
+                        DatasetId = "eval-ds-security", Prompt = "case3", CreatedAt = 3,
+                    });
+                await db.SaveChangesAsync();
+            }
+        }
+        var chat = await CriarChatBuildAsync();
+        var approvals = _factory.Services.GetRequiredService<Runs.ChatRunApprovals>();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:eval_harness");
+
+        var limite = DateTime.UtcNow.AddSeconds(15);
+        while (!approvals.PendingChatIds().Contains(chat.Id))
+        {
+            Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                "create_run de eval não pode executar sem aprovação explícita em always-allow.");
+            await Task.Delay(200);
+        }
+        var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
+        Assert.Multiple(() =>
+        {
+            Assert.That(asked?.ArgsPreview, Does.Contain("3 cases × k=1 = 3"),
+                "o dono precisa ver o volume cobrável antes de aprovar.");
+            Assert.That(asked?.CanRemember, Is.False,
+                "execução cobrável não pode virar grant por um clique.");
+        });
+        var decision = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-eval",
+            new RunApprovalDecisionRequest("approve", Remember: true));
+        Assert.That(decision.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await decision.Content.ReadAsStringAsync());
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs[0].Status, Is.EqualTo(ChatRunStatus.Completed));
+
+        var second = await EnfileirarAsync(chat.Id, "builtin:eval_harness");
+        limite = DateTime.UtcNow.AddSeconds(5);
+        while (!approvals.PendingChatIds().Contains(chat.Id))
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var status = await db.ChatRuns.AsNoTracking()
+                .Where(r => r.Id == second.Id)
+                .Select(r => r.Status)
+                .SingleAsync();
+            Assert.That(status, Is.Not.EqualTo(ChatRunStatus.Completed),
+                "remember de uma aprovação paga não pode liberar repetições sem novo consentimento.");
+            Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                "a repetição de create_run deveria pedir nova aprovação explícita.");
+            await Task.Delay(200);
+        }
+        Assert.That(approvals.Resolve(second.Id, chat.Id, "call-eval",
+            approved: false, remember: false, message: null), Is.True);
     }
 
     /// <summary>Regressão: override "prompt" do dono não pode estacionar

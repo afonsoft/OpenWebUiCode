@@ -165,6 +165,54 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
     }
 
     /// <summary>
+    /// Se a built-in declara que esta call exige aprovação explícita do dono
+    /// mesmo sob presets autônomos. Args malformados não forçam prompt — a
+    /// execução posterior já falha sem efeito.
+    /// </summary>
+    public bool RequiresExplicitApproval(Tool tool, string argumentsJson)
+    {
+        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true
+            || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
+            || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
+        {
+            return false;
+        }
+        try
+        {
+            var args = NormalizeArgs(argumentsJson);
+            return args.ValueKind == JsonValueKind.Object
+                && explicitApproval.RequiresExplicitApproval(args);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Resumo estrutural da call que exige aprovação explícita.</summary>
+    public async Task<string?> ExplicitApprovalSummaryAsync(
+        Tool tool, string argumentsJson, BuiltinToolContext context, CancellationToken ct)
+    {
+        if (!tool.Url.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase)
+            || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
+            || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
+        {
+            return null;
+        }
+        try
+        {
+            var args = NormalizeArgs(argumentsJson);
+            return args.ValueKind == JsonValueKind.Object
+                ? await explicitApproval.DescribeExplicitApprovalAsync(args, context, ct)
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Normaliza o JSON de argumentos da tool call: alguns modelos emitem os
     /// args "double-encoded" — uma string JSON contendo o objeto (ex. Gemini).
     /// Desembrulha até 2 níveis de string; o resto vai cru e o chamador
