@@ -506,10 +506,14 @@ public class ChatRunRealE2eTests
                     return;
                 }
                 var msg = formatter(state, exception);
-                if (msg.Length > 0)
+                if (msg.Length > 0 || exception is not null)
                 {
+                    // A exceção entra completa (com stack) — sem ela o log de
+                    // erro da run vira só a mensagem e falhas intermitentes
+                    // de integração ficam impossíveis de diagnosticar no CI.
+                    var detail = exception is null ? string.Empty : " | exceção: " + exception;
                     var shortCat = category["OpenWebUI.".Length..];
-                    lines.Enqueue($"{logLevel} {shortCat}: {Truncate(msg, 300)}");
+                    lines.Enqueue($"{logLevel} {shortCat}: {Truncate(msg, 300)}{Truncate(detail, 4000)}");
                 }
             }
         }
