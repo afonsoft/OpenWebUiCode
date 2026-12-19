@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797620400-review-multilens` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sequência da análise Claude/Devin |
-| Status | In implementation |
+| Status | Done |
 
 ## 1. User Story
 
@@ -113,8 +113,8 @@ Retorno textual inclui seções previsíveis `branch`, `base`, `changed_files`, 
 - [x] **T2 — Green review_context:** implementar tool, git runner seguro, DI e permissão plan/read.
 - [x] **T3 — Red agents/command:** testes de catálogo e expansão `/review` com orchestrator/mode.
 - [x] **T4 — Green agents/command:** adicionar agentes embedded e atualizar command pack.
-- [ ] **T5 — Docs/validação:** docs EN/PT, build/testes, guards e PR.
-- [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+- [x] **T5 — Docs/validação:** docs EN/PT, build/testes, guards e PR.
+- [x] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 
 ## 8. Organization Guardrails
 
@@ -127,11 +127,19 @@ Retorno textual inclui seções previsíveis `branch`, `base`, `changed_files`, 
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT atualizadas.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT atualizadas.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/933 (merged)
+- Correções de isolamento/segurança e achados Qodana: https://github.com/afonsoft/OpenWebUiCode/pull/934 (merged)
+- Correção da expectativa stale de modo do `/review` no discovery: https://github.com/afonsoft/OpenWebUiCode/pull/935 (merged)
+- Findings de Devin Review do PR #933 foram triados/resolvidos nos commits `accac323` e `c04c202d`; a revisão final do PR #934 terminou sem findings.
+- CI pós-merge na `main` verificado verde no commit `c66d519e` (26 passaram / 0 falharam / 1 skipped).
