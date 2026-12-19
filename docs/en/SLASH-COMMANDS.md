@@ -81,7 +81,7 @@ Use it for normal questions, scratch-file work and conversations that should not
 
 Forces compaction of the current persisted chat history. It takes no arguments and requires a chat that already has an associated model.
 
-The server walks the visible active branch, builds the compactable history and tries the configured native provider compaction path when available. If native compaction is unavailable or fails, it falls back to the internal summarizer and reports a warning. The result is a persisted compaction state and a visible compaction marker; original messages are not deleted from the database.
+The server walks the visible active branch, builds the compactable history and tries the configured native provider compaction path when available. If native compaction was enabled but is unavailable or fails, it falls back to the internal summarizer and reports a warning. The result is a persisted compaction state and a visible compaction marker; original messages are not deleted from the database.
 
 Use it before a long implementation session becomes too large, or when you want the next run to start from a compacted summary immediately instead of waiting for automatic compaction. It does not rewind files, undo messages, or reset task state.
 
@@ -123,7 +123,7 @@ Commands that need server data still use the corresponding authenticated API, bu
 
 Generates a markdown table from the same slash registry used by the composer. It includes mode/action builtins, control-plane commands, ephemeral conversation commands and loaded repo/global/engineering commands.
 
-In v1 the generated table does not necessarily enumerate every stored user prompt, skill or MCP prompt, even though those entries can appear in composer suggestions.
+In v1 the generated table does not include stored user prompts, skills or MCP prompts, even though those entries can appear in composer suggestions.
 
 Use it as a quick inventory of fixed and repository-provided commands available in the current context.
 
@@ -173,7 +173,7 @@ It does not evaluate a hypothetical future call and does not create, edit or del
 
 Shows read-only suggestions for narrower permission rules derived from repeated manual approvals.
 
-The endpoint inspects at most 5,000 recent structural `approval_decision` events, normally over the default 30-day window with up to 10 suggestions. A candidate appears only after at least three matching approved decisions. Eligible shapes are deliberately narrow, for example:
+The endpoint inspects at most 5,000 recent structural `approval_decision` events, over the command default 30-day window with up to 10 suggestions. A candidate appears only after at least three matching approved decisions. Eligible shapes are deliberately narrow, for example:
 
 - directory-scoped write/edit patterns such as `write:src/**`;
 - host-specific HTTP(S) fetch patterns;
@@ -440,7 +440,7 @@ Command files are markdown files discovered in:
 - project: `.opencode/command`, `.claude/commands`, `.agents/commands`;
 - global: `~/.agents/commands`, `~/.claude/commands`, `~/.config/opencode/commands`.
 
-Precedence is project over global over embedded pack. Within project roots, `.opencode/command` has the highest precedence; within global roots, `~/.agents/commands` has the highest precedence. Names are case-insensitive, discovery is cached briefly, malformed/oversized files are ignored and symlinked directories are skipped.
+Precedence is project over global over embedded pack. Within project roots, `.opencode/command` has the highest precedence; within global roots, `~/.agents/commands` has the highest precedence. Names are case-insensitive, discovery is cached briefly, empty/oversized files are ignored and symlinked directories are skipped.
 
 A command can declare frontmatter such as:
 
@@ -505,7 +505,7 @@ A slash item named `{server}:{prompt}` resolves through the MCP `prompts/get` fl
 
 | Symptom | Likely cause | What to check |
 |---|---|---|
-| Command does not appear | Prefix mismatch, discovery cache, file outside supported roots, malformed frontmatter or the 50-entry discovery cap | `/help`, file path/name, cache wait, command description/frontmatter |
+| Command does not appear | Prefix mismatch, discovery cache, file outside supported roots, empty/oversized file or the 50-entry discovery cap | `/help`, file path/name, cache wait, command description/frontmatter |
 | Expansion returns model error | `model:` frontmatter does not match an available model id | Model selector/catalog and exact provider/model id |
 | Expansion returns agent error | `agent:` references a missing definition and is not a valid mode fallback | `*.agent.md` name and discovery scope |
 | `[shell block omitted: disabled]` | Shell expansion is safely disabled by default | `RepoCommands:AllowShellExpansion` and whether the command really needs shell |

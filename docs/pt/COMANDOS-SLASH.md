@@ -19,7 +19,7 @@ A distinção é importante: um comando de control-plane nunca chega ao modelo; 
 
 Ao digitar `/`, o composer mescla builtins, comandos de control-plane, comandos de conversação, prompts salvos, skills, comandos de repositório/globais/de engenharia e prompts MCP. A lista é filtrada pelo prefixo digitado e limitada na UI.
 
-Detalhe de ativação na v1: `/plan`, `/loop`, comandos de control-plane e `/ask`/`/btw` também são reconhecidos quando digitados manualmente e enviados. Os demais builtins de modo e comandos de expansão dependem dos metadados da seleção no composer — selecionar a entrada é o que anexa nome/overrides do command à requisição. Um `/verify ...` digitado como texto puro não é reparseado server-side para expansão de command.
+Detalhe de ativação na v1: `/plan`, `/loop`, comandos de control-plane e `/ask`/`/btw` também são reconhecidos quando digitados manualmente e enviados. Os demais builtins de modo e comandos de expansão dependem dos metadados da seleção no composer — selecionar a entrada é o que anexa nome/overrides do command à requisição. Um `/verify ...` digitado como texto puro não é interpretado novamente no servidor como expansão de command.
 
 Comandos de expansão de prompt são resolvidos server-side antes da criação da run:
 
@@ -81,7 +81,7 @@ Use para perguntas normais, trabalho em arquivos scratch e conversas que não de
 
 Força a compactação do histórico do chat persistido atual. Não recebe argumentos e exige um chat que já tenha modelo associado.
 
-O servidor percorre o ramo ativo visível, monta o histórico compactável e tenta o caminho nativo de compactação do provider quando configurado/disponível. Se a compactação nativa não existir ou falhar, usa o summarizer interno e reporta um warning. O resultado é um estado de compactação persistido e um marcador visível de compactação; as mensagens originais não são apagadas do banco.
+O servidor percorre o ramo ativo visível, monta o histórico compactável e tenta o caminho nativo de compactação do provider quando configurado/disponível. Se a compactação nativa estiver habilitada, mas não existir ou falhar, usa o summarizer interno e reporta um warning. O resultado é um estado de compactação persistido e um marcador visível de compactação; as mensagens originais não são apagadas do banco.
 
 Use antes de uma sessão longa de implementação ficar grande demais, ou quando quiser que a próxima run comece imediatamente de um resumo compactado em vez de esperar a compactação automática. O comando não faz rewind de arquivos, não desfaz mensagens e não reseta o estado de tarefas.
 
@@ -123,7 +123,7 @@ Comandos que precisam de dados do servidor ainda usam a API autenticada correspo
 
 Gera uma tabela markdown a partir do mesmo registry de slash usado pelo composer. Inclui builtins de modo/ação, comandos de control-plane, comandos de conversação efêmera e comandos repo/global/de engenharia carregados.
 
-Na v1, a tabela gerada não necessariamente enumera todos os prompts salvos, skills ou prompts MCP, embora esses itens possam aparecer nas sugestões do composer.
+Na v1, a tabela gerada não inclui prompts salvos, skills ou prompts MCP, embora esses itens possam aparecer nas sugestões do composer.
 
 Use como inventário rápido dos comandos fixos e dos comandos fornecidos pelo repositório no contexto atual.
 
@@ -173,7 +173,7 @@ O comando não avalia uma chamada hipotética futura e não cria, edita nem remo
 
 Mostra sugestões read-only de regras de permissão mais estreitas derivadas de aprovações manuais repetidas.
 
-O endpoint inspeciona no máximo 5.000 eventos estruturais recentes de `approval_decision`, normalmente na janela default de 30 dias e com até 10 sugestões. Um candidato aparece somente depois de pelo menos três decisões aprovadas correspondentes. Os formatos elegíveis são deliberadamente estreitos, por exemplo:
+O endpoint inspeciona no máximo 5.000 eventos estruturais recentes de `approval_decision`, na janela default do comando de 30 dias e com até 10 sugestões. Um candidato aparece somente depois de pelo menos três decisões aprovadas correspondentes. Os formatos elegíveis são deliberadamente estreitos, por exemplo:
 
 - padrões de escrita/edição por diretório, como `write:src/**`;
 - padrões de fetch HTTP(S) por host;
@@ -440,7 +440,7 @@ Arquivos de command são markdown descobertos em:
 - projeto: `.opencode/command`, `.claude/commands`, `.agents/commands`;
 - global: `~/.agents/commands`, `~/.claude/commands`, `~/.config/opencode/commands`.
 
-A precedência é projeto sobre global sobre pack embutido. Nas raízes de projeto, `.opencode/command` tem a maior precedência; nas globais, `~/.agents/commands` tem a maior precedência. Nomes são case-insensitive, a descoberta usa cache curto, arquivos malformados/grandes demais são ignorados e diretórios que são symlinks são ignorados.
+A precedência é projeto sobre global sobre pack embutido. Nas raízes de projeto, `.opencode/command` tem a maior precedência; nas globais, `~/.agents/commands` tem a maior precedência. Nomes são case-insensitive, a descoberta usa cache curto, arquivos vazios/grandes demais são ignorados e diretórios que são symlinks não são percorridos.
 
 Um command pode declarar frontmatter como:
 
@@ -505,7 +505,7 @@ Um item slash chamado `{server}:{prompt}` resolve pelo fluxo MCP `prompts/get`. 
 
 | Sintoma | Causa provável | O que verificar |
 |---|---|---|
-| Comando não aparece | Prefixo errado, cache de descoberta, arquivo fora das raízes suportadas, frontmatter malformado ou cap de 50 entradas | `/help`, path/nome do arquivo, espera do cache, descrição/frontmatter do command |
+| Comando não aparece | Prefixo errado, cache de descoberta, arquivo fora das raízes suportadas, arquivo vazio/grande demais ou cap de 50 entradas | `/help`, path/nome do arquivo, espera do cache, descrição/frontmatter do command |
 | Expansão retorna erro de model | `model:` do frontmatter não corresponde a um model id disponível | Seletor/catálogo de modelos e id exato provider/model |
 | Expansão retorna erro de agent | `agent:` referencia definição ausente e não é fallback válido de modo | Nome do `*.agent.md` e escopo de descoberta |
 | `[shell block omitted: disabled]` | Expansão shell está desligada por segurança | `RepoCommands:AllowShellExpansion` e se o comando realmente precisa de shell |
