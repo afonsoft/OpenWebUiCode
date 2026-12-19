@@ -15,7 +15,11 @@ public sealed record RepoEntry(
     string Scope = "project", string? Mode = null, bool Autoinvoke = false,
     /// <summary>Frontmatter <c>allowed-tools:</c> (CSV ou <c>[a, b]</c>) —
     /// paridade Devin (SPEC-20261104): restritivo quando a skill injeta.</summary>
-    List<string>? AllowedTools = null);
+    List<string>? AllowedTools = null,
+    /// <summary>Metadata interna de command builtin confiável — tools
+    /// read-only aditivas necessárias ao contrato, nunca uma allowlist
+    /// restritiva nem frontmatter controlado pelo repositório.</summary>
+    List<string>? RequiredTools = null);
 
 /// <summary>Servidor MCP declarado em <c>.agents/mcp.json</c> (global ou do projeto).</summary>
 public sealed record AgentsMcpServer(

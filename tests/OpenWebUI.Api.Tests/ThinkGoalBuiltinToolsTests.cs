@@ -1,14 +1,18 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
+using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
 
 /// <summary>
-/// SPEC-20261128-think-goal-tools: tools <c>builtin think</c> e
-/// <c>builtin goal</c> — nota de raciocínio privada e objetivo declarado
-/// da run (estilo Devin/opencode), ambas read-only e sem aprovação.
+/// SPEC-20261128-think-goal-tools + SPEC-20261219-goal-executable:
+/// <c>builtin think</c> continua nota privada; <c>builtin goal</c> vira
+/// estado executável da run, com conclusão por evidência e auditoria.
 /// </summary>
 [TestFixture]
 public sealed class ThinkGoalBuiltinToolsTests
@@ -16,8 +20,26 @@ public sealed class ThinkGoalBuiltinToolsTests
     private static readonly BuiltinToolContext Ctx =
         new("u1", "c1", "r1", "/tmp/ws", "/tmp/up");
 
+    private string _dbPath = null!;
+
+    [SetUp]
+    public void SetUp() => _dbPath = TestInfra.NewDbPath("goal-executable");
+
+    [TearDown]
+    public void TearDown() => TestInfra.DeleteDb(_dbPath);
+
     private static JsonElement Args(string json) =>
         JsonDocument.Parse(json).RootElement;
+
+    private (GoalBuiltinTool Tool, ConfigService Config, AppDbContext Db) NewGoal()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={_dbPath}").Options);
+        db.Database.EnsureCreated();
+        var config = new ConfigService(db, TestCache.Create());
+        var events = new RunEventWriter(db, NullLogger<RunEventWriter>.Instance);
+        return (new GoalBuiltinTool(config, events), config, db);
+    }
 
     [Test]
     public async Task Think_RegistraNotaEDevolvePayload()
@@ -55,22 +77,156 @@ public sealed class ThinkGoalBuiltinToolsTests
     }
 
     [Test]
-    public async Task Goal_DefineObjetivoEDevolvePayload()
+    public async Task Goal_DefineObjetivoAtivoEPersisteEstadoDaRun()
     {
-        var tool = new GoalBuiltinTool();
+        var (tool, config, db) = NewGoal();
+        await using var _ = db;
+
         var r = await tool.ExecuteAsync(
             Args("""{"goal":"migrar o layout mobile"}"""), Ctx, default);
+
         Assert.Multiple(() =>
         {
             Assert.That(r.Text, Does.Contain("migrar o layout mobile"));
             Assert.That(r.Result, Is.Not.Null);
+            Assert.That(r.Refused, Is.False);
+        });
+        var state = await config.GetAsync<GoalExecutionState?>(
+            GoalExecutionState.KeyFor("r1"), null, default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(state, Is.Not.Null);
+            Assert.That(state!.Status, Is.EqualTo("active"));
+            Assert.That(state.Continuations, Is.EqualTo(0));
+            Assert.That(state.MaxContinuations, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task Goal_CompleteSemEvidencia_NaoAlteraObjetivoAtivo()
+    {
+        var (tool, config, db) = NewGoal();
+        await using var _ = db;
+        await tool.ExecuteAsync(
+            Args("""{"goal":"terminar migration"}"""), Ctx, default);
+
+        var r = await tool.ExecuteAsync(
+            Args("""{"action":"complete"}"""), Ctx, default);
+
+        var state = await config.GetAsync<GoalExecutionState?>(
+            GoalExecutionState.KeyFor("r1"), null, default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("evidence"));
+            Assert.That(state!.Status, Is.EqualTo("active"));
+            Assert.That(state.Evidence, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task Goal_CompleteComEvidencia_FechaObjetivoEAudita()
+    {
+        var (tool, config, db) = NewGoal();
+        await using var _ = db;
+        await tool.ExecuteAsync(
+            Args("""{"goal":"validar parser"}"""), Ctx, default);
+
+        var r = await tool.ExecuteAsync(
+            Args("""{"action":"complete","evidence":"testes ParserTests passaram"}"""),
+            Ctx, default);
+
+        var state = await config.GetAsync<GoalExecutionState?>(
+            GoalExecutionState.KeyFor("r1"), null, default);
+        var events = await db.ChatRunEvents
+            .Where(e => e.RunId == "r1" && e.Type == RunEventWriter.Types.Goal)
+            .ToListAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("concluído"));
+            Assert.That(state!.Status, Is.EqualTo("completed"));
+            Assert.That(state.Evidence, Does.Contain("ParserTests"));
+            Assert.That(events.Select(e => e.PayloadJson),
+                Has.Some.Contains("\"transition\":\"completed\""));
+        });
+    }
+
+    [Test]
+    public async Task Goal_StatusSemEstado_DevolveNoneSemEscrever()
+    {
+        var (tool, _, db) = NewGoal();
+        await using var _ = db;
+
+        var r = await tool.ExecuteAsync(
+            Args("""{"action":"status"}"""), Ctx, default);
+
+        var json = JsonSerializer.Serialize(r.Result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(json, Does.Contain("none"));
+            Assert.That(db.ConfigEntries.Count(), Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task Goal_Redefinir_PreservaContadorCumulativoDaRun()
+    {
+        var (tool, config, db) = NewGoal();
+        await using var _ = db;
+        await config.SetAsync(GoalExecutionState.KeyFor("r1"),
+            new GoalExecutionState("antigo", "active", 2, 3, null, 1),
+            default);
+
+        await tool.ExecuteAsync(
+            Args("""{"goal":"novo objetivo","maxContinuations":5}"""),
+            Ctx, default);
+
+        var state = await config.GetAsync<GoalExecutionState?>(
+            GoalExecutionState.KeyFor("r1"), null, default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(state!.Goal, Is.EqualTo("novo objetivo"));
+            Assert.That(state.Continuations, Is.EqualTo(2),
+                "redefinir não pode reiniciar o orçamento anti-loop da run");
+            Assert.That(state.MaxContinuations, Is.EqualTo(5));
+        });
+    }
+
+    [Test]
+    public async Task Goal_MaxContinuations_EhClampadoEntre1E5()
+    {
+        var (tool, config, db) = NewGoal();
+        await using var _ = db;
+
+        await tool.ExecuteAsync(
+            Args("""{"goal":"x","maxContinuations":99}"""), Ctx, default);
+
+        var state = await config.GetAsync<GoalExecutionState?>(
+            GoalExecutionState.KeyFor("r1"), null, default);
+        Assert.That(state!.MaxContinuations, Is.EqualTo(5));
+    }
+
+    [Test]
+    public async Task Goal_SemRunId_FalhaControlada()
+    {
+        var (tool, _, db) = NewGoal();
+        await using var _ = db;
+        var semRun = Ctx with { RunId = null };
+
+        var r = await tool.ExecuteAsync(
+            Args("""{"goal":"x"}"""), semRun, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Refused, Is.True);
+            Assert.That(r.Text, Does.Contain("run"));
         });
     }
 
     [Test]
     public async Task Goal_SemGoal_PedeParametro()
     {
-        var tool = new GoalBuiltinTool();
+        var (tool, _, db) = NewGoal();
+        await using var _ = db;
         var r = await tool.ExecuteAsync(Args("""{"goal":"  "}"""), Ctx, default);
         Assert.That(r.Text, Does.Contain("goal"));
     }
@@ -78,12 +234,16 @@ public sealed class ThinkGoalBuiltinToolsTests
     [Test]
     public void Ambas_SaoReadOnlyTier()
     {
-        Assert.Multiple(() =>
+        var (goal, _, db) = NewGoal();
+        using (db)
         {
-            Assert.That(new ThinkBuiltinTool().Tier, Is.EqualTo(ApprovalTier.Read));
-            Assert.That(new GoalBuiltinTool().Tier, Is.EqualTo(ApprovalTier.Read));
-            Assert.That(new ThinkBuiltinTool().Name, Is.EqualTo("think"));
-            Assert.That(new GoalBuiltinTool().Name, Is.EqualTo("goal"));
-        });
+            Assert.Multiple(() =>
+            {
+                Assert.That(new ThinkBuiltinTool().Tier, Is.EqualTo(ApprovalTier.Read));
+                Assert.That(goal.Tier, Is.EqualTo(ApprovalTier.Read));
+                Assert.That(new ThinkBuiltinTool().Name, Is.EqualTo("think"));
+                Assert.That(goal.Name, Is.EqualTo("goal"));
+            });
+        }
     }
 }

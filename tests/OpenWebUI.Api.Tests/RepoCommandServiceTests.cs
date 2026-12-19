@@ -373,6 +373,25 @@ public class RepoCommandServiceTests
 
 
     [Test]
+    public async Task Expand_BuiltinGoal_UsaModoBuildEExigeEvidencia()
+    {
+        var (result, error) = await NewSvc().ExpandAsync(
+            "u1", _root, "goal", "deixar os testes verdes", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(result!.Mode, Is.EqualTo("build"));
+            Assert.That(result.Agent, Is.Null);
+            Assert.That(result.Prompt, Does.Contain("deixar os testes verdes"));
+            Assert.That(result.Prompt, Does.Contain("action=set"));
+            Assert.That(result.Prompt, Does.Contain("action=complete"));
+            Assert.That(result.Prompt, Does.Contain("concrete evidence"));
+            Assert.That(result.Prompt, Does.Contain("Never bypass"));
+        });
+    }
+
+    [Test]
     public async Task Expand_BuiltinShipSteward_UsamOrchestratorsEModoBuild()
     {
         // RF-004: /ship e /steward usam build para permitir delivery_scm e

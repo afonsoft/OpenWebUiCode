@@ -1590,5 +1590,6 @@
   "chat.slash_perm_suggestions_seen": "首次 — 最后出现（UTC）",
   "chat.slash_perm_suggestions_readonly": "只读建议：未应用或更改任何内容。如需要，请在 Settings → Permissions 中明确创建规则。",
   "chat.cmd_pack_ship": "引导验证、分支、PR 和 CI，但不合并",
-  "chat.cmd_pack_steward": "观察 PR CI 与评审反馈并应用已批准的修复"
+  "chat.cmd_pack_steward": "观察 PR CI 与评审反馈并应用已批准的修复",
+  "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence"
 }

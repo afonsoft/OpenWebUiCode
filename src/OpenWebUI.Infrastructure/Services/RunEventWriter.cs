@@ -56,6 +56,9 @@ public sealed class RunEventWriter(
         /// <summary>Suspeita de prompt injection em resultado de tool
         /// (SPEC-20261218-tool-result-injection-probe).</summary>
         public const string PromptInjectionProbe = "prompt_injection_probe";
+        /// <summary>Transição de objetivo executável da run
+        /// (SPEC-20261219-goal-executable).</summary>
+        public const string Goal = "goal";
     }
 
     /// <summary>Append de um evento com payload já serializado.</summary>

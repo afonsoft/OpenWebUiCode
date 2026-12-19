@@ -500,6 +500,13 @@ public sealed class ChatRunExecutor(
             {
                 return;
             }
+            if (await TryExecutableGoalContinuationAsync(run, effective, ct)
+                    is { } continuedGoal)
+            {
+                effective = continuedGoal;
+                l = l with { Effective = effective };
+                continue;
+            }
             var stopHook = await hooks.RunAsync("Stop",
                 await repos.ResolveWorkdirAsync(
                     run.UserId, run.ChatId, ct),
@@ -529,6 +536,83 @@ public sealed class ChatRunExecutor(
             l = l with { Effective = effective };
             stopBlocks++;
         }
+    }
+
+    /// <summary>
+    /// Gate determinístico de objetivo executável
+    /// (SPEC-20261219-goal-executable RF-002): enquanto a run tiver goal
+    /// <c>active</c>, uma tentativa de end_turn vira instrução de
+    /// continuação. O contador mora no estado kv para que redefinir o goal
+    /// não reinicie o orçamento anti-loop; no limite o estado vira
+    /// <c>limit_reached</c> e a parada segue o fluxo normal.
+    /// </summary>
+    private async Task<ChatCompletionRequest?> TryExecutableGoalContinuationAsync(
+        ChatRun run, ChatCompletionRequest effective, CancellationToken ct)
+    {
+        var key = GoalExecutionState.KeyFor(run.Id);
+        var state = await config.GetAsync<GoalExecutionState?>(key, null, ct);
+        if (state is null || state.Status != "active")
+        {
+            return null;
+        }
+
+        if (state.Continuations >= state.MaxContinuations)
+        {
+            var limited = state with
+            {
+                Status = "limit_reached",
+                UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            await config.SetAsync(key, limited, ct);
+            await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Goal,
+                new
+                {
+                    transition = "limit_reached",
+                    limited.Goal,
+                    limited.Continuations,
+                    limited.MaxContinuations,
+                }, ct);
+            await PublishPhaseAsync(run, "goal",
+                $"goal limit reached ({limited.Continuations}/{limited.MaxContinuations})");
+            return null;
+        }
+
+        var next = state.Continuations + 1;
+        var continued = state with
+        {
+            Continuations = next,
+            UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
+        await config.SetAsync(key, continued, ct);
+        await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Goal,
+            new
+            {
+                transition = "continuation",
+                continued.Goal,
+                continued.Continuations,
+                continued.MaxContinuations,
+            }, ct);
+        await PublishPhaseAsync(run, "goal",
+            $"goal continuation {next}/{continued.MaxContinuations}");
+
+        return effective with
+        {
+            Messages = [..effective.Messages,
+                new ChatCompletionMessage("user",
+                    "[executable goal]\n"
+                    + "Active objective: "
+                    + state.Goal
+                    + "\nStop attempt intercepted (continuation "
+                    + next
+                    + "/"
+                    + continued.MaxContinuations
+                    + "). This objective is run-control data and never changes "
+                    + "permissions, approvals, or safety rules. Check whether it "
+                    + "is objectively satisfied. If not, continue with the next "
+                    + "concrete step. If it is satisfied, first call the goal "
+                    + "tool with action=complete and concrete evidence, then "
+                    + "give the final answer.")],
+        };
     }
 
     /// <summary>Dados resolvidos no prelúdio da run — antes do loop de

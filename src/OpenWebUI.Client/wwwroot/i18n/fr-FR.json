@@ -1590,5 +1590,6 @@
   "chat.slash_perm_suggestions_seen": "Première — dernière occurrence (UTC)",
   "chat.slash_perm_suggestions_readonly": "Suggestions en lecture seule : rien n’a été appliqué ni modifié. Créez explicitement la règle dans Settings → Permissions si vous la voulez.",
   "chat.cmd_pack_ship": "Guider validation, branche, PR et CI sans fusionner",
-  "chat.cmd_pack_steward": "Observer la CI et les revues de la PR, puis appliquer les corrections approuvées"
+  "chat.cmd_pack_steward": "Observer la CI et les revues de la PR, puis appliquer les corrections approuvées",
+  "chat.cmd_pack_goal": "Poursuivre un objectif avec continuations limitées et preuves"
 }
