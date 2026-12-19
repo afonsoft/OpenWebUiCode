@@ -499,6 +499,8 @@ or typed directly:
 
 ## 20. Slash control-plane (read-only transparency)
 
+For per-command syntax, execution semantics, limits and examples, see the dedicated [slash command reference](SLASH-COMMANDS.md).
+
 The composer has a local control-plane separate from prompt-expanding repo
 commands. Commands are resolved before a run is created: they never become a
 user/assistant message, never enter the model context and do not spend tokens.
@@ -506,7 +508,7 @@ The result opens in an ephemeral markdown modal with copy support.
 
 | Command | Behavior |
 |---|---|
-| `/help` | Lists builtin mode/action, control and loaded repo/global/engineering commands. |
+| `/help` | Lists builtin mode/action, control, ephemeral conversation and loaded repo/global/engineering commands. |
 | `/context` | Shows local chat/run state, model, mode, approval preset and loaded message count. |
 | `/usage` | Shows chat usage plus current-month usage and cap when available. |
 | `/model` | Shows the effective model, including Fusion leader/sidekick decomposition. |
@@ -603,7 +605,7 @@ reviewing it.
 
 ## 21. Engineering command pack
 
-The server ships ten prompt-expanding slash commands as low-precedence
+The server ships eleven prompt-expanding slash commands as low-precedence
 defaults. They are markdown templates in the existing repo-command pipeline:
 the composer expands them server-side before creating the run, so a project or
 global command with the same name replaces the builtin. None of the builtin
