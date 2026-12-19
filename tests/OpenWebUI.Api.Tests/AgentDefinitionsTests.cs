@@ -287,6 +287,60 @@ public class AgentDefinitionsTests
         });
     }
 
+
+    [Test]
+    public async Task Discovery_ShipStewardAgentsBuiltin_ContratosApprovalFirstSemShell()
+    {
+        // RF-003: ship/steward conduzem SCM por delivery_scm e validação por
+        // agent_validate; nenhum dos dois recebe shell arbitrário ou delegação.
+        var svc = _provider.GetRequiredService<AgentDefinitionService>();
+        var catalog = await svc.ListAsync("u1", null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(catalog.ContainsKey("ship-orchestrator"), Is.True);
+            Assert.That(catalog.ContainsKey("steward-orchestrator"), Is.True);
+        });
+
+        var ship = catalog["ship-orchestrator"];
+        Assert.Multiple(() =>
+        {
+            Assert.That(ship.Source, Is.EqualTo("builtin"));
+            Assert.That(ship.MaxDepth, Is.EqualTo(0));
+            Assert.That(ship.Spawns, Is.Empty);
+            Assert.That(ship.Tools, Does.Contain("delivery_scm"));
+            Assert.That(ship.Tools, Does.Contain("agent_validate"));
+            Assert.That(ship.Tools, Does.Contain("review_context"));
+            Assert.That(ship.Tools, Does.Contain("ask_user"));
+            Assert.That(ship.Tools, Does.Not.Contain("shell_exec"));
+            Assert.That(ship.Tools, Does.Not.Contain("file_write"));
+            Assert.That(ship.Tools, Does.Not.Contain("file_edit"));
+            Assert.That(ship.Tools, Does.Not.Contain("apply_patch"));
+            Assert.That(ship.Tools, Does.Not.Contain("delegate_task"));
+            Assert.That(ship.SystemPrompt, Does.Contain("Never merge"));
+            Assert.That(ship.SystemPrompt, Does.Contain("approval"));
+        });
+
+        var steward = catalog["steward-orchestrator"];
+        Assert.Multiple(() =>
+        {
+            Assert.That(steward.Source, Is.EqualTo("builtin"));
+            Assert.That(steward.MaxDepth, Is.EqualTo(0));
+            Assert.That(steward.Spawns, Is.Empty);
+            Assert.That(steward.Tools, Does.Contain("delivery_scm"));
+            Assert.That(steward.Tools, Does.Contain("agent_validate"));
+            Assert.That(steward.Tools, Does.Contain("file_edit"));
+            Assert.That(steward.Tools, Does.Contain("file_write"));
+            Assert.That(steward.Tools, Does.Contain("apply_patch"));
+            Assert.That(steward.Tools, Does.Contain("gh_comment"));
+            Assert.That(steward.Tools, Does.Not.Contain("shell_exec"));
+            Assert.That(steward.Tools, Does.Not.Contain("delegate_task"));
+            Assert.That(steward.SystemPrompt, Does.Contain("Never merge"));
+            Assert.That(steward.SystemPrompt, Does.Contain("human-decision"));
+            Assert.That(steward.SystemPrompt, Does.Contain("explicit confirmation"));
+        });
+    }
+
     [Test]
     public async Task Discovery_SecurityReviewAgentsBuiltin_ContratosReadOnlyEOrchestracao()
     {

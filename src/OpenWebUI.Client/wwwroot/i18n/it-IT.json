@@ -1588,5 +1588,7 @@
   "chat.slash_perm_suggestions_pattern": "Tool · pattern argomento",
   "chat.slash_perm_suggestions_evidence": "Approvazioni · workdir distinti",
   "chat.slash_perm_suggestions_seen": "Prima — ultima occorrenza (UTC)",
-  "chat.slash_perm_suggestions_readonly": "Suggerimenti di sola lettura: nulla è stato applicato o modificato. Crea esplicitamente la regola in Settings → Permissions se la desideri."
+  "chat.slash_perm_suggestions_readonly": "Suggerimenti di sola lettura: nulla è stato applicato o modificato. Crea esplicitamente la regola in Settings → Permissions se la desideri.",
+  "chat.cmd_pack_ship": "Guidare validazione, branch, PR e CI senza merge",
+  "chat.cmd_pack_steward": "Osservare CI e revisioni della PR e applicare correzioni approvate"
 }

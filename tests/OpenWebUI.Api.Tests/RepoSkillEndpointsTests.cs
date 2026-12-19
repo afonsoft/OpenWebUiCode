@@ -90,7 +90,7 @@ public class RepoSkillEndpointsTests
         Assert.Multiple(() =>
         {
             Assert.That(items.Where(c => c.Scope == "builtin").Select(c => c.Name),
-                Is.SupersetOf((string[])["verify", "review", "security-review", "deep-research", "doctor", "init", "eval-builder"]));
+                Is.SupersetOf((string[])["verify", "review", "security-review", "deep-research", "doctor", "init", "eval-builder", "ship", "steward"]));
             Assert.That(items.Single(c => c.Name == "verify").Description,
                 Is.EqualTo("chat.cmd_pack_verify"));
         });
@@ -100,7 +100,7 @@ public class RepoSkillEndpointsTests
             .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
         Assert.Multiple(() =>
         {
-            Assert.That(scopedItems, Has.Count.EqualTo(7));
+            Assert.That(scopedItems, Has.Count.EqualTo(9));
             Assert.That(scopedItems.Select(c => c.Scope), Is.All.EqualTo("builtin"));
         });
     }

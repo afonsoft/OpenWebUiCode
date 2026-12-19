@@ -42,6 +42,99 @@ public class ScmLoopBuiltinToolTests
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 
+
+
+
+
+    [Test]
+    public async Task DeliveryScm_PushEOpenPr_ExigemAprovacaoExplicitaPorExecucao()
+    {
+        // RF-003: side effects externos não dependem só do preset autônomo —
+        // cada push/open_pr passa por decisão fresca do dono; ações locais ou
+        // read-only seguem o gate normal.
+        var wrapper = new DeliveryScmBuiltinTool(Tool());
+        var explicitApproval = wrapper as IBuiltinExplicitApprovalTool;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(explicitApproval, Is.Not.Null);
+            Assert.That(explicitApproval!.RequiresExplicitApproval(
+                Args("""{"action":"push"}""")), Is.True);
+            Assert.That(explicitApproval.RequiresExplicitApproval(
+                Args("""{"action":"open_pr","title":"x"}""")), Is.True);
+            Assert.That(explicitApproval.RequiresExplicitApproval(
+                Args("""{"action":"commit","message":"x"}""")), Is.False);
+            Assert.That(explicitApproval.RequiresExplicitApproval(
+                Args("""{"action":"status"}""")), Is.False);
+        });
+
+        var pushSummary = await explicitApproval.DescribeExplicitApprovalAsync(
+            Args("""{"action":"push"}"""), Ctx(Path.GetTempPath()), default);
+        var statusSummary = await explicitApproval.DescribeExplicitApprovalAsync(
+            Args("""{"action":"status"}"""), Ctx(Path.GetTempPath()), default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(pushSummary, Does.Contain("delivery_scm push"));
+            Assert.That(statusSummary, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task DeliveryScm_ActionAusenteOuInvalida_FalhaFechada()
+    {
+        var dir = await NewRepoAsync();
+        var wrapper = new DeliveryScmBuiltinTool(Tool());
+
+        var missing = await wrapper.ExecuteAsync(Args("""{}"""), Ctx(dir), default);
+        var numeric = await wrapper.ExecuteAsync(
+            Args("""{"action":7}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(missing.Refused, Is.True);
+            Assert.That(missing.Text, Does.Contain("não está disponível"));
+            Assert.That(numeric.Refused, Is.True);
+            Assert.That(numeric.Text, Does.Contain("não está disponível"));
+        });
+    }
+
+    [Test]
+    public async Task DeliveryScm_Status_DelegaAoCicloEstruturado()
+    {
+        var dir = await NewRepoAsync();
+        var wrapper = new DeliveryScmBuiltinTool(Tool());
+
+        var result = await wrapper.ExecuteAsync(
+            Args("""{"action":"status"}"""), Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(Meta(result).GetProperty("success").GetBoolean(), Is.True);
+            Assert.That(Meta(result).GetProperty("branch").GetString(), Is.EqualTo("main"));
+        });
+    }
+
+    [Test]
+    public async Task DeliveryScm_MergePr_EhRecusadoAntesDeQualquerGitOuGithub()
+    {
+        // RF-003: ship/steward usam a façade restrita — merge_pr não existe
+        // como capacidade, independentemente de confirm=true ou configuração.
+        var dir = await NewRepoAsync();
+        var wrapper = new DeliveryScmBuiltinTool(Tool());
+
+        var result = await wrapper.ExecuteAsync(
+            Args("""{"action":"merge_pr","number":7,"confirm":true}"""),
+            Ctx(dir), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("não está disponível"));
+            Assert.That(wrapper.ParametersJson, Does.Not.Contain("merge_pr"));
+        });
+    }
+
     [Test]
     public async Task ScmLoop_PrepareBranch_CommitEPush_Local()
     {

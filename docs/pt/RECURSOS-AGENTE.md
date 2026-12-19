@@ -632,6 +632,8 @@ template embutido usa shell expansion nem contém credenciais.
 | `/review [alvo]` | `build` | Revisão read-only multi-lente orquestrada entre correção, segurança, performance e manutenibilidade, com achados verificados/deduplicados e evidência file:line. |
 | `/security-review [alvo]` | `build` | Revisão dedicada read-only de segurança orquestrada pelas lentes application security, secrets/supply-chain, trust boundaries e privacy/logging. |
 | `/eval-builder [alvo]` | `build` | Cria datasets pequenos owner-scoped a partir de bugs/PRs históricos, confirma runs controladas e reporta falsos positivos/negativos com recomendações de política. |
+| `/ship [alvo]` | `build` | Conduz validação, branch, commit, push, criação de PR e observação inicial de CI por SCM estruturado, sem mergear. |
+| `/steward [alvo]` | `build` | Observa primeiro CI/review/conflitos do PR, classifica problemas e propõe ou aplica apenas correções mínimas explicitamente aprovadas, sem mergear. |
 | `/deep-research <pergunta>` | `plan` | Cruza fontes primárias/oficiais atuais e devolve relatório conciso com citações. |
 | `/doctor [alvo]` | `plan` | Diagnóstico read-only de instruções, validação, hooks, permissões e gaps de setup do agente/workspace. |
 | `/init [alvo]` | `build` | Cria ou melhora instruções concisas do agente; conteúdo existente exige diff proposto e confirmação antes de overwrite. |
@@ -689,6 +691,31 @@ semânticos de review e `trajectory` para comportamento de tool-use ou
 fronteira de permissões. O relatório final propõe mudanças em `REVIEW.md`,
 prompts ou policies a partir de falsos positivos/negativos medidos, mas nunca
 aplica essas mudanças automaticamente.
+
+
+`/ship` usa o agente embutido `ship-orchestrator`. Ele é approval-first e usa
+`builtin:delivery_scm`, uma façade restrita sobre o loop estruturado de SCM,
+em vez de comandos git arbitrários no shell: status, preparação de branch, commit, push, criação de PR
+e checks. `builtin:agent_validate` fornece evidência de validação antes do
+commit quando existe um alvo significativo no workspace. O agente não tem
+shell, edição de arquivo, patch nem delegação. Ele para para decisão do usuário
+quando escopo, mudanças não relacionadas, falhas de validação, conflitos ou
+estado do repositório estiverem ambíguos. Na v1 ele nunca mergea PR (a façade não tem ação de merge), faz
+force-push, contorna hooks ou altera branch protection, mesmo com checks verdes. `push` e `open_pr`
+exigem nova decisão do dono por execução em presets autônomos, e grants de
+aprovação lembrados ficam escopados por ação SCM em vez da tool inteira.
+
+`/steward` usa o agente embutido `steward-orchestrator`. Ele observa primeiro —
+estado do PR/branch, checks, feedback de review, conflitos e evidência local —
+e classifica cada problema como `fixable`, `infra/flaky`, `conflict` ou
+`human-decision`. Ele só edita arquivos ou comenta depois de confirmação
+explícita e da aprovação normal da plataforma para cada tool mutável, validando
+com `agent_validate` antes de commit/push. `push`/`open_pr` externos exigem
+nova decisão do dono por execução em presets autônomos. Usa `delivery_scm`
+para operações
+estruturadas de sync/commit/push; merge está fora do schema da tool. Na v1 ele nunca mergea, resolve conflito
+substantivo sozinho, comenta sem confirmação, faz force-push, contorna hooks
+ou altera workflows, secrets ou branch protection.
 
 `builtin:review_context` é read-only e determinístico: coleta o diff do
 workspace contra uma base git validada (default `HEAD`), arquivos tracked e

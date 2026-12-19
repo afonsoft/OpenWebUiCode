@@ -1588,5 +1588,7 @@
   "chat.slash_perm_suggestions_pattern": "ツール · 引数パターン",
   "chat.slash_perm_suggestions_evidence": "承認数 · 異なる workdir 数",
   "chat.slash_perm_suggestions_seen": "最初 — 最後の確認（UTC）",
-  "chat.slash_perm_suggestions_readonly": "読み取り専用の提案です。何も適用・変更されていません。必要なら Settings → Permissions で明示的にルールを作成してください。"
+  "chat.slash_perm_suggestions_readonly": "読み取り専用の提案です。何も適用・変更されていません。必要なら Settings → Permissions で明示的にルールを作成してください。",
+  "chat.cmd_pack_ship": "マージせずに検証・ブランチ・PR・CIを案内",
+  "chat.cmd_pack_steward": "PRのCIとレビューを観察し承認済み修正を適用"
 }

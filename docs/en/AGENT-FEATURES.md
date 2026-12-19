@@ -615,6 +615,8 @@ templates uses shell expansion or contains credentials.
 | `/review [target]` | `build` | Read-only multi-lens review orchestrated across correctness, security, performance and maintainability, with verified/deduplicated findings and file:line evidence. |
 | `/security-review [target]` | `build` | Dedicated read-only security review orchestrated across application security, secrets/supply-chain, trust boundaries and privacy/logging lenses. |
 | `/eval-builder [target]` | `build` | Builds small owner-scoped evaluation datasets from historical bugs/PRs, confirms controlled runs and reports false positives/negatives plus policy recommendations. |
+| `/ship [target]` | `build` | Guides validation, branch, commit, push, PR creation and initial CI observation through structured SCM, without merging. |
+| `/steward [target]` | `build` | Observes PR CI/review/conflicts first, classifies issues and proposes or applies only explicitly approved minimal fixes, without merging. |
 | `/deep-research <question>` | `plan` | Cross-checks current primary/official sources and returns a concise cited report. |
 | `/doctor [target]` | `plan` | Read-only diagnosis of agent/workspace instructions, validation, hooks, permissions and setup gaps. |
 | `/init [target]` | `build` | Creates or improves concise agent instructions; existing content requires a proposed diff and confirmation before overwrite. |
@@ -670,6 +672,32 @@ objective answers, `rubric` for semantic review findings and `trajectory` for
 tool-use or permission-boundary behavior. The final report proposes changes
 to `REVIEW.md`, prompts or policies from measured false positives/negatives,
 but never applies those changes automatically.
+
+
+`/ship` uses the embedded `ship-orchestrator` agent. It is approval-first and
+uses `builtin:delivery_scm`, a restricted facade over the structured SCM loop,
+instead of arbitrary git shell commands: status, branch preparation, commit, push, PR creation and
+checks. `builtin:agent_validate` supplies validation evidence before commit
+whenever the workspace has a meaningful validation target. The agent has no
+shell, file-edit, patch or delegation tools. It stops for user direction when
+scope, unrelated changes, validation failures, conflicts or repository state
+are ambiguous. In v1 it never merges a pull request (the facade has no merge action), force-pushes, bypasses
+hooks or changes branch protection, even when checks are green. `push` and
+`open_pr` require a fresh owner decision per execution in autonomous presets,
+and remembered approval grants are scoped per SCM action rather than the whole
+tool.
+
+`/steward` uses the embedded `steward-orchestrator` agent. It observes first —
+PR/branch state, checks, review feedback, conflicts and local evidence — then
+classifies each issue as `fixable`, `infra/flaky`, `conflict` or
+`human-decision`. It may edit files and comment only after explicit
+confirmation plus the normal platform approval for each mutable tool, and it
+validates with `agent_validate` before commit/push. External `push`/`open_pr`
+operations require a fresh owner decision per execution in autonomous presets.
+It uses `delivery_scm` for
+structured sync/commit/push operations; merge is outside the tool schema. In v1 it never merges, resolves a
+substantive conflict alone, comments without confirmation, force-pushes,
+bypasses hooks or changes workflows, secrets or branch protection.
 
 `builtin:review_context` is read-only and deterministic: it collects the
 workspace diff against a validated git base (default `HEAD`), changed tracked

@@ -373,6 +373,16 @@ public static class PermissionRuleset
                     Encoding.UTF8.GetBytes(normalized ?? "{}")))[..16];
                 return $"eval:create_run:{hash}";
             }
+            case "delivery_scm":
+            {
+                // Push/open_pr são side effects externos enquanto commit/status
+                // são locais — grants lembrados nunca podem cobrir a tool
+                // inteira (`*`), senão aprovar commit autorizaria push depois.
+                var action = TryGetString(argumentsJson, "action")?.ToLowerInvariant();
+                return string.IsNullOrWhiteSpace(action)
+                    ? "scm:unknown"
+                    : $"scm:{action}";
+            }
             case "delegate_task":
             {
                 // SPEC-20261124-denied-agents-hidden (opencode dev):
