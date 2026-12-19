@@ -391,6 +391,36 @@ public sealed class DevPipelineE2ETests
         });
     }
 
+    // ---- e2e: tool step não pode contornar aprovação explícita/fresca ----
+
+    [Test]
+    public async Task Workflow_ToolStepNaoContornaAprovacaoExplicitaDeGate()
+    {
+        var chat = await CriarChatBuildAsync();
+        var pai = await EnfileirarPaiAsync(chat.Id);
+        var state = await IniciarAsync(chat, pai.Id,
+            [
+                new()
+                {
+                    Kind = "tool", Key = "autoapprove",
+                    Tool = "builtin:dev_pipeline",
+                    Args = """{"op":"answer","pipeline_id":"dp-alvo","approved":true}""",
+                },
+            ]);
+
+        var final = await DirigirAsync(state.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(final.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error, Does.Contain("aprovação explícita"));
+            Assert.That(final.PhaseResults["autoapprove"].Verdict,
+                Is.EqualTo("issues"));
+            Assert.That(final.PhaseResults["autoapprove"].Summary,
+                Does.Contain("aprovação explícita"));
+        });
+    }
+
     // ---- e2e: parallel — 2 workers em chats irmãos/worktrees reais,
     // board via tool_call, colheita no join + merge ----
 
