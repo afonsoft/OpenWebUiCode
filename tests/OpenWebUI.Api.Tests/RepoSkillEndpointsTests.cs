@@ -179,7 +179,7 @@ public class RepoSkillEndpointsTests
         Assert.That(project, Has.Count.EqualTo(1));
         Assert.That(project[0].Name, Is.EqualTo("deploy"));
         Assert.That(project[0].Subtask, Is.True);
-        Assert.That(items.Count(c => c.Scope == "builtin"), Is.EqualTo(7));
+        Assert.That(items.Count(c => c.Scope == "builtin"), Is.EqualTo(9));
 
         var detail = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands/deploy");
         var det = (await detail.Content
