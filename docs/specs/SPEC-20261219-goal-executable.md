@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797691000-goal-executable` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sequência da análise Claude/Devin |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -113,21 +113,21 @@ Erros de validação retornam texto de tool sem derrubar a run.
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `{goal:"x"}` legado, **when** a tool executa dentro de uma run, **then** o objetivo vira `active` e o resultado estruturado expõe estado/contador.
-- [ ] **Given** objetivo ativo, **when** `complete` chega sem evidência, **then** a tool recusa sem alterar o estado.
-- [ ] **Given** objetivo ativo e `end_turn`, **when** a run tenta parar, **then** o executor injeta continuação auditada até o limite.
-- [ ] **Given** objetivo completado com evidência, **when** a run tenta parar, **then** nenhuma continuação adicional é injetada.
-- [ ] **Given** contador no limite, **when** a run tenta parar, **then** ela pode parar e existe evento `limit_reached`.
-- [ ] **Given** `/goal`, **when** commands são listados/expandidos, **then** ele aparece como builtin mode `build` e totaliza 10 commands.
-- [ ] **Given** docs/i18n, **when** validação roda, **then** paridade das 8 locales e docs EN/PT passam.
+- [x] **Given** `{goal:"x"}` legado, **when** a tool executa dentro de uma run, **then** o objetivo vira `active` e o resultado estruturado expõe estado/contador.
+- [x] **Given** objetivo ativo, **when** `complete` chega sem evidência, **then** a tool recusa sem alterar o estado.
+- [x] **Given** objetivo ativo e `end_turn`, **when** a run tenta parar, **then** o executor injeta continuação auditada até o limite.
+- [x] **Given** objetivo completado com evidência, **when** a run tenta parar, **then** nenhuma continuação adicional é injetada.
+- [x] **Given** contador no limite, **when** a run tenta parar, **then** ela pode parar e existe evento `limit_reached`.
+- [x] **Given** `/goal`, **when** commands são listados/expandidos, **then** ele aparece como builtin mode `build` e totaliza 10 commands.
+- [x] **Given** docs/i18n, **when** validação roda, **then** paridade das 8 locales e docs EN/PT passam.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Red tool:** testes de schema/estado/complete/status/erros.
-- [ ] **T2 — Green tool:** estado ConfigService, eventos e schema.
-- [ ] **T3 — Red loop/command:** integração de continuação/limite e catálogo `/goal`.
-- [ ] **T4 — Green loop/command:** gate no executor, command, i18n e docs.
-- [ ] **T5 — Validation:** build/focused tests/guards, PR, CI/Qodana/review, fixes, merge e pós-merge.
+- [x] **T1 — Red tool:** testes de schema/estado/complete/status/erros.
+- [x] **T2 — Green tool:** estado ConfigService, eventos e schema.
+- [x] **T3 — Red loop/command:** integração de continuação/limite e catálogo `/goal`.
+- [x] **T4 — Green loop/command:** gate no executor, command, i18n e docs.
+- [x] **T5 — Validation:** build/focused tests/guards, PR, CI/Qodana/review, fixes, merge e pós-merge.
 
 ## 8. Organization Guardrails
 
@@ -140,11 +140,20 @@ Erros de validação retornam texto de tool sem derrubar a run.
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT e i18n atualizados.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT e i18n atualizados.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/949 (merged)
+- Hardening pós-merge e correção Qodana: https://github.com/afonsoft/OpenWebUiCode/pull/951 (merged)
+- Finding de segurança corrigido no PR #951: estado efêmero `r:{runId}:*` deixou de ser exposto na exportação admin de configuração; regressão cobre que objetivos/evidências de runs não vazam como config durável.
+- Findings Qodana herdados do merge inicial foram resolvidos no PR #951 sem supressões; `updatedAt` passou a fazer parte dos payloads auditáveis.
+- Revisões finais sem findings; Qodana final sem novos problemas.
+- CI pós-merge na `main` verificado verde no commit `e130dc9a` (26 passaram / 0 falharam / 1 skipped).
