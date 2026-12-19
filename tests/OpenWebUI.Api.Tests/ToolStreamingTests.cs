@@ -579,7 +579,7 @@ public class ToolStreamingTests
             // 200 marca que o gate pediu aprovação.
             var decidido = await _client.PostAsJsonAsync(
                 $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-1",
-                new RunApprovalDecisionRequest("approve"));
+                new RunApprovalDecisionRequest("approve", Remember: true));
             temPedido = decidido.StatusCode == HttpStatusCode.OK;
             if (!temPedido)
             {
@@ -612,7 +612,7 @@ public class ToolStreamingTests
             Assert.That(root.GetProperty("tool").GetString(), Is.EqualTo("eco"));
             Assert.That(root.GetProperty("argPattern").GetString(), Is.EqualTo("*"));
             Assert.That(root.GetProperty("approved").GetBoolean(), Is.True);
-            Assert.That(root.GetProperty("remember").GetBoolean(), Is.False);
+            Assert.That(root.GetProperty("remember").GetBoolean(), Is.True);
             Assert.That(root.GetProperty("rememberPersist").GetBoolean(), Is.False);
             Assert.That(root.GetProperty("workdir").GetString(), Is.Not.Null.And.Not.Empty);
             Assert.That(root.GetProperty("action").GetString(), Is.EqualTo("eco"));
@@ -621,6 +621,11 @@ public class ToolStreamingTests
             Assert.That(root.TryGetProperty("arguments", out _), Is.False);
             Assert.That(audit.PayloadJson, Does.Not.Contain("texto"));
         });
+
+        var saved = db.SavedApprovals.SingleOrDefault(s =>
+            s.UserId == auth.User.Id && s.Tool == "eco" && s.ArgPattern == "*");
+        Assert.That(saved?.Decision, Is.EqualTo("allow"),
+            "remember de tool comum continua gerando aprovação durável.");
     }
 
     // ---- agent-steps-usage (SPEC-20261016) ----
