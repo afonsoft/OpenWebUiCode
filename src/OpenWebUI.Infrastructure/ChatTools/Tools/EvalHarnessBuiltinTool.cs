@@ -289,15 +289,30 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
         {
             return new BuiltinToolResult("error: run not found.");
         }
-        var view = await BuildRunViewAsync(run, ct);
+        var metrics = await BuildRunMetricsAsync(run, ct);
         var text = $"runId={run.Id} status={run.Status} totalJobs={run.TotalJobs} "
-            + $"doneJobs={run.DoneJobs} passAtK={Fmt(view.PassAtK)} "
-            + $"meanScore={Fmt(view.MeanScore)} costUsd={Fmt(view.CostUsd)}";
+            + $"doneJobs={run.DoneJobs} passAtK={Fmt(metrics.PassAtK)} "
+            + $"meanScore={Fmt(metrics.MeanScore)} costUsd={Fmt(metrics.CostUsd)}";
         if (run.Error is not null)
         {
             text += $" error=\"{run.Error}\"";
         }
-        return new BuiltinToolResult(text, view);
+        return new BuiltinToolResult(text, new
+        {
+            runId = run.Id,
+            run.DatasetId,
+            run.ModelId,
+            run.AgentName,
+            run.K,
+            run.Concurrency,
+            run.Status,
+            run.TotalJobs,
+            run.DoneJobs,
+            metrics.PassAtK,
+            metrics.MeanScore,
+            metrics.CostUsd,
+            metrics.ResultCount,
+        });
     }
 
     private async Task<BuiltinToolResult> ResultsAsync(
@@ -473,7 +488,7 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
             .FirstOrDefaultAsync(r => r.Id == runId && r.UserId == userId, ct);
     }
 
-    private async Task<RunView> BuildRunViewAsync(EvalRun run, CancellationToken ct)
+    private async Task<RunMetrics> BuildRunMetricsAsync(EvalRun run, CancellationToken ct)
     {
         var results = await db.EvalResults.AsNoTracking()
             .Where(r => r.EvalRunId == run.Id)
@@ -491,9 +506,7 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
         var costUsd = await db.RunUsageRecords.AsNoTracking()
             .Where(u => chatRunIds.Contains(u.RunId) && u.CostUsd != null)
             .SumAsync(u => u.CostUsd, ct) ?? 0d;
-        return new RunView(run.Id, run.DatasetId, run.ModelId, run.AgentName,
-            run.K, run.Concurrency, run.Status, run.TotalJobs, run.DoneJobs,
-            Math.Round(passAtK, 4), Math.Round(meanScore, 4),
+        return new RunMetrics(Math.Round(passAtK, 4), Math.Round(meanScore, 4),
             Math.Round(costUsd, 6), results.Count);
     }
 
@@ -553,10 +566,8 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
         public int? MaxSteps { get; init; }
     }
 
-    private sealed record RunView(
-        string RunId, string DatasetId, string ModelId, string? AgentName,
-        int K, int Concurrency, string Status, int TotalJobs, int DoneJobs,
-        double PassAtK, double MeanScore, double CostUsd, int Cases);
+    private sealed record RunMetrics(
+        double PassAtK, double MeanScore, double CostUsd, int ResultCount);
 
     private static string? ReadString(JsonElement args, string name) =>
         args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
