@@ -512,6 +512,8 @@ ou digitadas diretamente:
 
 ## 20. Control-plane de slash commands (transparência read-only)
 
+Para sintaxe, semântica de execução, limites e exemplos por comando, veja a [referência dedicada de comandos slash](COMANDOS-SLASH.md).
+
 O composer tem um control-plane local separado dos comandos de repo que
 expandem prompt. Os comandos são resolvidos antes da criação da run: nunca
 viram mensagem de usuário/assistant, nunca entram no contexto do modelo e não
@@ -519,7 +521,7 @@ gastam tokens. O resultado abre em um modal markdown efêmero com cópia.
 
 | Comando | Comportamento |
 |---|---|
-| `/help` | Lista comandos builtin de modo/ação, controle e commands de repo/globais/engenharia carregados. |
+| `/help` | Lista comandos builtin de modo/ação, controle, conversação efêmera e commands de repo/globais/engenharia carregados. |
 | `/context` | Mostra estado local do chat/run, modelo, modo, preset de aprovação e contagem de mensagens carregadas. |
 | `/usage` | Mostra uso do chat mais uso/cap do mês atual quando disponível. |
 | `/model` | Mostra o modelo efetivo, incluindo decomposição Fusion leader/sidekick. |
@@ -620,7 +622,7 @@ revisá-la.
 
 ## 21. Command pack de engenharia
 
-O servidor traz dez slash commands de expansão de prompt como defaults de
+O servidor traz onze slash commands de expansão de prompt como defaults de
 baixa precedência. Eles são templates markdown no pipeline já existente de
 repo commands: o composer expande no servidor antes de criar a run, então um
 command de projeto/global com o mesmo nome substitui o builtin. Nenhum

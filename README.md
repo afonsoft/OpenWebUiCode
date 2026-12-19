@@ -303,7 +303,7 @@ context-tooling design shaped several features below.
   master/RTK/Caveman toggles; provider proxying is intentionally out of the
   default path.
 
-Full details per feature (with screenshots): [docs/en/AGENT-FEATURES.md](docs/en/AGENT-FEATURES.md) · [docs/pt/RECURSOS-AGENTE.md](docs/pt/RECURSOS-AGENTE.md)
+Full details per feature (with screenshots): [docs/en/AGENT-FEATURES.md](docs/en/AGENT-FEATURES.md) · [docs/pt/RECURSOS-AGENTE.md](docs/pt/RECURSOS-AGENTE.md) · Slash command reference: [docs/en/SLASH-COMMANDS.md](docs/en/SLASH-COMMANDS.md) · [docs/pt/COMANDOS-SLASH.md](docs/pt/COMANDOS-SLASH.md)
 
 ## Classic features (upstream parity)
 
@@ -405,6 +405,8 @@ Full pipeline & tooling map: [docs/en/CI-CD.md](docs/en/CI-CD.md) ·
 
 - [docs/en/AGENT-FEATURES.md](docs/en/AGENT-FEATURES.md) — agent platform details (EN)
 - [docs/pt/RECURSOS-AGENTE.md](docs/pt/RECURSOS-AGENTE.md) — detalhes do modo agente (PT-BR)
+- [docs/en/SLASH-COMMANDS.md](docs/en/SLASH-COMMANDS.md) — detailed slash command reference (EN)
+- [docs/pt/COMANDOS-SLASH.md](docs/pt/COMANDOS-SLASH.md) — referência detalhada dos comandos slash (PT-BR)
 - [docs/MIGRACAO-DOTNET.md](docs/MIGRACAO-DOTNET.md) — upstream → .NET parity map
 - [docs/architecture/architecture.md](docs/architecture/architecture.md) — architecture (Mermaid)
 - [docs/analise-fork-alltomatos-opencode.md](docs/analise-fork-alltomatos-opencode.md) — opencode-fork analysis that drove the agent roadmap
