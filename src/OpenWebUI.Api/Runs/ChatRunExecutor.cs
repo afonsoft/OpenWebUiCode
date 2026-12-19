@@ -864,8 +864,13 @@ public sealed class ChatRunExecutor(
             : $"Fallback {pos + 1}/{chain.Count}: {active}");
 
         var toolIds = (request.ToolIds ?? []).ToList();
-        toolIds.AddRange(FusionToolIds.Where(required =>
-            !toolIds.Contains(required, StringComparer.OrdinalIgnoreCase)));
+        var strictAgentTools = await config.GetAsync<bool?>(
+            $"r:{run.Id}:agent.stricttools", null, ct) == true;
+        if (!strictAgentTools)
+        {
+            toolIds.AddRange(FusionToolIds.Where(required =>
+                !toolIds.Contains(required, StringComparer.OrdinalIgnoreCase)));
+        }
 
         return request with
         {

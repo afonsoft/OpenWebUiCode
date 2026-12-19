@@ -240,6 +240,16 @@ public static class ChatRunEndpoints
         // contrato kv que delegate_task usa para sub-runs.
         if (commandAgentDef is { } cad)
         {
+            if (cad.Source == "builtin" && cad.Tools is not null
+                && !cad.Tools.Contains("*"))
+            {
+                // Contrato explícito de um agente builtin (ex.: /review e
+                // /security-review read-only) também limita os acréscimos
+                // posteriores do executor — Fusion não pode reabrir a run
+                // para team/todo só porque o modelo escolhido é fusion:*.
+                await deps.Config.SetAsync(
+                    $"r:{run.Id}:agent.stricttools", true, ct);
+            }
             await deps.Config.SetAsync(
                 $"r:{run.Id}:agent.spawns", string.Join(",", cad.Spawns), ct);
             await deps.Config.SetAsync($"r:{run.Id}:agent.depth", cad.MaxDepth, ct);
