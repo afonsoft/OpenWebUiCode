@@ -613,7 +613,7 @@ templates uses shell expansion or contains credentials.
 |---|---|---|
 | `/verify [target]` | `build` | Chooses narrow validation evidence-first, reports exact commands/results and what was not verified. |
 | `/review [target]` | `build` | Read-only multi-lens review orchestrated across correctness, security, performance and maintainability, with verified/deduplicated findings and file:line evidence. |
-| `/security-review [target]` | `plan` | Read-only review for concrete authz/authn, injection, secret, crypto, dependency/workflow and trust-boundary issues. |
+| `/security-review [target]` | `build` | Dedicated read-only security review orchestrated across application security, secrets/supply-chain, trust boundaries and privacy/logging lenses. |
 | `/deep-research <question>` | `plan` | Cross-checks current primary/official sources and returns a concise cited report. |
 | `/doctor [target]` | `plan` | Read-only diagnosis of agent/workspace instructions, validation, hooks, permissions and setup gaps. |
 | `/init [target]` | `build` | Creates or improves concise agent instructions; existing content requires a proposed diff and confirmation before overwrite. |
@@ -636,6 +636,20 @@ skips delegation for a fast blocker/high pass, `/review` or `/review standard`
 uses the four lenses, and `/review deep` adds a second adversarial verification
 pass over high-risk files and severe candidates. It never comments on PRs,
 merges, or applies fixes.
+
+`/security-review` uses the embedded `security-review-orchestrator` agent with
+the same read-only builtin-tool contract. It runs in `build` mode only so it
+can spawn its restricted lenses; it has no write, edit, patch or shell tools.
+`standard` (the default) delegates `security-appsec`,
+`security-secrets-supply-chain`, `security-trust-boundaries` and
+`security-privacy-logging` in parallel. `quick` skips delegation for a fast
+blocker/high pass, and `deep` adds a second adversarial verification pass.
+The orchestrator verifies exploitability against the actual code, deduplicates
+findings, orders them by severity and never comments on PRs, merges or applies
+fixes. Use `/review` for broad code quality and `/security-review` when the
+main question is exploitability or security posture. The supply-chain lens may
+use read-only web lookup only to verify a concrete dependency claim against
+primary or official sources.
 
 `builtin:review_context` is read-only and deterministic: it collects the
 workspace diff against a validated git base (default `HEAD`), changed tracked
