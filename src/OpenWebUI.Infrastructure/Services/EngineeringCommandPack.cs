@@ -47,7 +47,7 @@ internal static class EngineeringCommandPack
 
         Build a small representative dataset first, normally 3-10 cases, using eval_harness create_dataset. Prefer exact/contains/regex for objective outputs, rubric for semantic review quality, and trajectory for tool-use, delegation, permission-boundary, or step-budget behavior. Make every rubric state the expected true finding, forbidden false positive, and evidence required to pass. Never include real credentials; use fake secret-shaped fixtures when needed.
 
-        Before eval_harness create_run, confirm cost and scope. If the user did not clearly specify model, target agent/toolset, case count, and k, use ask_user with the exact planned cases × k. Do not start the run if declined or ambiguous. Monitor run_status, inspect results, and compare with a baseline when available.
+        Before eval_harness create_run, confirm cost and scope. If the user did not clearly specify model, target agent/toolset, case count, and k, use ask_user to clarify the exact planned cases × k. The platform approval gate still requires explicit owner approval for create_run in autonomous presets. Do not start the run if declined or ambiguous. Monitor run_status, inspect results, and compare with a baseline when available.
 
         Report datasetId/runId, model/agent/toolset, cases × k, pass@k, mean score, cost when available, concrete false positives and false negatives with transcript links, caveats, and ordered recommendations for REVIEW.md, prompts, permission policies, or classifier rules. Do not apply fixes, modify files, run shell, comment on PRs, or merge.
         """;

@@ -16,7 +16,7 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// tool inteira é fail-closed (<see cref="ApprovalTier.Exec"/>).
 /// </summary>
 public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config)
-    : IBuiltinChatTool
+    : IBuiltinChatTool, IBuiltinExplicitApprovalTool
 {
     private const int MaxCasesPerCall = 50;
     private const int MaxResults = 100;
@@ -84,6 +84,10 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
 
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
+
+    /// <inheritdoc />
+    public bool RequiresExplicitApproval(JsonElement args) =>
+        string.Equals(ReadString(args, "op"), "create_run", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Executa a operação principal de forma assíncrona.

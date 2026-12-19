@@ -660,8 +660,10 @@ and exposes the existing evaluation harness without manual API calls: create a
 dataset with up to 50 inline cases, create a run, inspect status/results and
 compare with a baseline. Because `create_run` can consume billable model usage
 and execute the selected target toolset, the tool is approval-tier `Exec` and
-the orchestrator must confirm the exact cases × k scope with `ask_user` when
-the request does not already specify it. Use `exact`/`contains`/`regex` for
+the orchestrator uses `ask_user` to clarify the exact cases × k scope when
+the request does not already specify it, and `create_run` still requires an
+explicit owner approval prompt even in autonomous presets unless the owner
+preauthorized the tool by rule/override. Use `exact`/`contains`/`regex` for
 objective answers, `rubric` for semantic review findings and `trajectory` for
 tool-use or permission-boundary behavior. The final report proposes changes
 to `REVIEW.md`, prompts or policies from measured false positives/negatives,

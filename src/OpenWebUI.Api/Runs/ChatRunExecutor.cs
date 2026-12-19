@@ -3124,6 +3124,19 @@ public sealed class ChatRunExecutor(
             return overrideDecision;
         }
 
+        // Gasto cobrável declarado pela própria built-in não pode ser
+        // autorizado por auto-pick/autonomia genérica. Regras/overrides
+        // explícitos do dono já foram avaliados acima; sem eles, a call
+        // cai no prompt com os args completos mesmo em always-allow/auto/
+        // smart/autonomous. Em allow-readonly o preset de negação abaixo
+        // continua intacto.
+        if (tool is not null
+            && gateInfo?.ApprovalPreset != "allow-readonly"
+            && builtins.RequiresExplicitApproval(tool, call.ArgumentsJson))
+        {
+            return await AskToolApprovalAsync(run, call, tool, builtinContext, ct);
+        }
+
         // always-allow é automático de verdade: as negações duras já
         // foram avaliadas (ruleset/admin, regra deny, aprovação salva
         // deny, override deny) — regra ask e override prompt não seguram

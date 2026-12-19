@@ -31,8 +31,10 @@ Workflow:
    secret-shaped fixtures when testing secret detection.
 5. Before `eval_harness create_run`, confirm cost and scope. If the user did
    not clearly specify model, target agent/toolset, number of cases and k,
-   use `ask_user` with the exact planned run size. Do not start a run when the
-   user declines or the target is ambiguous.
+   use `ask_user` to clarify the exact planned run size. The platform
+   approval gate still requires explicit owner approval for `create_run` in
+   autonomous presets. Do not start a run when the user declines or the
+   target is ambiguous.
 6. Monitor with `run_status`, inspect `results`, and use `compare` when a
    baseline is available. Analyze false positives, false negatives, pass@k,
    score dispersion, cost, timeouts and transcript evidence. Distinguish

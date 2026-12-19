@@ -678,8 +678,10 @@ owner-scoped e expõe o harness de avaliação existente sem chamadas manuais de
 API: cria dataset com até 50 casos inline, cria run, inspeciona
 status/resultados e compara com baseline. Como `create_run` pode consumir uso
 de modelo cobrável e executar o toolset alvo selecionado, a tool tem tier de
-aprovação `Exec`, e o orquestrador precisa confirmar o escopo exato de
-casos × k com `ask_user` quando o pedido não especificar isso. Use
+aprovação `Exec`, e o orquestrador usa `ask_user` para esclarecer o escopo exato de
+casos × k quando o pedido não especificar isso, e `create_run` ainda exige
+prompt explícito de aprovação do dono mesmo em presets autônomos, salvo
+pré-autorização por regra/override. Use
 `exact`/`contains`/`regex` para respostas objetivas, `rubric` para achados
 semânticos de review e `trajectory` para comportamento de tool-use ou
 fronteira de permissões. O relatório final propõe mudanças em `REVIEW.md`,
