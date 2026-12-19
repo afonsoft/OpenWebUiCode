@@ -3108,25 +3108,31 @@ public sealed class ChatRunExecutor(
         // Regras ordenadas do usuário + aprovações duráveis
         // (SPEC-20261018-permissions-v2 RF-001/RF-002): depois de admin
         // policy/ruleset e antes do override/preset — deny de regra vence
-        // inclusive aprovação salva.
+        // inclusive aprovação salva. Capabilities que recusam pré-autorização
+        // durável (delivery push/open_pr) ignoram apenas os allows desta
+        // camada; deny/ask continuam valendo normalmente.
+        var blocksPreauthorization = tool is not null
+            && builtins.RequiresUnpreauthorizedExplicitApproval(
+                tool, call.ArgumentsJson);
         var (rulesDecision, rulesPrompt) =
             await ApplyPermissionRulesAsync(run, tool, call, builtinContext,
-                gateInfo?.ApprovalPreset, ct);
+                gateInfo?.ApprovalPreset, ct, blocksPreauthorization);
         if (rulesDecision is not null)
         {
             return rulesDecision;
         }
 
         var (overrideDecision, forcePrompt) =
-            await ApplyUserOverrideAsync(run, tool, call, ct);
+            await ApplyUserOverrideAsync(run, tool, call, ct, blocksPreauthorization);
         if (overrideDecision is not null)
         {
             return overrideDecision;
         }
 
-        // Gasto cobrável declarado pela própria built-in não pode ser
-        // autorizado por auto-pick/autonomia genérica. Regras/overrides
-        // explícitos do dono já foram avaliados acima; sem eles, a call
+        // Gasto cobrável/ação externa declarada pela própria built-in não pode
+        // ser autorizado por auto-pick/autonomia genérica. Regras/overrides
+        // explícitos do dono já foram avaliados acima — salvo quando a tool
+        // recusa pré-autorização durável; sem eles, a call
         // cai no prompt com os args completos mesmo em always-allow/auto/
         // smart/autonomous. Em allow-readonly o preset de negação abaixo
         // continua intacto.
@@ -3283,7 +3289,7 @@ public sealed class ChatRunExecutor(
     private async Task<(ToolGateDecision? Decision, bool ForcePrompt)> ApplyPermissionRulesAsync(
         ChatRun run, Tool? tool, ProviderToolCall call,
         BuiltinToolContext builtinContext, string? approvalPreset,
-        CancellationToken ct)
+        CancellationToken ct, bool suppressAllow = false)
     {
         var argPattern = PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson);
 
@@ -3309,7 +3315,7 @@ public sealed class ChatRunExecutor(
                     + $"permissão do usuário (deny {action}:{argPattern}). "
                     + "Revogue ou ajuste a regra em Settings → Permissions."), false);
             case "allow":
-                return (ToolGateDecision.Allow, false);
+                return suppressAllow ? (null, false) : (ToolGateDecision.Allow, false);
             case "ask":
                 return (null, true);
         }
@@ -3319,6 +3325,10 @@ public sealed class ChatRunExecutor(
         var workdir = await repos.ResolveWorkdirAsync(run.UserId, run.ChatId, ct);
         var saved = await rules.SavedDecisionAsync(
             run.UserId, workdir, call.Name, argPattern, ct);
+        if (saved == true && suppressAllow)
+        {
+            return (null, false);
+        }
         return saved switch
         {
             // SPEC-20261123-approval-grant-memory: aprovação salva
@@ -3521,14 +3531,20 @@ public sealed class ChatRunExecutor(
     /// sempre pergunta, inclusive em always-allow.
     /// </summary>
     private async Task<(ToolGateDecision? Decision, bool ForcePrompt)> ApplyUserOverrideAsync(
-        ChatRun run, Tool? tool, ProviderToolCall call, CancellationToken ct)
+        ChatRun run, Tool? tool, ProviderToolCall call, CancellationToken ct,
+        bool suppressAllow = false)
     {
         if (tool is null)
         {
             return (null, false);
         }
         var userOverrides = await toolOverrides.GetAsync(run.UserId, ct);
-        return ToolApprovalPolicy.OverrideFor(userOverrides, call.Name) switch
+        var userOverride = ToolApprovalPolicy.OverrideFor(userOverrides, call.Name);
+        if (userOverride == ToolOverride.Allow && suppressAllow)
+        {
+            return (null, false);
+        }
+        return userOverride switch
         {
             ToolOverride.Deny => (new ToolGateDecision(true, Output:
                 $"Erro: a tool '{call.Name}' está bloqueada pelo dono "

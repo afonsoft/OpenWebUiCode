@@ -58,7 +58,9 @@ public class ScmLoopBuiltinToolTests
         Assert.Multiple(() =>
         {
             Assert.That(explicitApproval, Is.Not.Null);
-            Assert.That(explicitApproval!.RequiresExplicitApproval(
+            Assert.That(explicitApproval!.AllowsDurablePreauthorization, Is.False,
+                "push/open_pr exigem consentimento fresco mesmo com regra allow.");
+            Assert.That(explicitApproval.RequiresExplicitApproval(
                 Args("""{"action":"push"}""")), Is.True);
             Assert.That(explicitApproval.RequiresExplicitApproval(
                 Args("""{"action":"open_pr","title":"x"}""")), Is.True);

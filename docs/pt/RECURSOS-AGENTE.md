@@ -711,7 +711,7 @@ e classifica cada problema como `fixable`, `infra/flaky`, `conflict` ou
 `human-decision`. Ele só edita arquivos ou comenta depois de confirmação
 explícita e da aprovação normal da plataforma para cada tool mutável, validando
 com `delivery_validate` antes de commit/push. `push`/`open_pr` externos exigem
-nova decisão do dono por execução em presets autônomos. Usa `delivery_scm`
+nova decisão do dono por execução em presets autônomos; regras allow duráveis, aprovações salvas ou overrides não substituem essa decisão. Usa `delivery_scm`
 para operações
 estruturadas de sync/commit/push; merge está fora do schema da tool. Na v1 ele nunca mergea, resolve conflito
 substantivo sozinho, comenta sem confirmação, faz force-push, contorna hooks

@@ -693,7 +693,7 @@ classifies each issue as `fixable`, `infra/flaky`, `conflict` or
 `human-decision`. It may edit files and comment only after explicit
 confirmation plus the normal platform approval for each mutable tool, and it
 validates with `delivery_validate` before commit/push. External `push`/`open_pr`
-operations require a fresh owner decision per execution in autonomous presets.
+operations require a fresh owner decision per execution in autonomous presets; durable allow rules, saved approvals, or tool overrides cannot substitute that decision.
 It uses `delivery_scm` for
 structured sync/commit/push operations; merge is outside the tool schema. In v1 it never merges, resolves a
 substantive conflict alone, comments without confirmation, force-pushes,

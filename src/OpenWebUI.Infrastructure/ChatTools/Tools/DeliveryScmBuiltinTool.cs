@@ -43,6 +43,9 @@ public sealed class DeliveryScmBuiltinTool(ScmLoopBuiltinTool inner)
 
 
     /// <inheritdoc />
+    public bool AllowsDurablePreauthorization => false;
+
+    /// <inheritdoc />
     public bool RequiresExplicitApproval(JsonElement args) =>
         args.TryGetProperty("action", out var el)
         && el.ValueKind == JsonValueKind.String

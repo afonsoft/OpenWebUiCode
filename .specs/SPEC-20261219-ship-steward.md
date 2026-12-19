@@ -73,7 +73,7 @@
 ### RF-003: Contrato de tools sem shell arbitrário
 
 - Ambos os agentes built-in excluem `shell_exec`, `code_interpreter`, `eval_kernel`, `job_*`, `delegate_task`, `team_*`, `run_workflow` e browser mutável da allowlist.
-- `delivery_scm push`/`open_pr` exigem aprovação explícita fresca por execução em presets autônomos; grants lembrados de aprovação são escopados por action (`scm:commit`, `scm:push`, etc.), nunca pela tool inteira.
+- `delivery_scm push`/`open_pr` exigem aprovação explícita fresca por execução em presets autônomos, sem ceder a regras allow duráveis/saved approvals/overrides; grants lembrados de aprovação são escopados por action (`scm:commit`, `scm:push`, etc.), nunca pela tool inteira.
 - `ship-orchestrator` é read/write SCM assistido: arquivos/search/read-only context, `review_context`, `delivery_validate`, `gh_pulls`, `gh_view`, `gh_diff`, `delivery_scm`, `ask_user`, `todo_write`.
 - `steward-orchestrator` adiciona escrita local mínima (`file_edit`, `file_write`, `apply_patch`) e `gh_comment`, mas o prompt exige confirmação antes de comentar/aplicar; a tool gate da plataforma continua decidindo cada operação.
 - `maxDepth` é 0 para ambos; nenhum delega subagentes.
