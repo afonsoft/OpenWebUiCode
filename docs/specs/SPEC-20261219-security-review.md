@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797620400-security-review` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sequência da análise Claude/Devin |
-| Status | In implementation |
+| Status | Done |
 
 ## 1. User Story
 
@@ -110,7 +110,7 @@ Sem achados: `No security findings` seguido de residual risk ou áreas não revi
 - [x] **T2 — Green agents/command:** adicionar agentes embedded e atualizar command pack.
 - [x] **T3 — Red/green endpoint contract:** provar que a allowlist builtin não admite write/edit/shell na run.
 - [x] **T4 — Docs/validação:** docs EN/PT, build/testes, guards e PR.
-- [ ] **T5 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+- [x] **T5 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 
 ## 8. Organization Guardrails
 
@@ -123,11 +123,20 @@ Sem achados: `No security findings` seguido de residual risk ou áreas não revi
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT atualizadas.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT atualizadas.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/937 (merged)
+- Hardening da delegação e do contrato read-only: https://github.com/afonsoft/OpenWebUiCode/pull/938 (merged)
+- Herança de constraints em continuações de run: https://github.com/afonsoft/OpenWebUiCode/pull/939 (merged)
+- Persistência das constraints antes da run filha recuperável: https://github.com/afonsoft/OpenWebUiCode/pull/940 (merged)
+- Findings de Devin Review dos PRs #937, #938 e #939 foram triados/resolvidos em follow-ups; a revisão final do PR #940 terminou sem findings.
+- CI pós-merge na `main` verificado verde no commit `4ecdba75` (26 passaram / 0 falharam / 1 skipped).
