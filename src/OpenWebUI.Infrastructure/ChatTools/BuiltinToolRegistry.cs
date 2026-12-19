@@ -193,7 +193,7 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
     public async Task<string?> ExplicitApprovalSummaryAsync(
         Tool tool, string argumentsJson, BuiltinToolContext context, CancellationToken ct)
     {
-        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true
+        if (!tool.Url.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase)
             || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
             || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
         {
