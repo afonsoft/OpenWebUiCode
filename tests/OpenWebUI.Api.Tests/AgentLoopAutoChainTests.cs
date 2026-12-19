@@ -840,7 +840,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "delivery_push";
         await SetAgentLoopAsync(null, null, null);
-        string? ruleId = null;
+        string ruleId;
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -860,7 +860,7 @@ public class AgentLoopAutoChainTests
 
         try
         {
-            var chat = await CriarChatBuildAsync("always-allow");
+            var chat = await CriarChatBuildAsync();
             var approvals = _factory.Services.GetRequiredService<Runs.ChatRunApprovals>();
             var run = await EnfileirarAsync(chat.Id, "builtin:delivery_scm");
 
@@ -919,7 +919,7 @@ public class AgentLoopAutoChainTests
         }
         try
         {
-            var chat = await CriarChatBuildAsync("always-allow");
+            var chat = await CriarChatBuildAsync();
             await EnfileirarAsync(chat.Id, "builtin:todo_write");
             var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
 

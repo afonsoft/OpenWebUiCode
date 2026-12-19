@@ -171,7 +171,7 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
     /// </summary>
     public bool RequiresExplicitApproval(Tool tool, string argumentsJson)
     {
-        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true
+        if (!tool.Url.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase)
             || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
             || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
         {
