@@ -135,7 +135,7 @@ public sealed class BatchBuiltinTool(
             await scope.ServiceProvider
                 .GetRequiredService<DevPipelineService>()
                 .RunAsync(state.Id);
-        });
+        }, ct);
 
         var link = $"/c/{state.ChildChatId}";
         return new BuiltinToolResult(

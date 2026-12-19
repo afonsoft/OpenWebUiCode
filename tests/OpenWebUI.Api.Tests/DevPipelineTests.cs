@@ -752,13 +752,13 @@ public class DevPipelineUnitTests
         var scopes = new ServiceCollection().BuildServiceProvider()
             .GetRequiredService<IServiceScopeFactory>();
         var tool = new DevPipelineBuiltinTool(scopes);
-        var explicitApproval = tool as IBuiltinExplicitApprovalTool;
-
-        Assert.That(explicitApproval, Is.Not.Null,
+        Assert.That(tool, Is.InstanceOf<IBuiltinExplicitApprovalTool>(),
             "dev_pipeline precisa declarar aprovação explícita para op=answer");
+        var explicitApproval = (IBuiltinExplicitApprovalTool)tool;
+
         Assert.Multiple(() =>
         {
-            Assert.That(explicitApproval!.AllowsDurablePreauthorization, Is.False);
+            Assert.That(explicitApproval.AllowsDurablePreauthorization, Is.False);
             Assert.That(explicitApproval.RequiresExplicitApproval(
                 Args("""{"op":"answer","pipeline_id":"dp-1","approved":true}""")), Is.True);
             Assert.That(explicitApproval.RequiresExplicitApproval(
@@ -769,7 +769,7 @@ public class DevPipelineUnitTests
                 Args("""{"op":"start","task":"x"}""")), Is.False);
         });
 
-        var summary = await explicitApproval!.DescribeExplicitApprovalAsync(
+        var summary = await explicitApproval.DescribeExplicitApprovalAsync(
             Args("""{"op":"answer","pipeline_id":"dp-123456","approved":false}"""),
             Ctx(_dir), CancellationToken.None);
         Assert.Multiple(() =>

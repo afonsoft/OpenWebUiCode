@@ -502,7 +502,7 @@ public sealed class DevPipelineE2ETests
             Assert.That(final.PhaseResults["p1"].Summary,
                 Does.Contain("2 worker").And.Contain("wA").And.Contain("wB"));
             Assert.That(final.PhaseResults["p1"].Files,
-                Is.EquivalentTo(new[] { "a.txt", "b.txt" }));
+                Is.EquivalentTo(["a.txt", "b.txt"]));
         });
     }
 
