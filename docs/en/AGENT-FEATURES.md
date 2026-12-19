@@ -603,7 +603,7 @@ reviewing it.
 
 ## 21. Engineering command pack
 
-The server ships six prompt-expanding slash commands as low-precedence
+The server ships seven prompt-expanding slash commands as low-precedence
 defaults. They are markdown templates in the existing repo-command pipeline:
 the composer expands them server-side before creating the run, so a project or
 global command with the same name replaces the builtin. None of the builtin
@@ -614,6 +614,7 @@ templates uses shell expansion or contains credentials.
 | `/verify [target]` | `build` | Chooses narrow validation evidence-first, reports exact commands/results and what was not verified. |
 | `/review [target]` | `build` | Read-only multi-lens review orchestrated across correctness, security, performance and maintainability, with verified/deduplicated findings and file:line evidence. |
 | `/security-review [target]` | `build` | Dedicated read-only security review orchestrated across application security, secrets/supply-chain, trust boundaries and privacy/logging lenses. |
+| `/eval-builder [target]` | `build` | Builds small owner-scoped evaluation datasets from historical bugs/PRs, confirms controlled runs and reports false positives/negatives plus policy recommendations. |
 | `/deep-research <question>` | `plan` | Cross-checks current primary/official sources and returns a concise cited report. |
 | `/doctor [target]` | `plan` | Read-only diagnosis of agent/workspace instructions, validation, hooks, permissions and setup gaps. |
 | `/init [target]` | `build` | Creates or improves concise agent instructions; existing content requires a proposed diff and confirmation before overwrite. |
@@ -650,6 +651,21 @@ fixes. Use `/review` for broad code quality and `/security-review` when the
 main question is exploitability or security posture. The supply-chain lens may
 use read-only web lookup only to verify a concrete dependency claim against
 primary or official sources.
+
+`/eval-builder` uses the embedded `eval-builder-orchestrator` agent. Its
+explicit contract combines read-only repository/GitHub/context tools with
+`builtin:eval_harness` and `builtin:ask_user`; it has no shell, file write,
+edit, patch, PR-comment or merge tools. `builtin:eval_harness` is owner-scoped
+and exposes the existing evaluation harness without manual API calls: create a
+dataset with up to 50 inline cases, create a run, inspect status/results and
+compare with a baseline. Because `create_run` can consume billable model usage
+and execute the selected target toolset, the tool is approval-tier `Exec` and
+the orchestrator must confirm the exact cases × k scope with `ask_user` when
+the request does not already specify it. Use `exact`/`contains`/`regex` for
+objective answers, `rubric` for semantic review findings and `trajectory` for
+tool-use or permission-boundary behavior. The final report proposes changes
+to `REVIEW.md`, prompts or policies from measured false positives/negatives,
+but never applies those changes automatically.
 
 `builtin:review_context` is read-only and deterministic: it collects the
 workspace diff against a validated git base (default `HEAD`), changed tracked

@@ -51,7 +51,7 @@ public class SkillDiscoveryTests
         Assert.Multiple(() =>
         {
             Assert.That(scan.Skills, Is.Empty);
-            Assert.That(scan.Commands, Has.Count.EqualTo(6));
+            Assert.That(scan.Commands, Has.Count.EqualTo(7));
             Assert.That(scan.Commands.Select(c => c.Scope), Is.All.EqualTo("builtin"));
         });
     }
@@ -64,11 +64,12 @@ public class SkillDiscoveryTests
         Assert.Multiple(() =>
         {
             Assert.That(commands.Select(c => c.Name), Is.EquivalentTo(
-                (string[])["verify", "review", "security-review", "deep-research", "doctor", "init"]));
+                (string[])["verify", "review", "security-review", "eval-builder", "deep-research", "doctor", "init"]));
             Assert.That(commands.Select(c => c.Path), Has.All.StartsWith("builtin:commands/"));
             Assert.That(commands.Single(c => c.Name == "verify").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "review").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "security-review").Mode, Is.EqualTo("build"));
+            Assert.That(commands.Single(c => c.Name == "eval-builder").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "deep-research").Mode, Is.EqualTo("plan"));
             Assert.That(commands.Single(c => c.Name == "doctor").Mode, Is.EqualTo("plan"));
             Assert.That(commands.Single(c => c.Name == "init").Mode, Is.EqualTo("build"));
@@ -88,6 +89,8 @@ public class SkillDiscoveryTests
             Assert.That(commands["security-review"].Body, Does.Contain("injection"));
             Assert.That(commands["security-review"].Body, Does.Contain("secret"));
             Assert.That(commands["security-review"].Body, Does.Contain("trust boundaries"));
+            Assert.That(commands["eval-builder"].Body, Does.Contain("eval_harness"));
+            Assert.That(commands["eval-builder"].Body, Does.Contain("Do not apply fixes"));
             Assert.That(commands["deep-research"].Body, Does.Contain("direct URL citations"));
             Assert.That(commands["doctor"].Body, Does.Contain("Do not change files"));
             Assert.That(commands["init"].Body, Does.Contain("Never overwrite"));

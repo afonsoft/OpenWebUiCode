@@ -1221,6 +1221,44 @@ public class ChatRunEndpointsTests
     }
 
     [Test]
+    public async Task Enqueue_BuiltinEvalBuilder_RestrictsToControlledEvalTools()
+    {
+        var auth = await SignUpAsync("EB", "eb@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync([]);
+
+        var res = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "x", "llama3", ToolIds: ["builtin:file_write", "builtin:shell_exec"],
+                Command: "eval-builder", CommandArgs: "PRs recentes"));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await res.Content.ReadAsStringAsync());
+        var run = (await res.Content
+            .ReadFromJsonAsync<ChatRunResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.ToolIds, Does.Contain("builtin:eval_harness"));
+            Assert.That(request.ToolIds, Does.Contain("builtin:ask_user"));
+            Assert.That(request.ToolIds, Does.Contain("builtin:review_context"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_write"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_edit"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:apply_patch"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:shell_exec"));
+            Assert.That(request.ToolIds, Does.Not.Contain("builtin:delegate_task"));
+        });
+    }
+
+    [Test]
     public async Task Enqueue_ComAgentDef_AplicaOverrideDeAgente()
     {
         var auth = await SignUpAsync("CA", "ca@runs.local");

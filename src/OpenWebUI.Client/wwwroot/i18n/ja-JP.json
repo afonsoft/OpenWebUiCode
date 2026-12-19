@@ -1504,6 +1504,7 @@
   "chat.cmd_pack_verify": "証拠付きで変更を検証",
   "chat.cmd_pack_review": "正確性とリグレッションについて差分をレビュー",
   "chat.cmd_pack_security_review": "具体的なセキュリティ問題について差分をレビュー",
+  "chat.cmd_pack_eval_builder": "評価データセットを作成しレビュー動作を測定",
   "chat.cmd_pack_deep_research": "引用された情報源で質問を調査",
   "chat.cmd_pack_doctor": "エージェントとワークスペースの設定を診断",
   "chat.cmd_pack_init": "簡潔なエージェント指示を初期化",

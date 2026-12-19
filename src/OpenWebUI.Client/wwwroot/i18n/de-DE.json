@@ -1504,6 +1504,7 @@
   "chat.cmd_pack_verify": "Änderungen mit Nachweisen validieren",
   "chat.cmd_pack_review": "Diff auf Korrektheit und Regressionen prüfen",
   "chat.cmd_pack_security_review": "Diff auf konkrete Sicherheitsprobleme prüfen",
+  "chat.cmd_pack_eval_builder": "Evaluierungsdatensätze erstellen und Review-Verhalten messen",
   "chat.cmd_pack_deep_research": "Eine Frage mit zitierten Quellen recherchieren",
   "chat.cmd_pack_doctor": "Agent- und Workspace-Setup diagnostizieren",
   "chat.cmd_pack_init": "Prägnante Agent-Anweisungen initialisieren",

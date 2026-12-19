@@ -351,6 +351,26 @@ public class RepoCommandServiceTests
         });
     }
 
+    [Test]
+    public async Task Expand_BuiltinEvalBuilder_UsaOrchestratorEModoBuild()
+    {
+        // RF-004: /eval-builder usa build para permitir eval_harness/ask_user,
+        // mas o contrato explícito do agente continua sem shell/write.
+        var (result, error) = await NewSvc().ExpandAsync(
+            "u1", _root, "eval-builder", "medir review nos PRs 930-940", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(result!.Agent, Is.EqualTo("eval-builder-orchestrator"));
+            Assert.That(result.Mode, Is.EqualTo("build"));
+            Assert.That(result.Prompt, Does.Contain("eval_harness"));
+            Assert.That(result.Prompt, Does.Contain("ask_user"));
+            Assert.That(result.Prompt, Does.Contain("false positives"));
+            Assert.That(result.Prompt, Does.Contain("Do not apply fixes"));
+        });
+    }
+
     private sealed class StubEnv(string root) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = Environments.Development;

@@ -1504,6 +1504,7 @@
   "chat.cmd_pack_verify": "Validar cambios con evidencia",
   "chat.cmd_pack_review": "Revisar el diff para detectar errores y regresiones",
   "chat.cmd_pack_security_review": "Revisar el diff para detectar problemas concretos de seguridad",
+  "chat.cmd_pack_eval_builder": "Crear datasets de evaluación y medir el comportamiento de revisión",
   "chat.cmd_pack_deep_research": "Investigar una pregunta en fuentes citadas",
   "chat.cmd_pack_doctor": "Diagnosticar la configuración del agente y del workspace",
   "chat.cmd_pack_init": "Inicializar instrucciones concisas del agente",

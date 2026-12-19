@@ -620,7 +620,7 @@ revisá-la.
 
 ## 21. Command pack de engenharia
 
-O servidor traz seis slash commands de expansão de prompt como defaults de
+O servidor traz sete slash commands de expansão de prompt como defaults de
 baixa precedência. Eles são templates markdown no pipeline já existente de
 repo commands: o composer expande no servidor antes de criar a run, então um
 command de projeto/global com o mesmo nome substitui o builtin. Nenhum
@@ -631,6 +631,7 @@ template embutido usa shell expansion nem contém credenciais.
 | `/verify [alvo]` | `build` | Escolhe validação estreita com evidência primeiro, reporta comandos/resultados exatos e o que não foi verificado. |
 | `/review [alvo]` | `build` | Revisão read-only multi-lente orquestrada entre correção, segurança, performance e manutenibilidade, com achados verificados/deduplicados e evidência file:line. |
 | `/security-review [alvo]` | `build` | Revisão dedicada read-only de segurança orquestrada pelas lentes application security, secrets/supply-chain, trust boundaries e privacy/logging. |
+| `/eval-builder [alvo]` | `build` | Cria datasets pequenos owner-scoped a partir de bugs/PRs históricos, confirma runs controladas e reporta falsos positivos/negativos com recomendações de política. |
 | `/deep-research <pergunta>` | `plan` | Cruza fontes primárias/oficiais atuais e devolve relatório conciso com citações. |
 | `/doctor [alvo]` | `plan` | Diagnóstico read-only de instruções, validação, hooks, permissões e gaps de setup do agente/workspace. |
 | `/init [alvo]` | `build` | Cria ou melhora instruções concisas do agente; conteúdo existente exige diff proposto e confirmação antes de overwrite. |
@@ -668,6 +669,22 @@ correções. Use `/review` para qualidade ampla de código e `/security-review`
 quando a pergunta principal for exploitability ou postura de segurança. A
 lente de supply-chain pode usar consulta web read-only apenas para verificar
 uma alegação concreta de dependência em fonte primária/oficial.
+
+`/eval-builder` usa o agente embutido `eval-builder-orchestrator`. O
+contrato explícito combina tools read-only de repositório/GitHub/contexto com
+`builtin:eval_harness` e `builtin:ask_user`; não há shell, escrita/edição de
+arquivo, patch, comentário em PR ou merge. `builtin:eval_harness` é
+owner-scoped e expõe o harness de avaliação existente sem chamadas manuais de
+API: cria dataset com até 50 casos inline, cria run, inspeciona
+status/resultados e compara com baseline. Como `create_run` pode consumir uso
+de modelo cobrável e executar o toolset alvo selecionado, a tool tem tier de
+aprovação `Exec`, e o orquestrador precisa confirmar o escopo exato de
+casos × k com `ask_user` quando o pedido não especificar isso. Use
+`exact`/`contains`/`regex` para respostas objetivas, `rubric` para achados
+semânticos de review e `trajectory` para comportamento de tool-use ou
+fronteira de permissões. O relatório final propõe mudanças em `REVIEW.md`,
+prompts ou policies a partir de falsos positivos/negativos medidos, mas nunca
+aplica essas mudanças automaticamente.
 
 `builtin:review_context` é read-only e determinístico: coleta o diff do
 workspace contra uma base git validada (default `HEAD`), arquivos tracked e
