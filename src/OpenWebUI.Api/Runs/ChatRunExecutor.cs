@@ -2597,6 +2597,47 @@ public sealed class ChatRunExecutor(
         broadcaster.Publish(run.Id, SseDoneLine);
     }
 
+    /// <summary>
+    /// Copia constraints por-run de agente para uma continuação da mesma
+    /// execução lógica (auto-chain/queue drain). Sem isso a filha perde o
+    /// contrato de tools, a allowlist de spawns e os tetos de custo/profundidade
+    /// mesmo herdando o RequestJson e o system prompt do agente.
+    /// </summary>
+    private async Task CopyAgentRunConstraintsAsync(
+        string parentRunId, string childRunId, CancellationToken ct)
+    {
+        if (await config.GetAsync<string?>(
+                $"r:{parentRunId}:agent.spawns", null, ct) is { } spawns)
+        {
+            await config.SetAsync($"r:{childRunId}:agent.spawns", spawns, ct);
+        }
+        if (await config.GetAsync<int?>(
+                $"r:{parentRunId}:agent.depth", null, ct) is { } depth)
+        {
+            await config.SetAsync($"r:{childRunId}:agent.depth", depth, ct);
+        }
+        if (await config.GetAsync<int?>(
+                $"r:{parentRunId}:agent.steps", null, ct) is { } steps)
+        {
+            await config.SetAsync($"r:{childRunId}:agent.steps", steps, ct);
+        }
+        if (await config.GetAsync<bool?>(
+                $"r:{parentRunId}:agent.stricttools", null, ct) == true)
+        {
+            await config.SetAsync($"r:{childRunId}:agent.stricttools", true, ct);
+        }
+        if (await config.GetAsync<bool?>(
+                $"r:{parentRunId}:agent.fork", null, ct) == true)
+        {
+            await config.SetAsync($"r:{childRunId}:agent.fork", true, ct);
+        }
+        if (await config.GetAsync<int?>(
+                $"r:{parentRunId}:agent.maxtier", null, ct) is { } maxTier)
+        {
+            await config.SetAsync($"r:{childRunId}:agent.maxtier", maxTier, ct);
+        }
+    }
+
     /// <summary>Prompt sintético de retomada da auto-chain: vive só no
     /// <c>RequestJson</c> da run filha — nunca vira mensagem user
     /// persistida no chat (SPEC-20261019-run-autonomy-continue RF-002).</summary>
@@ -2700,15 +2741,7 @@ public sealed class ChatRunExecutor(
         db.ChatRuns.Add(childRun);
         await db.SaveChangesAsync(ct);
 
-        // Herda os limites por-run do agente (agent.steps gravado no
-        // enqueue em r:{id}:agent.steps) — sem a cópia a filha cairia no
-        // teto global do usuário (Devin #459).
-        if (await config.GetAsync<int?>($"r:{run.Id}:agent.steps", null, ct)
-                is { } agentSteps)
-        {
-            await config.SetAsync(
-                $"r:{childRun.Id}:agent.steps", agentSteps, ct);
-        }
+        await CopyAgentRunConstraintsAsync(run.Id, childRun.Id, ct);
 
         await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
             new
@@ -4581,14 +4614,8 @@ public sealed class ChatRunExecutor(
         db.ChatRuns.Add(childRun);
         await db.SaveChangesAsync(CancellationToken.None);
 
-        // Herda o orçamento de steps da run-mãe — mensagens queued não
-        // resetam o contador (mesma regra do auto-chain).
-        if (await config.GetAsync<int?>(
-                $"r:{run.Id}:agent.steps", null, CancellationToken.None) is { } steps)
-        {
-            await config.SetAsync(
-                $"r:{childRun.Id}:agent.steps", steps, CancellationToken.None);
-        }
+        await CopyAgentRunConstraintsAsync(
+            run.Id, childRun.Id, CancellationToken.None);
 
         await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note, new
         {

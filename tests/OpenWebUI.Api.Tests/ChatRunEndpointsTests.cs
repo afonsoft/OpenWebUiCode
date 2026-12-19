@@ -572,6 +572,74 @@ public class ChatRunEndpointsTests
     }
 
     [Test]
+    public async Task QueueSteer_RunFilhaHerdaConstraintsDoAgente()
+    {
+        // Continuação de uma run de command agent é a mesma execução
+        // lógica: stricttools/spawns/depth/steps não podem sumir no drain —
+        // sem stricttools o fusion reabriria o contrato read-only.
+        var auth = await SignUpAsync("QueueDrain3", "queued3@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync(
+            [new ChatMessageModel("m1", "user", "oi", null, 100)]);
+
+        var runId = $"run-{Guid.NewGuid():N}";
+        using (var seed = _factory.Services.CreateScope())
+        {
+            var seedDb = seed.ServiceProvider.GetRequiredService<AppDbContext>();
+            seedDb.ChatRuns.Add(new ChatRun
+            {
+                Id = runId, ChatId = chat.Id, UserId = auth.User.Id,
+                Model = "fusion:gpt-mock-2>gpt-mock", Status = ChatRunStatus.Failed,
+                RequestJson = """{"model":"fusion:gpt-mock-2>gpt-mock","messages":[]}""",
+                CreatedAt = 1,
+            });
+            seedDb.ChatRunSteers.Add(new ChatRunSteer
+            {
+                RunId = runId, ChatId = chat.Id, Content = "continua",
+                Mode = "queue", Status = "pending", Timestamp = 10,
+            });
+            await seedDb.SaveChangesAsync();
+            var config = seed.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync($"r:{runId}:agent.stricttools", true, CancellationToken.None);
+            await config.SetAsync($"r:{runId}:agent.spawns", "security-appsec", CancellationToken.None);
+            await config.SetAsync($"r:{runId}:agent.depth", 1, CancellationToken.None);
+            await config.SetAsync($"r:{runId}:agent.steps", 5, CancellationToken.None);
+            await config.SetAsync($"r:{runId}:agent.fork", true, CancellationToken.None);
+            await config.SetAsync($"r:{runId}:agent.maxtier", 2, CancellationToken.None);
+        }
+
+        string childId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var executor = scope.ServiceProvider
+                .GetRequiredService<Runs.ChatRunExecutor>();
+            var run = await db.ChatRuns.FindAsync(runId);
+            await executor.DrainQueuedSteersAsync(run!);
+            childId = (await db.ChatRuns.SingleAsync(r => r.ParentRunId == runId)).Id;
+        }
+
+        using var check = _factory.Services.CreateScope();
+        var checkConfig = check.ServiceProvider.GetRequiredService<ConfigService>();
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await checkConfig.GetAsync<bool?>(
+                $"r:{childId}:agent.stricttools", null, CancellationToken.None), Is.True);
+            Assert.That(await checkConfig.GetAsync<string?>(
+                $"r:{childId}:agent.spawns", null, CancellationToken.None),
+                Is.EqualTo("security-appsec"));
+            Assert.That(await checkConfig.GetAsync<int?>(
+                $"r:{childId}:agent.depth", null, CancellationToken.None), Is.EqualTo(1));
+            Assert.That(await checkConfig.GetAsync<int?>(
+                $"r:{childId}:agent.steps", null, CancellationToken.None), Is.EqualTo(5));
+            Assert.That(await checkConfig.GetAsync<bool?>(
+                $"r:{childId}:agent.fork", null, CancellationToken.None), Is.True);
+            Assert.That(await checkConfig.GetAsync<int?>(
+                $"r:{childId}:agent.maxtier", null, CancellationToken.None), Is.EqualTo(2));
+        });
+    }
+
+    [Test]
     public async Task QueueSteer_RunStopped_ViraCancelledSemRunFilha()
     {
         // Halt explícito é absoluto: run stopped não dispara run nova — o
