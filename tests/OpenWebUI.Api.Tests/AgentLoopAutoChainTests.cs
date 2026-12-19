@@ -640,11 +640,12 @@ public class AgentLoopAutoChainTests
     }
 
     /// <summary>
-    /// Devin #458: o limite por-run <c>r:{id}:agent.steps</c> precisa ser
-    /// copiado para a filha — sem a herança ela cai no teto global.
+    /// Devin #458: constraints por-run do agente precisam ser copiados
+    /// para a filha — sem a herança ela cai no teto global e perde o
+    /// contrato de delegação/tools da execução original.
     /// </summary>
     [Test]
-    public async Task AutoChain_FilhaHerdaAgentSteps()
+    public async Task AutoChain_FilhaHerdaConstraintsDoAgente()
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 1);
@@ -659,6 +660,11 @@ public class AgentLoopAutoChainTests
         {
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
             await config.SetAsync($"r:{run.Id}:agent.steps", 7, default);
+            await config.SetAsync($"r:{run.Id}:agent.stricttools", true, default);
+            await config.SetAsync($"r:{run.Id}:agent.spawns", "security-appsec", default);
+            await config.SetAsync($"r:{run.Id}:agent.depth", 1, default);
+            await config.SetAsync($"r:{run.Id}:agent.fork", true, default);
+            await config.SetAsync($"r:{run.Id}:agent.maxtier", 2, default);
         }
         var runs = await AguardarRunsDoChatAsync(chat.Id, 2);
         var filha = runs.Single(r => r.ParentRunId == run.Id);
@@ -666,9 +672,22 @@ public class AgentLoopAutoChainTests
         using (var scope = _factory.Services.CreateScope())
         {
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
-            var herdado = await config.GetAsync<int?>(
-                $"r:{filha.Id}:agent.steps", null, default);
-            Assert.That(herdado, Is.EqualTo(7));
+            Assert.Multiple(async () =>
+            {
+                Assert.That(await config.GetAsync<int?>(
+                    $"r:{filha.Id}:agent.steps", null, default), Is.EqualTo(7));
+                Assert.That(await config.GetAsync<bool?>(
+                    $"r:{filha.Id}:agent.stricttools", null, default), Is.True);
+                Assert.That(await config.GetAsync<string?>(
+                    $"r:{filha.Id}:agent.spawns", null, default),
+                    Is.EqualTo("security-appsec"));
+                Assert.That(await config.GetAsync<int?>(
+                    $"r:{filha.Id}:agent.depth", null, default), Is.EqualTo(1));
+                Assert.That(await config.GetAsync<bool?>(
+                    $"r:{filha.Id}:agent.fork", null, default), Is.True);
+                Assert.That(await config.GetAsync<int?>(
+                    $"r:{filha.Id}:agent.maxtier", null, default), Is.EqualTo(2));
+            });
         }
     }
 
