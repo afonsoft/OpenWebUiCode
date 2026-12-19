@@ -189,6 +189,29 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
         }
     }
 
+    /// <summary>Resumo estrutural da call que exige aprovação explícita.</summary>
+    public async Task<string?> ExplicitApprovalSummaryAsync(
+        Tool tool, string argumentsJson, BuiltinToolContext context, CancellationToken ct)
+    {
+        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true
+            || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
+            || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
+        {
+            return null;
+        }
+        try
+        {
+            var args = NormalizeArgs(argumentsJson);
+            return args.ValueKind == JsonValueKind.Object
+                ? await explicitApproval.DescribeExplicitApprovalAsync(args, context, ct)
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Normaliza o JSON de argumentos da tool call: alguns modelos emitem os
     /// args "double-encoded" — uma string JSON contendo o objeto (ex. Gemini).

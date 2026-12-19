@@ -47,6 +47,10 @@ public interface IBuiltinExplicitApprovalTool
 {
     /// <summary>Se estes argumentos exigem aprovação explícita do dono.</summary>
     bool RequiresExplicitApproval(JsonElement args);
+
+    /// <summary>Resumo estrutural seguro para o prompt de aprovação; null usa só os args.</summary>
+    Task<string?> DescribeExplicitApprovalAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct);
 }
 
 /// <summary>

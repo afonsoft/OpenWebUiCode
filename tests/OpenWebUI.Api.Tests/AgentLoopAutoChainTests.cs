@@ -765,15 +765,24 @@ public class AgentLoopAutoChainTests
                     Id = "eval-ds-security", UserId = _userId,
                     Name = "security", CreatedAt = 1,
                 });
-                db.EvalCases.Add(new EvalCase
-                {
-                    DatasetId = "eval-ds-security", Prompt = "case", CreatedAt = 1,
-                });
+                db.EvalCases.AddRange(
+                    new EvalCase
+                    {
+                        DatasetId = "eval-ds-security", Prompt = "case", CreatedAt = 1,
+                    },
+                    new EvalCase
+                    {
+                        DatasetId = "eval-ds-security", Prompt = "case2", CreatedAt = 2,
+                    },
+                    new EvalCase
+                    {
+                        DatasetId = "eval-ds-security", Prompt = "case3", CreatedAt = 3,
+                    });
                 await db.SaveChangesAsync();
             }
         }
-        var chat = await CriarChatBuildAsync("always-allow");
-        var approvals = _factory.Services.GetRequiredService<OpenWebUI.Api.Runs.ChatRunApprovals>();
+        var chat = await CriarChatBuildAsync();
+        var approvals = _factory.Services.GetRequiredService<Runs.ChatRunApprovals>();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:eval_harness");
 
@@ -784,6 +793,9 @@ public class AgentLoopAutoChainTests
                 "create_run de eval não pode executar sem aprovação explícita em always-allow.");
             await Task.Delay(200);
         }
+        var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
+        Assert.That(asked?.ArgsPreview, Does.Contain("3 cases × k=1 = 3"),
+            "o dono precisa ver o volume cobrável antes de aprovar.");
         Assert.That(approvals.Resolve(run.Id, chat.Id, "call-eval",
             approved: true, remember: false, message: null), Is.True);
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);

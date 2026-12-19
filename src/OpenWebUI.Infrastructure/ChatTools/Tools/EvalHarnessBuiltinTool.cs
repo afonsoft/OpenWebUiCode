@@ -89,6 +89,42 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
     public bool RequiresExplicitApproval(JsonElement args) =>
         string.Equals(ReadString(args, "op"), "create_run", StringComparison.OrdinalIgnoreCase);
 
+    /// <inheritdoc />
+    public async Task<string?> DescribeExplicitApprovalAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    {
+        if (!RequiresExplicitApproval(args))
+        {
+            return null;
+        }
+        var datasetId = ReadString(args, "datasetId");
+        var modelId = ReadString(args, "modelId") ?? "?";
+        var requestedK = Math.Max(1, ReadInt(args, "k") ?? 1);
+        var ownsDataset = !string.IsNullOrWhiteSpace(datasetId)
+            && await db.EvalDatasets.AsNoTracking()
+                .AnyAsync(d => d.Id == datasetId && d.UserId == context.UserId, ct);
+        var caseCount = !ownsDataset
+            ? 0
+            : await db.EvalCases.AsNoTracking()
+                .CountAsync(c => c.DatasetId == datasetId, ct);
+        var totalJobs = caseCount * requestedK;
+        var agent = ReadString(args, "agent") ?? "default";
+        var toolset = ReadStringArray(args, "toolset");
+        var toolsSummary = toolset.Count == 0
+            ? "default"
+            : string.Join(",", toolset.Take(5).Select(SingleLine))
+                + (toolset.Count > 5 ? $",+{toolset.Count - 5}" : string.Empty);
+        return "eval create_run: "
+            + $"{caseCount} cases × k={requestedK} = {totalJobs} model executions; "
+            + $"modelId={SingleLine(modelId)}; agent={SingleLine(agent)}; toolset={toolsSummary}";
+    }
+
+    private static string SingleLine(string value)
+    {
+        var clean = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return clean.Length <= 120 ? clean : clean[..120];
+    }
+
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>

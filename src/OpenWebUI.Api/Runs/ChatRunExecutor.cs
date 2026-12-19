@@ -3756,6 +3756,12 @@ public sealed class ChatRunExecutor(
         BuiltinToolContext builtinContext, CancellationToken ct)
     {
         var argsPreview = Scrub(Truncate(call.ArgumentsJson, PreviewChars));
+        if (await builtins.ExplicitApprovalSummaryAsync(
+                tool, call.ArgumentsJson, builtinContext, ct) is { } explicitSummary)
+        {
+            argsPreview = Scrub(Truncate(
+                explicitSummary + "\nargs=" + call.ArgumentsJson, PreviewChars));
+        }
         var kind = tool switch
         {
             _ when !string.IsNullOrWhiteSpace(tool.Code) => "python",
