@@ -63,10 +63,15 @@ public sealed class ChatRunApprovals
     /// (SPEC-20261018-permissions-v2 RF-002).
     /// </summary>
     public Task<(string ToolName, string ArgPattern, bool CanRemember)?> PendingInfoAsync(
-        string runId, string callId) =>
-        Task.FromResult(_pending.TryGetValue(Key(runId, callId), out var p)
-            ? (p.ToolName, p.ArgPattern, p.CanRemember)
-            : ((string, string, bool)?)null);
+        string runId, string callId)
+    {
+        (string ToolName, string ArgPattern, bool CanRemember)? result = null;
+        if (_pending.TryGetValue(Key(runId, callId), out var p))
+        {
+            result = (p.ToolName, p.ArgPattern, p.CanRemember);
+        }
+        return Task.FromResult(result);
+    }
 
     /// <summary>
     /// Payload do evento <c>approval_asked</c>/<c>question_asked</c> da call
@@ -96,6 +101,10 @@ public sealed class ChatRunApprovals
     /// <param name="argPattern">
     /// Padrão de argumentos lembrado quando o dono aprova com remember
     /// (SPEC RF-005) — <c>*</c> cobre a tool inteira.
+    /// </param>
+    /// <param name="canRemember">
+    /// False quando a operação exige decisão explícita por execução e a
+    /// pendência não pode virar grant em memória ou aprovação durável.
     /// </param>
     public async Task<ApprovalResult> WaitAsync(
         string runId, string chatId, string callId, string toolName,
