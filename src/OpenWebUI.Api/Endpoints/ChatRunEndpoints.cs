@@ -998,8 +998,8 @@ public static class ChatRunEndpoints
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
 
-        if (run.Status == ChatRunStatus.Queued
-            || (run.Status == ChatRunStatus.Paused && run.StartedAt is null))
+        if (run is { Status: ChatRunStatus.Queued }
+            or { Status: ChatRunStatus.Paused, StartedAt: null })
         {
             // Ainda não iniciou: cancela direto. O update é condicional para
             // resolver a corrida com a reivindicação atômica do dispatcher —

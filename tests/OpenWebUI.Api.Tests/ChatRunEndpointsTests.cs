@@ -621,7 +621,7 @@ public class ChatRunEndpointsTests
 
         using var check = _factory.Services.CreateScope();
         var checkConfig = check.ServiceProvider.GetRequiredService<ConfigService>();
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await checkConfig.GetAsync<bool?>(
                 $"r:{childId}:agent.stricttools", null, CancellationToken.None), Is.True);

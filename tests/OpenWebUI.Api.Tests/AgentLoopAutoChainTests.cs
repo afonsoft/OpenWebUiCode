@@ -659,12 +659,12 @@ public class AgentLoopAutoChainTests
         using (var scope = _factory.Services.CreateScope())
         {
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
-            await config.SetAsync($"r:{run.Id}:agent.steps", 7, default);
-            await config.SetAsync($"r:{run.Id}:agent.stricttools", true, default);
-            await config.SetAsync($"r:{run.Id}:agent.spawns", "security-appsec", default);
-            await config.SetAsync($"r:{run.Id}:agent.depth", 1, default);
-            await config.SetAsync($"r:{run.Id}:agent.fork", true, default);
-            await config.SetAsync($"r:{run.Id}:agent.maxtier", 2, default);
+            await config.SetAsync($"r:{run.Id}:agent.steps", 7);
+            await config.SetAsync($"r:{run.Id}:agent.stricttools", true);
+            await config.SetAsync($"r:{run.Id}:agent.spawns", "security-appsec");
+            await config.SetAsync($"r:{run.Id}:agent.depth", 1);
+            await config.SetAsync($"r:{run.Id}:agent.fork", true);
+            await config.SetAsync($"r:{run.Id}:agent.maxtier", 2);
         }
         var runs = await AguardarRunsDoChatAsync(chat.Id, 2);
         var filha = runs.Single(r => r.ParentRunId == run.Id);
@@ -672,21 +672,21 @@ public class AgentLoopAutoChainTests
         using (var scope = _factory.Services.CreateScope())
         {
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
-            Assert.Multiple(async () =>
+            await Assert.MultipleAsync(async () =>
             {
                 Assert.That(await config.GetAsync<int?>(
-                    $"r:{filha.Id}:agent.steps", null, default), Is.EqualTo(7));
+                    $"r:{filha.Id}:agent.steps", null), Is.EqualTo(7));
                 Assert.That(await config.GetAsync<bool?>(
-                    $"r:{filha.Id}:agent.stricttools", null, default), Is.True);
+                    $"r:{filha.Id}:agent.stricttools", null), Is.True);
                 Assert.That(await config.GetAsync<string?>(
-                    $"r:{filha.Id}:agent.spawns", null, default),
+                    $"r:{filha.Id}:agent.spawns", null),
                     Is.EqualTo("security-appsec"));
                 Assert.That(await config.GetAsync<int?>(
-                    $"r:{filha.Id}:agent.depth", null, default), Is.EqualTo(1));
+                    $"r:{filha.Id}:agent.depth", null), Is.EqualTo(1));
                 Assert.That(await config.GetAsync<bool?>(
-                    $"r:{filha.Id}:agent.fork", null, default), Is.True);
+                    $"r:{filha.Id}:agent.fork", null), Is.True);
                 Assert.That(await config.GetAsync<int?>(
-                    $"r:{filha.Id}:agent.maxtier", null, default), Is.EqualTo(2));
+                    $"r:{filha.Id}:agent.maxtier", null), Is.EqualTo(2));
             });
         }
     }
