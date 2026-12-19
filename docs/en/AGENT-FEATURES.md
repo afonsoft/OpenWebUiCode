@@ -603,7 +603,7 @@ reviewing it.
 
 ## 21. Engineering command pack
 
-The server ships seven prompt-expanding slash commands as low-precedence
+The server ships ten prompt-expanding slash commands as low-precedence
 defaults. They are markdown templates in the existing repo-command pipeline:
 the composer expands them server-side before creating the run, so a project or
 global command with the same name replaces the builtin. None of the builtin
@@ -617,6 +617,7 @@ templates uses shell expansion or contains credentials.
 | `/eval-builder [target]` | `build` | Builds small owner-scoped evaluation datasets from historical bugs/PRs, confirms controlled runs and reports false positives/negatives plus policy recommendations. |
 | `/ship [target]` | `build` | Guides validation, branch, commit, push, PR creation and initial CI observation through structured SCM, without merging. |
 | `/steward [target]` | `build` | Observes PR CI/review/conflicts first, classifies issues and proposes or applies only explicitly approved minimal fixes, without merging. |
+| `/goal <objective>` | `build` | Declares a run-scoped executable objective, intercepts early stop attempts within a bounded continuation budget and requires concrete completion evidence. |
 | `/deep-research <question>` | `plan` | Cross-checks current primary/official sources and returns a concise cited report. |
 | `/doctor [target]` | `plan` | Read-only diagnosis of agent/workspace instructions, validation, hooks, permissions and setup gaps. |
 | `/init [target]` | `build` | Creates or improves concise agent instructions; existing content requires a proposed diff and confirmation before overwrite. |
@@ -673,6 +674,18 @@ tool-use or permission-boundary behavior. The final report proposes changes
 to `REVIEW.md`, prompts or policies from measured false positives/negatives,
 but never applies those changes automatically.
 
+
+`/goal` uses the existing `builtin:goal` tool as deterministic run control.
+`set` stores an active objective only under the current run, `complete` requires
+concrete evidence, and `status` is read-only. When the model reaches `end_turn`
+with an active objective, the executor injects an audited continuation instead
+of stopping immediately. The default budget is three continuations, clamped to
+at most five, and redefining the objective does not reset the run's cumulative
+budget. Every activation, continuation, completion and `limit_reached`
+transition is appended to the run's durable audit events. In v1 the evidence is
+agent-reported rather than independently judged by a second model; the feature
+prevents premature stops and bounded silent loops, but it is not proof that a
+subjective objective is objectively true.
 
 `/ship` uses the embedded `ship-orchestrator` agent. It is approval-first and
 uses `builtin:delivery_scm`, a restricted facade over the structured SCM loop,

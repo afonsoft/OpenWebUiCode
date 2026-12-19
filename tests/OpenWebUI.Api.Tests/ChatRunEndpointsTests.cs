@@ -1260,6 +1260,39 @@ public class ChatRunEndpointsTests
 
 
     [Test]
+    public async Task Enqueue_BuiltinGoal_AdicionaGoalSemRestringirToolsEscolhidas()
+    {
+        var auth = await SignUpAsync("GO", "go@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync([]);
+
+        var res = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "x", "llama3", ToolIds: ["builtin:shell_exec"],
+                Command: "goal", CommandArgs: "deixar build verde"));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await res.Content.ReadAsStringAsync());
+        var run = (await res.Content
+            .ReadFromJsonAsync<ChatRunResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.ToolIds, Does.Contain("builtin:goal"));
+            Assert.That(request.ToolIds, Does.Contain("builtin:shell_exec"),
+                "required-tools do command é aditivo — não pode virar uma allowlist restritiva.");
+        });
+    }
+
+    [Test]
     public async Task Enqueue_BuiltinShipSteward_RestrictsToApprovalFirstScmTools()
     {
         var auth = await SignUpAsync("SS", "ss@runs.local");

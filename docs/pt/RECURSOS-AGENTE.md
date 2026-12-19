@@ -620,7 +620,7 @@ revisá-la.
 
 ## 21. Command pack de engenharia
 
-O servidor traz sete slash commands de expansão de prompt como defaults de
+O servidor traz dez slash commands de expansão de prompt como defaults de
 baixa precedência. Eles são templates markdown no pipeline já existente de
 repo commands: o composer expande no servidor antes de criar a run, então um
 command de projeto/global com o mesmo nome substitui o builtin. Nenhum
@@ -634,6 +634,7 @@ template embutido usa shell expansion nem contém credenciais.
 | `/eval-builder [alvo]` | `build` | Cria datasets pequenos owner-scoped a partir de bugs/PRs históricos, confirma runs controladas e reporta falsos positivos/negativos com recomendações de política. |
 | `/ship [alvo]` | `build` | Conduz validação, branch, commit, push, criação de PR e observação inicial de CI por SCM estruturado, sem mergear. |
 | `/steward [alvo]` | `build` | Observa primeiro CI/review/conflitos do PR, classifica problemas e propõe ou aplica apenas correções mínimas explicitamente aprovadas, sem mergear. |
+| `/goal <objetivo>` | `build` | Declara objetivo executável da run, intercepta paradas precoces dentro de um orçamento limitado de continuações e exige evidência concreta de conclusão. |
 | `/deep-research <pergunta>` | `plan` | Cruza fontes primárias/oficiais atuais e devolve relatório conciso com citações. |
 | `/doctor [alvo]` | `plan` | Diagnóstico read-only de instruções, validação, hooks, permissões e gaps de setup do agente/workspace. |
 | `/init [alvo]` | `build` | Cria ou melhora instruções concisas do agente; conteúdo existente exige diff proposto e confirmação antes de overwrite. |
@@ -692,6 +693,18 @@ fronteira de permissões. O relatório final propõe mudanças em `REVIEW.md`,
 prompts ou policies a partir de falsos positivos/negativos medidos, mas nunca
 aplica essas mudanças automaticamente.
 
+
+`/goal` usa a tool existente `builtin:goal` como controle determinístico da
+run. `set` grava um objetivo ativo apenas sob a run atual, `complete` exige
+evidência concreta e `status` é somente leitura. Quando o modelo chega a
+`end_turn` com objetivo ativo, o executor injeta uma continuação auditada em
+vez de parar imediatamente. O orçamento default é de três continuações,
+limitado no máximo a cinco, e redefinir o objetivo não zera o contador
+cumulativo da run. Cada ativação, continuação, conclusão e transição
+`limit_reached` vira evento durável de auditoria da run. Na v1 a evidência é
+reportada pelo próprio agente, sem juiz independente; o recurso evita paradas
+precoces e loops silenciosos ilimitados, mas não prova que um objetivo
+subjetivo seja verdade objetiva.
 
 `/ship` usa o agente embutido `ship-orchestrator`. Ele é approval-first e usa
 `builtin:delivery_scm`, uma façade restrita sobre o loop estruturado de SCM,

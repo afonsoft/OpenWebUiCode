@@ -199,6 +199,16 @@ public class AgentLoopAutoChainTests
                             "\"role\":\"tool\"", StringComparison.Ordinal);
                     var emit = _emit;
                     if (hasTools && !lastIsTool
+                        && _emit is "goal_flow" or "goal_never_complete")
+                    {
+                        emit = _emit == "goal_never_complete"
+                            ? "goal_set"
+                            : body.Contains("Stop attempt intercepted",
+                                StringComparison.Ordinal)
+                                ? "goal_complete"
+                                : "goal_set";
+                    }
+                    if (hasTools && !lastIsTool
                         && _emit is "todo_then_read" or "nc_then_read")
                     {
                         var first = Interlocked.Decrement(ref _todoEmitsLeft) >= 0;
@@ -215,6 +225,8 @@ public class AgentLoopAutoChainTests
                             "ask_plain" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-ask\",\"function\":{\"name\":\"builtin:ask_user\",\"arguments\":{\"question\":\"Posso seguir com a tarefa?\"}}}]}}",
                             "eval_create" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-eval\",\"function\":{\"name\":\"builtin:eval_harness\",\"arguments\":{\"op\":\"create_run\",\"datasetId\":\"eval-ds-security\",\"modelId\":\"fake:1\",\"k\":1}}}]}}",
                             "delivery_push" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-delivery-push\",\"function\":{\"name\":\"builtin:delivery_scm\",\"arguments\":{\"action\":\"push\"}}}]}}",
+                            "goal_set" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-set\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"set\",\"goal\":\"concluir a entrega\",\"maxContinuations\":2}}}]}}",
+                            "goal_complete" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-complete\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"complete\",\"evidence\":\"entrega validada\"}}}]}}",
                             _ => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-todo\",\"function\":{\"name\":\"builtin:todo_write\",\"arguments\":{\"todos\":[{\"content\":\"tarefa pendente\",\"status\":\"pending\"}]}}}]}}",
                         }
                         : "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
@@ -828,6 +840,69 @@ public class AgentLoopAutoChainTests
         }
         Assert.That(approvals.Resolve(second.Id, chat.Id, "call-eval",
             approved: false, remember: false, message: null), Is.True);
+    }
+
+    /// <summary>SPEC-20261219-goal-executable RF-002: end_turn com
+    /// objetivo ativo é interceptado; quando a tool complete grava
+    /// evidência, a run finalmente pode parar.</summary>
+    [Test]
+    public async Task GoalAtivo_InterceptaEndTurnAteCompleteComEvidencia()
+    {
+        _emit = "goal_flow";
+        await SetAgentLoopAsync(null, null, null);
+        var chat = await CriarChatBuildAsync("always-allow");
+        var run = await EnfileirarAsync(chat.Id, "builtin:goal");
+
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs[0].Status, Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloads = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.Goal)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .ToListAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(payloads, Has.Some.Contains("\"transition\":\"active\""));
+            Assert.That(payloads, Has.Some.Contains("\"transition\":\"continuation\""));
+            Assert.That(payloads, Has.Some.Contains("\"transition\":\"completed\""));
+            Assert.That(payloads, Has.None.Contains("\"transition\":\"limit_reached\""));
+            Assert.That(_bodies.Any(b => b.Contains(
+                "Stop attempt intercepted", StringComparison.Ordinal)), Is.True,
+                "a instrução de continuação auditável precisa chegar ao modelo.");
+        });
+    }
+
+    /// <summary>SPEC-20261219-goal-executable RF-002/RF-003: redefinir a
+    /// meta não reinicia o orçamento; no limite a run para e o evento
+    /// limit_reached fica auditado.</summary>
+    [Test]
+    public async Task GoalSemComplete_AtingeLimiteAuditadoSemLoopInfinito()
+    {
+        _emit = "goal_never_complete";
+        await SetAgentLoopAsync(null, null, null);
+        var chat = await CriarChatBuildAsync("always-allow");
+        var run = await EnfileirarAsync(chat.Id, "builtin:goal");
+
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs[0].Status, Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloads = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.Goal)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .ToListAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(payloads.Count(p => p.Contains(
+                "\"transition\":\"continuation\"")), Is.EqualTo(2));
+            Assert.That(payloads.Count(p => p.Contains(
+                "\"transition\":\"limit_reached\"")), Is.EqualTo(1));
+        });
     }
 
     /// <summary>

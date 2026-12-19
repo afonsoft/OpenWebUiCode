@@ -89,6 +89,41 @@ public static class ChatRunEndpoints
     }
 
     /// <summary>
+    /// Acrescenta tools read-only declaradas por um command builtin confiável.
+    /// O contrato é aditivo: preserva a seleção do usuário, nunca amplia um
+    /// agente com allowlist explícita (ex.: review/ship/steward restritos) e
+    /// não concede capabilities de escrita/execução a partir de metadata.
+    /// </summary>
+    private static IReadOnlyList<string>? AddRequiredCommandTools(
+        BuiltinToolRegistry builtins, RepoEntry? entry,
+        IReadOnlyList<string>? toolIds, bool hasExplicitAgentContract)
+    {
+        if (entry?.RequiredTools is not { Count: > 0 } required
+            || entry.Scope != "builtin"
+            || hasExplicitAgentContract)
+        {
+            return toolIds;
+        }
+
+        List<string> result = toolIds is null ? [] : [.. toolIds];
+        foreach (var raw in required)
+        {
+            var bare = PermissionRuleset.BuiltinName(raw);
+            if (builtins.TierOfName(bare) is not ApprovalTier.Read)
+            {
+                continue;
+            }
+            var executable = $"{BuiltinToolRegistry.IdPrefix}{bare}";
+            if (!result.Any(id => string.Equals(id, executable, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, bare, StringComparison.OrdinalIgnoreCase)))
+            {
+                result.Add(executable);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Persiste a mensagem do usuário, cria a run queued e enfileira no
     /// dispatcher. Responde 202 + snapshot da run (o cliente abre o attach).
     /// </summary>
@@ -204,12 +239,17 @@ public static class ChatRunEndpoints
         var runParams = MergeCommandParams(
             request.Params, commandMode, commandAgentDef, commandSubagent);
 
+        var runToolIds = AddRequiredCommandTools(
+            deps.Builtins, command?.Entry,
+            ResolveCommandAgentToolIds(
+                deps.Builtins, commandAgentDef?.Tools, request.ToolIds,
+                commandAgentDef?.Source == "builtin"),
+            commandAgentDef?.Tools is { } agentTools && !agentTools.Contains("*"));
+
         var completionRequest = new ChatCompletionRequest(
             request.Model, history, Stream: true,
             FileIds: request.FileIds, Params: runParams,
-            ToolIds: ResolveCommandAgentToolIds(
-                deps.Builtins, commandAgentDef?.Tools, request.ToolIds,
-                commandAgentDef?.Source == "builtin"),
+            ToolIds: runToolIds,
             WebSearch: request.WebSearch,
             MentionPaths: request.MentionPaths);
 
@@ -404,7 +444,7 @@ public static class ChatRunEndpoints
     /// <summary>Command expandido + overrides resolvidos (RF-003/RF-004).</summary>
     private sealed record ExpandedCommand(
         EnqueueChatRunRequest Request, AgentDefinition? AgentDef,
-        string? Mode, bool Subagent);
+        string? Mode, bool Subagent, RepoEntry Entry);
 
     /// <summary>Submit via command: expande o template e resolve os overrides
     /// de agent/mode/model do frontmatter. Erros → 400/404.</summary>
@@ -440,7 +480,7 @@ public static class ChatRunEndpoints
                 Content = expanded.Prompt,
                 Model = expanded.Model ?? agentDef?.Model ?? request.Model,
             },
-            agentDef, expanded.Mode, expanded.Subagent), null);
+            agentDef, expanded.Mode, expanded.Subagent, expanded.Entry), null);
     }
 
     /// <summary>Metadados dos anexos do envio — só arquivos do dono (RF-003).</summary>
