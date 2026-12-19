@@ -1009,6 +1009,13 @@ public sealed class DevPipelineService(
             return await IssueAsync(state, step,
                 $"args inválidos p/ '{bare}' — JSON malformado");
         }
+        if (builtin is IBuiltinExplicitApprovalTool explicitApproval
+            && explicitApproval.RequiresExplicitApproval(argsEl))
+        {
+            return await IssueAsync(state, step,
+                $"tool '{bare}' exige aprovação explícita/fresca do dono "
+                    + "e não pode executar como step server-side de workflow");
+        }
         var workdir = await repos.ResolveWorkdirAsync(
             state.UserId, state.ChildChatId, ct);
         var uploads = Path.Join(
