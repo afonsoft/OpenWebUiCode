@@ -2606,35 +2606,42 @@ public sealed class ChatRunExecutor(
     private async Task CopyAgentRunConstraintsAsync(
         string parentRunId, string childRunId, CancellationToken ct)
     {
-        if (await config.GetAsync<string?>(
+        // Usa um scope independente: o DbContext principal pode ter a filha
+        // ou mensagens queued pendentes, e cada SetAsync do ConfigService faz
+        // SaveChanges. Isolar a escrita garante que a filha só seja rastreada
+        // depois que as constraints já estão persistidas.
+        using var scope = scopes.CreateScope();
+        var constraintConfig = scope.ServiceProvider
+            .GetRequiredService<ConfigService>();
+        if (await constraintConfig.GetAsync<string?>(
                 $"r:{parentRunId}:agent.spawns", null, ct) is { } spawns)
         {
-            await config.SetAsync($"r:{childRunId}:agent.spawns", spawns, ct);
+            await constraintConfig.SetAsync($"r:{childRunId}:agent.spawns", spawns, ct);
         }
-        if (await config.GetAsync<int?>(
+        if (await constraintConfig.GetAsync<int?>(
                 $"r:{parentRunId}:agent.depth", null, ct) is { } depth)
         {
-            await config.SetAsync($"r:{childRunId}:agent.depth", depth, ct);
+            await constraintConfig.SetAsync($"r:{childRunId}:agent.depth", depth, ct);
         }
-        if (await config.GetAsync<int?>(
+        if (await constraintConfig.GetAsync<int?>(
                 $"r:{parentRunId}:agent.steps", null, ct) is { } steps)
         {
-            await config.SetAsync($"r:{childRunId}:agent.steps", steps, ct);
+            await constraintConfig.SetAsync($"r:{childRunId}:agent.steps", steps, ct);
         }
-        if (await config.GetAsync<bool?>(
+        if (await constraintConfig.GetAsync<bool?>(
                 $"r:{parentRunId}:agent.stricttools", null, ct) == true)
         {
-            await config.SetAsync($"r:{childRunId}:agent.stricttools", true, ct);
+            await constraintConfig.SetAsync($"r:{childRunId}:agent.stricttools", true, ct);
         }
-        if (await config.GetAsync<bool?>(
+        if (await constraintConfig.GetAsync<bool?>(
                 $"r:{parentRunId}:agent.fork", null, ct) == true)
         {
-            await config.SetAsync($"r:{childRunId}:agent.fork", true, ct);
+            await constraintConfig.SetAsync($"r:{childRunId}:agent.fork", true, ct);
         }
-        if (await config.GetAsync<int?>(
+        if (await constraintConfig.GetAsync<int?>(
                 $"r:{parentRunId}:agent.maxtier", null, ct) is { } maxTier)
         {
-            await config.SetAsync($"r:{childRunId}:agent.maxtier", maxTier, ct);
+            await constraintConfig.SetAsync($"r:{childRunId}:agent.maxtier", maxTier, ct);
         }
     }
 
@@ -2738,10 +2745,9 @@ public sealed class ChatRunExecutor(
                 }, JsonOptions),
             CreatedAt = now,
         };
+        await CopyAgentRunConstraintsAsync(run.Id, childRun.Id, ct);
         db.ChatRuns.Add(childRun);
         await db.SaveChangesAsync(ct);
-
-        await CopyAgentRunConstraintsAsync(run.Id, childRun.Id, ct);
 
         await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
             new
@@ -4611,11 +4617,10 @@ public sealed class ChatRunExecutor(
             }, JsonOptions),
             CreatedAt = now,
         };
-        db.ChatRuns.Add(childRun);
-        await db.SaveChangesAsync(CancellationToken.None);
-
         await CopyAgentRunConstraintsAsync(
             run.Id, childRun.Id, CancellationToken.None);
+        db.ChatRuns.Add(childRun);
+        await db.SaveChangesAsync(CancellationToken.None);
 
         await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note, new
         {
