@@ -330,6 +330,15 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public void RequiresUnpreapproved_UrlNulaNaoFechaRunComExcecao()
+    {
+        var registry = new BuiltinToolRegistry([], new ConfigurationBuilder().Build());
+
+        Assert.That(registry.RequiresUnpreauthorizedExplicitApproval(
+            new Tool { Id = "tool-null-url" }, "{}"), Is.False);
+    }
+
+    [Test]
     public void NormalizeArgs_DesembrulhaStringDoubleEncoded()
     {
         // Modelos (ex.: Gemini) às vezes emitem arguments como string JSON
