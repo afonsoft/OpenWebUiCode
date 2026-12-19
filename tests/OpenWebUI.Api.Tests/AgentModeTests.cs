@@ -374,6 +374,24 @@ public class AgentModeTests
     }
 
     [Test]
+    public void ArgPattern_EvalCreateRun_EscopadaAoPayloadExato()
+    {
+        var args = """{"op":"create_run","datasetId":"ds","modelId":"m","k":2}""";
+        var otherK = """{"op":"create_run","datasetId":"ds","modelId":"m","k":3}""";
+
+        var pattern = PermissionRuleset.ArgPattern("builtin:eval_harness", args);
+        Assert.Multiple(() =>
+        {
+            Assert.That(pattern, Does.StartWith("eval:create_run:"));
+            Assert.That(pattern, Is.Not.EqualTo("*"));
+            Assert.That(PermissionRuleset.ArgPattern("builtin:eval_harness", otherK),
+                Is.Not.EqualTo(pattern));
+            Assert.That(PermissionRuleset.ArgPattern("builtin:eval_harness", """{"op":"results"}"""),
+                Is.EqualTo("eval:results"));
+        });
+    }
+
+    [Test]
     public void ArgPattern_OutrasTools_Curinga() =>
         Assert.That(PermissionRuleset.ArgPattern("code_interpreter", "{}"), Is.EqualTo("*"));
 
