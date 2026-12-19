@@ -27,6 +27,7 @@ public sealed class ChatRunApprovals
         string ChatId,
         string ToolName,
         string ArgPattern,
+        bool CanRemember,
         TaskCompletionSource<ApprovalResult> Completion,
         object? AskedPayload);
 
@@ -57,24 +58,15 @@ public sealed class ChatRunApprovals
         _pending.ContainsKey(Key(runId, callId));
 
     /// <summary>
-    /// Nome da tool da call pendente (para persistir override no
-    /// "aprova sempre"), null quando não há pendência.
-    /// </summary>
-    public Task<string?> PendingToolNameAsync(string runId, string callId) =>
-        Task.FromResult(_pending.TryGetValue(Key(runId, callId), out var p)
-            ? p.ToolName
-            : null);
-
-    /// <summary>
     /// Tool + padrão de argumentos da call pendente — usado para gravar a
     /// <c>SavedApproval</c> durável quando o dono decide com "sempre"
     /// (SPEC-20261018-permissions-v2 RF-002).
     /// </summary>
-    public Task<(string ToolName, string ArgPattern)?> PendingInfoAsync(
+    public Task<(string ToolName, string ArgPattern, bool CanRemember)?> PendingInfoAsync(
         string runId, string callId) =>
         Task.FromResult(_pending.TryGetValue(Key(runId, callId), out var p)
-            ? (p.ToolName, p.ArgPattern)
-            : ((string, string)?)null);
+            ? (p.ToolName, p.ArgPattern, p.CanRemember)
+            : ((string, string, bool)?)null);
 
     /// <summary>
     /// Payload do evento <c>approval_asked</c>/<c>question_asked</c> da call
@@ -108,9 +100,9 @@ public sealed class ChatRunApprovals
     public async Task<ApprovalResult> WaitAsync(
         string runId, string chatId, string callId, string toolName,
         CancellationToken ct, string argPattern = "*",
-        object? askedPayload = null)
+        object? askedPayload = null, bool canRemember = true)
     {
-        var pending = new Pending(chatId, toolName, argPattern,
+        var pending = new Pending(chatId, toolName, argPattern, canRemember,
             new TaskCompletionSource<ApprovalResult>(
                 TaskCreationOptions.RunContinuationsAsynchronously),
             askedPayload);
@@ -153,7 +145,7 @@ public sealed class ChatRunApprovals
             return false;
         }
 
-        if (remember && approved)
+        if (remember && approved && pending.CanRemember)
         {
             _remembered.GetOrAdd(chatId, _ => new ConcurrentDictionary<
                     string, ConcurrentDictionary<string, bool>>(StringComparer.Ordinal))

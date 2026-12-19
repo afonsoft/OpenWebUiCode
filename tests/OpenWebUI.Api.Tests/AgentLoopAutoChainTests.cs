@@ -794,12 +794,39 @@ public class AgentLoopAutoChainTests
             await Task.Delay(200);
         }
         var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
-        Assert.That(asked?.ArgsPreview, Does.Contain("3 cases × k=1 = 3"),
-            "o dono precisa ver o volume cobrável antes de aprovar.");
-        Assert.That(approvals.Resolve(run.Id, chat.Id, "call-eval",
-            approved: true, remember: false, message: null), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(asked?.ArgsPreview, Does.Contain("3 cases × k=1 = 3"),
+                "o dono precisa ver o volume cobrável antes de aprovar.");
+            Assert.That(asked?.CanRemember, Is.False,
+                "execução cobrável não pode virar grant por um clique.");
+        });
+        var decision = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-eval",
+            new RunApprovalDecisionRequest("approve", Remember: true));
+        Assert.That(decision.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await decision.Content.ReadAsStringAsync());
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
         Assert.That(runs[0].Status, Is.EqualTo(ChatRunStatus.Completed));
+
+        var second = await EnfileirarAsync(chat.Id, "builtin:eval_harness");
+        limite = DateTime.UtcNow.AddSeconds(5);
+        while (!approvals.PendingChatIds().Contains(chat.Id))
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var status = await db.ChatRuns.AsNoTracking()
+                .Where(r => r.Id == second.Id)
+                .Select(r => r.Status)
+                .SingleAsync();
+            Assert.That(status, Is.Not.EqualTo(ChatRunStatus.Completed),
+                "remember de uma aprovação paga não pode liberar repetições sem novo consentimento.");
+            Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                "a repetição de create_run deveria pedir nova aprovação explícita.");
+            await Task.Delay(200);
+        }
+        Assert.That(approvals.Resolve(second.Id, chat.Id, "call-eval",
+            approved: false, remember: false, message: null), Is.True);
     }
 
     /// <summary>Regressão: override "prompt" do dono não pode estacionar

@@ -3620,7 +3620,8 @@ public sealed class ChatRunExecutor(
     /// <summary>Parâmetros da espera de aprovação (S107).</summary>
     private sealed record ApprovalWait(
         string RunId, string ChatId, string CallId, string ToolName,
-        string ArgPattern, object? AskedPayload, string? UserId);
+        string ArgPattern, object? AskedPayload, string? UserId,
+        bool CanRemember = true);
 
     /// <summary>
     /// Aguarda approval de forma assíncrona.
@@ -3632,10 +3633,10 @@ public sealed class ChatRunExecutor(
         if (interval <= 0)
         {
             return await approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
-                w.ToolName, ct, w.ArgPattern, w.AskedPayload);
+                w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
         }
         var wait = approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
-            w.ToolName, ct, w.ArgPattern, w.AskedPayload);
+            w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
         var delay = TimeSpan.FromSeconds(interval);
         var model = w.RunId is null ? null : ModelOfRun(w.RunId);
         while (!wait.IsCompleted)
@@ -3771,14 +3772,16 @@ public sealed class ChatRunExecutor(
         };
         broadcaster.Publish(run.Id,
             $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
-        var asked = new RunApprovalAskedEvent(call.Id, call.Name, kind, argsPreview);
+        var canRemember = !builtins.RequiresExplicitApproval(tool, call.ArgumentsJson);
+        var asked = new RunApprovalAskedEvent(
+            call.Id, call.Name, kind, argsPreview, canRemember);
         broadcaster.Publish(run.Id,
             $"event: approval_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
         await KickAdvisorAsync(run, "pause", builtinContext, ct);
         var result = await WaitApprovalAsync(
             new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
                 PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
-                asked, run.UserId), ct);
+                asked, run.UserId, canRemember), ct);
         var message = string.IsNullOrWhiteSpace(result.Message)
             ? null
             : Scrub(Truncate(result.Message, PreviewChars));

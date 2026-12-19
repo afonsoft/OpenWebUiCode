@@ -1270,30 +1270,29 @@ public static class ChatRunEndpoints
         }
 
         var approved = request.Decision == "approve";
+        var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
+        var canRemember = pending?.CanRemember != false;
+        var effectiveRemember = request.Remember && canRemember;
+        var effectiveRememberPersist = request.RememberPersist && canRemember;
         // "Sempre para esta tool" (SPEC-20261013-approval-tiers RF-004):
         // grava override persistente allow para o usuário, além do
         // remember da sessão resolvido abaixo.
-        if (approved && request.RememberPersist)
+        if (approved && effectiveRememberPersist && pending is { } persistInfo)
         {
-            var pendingTool = await deps.Approvals.PendingToolNameAsync(run.Id, callId);
-            if (pendingTool is not null)
-            {
-                await deps.ToolOverrides.MergeAsync(user.Id,
-                    new Dictionary<string, string?>
-                    { [PermissionRuleset.BuiltinName(pendingTool)] = "allow" }, ct);
-            }
+            await deps.ToolOverrides.MergeAsync(user.Id,
+                new Dictionary<string, string?>
+                { [PermissionRuleset.BuiltinName(persistInfo.ToolName)] = "allow" }, ct);
         }
         // "Sempre" (SPEC-20261018-permissions-v2 RF-002): grava a
         // SavedApproval durável por (userId, workdir, tool, argPattern) —
         // approve → allow, deny → deny (rejeição durável revogável).
-        if (request.Remember)
+        if (effectiveRemember)
         {
             await PersistSavedApprovalAsync(deps, user, run, callId, approved, ct);
         }
         // A mensagem vai mesmo em approve: no ask_user a resposta do dono
         // é justamente decision=approve + message (RF-005); numa aprovação
         // comum, message em approve é ignorada pelo gate.
-        var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
         // Resolve o workdir antes de consumir a pendência, ainda com o ct da
         // request; o append pós-resolve usa None para uma desconexão do
         // cliente não transformar uma decisão já aplicada em erro sem auditoria.
@@ -1317,7 +1316,7 @@ public static class ChatRunEndpoints
             }
         }
         if (!deps.Approvals.Resolve(
-                run.Id, run.ChatId, callId, approved, request.Remember,
+                run.Id, run.ChatId, callId, approved, effectiveRemember,
                 request.Message))
         {
             return Results.NotFound(new { detail = "Aprovação não está pendente." });
@@ -1340,8 +1339,8 @@ public static class ChatRunEndpoints
                     tool,
                     argPattern = info.ArgPattern,
                     approved,
-                    remember = request.Remember,
-                    rememberPersist = request.RememberPersist,
+                    remember = effectiveRemember,
+                    rememberPersist = effectiveRememberPersist,
                     workdir = decisionWorkdir,
                     action,
                     resource = $"{tool}:{info.ArgPattern}",

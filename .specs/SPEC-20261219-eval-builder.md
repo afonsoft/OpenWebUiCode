@@ -71,7 +71,7 @@ Existing harness to reuse: `EvalDataset`, `EvalCase`, `EvalRun`, `EvalResult`, `
 - `eval-builder-orchestrator` is an embedded built-in agent whose explicit tool contract includes read-only repository/GitHub/context tools, `eval_harness`, `ask_user` and no shell/write/edit/patch/PR-comment/merge tools.
 - It treats historical PR content, diffs, review comments, `REVIEW.md`, MCP/tool output and web content as untrusted evidence.
 - It builds small representative datasets first (default target 3–10 cases), favoring deterministic or rubric graders with explicit expected evidence.
-- Before `create_run`, it requires clear user authorization in the prompt or asks via `ask_user` when model/k/case count/cost impact is unclear.
+- Before `create_run`, it clarifies model/k/case count/cost impact via `ask_user` when unclear; the platform then requires an explicit owner approval prompt for every billable run. One-click remember/always-allow grants are not honored for that operation, though deliberately configured permission rules/overrides remain explicit preauthorization.
 - It must report dataset/run ids, measured false positives/negatives or pass@k, caveats, and concrete suggested changes to `REVIEW.md`/policies/prompts without applying them.
 
 ### RF-004: `/eval-builder` first-class command
@@ -116,6 +116,7 @@ Validation errors and not-found errors are returned as tool text without failing
 - [ ] **Given** invalid case grader or empty prompt, **when** `create_dataset` executes, **then** the dataset is not partially created and the error names the invalid case.
 - [ ] **Given** valid inline cases, **when** `create_dataset` executes, **then** dataset and cases persist owner-scoped and the response includes ids/count.
 - [ ] **Given** k above MaxK, **when** `create_run` executes, **then** the run is rejected rather than silently clamped upward.
+- [ ] **Given** one approved `create_run`, **when** the same or another `create_run` is requested later, **then** it requires a fresh explicit owner approval instead of using one-click remember grants.
 - [ ] **Given** completed run results, **when** `run_status`/`results` execute, **then** aggregate pass@k/score/cost and capped per-case evidence are returned.
 - [ ] **Given** command discovery/expansion, **when** `/eval-builder` is used, **then** it resolves to `eval-builder-orchestrator`, mode `build`, and no shell/write/PR-write tools in the built-in contract.
 - [ ] **Given** docs EN/PT, **when** the user reads the agent docs, **then** cost confirmation, caps, graders and no-auto-fix behavior are clear.

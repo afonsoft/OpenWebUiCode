@@ -662,8 +662,10 @@ compare with a baseline. Because `create_run` can consume billable model usage
 and execute the selected target toolset, the tool is approval-tier `Exec` and
 the orchestrator uses `ask_user` to clarify the exact cases × k scope when
 the request does not already specify it, and `create_run` still requires an
-explicit owner approval prompt even in autonomous presets unless the owner
-preauthorized the tool by rule/override. Use `exact`/`contains`/`regex` for
+explicit owner approval prompt in autonomous presets unless the owner
+preauthorized the tool by rule/override. One-click remember grants are not
+offered or honored for billable eval runs; every run needs a fresh decision.
+Use `exact`/`contains`/`regex` for
 objective answers, `rubric` for semantic review findings and `trajectory` for
 tool-use or permission-boundary behavior. The final report proposes changes
 to `REVIEW.md`, prompts or policies from measured false positives/negatives,
