@@ -53,12 +53,11 @@ public class ScmLoopBuiltinToolTests
         // cada push/open_pr passa por decisão fresca do dono; ações locais ou
         // read-only seguem o gate normal.
         var wrapper = new DeliveryScmBuiltinTool(Tool());
-        var explicitApproval = wrapper as IBuiltinExplicitApprovalTool;
+        IBuiltinExplicitApprovalTool explicitApproval = wrapper;
 
         Assert.Multiple(() =>
         {
-            Assert.That(explicitApproval, Is.Not.Null);
-            Assert.That(explicitApproval!.AllowsDurablePreauthorization, Is.False,
+            Assert.That(explicitApproval.AllowsDurablePreauthorization, Is.False,
                 "push/open_pr exigem consentimento fresco mesmo com regra allow.");
             Assert.That(explicitApproval.RequiresExplicitApproval(
                 Args("""{"action":"push"}""")), Is.True);
@@ -107,7 +106,7 @@ public class ScmLoopBuiltinToolTests
         var wrapper = new DeliveryScmBuiltinTool(Tool());
 
         var result = await wrapper.ExecuteAsync(
-            Args("""{"action":"status"}"""), Ctx(dir), default);
+            Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -167,7 +166,7 @@ public class ScmLoopBuiltinToolTests
         var bare = Path.Join(_root, "remote.git");
         Git(_root, "init", "--bare", bare);
         Git(dir, "remote", "add", "origin", bare);
-        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), default);
+        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), CancellationToken.None);
         Assert.That(push.Refused, Is.False, push.Text);
         Assert.That(Meta(push).GetProperty("data").GetProperty("remote").GetString(), Is.EqualTo("origin"));
         Assert.That(Meta(push).GetProperty("data").GetProperty("refspec").GetString(), Does.StartWith("HEAD:"));
@@ -273,7 +272,7 @@ public class ScmLoopBuiltinToolTests
         File.WriteAllText(Path.Join(dir, "x.txt"), "x");
         var tool = Tool();
         var commit = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
-        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), default);
+        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(commit.Refused, Is.True);
@@ -287,7 +286,7 @@ public class ScmLoopBuiltinToolTests
     {
         var dir = await NewRepoAsync();
         Git(dir, "remote", "add", "origin", "https://tokenuser:secret123@github.com/acme/repo.git");
-        var status = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        var status = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
         var json = JsonSerializer.Serialize(status.Result);
         Assert.Multiple(() =>
         {
@@ -298,7 +297,7 @@ public class ScmLoopBuiltinToolTests
         });
 
         Git(dir, "remote", "set-url", "origin", "ssh://tokenuser:secret123@github.com/acme/repo.git");
-        var sshStatus = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        var sshStatus = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
         var sshJson = JsonSerializer.Serialize(sshStatus.Result);
         Assert.Multiple(() =>
         {
@@ -364,7 +363,7 @@ public class ScmLoopBuiltinToolTests
         File.WriteAllText(Path.Join(dir, "x.txt"), "x");
         await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
         Git(dir, "remote", "add", "origin", "https://tokenuser:secret123@github.invalid/acme/repo.git");
-        var result = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), default);
+        var result = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), CancellationToken.None);
         var json = JsonSerializer.Serialize(result.Result) + result.Text;
         Assert.Multiple(() =>
         {
@@ -646,7 +645,7 @@ public class ScmLoopBuiltinToolTests
     public async Task ScmLoop_Status_InferDefaultBranchENaoRepoEstruturado()
     {
         var dir = await NewRepoAsync();
-        var status = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        var status = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(status.Refused, Is.False, status.Text);
@@ -1114,7 +1113,7 @@ public class ScmLoopBuiltinToolTests
         var stagedSecret = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
         Git(dir, "reset");
         var nothingStaged = await tool.ExecuteAsync(
-            Args("""{"action":"commit","message":"x","all":false}"""), Ctx(dir), default);
+            Args("""{"action":"commit","message":"x","all":false}"""), Ctx(dir), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -1178,7 +1177,7 @@ public class ScmLoopBuiltinToolTests
         };
         foreach (var (json, expected) in cases)
         {
-            var result = await tool.ExecuteAsync(Args(json), Ctx(dir), default);
+            var result = await tool.ExecuteAsync(Args(json), Ctx(dir), CancellationToken.None);
             Assert.That(result.Text, Does.Contain(expected), expected);
         }
         var nonString = await tool.ExecuteAsync(
@@ -1201,12 +1200,12 @@ public class ScmLoopBuiltinToolTests
             File.WriteAllText(Path.Join(dir, new string('f', 65) + i + ".txt"), "x");
         }
         Git(dir, "add", "-A");
-        var large = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","all":false}"""), Ctx(dir), default);
+        var large = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","all":false}"""), Ctx(dir), CancellationToken.None);
         Assert.That(large.Text, Does.Contain("grande demais"));
 
         Git(dir, "reset", "--hard", "HEAD");
         Git(dir, "checkout", "--detach", "HEAD");
-        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), default);
+        var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), CancellationToken.None);
         Assert.That(push.Text, Does.Contain("HEAD detached"));
     }
 
@@ -1216,12 +1215,12 @@ public class ScmLoopBuiltinToolTests
         var dir = await NewRepoAsync();
         Git(dir, "branch", "-M", "develop");
         Git(dir, "config", "init.defaultBranch", "trunk");
-        var configured = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        var configured = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
         Assert.That(Meta(configured).GetProperty("data").GetProperty("defaultBranch").GetString(), Is.EqualTo("trunk"));
 
         Git(dir, "update-ref", "refs/remotes/origin/trunk", "HEAD");
         Git(dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
-        var remoteHead = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), default);
+        var remoteHead = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
         Assert.That(Meta(remoteHead).GetProperty("data").GetProperty("defaultBranch").GetString(), Is.EqualTo("trunk"));
     }
 
@@ -1244,14 +1243,14 @@ public class ScmLoopBuiltinToolTests
         };
         foreach (var json in cases)
         {
-            var result = await tool.ExecuteAsync(Args(json), Ctx(dir), default);
+            var result = await tool.ExecuteAsync(Args(json), Ctx(dir), CancellationToken.None);
             Assert.That(result.Text, Does.Contain("repositório git"), json);
         }
     }
 
     private async Task<string> NewRepoAsync()
     {
-        var dir = await _repos.ResolveWorkdirAsync("u1", "c1", default);
+        var dir = await _repos.ResolveWorkdirAsync("u1", "c1", CancellationToken.None);
         Git(dir, "config", "user.email", "t@t");
         Git(dir, "config", "user.name", "T");
         File.WriteAllText(Path.Join(dir, "README.md"), "x");
@@ -1288,7 +1287,7 @@ public class ScmLoopBuiltinToolTests
 
     private ScmLoopBuiltinTool Tool(StubHttpHandler? http = null)
     {
-        if (http is not null) _config.SetAsync("u:u1:github.token", "tok", default).GetAwaiter().GetResult();
+        if (http is not null) _config.SetAsync("u:u1:github.token", "tok", CancellationToken.None).GetAwaiter().GetResult();
         return new ScmLoopBuiltinTool(_repos,
             new GitHubService(new StubHttpFactory(http ?? new StubHttpHandler()), _config), _config);
     }

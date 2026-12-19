@@ -12,7 +12,7 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 public sealed class DeliveryScmBuiltinTool(ScmLoopBuiltinTool inner)
     : IBuiltinChatTool, IBuiltinExplicitApprovalTool
 {
-    private static readonly HashSet<string> s_allowed = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> SAllowed = new(StringComparer.Ordinal)
     {
         "status", "prepare_branch", "commit", "push", "open_pr", "checks",
         "sync_branch", "conflict_status", "finish_sync", "abort_sync", "split_plan",
@@ -74,7 +74,7 @@ public sealed class DeliveryScmBuiltinTool(ScmLoopBuiltinTool inner)
             && el.ValueKind == JsonValueKind.String
                 ? el.GetString()
                 : null;
-        if (string.IsNullOrWhiteSpace(action) || !s_allowed.Contains(action))
+        if (string.IsNullOrWhiteSpace(action) || !SAllowed.Contains(action))
         {
             var shown = string.IsNullOrWhiteSpace(action) ? "(vazia)" : action;
             return new BuiltinToolResult(
