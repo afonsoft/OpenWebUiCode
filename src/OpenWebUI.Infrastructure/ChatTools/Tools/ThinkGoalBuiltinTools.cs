@@ -200,6 +200,7 @@ public sealed class GoalBuiltinTool(
                 goal,
                 continuations = state.Continuations,
                 maxContinuations = max,
+                updatedAt = state.UpdatedAt,
             }, ct);
         return new BuiltinToolResult(
             $"Objetivo ativo definido: {goal}",
@@ -246,6 +247,7 @@ public sealed class GoalBuiltinTool(
                 completed.Continuations,
                 completed.MaxContinuations,
                 evidence,
+                updatedAt = completed.UpdatedAt,
             }, ct);
         return new BuiltinToolResult(
             $"Objetivo concluído com evidência: {state.Goal}",

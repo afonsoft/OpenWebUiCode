@@ -571,6 +571,7 @@ public sealed class ChatRunExecutor(
                     limited.Goal,
                     limited.Continuations,
                     limited.MaxContinuations,
+                    updatedAt = limited.UpdatedAt,
                 }, ct);
             await PublishPhaseAsync(run, "goal",
                 $"goal limit reached ({limited.Continuations}/{limited.MaxContinuations})");
@@ -591,6 +592,7 @@ public sealed class ChatRunExecutor(
                 continued.Goal,
                 continued.Continuations,
                 continued.MaxContinuations,
+                updatedAt = continued.UpdatedAt,
             }, ct);
         await PublishPhaseAsync(run, "goal",
             $"goal continuation {next}/{continued.MaxContinuations}");

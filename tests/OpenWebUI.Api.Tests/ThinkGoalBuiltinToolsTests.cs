@@ -46,7 +46,7 @@ public sealed class ThinkGoalBuiltinToolsTests
     {
         var tool = new ThinkBuiltinTool();
         var r = await tool.ExecuteAsync(
-            Args("""{"thought":"analisar antes de mutar"}"""), Ctx, default);
+            Args("""{"thought":"analisar antes de mutar"}"""), Ctx, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r.Text, Does.Contain("registrada"));
@@ -61,7 +61,7 @@ public sealed class ThinkGoalBuiltinToolsTests
     public async Task Think_SemThought_PedeParametro()
     {
         var tool = new ThinkBuiltinTool();
-        var r = await tool.ExecuteAsync(Args("{}"), Ctx, default);
+        var r = await tool.ExecuteAsync(Args("{}"), Ctx, CancellationToken.None);
         Assert.That(r.Text, Does.Contain("thought"));
     }
 
@@ -70,7 +70,7 @@ public sealed class ThinkGoalBuiltinToolsTests
     {
         var tool = new ThinkBuiltinTool();
         var r = await tool.ExecuteAsync(
-            Args($$"""{"thought":"{{new string('x', 3000)}}"}"""), Ctx, default);
+            Args($$"""{"thought":"{{new string('x', 3000)}}"}"""), Ctx, CancellationToken.None);
         var json = JsonSerializer.Serialize(r.Result);
         Assert.That(JsonDocument.Parse(json).RootElement
             .GetProperty("thought").GetString()!.Length, Is.LessThan(2100));
@@ -83,7 +83,7 @@ public sealed class ThinkGoalBuiltinToolsTests
         await using var _ = db;
 
         var r = await tool.ExecuteAsync(
-            Args("""{"goal":"migrar o layout mobile"}"""), Ctx, default);
+            Args("""{"goal":"migrar o layout mobile"}"""), Ctx, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -92,7 +92,7 @@ public sealed class ThinkGoalBuiltinToolsTests
             Assert.That(r.Refused, Is.False);
         });
         var state = await config.GetAsync<GoalExecutionState?>(
-            GoalExecutionState.KeyFor("r1"), null, default);
+            GoalExecutionState.KeyFor("r1"), null);
         Assert.Multiple(() =>
         {
             Assert.That(state, Is.Not.Null);
@@ -108,13 +108,13 @@ public sealed class ThinkGoalBuiltinToolsTests
         var (tool, config, db) = NewGoal();
         await using var _ = db;
         await tool.ExecuteAsync(
-            Args("""{"goal":"terminar migration"}"""), Ctx, default);
+            Args("""{"goal":"terminar migration"}"""), Ctx, CancellationToken.None);
 
         var r = await tool.ExecuteAsync(
-            Args("""{"action":"complete"}"""), Ctx, default);
+            Args("""{"action":"complete"}"""), Ctx, CancellationToken.None);
 
         var state = await config.GetAsync<GoalExecutionState?>(
-            GoalExecutionState.KeyFor("r1"), null, default);
+            GoalExecutionState.KeyFor("r1"), null);
         Assert.Multiple(() =>
         {
             Assert.That(r.Text, Does.Contain("evidence"));
@@ -129,14 +129,14 @@ public sealed class ThinkGoalBuiltinToolsTests
         var (tool, config, db) = NewGoal();
         await using var _ = db;
         await tool.ExecuteAsync(
-            Args("""{"goal":"validar parser"}"""), Ctx, default);
+            Args("""{"goal":"validar parser"}"""), Ctx, CancellationToken.None);
 
         var r = await tool.ExecuteAsync(
             Args("""{"action":"complete","evidence":"testes ParserTests passaram"}"""),
-            Ctx, default);
+            Ctx, CancellationToken.None);
 
         var state = await config.GetAsync<GoalExecutionState?>(
-            GoalExecutionState.KeyFor("r1"), null, default);
+            GoalExecutionState.KeyFor("r1"), null);
         var events = await db.ChatRunEvents
             .Where(e => e.RunId == "r1" && e.Type == RunEventWriter.Types.Goal)
             .ToListAsync();
@@ -157,7 +157,7 @@ public sealed class ThinkGoalBuiltinToolsTests
         await using var _ = db;
 
         var r = await tool.ExecuteAsync(
-            Args("""{"action":"status"}"""), Ctx, default);
+            Args("""{"action":"status"}"""), Ctx, CancellationToken.None);
 
         var json = JsonSerializer.Serialize(r.Result);
         Assert.Multiple(() =>
@@ -173,15 +173,14 @@ public sealed class ThinkGoalBuiltinToolsTests
         var (tool, config, db) = NewGoal();
         await using var _ = db;
         await config.SetAsync(GoalExecutionState.KeyFor("r1"),
-            new GoalExecutionState("antigo", "active", 2, 3, null, 1),
-            default);
+            new GoalExecutionState("antigo", "active", 2, 3, null, 1));
 
         await tool.ExecuteAsync(
             Args("""{"goal":"novo objetivo","maxContinuations":5}"""),
-            Ctx, default);
+            Ctx, CancellationToken.None);
 
         var state = await config.GetAsync<GoalExecutionState?>(
-            GoalExecutionState.KeyFor("r1"), null, default);
+            GoalExecutionState.KeyFor("r1"), null);
         Assert.Multiple(() =>
         {
             Assert.That(state!.Goal, Is.EqualTo("novo objetivo"));
@@ -198,10 +197,10 @@ public sealed class ThinkGoalBuiltinToolsTests
         await using var _ = db;
 
         await tool.ExecuteAsync(
-            Args("""{"goal":"x","maxContinuations":99}"""), Ctx, default);
+            Args("""{"goal":"x","maxContinuations":99}"""), Ctx, CancellationToken.None);
 
         var state = await config.GetAsync<GoalExecutionState?>(
-            GoalExecutionState.KeyFor("r1"), null, default);
+            GoalExecutionState.KeyFor("r1"), null);
         Assert.That(state!.MaxContinuations, Is.EqualTo(5));
     }
 
@@ -213,7 +212,7 @@ public sealed class ThinkGoalBuiltinToolsTests
         var semRun = Ctx with { RunId = null };
 
         var r = await tool.ExecuteAsync(
-            Args("""{"goal":"x"}"""), semRun, default);
+            Args("""{"goal":"x"}"""), semRun, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -227,7 +226,7 @@ public sealed class ThinkGoalBuiltinToolsTests
     {
         var (tool, _, db) = NewGoal();
         await using var _ = db;
-        var r = await tool.ExecuteAsync(Args("""{"goal":"  "}"""), Ctx, default);
+        var r = await tool.ExecuteAsync(Args("""{"goal":"  "}"""), Ctx, CancellationToken.None);
         Assert.That(r.Text, Does.Contain("goal"));
     }
 

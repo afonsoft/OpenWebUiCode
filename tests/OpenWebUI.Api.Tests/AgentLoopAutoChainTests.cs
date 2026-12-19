@@ -883,7 +883,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "goal_never_complete";
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         var run = await EnfileirarAsync(chat.Id, "builtin:goal");
 
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
