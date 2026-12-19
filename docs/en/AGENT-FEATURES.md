@@ -618,6 +618,7 @@ templates uses shell expansion or contains credentials.
 | `/ship [target]` | `build` | Guides validation, branch, commit, push, PR creation and initial CI observation through structured SCM, without merging. |
 | `/steward [target]` | `build` | Observes PR CI/review/conflicts first, classifies issues and proposes or applies only explicitly approved minimal fixes, without merging. |
 | `/goal <objective>` | `build` | Declares a run-scoped executable objective, intercepts early stop attempts within a bounded continuation budget and requires concrete completion evidence. |
+| `/batch <task>` | `build` | Decomposes a genuinely parallelizable task into 5-30 independent units, requires human approval of the exact plan before fan-out and runs approved workers in isolated chats/worktrees. |
 | `/deep-research <question>` | `plan` | Cross-checks current primary/official sources and returns a concise cited report. |
 | `/doctor [target]` | `plan` | Read-only diagnosis of agent/workspace instructions, validation, hooks, permissions and setup gaps. |
 | `/init [target]` | `build` | Creates or improves concise agent instructions; existing content requires a proposed diff and confirmation before overwrite. |
@@ -686,6 +687,30 @@ transition is appended to the run's durable audit events. In v1 the evidence is
 agent-reported rather than independently judged by a second model; the feature
 prevents premature stops and bounded silent loops, but it is not proof that a
 subjective objective is objectively true.
+
+`/batch` uses the `builtin:batch` facade instead of asking the model to write
+raw workflow JSON. The facade validates the objective, shared context and 5-30
+units server-side, then always builds the same ordered workflow: an
+`approve-plan` gate, the `fanout` parallel step, optional deterministic
+validation and optional consolidation. The gate displays the exact unit
+instructions and file hints. Rejecting it, or simply not answering it, prevents
+every worker from starting; approval resumes through the existing
+`dev_pipeline op=answer` flow. In autonomous presets that answer requires a
+fresh owner approval and cannot be preauthorized by durable grants. Workers use
+sibling chats and isolated worktrees, and the orchestrator merges their work into the child workspace; like the underlying parallel workflow step, batch fan-out requires a repository binding.
+File lists are scope hints, not hard filesystem enforcement. Successful
+parallel steps also record a deterministic aggregate summary under the step
+key, and workflow prompts can interpolate it with `{summary:key}` while the
+existing `{results:key}` keeps verdict-first behavior. Free-text plan fields
+with invisible/control Unicode are rejected before approval, and worker-generated
+summary/board content is interpolated inside `untrusted_input` with closing-tag
+escape neutralized.
+
+The command intentionally has no restrictive embedded orchestrator agent:
+workflow workers inherit the parent run toolset, so a narrowed orchestrator
+contract would also narrow the workers that need to edit. The v1 never commits,
+pushes, opens a PR or merges to `main`; inspect the merged result and use the
+normal review/ship flow afterward.
 
 `/ship` uses the embedded `ship-orchestrator` agent. It is approval-first and
 uses `builtin:delivery_scm`, a restricted facade over the structured SCM loop,

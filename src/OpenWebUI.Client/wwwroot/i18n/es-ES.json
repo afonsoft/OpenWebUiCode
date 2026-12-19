@@ -1591,5 +1591,6 @@
   "chat.slash_perm_suggestions_readonly": "Sugerencias de solo lectura: nada se aplicó ni cambió. Crea la regla explícitamente en Settings → Permissions si la quieres.",
   "chat.cmd_pack_ship": "Guiar validación, rama, PR y CI sin fusionar",
   "chat.cmd_pack_steward": "Observar CI y revisiones del PR y aplicar correcciones aprobadas",
-  "chat.cmd_pack_goal": "Perseguir un objetivo con continuaciones limitadas y evidencia"
+  "chat.cmd_pack_goal": "Perseguir un objetivo con continuaciones limitadas y evidencia",
+  "chat.cmd_pack_batch": "Guiar fan-out paralelo aprobado para una tarea grande descomponible"
 }

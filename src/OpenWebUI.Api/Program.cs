@@ -412,6 +412,7 @@ builder.Services.AddScoped<IBuiltinChatTool, ModeSwitchBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, OpenWebUI.Api.DevPipeline.DevPipelineBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, OpenWebUI.Api.DevPipeline.PipelineBoardBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, OpenWebUI.Api.DevPipeline.RunWorkflowBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, OpenWebUI.Api.DevPipeline.BatchBuiltinTool>();
 // LSP (SPEC-20261009-lsp-diagnostics): singleton dono dos processos
 // filhos + tools read-only builtin:lsp_*.
 builder.Services.AddSingleton<LspService>();

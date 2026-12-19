@@ -635,6 +635,7 @@ template embutido usa shell expansion nem contém credenciais.
 | `/ship [alvo]` | `build` | Conduz validação, branch, commit, push, criação de PR e observação inicial de CI por SCM estruturado, sem mergear. |
 | `/steward [alvo]` | `build` | Observa primeiro CI/review/conflitos do PR, classifica problemas e propõe ou aplica apenas correções mínimas explicitamente aprovadas, sem mergear. |
 | `/goal <objetivo>` | `build` | Declara objetivo executável da run, intercepta paradas precoces dentro de um orçamento limitado de continuações e exige evidência concreta de conclusão. |
+| `/batch <tarefa>` | `build` | Decompõe tarefa realmente paralelizável em 5–30 unidades independentes, exige aprovação humana do plano exato antes do fan-out e executa workers aprovados em chats/worktrees isolados. |
 | `/deep-research <pergunta>` | `plan` | Cruza fontes primárias/oficiais atuais e devolve relatório conciso com citações. |
 | `/doctor [alvo]` | `plan` | Diagnóstico read-only de instruções, validação, hooks, permissões e gaps de setup do agente/workspace. |
 | `/init [alvo]` | `build` | Cria ou melhora instruções concisas do agente; conteúdo existente exige diff proposto e confirmação antes de overwrite. |
@@ -705,6 +706,30 @@ cumulativo da run. Cada ativação, continuação, conclusão e transição
 reportada pelo próprio agente, sem juiz independente; o recurso evita paradas
 precoces e loops silenciosos ilimitados, mas não prova que um objetivo
 subjetivo seja verdade objetiva.
+
+`/batch` usa a façade `builtin:batch` em vez de pedir ao modelo para escrever
+JSON bruto de workflow. A façade valida objetivo, contexto compartilhado e
+5–30 unidades no servidor, depois constrói sempre o mesmo workflow ordenado:
+gate `approve-plan`, step paralelo `fanout`, validação determinística opcional
+e consolidação opcional. O gate mostra as instruções exatas de cada unidade e
+os hints de arquivos. Rejeitar — ou simplesmente não responder — impede que
+qualquer worker comece; a aprovação retoma pelo fluxo existente
+`dev_pipeline op=answer`. Em presets autônomos essa resposta exige nova
+aprovação do dono e não pode ser preautorizada por grants duráveis. Workers
+usam chats irmãos e worktrees isoladas, e o orquestrador mergeia o trabalho no workspace filho; como o step paralelo subjacente, o fan-out do batch exige binding de repositório. A lista de arquivos é hint
+de escopo, não enforcement rígido de filesystem. Steps paralelos bem-sucedidos
+também gravam um resumo agregado determinístico na key do step, e prompts de
+workflow podem interpolá-lo com `{summary:key}` enquanto `{results:key}`
+mantém o comportamento verdict-first. Campos livres do plano com Unicode
+invisível/de controle são rejeitados antes da aprovação, e resumo/board gerados
+por workers entram em `untrusted_input` com escape da tag de fechamento
+neutralizado.
+
+O comando intencionalmente não usa agente orquestrador embutido restritivo:
+workers do workflow herdam o toolset da run pai, então um contrato estreito do
+orquestrador também restringiria os workers que precisam editar. A v1 nunca faz
+commit ou push, não abre PR nem mergeia na `main`; inspecione o resultado mergeado e
+use o fluxo normal de review/ship depois.
 
 `/ship` usa o agente embutido `ship-orchestrator`. Ele é approval-first e usa
 `builtin:delivery_scm`, uma façade restrita sobre o loop estruturado de SCM,

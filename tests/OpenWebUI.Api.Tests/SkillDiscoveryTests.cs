@@ -51,7 +51,7 @@ public class SkillDiscoveryTests
         Assert.Multiple(() =>
         {
             Assert.That(scan.Skills, Is.Empty);
-            Assert.That(scan.Commands, Has.Count.EqualTo(10));
+            Assert.That(scan.Commands, Has.Count.EqualTo(11));
             Assert.That(scan.Commands.Select(c => c.Scope), Is.All.EqualTo("builtin"));
         });
     }
@@ -64,7 +64,7 @@ public class SkillDiscoveryTests
         Assert.Multiple(() =>
         {
             Assert.That(commands.Select(c => c.Name), Is.EquivalentTo(
-                (string[])["verify", "review", "security-review", "eval-builder", "ship", "steward", "goal", "deep-research", "doctor", "init"]));
+                (string[])["verify", "review", "security-review", "eval-builder", "ship", "steward", "goal", "batch", "deep-research", "doctor", "init"]));
             Assert.That(commands.Select(c => c.Path), Has.All.StartsWith("builtin:commands/"));
             Assert.That(commands.Single(c => c.Name == "verify").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "review").Mode, Is.EqualTo("build"));
@@ -73,6 +73,7 @@ public class SkillDiscoveryTests
             Assert.That(commands.Single(c => c.Name == "ship").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "steward").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "goal").Mode, Is.EqualTo("build"));
+            Assert.That(commands.Single(c => c.Name == "batch").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "deep-research").Mode, Is.EqualTo("plan"));
             Assert.That(commands.Single(c => c.Name == "doctor").Mode, Is.EqualTo("plan"));
             Assert.That(commands.Single(c => c.Name == "init").Mode, Is.EqualTo("build"));
@@ -103,6 +104,13 @@ public class SkillDiscoveryTests
             Assert.That(commands["goal"].Body, Does.Contain("action=complete"));
             Assert.That(commands["goal"].Body, Does.Contain("concrete evidence"));
             Assert.That(commands["goal"].RequiredTools, Is.EqualTo(new List<string> { "goal" }));
+            Assert.That(commands["batch"].Body, Does.Contain("research"));
+            Assert.That(commands["batch"].Body, Does.Contain("5-30"));
+            Assert.That(commands["batch"].Body, Does.Contain("approve-plan"));
+            Assert.That(commands["batch"].Body, Does.Contain("builtin:batch"));
+            Assert.That(commands["batch"].Body, Does.Contain("never use raw run_workflow"));
+            Assert.That(commands["batch"].Agent, Is.Null,
+                "workers herdam o toolset do request — um agente restritivo de batch impediria edição");
             Assert.That(commands["deep-research"].Body, Does.Contain("direct URL citations"));
             Assert.That(commands["doctor"].Body, Does.Contain("Do not change files"));
             Assert.That(commands["init"].Body, Does.Contain("Never overwrite"));
