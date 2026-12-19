@@ -168,6 +168,27 @@ public sealed class BatchBuiltinToolTests
     }
 
     [Test]
+    public void Batch_InputInvalido_RejeitaTiposOpcionaisForaDoSchema()
+    {
+        string ComSufixo(string suffix) =>
+            $$"""{"task":"big task","items":{{ItemsJson()}},{{suffix}}}""";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(BatchBuiltinTool.ValidateAndBuild(Args(
+                ComSufixo("\"context\":42")), out _, out _), Does.Contain("context"));
+            Assert.That(BatchBuiltinTool.ValidateAndBuild(Args(
+                ComSufixo("\"max_parallel\":\"4\"")), out _, out _), Does.Contain("max_parallel"));
+            Assert.That(BatchBuiltinTool.ValidateAndBuild(Args(
+                ComSufixo("\"max_parallel\":1.5")), out _, out _), Does.Contain("max_parallel"));
+            Assert.That(BatchBuiltinTool.ValidateAndBuild(Args(
+                ComSufixo("\"validate\":\"true\"")), out _, out _), Does.Contain("validate"));
+            Assert.That(BatchBuiltinTool.ValidateAndBuild(Args(
+                ComSufixo("\"aggregate\":null")), out _, out _), Does.Contain("aggregate"));
+        });
+    }
+
+    [Test]
     public void Batch_ItemInvalido_RejeitaInstructionsEFilesForaDoContrato()
     {
         string ComPrimeiro(string first) =>

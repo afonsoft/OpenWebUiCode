@@ -191,6 +191,11 @@ public sealed class BatchBuiltinTool(
             return "Parâmetro 'task' contém caracteres invisíveis ou de controle.";
         }
 
+        if (args.TryGetProperty("context", out var contextEl)
+            && contextEl.ValueKind != JsonValueKind.String)
+        {
+            return "Parâmetro 'context' precisa ser string quando informado.";
+        }
         var context = ReadString(args, "context")?.Trim();
         if (context?.Length > MaxContextChars)
         {
@@ -218,11 +223,24 @@ public sealed class BatchBuiltinTool(
         }
 
         int? maxParallel = null;
-        if (args.TryGetProperty("max_parallel", out var maxEl)
-            && maxEl.ValueKind == JsonValueKind.Number
-            && maxEl.TryGetInt32(out var requested))
+        if (args.TryGetProperty("max_parallel", out var maxEl))
         {
+            if (maxEl.ValueKind != JsonValueKind.Number
+                || !maxEl.TryGetInt32(out var requested))
+            {
+                return "Parâmetro 'max_parallel' precisa ser inteiro.";
+            }
             maxParallel = Math.Clamp(requested, 1, 8);
+        }
+        if (args.TryGetProperty("validate", out var validateEl)
+            && validateEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return "Parâmetro 'validate' precisa ser boolean.";
+        }
+        if (args.TryGetProperty("aggregate", out var aggregateEl)
+            && aggregateEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return "Parâmetro 'aggregate' precisa ser boolean.";
         }
         var validate = ReadBool(args, "validate", defaultValue: false);
         var aggregate = ReadBool(args, "aggregate", defaultValue: true);
