@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797620400-eval-builder` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sequência da análise Claude/Devin |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -112,22 +112,22 @@ Validation errors and not-found errors are returned as tool text without failing
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** two users, **when** one asks a run/dataset id owned by the other, **then** the tool reports not found and exposes no data.
-- [ ] **Given** invalid case grader or empty prompt, **when** `create_dataset` executes, **then** the dataset is not partially created and the error names the invalid case.
-- [ ] **Given** valid inline cases, **when** `create_dataset` executes, **then** dataset and cases persist owner-scoped and the response includes ids/count.
-- [ ] **Given** k above MaxK, **when** `create_run` executes, **then** the run is rejected rather than silently clamped upward.
-- [ ] **Given** one approved `create_run`, **when** the same or another `create_run` is requested later, **then** it requires a fresh explicit owner approval instead of using one-click remember grants.
-- [ ] **Given** completed run results, **when** `run_status`/`results` execute, **then** aggregate pass@k/score/cost and capped per-case evidence are returned.
-- [ ] **Given** command discovery/expansion, **when** `/eval-builder` is used, **then** it resolves to `eval-builder-orchestrator`, mode `build`, and no shell/write/PR-write tools in the built-in contract.
-- [ ] **Given** docs EN/PT, **when** the user reads the agent docs, **then** cost confirmation, caps, graders and no-auto-fix behavior are clear.
+- [x] **Given** two users, **when** one asks a run/dataset id owned by the other, **then** the tool reports not found and exposes no data.
+- [x] **Given** invalid case grader or empty prompt, **when** `create_dataset` executes, **then** the dataset is not partially created and the error names the invalid case.
+- [x] **Given** valid inline cases, **when** `create_dataset` executes, **then** dataset and cases persist owner-scoped and the response includes ids/count.
+- [x] **Given** k above MaxK, **when** `create_run` executes, **then** the run is rejected rather than silently clamped upward.
+- [x] **Given** one approved `create_run`, **when** the same or another `create_run` is requested later, **then** it requires a fresh explicit owner approval instead of using one-click remember grants.
+- [x] **Given** completed run results, **when** `run_status`/`results` execute, **then** aggregate pass@k/score/cost and capped per-case evidence are returned.
+- [x] **Given** command discovery/expansion, **when** `/eval-builder` is used, **then** it resolves to `eval-builder-orchestrator`, mode `build`, and no shell/write/PR-write tools in the built-in contract.
+- [x] **Given** docs EN/PT, **when** the user reads the agent docs, **then** cost confirmation, caps, graders and no-auto-fix behavior are clear.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Red eval_harness:** owner scoping, validation, dataset/run/status/results tests.
-- [ ] **T2 — Green eval_harness:** implement built-in tool, validation, DI and structured output.
-- [ ] **T3 — Red command/agent:** catalog, command expansion and read-only contract tests.
-- [ ] **T4 — Green command/agent:** add embedded agent, `/eval-builder`, i18n and docs EN/PT.
-- [ ] **T5 — Validation:** build/focused tests/drift guards, PR, CI/Qodana/review, fixes, merge and post-merge verification.
+- [x] **T1 — Red eval_harness:** owner scoping, validation, dataset/run/status/results tests.
+- [x] **T2 — Green eval_harness:** implement built-in tool, validation, DI and structured output.
+- [x] **T3 — Red command/agent:** catalog, command expansion and read-only contract tests.
+- [x] **T4 — Green command/agent:** add embedded agent, `/eval-builder`, i18n and docs EN/PT.
+- [x] **T5 — Validation:** build/focused tests/drift guards, PR, CI/Qodana/review, fixes, merge and post-merge verification.
 
 ## 8. Organization Guardrails
 
@@ -140,11 +140,21 @@ Validation errors and not-found errors are returned as tool text without failing
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT e i18n atualizados.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT e i18n atualizados.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/942 (merged)
+- Correções Qodana: https://github.com/afonsoft/OpenWebUiCode/pull/943 (merged)
+- Cobertura comportamental de aprovação: https://github.com/afonsoft/OpenWebUiCode/pull/944 (merged), https://github.com/afonsoft/OpenWebUiCode/pull/945 (merged)
+- Cobertura final de branches pendentes: https://github.com/afonsoft/OpenWebUiCode/pull/947 (merged)
+- Findings de segurança do Devin Review foram corrigidos no próprio fluxo do PR #942: aprovação explícita por execução de `create_run`, grants de “lembrar” não oferecidos/honrados para eval pago e escopo da memória de aprovação limitado ao payload exato.
+- Revisões finais dos follow-ups relevantes terminaram sem findings; Qodana final sem novos problemas.
+- CI pós-merge na `main` verificado verde no commit `68cef3e8` (26 passaram / 0 falharam / 1 skipped); cobertura coletada 90,44% linhas / 78,53% branches.

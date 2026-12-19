@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797625200-ship-steward` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sequência da análise Claude/Devin |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -117,8 +117,8 @@ Para `/steward`, cada problema observado deve ser classificado como `fixable`, `
 - [x] **T1 — Red catálogo/commands:** testes de agentes, expansão, scan e endpoint.
 - [x] **T2 — Green agents/commands:** criar agentes embedded e atualizar command pack.
 - [x] **T3 — I18n/docs:** descrições nos 8 locales e documentação EN/PT.
-- [ ] **T4 — Validação:** build/testes focados, guards e PR.
-- [ ] **T5 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+- [x] **T4 — Validação:** build/testes focados, guards e PR.
+- [x] **T5 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 
 ## 8. Organization Guardrails
 
@@ -131,11 +131,19 @@ Para `/steward`, cada problema observado deve ser classificado como `fixable`, `
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT atualizadas.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT atualizadas.
+- [x] Drift guards aplicáveis verdes.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- PR principal: https://github.com/afonsoft/OpenWebUiCode/pull/946 (merged)
+- Correção test-only da contagem builtin pós-merge: https://github.com/afonsoft/OpenWebUiCode/pull/948 (merged)
+- Findings de segurança do Devin Review foram corrigidos no PR #946: `delivery_validate` sem comando customizado e `push`/`open_pr` sem pré-autorização durável, exigindo decisão fresca do dono por execução.
+- Devin Review final do PR #948 terminou sem findings; Qodana final sem novos problemas.
+- CI pós-merge na `main` verificado verde no commit `68cef3e8` (26 passaram / 0 falharam / 1 skipped); cobertura coletada 90,44% linhas / 78,53% branches.
