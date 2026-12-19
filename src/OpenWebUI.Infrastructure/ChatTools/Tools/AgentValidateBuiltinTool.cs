@@ -51,21 +51,44 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
-    public async Task<BuiltinToolResult> ExecuteAsync(
-        JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    public Task<BuiltinToolResult> ExecuteAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
+        ExecuteValidationAsync(args, context, ct, allowCustomCommand: true);
+
+    /// <summary>
+    /// Núcleo compartilhado com a façade restrita de entrega. Quando
+    /// <paramref name="allowCustomCommand"/> é falso, qualquer propriedade
+    /// <c>command</c> falha fechada antes de chegar ao runner — o schema
+    /// restrito não é a única barreira contra prompt injection.
+    /// </summary>
+    internal static async Task<BuiltinToolResult> ExecuteValidationAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct,
+        bool allowCustomCommand)
     {
         var command = args.TryGetProperty("command", out var c)
             && c.ValueKind == JsonValueKind.String
                 ? c.GetString()?.Trim()
                 : null;
+        if (command is not null && !allowCustomCommand)
+        {
+            return new BuiltinToolResult(
+                "delivery_validate não aceita comando customizado — use apenas "
+                    + "a suíte auto-detectada do workspace.",
+                new { validated = false, refused = true },
+                Refused: true,
+                RefuseReason: "custom validation command unavailable");
+        }
         var detected = command is null;
         command ??= ProjectValidation.Detect(context.WorkspacePath);
         if (string.IsNullOrWhiteSpace(command))
         {
+            var suffix = allowCustomCommand
+                ? "Passe o comando de validação explicitamente em 'command'."
+                : "Não há suíte auto-detectada disponível para validar.";
             return new BuiltinToolResult(
                 "Nenhum stack reconhecido no workdir (sem *.sln*/*.csproj, "
                     + "package.json, pytest/pyproject, go.mod ou Cargo.toml). "
-                    + "Passe o comando de validação explicitamente em 'command'.",
+                    + suffix,
                 new { validated = false, detected = false });
         }
 

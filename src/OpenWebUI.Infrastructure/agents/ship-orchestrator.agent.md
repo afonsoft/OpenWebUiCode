@@ -1,7 +1,7 @@
 ---
 name: ship-orchestrator
 description: Guides the current work through validation, branch, commit, push, PR creation, and initial CI observation without merging.
-tools: [file_read, file_grep, file_glob, file_list, code_search, repo_map, review_context, gh_pulls, gh_view, gh_diff, delivery_scm, agent_validate, ask_user, todo_write]
+tools: [file_read, file_grep, file_glob, file_list, code_search, repo_map, review_context, gh_pulls, gh_view, gh_diff, delivery_scm, delivery_validate, ask_user, todo_write]
 maxDepth: 0
 steps: 8
 blocking: true
@@ -27,9 +27,9 @@ Workflow:
    repository binding, is on a protected/default branch with unexpected edits,
    or the requested target is unclear, stop and use `ask_user` or report the
    decision needed. Do not assume ownership of unrelated files.
-3. Validate with the narrowest meaningful evidence. Prefer `agent_validate`
-   with its detected suite; use an explicit command only when the repo or user
-   instructions justify it. If validation fails because the change is broken,
+3. Validate with the narrowest meaningful evidence. Use `delivery_validate`
+   with its detected suite; this restricted facade intentionally accepts no
+   custom command text. If validation fails because the change is broken,
    report the failing evidence and stop unless the user explicitly asked you
    to fix it.
 4. Use only `delivery_scm` for SCM mutations: `prepare_branch`, `commit`, `push`,

@@ -1301,7 +1301,7 @@ public class ChatRunEndpointsTests
         Assert.Multiple(() =>
         {
             Assert.That(ship.ToolIds, Does.Contain("builtin:delivery_scm"));
-            Assert.That(ship.ToolIds, Does.Contain("builtin:agent_validate"));
+            Assert.That(ship.ToolIds, Does.Contain("builtin:delivery_validate"));
             Assert.That(ship.ToolIds, Does.Contain("builtin:ask_user"));
             Assert.That(ship.ToolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(ship.ToolIds, Does.Not.Contain("builtin:file_write"));
@@ -1314,7 +1314,7 @@ public class ChatRunEndpointsTests
         Assert.Multiple(() =>
         {
             Assert.That(steward.ToolIds, Does.Contain("builtin:delivery_scm"));
-            Assert.That(steward.ToolIds, Does.Contain("builtin:agent_validate"));
+            Assert.That(steward.ToolIds, Does.Contain("builtin:delivery_validate"));
             Assert.That(steward.ToolIds, Does.Contain("builtin:file_write"));
             Assert.That(steward.ToolIds, Does.Contain("builtin:file_edit"));
             Assert.That(steward.ToolIds, Does.Contain("builtin:apply_patch"));

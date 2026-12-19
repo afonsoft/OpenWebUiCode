@@ -204,6 +204,33 @@ public class DevPipelineUnitTests
         Assert.That(result.Text, Does.Contain("timeout"));
     }
 
+    [Test]
+    public async Task DeliveryValidate_CommandOverride_EhRecusadoFailClosed()
+    {
+        var tool = new DeliveryValidateBuiltinTool();
+        var result = await tool.ExecuteAsync(
+            Args("""{"command":"echo ok"}"""), Ctx(_dir),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("não aceita comando customizado"));
+        });
+    }
+
+    [Test]
+    public void DeliveryValidate_SchemaNaoExpoeCommand()
+    {
+        var tool = new DeliveryValidateBuiltinTool();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tool.ParametersJson, Does.Not.Contain("\"command\""));
+            Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Exec));
+        });
+    }
+
     // ---------- dev_pipeline (validação de args — sem escopo real) ----------
 
     private static DevPipelineBuiltinTool NewPipelineTool() =>

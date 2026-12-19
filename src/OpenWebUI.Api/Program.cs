@@ -407,6 +407,7 @@ builder.Services.AddScoped<IBuiltinChatTool, TeamStatusBuiltinTool>();
 // validate→commit + tool de validação pontual.
 builder.Services.AddScoped<OpenWebUI.Api.DevPipeline.DevPipelineService>();
 builder.Services.AddScoped<IBuiltinChatTool, AgentValidateBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, DeliveryValidateBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, ModeSwitchBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, OpenWebUI.Api.DevPipeline.DevPipelineBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, OpenWebUI.Api.DevPipeline.PipelineBoardBuiltinTool>();

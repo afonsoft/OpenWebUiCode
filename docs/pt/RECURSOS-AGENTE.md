@@ -696,7 +696,7 @@ aplica essas mudanças automaticamente.
 `/ship` usa o agente embutido `ship-orchestrator`. Ele é approval-first e usa
 `builtin:delivery_scm`, uma façade restrita sobre o loop estruturado de SCM,
 em vez de comandos git arbitrários no shell: status, preparação de branch, commit, push, criação de PR
-e checks. `builtin:agent_validate` fornece evidência de validação antes do
+e checks. `builtin:delivery_validate` fornece evidência de validação antes do
 commit quando existe um alvo significativo no workspace. O agente não tem
 shell, edição de arquivo, patch nem delegação. Ele para para decisão do usuário
 quando escopo, mudanças não relacionadas, falhas de validação, conflitos ou
@@ -710,7 +710,7 @@ estado do PR/branch, checks, feedback de review, conflitos e evidência local �
 e classifica cada problema como `fixable`, `infra/flaky`, `conflict` ou
 `human-decision`. Ele só edita arquivos ou comenta depois de confirmação
 explícita e da aprovação normal da plataforma para cada tool mutável, validando
-com `agent_validate` antes de commit/push. `push`/`open_pr` externos exigem
+com `delivery_validate` antes de commit/push. `push`/`open_pr` externos exigem
 nova decisão do dono por execução em presets autônomos. Usa `delivery_scm`
 para operações
 estruturadas de sync/commit/push; merge está fora do schema da tool. Na v1 ele nunca mergea, resolve conflito

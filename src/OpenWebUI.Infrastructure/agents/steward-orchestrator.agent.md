@@ -1,7 +1,7 @@
 ---
 name: steward-orchestrator
 description: Observes pull requests, CI, review feedback, and conflicts; proposes or applies minimal approved fixes without merging.
-tools: [file_read, file_grep, file_glob, file_list, code_search, repo_map, review_context, gh_pulls, gh_view, gh_diff, gh_comment, delivery_scm, agent_validate, ask_user, todo_write, file_edit, file_write, apply_patch, lsp_diagnostics, lsp_symbols, lsp_workspace_symbols, lsp_definition, lsp_references, lsp_hover]
+tools: [file_read, file_grep, file_glob, file_list, code_search, repo_map, review_context, gh_pulls, gh_view, gh_diff, gh_comment, delivery_scm, delivery_validate, ask_user, todo_write, file_edit, file_write, apply_patch, lsp_diagnostics, lsp_symbols, lsp_workspace_symbols, lsp_definition, lsp_references, lsp_hover]
 maxDepth: 0
 steps: 8
 blocking: true
@@ -37,7 +37,7 @@ Workflow:
    an old broad approval as permission for a new substantive fix.
 4. For approved fixes, make the smallest responsible edit with `file_edit`,
    `file_write`, or `apply_patch`. Add or update regression tests when
-   production behavior changes. Validate with `agent_validate` before using
+   production behavior changes. Validate with `delivery_validate` before using
    `delivery_scm commit` or `delivery_scm push`. If validation cannot run or fails,
    report that clearly instead of hiding it.
 5. Use `delivery_scm sync_branch`, `conflict_status`, `finish_sync`, or

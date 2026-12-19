@@ -309,7 +309,7 @@ public class AgentDefinitionsTests
             Assert.That(ship.MaxDepth, Is.EqualTo(0));
             Assert.That(ship.Spawns, Is.Empty);
             Assert.That(ship.Tools, Does.Contain("delivery_scm"));
-            Assert.That(ship.Tools, Does.Contain("agent_validate"));
+            Assert.That(ship.Tools, Does.Contain("delivery_validate"));
             Assert.That(ship.Tools, Does.Contain("review_context"));
             Assert.That(ship.Tools, Does.Contain("ask_user"));
             Assert.That(ship.Tools, Does.Not.Contain("shell_exec"));
@@ -328,7 +328,7 @@ public class AgentDefinitionsTests
             Assert.That(steward.MaxDepth, Is.EqualTo(0));
             Assert.That(steward.Spawns, Is.Empty);
             Assert.That(steward.Tools, Does.Contain("delivery_scm"));
-            Assert.That(steward.Tools, Does.Contain("agent_validate"));
+            Assert.That(steward.Tools, Does.Contain("delivery_validate"));
             Assert.That(steward.Tools, Does.Contain("file_edit"));
             Assert.That(steward.Tools, Does.Contain("file_write"));
             Assert.That(steward.Tools, Does.Contain("apply_patch"));

@@ -26,7 +26,7 @@
 - Novo agente built-in `steward-orchestrator` para observar um PR/branch, diagnosticar CI/review/conflitos e propor ou aplicar correções mínimas somente após confirmação/aprovação.
 - Novos comandos built-in `/ship` e `/steward` no command pack, em modo `build`, sobrescrevíveis por project/global como os demais.
 - Uso de `delivery_scm` (façade restrita sobre `scm_loop`) para operações git/GitHub estruturadas (`status`, `prepare_branch`, `commit`, `push`, `open_pr`, `checks`, `sync_branch`, `conflict_status`, `finish_sync`, `abort_sync`), em vez de shell arbitrário.
-- Uso de `agent_validate` para validação, `review_context`/`gh_*` read-only para evidência e `ask_user` para decisões de escopo/custo/mutação ambígua.
+- Uso de `delivery_validate` para validação, `review_context`/`gh_*` read-only para evidência e `ask_user` para decisões de escopo/custo/mutação ambígua.
 - Testes NUnit de catálogo, command expansion, contrato de allowlist e documentação EN/PT.
 
 **Out of scope:**
@@ -68,13 +68,13 @@
 - Ele classifica cada problema como fixável no PR, infra/flaky externo, conflito substantivo ou decisão humana.
 - Ele pode propor um plano de correção mínimo; só aplica edições/commits/push após confirmação explícita do usuário ou aprovação explícita da tool pela plataforma.
 - Ele nunca mergea, nunca resolve conflito substantivo sozinho, nunca comenta no PR sem confirmação e nunca altera workflows/branch protection/secrets.
-- Ele usa `delivery_scm` para sync/commit/push/checks estruturados e `agent_validate` antes de empurrar correções.
+- Ele usa `delivery_scm` para sync/commit/push/checks estruturados e `delivery_validate` antes de empurrar correções.
 
 ### RF-003: Contrato de tools sem shell arbitrário
 
 - Ambos os agentes built-in excluem `shell_exec`, `code_interpreter`, `eval_kernel`, `job_*`, `delegate_task`, `team_*`, `run_workflow` e browser mutável da allowlist.
 - `delivery_scm push`/`open_pr` exigem aprovação explícita fresca por execução em presets autônomos; grants lembrados de aprovação são escopados por action (`scm:commit`, `scm:push`, etc.), nunca pela tool inteira.
-- `ship-orchestrator` é read/write SCM assistido: arquivos/search/read-only context, `review_context`, `agent_validate`, `gh_pulls`, `gh_view`, `gh_diff`, `delivery_scm`, `ask_user`, `todo_write`.
+- `ship-orchestrator` é read/write SCM assistido: arquivos/search/read-only context, `review_context`, `delivery_validate`, `gh_pulls`, `gh_view`, `gh_diff`, `delivery_scm`, `ask_user`, `todo_write`.
 - `steward-orchestrator` adiciona escrita local mínima (`file_edit`, `file_write`, `apply_patch`) e `gh_comment`, mas o prompt exige confirmação antes de comentar/aplicar; a tool gate da plataforma continua decidindo cada operação.
 - `maxDepth` é 0 para ambos; nenhum delega subagentes.
 
