@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using NUnit.Framework;
 using OpenWebUI.Api.DevPipeline;
 using OpenWebUI.Infrastructure.ChatTools;
 
@@ -121,7 +120,7 @@ public sealed class BatchBuiltinToolTests
             Assert.That(steps[1].Kind, Is.EqualTo("parallel"));
             Assert.That(steps[1].Key, Is.EqualTo("fanout"));
             Assert.That(steps.Select(s => s.Kind),
-                Is.EqualTo(new[] { "gate", "parallel", "validate", "llm" }));
+                Is.EqualTo(["gate", "parallel", "validate", "llm"]));
             Assert.That(steps.Any(s => s.Kind is "commit" or "push"), Is.False);
             Assert.That(steps[0].Prompt, Does.Contain("modernize validation"));
             Assert.That(steps[0].Prompt, Does.Contain("cover slice 1"));
@@ -267,7 +266,7 @@ public sealed class BatchBuiltinToolTests
             Assert.That(error, Is.Null);
             Assert.That(input!.MaxParallel, Is.EqualTo(8));
             Assert.That(steps!.Select(s => s.Kind),
-                Is.EqualTo(new[] { "gate", "parallel" }));
+                Is.EqualTo(["gate", "parallel"]));
         });
     }
 
@@ -302,7 +301,7 @@ public sealed class BatchBuiltinToolTests
         {
             Assert.That(error, Is.Null);
             Assert.That(steps!.Select(s => s.Kind),
-                Is.EqualTo(new[] { "gate", "parallel", "llm" }));
+                Is.EqualTo(["gate", "parallel", "llm"]));
             Assert.That(steps![^1].Key, Is.EqualTo("aggregate"));
         });
     }
