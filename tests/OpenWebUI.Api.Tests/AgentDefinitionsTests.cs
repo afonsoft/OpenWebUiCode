@@ -904,7 +904,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         var steps = await Config().GetAsync<int?>(
-            $"r:{childRun.Id}:agent.steps", null, default);
+            $"r:{childRun.Id}:agent.steps", null);
         Assert.That(steps, Is.EqualTo(7));
     }
 
@@ -962,7 +962,7 @@ public class AgentDefinitionsTests
             """{"agent":"revisor","persona":"revisor-p","prompt":"x","wait":false}""")
             .RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("OU 'persona'"));
     }

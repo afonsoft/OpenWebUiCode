@@ -621,7 +621,7 @@ public class ChatRunEndpointsTests
 
         using var check = _factory.Services.CreateScope();
         var checkConfig = check.ServiceProvider.GetRequiredService<ConfigService>();
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await checkConfig.GetAsync<bool?>(
                 $"r:{childId}:agent.stricttools", null, CancellationToken.None), Is.True);
@@ -637,6 +637,66 @@ public class ChatRunEndpointsTests
             Assert.That(await checkConfig.GetAsync<int?>(
                 $"r:{childId}:agent.maxtier", null, CancellationToken.None), Is.EqualTo(2));
         });
+    }
+
+    [Test]
+    public async Task QueueSteer_RunFilhaSoPersisteDepoisDasConstraints()
+    {
+        // A filha só pode virar row recuperável depois que as constraints do
+        // agente já existem — caso contrário um restart na janela reenfileira
+        // o prompt/modelo do agente sem stricttools/spawns.
+        var auth = await SignUpAsync("QueueDrain4", "queued4@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync(
+            [new ChatMessageModel("m1", "user", "oi", null, 100)]);
+        const string runId = "run-constraint-order";
+
+        using (var seed = _factory.Services.CreateScope())
+        {
+            var seedDb = seed.ServiceProvider.GetRequiredService<AppDbContext>();
+            seedDb.ChatRuns.Add(new ChatRun
+            {
+                Id = runId, ChatId = chat.Id, UserId = auth.User.Id,
+                Model = "llama3", Status = ChatRunStatus.Failed,
+                RequestJson = """{"model":"llama3","messages":[]}""",
+                CreatedAt = 1,
+            });
+            seedDb.ChatRunSteers.Add(new ChatRunSteer
+            {
+                RunId = runId, ChatId = chat.Id, Content = "continua",
+                Mode = "queue", Status = "pending", Timestamp = 10,
+            });
+            await seedDb.SaveChangesAsync();
+            var config = seed.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync($"r:{runId}:agent.steps", 5, CancellationToken.None);
+            await seedDb.Database.ExecuteSqlRawAsync(
+                """
+                CREATE TRIGGER require_child_agent_constraints
+                BEFORE INSERT ON ChatRuns
+                WHEN NEW.ParentRunId = 'run-constraint-order'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM ConfigEntries
+                    WHERE Key = 'r:' || NEW.Id || ':agent.steps'
+                  )
+                BEGIN
+                    SELECT RAISE(FAIL, 'missing child constraints');
+                END
+                """);
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var executor = scope.ServiceProvider
+                .GetRequiredService<Runs.ChatRunExecutor>();
+            var run = await db.ChatRuns.FindAsync(runId);
+            await executor.DrainQueuedSteersAsync(run!);
+        }
+
+        using var check = _factory.Services.CreateScope();
+        var checkDb = check.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.That(await checkDb.ChatRuns.CountAsync(r => r.ParentRunId == runId),
+            Is.EqualTo(1));
     }
 
     [Test]
