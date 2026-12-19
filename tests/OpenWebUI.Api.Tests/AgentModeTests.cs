@@ -391,6 +391,29 @@ public class AgentModeTests
         });
     }
 
+
+    [Test]
+    public void ArgPattern_DeliveryScm_EscopadaPorAction()
+    {
+        // RF-003: aprovar commit não pode virar grant amplo que depois cubra
+        // push/open_pr — cada action SCM tem assinatura própria.
+        Assert.Multiple(() =>
+        {
+            Assert.That(PermissionRuleset.ArgPattern(
+                "builtin:delivery_scm", """{"action":"commit","message":"x"}"""),
+                Is.EqualTo("scm:commit"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "delivery_scm", """{"action":"push"}"""),
+                Is.EqualTo("scm:push"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "delivery_scm", """{"action":"open_pr"}"""),
+                Is.EqualTo("scm:open_pr"));
+            Assert.That(PermissionRuleset.ArgPattern(
+                "delivery_scm", """{}"""),
+                Is.EqualTo("scm:unknown"));
+        });
+    }
+
     [Test]
     public void ArgPattern_OutrasTools_Curinga() =>
         Assert.That(PermissionRuleset.ArgPattern("code_interpreter", "{}"), Is.EqualTo("*"));

@@ -1258,6 +1258,72 @@ public class ChatRunEndpointsTests
         });
     }
 
+
+    [Test]
+    public async Task Enqueue_BuiltinShipSteward_RestrictsToApprovalFirstScmTools()
+    {
+        var auth = await SignUpAsync("SS", "ss@runs.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync([]);
+
+        var shipRes = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "x", "llama3", ToolIds: ["builtin:shell_exec"],
+                Command: "ship", CommandArgs: "entregar a mudança"));
+        Assert.That(shipRes.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await shipRes.Content.ReadAsStringAsync());
+        var shipRun = (await shipRes.Content
+            .ReadFromJsonAsync<ChatRunResponse>())!;
+
+        var stewardRes = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "x", "llama3", ToolIds: ["builtin:shell_exec", "builtin:delegate_task"],
+                Command: "steward", CommandArgs: "PR 945"));
+        Assert.That(stewardRes.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await stewardRes.Content.ReadAsStringAsync());
+        var stewardRun = (await stewardRes.Content
+            .ReadFromJsonAsync<ChatRunResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == shipRun.Id || r.Id == stewardRun.Id)
+            .Select(r => new { r.Id, r.RequestJson })
+            .ToListAsync();
+        var requests = stored.ToDictionary(
+            r => r.Id,
+            r => JsonSerializer.Deserialize<ChatCompletionRequest>(r.RequestJson,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!);
+
+        var ship = requests[shipRun.Id];
+        Assert.Multiple(() =>
+        {
+            Assert.That(ship.ToolIds, Does.Contain("builtin:delivery_scm"));
+            Assert.That(ship.ToolIds, Does.Contain("builtin:agent_validate"));
+            Assert.That(ship.ToolIds, Does.Contain("builtin:ask_user"));
+            Assert.That(ship.ToolIds, Does.Not.Contain("builtin:shell_exec"));
+            Assert.That(ship.ToolIds, Does.Not.Contain("builtin:file_write"));
+            Assert.That(ship.ToolIds, Does.Not.Contain("builtin:file_edit"));
+            Assert.That(ship.ToolIds, Does.Not.Contain("builtin:apply_patch"));
+            Assert.That(ship.ToolIds, Does.Not.Contain("builtin:delegate_task"));
+        });
+
+        var steward = requests[stewardRun.Id];
+        Assert.Multiple(() =>
+        {
+            Assert.That(steward.ToolIds, Does.Contain("builtin:delivery_scm"));
+            Assert.That(steward.ToolIds, Does.Contain("builtin:agent_validate"));
+            Assert.That(steward.ToolIds, Does.Contain("builtin:file_write"));
+            Assert.That(steward.ToolIds, Does.Contain("builtin:file_edit"));
+            Assert.That(steward.ToolIds, Does.Contain("builtin:apply_patch"));
+            Assert.That(steward.ToolIds, Does.Contain("builtin:gh_comment"));
+            Assert.That(steward.ToolIds, Does.Not.Contain("builtin:shell_exec"));
+            Assert.That(steward.ToolIds, Does.Not.Contain("builtin:delegate_task"));
+        });
+    }
+
     [Test]
     public async Task Enqueue_ComAgentDef_AplicaOverrideDeAgente()
     {

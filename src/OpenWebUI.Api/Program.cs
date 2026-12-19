@@ -304,7 +304,10 @@ builder.Services.AddScoped(sp => new TokenOptimizationService(
     sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<IBuiltinChatTool, ShellExecBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, DebugSessionBuiltinTool>();
-builder.Services.AddScoped<IBuiltinChatTool, ScmLoopBuiltinTool>();
+builder.Services.AddScoped<ScmLoopBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool>(sp =>
+    sp.GetRequiredService<ScmLoopBuiltinTool>());
+builder.Services.AddScoped<IBuiltinChatTool, DeliveryScmBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobListBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobOutputBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobKillBuiltinTool>();
