@@ -954,7 +954,8 @@ public sealed class DevPipelineService(
     }
 
     /// <summary>Interpolação de prompt (RF-003): <c>{task}</c>,
-    /// <c>{plan}</c> e <c>{results:key}</c> — o equivalente leve do
+    /// <c>{plan}</c>, <c>{results:key}</c> (verdict primeiro) e
+    /// <c>{summary:key}</c> (summary primeiro) — o equivalente leve do
     /// <c>trajectory()</c>: cada step pode ler o resultado dos anteriores.</summary>
     internal static string Interpolate(string text, State state)
     {
@@ -965,8 +966,12 @@ public sealed class DevPipelineService(
         }
         foreach (var (key, value) in state.PhaseResults)
         {
-            result = result.Replace(
-                $"{{results:{key}}}", value.Verdict ?? value.Summary ?? "");
+            var verdictFirst = EscapeUntrustedBoundary(
+                value.Verdict ?? value.Summary ?? "");
+            var summaryFirst = EscapeUntrustedBoundary(
+                value.Summary ?? value.Verdict ?? "");
+            result = result.Replace($"{{results:{key}}}", verdictFirst);
+            result = result.Replace($"{{summary:{key}}}", summaryFirst);
         }
         return result;
     }
@@ -1165,8 +1170,63 @@ public sealed class DevPipelineService(
                         + Tail(string.Join("; ", conflicts), 400));
             }
         }
+        await RecordParallelAggregateAsync(state, step, ct);
         return true;
     }
+
+    /// <summary>Grava o agregado determinístico do step parallel na key
+    /// própria — workers continuam em <c>{step}:{item}</c>, enquanto
+    /// <c>{summary:step}</c> alimenta consolidações posteriores sem exigir
+    /// que o modelo recolha dezenas de resultados manualmente.</summary>
+    private async Task RecordParallelAggregateAsync(
+        State state, WorkflowStep step, CancellationToken ct)
+    {
+        var items = step.Items ?? [];
+        var results = items.Select(item =>
+            state.PhaseResults.TryGetValue($"{step.Key}:{item.Id}", out var result)
+                ? result
+                : null).ToList();
+        var files = results
+            .SelectMany(result => result?.Files ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(100)
+            .ToList();
+        var units = items.Select((item, index) =>
+        {
+            var result = results[index];
+            if (result is null)
+            {
+                return $"{item.Id}: completed without structured result";
+            }
+            var detail = (result.Summary ?? result.Verdict ?? "completed")
+                .ReplaceLineEndings(" ");
+            return $"{item.Id}: {Tail(detail, 160)}";
+        });
+        var summary = $"parallel '{step.Key}': {items.Count} worker(s) "
+            + "completed — " + string.Join("; ", units);
+        state.PhaseResults[step.Key] = new PhaseResult(
+            files.Count > 0 ? files : null,
+            Tail(summary, 2000), ParallelVerdict(results), null, null, null);
+        await SaveAsync(null, state, ct);
+    }
+
+    /// <summary>Neutraliza fechamento do envelope de input não-confiável —
+    /// valores interpolados continuam dados mesmo quando o conteúdo tenta
+    /// sair do envelope e virar instrução.</summary>
+    private static string EscapeUntrustedBoundary(string value) =>
+        value.Replace("</untrusted_input>", "<\\/untrusted_input>",
+            StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Verdict do agregado paralelo: qualquer worker com verdict
+    /// estruturado diferente de <c>pass</c> degrada para <c>issues</c>;
+    /// worker completed sem bloco mantém o significado histórico de sucesso
+    /// orquestracional.</summary>
+    internal static string ParallelVerdict(
+        IEnumerable<PhaseResult?> results) =>
+        results.Any(result => result?.Verdict is { } verdict
+            && !string.Equals(verdict, "pass", StringComparison.Ordinal))
+            ? "issues"
+            : "pass";
 
     /// <summary>
     /// Executa a operação de fanout implement de forma assíncrona.

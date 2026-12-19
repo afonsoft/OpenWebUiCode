@@ -225,6 +225,7 @@ public class AgentLoopAutoChainTests
                             "ask_plain" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-ask\",\"function\":{\"name\":\"builtin:ask_user\",\"arguments\":{\"question\":\"Posso seguir com a tarefa?\"}}}]}}",
                             "eval_create" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-eval\",\"function\":{\"name\":\"builtin:eval_harness\",\"arguments\":{\"op\":\"create_run\",\"datasetId\":\"eval-ds-security\",\"modelId\":\"fake:1\",\"k\":1}}}]}}",
                             "delivery_push" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-delivery-push\",\"function\":{\"name\":\"builtin:delivery_scm\",\"arguments\":{\"action\":\"push\"}}}]}}",
+                            "dev_pipeline_answer" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-gate\",\"function\":{\"name\":\"builtin:dev_pipeline\",\"arguments\":{\"op\":\"answer\",\"pipeline_id\":\"dp-security\",\"approved\":true}}}]}}",
                             "goal_set" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-set\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"set\",\"goal\":\"concluir a entrega\",\"maxContinuations\":2}}}]}}",
                             "goal_complete" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-complete\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"complete\",\"evidence\":\"entrega validada\"}}}]}}",
                             _ => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-todo\",\"function\":{\"name\":\"builtin:todo_write\",\"arguments\":{\"todos\":[{\"content\":\"tarefa pendente\",\"status\":\"pending\"}]}}}]}}",
@@ -840,6 +841,46 @@ public class AgentLoopAutoChainTests
         }
         Assert.That(approvals.Resolve(second.Id, chat.Id, "call-eval",
             approved: false, remember: false, message: null), Is.True);
+    }
+
+    /// <summary>
+    /// SEC batch-guided: mesmo em always-allow, resolver um gate humano de
+    /// workflow exige aprovação explícita/fresca do dono — o agente não pode
+    /// auto-responder approve e liberar fan-out sem consentimento.
+    /// </summary>
+    [Test]
+    public async Task DevPipelineAnswerEmAlwaysAllow_ExigeAprovacaoExplicita()
+    {
+        _emit = "dev_pipeline_answer";
+        await SetAgentLoopAsync(null, null, null);
+        var chat = await CriarChatBuildAsync();
+        var approvals = _factory.Services.GetRequiredService<Runs.ChatRunApprovals>();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:dev_pipeline");
+
+        var limite = DateTime.UtcNow.AddSeconds(15);
+        while (!approvals.PendingChatIds().Contains(chat.Id))
+        {
+            Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                "answer de gate não pode executar sem aprovação explícita em always-allow.");
+            await Task.Delay(200);
+        }
+        var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
+        Assert.Multiple(() =>
+        {
+            Assert.That(asked?.ArgsPreview, Does.Contain("dp-security"));
+            Assert.That(asked?.ArgsPreview, Does.Contain("approve workflow gate"));
+            Assert.That(asked?.CanRemember, Is.False,
+                "decisão de gate não pode virar grant por um clique.");
+        });
+
+        var decision = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-gate",
+            new RunApprovalDecisionRequest("approve", Remember: true));
+        Assert.That(decision.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await decision.Content.ReadAsStringAsync());
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs[0].Status, Is.EqualTo(ChatRunStatus.Completed));
     }
 
     /// <summary>SPEC-20261219-goal-executable RF-002: end_turn com

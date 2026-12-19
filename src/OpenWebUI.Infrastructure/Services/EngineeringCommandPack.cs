@@ -81,6 +81,16 @@ internal static class EngineeringCommandPack
         Never bypass approvals, never use the goal merely to loop, and never redefine it only to reset the continuation budget. If evidence is missing or the continuation limit is reached, stop and report exactly what was accomplished, what evidence is missing, and the next human decision needed.
         """;
 
+    private const string Batch = """
+        Guide a batch execution for this large parallelizable task: $ARGUMENTS
+
+        First research the relevant codebase read-only and build enough shared context for independent workers. If the work cannot be decomposed into at least 5 independent units, do not force batch execution; say why and continue with the appropriate non-batch approach. Otherwise decompose it into 5-30 small, independent, separately reviewable units. Keep every unit instruction under 300 characters, avoid overlapping file scope where possible, and make the global objective plus shared context sufficient for a worker that cannot see this conversation.
+
+        Call builtin:batch exactly once with the structured task, context, items, max_parallel, validate, and aggregate choices. The server constructs the workflow and always places the human approve-plan gate before fanout; never use raw run_workflow for guided batch fanout, never create manual delegation loops, never bypass the approval gate, and never answer the gate unless the user explicitly approves or rejects the displayed plan.
+
+        After the tool starts the pipeline, report pipelineId, the child chat link, and that no worker has started because approve-plan is pending. Then stop for the user's decision. After explicit approval, monitor with dev_pipeline op=status. The batch workflow does not commit, push, open a PR, or merge to main; use the normal review/ship flow after the merged result is inspected.
+        """;
+
     private const string DeepResearch = """
         Research this question deeply: $ARGUMENTS
 
@@ -128,6 +138,8 @@ internal static class EngineeringCommandPack
         new("goal", "chat.cmd_pack_goal",
             "builtin:commands/goal.md", Goal, Scope: "builtin", Mode: "build",
             RequiredTools: ["goal"]),
+        new("batch", "chat.cmd_pack_batch",
+            "builtin:commands/batch.md", Batch, Scope: "builtin", Mode: "build"),
         new("deep-research", "chat.cmd_pack_deep_research",
             "builtin:commands/deep-research.md", DeepResearch,
             Scope: "builtin", Mode: "plan"),

@@ -90,7 +90,7 @@ public class RepoSkillEndpointsTests
         Assert.Multiple(() =>
         {
             Assert.That(items.Where(c => c.Scope == "builtin").Select(c => c.Name),
-                Is.SupersetOf((string[])["verify", "review", "security-review", "deep-research", "doctor", "init", "eval-builder", "ship", "steward", "goal"]));
+                Is.SupersetOf((string[])["verify", "review", "security-review", "deep-research", "doctor", "init", "eval-builder", "ship", "steward", "goal", "batch"]));
             Assert.That(items.Single(c => c.Name == "verify").Description,
                 Is.EqualTo("chat.cmd_pack_verify"));
         });
@@ -100,7 +100,7 @@ public class RepoSkillEndpointsTests
             .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
         Assert.Multiple(() =>
         {
-            Assert.That(scopedItems, Has.Count.EqualTo(10));
+            Assert.That(scopedItems, Has.Count.EqualTo(11));
             Assert.That(scopedItems.Select(c => c.Scope), Is.All.EqualTo("builtin"));
         });
     }
@@ -179,7 +179,7 @@ public class RepoSkillEndpointsTests
         Assert.That(project, Has.Count.EqualTo(1));
         Assert.That(project[0].Name, Is.EqualTo("deploy"));
         Assert.That(project[0].Subtask, Is.True);
-        Assert.That(items.Count(c => c.Scope == "builtin"), Is.EqualTo(10));
+        Assert.That(items.Count(c => c.Scope == "builtin"), Is.EqualTo(11));
 
         var detail = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands/deploy");
         var det = (await detail.Content

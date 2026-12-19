@@ -142,7 +142,7 @@ public static class PermissionRuleset
         "lsp_rename", "lsp_rename_file", "lsp_code_actions",
         "notebook_read", "notebook_edit", "tool_install",
         "code_search", "agent_validate", "dev_pipeline", "run_workflow",
-        "pipeline_board",
+        "batch", "pipeline_board",
     };
 
     /// <summary>
@@ -158,6 +158,7 @@ public static class PermissionRuleset
         "lsp_implementation", "lsp_type_definition",
         "lsp_rename", "lsp_rename_file", "lsp_code_actions",
         "agent_validate", "dev_pipeline", "run_workflow",
+        "batch",
     };
 
     /// <summary>

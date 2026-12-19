@@ -1591,5 +1591,6 @@
   "chat.slash_perm_suggestions_readonly": "Read-only suggestions: nothing was applied or changed. Create the rule explicitly in Settings → Permissions if you want it.",
   "chat.cmd_pack_ship": "Guide validation, branch, PR, and CI without merging",
   "chat.cmd_pack_steward": "Observe PR CI and review feedback, then apply approved fixes",
-  "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence"
+  "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence",
+  "chat.cmd_pack_batch": "Guide approved parallel fan-out for a large decomposable task"
 }

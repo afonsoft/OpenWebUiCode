@@ -304,6 +304,93 @@ public sealed class DevPipelineE2ETests
         });
     }
 
+    // ---- e2e: builtin:batch — façade cria workflow fixo e estaciona no
+    // gate antes de qualquer worker ----
+
+    [Test]
+    public async Task Batch_Valido_CriaGateAntesDoFanoutSemWorkers()
+    {
+        var chat = await CriarChatComRepoAsync();
+        var pai = await EnfileirarPaiAsync(chat.Id, "builtin:batch");
+        using var scope = _factory.Services.CreateScope();
+        var tool = new BatchBuiltinTool(
+            _factory.Services.GetRequiredService<IServiceScopeFactory>());
+        var args = System.Text.Json.JsonDocument.Parse("""
+            {"task":"cobrir áreas independentes","context":"contexto aprovável","items":[
+              {"id":"a1","instructions":"cover API slice","files":["src/api"]},
+              {"id":"a2","instructions":"cover client slice"},
+              {"id":"a3","instructions":"cover infra slice"},
+              {"id":"a4","instructions":"cover tests slice"},
+              {"id":"a5","instructions":"cover docs slice"}
+            ],"validate":true,"max_parallel":2}
+            """).RootElement;
+
+        var result = await tool.ExecuteAsync(args,
+            new BuiltinToolContext(
+                _userId, chat.Id, pai.Id, "/tmp/workdir", "/tmp/uploads",
+                "fake:1"),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False);
+            Assert.That(result.Text, Does.Contain("approve-plan"));
+            Assert.That(result.Text, Does.Contain("Nenhum worker"));
+        });
+        var match = System.Text.RegularExpressions.Regex.Match(
+            result.Text, "dp-[a-f0-9]+");
+        Assert.That(match.Success, Is.True, result.Text);
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        DevPipelineService.State? state = null;
+        var limite = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < limite)
+        {
+            state = await svc.GetAsync(match.Value, CancellationToken.None);
+            if (state?.AwaitingGate == "approve-plan")
+            {
+                break;
+            }
+            await Task.Delay(100);
+        }
+
+        Assert.That(state, Is.Not.Null, "batch não persistiu estado de workflow");
+        var fixedSteps = state!.Steps!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.AwaitingGate, Is.EqualTo("approve-plan"),
+                "batch não estacionou no gate humano");
+            Assert.That(fixedSteps.Select(s => s.Kind),
+                Is.EqualTo(new[] { "gate", "parallel", "validate", "llm" }));
+            Assert.That(fixedSteps[0].Key, Is.EqualTo("approve-plan"));
+            Assert.That(fixedSteps[1].Key, Is.EqualTo("fanout"));
+            Assert.That(fixedSteps.Any(s => s.Kind is "commit" or "push"), Is.False);
+            Assert.That(state.FanoutItemChats, Is.Empty,
+                "worker despachado antes da aprovação do plano");
+            Assert.That(state.Runs.Keys.Where(k => k.StartsWith("fanout:", StringComparison.Ordinal)),
+                Is.Empty);
+            Assert.That(fixedSteps[0].Prompt, Does.Contain("cover API slice"));
+            Assert.That(fixedSteps[1].Items, Has.Count.EqualTo(5));
+        });
+
+        var answered = await svc.AnswerGateAsync(
+            match.Value, "rejected", "plano não aprovado", CancellationToken.None);
+        Assert.That(answered, Is.EqualTo("approve-plan"));
+        await svc.RunAsync(match.Value);
+        var final = await svc.GetAsync(match.Value, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(final!.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error, Does.Contain("rejeitado"));
+            Assert.That(final.PhaseResults["approve-plan"].Verdict,
+                Is.EqualTo("issues"));
+            Assert.That(final.FanoutItemChats, Is.Empty,
+                "rejeição do plano não pode despachar workers");
+            Assert.That(final.Runs.Keys.Where(k => k.StartsWith("fanout:", StringComparison.Ordinal)),
+                Is.Empty);
+        });
+    }
+
     // ---- e2e: parallel — 2 workers em chats irmãos/worktrees reais,
     // board via tool_call, colheita no join + merge ----
 
@@ -377,6 +464,15 @@ public sealed class DevPipelineE2ETests
                 "board não colhido no join do parallel");
             Assert.That(final.PhaseResults["p1:board"].Summary,
                 Does.Contain("decisão X"));
+            // SPEC-20261219-batch-guided RF-003: o step paralelo grava um
+            // resumo agregado determinístico para a fase final/workflow report.
+            Assert.That(final.PhaseResults.Keys, Does.Contain("p1"),
+                "parallel não gravou PhaseResult agregado do step");
+            Assert.That(final.PhaseResults["p1"].Verdict, Is.EqualTo("pass"));
+            Assert.That(final.PhaseResults["p1"].Summary,
+                Does.Contain("2 worker").And.Contain("wA").And.Contain("wB"));
+            Assert.That(final.PhaseResults["p1"].Files,
+                Is.EquivalentTo(new[] { "a.txt", "b.txt" }));
         });
     }
 

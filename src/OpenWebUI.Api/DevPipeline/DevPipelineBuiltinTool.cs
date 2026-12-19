@@ -12,7 +12,7 @@ namespace OpenWebUI.Api.DevPipeline;
 /// <c>resume</c> re-dá marcha numa pipeline interrompida por restart.
 /// </summary>
 public sealed class DevPipelineBuiltinTool(
-    IServiceScopeFactory scopes) : IBuiltinChatTool
+    IServiceScopeFactory scopes) : IBuiltinChatTool, IBuiltinExplicitApprovalTool
 {
     /// <inheritdoc />
     public string Name => "dev_pipeline";
@@ -26,7 +26,8 @@ public sealed class DevPipelineBuiltinTool(
             + "launches in background; 'status'/'resume' inspect or "
             + "re-drive a pipeline by pipeline_id; 'answer' resolves a "
             + "workflow gate step parked for human approval "
-            + "(approved=true|false + answer text).";
+            + "(approved=true|false + answer text; answer requires a fresh "
+            + "explicit owner approval, even in autonomous presets).";
 
     /// <inheritdoc />
     public string ParametersJson => """
@@ -93,6 +94,34 @@ public sealed class DevPipelineBuiltinTool(
 
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
+
+    /// <inheritdoc />
+    public bool AllowsDurablePreauthorization => false;
+
+    /// <inheritdoc />
+    public bool RequiresExplicitApproval(JsonElement args) =>
+        string.Equals(ReadString(args, "op"), "answer",
+            StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc />
+    public Task<string?> DescribeExplicitApprovalAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    {
+        if (!RequiresExplicitApproval(args))
+        {
+            return Task.FromResult<string?>(null);
+        }
+        var pipelineId = ReadString(args, "pipeline_id") ?? "(unknown)";
+        pipelineId = pipelineId.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (pipelineId.Length > 64)
+        {
+            pipelineId = pipelineId[..64];
+        }
+        var (approved, _) = ReadApproved(args);
+        var decision = approved ? "approve" : "reject";
+        return Task.FromResult<string?>(
+            $"dev_pipeline answer: {decision} workflow gate for {pipelineId}.");
+    }
 
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
@@ -254,8 +283,11 @@ public sealed class DevPipelineBuiltinTool(
             return new BuiltinToolResult(
                 "Parâmetro 'pipeline_id' é obrigatório em op=answer.");
         }
-        var approved = !args.TryGetProperty("approved", out var ap)
-            || ap.ValueKind != JsonValueKind.False;
+        var (approved, approvedError) = ReadApproved(args);
+        if (approvedError is not null)
+        {
+            return new BuiltinToolResult(approvedError);
+        }
         using var scope = scopes.CreateScope();
         var service = scope.ServiceProvider
             .GetRequiredService<DevPipelineService>();
@@ -282,6 +314,20 @@ public sealed class DevPipelineBuiltinTool(
                 + $"({(approved ? "approved" : "rejected")}) — workflow "
                 + "retomando.",
             new { pipelineId = id, gate, approved });
+    }
+
+    /// <summary>Lê <c>approved</c> fail-closed: tipo errado vira erro
+    /// controlado em vez de aprovação acidental. Ausência mantém o default
+    /// documentado (<c>true</c>).</summary>
+    internal static (bool Approved, string? Error) ReadApproved(JsonElement args)
+    {
+        if (!args.TryGetProperty("approved", out var el))
+        {
+            return (true, null);
+        }
+        return el.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? (el.GetBoolean(), null)
+            : (false, "Parâmetro 'approved' precisa ser boolean.");
     }
 
     /// <summary>

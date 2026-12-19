@@ -392,6 +392,28 @@ public class RepoCommandServiceTests
     }
 
     [Test]
+    public async Task Expand_BuiltinBatch_UsaModoBuildSemAgenteRestritivo()
+    {
+        // SPEC-20261219-batch-guided RF-004: /batch não copia o padrão de
+        // agente restritivo porque workers herdam ToolIds do request pai.
+        var (result, error) = await NewSvc().ExpandAsync(
+            "u1", _root, "batch", "cobrir os módulos restantes", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(result!.Mode, Is.EqualTo("build"));
+            Assert.That(result.Agent, Is.Null);
+            Assert.That(result.Prompt, Does.Contain("cobrir os módulos restantes"));
+            Assert.That(result.Prompt, Does.Contain("research"));
+            Assert.That(result.Prompt, Does.Contain("5-30"));
+            Assert.That(result.Prompt, Does.Contain("approve-plan"));
+            Assert.That(result.Prompt, Does.Contain("builtin:batch"));
+            Assert.That(result.Prompt, Does.Contain("never use raw run_workflow"));
+        });
+    }
+
+    [Test]
     public async Task Expand_BuiltinShipSteward_UsamOrchestratorsEModoBuild()
     {
         // RF-004: /ship e /steward usam build para permitir delivery_scm e

@@ -1591,5 +1591,6 @@
   "chat.slash_perm_suggestions_readonly": "Nur-Lese-Vorschläge: Nichts wurde angewendet oder geändert. Erstelle die Regel bei Bedarf explizit unter Settings → Permissions.",
   "chat.cmd_pack_ship": "Validierung, Branch, PR und CI ohne Merge steuern",
   "chat.cmd_pack_steward": "PR-CI und Review-Feedback beobachten und genehmigte Korrekturen anwenden",
-  "chat.cmd_pack_goal": "Ein Ziel mit begrenzten Fortsetzungen und Nachweisen verfolgen"
+  "chat.cmd_pack_goal": "Ein Ziel mit begrenzten Fortsetzungen und Nachweisen verfolgen",
+  "chat.cmd_pack_batch": "Genehmigten parallelen Fan-out für eine große zerlegbare Aufgabe steuern"
 }
