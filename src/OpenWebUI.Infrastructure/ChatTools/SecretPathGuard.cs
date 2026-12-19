@@ -50,6 +50,10 @@ public static class SecretPathGuard
         }
         var normalized = path.Replace('\\', '/');
         var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+        {
+            return false;
+        }
         var name = segments[^1];
         if (SecretNames.Contains(name)
             || name.StartsWith(EnvPrefix, StringComparison.OrdinalIgnoreCase)

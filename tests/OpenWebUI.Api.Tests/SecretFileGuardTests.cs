@@ -74,6 +74,18 @@ public sealed class SecretFileGuardTests
         Assert.That(SecretPathGuard.IsSecretPath("Dir/.ENV"), Is.True);
     }
 
+    [Test]
+    public void PathsSoComSeparadores_NaoLancamExcecao()
+    {
+        // Regressão: "/" ou "///" produzem array vazio no Split com
+        // RemoveEmptyEntries — segments[^1] lançava IndexOutOfRangeException
+        // e derrubava a run inteira quando o modelo explorava a raiz.
+        foreach (var path in new[] { "/", "//", "///", "\\", "\\/", "/\\/" })
+        {
+            Assert.That(SecretPathGuard.IsSecretPath(path), Is.False, path);
+        }
+    }
+
     // ---------- ResolveInsideOrExternal ----------
 
     [Test]
