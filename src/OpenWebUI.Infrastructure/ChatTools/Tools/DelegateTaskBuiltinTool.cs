@@ -293,6 +293,18 @@ public sealed class DelegateTaskBuiltinTool(
 
         var flags = ParseDispatchFlags(r.Args);
 
+        if (allowedCsv is not null && flags.ResumeChatId is not null)
+        {
+            // `resume` reusa o ToolIdsJson do chat alvo; numa run com
+            // allowlist spawns isso descartaria a allowlist do agente
+            // declarado. Sidekicks persistentes continuam disponíveis —
+            // o primeiro dispatch deles passa pelo filtro do agente.
+            return new BuiltinToolResult(
+                "resume_chat_id não é permitido em uma run com allowlist "
+                    + $"spawns ({allowedCsv}) — use persistent:true ou um "
+                    + "novo dispatch com o agente declarado.");
+        }
+
         var forkGuard = await CheckForkGuardAsync(r, flags, ct);
         if (forkGuard is not null)
         {

@@ -783,6 +783,50 @@ public class AgentDefinitionsTests
     }
 
     [Test]
+    public async Task Delegate_SpawnsAllowlist_ResumeChatIdNaoBypassaToolsDoAgente()
+    {
+        // Run nascida de orchestrador com spawns: `resume_chat_id` não pode
+        // descartar o agente declarado e reutilizar um chat com shell/write.
+        WriteAgent(Path.Join(DataRoot, "users", "u1", "agents"), "r.agent.md", """
+            ---
+            name: revisor
+            description: revê
+            tools: [file_read]
+            ---
+            corpo
+            """);
+        AgentDefinitionService.Invalidate("u1");
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        var targetId = $"alvo-{Guid.NewGuid():N}";
+        await using (var seed = NewDb())
+        {
+            seed.Chats.Add(new Chat
+            {
+                Id = targetId, UserId = "u1", Title = "chat com escrita",
+                ToolIdsJson = """["builtin:shell_exec"]""",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            await seed.SaveChangesAsync();
+        }
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            $$"""{"agent":"revisor","prompt":"continue","wait":false,"resume_chat_id":"{{targetId}}"}""")
+            .RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("resume_chat_id"));
+            Assert.That(result.Text, Does.Contain("spawns"));
+            Assert.That(_dispatcher.Enqueued, Is.Empty);
+        });
+        await using var db = NewDb();
+        Assert.That(await db.ChatRuns.AnyAsync(r => r.ChatId == targetId), Is.False);
+    }
+
+    [Test]
     public async Task Delegate_DepthZero_BloqueiaQualquerDelegacao()
     {
         var (parentRun, tool) = await SeedParentRunAsync();
