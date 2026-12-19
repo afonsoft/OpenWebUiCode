@@ -69,6 +69,12 @@ public class AgentLoopMechanismsTests
         Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.Granted));
         Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.Granted));
         Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.AtCeiling));
+        Assert.That(budget.Pending("r1"), Is.EqualTo(2),
+            "o diagnóstico expõe as concessões ainda não consumidas.");
+        Assert.That(budget.Pending("run-inexistente"), Is.EqualTo(0),
+            "run desconhecida não pode inventar concessão pendente.");
+        Assert.That(budget.TryConsume("run-inexistente"), Is.False,
+            "run desconhecida também não pode consumir extensão.");
         Assert.That(budget.TryConsume("r1"), Is.True);
         Assert.That(budget.TryConsume("r1"), Is.True);
         Assert.That(budget.TryConsume("r1"), Is.False);
