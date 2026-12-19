@@ -711,6 +711,24 @@ public class AgentDefinitionsTests
     }
 
     [Test]
+    public async Task Delegate_SpawnsAllowlist_BloqueiaAgenteExterno()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"agent":"ext:claude","prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("revisor"));
+            Assert.That(result.Text, Does.Contain("allowlist"));
+        });
+    }
+
+    [Test]
     public async Task Delegate_DepthZero_BloqueiaQualquerDelegacao()
     {
         var (parentRun, tool) = await SeedParentRunAsync();
@@ -811,7 +829,7 @@ public class AgentDefinitionsTests
     {
         // Run nascida de agente com allowlist: delegar sem `agent` é bypass.
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = System.Text.Json.JsonDocument.Parse(
             """{"prompt":"livre","wait":false}""").RootElement;
@@ -859,7 +877,7 @@ public class AgentDefinitionsTests
         var args = System.Text.Json.JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("dentro de uma run"));
     }
@@ -887,7 +905,7 @@ public class AgentDefinitionsTests
         var args = System.Text.Json.JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("Subtarefa delegada"));
         var child = await db.ChatRuns.AsNoTracking()

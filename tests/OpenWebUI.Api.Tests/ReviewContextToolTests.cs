@@ -203,6 +203,35 @@ public class ReviewContextToolTests
     }
 
     [Test]
+    public async Task ReviewContext_SegredoAposCapDeArquivos_NaoVazaNoPatch()
+    {
+        await InitRepoAsync();
+        Directory.CreateDirectory(Path.Join(_workspace, "z"));
+        for (var i = 0; i < 200; i++)
+        {
+            await File.WriteAllTextAsync(Path.Join(_workspace, $"a{i}"), "x");
+        }
+        await File.WriteAllTextAsync(Path.Join(_workspace, "z", ".env"), "TOKEN=antes\n");
+        await CommitAllAsync("init");
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("mode bits unix são necessários para manter o patch pequeno");
+            return;
+        }
+        for (var i = 0; i < 200; i++)
+        {
+            File.SetUnixFileMode(Path.Join(_workspace, $"a{i}"),
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        await File.WriteAllTextAsync(Path.Join(_workspace, "z", ".env"), "TOKEN=segredo-fora-do-capa\n");
+
+        var result = await new ReviewContextBuiltinTool().ExecuteAsync(
+            Args("{}"), Ctx(), CancellationToken.None);
+
+        Assert.That(result.Text, Does.Not.Contain("segredo-fora-do-capa"));
+    }
+
+    [Test]
     public async Task ReviewContext_PatchComPadraoDeSegredo_EhMascaradoMesmoEmArquivoComum()
     {
         await InitRepoAsync();

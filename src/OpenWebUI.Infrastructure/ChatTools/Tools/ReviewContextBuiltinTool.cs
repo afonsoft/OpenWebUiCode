@@ -99,13 +99,16 @@ public sealed class ReviewContextBuiltinTool : IBuiltinChatTool
                 files.Add(rel);
             }
         }
+        // Credenciais precisam ser excluídas antes do cap de exibição —
+        // caso contrário um path sensível além dos primeiros 200 ainda
+        // apareceria no patch completo.
+        List<string> secretFiles = [.. files.Where(SecretPathGuard.IsSecretPath)];
         var filesTruncated = files.Count > MaxChangedFiles;
         if (filesTruncated)
         {
             files = files[..MaxChangedFiles];
         }
 
-        List<string> secretFiles = [.. files.Where(SecretPathGuard.IsSecretPath)];
         var stat = await WorktreeService.GitOutputAsync(workspace, ct,
             DiffArgs(baseRef, secretFiles, "--stat"));
         var patch = await WorktreeService.GitOutputAsync(workspace, ct,
@@ -139,17 +142,11 @@ public sealed class ReviewContextBuiltinTool : IBuiltinChatTool
     /// — o review pode citar que o path mudou, mas nunca vazar seu conteúdo.
     /// </summary>
     private static string[] DiffArgs(
-        string baseRef, IReadOnlyList<string> secretFiles, params string[] options)
-    {
-        List<string> args = ["diff", baseRef, .. options];
-        args.Add("--");
-        args.Add(".");
-        foreach (var file in secretFiles)
-        {
-            args.Add(":(exclude,literal)" + file);
-        }
-        return [.. args];
-    }
+        string baseRef, IReadOnlyList<string> secretFiles, params string[] options) =>
+        [
+            "diff", baseRef, .. options, "--", ".",
+            .. secretFiles.Select(file => ":(exclude,literal)" + file),
+        ];
 
     private static string? ReadBase(JsonElement args)
     {
@@ -157,7 +154,7 @@ public sealed class ReviewContextBuiltinTool : IBuiltinChatTool
             && el.ValueKind == JsonValueKind.String
                 ? el.GetString()?.Trim()
                 : null;
-        var baseRef = string.IsNullOrWhiteSpace(value) ? "HEAD" : value!;
+        var baseRef = string.IsNullOrWhiteSpace(value) ? "HEAD" : value;
         return baseRef.StartsWith('-')
             || baseRef.Any(char.IsWhiteSpace)
             || baseRef.Any(char.IsControl)

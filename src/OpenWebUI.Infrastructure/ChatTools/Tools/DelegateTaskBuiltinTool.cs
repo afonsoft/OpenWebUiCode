@@ -229,6 +229,18 @@ public sealed class DelegateTaskBuiltinTool(
                     "subagent_type 'fork' não se aplica a agentes ext:* "
                         + "(não há run filha para herdar contexto).");
             }
+            var (gateError, allowedCsv) = await CheckSpawnGateAsync(
+                config, context, agentName, ct);
+            if (gateError is not null)
+            {
+                return gateError;
+            }
+            if (!SpawnAllows(allowedCsv, agentName))
+            {
+                return new BuiltinToolResult(
+                    $"Este sub-agente só pode delegar para: {allowedCsv}. "
+                        + $"'{agentName}' não está na allowlist spawns.");
+            }
             return await RunExternalAgentAsync(
                 scope, agentName["ext:".Length..], fullPrompt, context, ct);
         }
@@ -776,10 +788,7 @@ public sealed class DelegateTaskBuiltinTool(
                     : string.Join(", ", catalog.Keys.Order()))));
         }
 
-        if (allowedCsv is not null
-            && !allowedCsv.Split(',', StringSplitOptions.RemoveEmptyEntries
-                | StringSplitOptions.TrimEntries)
-                .Contains(agent.Name, StringComparer.OrdinalIgnoreCase))
+        if (!SpawnAllows(allowedCsv, agent.Name))
         {
             return (null, new BuiltinToolResult(
                 $"Este sub-agente só pode delegar para: {allowedCsv}. "
@@ -794,6 +803,12 @@ public sealed class DelegateTaskBuiltinTool(
         }
         return (agent, null);
     }
+
+    private static bool SpawnAllows(string? allowedCsv, string name) =>
+        allowedCsv is null
+        || allowedCsv.Split(',', StringSplitOptions.RemoveEmptyEntries
+                | StringSplitOptions.TrimEntries)
+            .Contains(name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Plano de tools/profundidade do filho calculado por
     /// <see cref="PlanChildTools"/>.</summary>
