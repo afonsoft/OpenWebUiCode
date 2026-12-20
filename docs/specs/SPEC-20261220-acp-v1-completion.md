@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261220-acp-v1-completion` |
 | Ticket | `[sem issue — implementação direta aprovada pelo usuário]` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 > Aprovação registrada na conversa: o usuário aprovou a implementação da roadmap (`Aprovado, pode implementar`) e depois escolheu explicitamente a direção (`Complete a v1 primeiro, depois contine com as demais itens.`). Esta SPEC consolida essa decisão sem bloquear a execução por uma nova rodada de aprovação.
 
@@ -219,22 +219,22 @@ Uso: cancelamento da run.
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um cliente que envia `initialize` com `protocolVersion=1` **when** o host responde **then** o resultado contém `protocolVersion=1`, `loadSession=false`, `sessionCapabilities.close={}`, `auth.status={}` e não contém capabilities de list/resume/load.
-- [ ] **Given** um cliente que envia `initialize` com `protocolVersion=2` **when** o host responde **then** o resultado contém `protocolVersion=1` e nenhuma exceção derruba o processo.
-- [ ] **Given** um frame response sem `method` com id de `session/request_permission` pendente **when** o host processa **then** a espera da permissão é completada e nenhum `-32601` é emitido.
-- [ ] **Given** um `session/prompt` ativo **when** chega `session/cancel` **then** o backend recebe POST stop e a response original contém somente `stopReason:"cancelled"`.
-- [ ] **Given** um SSE OpenAI com `delta.content` e reasoning **when** o relay traduz **then** o cliente recebe `agent_message_chunk` e `agent_thought_chunk` com textos correspondentes.
-- [ ] **Given** eventos reais `tool_call`/`tool_result` **when** o relay traduz **then** o cliente recebe `tool_call` e `tool_call_update` com enums `pending`/`in_progress`/`completed`/`failed` válidos.
-- [ ] **Given** `approval_asked` com `canRemember=true` **when** o relay traduz **then** o cliente recebe `session/request_permission` com quatro opções na ordem allow/reject once/always definida pelo adaptador.
-- [ ] **Given** outcome `selected` com `allow_always` **when** o host decide **then** o backend recebe `decision:"approve"` e `remember:true`.
-- [ ] **Given** outcome `selected` com `optionId` desconhecido ou não oferecido **when** o host decide **then** o backend recebe deny best-effort; nunca approve.
-- [ ] **Given** outcome `cancelled`, erro do cliente ou cancelamento do turno **when** o host decide **then** o backend recebe deny best-effort ou a run é interrompida; nunca approve.
-- [ ] **Given** SSE com run `failed` ou payload `{"error":...}` **when** o turno termina **then** a response JSON-RPC é erro `-32603` e não existe `stopReason:"error"`.
-- [ ] **Given** SSE indisponível mas backlog durável terminal **when** o relay faz polling **then** os eventos são traduzidos sem duplicar seq e o terminal correto é retornado.
-- [ ] **Given** prompt com `resource_link` de arquivo e client capability fs **when** o host monta o prompt **then** chama `fs/read_text_file` e inclui conteúdo retornado no prompt interno.
-- [ ] **Given** prompt com bloco `image` **when** o host valida **then** responde `-32602` porque a capability não foi anunciada.
-- [ ] **Given** `session/new` com `mcpServers` não vazio **when** o host valida **then** responde `-32602` explicando a limitação.
-- [ ] **Given** EOF do stdin com run ativa **when** o host encerra **then** chama stop backend best-effort antes de terminar.
+- [x] **Given** um cliente que envia `initialize` com `protocolVersion=1` **when** o host responde **then** o resultado contém `protocolVersion=1`, `loadSession=false`, `sessionCapabilities.close={}`, `auth.status={}` e não contém capabilities de list/resume/load.
+- [x] **Given** um cliente que envia `initialize` com `protocolVersion=2` **when** o host responde **then** o resultado contém `protocolVersion=1` e nenhuma exceção derruba o processo.
+- [x] **Given** um frame response sem `method` com id de `session/request_permission` pendente **when** o host processa **then** a espera da permissão é completada e nenhum `-32601` é emitido.
+- [x] **Given** um `session/prompt` ativo **when** chega `session/cancel` **then** o backend recebe POST stop e a response original contém somente `stopReason:"cancelled"`.
+- [x] **Given** um SSE OpenAI com `delta.content` e reasoning **when** o relay traduz **then** o cliente recebe `agent_message_chunk` e `agent_thought_chunk` com textos correspondentes.
+- [x] **Given** eventos reais `tool_call`/`tool_result` **when** o relay traduz **then** o cliente recebe `tool_call` e `tool_call_update` com enums `pending`/`in_progress`/`completed`/`failed` válidos.
+- [x] **Given** `approval_asked` com `canRemember=true` **when** o relay traduz **then** o cliente recebe `session/request_permission` com quatro opções na ordem allow/reject once/always definida pelo adaptador.
+- [x] **Given** outcome `selected` com `allow_always` **when** o host decide **then** o backend recebe `decision:"approve"` e `remember:true`.
+- [x] **Given** outcome `selected` com `optionId` desconhecido ou não oferecido **when** o host decide **then** o backend recebe deny best-effort; nunca approve.
+- [x] **Given** outcome `cancelled`, erro do cliente ou cancelamento do turno **when** o host decide **then** o backend recebe deny best-effort ou a run é interrompida; nunca approve.
+- [x] **Given** SSE com run `failed` ou payload `{"error":...}` **when** o turno termina **then** a response JSON-RPC é erro `-32603` e não existe `stopReason:"error"`.
+- [x] **Given** SSE indisponível mas backlog durável terminal **when** o relay faz polling **then** os eventos são traduzidos sem duplicar seq e o terminal correto é retornado.
+- [x] **Given** prompt com `resource_link` de arquivo e client capability fs **when** o host monta o prompt **then** chama `fs/read_text_file` e inclui conteúdo retornado no prompt interno.
+- [x] **Given** prompt com bloco `image` **when** o host valida **then** responde `-32602` porque a capability não foi anunciada.
+- [x] **Given** `session/new` com `mcpServers` não vazio **when** o host valida **then** responde `-32602` explicando a limitação.
+- [x] **Given** EOF do stdin com run ativa **when** o host encerra **then** chama stop backend best-effort antes de terminar.
 
 **Edge cases:**
 
@@ -253,16 +253,16 @@ Uso: cancelamento da run.
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Discovery:** confirmar schema oficial v1 e formatos reais SSE/backend já lidos; registrar decisões de escopo nesta SPEC.
-- [ ] **T2 — Red golden tests:** escrever testes falhando para initialize/capabilities, demux, extraction resource_link, translation SSE, cancellation e permission mapping.
-- [ ] **T3 — Implement JSON-RPC core:** demultiplexação, stdout gate, pending outbound requests, erro padronizado e lifecycle de shutdown.
-- [ ] **T4 — Implement session lifecycle:** initialize, auth/status, session/new, session/close e validações.
-- [ ] **T5 — Implement prompt turn assíncrono:** prompt builder, resource links/fs client, início da run e controle de sessão ocupada.
-- [ ] **T6 — Implement run relay:** parser SSE real, polling fallback, terminal states e traduções ACP.
-- [ ] **T7 — Implement permission bridge:** request/outcome mapping, decisões backend, cancelamento fail-closed.
-- [ ] **T8 — Implement cancellation/shutdown:** session/cancel, `$/cancel_request`, stop backend, EOF best-effort.
-- [ ] **T9 — Verification:** rodar testes focados, corrigir regressões, build Release e suíte relevante completa.
-- [ ] **T10 — Done + PR:** completar DoD, marcar SPEC `Done`, commit/push e abrir PR.
+- [x] **T1 — Discovery:** confirmar schema oficial v1 e formatos reais SSE/backend já lidos; registrar decisões de escopo nesta SPEC.
+- [x] **T2 — Red golden tests:** escrever testes falhando para initialize/capabilities, demux, extraction resource_link, translation SSE, cancellation e permission mapping.
+- [x] **T3 — Implement JSON-RPC core:** demultiplexação, stdout gate, pending outbound requests, erro padronizado e lifecycle de shutdown.
+- [x] **T4 — Implement session lifecycle:** initialize, auth/status, session/new, session/close e validações.
+- [x] **T5 — Implement prompt turn assíncrono:** prompt builder, resource links/fs client, início da run e controle de sessão ocupada.
+- [x] **T6 — Implement run relay:** parser SSE real, polling fallback, terminal states e traduções ACP.
+- [x] **T7 — Implement permission bridge:** request/outcome mapping, decisões backend, cancelamento fail-closed.
+- [x] **T8 — Implement cancellation/shutdown:** session/cancel, `$/cancel_request`, stop backend, EOF best-effort.
+- [x] **T9 — Verification:** rodar testes focados, corrigir regressões, build Release e suíte relevante completa.
+- [x] **T10 — Done + PR:** completar DoD, marcar SPEC `Done`, commit/push e abrir PR.
 
 **7.1 Validation strategy by type/stack**
 
@@ -280,15 +280,24 @@ Uso: cancelamento da run.
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence for the stack (section 7.1).
-- [ ] Edge cases handled.
-- [ ] Build, lint and tests pass locally; focused ACP tests green and full relevant .NET test suite green.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs contain no PII/tokens; errors use generic JSON-RPC/backend error format.
-- [ ] SPEC atualizada com evidências de entrega antes do PR.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence for the stack (section 7.1).
+- [x] Edge cases handled.
+- [x] Build, lint and tests pass locally; focused ACP tests green and full relevant .NET test suite green.
+- [x] Guardrails in section 8 respected.
+- [x] Logs contain no PII/tokens; errors use generic JSON-RPC/backend error format.
+- [x] SPEC atualizada com evidências de entrega antes do PR.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR on branch `devin/20261220-acp-v1-completion`.
+
+## Delivered
+
+- Implementação entregue na branch `devin/20261220-acp-v1-completion` cobrindo RF-001…RF-014: contrato ACP v1 stdio, lifecycle de sessões, prompt assíncrono, tradução canônica de eventos, permission bridge fail-closed, cancelamento/shutdown, resource links/fs, auth/status, close e polling fallback.
+- `dotnet build OpenWebUI.slnx --configuration Release --no-restore`: verde, 0 warnings e 0 erros (1m45s na compilação final).
+- `dotnet test tests/OpenWebUI.Api.Tests --configuration Release --no-build --filter 'FullyQualifiedName~Acp'`: verde — 42 passed, 0 failed, 0 skipped.
+- Suíte completa Release da API com o código de produção final: verde — 4105 passed, 0 failed, 8 skipped, 4113 total, duração 30m. Depois dela, 3 testes adicionais test-only de edge cases foram acrescentados e validados no gate focado acima; nenhum arquivo de produção mudou após a suíte completa.
+- Drift guards executados: `check-css-classes.py`, `check-form-a11y.py`, `check-i18n-parity.py`, `check-spec-status.py` e `scripts/check-env-drift.sh` verdes.
+- Documentação EN/PT atualizada com baseline ACP v1, capabilities honestas, semântica de modelo, limitações explícitas e ausência de transporte remoto/v2/MCP dinâmico.
 
 ## Open Questions / Pending Ambiguity
 

@@ -409,6 +409,23 @@ public class AcpV1ContractTests
         });
     }
 
+    /// <summary>Formato alternativo reasoning_details também vira agent_thought_chunk.</summary>
+    [Test]
+    public void Translator_ReasoningDetails_ViraAgentThoughtChunk()
+    {
+        var translation = AcpRunTranslator.Translate(null,
+            """{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"pensando-detalhado"}]}}]}""",
+            "sess-1");
+
+        var update = Wire(translation.Notifications[0])
+            .GetProperty("params").GetProperty("update");
+        Assert.Multiple(() =>
+        {
+            Assert.That(update.GetProperty("sessionUpdate").GetString(), Is.EqualTo("agent_thought_chunk"));
+            Assert.That(update.GetProperty("content").GetProperty("text").GetString(), Is.EqualTo("pensando-detalhado"));
+        });
+    }
+
     /// <summary>Status terminal interrupted do backend é falha sanitizada, nunca end_turn nem loop infinito.</summary>
     [Test]
     public void Translator_StatusInterrupted_ViraFailed()
@@ -481,6 +498,23 @@ public class AcpV1ContractTests
             Assert.That(update.GetProperty("content").GetArrayLength(), Is.EqualTo(0));
             Assert.That(update.GetProperty("locations").GetArrayLength(), Is.EqualTo(0));
             Assert.That(update.GetProperty("rawInput").GetProperty("cmd").GetString(), Is.EqualTo("ls"));
+        });
+    }
+
+    /// <summary>argsPreview truncado/malformado é omitido de rawInput sem quebrar o frame.</summary>
+    [Test]
+    public void Translator_ToolCall_ArgsPreviewInvalido_OmiteRawInput()
+    {
+        var translation = AcpRunTranslator.Translate("tool_call",
+            """{"id":"call-raw","name":"shell","argsPreview":"{\"cmd\":\"ls" }""",
+            "sess-1");
+
+        var update = Wire(translation.Notifications[0])
+            .GetProperty("params").GetProperty("update");
+        Assert.Multiple(() =>
+        {
+            Assert.That(update.GetProperty("toolCallId").GetString(), Is.EqualTo("call-raw"));
+            Assert.That(update.TryGetProperty("rawInput", out _), Is.False);
         });
     }
 
@@ -580,6 +614,26 @@ public class AcpV1ContractTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>Sem capability fs, arquivo inacessível degrada para referência ao URI sem falhar o prompt.</summary>
+    [Test]
+    public async Task PromptBuilder_ResourceLinkInacessivel_ViraReferencia()
+    {
+        var missing = Path.Join(Path.GetTempPath(), $"acp-missing-{Guid.NewGuid():N}.txt");
+        var prompt = Frame(
+            "[{\"type\":\"resource_link\",\"name\":\"missing.txt\",\"uri\":\"file://" + missing + "\"}]");
+
+        var text = await AcpPromptBuilder.BuildAsync(
+            prompt, "sess-1", canReadTextFile: false,
+            (_, _, _) => Task.FromResult<string?>(null),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Does.Contain("[Resource link: missing.txt"));
+            Assert.That(text, Does.Contain(missing));
+        });
     }
 
     /// <summary>Sem override de modelo no _meta, o adaptador resolve o primeiro
