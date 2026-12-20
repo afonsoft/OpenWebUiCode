@@ -1357,6 +1357,8 @@ public class GitHubWorkspaceTests
         public string? PullsBody { get; set; }
         public string? PullDetailBody { get; set; }
         public string? PullFilesBody { get; set; }
+        public string? IssueCommentsBody { get; set; }
+        public string? IssueCommentUpdateBody { get; set; }
         public string? LastMethod { get; private set; }
         public string? LastPath { get; private set; }
         public string? LastRequestBody { get; private set; }
@@ -1402,8 +1404,13 @@ public class GitHubWorkspaceTests
                       "body":"descricao do PR","changed_files":2,"additions":10,"deletions":1,
                       "mergeable":true}
                     """)
+                : path.Contains("/issues/comments/") ? (IssueCommentUpdateBody ?? """
+                    {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99","body":"updated"}
+                    """)
+                : path.Contains("/issues/") && path.EndsWith("/comments")
+                    && request.Method == HttpMethod.Get ? (IssueCommentsBody ?? "[]")
                 : path.Contains("/issues/") && path.EndsWith("/comments") ? """
-                    {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99"}
+                    {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99","body":"created"}
                     """
                 : path.EndsWith("/pulls") ? (PullsBody ?? """
                     [{"number":7,"title":"feat: painel","draft":false,
@@ -1450,6 +1457,49 @@ public class GitHubWorkspaceTests
     private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler);
+    }
+
+
+    // ---------------- GitHub issue comments: upsert idempotente do pr-review ----------------
+
+    [Test]
+    public async Task IssueComments_ListaComentariosComBodyEId()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat", default);
+        _github.IssueCommentsBody = """
+            [{"id":99,"body":"<!-- openwebui-pr-review hook:h1 at:100 sha:abc -->\nold","html_url":"https://x/99"}]
+            """;
+
+        var result = await _svc.ListPullCommentsAsync("u1", "a", "b", 7, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Github, Is.True);
+            Assert.That(result.NeedsToken, Is.False);
+            Assert.That(result.Comments, Has.Count.EqualTo(1));
+            Assert.That(result.Comments[0].Id, Is.EqualTo(99));
+            Assert.That(result.Comments[0].Body, Does.Contain("openwebui-pr-review"));
+            Assert.That(_github.LastPath, Is.EqualTo("/repos/a/b/issues/7/comments"));
+        });
+    }
+
+    [Test]
+    public async Task IssueComments_UpdateUsaPatchNoComentarioExistente()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat", default);
+
+        var result = await _svc.UpdatePullCommentAsync(
+            "u1", "a", "b", 99, "novo corpo", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Github, Is.True);
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.Url, Does.Contain("/99"));
+            Assert.That(_github.LastMethod, Is.EqualTo("PATCH"));
+            Assert.That(_github.LastPath, Is.EqualTo("/repos/a/b/issues/comments/99"));
+            Assert.That(_github.LastRequestBody, Does.Contain("novo corpo"));
+        });
     }
 
     // ---------------- Binding por chat (SPEC-20261010-chat-repo-binding) ----------------
