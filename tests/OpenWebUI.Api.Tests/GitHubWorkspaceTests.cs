@@ -1732,6 +1732,22 @@ public class GitHubWorkspaceTests
         });
     }
 
+
+    /// <summary>Covers RF-004: tools gh_* herdam o binding pela cadeia workspace.parent
+    /// para que lentes delegadas leiam o mesmo PR do chat raiz.</summary>
+    [Test]
+    public async Task GhView_FilhoDelegado_ResolveBindingDoPai()
+    {
+        await _repos.EnsureLightChatBindingAsync("u1", "pai", "a/ra", "main", default);
+        await _repos.SetScratchParentAsync("filho", "pai", default);
+        var tool = new GhViewBuiltinTool(_svc, _repos);
+        using var args = JsonDocument.Parse("""{"number":7}""");
+        var result = await tool.ExecuteAsync(args.RootElement,
+            new BuiltinToolContext("u1", "filho", null, "/tmp", "/tmp"), default);
+
+        Assert.That(result.Text, Does.Not.Contain("não tem repo vinculado"));
+    }
+
     private sealed class StubEnv(string contentRoot) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Test";

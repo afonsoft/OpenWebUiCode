@@ -1,8 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
 
@@ -108,6 +114,213 @@ public class AutomationHookPrReviewTests
 
         var hooks = await _client.GetFromJsonAsync<List<AutomationHookResponse>>("/api/v1/hooks");
         Assert.That(hooks!.Count(h => h.Pipeline == "pr-review"), Is.EqualTo(0));
+    }
+
+
+    /// <summary>Covers RF-002: ações, repo, labels e campos obrigatórios filtram/rejeitam sem run.</summary>
+    [Test]
+    public async Task PrReview_Fire_FiltraOuRejeitaPayloadsSemCriarRun()
+    {
+        var auth = await SignUpAsync("P", $"p-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync(labels: ["ready-for-review"]);
+
+        async Task<HttpResponseMessage> FireAsync(string payload, string delivery) =>
+            await FireRawAsync(hook.Url, payload,
+                [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", delivery),
+                 ("X-Hub-Signature-256", Sign("segredo", payload))]);
+
+        var closed = await FireAsync(PullRequestPayload(action: "closed"), "pr-closed");
+        Assert.That(closed.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await closed.Content.ReadAsStringAsync(), Does.Contain("filtered"));
+
+        var outroRepo = await FireAsync(
+            PullRequestPayload(repo: "owner/outro"), "pr-repo");
+        Assert.That(outroRepo.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var semLabel = await FireAsync(
+            PullRequestPayload(labels: ["bug"]), "pr-label");
+        Assert.That(semLabel.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var semSha = await FireAsync(
+            PullRequestPayload(headSha: string.Empty), "pr-sem-sha");
+        Assert.That(semSha.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity),
+            await semSha.Content.ReadAsStringAsync());
+
+        var shaInvalido = await FireAsync(
+            PullRequestPayload(headSha: "nao-e-hex"), "pr-sha-invalido");
+        Assert.That(shaInvalido.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+
+        var numeroZero = await FireAsync(
+            PullRequestPayload(number: 0), "pr-numero-zero");
+        Assert.That(numeroZero.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        Assert.Multiple(() =>
+        {
+            Assert.That(deliveries!.Count(d => d.Status == "filtered"), Is.EqualTo(3));
+            Assert.That(deliveries!.Count(d => d.Status == "rejected"), Is.EqualTo(3));
+            Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Covers RF-002: label case-insensitive e metadata estruturada são auditadas.</summary>
+    [Test]
+    public async Task PrReview_Fire_PayloadValido_AceitaEAuditaMetadata()
+    {
+        var auth = await SignUpAsync("V", $"v-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync(labels: ["ready-for-review"]);
+        var payload = PullRequestPayload(labels: ["Ready-For-Review"]);
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-valid"),
+             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var fired = await response.Content.ReadFromJsonAsync<AutomationHookFireResponse>();
+        Assert.That(fired?.RunId, Is.Not.Null.And.Not.Empty);
+
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        var accepted = deliveries!.Single(d => d.DeliveryKey == "pr-valid");
+        Assert.Multiple(() =>
+        {
+            Assert.That(accepted.Status, Is.EqualTo("accepted"));
+            Assert.That(accepted.PayloadMetaJson, Does.Contain("\"action\":\"opened\""));
+            Assert.That(accepted.PayloadMetaJson, Does.Contain("\"number\":7"));
+            Assert.That(accepted.PayloadMetaJson, Does.Contain("\"headSha\":\"abcdef"));
+        });
+    }
+
+
+
+    /// <summary>Covers RF-003/RF-004/RF-009: enqueue usa system canônico, tools read-only,
+    /// constraints explícitas e binding leve sem clone.</summary>
+    [Test]
+    public async Task PrReview_Fire_EnqueueReadOnlyComBindingLeve()
+    {
+        var auth = await SignUpAsync("E", $"e-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+        var payload = PullRequestPayload();
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-readonly"),
+             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var fired = (await response.Content
+            .ReadFromJsonAsync<AutomationHookFireResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == fired.RunId)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        using var json = JsonDocument.Parse(stored);
+        var root = json.RootElement;
+        var messages = root.GetProperty("messages").EnumerateArray().ToArray();
+        var toolIds = root.GetProperty("toolIds").EnumerateArray()
+            .Select(e => e.GetString()).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("model").GetString(), Is.EqualTo("openai:gpt-test"));
+            Assert.That(messages[0].GetProperty("role").GetString(), Is.EqualTo("system"));
+            Assert.That(messages[0].GetProperty("content").GetString(),
+                Does.Contain("read-only multi-lens review orchestrator"));
+            Assert.That(messages[^1].GetProperty("content").GetString(),
+                Does.Contain("<pr_review_input>"));
+            Assert.That(root.GetProperty("params").GetProperty("prReview").GetBoolean(), Is.True);
+            Assert.That(toolIds, Does.Contain("builtin:gh_view"));
+            Assert.That(toolIds, Does.Contain("builtin:gh_diff"));
+            Assert.That(toolIds, Does.Contain("builtin:delegate_task"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:shell_exec"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:file_write"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:file_edit"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:gh_comment"));
+        });
+
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        Assert.That(await config.GetAsync<bool?>($"r:{fired.RunId}:agent.stricttools", null, CancellationToken.None), Is.True);
+        Assert.That(await config.GetAsync<string?>($"r:{fired.RunId}:agent.spawns", null, CancellationToken.None),
+            Is.EqualTo("review-correctness,review-security,review-performance,review-maintainability"));
+        Assert.That(await config.GetAsync<int?>($"r:{fired.RunId}:agent.depth", null, CancellationToken.None), Is.EqualTo(1));
+        Assert.That(await config.GetAsync<int?>($"r:{fired.RunId}:agent.steps", null, CancellationToken.None), Is.EqualTo(5));
+
+        var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+        var binding = await repos.GetChatBindingAsync(fired.ChatId, CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(binding?.Repo, Is.EqualTo("owner/repo"));
+            Assert.That(binding?.IsRepoVerified, Is.False);
+            Assert.That(binding?.Dir, Does.StartWith("scratch/"));
+            Assert.That(Directory.Exists(Path.Join(
+                repos.WorkspaceRoot(auth.User.Id), binding!.Dir)), Is.True);
+        });
+    }
+
+    private static string Sign(string secret, string body) =>
+        "sha256=" + Convert.ToHexString(
+            System.Security.Cryptography.HMACSHA256.HashData(
+                Encoding.UTF8.GetBytes(secret),
+                Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+
+    private async Task<HttpResponseMessage> FireRawAsync(
+        string url, string body,
+        IEnumerable<(string Name, string Value)> headers)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        foreach (var (name, value) in headers)
+        {
+            req.Headers.TryAddWithoutValidation(name, value);
+        }
+        _client.DefaultRequestHeaders.Authorization = null;
+        return await _client.SendAsync(req);
+    }
+
+    private async Task<AutomationHookResponse> CriarHookPrReviewAsync(string[]? labels = null)
+    {
+        var created = await _client.PostAsJsonAsync("/api/v1/hooks",
+            new AutomationHookCreateRequest(
+                "pr review", ChatId: null, Secret: "segredo", Provider: "github",
+                RepoSlug: "owner/repo", Pipeline: "pr-review",
+                ModelId: "openai:gpt-test", Labels: labels));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        return (await created.Content.ReadFromJsonAsync<AutomationHookResponse>())!;
+    }
+
+    private static string PullRequestPayload(
+        string action = "opened", string repo = "owner/repo", int number = 7,
+        string headSha = "abcdef0123456789abcdef0123456789abcdef01",
+        string baseSha = "0123456789abcdef0123456789abcdef01234567",
+        string[]? labels = null)
+    {
+        var labelsJson = string.Join(",", (labels ?? ["ready-for-review"])
+            .Select(label => $"{{\"name\":\"{label}\"}}"));
+        return $$"""
+        {
+          "action": "{{action}}",
+          "number": {{number}},
+          "pull_request": {
+            "number": {{number}},
+            "title": "Corrige parser",
+            "head": { "sha": "{{headSha}}", "ref": "feature/parser" },
+            "base": { "sha": "{{baseSha}}", "ref": "main" },
+            "labels": [{{labelsJson}}]
+          },
+          "repository": { "full_name": "{{repo}}" }
+        }
+        """;
     }
 
     private async Task<AuthResponse> SignUpAsync(string name, string email)

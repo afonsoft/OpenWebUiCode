@@ -34,7 +34,7 @@ public sealed class GhPullsBuiltinTool(GitHubService github, WorkspaceRepoServic
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
-        var (binding, _) = await repos.ResolveBindingAsync(
+        var binding = await repos.ResolveEffectiveBindingAsync(
             context.UserId, context.ChatId, ct);
         if (binding?.Repo is not { } slug
             || slug.Split('/') is not [var owner, var repo])
@@ -126,7 +126,7 @@ public sealed class GhViewBuiltinTool(GitHubService github, WorkspaceRepoService
                 "Erro: 'number' (inteiro > 0) é obrigatório.");
         }
 
-        var (binding, _) = await repos.ResolveBindingAsync(
+        var binding = await repos.ResolveEffectiveBindingAsync(
             context.UserId, context.ChatId, ct);
         if (binding?.Repo is not { } slug
             || slug.Split('/') is not [var owner, var repo])
@@ -213,7 +213,7 @@ public sealed class GhDiffBuiltinTool(GitHubService github, WorkspaceRepoService
                 "Erro: 'number' (inteiro > 0) é obrigatório.");
         }
 
-        var (binding, _) = await repos.ResolveBindingAsync(
+        var binding = await repos.ResolveEffectiveBindingAsync(
             context.UserId, context.ChatId, ct);
         if (binding?.Repo is not { } slug
             || slug.Split('/') is not [var owner, var repo])
@@ -294,7 +294,7 @@ public sealed class GhCommentBuiltinTool(GitHubService github, WorkspaceRepoServ
                 "Erro: 'number' (inteiro > 0) e 'body' são obrigatórios.");
         }
 
-        var (binding, _) = await repos.ResolveBindingAsync(
+        var binding = await repos.ResolveEffectiveBindingAsync(
             context.UserId, context.ChatId, ct);
         if (binding?.Repo is not { } slug
             || slug.Split('/') is not [var owner, var repo])

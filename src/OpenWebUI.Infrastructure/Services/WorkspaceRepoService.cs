@@ -232,6 +232,39 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
     }
 
     /// <summary>
+    /// Garante binding leve de chat para tools GitHub sem clone/checkout:
+    /// materializa apenas o scratch git confinado da conversa e marca
+    /// <see cref="WorkspaceRepoBinding.IsRepoVerified"/> como false.
+    /// </summary>
+    public async Task<(WorkspaceRepoBinding? Binding, string? Error)> EnsureLightChatBindingAsync(
+        string userId, string chatId, string slug, string branch, CancellationToken ct)
+    {
+        if (!IsValidSlug(slug))
+        {
+            return (null, "Repositório inválido — use o formato owner/repo.");
+        }
+        if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsWhiteSpace)
+            || branch.StartsWith('-'))
+        {
+            return (null, "Branch inválida.");
+        }
+        if (await GetChatBindingAsync(chatId, ct) is { } existing)
+        {
+            return existing.Repo.Equals(slug, StringComparison.OrdinalIgnoreCase)
+                ? (existing, null)
+                : (null, "chat já possui binding de outro repositório.");
+        }
+
+        var dir = await EnsureScratchAsync(userId, chatId, ct);
+        var relative = Path.GetRelativePath(WorkspaceRoot(userId), dir)
+            .Replace(Path.DirectorySeparatorChar, '/');
+        var binding = new WorkspaceRepoBinding(
+            slug, branch, relative, IsRepoVerified: false);
+        await SetChatBindingAsync(chatId, binding, ct);
+        return (binding, null);
+    }
+
+    /// <summary>
     /// Abre (clone ou troca de branch) o repositório no workspace.
     /// <paramref name="cloneUrl"/> permite testes com remote <c>file://</c>;
     /// produção passa <c>https://github.com/{slug}.git</c>. Overrides não

@@ -178,6 +178,11 @@ public sealed class AgentDefinitionService(
         return result;
     }
 
+    /// <summary>Resolve exclusivamente a definição embedded canônica, sem overrides globais/admin/workspace.</summary>
+    public AgentDefinition? FindBuiltin(string name) =>
+        Builtin().FirstOrDefault(def =>
+            def.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Resolve um agente por nome (null quando não existe/visível).</summary>
     public async Task<AgentDefinition?> FindAsync(
         string userId, string? workdir, string name, CancellationToken ct) =>
