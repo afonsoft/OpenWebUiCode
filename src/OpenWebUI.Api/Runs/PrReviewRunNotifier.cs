@@ -27,6 +27,7 @@ internal sealed class PrReviewRunNotifier(
     ILogger<PrReviewRunNotifier> logger) : IChatRunNotifier
 {
     private const int MaxFindingsInComment = 10;
+    private const int MaxCommentChars = 60_000;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex MarkerTimestamp = new(
@@ -306,7 +307,13 @@ internal sealed class PrReviewRunNotifier(
         {
             sb.AppendLine("The review did not produce valid structured JSON; no findings are reported.");
         }
-        return sb.ToString();
+        var rendered = sb.ToString();
+        if (rendered.Length <= MaxCommentChars)
+        {
+            return rendered;
+        }
+        const string suffix = "\n… [truncated]\n";
+        return rendered[..(MaxCommentChars - suffix.Length)] + suffix;
     }
 
     /// <summary>Conteúdo auditável do artifact, também sem incorporar instruções/texto cru do diff.</summary>

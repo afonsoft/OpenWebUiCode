@@ -346,6 +346,37 @@ public class PrReviewRunNotifierIntegrationTests
     }
 
 
+    /// <summary>Covers RF-007 cap operacional: comentário enorme é truncado antes do limite do GitHub.</summary>
+    [Test]
+    public async Task Notifier_OutputEnorme_TruncaComentarioAbaixoDoLimite()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+        var text = new string('*', 1000);
+        var findings = string.Join(",", Enumerable.Range(1, 12).Select(i => $$"""
+            {"severity":"high","path":"src/A{{i}}.cs","line":{{i}},"lens":"correctness",
+             "title":"t{{i}}","evidence":"{{text}}","impact":"{{text}}",
+             "recommendation":"{{text}}","regression":true}
+            """));
+        var output = $$"""
+            {"summary":"grande","findings":[{{findings}}],
+             "coverage":"completo","residualRisk":"residual"}
+            """;
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            output), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.CommentBody, Is.Not.Null);
+            Assert.That(github.CommentBody!.Length, Is.LessThanOrEqualTo(60_000));
+            Assert.That(github.CommentBody, Does.Contain("truncated"));
+        });
+    }
+
     /// <summary>Covers RF-007 segurança: markdown/HTML e caracteres de formato não viram markup no comentário.</summary>
     [Test]
     public async Task Notifier_OutputMalicioso_EscapaMarkupEFormato()
