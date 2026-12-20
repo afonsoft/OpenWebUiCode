@@ -371,6 +371,40 @@ public class GitHubWorkspaceTests
         Assert.That(down.Text, Does.Contain("GitHub inacessível"));
     }
 
+
+    [Test]
+    public async Task GhTools_ConteudoDoGitHub_MascaraSegredosAntesDoModelo()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("afonsoft/OpenWebUiCode");
+        const string token = "sk-abcdefghijklmnopqrstuvwxyz";
+        _github.PullsBody = "[{\"number\":7,\"title\":\"feat " + token + "\",\"draft\":false,"
+            + "\"user\":{\"login\":\"afonso\"},\"head\":{\"ref\":\"devin/x\",\"sha\":\"abc1\"},"
+            + "\"updated_at\":\"2026-10-09T10:00:00Z\",\"html_url\":\"https://github.com/a/b/pull/7\"}]";
+        _github.PullDetailBody = "{\"number\":7,\"title\":\"feat " + token + "\",\"draft\":false,"
+            + "\"user\":{\"login\":\"afonso\"},\"head\":{\"ref\":\"devin/x\",\"sha\":\"abc1\"},"
+            + "\"html_url\":\"https://github.com/a/b/pull/7\",\"body\":\"corpo " + token + "\","
+            + "\"changed_files\":1,\"additions\":1,\"deletions\":0,\"mergeable\":true}";
+        _github.PullFilesBody = "[{\"filename\":\"a.txt\",\"patch\":\"+token " + token + "\"}]";
+
+        var pulls = await new GhPullsBuiltinTool(_svc, _repos).ExecuteAsync(
+            Args("{}"), ToolContext(), default);
+        var view = await new GhViewBuiltinTool(_svc, _repos).ExecuteAsync(
+            Args("{\"number\":7}"), ToolContext(), default);
+        var diff = await new GhDiffBuiltinTool(_svc, _repos).ExecuteAsync(
+            Args("{\"number\":7}"), ToolContext(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pulls.Text, Does.Not.Contain(token));
+            Assert.That(view.Text, Does.Not.Contain(token));
+            Assert.That(diff.Text, Does.Not.Contain(token));
+            Assert.That(pulls.Text, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(view.Text, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(diff.Text, Does.Contain("[REDACTED_SECRET]"));
+        });
+    }
+
     [Test]
     public async Task GhView_Execute_SucessoETruncaCorpo()
     {

@@ -73,7 +73,8 @@ public sealed class GhPullsBuiltinTool(GitHubService github, WorkspaceRepoServic
                     + checks);
         }
         return new BuiltinToolResult(
-            sb.ToString(), new { count = resp.Pulls.Count });
+            SecretScrubber.Scrub(sb.ToString()) ?? string.Empty,
+            new { count = resp.Pulls.Count });
     }
 }
 
@@ -163,7 +164,8 @@ public sealed class GhViewBuiltinTool(GitHubService github, WorkspaceRepoService
             + $" em {resp.ChangedFiles} arquivo(s)"
             + $" | mergeable:{(resp.Mergeable ? "sim" : "não/indefinido")}\n"
             + $"url: {pr.Url}\n\n{body}";
-        return new BuiltinToolResult(text,
+        return new BuiltinToolResult(
+            SecretScrubber.Scrub(text) ?? string.Empty,
             new { number, checks = pr.Checks.State,
                   mergeable = resp.Mergeable });
     }
@@ -240,7 +242,7 @@ public sealed class GhDiffBuiltinTool(GitHubService github, WorkspaceRepoService
         var header = $"# diff de {slug} PR #{number}"
             + (resp.Truncated ? " (truncado)" : "") + "\n\n";
         return new BuiltinToolResult(
-            header + (resp.Diff ?? "(diff vazio)"),
+            SecretScrubber.Scrub(header + (resp.Diff ?? "(diff vazio)")) ?? string.Empty,
             new { number, truncated = resp.Truncated });
     }
 }
