@@ -348,8 +348,7 @@ public sealed class UserSecretsService(
     /// <param name="ct">Token de cancelamento.</param>
     public async Task<SecretReencryptResult> ReencryptAllAsync(CancellationToken ct)
     {
-        var keys = new List<string> { GlobalKey };
-        keys.AddRange(await config.ListKeysAsync("u:", ":secrets", ct));
+        List<string> keys = [GlobalKey, .. await config.ListKeysAsync("u:", ":secrets", ct)];
 
         var levels = 0;
         var migrated = 0;

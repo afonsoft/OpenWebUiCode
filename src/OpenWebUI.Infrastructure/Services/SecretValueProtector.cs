@@ -61,5 +61,7 @@ public sealed class DataProtectionSecretValueProtector : ISecretValueProtector
 
     /// <inheritdoc />
     public string Unprotect(string format, string protectedValue) =>
-        _protector.Unprotect(protectedValue);
+        CanUnprotect(format)
+            ? _protector.Unprotect(protectedValue)
+            : throw new InvalidOperationException("unsupported secret protection format");
 }

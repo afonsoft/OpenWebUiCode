@@ -112,6 +112,11 @@ public class AudioEndpointsTests
             }
 
             var path = ctx.Request.Url!.AbsolutePath;
+            string requestBody;
+            using (var reader = new StreamReader(ctx.Request.InputStream))
+            {
+                requestBody = await reader.ReadToEndAsync();
+            }
             switch (path)
             {
                 case "/audio/speech":
@@ -155,10 +160,7 @@ public class AudioEndpointsTests
                     break;
                 case "/cognitiveservices/v1":
                     _seenAzureKey = ctx.Request.Headers["Ocp-Apim-Subscription-Key"];
-                    using (var reader = new StreamReader(ctx.Request.InputStream))
-                    {
-                        _seenSsmlBody = await reader.ReadToEndAsync();
-                    }
+                    _seenSsmlBody = requestBody;
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "audio/mpeg";
                     await ctx.Response.OutputStream.WriteAsync(FakeMp3);

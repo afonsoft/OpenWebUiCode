@@ -12,7 +12,7 @@ namespace OpenWebUI.Infrastructure.Services;
 public sealed class SecretAccessAuditService(AppDbContext db)
 {
     /// <summary>Limite máximo de linhas devolvidas por consulta.</summary>
-    public const int MaxTake = 200;
+    private const int MaxTake = 200;
 
     /// <summary>Registra um evento de auditoria.</summary>
     public async Task RecordAsync(
