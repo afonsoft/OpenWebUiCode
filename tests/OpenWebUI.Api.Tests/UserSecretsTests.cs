@@ -333,14 +333,18 @@ public class UserSecretsTests
             Assert.That(ownBody, Does.Not.Contain(plaintext));
             Assert.That(ownBody, Does.Not.Contain("AUDIT_TOKEN"));
         });
-        using (var doc = JsonDocument.Parse(ownBody))
+        var ownItems = await own.Content.ReadFromJsonAsync<List<SecretAccessAuditResponse>>();
+        var item = ownItems?.FirstOrDefault(e => e.Surface == UserSecretsService.ShellScope);
+        Assert.That(item, Is.Not.Null);
+        Assert.Multiple(() =>
         {
-            var item = doc.RootElement.EnumerateArray().FirstOrDefault(e =>
-                e.GetProperty("surface").GetString() == UserSecretsService.ShellScope);
-            Assert.That(item.ValueKind, Is.Not.EqualTo(JsonValueKind.Undefined));
-            Assert.That(item.GetProperty("action").GetString(), Is.EqualTo("inject"));
-            Assert.That(item.GetProperty("count").GetInt32(), Is.GreaterThanOrEqualTo(1));
-        }
+            Assert.That(item!.Id, Is.Not.Empty);
+            Assert.That(item.UserId, Is.EqualTo(user.User.Id));
+            Assert.That(item.Level, Is.EqualTo("merged"));
+            Assert.That(item.Action, Is.EqualTo("inject"));
+            Assert.That(item.Count, Is.GreaterThanOrEqualTo(1));
+            Assert.That(item.CreatedAt, Is.GreaterThan(0));
+        });
 
         var forbidden = await _client.GetAsync("/api/v1/configs/secrets/audit");
         Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
