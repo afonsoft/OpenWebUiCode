@@ -1336,6 +1336,16 @@ public class AutomationHook
 
     /// <summary>Modo do agente para a run (<c>chat</c>|<c>plan</c>|<c>build</c>).</summary>
     public string? AgentMode { get; set; }
+
+    /// <summary>Pipeline especializado do hook; null = comportamento genérico,
+    /// <c>pr-review</c> = revisão automatizada de pull requests.</summary>
+    public string? Pipeline { get; set; }
+
+    /// <summary>Modelo explícito usado por pipelines determinísticos como <c>pr-review</c>.</summary>
+    public string? ModelId { get; set; }
+
+    /// <summary>Filtro opcional de labels do PR (JSON array) para pipelines de review.</summary>
+    public string? LabelsJson { get; set; }
 }
 
 /// <summary>
@@ -1382,6 +1392,9 @@ public class AutomationHookDelivery
 
     /// <summary>Aviso de segurança (ex.: hook legado sem assinatura).</summary>
     public string? SecurityWarning { get; set; }
+
+    /// <summary>Metadados estruturados e validados do payload (JSON), quando a pipeline os extrai.</summary>
+    public string? PayloadMetaJson { get; set; }
 }
 
 /// <summary>

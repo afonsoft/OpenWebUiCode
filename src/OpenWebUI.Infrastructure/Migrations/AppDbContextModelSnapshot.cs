@@ -385,14 +385,23 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<string>("EventsJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LabelsJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<long?>("LastFiredAt")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ModelId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PersonaId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Pipeline")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PromptTemplate")
@@ -440,6 +449,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("IdempotencyKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayloadMetaJson")
                         .HasColumnType("TEXT");
 
                     b.Property<long>("ReceivedAt")
