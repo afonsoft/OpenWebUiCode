@@ -87,6 +87,7 @@ internal sealed class PrReviewRunNotifier(
             var parsed = ScrubOutput(run.Status == ChatRunStatus.Completed
                 ? PrReviewOutputParser.Parse(run.PartialContent)
                 : new PrReviewOutputParseResult(false, null, null));
+            var runError = SecretScrubber.Scrub(run.Error);
             var parseStatus = run.Status == ChatRunStatus.Completed
                 ? parsed.Success ? "success" : "failed"
                 : "not-run";
@@ -116,17 +117,17 @@ internal sealed class PrReviewRunNotifier(
                 parseStatus,
                 parseError = parsed.Error,
                 runStatus = run.Status,
-                runError = SecretScrubber.Scrub(run.Error),
+                runError,
                 publicationStatus = publication.Status,
                 publicationError = SecretScrubber.Scrub(publication.Error),
             };
             var content = RenderArtifactContent(
                 artifactKey, run, meta, parsed, parseStatus,
-                coverageUnavailable, diffTruncated, publication.Status);
+                coverageUnavailable, diffTruncated, publication.Status, runError);
             await artifacts.UpsertAsync(
                 run.UserId, run.ChatId, run.RunId, artifactKey,
                 "pr-review", $"PR review #{meta.Number} — {meta.HeadSha[..Math.Min(7, meta.HeadSha.Length)]}",
-                content, null, parsed.Output?.Summary ?? parsed.Error ?? run.Error,
+                content, null, parsed.Output?.Summary ?? parsed.Error ?? runError,
                 metadata, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -311,7 +312,8 @@ internal sealed class PrReviewRunNotifier(
     private static string RenderArtifactContent(
         string artifactKey, ChatRunFinished run, PrReviewKvMeta meta,
         PrReviewOutputParseResult parsed, string parseStatus,
-        bool coverageUnavailable, bool diffTruncated, string publicationStatus)
+        bool coverageUnavailable, bool diffTruncated, string publicationStatus,
+        string? runError)
     {
         var sb = new StringBuilder();
         sb.AppendLine("# Automated PR review artifact");
@@ -352,7 +354,7 @@ internal sealed class PrReviewRunNotifier(
         else
         {
             sb.AppendLine("## Failure");
-            sb.AppendLine(EscapeBlock(parsed.Error ?? run.Error ?? "run failed"));
+            sb.AppendLine(EscapeBlock(parsed.Error ?? runError ?? "run failed"));
         }
         return sb.ToString();
     }

@@ -186,6 +186,30 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+
+    /// <summary>Covers invariante de segredos: erro terminal da run também é mascarado em artifact/metadata.</summary>
+    [Test]
+    public async Task Notifier_RunFailedComToken_MascaraArtifactEMetadata()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+        const string token = "github_pat_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Failed,
+            $"provider recusou {token}", null), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(artifact.Content, Does.Not.Contain(token));
+            Assert.That(artifact.Summary, Does.Not.Contain(token));
+            Assert.That(artifact.MetadataJson, Does.Not.Contain(token));
+        });
+    }
+
     /// <summary>Covers RF-008: falha ao buscar diff vira coverageUnavailable sem hash inventado.</summary>
     [Test]
     public async Task Notifier_DiffIndisponivel_MarcaCoverageUnavailableSemHash()
