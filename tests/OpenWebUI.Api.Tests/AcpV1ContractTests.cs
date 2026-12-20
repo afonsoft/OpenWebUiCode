@@ -250,7 +250,7 @@ public class AcpV1ContractTests
     public async Task SessionClose_ComPromptAtivo_CancelaTurno()
     {
         var runStartSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = new ScriptHttpHandler((req, body, _) =>
+        var handler = new ScriptHttpHandler((req, body, ct) =>
         {
             var path = req.RequestUri!.AbsolutePath;
             if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
@@ -262,9 +262,9 @@ public class AcpV1ContractTests
                 runStartSeen.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(100, CancellationToken.None);
+                    await Task.Delay(100, ct);
                     return JsonResponse(RpcResult("{\"runId\":\"run-1\"}"));
-                }, CancellationToken.None);
+                }, ct);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -303,7 +303,7 @@ public class AcpV1ContractTests
     [Test]
     public async Task PromptConcorrente_MesmaSessao_RetornaSessionBusy()
     {
-        var handler = new ScriptHttpHandler((req, body, _) =>
+        var handler = new ScriptHttpHandler((req, body, ct) =>
         {
             var path = req.RequestUri!.AbsolutePath;
             if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
@@ -314,9 +314,9 @@ public class AcpV1ContractTests
             {
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(150, CancellationToken.None);
+                    await Task.Delay(150, ct);
                     return JsonResponse(RpcResult("{\"runId\":\"run-1\"}"));
-                }, CancellationToken.None);
+                }, ct);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -1181,7 +1181,7 @@ public class AcpV1ContractTests
     public async Task Cancelamento_AntesDoRunId_ParaRunQuandoStartCompleta()
     {
         var runStartSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = new ScriptHttpHandler((req, body, _) =>
+        var handler = new ScriptHttpHandler((req, body, ct) =>
         {
             var path = req.RequestUri!.AbsolutePath;
             if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
@@ -1193,9 +1193,9 @@ public class AcpV1ContractTests
                 runStartSeen.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(120, CancellationToken.None);
+                    await Task.Delay(120, ct);
                     return JsonResponse(RpcResult("{\"runId\":\"run-late\"}"));
-                }, CancellationToken.None);
+                }, ct);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -1284,7 +1284,7 @@ public class AcpV1ContractTests
     public async Task Cancelamento_ComFalhaDeTransporte_RetornaCancelled()
     {
         var eventsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = new ScriptHttpHandler((req, body, _) =>
+        var handler = new ScriptHttpHandler((req, body, ct) =>
         {
             var path = req.RequestUri!.AbsolutePath;
             if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
@@ -1304,9 +1304,9 @@ public class AcpV1ContractTests
                 eventsStarted.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(120, CancellationToken.None);
+                    await Task.Delay(120, ct);
                     return JsonResponse("{}", HttpStatusCode.InternalServerError);
-                }, CancellationToken.None);
+                }, ct);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -1396,7 +1396,7 @@ public class AcpV1ContractTests
     public async Task CancelRequestDoPrompt_CancelaTurnoAtivo()
     {
         var runStartSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = new ScriptHttpHandler((req, body, _) =>
+        var handler = new ScriptHttpHandler((req, body, ct) =>
         {
             var path = req.RequestUri!.AbsolutePath;
             if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
@@ -1408,9 +1408,9 @@ public class AcpV1ContractTests
                 runStartSeen.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(100, CancellationToken.None);
+                    await Task.Delay(100, ct);
                     return JsonResponse(RpcResult("{\"runId\":\"run-1\"}"));
-                }, CancellationToken.None);
+                }, ct);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -1640,7 +1640,7 @@ public class AcpV1ContractTests
                         throw;
                     }
                     return JsonResponse("{}");
-                }, CancellationToken.None);
+                }, ct);
             }
             return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
         });
