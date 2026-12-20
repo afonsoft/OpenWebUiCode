@@ -780,9 +780,18 @@ public static class AutomationHookEndpoints
                 await deps.Config.SetAsync($"r:{run.Id}:prreview", payloadMetaJson, ct);
             }
         }
-        await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, "accepted", run.Id, null, securityWarning, idempotencyKey, payloadMetaJson), ct);
+        var delivery = await RecordDeliveryAsync(db, new DeliveryInfo(
+            hook, deliveryKey, eventType, "accepted", run.Id, null,
+            securityWarning, idempotencyKey, payloadMetaJson), ct);
 
-        deps.Dispatcher.Enqueue(run.Id);
+        if (!deps.Dispatcher.Enqueue(run.Id))
+        {
+            delivery.Status = "failed";
+            delivery.Error = "Fila de runs cheia — tente novamente em instantes.";
+            await db.SaveChangesAsync(ct);
+            return Results.Json(
+                new { detail = delivery.Error }, statusCode: 429);
+        }
         return Results.Accepted(value: new AutomationHookFireResponse(
             run.Id, hook.ChatId, ChatRunStatus.Queued));
     }
@@ -987,10 +996,10 @@ public static class AutomationHookEndpoints
     /// <summary>
     /// Registra delivery de forma assíncrona.
     /// </summary>
-    private static async Task RecordDeliveryAsync(
+    private static async Task<AutomationHookDelivery> RecordDeliveryAsync(
         AppDbContext db, DeliveryInfo d, CancellationToken ct)
     {
-        db.AutomationHookDeliveries.Add(new AutomationHookDelivery
+        var delivery = new AutomationHookDelivery
         {
             HookId = d.Hook.Id,
             DeliveryKey = d.DeliveryKey,
@@ -1002,8 +1011,10 @@ public static class AutomationHookEndpoints
             Error = d.Error is { Length: > 500 } ? d.Error[..500] : d.Error,
             SecurityWarning = d.SecurityWarning,
             PayloadMetaJson = d.PayloadMetaJson,
-        });
+        };
+        db.AutomationHookDeliveries.Add(delivery);
         await db.SaveChangesAsync(ct);
+        return delivery;
     }
 
     /// <summary>

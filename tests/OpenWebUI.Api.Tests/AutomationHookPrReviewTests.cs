@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -335,6 +336,47 @@ public class AutomationHookPrReviewTests
         });
     }
 
+
+
+    /// <summary>Covers RF-003/contract: fila cheia devolve 429 e não audita a entrega como aceita.</summary>
+    [Test]
+    public async Task PrReview_Fire_FilaCheia_Retorna429()
+    {
+        var auth = await SignUpAsync("Q", $"q-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+        var payload = PullRequestPayload();
+        await using var rejectingFactory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+                services.AddSingleton<IChatRunDispatcher>(new RejectingDispatcher())));
+        using var rejectingClient = rejectingFactory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, hook.Url)
+        {
+            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.TryAddWithoutValidation("X-GitHub-Event", "pull_request");
+        request.Headers.TryAddWithoutValidation("X-GitHub-Delivery", "pr-queue-full");
+        request.Headers.TryAddWithoutValidation("X-Hub-Signature-256", Sign("segredo", payload));
+
+        var response = await rejectingClient.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo((HttpStatusCode)429),
+            await response.Content.ReadAsStringAsync());
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        var delivery = deliveries!.Single(d => d.DeliveryKey == "pr-queue-full");
+        Assert.Multiple(() =>
+        {
+            Assert.That(delivery.Status, Is.EqualTo("failed"));
+            Assert.That(delivery.Error, Does.Contain("Fila de runs cheia"));
+        });
+    }
+
+    private sealed class RejectingDispatcher : IChatRunDispatcher
+    {
+        public bool Enqueue(string runId) => false;
+    }
 
     /// <summary>Covers RF-003 segurança: metadata untrusted não pode fechar o delimitador do input.</summary>
     [Test]
