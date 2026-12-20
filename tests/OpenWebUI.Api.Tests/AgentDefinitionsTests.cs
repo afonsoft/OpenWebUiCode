@@ -755,6 +755,34 @@ public class AgentDefinitionsTests
         });
     }
 
+
+    [Test]
+    public async Task Delegate_ParentStrictTools_PropagaConstraintParaFilho()
+    {
+        WriteAgent(Path.Join(DataRoot, "users", "u1", "agents"), "r.agent.md", """
+            ---
+            name: revisor
+            description: revê código
+            tools: [file_read]
+            ---
+            corpo
+            """);
+        var (parentRun, tool) = await SeedParentRunAsync(
+            toolIds: ["builtin:file_read", "builtin:delegate_task"]);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.stricttools", true, default);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
+
+        await tool.ExecuteAsync(args, ctx, default);
+
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        Assert.That(await Config().GetAsync<bool?>(
+            $"r:{childRun.Id}:agent.stricttools", null, default), Is.True);
+    }
+
     [Test]
     public async Task Delegate_AgentTools_NuncaAmpliaConjuntoDoPai()
     {

@@ -1041,6 +1041,16 @@ public sealed class DelegateTaskBuiltinTool(
             await config.SetAsync($"r:{childRun.Id}:agent.depth", 0, ct);
         }
 
+        // Contrato strict do pai atravessa a delegação: sem isso um modelo
+        // fusion herdado reabriria tools de orquestração fora da allowlist
+        // explícita da run original.
+        if (childRun.ParentRunId is { } parentRunId
+            && await config.GetAsync<bool?>(
+                $"r:{parentRunId}:agent.stricttools", null, ct) == true)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
+        }
+
         // Teto de steps do agente (SPEC-20261016-agent-steps-usage RF-001):
         // kv da sub-run — o executor resolve min(steps, agentLoop.maxRounds).
         if (agent?.Steps is { } agentSteps)
