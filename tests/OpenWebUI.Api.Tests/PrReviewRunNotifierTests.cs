@@ -53,6 +53,28 @@ public class PrReviewRunNotifierTests
         """).Success, Is.False);
     }
 
+
+    /// <summary>Covers RF-005 edge: output gigante e finding sem campos tipados obrigatórios falham closed.</summary>
+    [Test]
+    public void Parser_CapsECamposTipadosAusentes_Falham()
+    {
+        var huge = "{\"summary\":\"" + new string('x', 128 * 1024)
+            + "\",\"findings\":[],\"coverage\":\"c\",\"residualRisk\":\"r\"}";
+        Assert.That(PrReviewOutputParser.Parse(huge).Success, Is.False);
+
+        const string missingLine = """
+        {"summary":"x","findings":[{"severity":"high","path":"a","lens":"l","title":"t","evidence":"e","impact":"i","recommendation":"r","regression":true}],"coverage":"c","residualRisk":"r"}
+        """;
+        const string missingRegression = """
+        {"summary":"x","findings":[{"severity":"high","path":"a","line":1,"lens":"l","title":"t","evidence":"e","impact":"i","recommendation":"r"}],"coverage":"c","residualRisk":"r"}
+        """;
+        Assert.Multiple(() =>
+        {
+            Assert.That(PrReviewOutputParser.Parse(missingLine).Success, Is.False);
+            Assert.That(PrReviewOutputParser.Parse(missingRegression).Success, Is.False);
+        });
+    }
+
     /// <summary>Covers RF-005: fence única é aceita, mas fence malformada/conteúdo extra falha.</summary>
     [Test]
     public void Parser_FenceJsonUnica_AceitaSemTextoAdicional()
