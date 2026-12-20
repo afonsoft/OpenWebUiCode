@@ -94,8 +94,8 @@ internal sealed class PrReviewRunNotifier(
                 artifactKey, hook.Id, run, meta, runCreatedAt, parsed,
                 parseStatus, coverageUnavailable, diffTruncated);
             var publication = await PublishCommentAsync(
-                run.UserId, owner, repo, meta.Number, hook.Id, run.RunId,
-                runCreatedAt, meta.HeadSha, body, cancellationToken);
+                run.UserId, owner, repo, meta.Number, hook.Id,
+                runCreatedAt, body, cancellationToken);
 
             var counts = SeverityCounts(parsed.Output);
             var metadata = new
@@ -168,8 +168,7 @@ internal sealed class PrReviewRunNotifier(
     /// <summary>Upsert do comentário-resumo por marcador estável com proteção contra corrida de pushes.</summary>
     private async Task<PublicationResult> PublishCommentAsync(
         string userId, string owner, string repo, int number, string hookId,
-        string runId, long runCreatedAt, string headSha, string body,
-        CancellationToken ct)
+        long runCreatedAt, string body, CancellationToken ct)
     {
         var comments = await github.ListPullCommentsAsync(userId, owner, repo, number, ct);
         if (!comments.Github)
