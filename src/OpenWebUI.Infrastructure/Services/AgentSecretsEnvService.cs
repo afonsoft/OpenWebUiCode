@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 
 namespace OpenWebUI.Infrastructure.Services;
 
@@ -27,7 +28,8 @@ public sealed record AgentEnv(
 /// é bloqueado em <see cref="UserSecretsService.ValidateName"/>.
 /// </summary>
 public sealed class AgentSecretsEnvService(
-    UserSecretsService secrets, GitHubService github, IWebHostEnvironment env)
+    UserSecretsService secrets, GitHubService github, IWebHostEnvironment env,
+    SecretAccessAuditService audit)
 {
     /// <summary>Tamanho mínimo do valor para entrar no scrub literal (RF-007).</summary>
     private const int MinScrubLength = 4;
@@ -54,6 +56,13 @@ public sealed class AgentSecretsEnvService(
             .Where(v => v.Length >= MinScrubLength)
             .OrderByDescending(v => v.Length) // sobreposição: o maior primeiro
             .ToList();
+        var vaultVarCount = vars.Count;
+        if (entries.Count > 0)
+        {
+            var action = surface is null || vaultVarCount == 0 ? "resolve" : "inject";
+            await TryRecordAuditAsync(
+                userId, "merged", action, surface, vaultVarCount, ct);
+        }
 
         var pat = await github.GetTokenAsync(userId, ct);
         if (pat is { Length: > 0 })
@@ -93,6 +102,13 @@ public sealed class AgentSecretsEnvService(
             .Where(v => v.Length >= MinScrubLength)
             .OrderByDescending(v => v.Length)
             .ToList();
+        var vaultVarCount = vars.Count;
+        if (entries.Count > 0)
+        {
+            var action = surface is null || vaultVarCount == 0 ? "resolve" : "inject";
+            await TryRecordAuditAsync(
+                null, "global", action, surface, vaultVarCount, ct);
+        }
 
         if (await github.GetGlobalTokenAsync(ct) is { Length: > 0 } pat)
         {
@@ -104,6 +120,24 @@ public sealed class AgentSecretsEnvService(
         }
 
         return vars.Count == 0 && scrub.Count == 0 ? AgentEnv.Empty : new AgentEnv(vars, scrub);
+    }
+
+    /// <summary>
+    /// Auditoria best-effort: falha de escrita não deve impedir o processo já
+    /// autorizado, mas também nunca inclui nomes/valores no erro propagado.
+    /// </summary>
+    private async Task TryRecordAuditAsync(
+        string? userId, string level, string action, string? surface,
+        int count, CancellationToken ct)
+    {
+        try
+        {
+            await audit.RecordAsync(userId, level, action, surface, count, ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Auditoria é best-effort como os demais observadores do harness.
+        }
     }
 
     /// <summary>Dir de credenciais do usuário (fora do workspace/jail das tools).</summary>

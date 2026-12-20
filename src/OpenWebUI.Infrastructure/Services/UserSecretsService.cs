@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using OpenWebUI.Application.Contracts;
 
 namespace OpenWebUI.Infrastructure.Services;
 
@@ -24,7 +26,16 @@ public sealed record StoredSecret(
     string Value,
     long CreatedAt,
     long UpdatedAt,
-    IReadOnlyList<string>? Scopes = null);
+    IReadOnlyList<string>? Scopes = null)
+{
+    /// <summary>
+    /// Formato de proteção do <see cref="Value"/>: null/<c>v1</c> é plaintext
+    /// legado; <c>v2:aspnet-dataprotection</c> é ciphertext protegido.
+    /// Consumidores internos sempre recebem plaintext descriptografado com
+    /// esta metadata normalizada para <c>v1</c>.
+    /// </summary>
+    public string? Protection { get; init; }
+}
 
 /// <summary>
 /// Store de secrets chave→valor em dois níveis
@@ -33,7 +44,8 @@ public sealed record StoredSecret(
 /// mesmo nome do usuário <b>vence</b> o global (padrão do PAT GitHub).
 /// Valores nunca saem pela API; a resolução alimenta o env das tools.
 /// </summary>
-public sealed class UserSecretsService(ConfigService config)
+public sealed class UserSecretsService(
+    ConfigService config, ISecretValueProtector protector)
 {
     /// <summary>Máximo de secrets por nível (user e global).</summary>
     public const int MaxPerLevel = 50;
@@ -147,17 +159,15 @@ public sealed class UserSecretsService(ConfigService config)
         return null;
     }
 
-    /// <summary>Secrets do usuário (raw, com valores) — uso interno.</summary>
+    /// <summary>Secrets do usuário (descriptografados) — uso interno.</summary>
     public async Task<Dictionary<string, StoredSecret>> GetUserSecretsAsync(
         string userId, CancellationToken ct) =>
-        new(await config.GetAsync<Dictionary<string, StoredSecret>?>(
-            UserKey(userId), null, ct) ?? []);
+        await ReadDecryptedAsync(UserKey(userId), ct);
 
-    /// <summary>Secrets globais (raw, com valores) — uso interno.</summary>
+    /// <summary>Secrets globais (descriptografados) — uso interno.</summary>
     public async Task<Dictionary<string, StoredSecret>> GetGlobalSecretsAsync(
         CancellationToken ct) =>
-        new(await config.GetAsync<Dictionary<string, StoredSecret>?>(
-            GlobalKey, null, ct) ?? []);
+        await ReadDecryptedAsync(GlobalKey, ct);
 
     /// <summary>
     /// Lista mesclada para a API: global ∪ user (user vence) com
@@ -257,6 +267,142 @@ public sealed class UserSecretsService(ConfigService config)
     public async Task DeleteGlobalAsync(string name, CancellationToken ct) =>
         await DeleteAsync(GlobalKey, name, ct);
 
+    /// <summary>Lê um nível do vault e devolve valores descriptografados em memória.</summary>
+    private async Task<Dictionary<string, StoredSecret>> ReadDecryptedAsync(
+        string key, CancellationToken ct)
+    {
+        var raw = await config.GetAsync<Dictionary<string, StoredSecret>?>(key, null, ct);
+        if (raw is null)
+        {
+            return [];
+        }
+        var decrypted = new Dictionary<string, StoredSecret>(StringComparer.Ordinal);
+        foreach (var (name, secret) in raw)
+        {
+            decrypted[name] = DecryptEntry(name, secret);
+        }
+        return decrypted;
+    }
+
+    /// <summary>Descriptografa uma entrada e normaliza metadata para plaintext em memória.</summary>
+    private StoredSecret DecryptEntry(string name, StoredSecret stored)
+    {
+        var format = NormalizeFormat(stored.Protection);
+        if (IsPlaintextFormat(format))
+        {
+            return stored with { Protection = SecretProtectionFormats.PlaintextV1 };
+        }
+        if (format is null || !protector.CanUnprotect(format))
+        {
+            throw new InvalidOperationException(
+                $"Formato de proteção desconhecido para o secret '{name}'.");
+        }
+
+        try
+        {
+            return stored with
+            {
+                Value = protector.Unprotect(format, stored.Value),
+                Protection = SecretProtectionFormats.PlaintextV1,
+            };
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException)
+        {
+            throw new InvalidOperationException(
+                $"Secret '{name}' não pôde ser descriptografado com o key provider atual.", ex);
+        }
+    }
+
+    /// <summary>Criptografa todas as entradas plaintext antes de persistir o nível.</summary>
+    private Dictionary<string, StoredSecret> ProtectDictionary(
+        IReadOnlyDictionary<string, StoredSecret> plaintextEntries)
+    {
+        var protectedEntries = new Dictionary<string, StoredSecret>(StringComparer.Ordinal);
+        foreach (var (name, secret) in plaintextEntries)
+        {
+            protectedEntries[name] = ProtectEntry(secret);
+        }
+        return protectedEntries;
+    }
+
+    /// <summary>Criptografa uma entrada plaintext com o provider atual.</summary>
+    private StoredSecret ProtectEntry(StoredSecret plaintextEntry) =>
+        plaintextEntry with
+        {
+            Value = protector.Protect(plaintextEntry.Value),
+            Protection = protector.Format,
+        };
+
+    private static string? NormalizeFormat(string? format) => format?.Trim();
+
+    private static bool IsPlaintextFormat(string? format) =>
+        string.IsNullOrWhiteSpace(format)
+        || string.Equals(format, SecretProtectionFormats.PlaintextV1, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Re-criptografa o vault global e todos os vaults de usuário sem exigir
+    /// reentrada manual. Entradas legadas migram para o formato atual;
+    /// entradas já protegidas são regravadas com o key provider atual;
+    /// entradas ilegíveis são preservadas e contadas como falha.
+    /// </summary>
+    /// <param name="ct">Token de cancelamento.</param>
+    public async Task<SecretReencryptResult> ReencryptAllAsync(CancellationToken ct)
+    {
+        var keys = new List<string> { GlobalKey };
+        keys.AddRange(await config.ListKeysAsync("u:", ":secrets", ct));
+
+        var levels = 0;
+        var migrated = 0;
+        var reencrypted = 0;
+        var failed = 0;
+
+        foreach (var key in keys.Distinct(StringComparer.Ordinal))
+        {
+            var raw = await config.GetAsync<Dictionary<string, StoredSecret>?>(key, null, ct);
+            if (raw is null)
+            {
+                continue;
+            }
+            levels++;
+
+            var rewritten = new Dictionary<string, StoredSecret>(StringComparer.Ordinal);
+            var changed = false;
+            foreach (var (name, stored) in raw)
+            {
+                var wasPlaintext = IsPlaintextFormat(NormalizeFormat(stored.Protection));
+                try
+                {
+                    var decrypted = DecryptEntry(name, stored);
+                    var protectedEntry = ProtectEntry(decrypted);
+                    rewritten[name] = protectedEntry;
+                    if (wasPlaintext)
+                    {
+                        migrated++;
+                    }
+                    else
+                    {
+                        reencrypted++;
+                    }
+                    changed |= protectedEntry.Value != stored.Value
+                        || protectedEntry.Protection != stored.Protection;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException
+                    or CryptographicException or FormatException or ArgumentException)
+                {
+                    rewritten[name] = stored;
+                    failed++;
+                }
+            }
+
+            if (changed)
+            {
+                await config.SetAsync(key, rewritten, ct);
+            }
+        }
+
+        return new SecretReencryptResult(levels, migrated, reencrypted, failed);
+    }
+
     /// <summary>
     /// Atualiza os dados de estado de forma assíncrona.
     /// </summary>
@@ -276,8 +422,7 @@ public sealed class UserSecretsService(ConfigService config)
         {
             return scopeError;
         }
-        var dict = await config.GetAsync<Dictionary<string, StoredSecret>?>(
-            key, null, ct) ?? [];
+        var dict = await ReadDecryptedAsync(key, ct);
         if (!dict.ContainsKey(name) && dict.Count >= MaxPerLevel)
         {
             return $"Limite de {MaxPerLevel} secrets por nível.";
@@ -289,7 +434,7 @@ public sealed class UserSecretsService(ConfigService config)
             ? existing?.Scopes
             : NormalizeScopes(scopes);
         dict[name] = new StoredSecret(value, created, now, effectiveScopes);
-        await config.SetAsync(key, dict, ct);
+        await config.SetAsync(key, ProtectDictionary(dict), ct);
         return null;
     }
 
@@ -298,11 +443,11 @@ public sealed class UserSecretsService(ConfigService config)
     /// </summary>
     private async Task DeleteAsync(string key, string name, CancellationToken ct)
     {
-        var dict = await config.GetAsync<Dictionary<string, StoredSecret>?>(key, null, ct);
-        if (dict is null || !dict.Remove(name))
+        var dict = await ReadDecryptedAsync(key, ct);
+        if (!dict.Remove(name))
         {
             return;
         }
-        await config.SetAsync(key, dict, ct);
+        await config.SetAsync(key, ProtectDictionary(dict), ct);
     }
 }

@@ -141,6 +141,26 @@ public class ConfigService(AppDbContext db, HybridCache cache)
     }
 
     /// <summary>
+    /// Lista chaves kv por prefixo e sufixo opcional, sem desserializar valores.
+    /// Usado por manutenção que precisa localizar famílias de chaves sem
+    /// carregar payloads potencialmente sensíveis de chaves não relacionadas.
+    /// </summary>
+    /// <param name="prefix">Prefixo obrigatório da chave.</param>
+    /// <param name="suffix">Sufixo opcional da chave.</param>
+    /// <param name="ct">Token de cancelamento.</param>
+    public async Task<IReadOnlyList<string>> ListKeysAsync(
+        string prefix, string? suffix = null, CancellationToken ct = default)
+    {
+        var query = db.ConfigEntries.AsNoTracking()
+            .Where(e => e.Key.StartsWith(prefix));
+        if (suffix is not null)
+        {
+            query = query.Where(e => e.Key.EndsWith(suffix));
+        }
+        return await query.Select(e => e.Key).ToListAsync(ct);
+    }
+
+    /// <summary>
     /// Remove entradas por prefixo e invalida o cache de configuração.
     /// Usado pelo delete definitivo de chats para não reter cadernos,
     /// resumos e estado compactado em chaves <c>chat:{id}:</c>.

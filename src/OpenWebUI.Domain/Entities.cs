@@ -2089,6 +2089,34 @@ public class PolicyDenial
 }
 
 /// <summary>
+/// Auditoria durável de acesso/injeção do vault de secrets. Registra só
+/// metadados operacionais — nunca nomes nem valores de secrets.
+/// </summary>
+public class SecretAccessAudit
+{
+    /// <summary>Identificador único (GUID).</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Usuário dono do vault resolvido ou admin que executou manutenção.</summary>
+    public string? UserId { get; set; }
+
+    /// <summary>Nível resolvido: <c>merged</c>, <c>global</c>, <c>user</c> ou <c>all</c>.</summary>
+    public string Level { get; set; } = string.Empty;
+
+    /// <summary>Ação auditada: <c>inject</c>, <c>resolve</c> ou <c>reencrypt</c>.</summary>
+    public string Action { get; set; } = string.Empty;
+
+    /// <summary>Superfície de processo (<c>shell</c>, <c>terminal</c>, <c>eval</c>, <c>scm</c>) ou manutenção.</summary>
+    public string? Surface { get; set; }
+
+    /// <summary>Contagem de variáveis injetadas ou entradas processadas.</summary>
+    public int Count { get; set; }
+
+    /// <summary>Quando (epoch seconds).</summary>
+    public long CreatedAt { get; set; }
+}
+
+/// <summary>
 /// Item persistido do inbox de atenção do usuário (SPEC-20261022-ade-surfaces
 /// RF-C1): algo que pede olhar — run concluída/falha, saída de terminal não
 /// lida. Complementa as aprovações em memória (chat esperando decisão) que
