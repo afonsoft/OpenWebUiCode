@@ -689,7 +689,8 @@ internal sealed class AcpHost
         finally
         {
             _pendingClientRequests.TryRemove(
-                JsonSerializer.Serialize(requestId), out PendingClientRequest? _);
+                new KeyValuePair<string, PendingClientRequest>(
+                    JsonSerializer.Serialize(requestId), pending));
         }
     }
 
