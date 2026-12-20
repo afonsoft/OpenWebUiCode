@@ -733,7 +733,7 @@ public class AcpV1ContractTests
         var readId = readRequest.GetProperty("id").GetString();
 
         await host.HandleMessageAsync(Frame(
-            "{\"id\":" + JsonSerializer.Serialize(readId)
+            "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(readId)
             + ",\"result\":{\"content\":\"CONTEUDO-VIA-FS\"}}"));
         await host.WaitForBackgroundAsync();
 
@@ -1514,6 +1514,77 @@ public class AcpV1ContractTests
                 .ToArray();
             Assert.That(cancelRequestIds, Is.Not.Empty);
             Assert.That(cancelRequestIds, Is.All.EqualTo(permissionId));
+        });
+    }
+
+    /// <summary>Frame inválido com method presente não pode completar um pedido de permissão.</summary>
+    [Test]
+    public async Task PermissionFlow_ResponseComMethodNaoCompletaPedido()
+    {
+        var eventsCalls = 0;
+        var approvalPayload = "event: approval_asked\ndata: {\"callId\":\"c-shape\",\"toolName\":\"shell\",\"kind\":\"python\",\"argsPreview\":\"{}\",\"canRemember\":false}";
+        var handler = new ScriptHttpHandler((req, body, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}")));
+            }
+            if (path == "/api/v1/rpc" && body?.Contains("runs.start") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"runId\":\"run-1\"}")));
+            }
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                eventsCalls++;
+                return Task.FromResult(JsonResponse(eventsCalls == 1
+                    ? EventsResponse("running", false, 1, approvalPayload)
+                    : EventsResponse("completed", true, 1)));
+            }
+            if (path.EndsWith("/approvals/c-shape", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}"));
+            }
+            return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
+        });
+        var sent = new List<object>();
+        var host = NewHost(handler, sent);
+
+        await host.HandleMessageAsync(Frame(
+            """{"id":1,"method":"initialize","params":{"protocolVersion":1}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","model":"gpt-test","prompt":[{"type":"text","text":"execute"}]}}"""));
+        await WaitForAsync(() => sent.Select(Wire).Any(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
+            "session/request_permission");
+        var permissionId = sent.Select(Wire).First(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission")
+            .GetProperty("id").GetString();
+
+        await host.HandleMessageAsync(Frame(
+            "{\"jsonrpc\":\"2.0\",\"method\":null,\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow-once\"}}}"));
+        await host.HandleMessageAsync(Frame(
+            "{\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow-once\"}}}"));
+        await host.HandleMessageAsync(Frame(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"reject-once\"}}}"));
+        await host.WaitForBackgroundAsync();
+
+        var approvalBody = handler.Requests
+            .Where(r => r.Url.EndsWith("/approvals/c-shape", StringComparison.Ordinal))
+            .Select(r => r.Body).LastOrDefault() ?? string.Empty;
+        Assert.Multiple(() =>
+        {
+            Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
+            Assert.That(approvalBody, Does.Not.Contain("\"decision\":\"approve\""));
         });
     }
 

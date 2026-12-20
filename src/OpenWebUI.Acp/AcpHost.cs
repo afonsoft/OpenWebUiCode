@@ -114,10 +114,17 @@ internal sealed class AcpHost
             return;
         }
 
-        if (!root.TryGetProperty("method", out var methodNode)
-            || methodNode.ValueKind != JsonValueKind.String)
+        var hasMethod = root.TryGetProperty("method", out var methodNode);
+        if (!hasMethod)
         {
-            HandleClientResponse(root);
+            if (IsValidClientResponse(root))
+            {
+                HandleClientResponse(root);
+            }
+            return;
+        }
+        if (methodNode.ValueKind != JsonValueKind.String)
+        {
             return;
         }
 
@@ -678,6 +685,20 @@ internal sealed class AcpHost
         {
             _pendingClientRequests.TryRemove(JsonSerializer.Serialize(requestId), out _);
         }
+    }
+
+    private static bool IsValidClientResponse(JsonElement root)
+    {
+        if (!root.TryGetProperty("jsonrpc", out var version)
+            || version.ValueKind != JsonValueKind.String
+            || version.GetString() != "2.0"
+            || !root.TryGetProperty("id", out _))
+        {
+            return false;
+        }
+        var hasResult = root.TryGetProperty("result", out _);
+        var hasError = root.TryGetProperty("error", out _);
+        return hasResult != hasError;
     }
 
     private void HandleClientResponse(JsonElement root)
