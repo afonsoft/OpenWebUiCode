@@ -108,6 +108,7 @@ public class AutomationHookPrReviewTests
             Valid() with { ModelId = null },
             Valid() with { ChatId = chat.Id },
             Valid() with { Events = ["push"] },
+            Valid() with { Events = [null!] },
             Valid() with { PromptTemplate = "{{pull_request.title}}" },
             Valid() with { PersonaId = "persona" },
             Valid() with { AgentMode = "build" },

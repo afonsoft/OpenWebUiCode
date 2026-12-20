@@ -149,7 +149,7 @@ public static class AutomationHookEndpoints
         }
         if (request.Events is { Length: > 0 } events
             && !(events.Length == 1
-                && events[0].Equals("pull_request", StringComparison.OrdinalIgnoreCase)))
+                && events[0]?.Equals("pull_request", StringComparison.OrdinalIgnoreCase) == true))
         {
             return Results.BadRequest(new { detail = "pr-review aceita apenas o evento pull_request." });
         }
