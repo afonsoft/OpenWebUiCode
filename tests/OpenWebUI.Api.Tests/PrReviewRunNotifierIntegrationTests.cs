@@ -209,6 +209,53 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+
+    /// <summary>Covers RF-008/AC: diff truncado é declarado no artifact e no comentário.</summary>
+    [Test]
+    public async Task Notifier_DiffTruncado_DeclaraCoberturaParcial()
+    {
+        var github = new PrReviewGitHubStub { ForceHundredFiles = true };
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidOutput("truncado")), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.RootElement.GetProperty("diffTruncated").GetBoolean(), Is.True);
+            Assert.That(github.CommentBody, Does.Contain("diff truncated"));
+        });
+    }
+
+    /// <summary>Covers RF-007 edge: falha ao listar comentários vira publication failure auditável.</summary>
+    [Test]
+    public async Task Notifier_ListCommentsFalha_AuditaPublicationFailed()
+    {
+        var github = new PrReviewGitHubStub { FailComments = true };
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidOutput("falha github")), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("failed"));
+            Assert.That(metadata.RootElement.GetProperty("publicationError").GetString(),
+                Is.EqualTo("github list comments falhou"));
+            Assert.That(github.Posts, Is.EqualTo(0));
+        });
+    }
+
     private PrReviewRunNotifier CriarNotifier(PrReviewGitHubStub github) =>
         new(_db, _config, _artifacts,
             new GitHubService(new StubFactory(github), _config),
@@ -281,6 +328,8 @@ public class PrReviewRunNotifierIntegrationTests
         public int Posts { get; private set; }
         public int Patches { get; private set; }
         public bool FailDiff { get; set; }
+        public bool ForceHundredFiles { get; set; }
+        public bool FailComments { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -296,11 +345,21 @@ public class PrReviewRunNotifierIntegrationTests
                         Content = new StringContent("{}", Encoding.UTF8, "application/json"),
                     };
                 }
-                body = """[{"filename":"src/A.cs","patch":"@@ -1 +1 @@\n-a\n+b"}]""";
+                body = ForceHundredFiles
+                    ? "[" + string.Join(",", Enumerable.Range(1, 100).Select(i =>
+                        $$"""{"filename":"src/A{{i}}.cs","patch":"@@ -1 +1 @@\n-a\n+b"}""")) + "]"
+                    : """[{"filename":"src/A.cs","patch":"@@ -1 +1 @@\n-a\n+b"}]""";
             }
             else if (path.EndsWith("/comments", StringComparison.Ordinal)
                 && request.Method == HttpMethod.Get)
             {
+                if (FailComments)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                    {
+                        Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                    };
+                }
                 body = CommentId is null ? "[]" : $$"""
                     [{"id":{{CommentId}},"body":{{JsonSerializer.Serialize(CommentBody)}},"html_url":"https://example.test/comment/{{CommentId}}"}]
                     """;

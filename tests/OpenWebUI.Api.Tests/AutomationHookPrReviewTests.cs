@@ -69,11 +69,18 @@ public class AutomationHookPrReviewTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
         var hook = await created.Content.ReadFromJsonAsync<AutomationHookResponse>();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var eventsJson = await db.AutomationHooks.AsNoTracking()
+            .Where(h => h.Id == hook!.Id)
+            .Select(h => h.EventsJson)
+            .SingleAsync();
         Assert.Multiple(() =>
         {
             Assert.That(hook?.Pipeline, Is.EqualTo("pr-review"));
             Assert.That(hook?.ModelId, Is.EqualTo("openai:gpt-test"));
             Assert.That(hook?.Labels, Is.EqualTo(new[] { "ready-for-review" }));
+            Assert.That(eventsJson, Does.Contain("pull_request"));
         });
     }
 
@@ -166,6 +173,36 @@ public class AutomationHookPrReviewTests
         });
     }
 
+
+
+    /// <summary>Covers RF-002/AC duplicate: mesma X-GitHub-Delivery não cria segunda run.</summary>
+    [Test]
+    public async Task PrReview_Fire_DeliveryDuplicada_RetornaRunOriginal()
+    {
+        var auth = await SignUpAsync("D", $"d-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+        var payload = PullRequestPayload();
+        (string, string)[] headers =
+        [
+            ("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-duplicate"),
+            ("X-Hub-Signature-256", Sign("segredo", payload)),
+        ];
+
+        var first = await FireRawAsync(hook.Url, payload, headers);
+        var second = await FireRawAsync(hook.Url, payload, headers);
+
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await second.Content.ReadAsStringAsync());
+        var firstBody = (await first.Content.ReadFromJsonAsync<AutomationHookFireResponse>())!;
+        var secondBody = (await second.Content.ReadFromJsonAsync<AutomationHookFireResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(secondBody.RunId, Is.EqualTo(firstBody.RunId));
+            Assert.That(secondBody.Status, Is.EqualTo("duplicate"));
+        });
+    }
 
     /// <summary>Covers RF-002: pipeline pr-review exige header GitHub pull_request explícito.</summary>
     [Test]
