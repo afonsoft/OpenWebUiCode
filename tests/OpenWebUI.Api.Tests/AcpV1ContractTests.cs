@@ -1588,6 +1588,91 @@ public class AcpV1ContractTests
         });
     }
 
+    /// <summary>Cancelamento depois da resposta do cliente impede que uma aprovação ainda seja encaminhada.</summary>
+    [Test]
+    public async Task PermissionFlow_CancelamentoAposResposta_NaoEncaminhaApprove()
+    {
+        var eventsCalls = 0;
+        var approvalPostStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var approvalTransportCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var approvalPayload = "event: approval_asked\ndata: {\"callId\":\"c-race\",\"toolName\":\"shell\",\"kind\":\"python\",\"argsPreview\":\"{}\",\"canRemember\":false}";
+        var handler = new ScriptHttpHandler((req, body, ct) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}")));
+            }
+            if (path == "/api/v1/rpc" && body?.Contains("runs.start") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"runId\":\"run-1\"}")));
+            }
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                eventsCalls++;
+                return Task.FromResult(JsonResponse(eventsCalls == 1
+                    ? EventsResponse("running", false, 1, approvalPayload)
+                    : EventsResponse("stopped", true, 1)));
+            }
+            if (path.EndsWith("/stop", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}"));
+            }
+            if (path.EndsWith("/approvals/c-race", StringComparison.Ordinal))
+            {
+                approvalPostStarted.TrySetResult();
+                return Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        approvalTransportCancelled.TrySetResult();
+                        throw;
+                    }
+                    return JsonResponse("{}");
+                }, CancellationToken.None);
+            }
+            return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
+        });
+        var sent = new List<object>();
+        var host = NewHost(handler, sent);
+
+        await host.HandleMessageAsync(Frame(
+            """{"id":1,"method":"initialize","params":{"protocolVersion":1}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","model":"gpt-test","prompt":[{"type":"text","text":"execute"}]}}"""));
+        await WaitForAsync(() => sent.Select(Wire).Any(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
+            "session/request_permission");
+        var permissionId = sent.Select(Wire).First(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission")
+            .GetProperty("id").GetString();
+
+        await host.HandleMessageAsync(Frame(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow-once\"}}}"));
+        await WaitForAsync(() => approvalPostStarted.Task.IsCompletedSuccessfully, "POST de aprovação");
+        await host.HandleMessageAsync(Frame(
+            """{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"chat-1"}}"""));
+        await WaitForAsync(() => approvalTransportCancelled.Task.IsCompletedSuccessfully,
+            "cancelamento do transporte da aprovação");
+        await host.WaitForBackgroundAsync();
+
+        var final = sent.Select(Wire).Last(f =>
+            f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
+            && id.GetInt32() == 3);
+        Assert.That(final.GetProperty("result").GetProperty("stopReason").GetString(), Is.EqualTo("cancelled"));
+    }
+
     private sealed class ScriptHttpHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, string?, CancellationToken, Task<HttpResponseMessage>> _handler;

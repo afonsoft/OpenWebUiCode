@@ -574,7 +574,7 @@ internal sealed class AcpHost
         {
             await PostApprovalAsync(
                 sessionId, runId, approval.CallId,
-                approved ? "approve" : "deny", remember);
+                approved ? "approve" : "deny", remember, ct);
         }
         catch (Exception)
         {
@@ -860,9 +860,11 @@ internal sealed class AcpHost
     }
 
     private async Task PostApprovalAsync(
-        string sessionId, string runId, string callId, string decision, bool remember)
+        string sessionId, string runId, string callId, string decision, bool remember,
+        CancellationToken ct)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
         using var response = await _http.PostAsJsonAsync(
             $"/api/v1/chats/{Uri.EscapeDataString(sessionId)}/runs/{Uri.EscapeDataString(runId)}/approvals/{Uri.EscapeDataString(callId)}",
             new { decision, remember }, _jsonOptions, timeout.Token);
