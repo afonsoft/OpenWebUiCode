@@ -292,10 +292,11 @@ Uso: cancelamento da run.
 
 ## Delivered
 
-- Implementação entregue na branch `devin/20261220-acp-v1-completion` cobrindo RF-001…RF-014: contrato ACP v1 stdio, lifecycle de sessões, prompt assíncrono, tradução canônica de eventos, permission bridge fail-closed, cancelamento/shutdown, resource links/fs, auth/status, close e polling fallback.
-- `dotnet build OpenWebUI.slnx --configuration Release --no-restore`: verde, 0 warnings e 0 erros (1m45s na compilação final).
-- `dotnet test tests/OpenWebUI.Api.Tests --configuration Release --no-build --filter 'FullyQualifiedName~Acp'`: verde — 42 passed, 0 failed, 0 skipped.
-- Suíte completa Release da API com o código de produção final: verde — 4105 passed, 0 failed, 8 skipped, 4113 total, duração 30m. Depois dela, 3 testes adicionais test-only de edge cases foram acrescentados e validados no gate focado acima; nenhum arquivo de produção mudou após a suíte completa.
+- Implementação entregue na branch `devin/20261220-acp-v1-completion` cobrindo RF-001…RF-014: contrato ACP v1 stdio, lifecycle de sessões, prompt assíncrono, tradução canônica de eventos, permission bridge fail-closed, cancelamento/shutdown, resource links/fs, auth/status, close e polling fallback; mergeada na `main` pelo PR #961 (`ee586e3f`).
+- `dotnet build OpenWebUI.slnx --configuration Release --no-restore`: verde, 0 warnings e 0 erros.
+- `dotnet test tests/OpenWebUI.Api.Tests --configuration Release --no-build --filter 'FullyQualifiedName~Acp'`: verde na revisão final — 82 passed, 0 failed, 0 skipped, incluindo os testes adicionais de ramificação do tradutor.
+- Suíte completa Release da API com o código de produção final: verde — 4110 passed, 0 failed, 8 skipped, 4118 total, duração 31m55s. Depois dela apenas testes de cobertura do tradutor foram acrescentados; nenhum arquivo de produção mudou.
+- Cobertura filtrada dos testes ACP após os testes adicionais: `open-webui-acp` com 88,4% de linhas e 78,2% de branches no relatório local Cobertura.
 - Drift guards executados: `check-css-classes.py`, `check-form-a11y.py`, `check-i18n-parity.py`, `check-spec-status.py` e `scripts/check-env-drift.sh` verdes.
 - Documentação EN/PT atualizada com baseline ACP v1, capabilities honestas, semântica de modelo, limitações explícitas e ausência de transporte remoto/v2/MCP dinâmico.
 
