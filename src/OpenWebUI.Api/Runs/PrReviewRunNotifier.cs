@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -75,10 +74,10 @@ internal sealed class PrReviewRunNotifier(
             var diffTruncated = false;
             var diff = await github.GetPullDiffAsync(
                 run.UserId, owner, repo, meta.Number, cancellationToken);
-            if (diff?.Github == true && !diff.NotFound && diff.Diff is not null)
+            if (diff is { Github: true, NotFound: false, Diff: { } diffText })
             {
                 diffSha256 = Convert.ToHexString(
-                    SHA256.HashData(Encoding.UTF8.GetBytes(diff.Diff))).ToLowerInvariant();
+                    SHA256.HashData(Encoding.UTF8.GetBytes(diffText))).ToLowerInvariant();
                 diffTruncated = diff.Truncated;
             }
             else
@@ -191,13 +190,11 @@ internal sealed class PrReviewRunNotifier(
         }).ToArray();
         return result with
         {
-            Output = output with
-            {
-                Summary = SecretScrubber.Scrub(output.Summary) ?? string.Empty,
-                Findings = findings,
-                Coverage = SecretScrubber.Scrub(output.Coverage) ?? string.Empty,
-                ResidualRisk = SecretScrubber.Scrub(output.ResidualRisk) ?? string.Empty,
-            },
+            Output = new PrReviewOutput(
+                SecretScrubber.Scrub(output.Summary) ?? string.Empty,
+                findings,
+                SecretScrubber.Scrub(output.Coverage) ?? string.Empty,
+                SecretScrubber.Scrub(output.ResidualRisk) ?? string.Empty),
             Error = SecretScrubber.Scrub(result.Error),
         };
     }

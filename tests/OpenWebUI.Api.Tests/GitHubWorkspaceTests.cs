@@ -1392,7 +1392,6 @@ public class GitHubWorkspaceTests
         public string? PullDetailBody { get; set; }
         public string? PullFilesBody { get; set; }
         public string? IssueCommentsBody { get; set; }
-        public string? IssueCommentUpdateBody { get; set; }
         public string? LastMethod { get; private set; }
         public string? LastPath { get; private set; }
         public string? LastRequestBody { get; private set; }
@@ -1438,9 +1437,9 @@ public class GitHubWorkspaceTests
                       "body":"descricao do PR","changed_files":2,"additions":10,"deletions":1,
                       "mergeable":true}
                     """)
-                : path.Contains("/issues/comments/") ? (IssueCommentUpdateBody ?? """
+                : path.Contains("/issues/comments/") ? """
                     {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99","body":"updated"}
-                    """)
+                    """
                 : path.Contains("/issues/") && path.EndsWith("/comments")
                     && request.Method == HttpMethod.Get ? (IssueCommentsBody ?? "[]")
                 : path.Contains("/issues/") && path.EndsWith("/comments") ? """
@@ -1499,7 +1498,7 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task IssueComments_ListaComentariosComBodyEId()
     {
-        await _config.SetAsync("u:u1:github.token", "pat", default);
+        await _config.SetAsync("u:u1:github.token", "pat");
         _github.IssueCommentsBody = """
             [{"id":99,"body":"<!-- openwebui-pr-review hook:h1 at:100 sha:abc -->\nold","html_url":"https://x/99"}]
             """;
@@ -1520,7 +1519,7 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task IssueComments_UpdateUsaPatchNoComentarioExistente()
     {
-        await _config.SetAsync("u:u1:github.token", "pat", default);
+        await _config.SetAsync("u:u1:github.token", "pat");
 
         var result = await _svc.UpdatePullCommentAsync(
             "u1", "a", "b", 99, "novo corpo", default);
