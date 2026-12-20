@@ -417,7 +417,8 @@ public class AutomationHookPrReviewTests
         UseToken(auth.Token);
         var hook = await CriarHookPrReviewAsync();
         const string token = "sk-abcdefghijklmnopqrstuvwxyz";
-        var payload = PullRequestPayload(labels: ["ready-for-review", token]);
+        const string hookSecret = "segredo";
+        var payload = PullRequestPayload(labels: ["ready-for-review", token, hookSecret]);
 
         var response = await FireRawAsync(hook.Url, payload,
             [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-secret-meta"),
@@ -443,6 +444,8 @@ public class AutomationHookPrReviewTests
             Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
             Assert.That(delivery.PayloadMetaJson, Does.Not.Contain(token));
             Assert.That(delivery.PayloadMetaJson, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(stored, Does.Not.Contain(hookSecret));
+            Assert.That(delivery.PayloadMetaJson, Does.Not.Contain(hookSecret));
         });
     }
 
