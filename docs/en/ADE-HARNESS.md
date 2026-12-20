@@ -137,6 +137,29 @@ Extension of the existing `AutomationHook`:
 - Payload capped at 256 KiB (413 above). Audit via
   `GET /api/v1/hooks/{id}/deliveries`.
 
+
+### 5.1 Automated PR review pipeline
+
+An `AutomationHook` may opt into `pipeline: "pr-review"` with
+`provider: "github"`. This creates a dedicated chat and accepts only GitHub
+`pull_request` events (`opened`, `synchronize`, `reopened`) for the configured
+`owner/repo`, optionally intersected by label names. `modelId` is mandatory;
+custom prompt, persona, and mode templates are rejected so the reviewed
+repository cannot redefine the pipeline.
+
+Accepted deliveries enqueue the embedded canonical `review-orchestrator` in
+the normal durable run dispatcher with read-only tools, strict delegation
+limits, and a scratch/light workspace binding (`gh_view`/`gh_diff` are the
+source of truth; there is no PR checkout in v1). Terminal runs are handled by
+`PrReviewRunNotifier`, which independently fetches the diff, hashes it
+(SHA-256), parses exactly one strict JSON output object, upserts a versioned
+RunArtifact keyed by `pr-review:{hookId}:{prNumber}`, and creates or updates
+one marker-based summary issue comment per hook/PR. Newer runs win stale
+updates; model, parse, and GitHub failures remain auditable in artifact
+metadata. Text from the model is flattened and Markdown-escaped before
+publication. Automated review never writes files, executes shell commands,
+pushes, merges, or posts inline review comments.
+
 ## 6. Agent teams
 
 No Team entity — the existing chat hierarchy is the roster:
