@@ -641,7 +641,12 @@ public static class AutomationHookEndpoints
         + "<pr_review_input>\n"
         + JsonSerializer.Serialize(meta, JsonOptions)
         + "\n</pr_review_input>\n\n"
-        + "Return exactly one JSON object with summary, findings, coverage, and residualRisk.";
+        + "Return exactly one JSON object — no markdown, fence, or prose — with this schema: "
+        + "{\"summary\":string,\"findings\":[{\"severity\":\"blocker|high|medium|low\","
+        + "\"path\":string,\"line\":number,\"lens\":string,\"title\":string,"
+        + "\"evidence\":string,\"impact\":string,\"recommendation\":string,"
+        + "\"regression\":boolean}],\"coverage\":string,\"residualRisk\":string}. "
+        + "If the diff is truncated or unavailable, state that limitation explicitly in coverage/residualRisk.";
 
     /// <summary>Normaliza tools do agente canônico para ids executáveis,
     /// admitindo apenas leitura além das tools de orquestração explicitamente controladas.</summary>

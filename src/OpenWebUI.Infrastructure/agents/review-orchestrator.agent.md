@@ -43,3 +43,12 @@ Final report contract:
   minimal fix, and regression/pre-existing status.
 - If there are no findings, say so explicitly and list important residual
   risk or coverage gaps.
+
+Machine-readable automated review mode: when the caller explicitly requires
+exactly one JSON object, return only that object — no markdown, fence, or
+surrounding prose. Schema: `summary` string, `findings` array, `coverage`
+string, `residualRisk` string. Each finding has severity
+(`blocker|high|medium|low`), path, line, lens, title, evidence, impact,
+recommendation, and regression boolean. Report truncated or unavailable
+coverage honestly in `coverage`/`residualRisk`; never invent findings or
+coverage.

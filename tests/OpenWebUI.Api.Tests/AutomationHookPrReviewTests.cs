@@ -234,8 +234,14 @@ public class AutomationHookPrReviewTests
             Assert.That(messages[0].GetProperty("role").GetString(), Is.EqualTo("system"));
             Assert.That(messages[0].GetProperty("content").GetString(),
                 Does.Contain("read-only multi-lens review orchestrator"));
+            Assert.That(messages[0].GetProperty("content").GetString(),
+                Does.Contain("Machine-readable automated review mode"));
             Assert.That(messages[^1].GetProperty("content").GetString(),
                 Does.Contain("<pr_review_input>"));
+            Assert.That(messages[^1].GetProperty("content").GetString(),
+                Does.Contain("regression"));
+            Assert.That(messages[^1].GetProperty("content").GetString(),
+                Does.Contain("residualRisk"));
             Assert.That(root.GetProperty("params").GetProperty("prReview").GetBoolean(), Is.True);
             Assert.That(toolIds, Does.Contain("builtin:gh_view"));
             Assert.That(toolIds, Does.Contain("builtin:gh_diff"));
