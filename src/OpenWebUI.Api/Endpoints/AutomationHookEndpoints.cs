@@ -356,22 +356,22 @@ public static class AutomationHookEndpoints
             : http.Request.Headers["X-Delivery-Id"].ToString())
             ?? OrNull(http.Request.Headers["X-GitHub-Delivery"].ToString());
 
-        // Idempotência (RF-D2): delivery já aceita com a mesma chave →
-        // devolve a run original sem criar mensagem/run novas.
-        if (await DuplicateResultAsync(db, hook, deliveryKey, ct) is { } dup)
-        {
-            return dup;
-        }
-
         // Assinatura: hook com secret exige X-Hub-Signature-256 válida;
-        // sem secret aceita (legado) com warning de auditoria. A dedup
-        // genérica vem DEPOIS — um replay com assinatura inválida deve
-        // ser rejeitado, não deduplicado.
+        // sem secret aceita (legado) com warning de auditoria. Toda dedup
+        // vem DEPOIS — um replay com assinatura inválida deve ser rejeitado,
+        // não deduplicado.
         var (sigError, securityWarning) = await VerifySignatureAsync(
             db, hook, http.Request, raw, deliveryKey, eventType, ct);
         if (sigError is not null)
         {
             return sigError;
+        }
+
+        // Idempotência (RF-D2): delivery já aceita com a mesma chave →
+        // devolve a run original sem criar mensagem/run novas.
+        if (await DuplicateResultAsync(db, hook, deliveryKey, ct) is { } dup)
+        {
+            return dup;
         }
 
         // Dedup genérica (SPEC-20261115-automation-observability RF-003):
