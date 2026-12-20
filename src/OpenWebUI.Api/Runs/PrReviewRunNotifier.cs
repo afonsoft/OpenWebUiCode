@@ -95,7 +95,7 @@ internal sealed class PrReviewRunNotifier(
             var artifactKey = $"pr-review:{hook.Id}:{meta.Number}";
             var body = RenderComment(
                 artifactKey, hook.Id, run, meta, runCreatedAt, parsed,
-                parseStatus, coverageUnavailable, diffTruncated);
+                parseStatus, coverageUnavailable, diffTruncated, runError);
             var publication = await PublishCommentAsync(
                 run.UserId, owner, repo, meta.Number, hook.Id,
                 runCreatedAt, body, cancellationToken);
@@ -252,7 +252,7 @@ internal sealed class PrReviewRunNotifier(
     private static string RenderComment(
         string artifactKey, string hookId, ChatRunFinished run, PrReviewKvMeta meta,
         long runCreatedAt, PrReviewOutputParseResult parsed, string parseStatus,
-        bool coverageUnavailable, bool diffTruncated)
+        bool coverageUnavailable, bool diffTruncated, string? runError)
     {
         var output = parsed.Output;
         var status = run.Status != ChatRunStatus.Completed
@@ -263,7 +263,7 @@ internal sealed class PrReviewRunNotifier(
             : diffTruncated
                 ? "diff truncated by API/server cap; review is partial"
                 : output?.Coverage ?? "coverage reported by reviewer";
-        var residual = output?.ResidualRisk ?? parsed.Error ?? run.Error ?? "review did not produce structured output";
+        var residual = output?.ResidualRisk ?? parsed.Error ?? runError ?? "review did not produce structured output";
         var sb = new StringBuilder();
         sb.Append("<!-- openwebui-pr-review hook:").Append(hookId)
             .Append(" run:").Append(run.RunId)

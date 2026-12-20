@@ -195,7 +195,7 @@ public class PrReviewRunNotifierIntegrationTests
         var notifier = CriarNotifier(github);
         await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
         await SeedPrReviewRunAsync("r1", createdAt: 1000);
-        const string token = "github_pat_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const string token = "sk-abcdefghijklmnopqrstuvwxyz";
 
         await notifier.RunCompletedAsync(new ChatRunFinished(
             "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Failed,
@@ -207,6 +207,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(artifact.Content, Does.Not.Contain(token));
             Assert.That(artifact.Summary, Does.Not.Contain(token));
             Assert.That(artifact.MetadataJson, Does.Not.Contain(token));
+            Assert.That(github.CommentBody, Does.Not.Contain(token));
         });
     }
 
