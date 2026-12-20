@@ -174,6 +174,15 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
             return dir;
         }
 
+        // Binding leve pr-review aponta para scratch descartável: archive
+        // remove a pasta, mas nunca pode rebaixar o workdir para a raiz do
+        // usuário. Recria o confinamento vazio na primeira utilização.
+        if (binding.Dir.StartsWith("scratch/", StringComparison.Ordinal)
+            && owner is not null)
+        {
+            return await EnsureScratchAsync(userId, owner, ct);
+        }
+
         // Worktree por conversa (SPEC-15): binding sobrevive a archive —
         // recria o worktree na primeira utilização após unarchive.
         if (binding.Dir.StartsWith("worktrees/", StringComparison.Ordinal)
@@ -250,9 +259,15 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
         }
         if (await GetChatBindingAsync(chatId, ct) is { } existing)
         {
-            return existing.Repo.Equals(slug, StringComparison.OrdinalIgnoreCase)
-                ? (existing, null)
-                : (null, "chat já possui binding de outro repositório.");
+            if (!existing.Repo.Equals(slug, StringComparison.OrdinalIgnoreCase))
+            {
+                return (null, "chat já possui binding de outro repositório.");
+            }
+            if (existing.Dir.StartsWith("scratch/", StringComparison.Ordinal))
+            {
+                await EnsureScratchAsync(userId, chatId, ct);
+            }
+            return (existing, null);
         }
 
         var dir = await EnsureScratchAsync(userId, chatId, ct);

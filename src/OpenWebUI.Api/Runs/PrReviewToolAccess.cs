@@ -18,6 +18,13 @@ internal static class PrReviewToolAccess
     public static string? Validate(string toolName, string? argumentsJson, int targetNumber)
     {
         var bare = PermissionRuleset.BuiltinName(toolName);
+        if (bare == "delegate_task")
+        {
+            return HasNonEmptyString(argumentsJson, "repo")
+                || HasNonEmptyString(argumentsJson, "clone_url")
+                ? "Erro: a review automatizada está confinada ao repositório do webhook; delegação para outro repositório não é permitida."
+                : null;
+        }
         if (bare is not ("gh_pulls" or "gh_view" or "gh_diff"))
         {
             return null;
@@ -73,6 +80,26 @@ internal static class PrReviewToolAccess
                 && number.ValueKind == JsonValueKind.Number
                 && number.TryGetInt32(out targetNumber)
                 && targetNumber > 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasNonEmptyString(string? argumentsJson, string property)
+    {
+        if (string.IsNullOrWhiteSpace(argumentsJson))
+        {
+            return false;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(argumentsJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(property, out var element)
+                && element.ValueKind == JsonValueKind.String
+                && element.GetString() is { Length: > 0 };
         }
         catch (JsonException)
         {

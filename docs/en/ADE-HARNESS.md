@@ -151,13 +151,17 @@ Accepted deliveries enqueue the embedded canonical `review-orchestrator` in
 the normal durable run dispatcher with read-only tools, strict delegation
 limits, and a scratch/light workspace binding (`gh_view`/`gh_diff` are the
 source of truth; there is no PR checkout in v1). GitHub read tools are
-confined to the PR number that fired the hook, including delegated lenses, so
-untrusted diff content cannot pivot the reviewer into other pull requests. Terminal runs are handled by
+confined to the PR number that fired the hook, including delegated lenses, and
+delegation cannot override the webhook repository or clone URL. Scratch-backed
+light bindings are recreated after archival instead of falling back to the
+workspace root, so untrusted diff content cannot pivot the reviewer into other
+pull requests or files. Terminal runs are handled by
 `PrReviewRunNotifier`, which independently fetches the diff, hashes it
 (SHA-256), parses exactly one strict JSON output object, upserts a versioned
 RunArtifact keyed by `pr-review:{hookId}:{prNumber}`, and creates or updates
-one marker-based summary issue comment per hook/PR. Newer runs win stale
-updates; model, parse, and GitHub failures remain auditable in artifact
+one marker-based summary issue comment per hook/PR. Existing markers are
+trusted only when authored by the effective GitHub token login; newer runs win
+stale updates, and model, parse, and GitHub failures remain auditable in artifact
 metadata. Text from the model is flattened and Markdown-escaped before
 publication. Automated review never writes files, executes shell commands,
 pushes, merges, or posts inline review comments.

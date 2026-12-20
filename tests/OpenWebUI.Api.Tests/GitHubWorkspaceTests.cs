@@ -1817,6 +1817,34 @@ public class GitHubWorkspaceTests
     }
 
 
+    /// <summary>Covers RF-004 segurança: archive descarta o scratch, mas o binding leve recria
+    /// o confinamento em vez de cair na raiz do workspace.</summary>
+    [Test]
+    public async Task LightBinding_Archivado_RecriaScratchConfinado()
+    {
+        var (binding, error) = await _repos.EnsureLightChatBindingAsync(
+            "u1", "pai", "a/ra", "main", default);
+        Assert.That(error, Is.Null);
+        var confined = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        Assert.That(confined, Does.Contain($"{Path.DirectorySeparatorChar}scratch{Path.DirectorySeparatorChar}"));
+
+        await _repos.ReleaseChatWorkspaceAsync(
+            "u1", "pai", keepBinding: true, CancellationToken.None);
+        Assert.That(Directory.Exists(confined), Is.False);
+
+        var resolved = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        var (again, againError) = await _repos.EnsureLightChatBindingAsync(
+            "u1", "pai", "a/ra", "main", default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved, Is.EqualTo(confined));
+            Assert.That(resolved, Is.Not.EqualTo(_repos.WorkspaceRoot("u1")));
+            Assert.That(Directory.Exists(Path.Join(resolved, ".git")), Is.True);
+            Assert.That(againError, Is.Null);
+            Assert.That(again?.Dir, Is.EqualTo(binding?.Dir));
+        });
+    }
+
     /// <summary>Covers RF-004: tools gh_* herdam o binding pela cadeia workspace.parent
     /// para que lentes delegadas leiam o mesmo PR do chat raiz.</summary>
     [Test]

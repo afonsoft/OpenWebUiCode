@@ -214,8 +214,14 @@ internal sealed class PrReviewRunNotifier(
                 comments.NeedsToken ? "github token ausente/expirado" : "github list comments falhou");
         }
         var marker = $"openwebui-pr-review hook:{hookId}";
+        var expectedAuthor = await github.GetEffectiveLoginAsync(userId, ct);
+        if (string.IsNullOrWhiteSpace(expectedAuthor))
+        {
+            return new PublicationResult("failed", "github login indisponível");
+        }
         var existing = comments.Comments.FirstOrDefault(c =>
-            c.Body?.Contains(marker, StringComparison.Ordinal) == true);
+            c.Body?.Contains(marker, StringComparison.Ordinal) == true
+            && string.Equals(c.Author, expectedAuthor, StringComparison.OrdinalIgnoreCase));
         if (existing is null)
         {
             var created = await github.CommentPullAsync(userId, owner, repo, number, body, ct);

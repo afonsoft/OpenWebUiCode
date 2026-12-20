@@ -131,7 +131,8 @@ public sealed record WorkspacePullCommentResponse(
 /// <param name="Id">Id numérico estável do comentário.</param>
 /// <param name="Body">Corpo markdown.</param>
 /// <param name="Url">URL web do comentário.</param>
-public sealed record GitHubIssueCommentResponse(long Id, string? Body, string? Url);
+/// <param name="Author">Login do autor do comentário.</param>
+public sealed record GitHubIssueCommentResponse(long Id, string? Body, string? Url, string? Author);
 
 /// <summary>Resultado da listagem de comentários de um PR.</summary>
 /// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
