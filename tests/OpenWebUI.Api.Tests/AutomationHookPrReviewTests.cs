@@ -177,6 +177,33 @@ public class AutomationHookPrReviewTests
 
 
 
+
+    /// <summary>Covers RF-002: número divergente entre envelope e pull_request é adulteração rejeitada.</summary>
+    [Test]
+    public async Task PrReview_Fire_NumeroDivergente_RejeitaSemCriarRun()
+    {
+        var auth = await SignUpAsync("N", $"n-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+        var payload = PullRequestPayload(number: 7);
+        const string rootNumber = "\"number\": 7,";
+        var numberAt = payload.IndexOf(rootNumber, StringComparison.Ordinal);
+        payload = string.Concat(
+            payload.AsSpan(0, numberAt), "\"number\": 8,",
+            payload.AsSpan(numberAt + rootNumber.Length));
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-numero-divergente"),
+             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity),
+            await response.Content.ReadAsStringAsync());
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.EqualTo(0));
+    }
+
     /// <summary>Covers RF-002/AC duplicate: mesma X-GitHub-Delivery não cria segunda run.</summary>
     [Test]
     public async Task PrReview_Fire_DeliveryDuplicada_RetornaRunOriginal()

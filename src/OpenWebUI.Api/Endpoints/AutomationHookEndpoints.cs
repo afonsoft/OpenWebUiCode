@@ -515,10 +515,11 @@ public static class AutomationHookEndpoints
             {
                 return FilteredPr($"action {action} não dispara review.");
             }
-            if (!TryPositiveInt(root, "number", out var number)
-                && !TryPositiveInt(pr, "number", out number))
+            if (!TryPositiveInt(root, "number", out var rootNumber)
+                || !TryPositiveInt(pr, "number", out var number)
+                || rootNumber != number)
             {
-                return RejectedPr("número do PR ausente ou inválido.");
+                return RejectedPr("número do PR ausente, inválido ou divergente.");
             }
             if (!TryString(pr, "head", out var headSha, "sha") || !IsHexSha(headSha)
                 || !TryString(pr, "base", out var baseSha, "sha") || !IsHexSha(baseSha))
