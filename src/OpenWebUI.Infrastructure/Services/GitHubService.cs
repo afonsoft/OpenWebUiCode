@@ -395,6 +395,89 @@ public sealed class GitHubService(
         }
     }
 
+    /// <summary>Lista comentários de issue do PR em páginas de 100 (cap defensivo de 1000).</summary>
+    public async Task<GitHubIssueCommentListResponse> ListPullCommentsAsync(
+        string userId, string owner, string repo, int number, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null)
+        {
+            return new GitHubIssueCommentListResponse(false, true, []);
+        }
+        try
+        {
+            List<GitHubIssueCommentResponse> comments = [];
+            for (var page = 1; page <= 10; page++)
+            {
+                var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
+                    $"{ApiBase}/repos/{owner}/{repo}/issues/{number}/comments?per_page=100&page={page}", ct);
+                if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                {
+                    return new GitHubIssueCommentListResponse(false, true, []);
+                }
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array)
+                {
+                    return new GitHubIssueCommentListResponse(false, false, []);
+                }
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Object
+                        && item.TryGetProperty("id", out var id)
+                        && id.ValueKind == JsonValueKind.Number
+                        && id.TryGetInt64(out var commentId))
+                    {
+                        comments.Add(new GitHubIssueCommentResponse(
+                            commentId, GetString(item, "body"), GetString(item, "html_url")));
+                    }
+                }
+                if (doc.RootElement.GetArrayLength() < 100)
+                {
+                    break;
+                }
+            }
+            return new GitHubIssueCommentListResponse(true, false, comments);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new GitHubIssueCommentListResponse(false, false, []);
+        }
+    }
+
+    /// <summary>Atualiza um comentário existente de issue/PR via PATCH.</summary>
+    public async Task<GitHubIssueCommentMutationResponse> UpdatePullCommentAsync(
+        string userId, string owner, string repo, long commentId, string body, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null)
+        {
+            return new GitHubIssueCommentMutationResponse(false, true, false, false, null);
+        }
+        try
+        {
+            using var content = JsonContent.Create(new { body });
+            var (status, doc) = await SendStatusAsync(token, HttpMethod.Patch,
+                $"{ApiBase}/repos/{owner}/{repo}/issues/comments/{commentId}", ct, content);
+            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return new GitHubIssueCommentMutationResponse(false, true, false, false, null);
+            }
+            if (status is HttpStatusCode.NotFound)
+            {
+                return new GitHubIssueCommentMutationResponse(true, false, true, false, null);
+            }
+            if (doc is null)
+            {
+                return new GitHubIssueCommentMutationResponse(false, false, false, false, null);
+            }
+            return new GitHubIssueCommentMutationResponse(
+                true, false, false, true, GetString(doc.RootElement, "html_url"));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new GitHubIssueCommentMutationResponse(false, false, false, false, null);
+        }
+    }
+
     /// <summary>
     /// Cria um comentário no PR (`builtin:gh_comment`) pelo endpoint de
     /// issue comments. null quando o GitHub está inacessível.

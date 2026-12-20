@@ -126,3 +126,25 @@ public sealed record WorkspacePullDiffResponse(
 /// <param name="Url">URL web do comentário criado.</param>
 public sealed record WorkspacePullCommentResponse(
     bool Github, bool NeedsToken, bool Created, string? Url);
+
+/// <summary>Comentário de issue/PR retornado pela API do GitHub.</summary>
+/// <param name="Id">Id numérico estável do comentário.</param>
+/// <param name="Body">Corpo markdown.</param>
+/// <param name="Url">URL web do comentário.</param>
+public sealed record GitHubIssueCommentResponse(long Id, string? Body, string? Url);
+
+/// <summary>Resultado da listagem de comentários de um PR.</summary>
+/// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
+/// <param name="NeedsToken">true quando falta (ou expirou) o PAT.</param>
+/// <param name="Comments">Comentários lidos (até 1000, em ordem da API).</param>
+public sealed record GitHubIssueCommentListResponse(
+    bool Github, bool NeedsToken, IReadOnlyList<GitHubIssueCommentResponse> Comments);
+
+/// <summary>Resultado de update de comentário existente.</summary>
+/// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
+/// <param name="NeedsToken">true quando falta (ou expirou) o PAT.</param>
+/// <param name="NotFound">true quando o comentário/PR não existe.</param>
+/// <param name="Success">true quando a mutação foi aceita.</param>
+/// <param name="Url">URL web do comentário atualizado.</param>
+public sealed record GitHubIssueCommentMutationResponse(
+    bool Github, bool NeedsToken, bool NotFound, bool Success, string? Url);

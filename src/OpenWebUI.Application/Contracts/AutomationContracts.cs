@@ -132,7 +132,10 @@ public sealed record AutomationHookResponse(
     bool Enabled,
     long CreatedAt,
     long? LastFiredAt,
-    string Url);
+    string Url,
+    string? Pipeline = null,
+    string? ModelId = null,
+    string[]? Labels = null);
 
 /// <summary>
 /// Criação de webhook de automação; ChatId nulo cria um chat novo.
@@ -150,7 +153,10 @@ public sealed record AutomationHookCreateRequest(
     string? PromptTemplate = null,
     string? RepoSlug = null,
     string? PersonaId = null,
-    string? AgentMode = null);
+    string? AgentMode = null,
+    string? Pipeline = null,
+    string? ModelId = null,
+    string[]? Labels = null);
 
 /// <summary>Entrega registrada de um disparo de webhook (RF-D2).</summary>
 public sealed record AutomationHookDeliveryResponse(
@@ -161,7 +167,8 @@ public sealed record AutomationHookDeliveryResponse(
     string Status,
     string? RunId,
     string? Error,
-    string? SecurityWarning);
+    string? SecurityWarning,
+    string? PayloadMetaJson = null);
 
 /// <summary>Resposta do disparo de webhook (run enfileirada).</summary>
 public sealed record AutomationHookFireResponse(string RunId, string ChatId, string Status);

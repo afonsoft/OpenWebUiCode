@@ -371,6 +371,40 @@ public class GitHubWorkspaceTests
         Assert.That(down.Text, Does.Contain("GitHub inacessível"));
     }
 
+
+    [Test]
+    public async Task GhTools_ConteudoDoGitHub_MascaraSegredosAntesDoModelo()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("afonsoft/OpenWebUiCode");
+        const string token = "sk-abcdefghijklmnopqrstuvwxyz";
+        _github.PullsBody = "[{\"number\":7,\"title\":\"feat " + token + "\",\"draft\":false,"
+            + "\"user\":{\"login\":\"afonso\"},\"head\":{\"ref\":\"devin/x\",\"sha\":\"abc1\"},"
+            + "\"updated_at\":\"2026-10-09T10:00:00Z\",\"html_url\":\"https://github.com/a/b/pull/7\"}]";
+        _github.PullDetailBody = "{\"number\":7,\"title\":\"feat " + token + "\",\"draft\":false,"
+            + "\"user\":{\"login\":\"afonso\"},\"head\":{\"ref\":\"devin/x\",\"sha\":\"abc1\"},"
+            + "\"html_url\":\"https://github.com/a/b/pull/7\",\"body\":\"corpo " + token + "\","
+            + "\"changed_files\":1,\"additions\":1,\"deletions\":0,\"mergeable\":true}";
+        _github.PullFilesBody = "[{\"filename\":\"a.txt\",\"patch\":\"+token " + token + "\"}]";
+
+        var pulls = await new GhPullsBuiltinTool(_svc, _repos).ExecuteAsync(
+            Args("{}"), ToolContext(), default);
+        var view = await new GhViewBuiltinTool(_svc, _repos).ExecuteAsync(
+            Args("{\"number\":7}"), ToolContext(), default);
+        var diff = await new GhDiffBuiltinTool(_svc, _repos).ExecuteAsync(
+            Args("{\"number\":7}"), ToolContext(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pulls.Text, Does.Not.Contain(token));
+            Assert.That(view.Text, Does.Not.Contain(token));
+            Assert.That(diff.Text, Does.Not.Contain(token));
+            Assert.That(pulls.Text, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(view.Text, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(diff.Text, Does.Contain("[REDACTED_SECRET]"));
+        });
+    }
+
     [Test]
     public async Task GhView_Execute_SucessoETruncaCorpo()
     {
@@ -1357,6 +1391,8 @@ public class GitHubWorkspaceTests
         public string? PullsBody { get; set; }
         public string? PullDetailBody { get; set; }
         public string? PullFilesBody { get; set; }
+        public string? IssueCommentsBody { get; set; }
+        public string? IssueCommentUpdateBody { get; set; }
         public string? LastMethod { get; private set; }
         public string? LastPath { get; private set; }
         public string? LastRequestBody { get; private set; }
@@ -1402,8 +1438,13 @@ public class GitHubWorkspaceTests
                       "body":"descricao do PR","changed_files":2,"additions":10,"deletions":1,
                       "mergeable":true}
                     """)
+                : path.Contains("/issues/comments/") ? (IssueCommentUpdateBody ?? """
+                    {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99","body":"updated"}
+                    """)
+                : path.Contains("/issues/") && path.EndsWith("/comments")
+                    && request.Method == HttpMethod.Get ? (IssueCommentsBody ?? "[]")
                 : path.Contains("/issues/") && path.EndsWith("/comments") ? """
-                    {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99"}
+                    {"id":99,"html_url":"https://github.com/afonsoft/OpenWebUiCode/issues/comments/99","body":"created"}
                     """
                 : path.EndsWith("/pulls") ? (PullsBody ?? """
                     [{"number":7,"title":"feat: painel","draft":false,
@@ -1450,6 +1491,49 @@ public class GitHubWorkspaceTests
     private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler);
+    }
+
+
+    // ---------------- GitHub issue comments: upsert idempotente do pr-review ----------------
+
+    [Test]
+    public async Task IssueComments_ListaComentariosComBodyEId()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat", default);
+        _github.IssueCommentsBody = """
+            [{"id":99,"body":"<!-- openwebui-pr-review hook:h1 at:100 sha:abc -->\nold","html_url":"https://x/99"}]
+            """;
+
+        var result = await _svc.ListPullCommentsAsync("u1", "a", "b", 7, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Github, Is.True);
+            Assert.That(result.NeedsToken, Is.False);
+            Assert.That(result.Comments, Has.Count.EqualTo(1));
+            Assert.That(result.Comments[0].Id, Is.EqualTo(99));
+            Assert.That(result.Comments[0].Body, Does.Contain("openwebui-pr-review"));
+            Assert.That(_github.LastPath, Is.EqualTo("/repos/a/b/issues/7/comments"));
+        });
+    }
+
+    [Test]
+    public async Task IssueComments_UpdateUsaPatchNoComentarioExistente()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat", default);
+
+        var result = await _svc.UpdatePullCommentAsync(
+            "u1", "a", "b", 99, "novo corpo", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Github, Is.True);
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.Url, Does.Contain("/99"));
+            Assert.That(_github.LastMethod, Is.EqualTo("PATCH"));
+            Assert.That(_github.LastPath, Is.EqualTo("/repos/a/b/issues/comments/99"));
+            Assert.That(_github.LastRequestBody, Does.Contain("novo corpo"));
+        });
     }
 
     // ---------------- Binding por chat (SPEC-20261010-chat-repo-binding) ----------------
@@ -1730,6 +1814,23 @@ public class GitHubWorkspaceTests
             Assert.That(wdFilho, Is.Not.EqualTo(wdPai));
             Assert.That(wdFilho, Does.Contain("b__rb"));
         });
+    }
+
+
+    /// <summary>Covers RF-004: tools gh_* herdam o binding pela cadeia workspace.parent
+    /// para que lentes delegadas leiam o mesmo PR do chat raiz.</summary>
+    [Test]
+    public async Task GhView_FilhoDelegado_ResolveBindingDoPai()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await _repos.EnsureLightChatBindingAsync("u1", "pai", "a/ra", "main", default);
+        await _repos.SetScratchParentAsync("filho", "pai", default);
+        var tool = new GhViewBuiltinTool(_svc, _repos);
+        using var args = JsonDocument.Parse("""{"number":7}""");
+        var result = await tool.ExecuteAsync(args.RootElement,
+            new BuiltinToolContext("u1", "filho", null, "/tmp", "/tmp"), default);
+
+        Assert.That(result.Text, Does.Contain("# a/ra PR #7"));
     }
 
     private sealed class StubEnv(string contentRoot) : IHostEnvironment

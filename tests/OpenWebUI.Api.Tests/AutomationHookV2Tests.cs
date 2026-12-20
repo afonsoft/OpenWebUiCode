@@ -109,7 +109,14 @@ public class AutomationHookV2Tests
             [("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "d-3")]);
         Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
-        // Auditoria: 1 accepted + 2 rejected.
+        // Replay com a mesma delivery key mas assinatura inválida não pode
+        // usar a dedup como bypass: a assinatura é verificada antes.
+        var replayInvalido = await FireRawAsync(hook.Url, body,
+            [("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "d-1"),
+             ("X-Hub-Signature-256", "sha256=deadbeef")]);
+        Assert.That(replayInvalido.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        // Auditoria: 1 accepted + 3 rejected.
         UseToken(auth.Token);
         var deliveries = await _client.GetFromJsonAsync<
             List<AutomationHookDeliveryResponse>>(
@@ -120,7 +127,7 @@ public class AutomationHookV2Tests
             Assert.That(deliveries!.Count(d => d.Status == "accepted"),
                 Is.EqualTo(1));
             Assert.That(deliveries.Count(d => d.Status == "rejected"),
-                Is.EqualTo(2));
+                Is.EqualTo(3));
         });
     }
 
