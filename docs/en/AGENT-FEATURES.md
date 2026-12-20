@@ -477,8 +477,22 @@ or typed directly:
   credential proxy: a process that receives a secret can still misuse it.
   The persistent eval kernel restarts when its effective secret environment
   changes, discarding in-memory Python state rather than retaining a secret
-  removed from the `eval` scope. Host-based injection, read-only modes and
-  per-use confirmation remain future hardening work.
+  removed from the `eval` scope. Values are encrypted at rest with ASP.NET
+  Core Data Protection (`v2:aspnet-dataprotection`); legacy plaintext entries
+  remain readable and are migrated when their vault level is rewritten or
+  when an admin runs `POST /api/v1/configs/secrets/reencrypt`. The endpoint
+  also re-encrypts existing ciphertext with the current key ring without
+  requiring users to re-enter values. Back up `<DATA_ROOT>/dataprotection-keys`
+  (`data/dataprotection-keys` by default) with the database: losing the key
+  ring makes v2 ciphertext unreadable, and re-encryption cannot recover values
+  without it. This protects logical database copies/dumps; restrict backups
+  or host volumes that contain both the database and the key ring.
+  Injection/maintenance access is audited by scope/count through
+  `GET /api/v1/secrets/audit` (own events) and
+  `GET /api/v1/configs/secrets/audit` (admin); audit rows never contain
+  secret names or values. Host-based injection, read-only modes, external
+  KMS/KeyVault providers, audit retention/cleanup and per-use confirmation
+  remain future hardening work.
 - **Browser visual loop** — `browser_navigate`/`browser_observe`/
   `browser_act`/`browser_screenshot` (Playwright) with local OCR for
   visual-reasoning loops.

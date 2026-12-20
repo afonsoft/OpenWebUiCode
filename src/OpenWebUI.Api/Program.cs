@@ -447,7 +447,9 @@ builder.Services.AddScoped<RepoCommandService>();
 builder.Services.AddScoped<GitHubService>();
 builder.Services.AddHttpClient(GitHubService.HttpClientName,
     client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<ISecretValueProtector, DataProtectionSecretValueProtector>();
 builder.Services.AddScoped<UserSecretsService>();
+builder.Services.AddScoped<SecretAccessAuditService>();
 builder.Services.AddScoped<AgentSecretsEnvService>();
 builder.Services.AddScoped<N8nService>();
 builder.Services.AddHttpClient(N8nService.HttpClientName,

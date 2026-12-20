@@ -2935,6 +2935,40 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.ToTable("SavedApprovals");
                 });
 
+            modelBuilder.Entity("OpenWebUI.Domain.SecretAccessAudit", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Surface")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("SecretAccessAudits");
+                });
+
             modelBuilder.Entity("OpenWebUI.Domain.Skill", b =>
                 {
                     b.Property<string>("Id")

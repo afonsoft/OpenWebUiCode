@@ -36,7 +36,7 @@ public class McpOAuthServiceTests
         DatabaseMigrator.MigrateAsync(_db).GetAwaiter().GetResult();
         _cache = TestCache.Create();
         _config = new ConfigService(_db, _cache);
-        _secrets = new UserSecretsService(_config);
+        _secrets = new UserSecretsService(_config, new TestSecretProtector());
         _as = new AsHandler();
         _oauth = new McpOAuthService(_secrets, _cache,
             new StubFactory(_as), NullLogger<McpOAuthService>.Instance);

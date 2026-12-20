@@ -195,6 +195,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Auditoria de bloqueios por policy.</summary>
     public DbSet<PolicyDenial> PolicyDenials => Set<PolicyDenial>();
 
+    /// <summary>Auditoria de acesso/injeção do vault de secrets.</summary>
+    public DbSet<SecretAccessAudit> SecretAccessAudits => Set<SecretAccessAudit>();
+
     /// <summary>Regras de permissão ordenadas do usuário (SPEC permissions-v2).</summary>
     public DbSet<UserPermissionRule> UserPermissionRules => Set<UserPermissionRule>();
 
@@ -564,6 +567,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<ConfigEntry>(entity =>
         {
             entity.HasKey(e => e.Key);
+        });
+
+        modelBuilder.Entity<SecretAccessAudit>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.HasIndex(a => new { a.UserId, a.CreatedAt });
+            entity.HasIndex(a => a.CreatedAt);
         });
 
         modelBuilder.Entity<Group>(entity =>

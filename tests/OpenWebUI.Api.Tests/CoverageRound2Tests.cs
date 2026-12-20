@@ -69,7 +69,7 @@ public class CoverageRound2Tests
     public async Task Secrets_Globais_ListResolveEDelete()
     {
         var db = NewDb();
-        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
 
         Assert.That(await svc.SetGlobalAsync("SONAR_TOKEN", "glob-val", CancellationToken.None), Is.Null);
         Assert.That(await svc.SetUserAsync("u1", "MY_KEY", "user-val", CancellationToken.None), Is.Null);
@@ -92,7 +92,7 @@ public class CoverageRound2Tests
     public async Task Secrets_ValorLongoDemais_Rejeitado()
     {
         var db = NewDb();
-        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
         var err = await svc.SetUserAsync("u1", "K", new string('x', 20_000), CancellationToken.None);
         Assert.That(err, Does.Contain("excede"));
     }
@@ -129,7 +129,7 @@ public class CoverageRound2Tests
     {
         var db = NewDb();
         var cfg = new ConfigService(db, TestCache.Create());
-        var svc = new UserSecretsService(cfg);
+        var svc = new UserSecretsService(cfg, new TestSecretProtector());
         await cfg.SetAsync("u:u1:secrets",
             new Dictionary<string, StoredSecret> { ["LEGACY"] = new("v", 1, 1) }, CancellationToken.None);
 
@@ -142,7 +142,7 @@ public class CoverageRound2Tests
     public async Task SecretScopes_SetComScopes_UpdateSemScopesPreserva()
     {
         var db = NewDb();
-        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
         Assert.That(await svc.SetUserAsync("u1", "K", "v1", ["eval"], CancellationToken.None), Is.Null);
         var entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
         Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
@@ -153,7 +153,7 @@ public class CoverageRound2Tests
         Assert.That((await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"].Value, Is.EqualTo("v2"));
 
         // Cache frio: o JSON persistido precisa desserializar o metadata.
-        var cold = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        var cold = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
         Assert.That((await cold.GetUserSecretsAsync("u1", CancellationToken.None))["K"].Scopes,
             Is.EqualTo(ExpectedEvalScope));
     }
@@ -163,7 +163,7 @@ public class CoverageRound2Tests
     public async Task SecretScopes_OverrideUserGlobal_EscopoDoUsuarioVence()
     {
         var db = NewDb();
-        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()));
+        var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
         Assert.That(await svc.SetGlobalAsync("K", "global", ["shell"], CancellationToken.None), Is.Null);
         Assert.That(await svc.SetUserAsync("u1", "K", "user", ["eval"], CancellationToken.None), Is.Null);
 
@@ -182,13 +182,13 @@ public class CoverageRound2Tests
     private AgentSecretsEnvService EnvSvc(AppDbContext db, out UserSecretsService secrets)
     {
         var config = new ConfigService(db, TestCache.Create());
-        secrets = new UserSecretsService(config);
+        secrets = new UserSecretsService(config, new TestSecretProtector());
         var github = new GitHubService(new StubHttpFactory(), config);
         var env = Substitute.For<IWebHostEnvironment>();
         env.ContentRootPath.Returns(_tmp);
         env.ContentRootFileProvider.Returns(new PhysicalFileProvider(_tmp));
         env.EnvironmentName.Returns("Development");
-        return new AgentSecretsEnvService(secrets, github, env);
+        return new AgentSecretsEnvService(secrets, github, env, new SecretAccessAuditService(db));
     }
 
 
@@ -320,14 +320,16 @@ public class CoverageRound2Tests
         services.AddDbContext<AppDbContext>(o =>
             o.UseSqlite($"Data Source={jobDb}"));
         services.AddHybridCache();
-        services.AddSingleton<ConfigService>();
-        services.AddSingleton<UserSecretsService>();
+        services.AddSingleton<ISecretValueProtector, TestSecretProtector>();
+        services.AddScoped<ConfigService>();
+        services.AddScoped<UserSecretsService>();
+        services.AddScoped<SecretAccessAuditService>();
         services.AddSingleton<IHttpClientFactory>(new StubHttpFactory());
-        services.AddSingleton<GitHubService>();
+        services.AddScoped<GitHubService>();
         var env = Substitute.For<IWebHostEnvironment>();
         env.ContentRootPath.Returns(_tmp);
         services.AddSingleton(env);
-        services.AddSingleton<AgentSecretsEnvService>();
+        services.AddScoped<AgentSecretsEnvService>();
         await using var provider = services.BuildServiceProvider();
         await using (var scope = provider.CreateAsyncScope())
         {
@@ -726,7 +728,7 @@ public class CoverageRound2Tests
     {
         var db = NewDb();
         var cfg = new ConfigService(db, TestCache.Create());
-        var svc = new UserSecretsService(cfg);
+        var svc = new UserSecretsService(cfg, new TestSecretProtector());
         // Valor acima do limite → erro.
         var tooBig = await svc.SetUserAsync("u1", "BIG", new string('x', 8193), CancellationToken.None);
         Assert.That(tooBig, Does.Contain("excede"));

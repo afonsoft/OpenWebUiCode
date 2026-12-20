@@ -20,11 +20,14 @@ public static class SecretEndpoints
     {
         var user = app.MapGroup("/api/v1/secrets").RequireAuthorization();
         user.MapGet("/", ListUserAsync);
+        user.MapGet("/audit", ListUserAuditAsync);
         user.MapPut(ByNameRoute, PutUserAsync);
         user.MapDelete(ByNameRoute, DeleteUserAsync);
 
         var admin = app.MapGroup("/api/v1/configs/secrets").RequireAuthorization();
         admin.MapGet("/", ListGlobalAsync);
+        admin.MapGet("/audit", ListGlobalAuditAsync);
+        admin.MapPost("/reencrypt", ReencryptAsync);
         admin.MapPut(ByNameRoute, PutGlobalAsync);
         admin.MapDelete(ByNameRoute, DeleteGlobalAsync);
     }
@@ -81,6 +84,24 @@ public static class SecretEndpoints
         return Results.Ok(new StatusResponse(true));
     }
 
+    /// <summary>GET /api/v1/secrets/audit — auditoria do próprio usuário (sem nomes/valores).</summary>
+    private static async Task<IResult> ListUserAuditAsync(
+        HttpContext http, AppDbContext db, SecretAccessAuditService audit,
+        int? take, CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        var items = await audit.ListForUserAsync(user.Id, take ?? 50, ct);
+        return Results.Ok(items.Select(ToAuditResponse));
+    }
+
+    private static SecretAccessAuditResponse ToAuditResponse(SecretAccessAudit item) =>
+        new(item.Id, item.UserId, item.Level, item.Action,
+            item.Surface, item.Count, item.CreatedAt);
+
     // ---------------- nível global (admin) ----------------
 
     /// <summary>GET /api/v1/configs/secrets — lista global (admin, sem valores).</summary>
@@ -113,6 +134,47 @@ public static class SecretEndpoints
         return error is null
             ? Results.Ok(new SecretUpsertResponse(name))
             : Results.BadRequest(new { detail = error });
+    }
+
+    /// <summary>
+    /// POST /api/v1/configs/secrets/reencrypt — re-criptografa/migra o vault
+    /// global e os vaults de usuário sem expor valores (admin).
+    /// </summary>
+    private static async Task<IResult> ReencryptAsync(
+        HttpContext http, AppDbContext db, UserSecretsService secrets,
+        SecretAccessAuditService audit, CancellationToken ct)
+    {
+        if (!http.User.IsInRole(UserRoles.Admin))
+        {
+            return Results.Forbid();
+        }
+
+        var result = await secrets.ReencryptAllAsync(ct);
+        try
+        {
+            var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+            await audit.RecordAsync(
+                user?.Id, "all", "reencrypt", "maintenance",
+                result.Migrated + result.Reencrypted + result.Failed, ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Auditoria best-effort: não reverte uma migração já aplicada.
+        }
+        return Results.Ok(result);
+    }
+
+    /// <summary>GET /api/v1/configs/secrets/audit — auditoria global de acesso ao vault (admin).</summary>
+    private static async Task<IResult> ListGlobalAuditAsync(
+        HttpContext http, SecretAccessAuditService audit,
+        int? take, CancellationToken ct)
+    {
+        if (!http.User.IsInRole(UserRoles.Admin))
+        {
+            return Results.Forbid();
+        }
+        var items = await audit.ListAllAsync(take ?? 50, ct);
+        return Results.Ok(items.Select(ToAuditResponse));
     }
 
     /// <summary>DELETE /api/v1/configs/secrets/{name} — remove o global (admin).</summary>

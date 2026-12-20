@@ -19,3 +19,23 @@ public sealed record SecretUpsertRequest(
 /// <summary>Resposta do upsert — confirma o nome, nunca o valor.</summary>
 /// <param name="Name">Nome persistido.</param>
 public sealed record SecretUpsertResponse(string Name);
+
+/// <summary>Resultado agregado da re-criptografia/migração explícita do vault.</summary>
+/// <param name="Levels">Quantidade de níveis (global + vaults de usuário) processados.</param>
+/// <param name="Migrated">Entradas v1 plaintext convertidas para o formato atual.</param>
+/// <param name="Reencrypted">Entradas já criptografadas regravadas com o provider atual.</param>
+/// <param name="Failed">Entradas preservadas porque não puderam ser descriptografadas.</param>
+public sealed record SecretReencryptResult(
+    int Levels, int Migrated, int Reencrypted, int Failed);
+
+/// <summary>Evento de auditoria de acesso/injeção do vault — nunca contém nomes/valores.</summary>
+/// <param name="Id">Identificador do evento.</param>
+/// <param name="UserId">Usuário afetado; null para processo global/manutenção sem usuário.</param>
+/// <param name="Level">Nível resolvido: merged, global, user ou all.</param>
+/// <param name="Action">Ação auditada: inject, resolve ou reencrypt.</param>
+/// <param name="Surface">Superfície de processo ou maintenance.</param>
+/// <param name="Count">Contagem de variáveis injetadas/processadas.</param>
+/// <param name="CreatedAt">Epoch seconds do evento.</param>
+public sealed record SecretAccessAuditResponse(
+    string Id, string? UserId, string Level, string Action,
+    string? Surface, int Count, long CreatedAt);

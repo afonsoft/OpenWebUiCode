@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Services;
 
@@ -202,6 +205,149 @@ public class UserSecretsTests
         Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
         var del = await _client.DeleteAsync("/api/v1/configs/secrets/X");
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    // ---------------- Hardening: reencrypt + auditoria ----------------
+
+    [Test]
+    public async Task Secrets_Reencrypt_ExigeAdminMigraLegadoEPreservaResolucao()
+    {
+        var user = await SignUpAsync("SRENC", "srenc@sec.local");
+        const string legacy = "legado-reencrypt-123";
+        const string current = "atual-reencrypt-456";
+        var key = $"u:{user.User.Id}:secrets";
+
+        await using (var seedScope = _factory.Services.CreateAsyncScope())
+        {
+            var db = seedScope.ServiceProvider.GetRequiredService<OpenWebUI.Infrastructure.Data.AppDbContext>();
+            db.ConfigEntries.Add(new ConfigEntry
+            {
+                Key = key,
+                ValueJson = "{\"LEGACY_REENC\":{\"value\":\"" + legacy + "\",\"createdAt\":1,\"updatedAt\":1}}",
+                UpdatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        UseToken(user.Token);
+        var forbidden = await _client.PostAsync("/api/v1/configs/secrets/reencrypt", null);
+        Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        UseToken(_admin.Token);
+        var response = await _client.PostAsync("/api/v1/configs/secrets/reencrypt", null);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await response.Content.ReadAsStringAsync());
+        var body = await response.Content.ReadAsStringAsync();
+        using (var doc = JsonDocument.Parse(body))
+        {
+            Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(),
+                Is.GreaterThanOrEqualTo(1));
+            Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
+        }
+
+        UseToken(user.Token);
+        var put = await _client.PutAsJsonAsync(
+            "/api/v1/secrets/CURRENT_REENC", new SecretUpsertRequest(current));
+        Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await put.Content.ReadAsStringAsync());
+
+        string rawBefore;
+        await using (var verifyScope = _factory.Services.CreateAsyncScope())
+        {
+            var db = verifyScope.ServiceProvider.GetRequiredService<OpenWebUI.Infrastructure.Data.AppDbContext>();
+            rawBefore = await db.ConfigEntries.AsNoTracking()
+                .Where(e => e.Key == key)
+                .Select(e => e.ValueJson)
+                .SingleAsync();
+            Assert.Multiple(() =>
+            {
+                Assert.That(rawBefore, Does.Not.Contain(legacy));
+                Assert.That(rawBefore, Does.Not.Contain(current));
+            });
+        }
+
+        UseToken(_admin.Token);
+        var second = await _client.PostAsync("/api/v1/configs/secrets/reencrypt", null);
+        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await second.Content.ReadAsStringAsync());
+        using (var doc = JsonDocument.Parse(await second.Content.ReadAsStringAsync()))
+        {
+            Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(), Is.EqualTo(0));
+            Assert.That(doc.RootElement.GetProperty("reencrypted").GetInt32(),
+                Is.GreaterThanOrEqualTo(2));
+            Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
+        }
+
+        await using (var verifyScope = _factory.Services.CreateAsyncScope())
+        {
+            var db = verifyScope.ServiceProvider.GetRequiredService<OpenWebUI.Infrastructure.Data.AppDbContext>();
+            var rawAfter = await db.ConfigEntries.AsNoTracking()
+                .Where(e => e.Key == key)
+                .Select(e => e.ValueJson)
+                .SingleAsync();
+            Assert.That(rawAfter, Is.Not.EqualTo(rawBefore));
+
+            var maintenanceEvents = await db.SecretAccessAudits.AsNoTracking()
+                .Where(a => a.Action == "reencrypt" && a.Surface == "maintenance")
+                .ToListAsync();
+            Assert.That(maintenanceEvents, Is.Not.Empty);
+            Assert.That(maintenanceEvents[0].Count, Is.GreaterThanOrEqualTo(1));
+
+            var secrets = verifyScope.ServiceProvider.GetRequiredService<UserSecretsService>();
+            var resolved = await secrets.ResolveValuesAsync(user.User.Id, CancellationToken.None);
+            Assert.Multiple(() =>
+            {
+                Assert.That(resolved["LEGACY_REENC"], Is.EqualTo(legacy));
+                Assert.That(resolved["CURRENT_REENC"], Is.EqualTo(current));
+            });
+        }
+    }
+
+    [Test]
+    public async Task Secrets_AuditEndpoints_RegistramInjecaoSemNomesOuValores()
+    {
+        var user = await SignUpAsync("SAUDT", "saudt@sec.local");
+        const string plaintext = "audit-plaintext-123";
+
+        UseToken(user.Token);
+        var put = await _client.PutAsJsonAsync(
+            "/api/v1/secrets/AUDIT_TOKEN", new SecretUpsertRequest(plaintext));
+        Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await put.Content.ReadAsStringAsync());
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var envService = scope.ServiceProvider.GetRequiredService<AgentSecretsEnvService>();
+            var env = await envService.BuildAsync(
+                user.User.Id, UserSecretsService.ShellScope, CancellationToken.None);
+            Assert.That(env.Vars["AUDIT_TOKEN"], Is.EqualTo(plaintext));
+        }
+
+        var own = await _client.GetAsync("/api/v1/secrets/audit");
+        Assert.That(own.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await own.Content.ReadAsStringAsync());
+        var ownBody = await own.Content.ReadAsStringAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(ownBody, Does.Not.Contain(plaintext));
+            Assert.That(ownBody, Does.Not.Contain("AUDIT_TOKEN"));
+        });
+        using (var doc = JsonDocument.Parse(ownBody))
+        {
+            var item = doc.RootElement.EnumerateArray().FirstOrDefault(e =>
+                e.GetProperty("surface").GetString() == UserSecretsService.ShellScope);
+            Assert.That(item.ValueKind, Is.Not.EqualTo(JsonValueKind.Undefined));
+            Assert.That(item.GetProperty("action").GetString(), Is.EqualTo("inject"));
+            Assert.That(item.GetProperty("count").GetInt32(), Is.GreaterThanOrEqualTo(1));
+        }
+
+        var forbidden = await _client.GetAsync("/api/v1/configs/secrets/audit");
+        Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        UseToken(_admin.Token);
+        var admin = await _client.GetAsync("/api/v1/configs/secrets/audit");
+        Assert.That(admin.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await admin.Content.ReadAsStringAsync());
     }
 
     // ---------------- Env + scrub ----------------

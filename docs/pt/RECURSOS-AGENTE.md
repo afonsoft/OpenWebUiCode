@@ -489,8 +489,22 @@ ou digitadas diretamente:
   secret ainda pode usá-lo indevidamente. O kernel persistente de eval é
   reiniciado quando o ambiente efetivo de secrets muda, descartando o estado
   Python em memória em vez de reter um secret removido do escopo `eval`.
-  Injeção por host, modo readonly e confirmação por uso continuam como
-  hardening futuro.
+  Os valores ficam criptografados em repouso com ASP.NET Core Data
+  Protection (`v2:aspnet-dataprotection`); entradas legadas em plaintext
+  continuam legíveis e migram quando o nível do vault é regravado ou quando
+  um admin executa `POST /api/v1/configs/secrets/reencrypt`. O endpoint
+  também re-criptografa ciphertexts existentes com o key ring atual sem
+  exigir que usuários redigitem valores. Faça backup de
+  `<DATA_ROOT>/dataprotection-keys` (`data/dataprotection-keys` por padrão)
+  junto com o banco: perder o key ring torna os ciphertexts v2 ilegíveis, e a
+  re-criptografia não recupera valores sem ele. Isso protege cópias/dumps
+  lógicos do banco; restrinja backups ou volumes de host que contenham banco
+  e key ring juntos. Acessos de injeção/manutenção são auditados por
+  escopo/contagem em `GET /api/v1/secrets/audit` (eventos do
+  próprio usuário) e `GET /api/v1/configs/secrets/audit` (admin); linhas de
+  auditoria nunca contêm nomes nem valores de secrets. Injeção por host,
+  modo readonly, providers externos de KMS/KeyVault, retenção/limpeza da
+  auditoria e confirmação por uso continuam como hardening futuro.
 - **Loop visual do browser** — `browser_navigate`/`browser_observe`/
   `browser_act`/`browser_screenshot` (Playwright) com OCR local para loops de
   raciocínio visual.

@@ -57,7 +57,7 @@ public class GatewayReplyTests
     {
         var db = NewDb();
         var config = new ConfigService(db, TestCache.Create());
-        var secrets = new UserSecretsService(config);
+        var secrets = new UserSecretsService(config, new TestSecretProtector());
         var spy = new SpyAdapter();
         var pairing = new GatewayPairingService(db, config);
         var inbound = new GatewayInboundService(
