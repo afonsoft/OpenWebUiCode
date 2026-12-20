@@ -307,6 +307,29 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+
+    /// <summary>Covers RF-007 segurança: markdown/HTML e caracteres de formato não viram markup no comentário.</summary>
+    [Test]
+    public async Task Notifier_OutputMalicioso_EscapaMarkupEFormato()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+        const string payload = "<script>alert(1)</script> [x](https://evil.example) ‮";
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidOutput(payload)), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.CommentBody, Does.Not.Contain("<script>"));
+            Assert.That(github.CommentBody, Does.Not.Contain("](https://evil.example)"));
+            Assert.That(github.CommentBody, Does.Not.Contain('‮'));
+        });
+    }
+
     private PrReviewRunNotifier CriarNotifier(PrReviewGitHubStub github) =>
         new(_db, _config, _artifacts,
             new GitHubService(new StubFactory(github), _config),

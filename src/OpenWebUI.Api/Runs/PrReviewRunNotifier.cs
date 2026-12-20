@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -379,7 +380,8 @@ internal sealed class PrReviewRunNotifier(
         var sb = new StringBuilder(oneLine.Length * 2);
         foreach (var c in oneLine)
         {
-            if (char.IsControl(c))
+            if (char.IsControl(c)
+                || char.GetUnicodeCategory(c) is UnicodeCategory.Format)
             {
                 continue;
             }
