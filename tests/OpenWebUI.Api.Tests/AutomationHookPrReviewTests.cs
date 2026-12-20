@@ -339,6 +339,7 @@ public class AutomationHookPrReviewTests
             Assert.That(root.GetProperty("params").GetProperty("prReview").GetBoolean(), Is.True);
             Assert.That(toolIds, Does.Contain("builtin:gh_view"));
             Assert.That(toolIds, Does.Contain("builtin:gh_diff"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:gh_pulls"));
             Assert.That(toolIds, Does.Contain("builtin:delegate_task"));
             Assert.That(toolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(toolIds, Does.Not.Contain("builtin:file_write"));

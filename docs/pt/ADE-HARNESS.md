@@ -148,7 +148,9 @@ repositório revisado não consiga redefinir a pipeline.
 Deliveries aceitas enfileiram o `review-orchestrator` embedded canônico no
 dispatcher durável normal, com tools somente leitura, limites estritos de
 delegação e binding workspace leve/em scratch (`gh_view`/`gh_diff` são a fonte
-da verdade; não há checkout do PR na v1). Ao terminar, `PrReviewRunNotifier`
+da verdade; não há checkout do PR na v1). As tools GitHub de leitura ficam
+confinadas ao número do PR que disparou o hook, inclusive nas lentes delegadas,
+para que conteúdo malicioso do diff não pivoteie a review para outros PRs. Ao terminar, `PrReviewRunNotifier`
 busca o diff independentemente, calcula SHA-256, faz parse de exatamente um
 objeto JSON estrito, faz upsert versionado do RunArtifact com chave
 `pr-review:{hookId}:{prNumber}` e cria/atualiza um único comentário-resumo por

@@ -676,7 +676,7 @@ public static class AutomationHookEndpoints
             var allowed = orchestration.Contains(bare, StringComparer.OrdinalIgnoreCase)
                 || builtins.TierOfName(bare) == ApprovalTier.Read;
             if (!allowed || bare is "shell_exec" or "file_write" or "file_edit"
-                or "apply_patch" or "gh_comment")
+                or "apply_patch" or "gh_comment" or "gh_pulls")
             {
                 continue;
             }

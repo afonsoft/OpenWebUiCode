@@ -150,7 +150,9 @@ repository cannot redefine the pipeline.
 Accepted deliveries enqueue the embedded canonical `review-orchestrator` in
 the normal durable run dispatcher with read-only tools, strict delegation
 limits, and a scratch/light workspace binding (`gh_view`/`gh_diff` are the
-source of truth; there is no PR checkout in v1). Terminal runs are handled by
+source of truth; there is no PR checkout in v1). GitHub read tools are
+confined to the PR number that fired the hook, including delegated lenses, so
+untrusted diff content cannot pivot the reviewer into other pull requests. Terminal runs are handled by
 `PrReviewRunNotifier`, which independently fetches the diff, hashes it
 (SHA-256), parses exactly one strict JSON output object, upserts a versioned
 RunArtifact keyed by `pr-review:{hookId}:{prNumber}`, and creates or updates

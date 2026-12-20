@@ -211,6 +211,43 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+    /// <summary>Covers RF-009 defesa em profundidade: tools GitHub da review ficam confinadas ao PR alvo.</summary>
+    [Test]
+    public void PrReviewToolAccess_GhTools_FicamConfinadasAoPrAlvo()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_gh_view", """{"number":7}""", 7), Is.Null);
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_gh_diff", """{"number":7}""", 7), Is.Null);
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_gh_view", """{"number":8}""", 7), Does.Contain("PR alvo"));
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_gh_pulls", """{}""", 7), Does.Contain("PR alvo"));
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_file_read", """{"path":"x"}""", 7), Is.Null);
+        });
+    }
+
+    /// <summary>Covers RF-004/009: lentes delegadas herdam o confinamento do PR alvo da run pai.</summary>
+    [Test]
+    public async Task PrReviewToolAccess_RunDelegada_ResolveAlvoDoPai()
+    {
+        await SeedPrReviewRunAsync("parent", createdAt: 1);
+        _db.ChatRuns.Add(new ChatRun
+        {
+            Id = "child", ChatId = "c1", UserId = "u1", Model = "m",
+            Status = ChatRunStatus.Running, RequestJson = "{}", CreatedAt = 2,
+            ParentRunId = "parent",
+        });
+        await _db.SaveChangesAsync();
+        var child = await _db.ChatRuns.SingleAsync(r => r.Id == "child");
+
+        Assert.That(await PrReviewToolAccess.ResolveTargetNumberAsync(
+            _db, _config, child, CancellationToken.None), Is.EqualTo(7));
+    }
+
     /// <summary>Covers RF-008: falha ao buscar diff vira coverageUnavailable sem hash inventado.</summary>
     [Test]
     public async Task Notifier_DiffIndisponivel_MarcaCoverageUnavailableSemHash()
