@@ -256,6 +256,33 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+
+    /// <summary>Covers invariante de segredos: output do modelo é mascarado antes de artifact/comentário.</summary>
+    [Test]
+    public async Task Notifier_OutputComToken_MascaraArtifactComentarioEMetadata()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+        const string token = "ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidOutput(token)), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(artifact.Content, Does.Not.Contain(token));
+            Assert.That(artifact.Summary, Does.Not.Contain(token));
+            Assert.That(artifact.MetadataJson, Does.Not.Contain(token));
+            Assert.That(artifact.Content, Does.Contain("REDACTED"));
+            Assert.That(github.CommentBody, Does.Not.Contain(token));
+            Assert.That(github.CommentBody, Does.Contain("REDACTED"));
+        });
+    }
+
     private PrReviewRunNotifier CriarNotifier(PrReviewGitHubStub github) =>
         new(_db, _config, _artifacts,
             new GitHubService(new StubFactory(github), _config),

@@ -406,6 +406,44 @@ public class AutomationHookPrReviewTests
         public bool Enqueue(string runId) => false;
     }
 
+
+    /// <summary>Covers invariante de segredos: metadata token-like é mascarada antes de prompt/auditoria.</summary>
+    [Test]
+    public async Task PrReview_Fire_MetadataComToken_MascaraAntesDePersistir()
+    {
+        var auth = await SignUpAsync("S", $"s-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+        const string token = "sk-abcdefghijklmnopqrstuvwxyz";
+        var payload = PullRequestPayload(labels: ["ready-for-review", token]);
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-secret-meta"),
+             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var fired = (await response.Content
+            .ReadFromJsonAsync<AutomationHookFireResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == fired.RunId)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        var delivery = deliveries!.Single(d => d.DeliveryKey == "pr-secret-meta");
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Does.Not.Contain(token));
+            Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(delivery.PayloadMetaJson, Does.Not.Contain(token));
+            Assert.That(delivery.PayloadMetaJson, Does.Contain("[REDACTED_SECRET]"));
+        });
+    }
+
     /// <summary>Covers RF-003 segurança: metadata untrusted não pode fechar o delimitador do input.</summary>
     [Test]
     public async Task PrReview_Fire_LabelMaliciosa_NaoFechaDelimitadorDoPrompt()

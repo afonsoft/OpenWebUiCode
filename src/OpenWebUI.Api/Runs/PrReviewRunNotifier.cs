@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -83,9 +84,9 @@ internal sealed class PrReviewRunNotifier(
                 coverageUnavailable = true;
             }
 
-            var parsed = run.Status == ChatRunStatus.Completed
+            var parsed = ScrubOutput(run.Status == ChatRunStatus.Completed
                 ? PrReviewOutputParser.Parse(run.PartialContent)
-                : new PrReviewOutputParseResult(false, null, null);
+                : new PrReviewOutputParseResult(false, null, null));
             var parseStatus = run.Status == ChatRunStatus.Completed
                 ? parsed.Success ? "success" : "failed"
                 : "not-run";
@@ -115,9 +116,9 @@ internal sealed class PrReviewRunNotifier(
                 parseStatus,
                 parseError = parsed.Error,
                 runStatus = run.Status,
-                runError = run.Error,
+                runError = SecretScrubber.Scrub(run.Error),
                 publicationStatus = publication.Status,
-                publicationError = publication.Error,
+                publicationError = SecretScrubber.Scrub(publication.Error),
             };
             var content = RenderArtifactContent(
                 artifactKey, run, meta, parsed, parseStatus,
@@ -163,6 +164,39 @@ internal sealed class PrReviewRunNotifier(
         {
             return false;
         }
+    }
+
+
+    /// <summary>Mascara padrões conhecidos de segredo em todo texto do output antes de persistir/publicar.</summary>
+    private static PrReviewOutputParseResult ScrubOutput(PrReviewOutputParseResult result)
+    {
+        if (result.Output is not { } output)
+        {
+            return result with
+            {
+                Error = SecretScrubber.Scrub(result.Error),
+            };
+        }
+        var findings = output.Findings.Select(f => f with
+        {
+            Path = SecretScrubber.Scrub(f.Path) ?? string.Empty,
+            Lens = SecretScrubber.Scrub(f.Lens) ?? string.Empty,
+            Title = SecretScrubber.Scrub(f.Title) ?? string.Empty,
+            Evidence = SecretScrubber.Scrub(f.Evidence) ?? string.Empty,
+            Impact = SecretScrubber.Scrub(f.Impact) ?? string.Empty,
+            Recommendation = SecretScrubber.Scrub(f.Recommendation) ?? string.Empty,
+        }).ToArray();
+        return result with
+        {
+            Output = output with
+            {
+                Summary = SecretScrubber.Scrub(output.Summary) ?? string.Empty,
+                Findings = findings,
+                Coverage = SecretScrubber.Scrub(output.Coverage) ?? string.Empty,
+                ResidualRisk = SecretScrubber.Scrub(output.ResidualRisk) ?? string.Empty,
+            },
+            Error = SecretScrubber.Scrub(result.Error),
+        };
     }
 
     /// <summary>Upsert do comentário-resumo por marcador estável com proteção contra corrida de pushes.</summary>
