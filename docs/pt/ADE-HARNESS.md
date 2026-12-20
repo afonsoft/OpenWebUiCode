@@ -150,12 +150,16 @@ dispatcher durável normal, com tools somente leitura, limites estritos de
 delegação e binding workspace leve/em scratch (`gh_view`/`gh_diff` são a fonte
 da verdade; não há checkout do PR na v1). As tools GitHub de leitura ficam
 confinadas ao número do PR que disparou o hook, inclusive nas lentes delegadas,
-para que conteúdo malicioso do diff não pivoteie a review para outros PRs. Ao terminar, `PrReviewRunNotifier`
+e a delegação não pode trocar o repositório/clone URL do webhook. Bindings
+leves em scratch são recriados após arquivamento em vez de cair na raiz do
+workspace, para que conteúdo malicioso do diff não pivoteie a review para
+outros PRs ou arquivos. Ao terminar, `PrReviewRunNotifier`
 busca o diff independentemente, calcula SHA-256, faz parse de exatamente um
 objeto JSON estrito, faz upsert versionado do RunArtifact com chave
 `pr-review:{hookId}:{prNumber}` e cria/atualiza um único comentário-resumo por
-hook/PR usando marcador estável. Runs mais novas vencem updates antigos;
-falhas de modelo, parse e GitHub permanecem auditáveis nos metadados do
+hook/PR usando marcador estável. Marcadores existentes só são confiáveis
+quando assinados pelo login do token GitHub efetivo; runs mais novas vencem
+updates antigos, e falhas de modelo, parse e GitHub permanecem auditáveis nos metadados do
 artifact. Texto do modelo é normalizado e escapado antes da publicação. A
 review automatizada nunca escreve arquivos, executa shell, faz push/merge ou
 publica inline review comments.
