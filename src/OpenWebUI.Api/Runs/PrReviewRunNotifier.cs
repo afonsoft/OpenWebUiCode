@@ -85,7 +85,7 @@ internal sealed class PrReviewRunNotifier(
 
             var parsed = run.Status == ChatRunStatus.Completed
                 ? PrReviewOutputParser.Parse(run.PartialContent)
-                : new PrReviewOutputParseResult(false, null, "run não completou");
+                : new PrReviewOutputParseResult(false, null, null);
             var parseStatus = run.Status == ChatRunStatus.Completed
                 ? parsed.Success ? "success" : "failed"
                 : "not-run";

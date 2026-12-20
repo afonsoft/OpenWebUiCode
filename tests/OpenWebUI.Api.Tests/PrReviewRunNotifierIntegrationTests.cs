@@ -160,6 +160,55 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+
+    /// <summary>Covers RF-006/007: falha de modelo não inventa findings nem derruba publicação auditável.</summary>
+    [Test]
+    public async Task Notifier_RunFailed_GeraArtifactComentarioDeFalha()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Failed,
+            "modelo indisponível", null), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.RootElement.GetProperty("parseStatus").GetString(), Is.EqualTo("not-run"));
+            Assert.That(metadata.RootElement.GetProperty("runError").GetString(), Is.EqualTo("modelo indisponível"));
+            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
+            Assert.That(github.CommentBody, Does.Contain("run failed"));
+            Assert.That(github.CommentBody, Does.Contain("modelo indisponível"));
+        });
+    }
+
+    /// <summary>Covers RF-008: falha ao buscar diff vira coverageUnavailable sem hash inventado.</summary>
+    [Test]
+    public async Task Notifier_DiffIndisponivel_MarcaCoverageUnavailableSemHash()
+    {
+        var github = new PrReviewGitHubStub { FailDiff = true };
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidOutput("cobertura")), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.RootElement.GetProperty("coverageUnavailable").GetBoolean(), Is.True);
+            Assert.That(metadata.RootElement.GetProperty("diffSha256").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(github.CommentBody, Does.Contain("coverage unavailable"));
+        });
+    }
+
     private PrReviewRunNotifier CriarNotifier(PrReviewGitHubStub github) =>
         new(_db, _config, _artifacts,
             new GitHubService(new StubFactory(github), _config),
@@ -231,6 +280,7 @@ public class PrReviewRunNotifierIntegrationTests
         public string? CommentBody { get; set; }
         public int Posts { get; private set; }
         public int Patches { get; private set; }
+        public bool FailDiff { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -239,6 +289,13 @@ public class PrReviewRunNotifierIntegrationTests
             string body;
             if (path.EndsWith("/files", StringComparison.Ordinal))
             {
+                if (FailDiff)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                    {
+                        Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                    };
+                }
                 body = """[{"filename":"src/A.cs","patch":"@@ -1 +1 @@\n-a\n+b"}]""";
             }
             else if (path.EndsWith("/comments", StringComparison.Ordinal)
