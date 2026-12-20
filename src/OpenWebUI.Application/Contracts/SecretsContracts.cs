@@ -28,6 +28,8 @@ public sealed record SecretUpsertResponse(string Name);
 public sealed record SecretReencryptResult(
     int Levels, int Migrated, int Reencrypted, int Failed);
 
+// DTO serializado por reflection na API.
+// ReSharper disable NotAccessedPositionalProperty.Global
 /// <summary>Evento de auditoria de acesso/injeção do vault — nunca contém nomes/valores.</summary>
 /// <param name="Id">Identificador do evento.</param>
 /// <param name="UserId">Usuário afetado; null para processo global/manutenção sem usuário.</param>
@@ -39,3 +41,4 @@ public sealed record SecretReencryptResult(
 public sealed record SecretAccessAuditResponse(
     string Id, string? UserId, string Level, string Action,
     string? Surface, int Count, long CreatedAt);
+// ReSharper restore NotAccessedPositionalProperty.Global

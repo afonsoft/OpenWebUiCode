@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
@@ -219,7 +220,7 @@ public class UserSecretsTests
 
         await using (var seedScope = _factory.Services.CreateAsyncScope())
         {
-            var db = seedScope.ServiceProvider.GetRequiredService<OpenWebUI.Infrastructure.Data.AppDbContext>();
+            var db = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.ConfigEntries.Add(new ConfigEntry
             {
                 Key = key,
@@ -254,7 +255,7 @@ public class UserSecretsTests
         string rawBefore;
         await using (var verifyScope = _factory.Services.CreateAsyncScope())
         {
-            var db = verifyScope.ServiceProvider.GetRequiredService<OpenWebUI.Infrastructure.Data.AppDbContext>();
+            var db = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
             rawBefore = await db.ConfigEntries.AsNoTracking()
                 .Where(e => e.Key == key)
                 .Select(e => e.ValueJson)
@@ -280,7 +281,7 @@ public class UserSecretsTests
 
         await using (var verifyScope = _factory.Services.CreateAsyncScope())
         {
-            var db = verifyScope.ServiceProvider.GetRequiredService<OpenWebUI.Infrastructure.Data.AppDbContext>();
+            var db = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var rawAfter = await db.ConfigEntries.AsNoTracking()
                 .Where(e => e.Key == key)
                 .Select(e => e.ValueJson)

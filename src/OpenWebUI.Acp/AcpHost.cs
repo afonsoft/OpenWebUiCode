@@ -30,7 +30,7 @@ internal sealed class AcpHost
     private readonly TimeSpan _permissionTimeout;
 
     /// <summary>Token Bearer exigido pelos métodos que criam/usam sessões.</summary>
-    public string? Token { get; }
+    private string? Token { get; }
 
     /// <summary>Inicializa o host com a URL base do backend.</summary>
     public AcpHost(string baseUrl, string? token)
@@ -71,7 +71,7 @@ internal sealed class AcpHost
     }
 
     /// <summary>Envia uma response de sucesso.</summary>
-    public void Reply(JsonElement? id, object result) =>
+    private void Reply(JsonElement? id, object result) =>
         Send(new { jsonrpc = "2.0", id, result });
 
     /// <summary>Envia uma response de erro.</summary>
@@ -232,6 +232,8 @@ internal sealed class AcpHost
             CancelPendingRequests(session.SessionId);
             try
             {
+                // ReSharper disable once MethodHasAsyncOverload
+                // Callbacks precisam observar cancelamento imediatamente.
                 cts?.Cancel();
             }
             catch (ObjectDisposedException)
@@ -352,7 +354,7 @@ internal sealed class AcpHost
             ReplyError(id, -32603, "falha ao criar sessão");
             return;
         }
-        _sessions[sessionId] = new AcpSessionState(sessionId, cwd);
+        _sessions[sessionId] = new AcpSessionState(sessionId);
         Reply(id, new { sessionId });
     }
 
@@ -535,7 +537,7 @@ internal sealed class AcpHost
             ["toolCallId"] = approval.CallId,
             ["title"] = approval.ToolName,
             ["name"] = approval.ToolName,
-            ["kind"] = AcpRunTranslator.ToolKindFor(approval.ToolName),
+            ["kind"] = AcpRunTranslator.ToolKindFor(approval.Kind + " " + approval.ToolName),
             ["status"] = "pending",
         };
         if (AcpRunTranslator.TryParseJson(approval.ArgsPreview) is { } rawInput)
@@ -543,8 +545,8 @@ internal sealed class AcpHost
             toolCall["rawInput"] = rawInput;
         }
 
-        var approved = false;
-        var remember = false;
+        bool approved;
+        bool remember;
         try
         {
             using var permissionTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -564,10 +566,12 @@ internal sealed class AcpHost
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             approved = false;
+            remember = false;
         }
         catch (Exception)
         {
             approved = false;
+            remember = false;
         }
 
         try
@@ -662,7 +666,7 @@ internal sealed class AcpHost
 
         try
         {
-            using var registration = ct.Register(() =>
+            await using var registration = ct.Register(() =>
             {
                 try
                 {
@@ -683,6 +687,8 @@ internal sealed class AcpHost
         }
         finally
         {
+            // ReSharper disable once CSharpWarnings::CS8601
+            // O descarte de out não carrega referência observável.
             _pendingClientRequests.TryRemove(JsonSerializer.Serialize(requestId), out _);
         }
     }
@@ -792,7 +798,7 @@ internal sealed class AcpHost
 
     private void CancelPendingRequests(string sessionId)
     {
-        foreach (var (requestId, pending) in _pendingClientRequests)
+        foreach (var (_, pending) in _pendingClientRequests)
         {
             if (pending.SessionId != sessionId)
             {
@@ -815,11 +821,11 @@ internal sealed class AcpHost
         }
     }
 
-    private async Task CloseSessionAsync(JsonElement? id, JsonElement? parms)
+    private Task CloseSessionAsync(JsonElement? id, JsonElement? parms)
     {
         if (!RequireAuth(id))
         {
-            return;
+            return Task.CompletedTask;
         }
         var sessionId = parms is { ValueKind: JsonValueKind.Object } p
             && p.TryGetProperty("sessionId", out var sid)
@@ -829,10 +835,11 @@ internal sealed class AcpHost
         if (sessionId is null || !_sessions.TryRemove(sessionId, out var session))
         {
             ReplyError(id, -32602, "sessionId desconhecido");
-            return;
+            return Task.CompletedTask;
         }
         CancelSessionState(session);
         Reply(id, new { });
+        return Task.CompletedTask;
     }
 
     private async Task<string?> ResolveCatalogModelAsync(CancellationToken ct)
@@ -959,11 +966,10 @@ internal sealed class AcpHost
         return parts.Length == 0 ? "session" : parts[^1];
     }
 
-    private sealed class AcpSessionState(string sessionId, string cwd)
+    private sealed class AcpSessionState(string sessionId)
     {
         public object Gate { get; } = new();
         public string SessionId { get; } = sessionId;
-        public string Cwd { get; } = cwd;
         public bool PromptActive { get; set; }
         public bool CancelRequested { get; set; }
         public string? ActiveRunId { get; set; }

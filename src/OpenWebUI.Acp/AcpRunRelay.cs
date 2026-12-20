@@ -20,7 +20,7 @@ internal static class AcpRunRelay
         string runId,
         CancellationToken ct)
     {
-        var state = new RelayState(sessionId);
+        var state = new RelayState();
 
         async Task ProcessTranslationAsync(AcpRunTranslation translation)
         {
@@ -29,8 +29,7 @@ internal static class AcpRunRelay
                 state.PendingTools.Add(createdId);
             }
 
-            if (translation.ToolResultCallId is { Length: > 0 } resultId
-                && !translation.ToolResultDenied
+            if (translation is { ToolResultCallId: { Length: > 0 } resultId, ToolResultDenied: false }
                 && state.PendingTools.Contains(resultId)
                 && state.InProgressTools.Add(resultId))
             {
@@ -245,7 +244,7 @@ internal static class AcpRunRelay
         return new AcpRelayResult(state.TerminalStatus ?? "failed", null);
     }
 
-    private sealed class RelayState(string sessionId)
+    private sealed class RelayState
     {
         public int LastSeq { get; set; }
         public string? TerminalStatus { get; set; }
@@ -254,6 +253,5 @@ internal static class AcpRunRelay
         public HashSet<string> InProgressTools { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ApprovalsInFlight { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ApprovalsRequested { get; } = new(StringComparer.Ordinal);
-        public string SessionId { get; } = sessionId;
     }
 }

@@ -178,19 +178,16 @@ internal static class AcpPromptBuilder
         return null;
     }
 
-    private static string? WindowsDrivePath(string path) =>
-        path.Length >= 3
-        && char.IsLetter(path[0])
-        && path[1] == ':'
-        && path[2] is '\\' or '/'
-            ? path
-            : path.Length >= 4
-                && path[0] == '/'
-                && char.IsLetter(path[1])
-                && path[2] == ':'
-                && path[3] is '\\' or '/'
-                ? path[1..]
-                : null;
+    private static string? WindowsDrivePath(string path)
+    {
+        if (path is [_, ':', '\\' or '/', ..] && char.IsLetter(path[0]))
+        {
+            return path;
+        }
+        return path is ['/', var drive, ':', '\\' or '/', ..] && char.IsLetter(drive)
+            ? path[1..]
+            : null;
+    }
 
     private static string? StringProp(JsonElement root, string name) =>
         root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String

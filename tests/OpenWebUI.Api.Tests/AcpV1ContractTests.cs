@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using NUnit.Framework;
 using OpenWebUI.Acp;
 
 namespace OpenWebUI.Api.Tests;
@@ -171,7 +170,7 @@ public class AcpV1ContractTests
     [Test]
     public async Task SessionNew_ValidaCwdEMcpServers()
     {
-        var handler = new ScriptHttpHandler((_, body, _) =>
+        var handler = new ScriptHttpHandler((_, _, _) =>
             Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}"))));
         var sent = new List<object>();
         var host = NewHost(handler, sent);
@@ -224,7 +223,7 @@ public class AcpV1ContractTests
     [Test]
     public async Task SessionClose_RemoveEstadoEPromptPosteriorFalha()
     {
-        var handler = new ScriptHttpHandler((_, body, _) =>
+        var handler = new ScriptHttpHandler((_, _, _) =>
             Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}"))));
         var sent = new List<object>();
         var host = NewHost(handler, sent);
@@ -263,9 +262,9 @@ public class AcpV1ContractTests
                 runStartSeen.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(100);
+                    await Task.Delay(100, CancellationToken.None);
                     return JsonResponse(RpcResult("{\"runId\":\"run-1\"}"));
-                });
+                }, CancellationToken.None);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -315,9 +314,9 @@ public class AcpV1ContractTests
             {
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(150);
+                    await Task.Delay(150, CancellationToken.None);
                     return JsonResponse(RpcResult("{\"runId\":\"run-1\"}"));
-                });
+                }, CancellationToken.None);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -777,7 +776,8 @@ public class AcpV1ContractTests
             {
                 Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
             }));
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://acp.test") };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = new Uri("http://acp.test");
         var sent = new List<object>();
 
         var result = await AcpRunRelay.RelayAsync(
@@ -793,7 +793,7 @@ public class AcpV1ContractTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo("completed"));
-            Assert.That(statuses, Is.EqualTo(new[] { "pending", "in_progress", "completed" }));
+            Assert.That(statuses, Is.EqualTo((string[])["pending", "in_progress", "completed"]));
         });
     }
 
@@ -818,7 +818,8 @@ public class AcpV1ContractTests
             {
                 Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
             }));
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://acp.test") };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = new Uri("http://acp.test");
 
         var result = await AcpRunRelay.RelayAsync(
             client, _ => { }, (_, _) => Task.FromResult(true),
@@ -854,7 +855,8 @@ public class AcpV1ContractTests
                 : EventsResponse("completed", true, 1);
             return Task.FromResult(JsonResponse(events));
         });
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://acp.test") };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = new Uri("http://acp.test");
         var sent = new List<object>();
 
         var result = await AcpRunRelay.RelayAsync(
@@ -887,7 +889,8 @@ public class AcpV1ContractTests
                 ? EventsResponse("running", false, 1, firstPayload)
                 : EventsResponse("completed", true, 1)));
         });
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://acp.test") };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = new Uri("http://acp.test");
         var sent = new List<object>();
 
         var result = await AcpRunRelay.RelayAsync(
@@ -1164,7 +1167,7 @@ public class AcpV1ContractTests
             """{"id":2,"method":"session/prompt","params":{"sessionId":"chat-1","_meta":{"model":"meta-model"},"prompt":[{"type":"text","text":"oi"}]}}"""));
         await host.WaitForBackgroundAsync();
 
-        var start = handler.Requests.Last(r => r.Body?.Contains("runs.start") == true);
+        var start = handler.Requests.Last(r => r.Body.Contains("runs.start", StringComparison.Ordinal));
         Assert.Multiple(() =>
         {
             Assert.That(start.Body, Does.Contain("\"model\":\"catalog-model\""));
@@ -1190,9 +1193,9 @@ public class AcpV1ContractTests
                 runStartSeen.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(120);
+                    await Task.Delay(120, CancellationToken.None);
                     return JsonResponse(RpcResult("{\"runId\":\"run-late\"}"));
-                });
+                }, CancellationToken.None);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -1301,9 +1304,9 @@ public class AcpV1ContractTests
                 eventsStarted.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(120);
+                    await Task.Delay(120, CancellationToken.None);
                     return JsonResponse("{}", HttpStatusCode.InternalServerError);
-                });
+                }, CancellationToken.None);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -1359,7 +1362,7 @@ public class AcpV1ContractTests
             if (path.EndsWith("/events", StringComparison.Ordinal))
             {
                 eventsStarted.TrySetResult();
-                return Task<HttpResponseMessage>.Run(async () =>
+                return Task.Run(async () =>
                 {
                     await Task.Delay(Timeout.InfiniteTimeSpan, ct);
                     return JsonResponse("{}");
@@ -1405,9 +1408,9 @@ public class AcpV1ContractTests
                 runStartSeen.TrySetResult();
                 return Task.Run(async () =>
                 {
-                    await Task.Delay(100);
+                    await Task.Delay(100, CancellationToken.None);
                     return JsonResponse(RpcResult("{\"runId\":\"run-1\"}"));
-                });
+                }, CancellationToken.None);
             }
             if (path.EndsWith("/stop", StringComparison.Ordinal))
             {
@@ -1673,16 +1676,9 @@ public class AcpV1ContractTests
         Assert.That(final.GetProperty("result").GetProperty("stopReason").GetString(), Is.EqualTo("cancelled"));
     }
 
-    private sealed class ScriptHttpHandler : HttpMessageHandler
+    private sealed class ScriptHttpHandler(
+        Func<HttpRequestMessage, string?, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
     {
-        private readonly Func<HttpRequestMessage, string?, CancellationToken, Task<HttpResponseMessage>> _handler;
-
-        public ScriptHttpHandler(
-            Func<HttpRequestMessage, string?, CancellationToken, Task<HttpResponseMessage>> handler)
-        {
-            _handler = handler;
-        }
-
         public List<RecordedRequest> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(
@@ -1695,7 +1691,7 @@ public class AcpV1ContractTests
                 request.Method.Method,
                 request.RequestUri?.ToString() ?? string.Empty,
                 body ?? string.Empty));
-            return await _handler(request, body, cancellationToken);
+            return await handler(request, body, cancellationToken);
         }
     }
 

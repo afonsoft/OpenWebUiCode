@@ -93,7 +93,7 @@ internal static class AcpRunTranslator
     }
 
     /// <summary>Notification <c>session/update</c> comum.</summary>
-    public static object SessionUpdate(
+    private static object SessionUpdate(
         string sessionId, IReadOnlyDictionary<string, object?> update) =>
         new Dictionary<string, object?>
         {
