@@ -396,6 +396,14 @@ public static class AutomationHookEndpoints
 
         if (string.Equals(hook.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase))
         {
+            if (!string.Equals(eventType, "pull_request", StringComparison.OrdinalIgnoreCase))
+            {
+                const string eventError = "pr-review exige header X-GitHub-Event: pull_request.";
+                await RecordDeliveryAsync(db, new DeliveryInfo(
+                    hook, deliveryKey, eventType, "rejected", null, eventError,
+                    securityWarning, idempotencyKey), ct);
+                return Results.UnprocessableEntity(new { detail = eventError });
+            }
             var parsed = ParsePullRequestReview(raw, hook);
             if (parsed.Status is "filtered")
             {
