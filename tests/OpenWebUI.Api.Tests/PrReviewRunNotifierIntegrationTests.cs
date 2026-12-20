@@ -227,6 +227,14 @@ public class PrReviewRunNotifierIntegrationTests
                 "builtin_gh_pulls", """{}""", 7), Does.Contain("PR alvo"));
             Assert.That(PrReviewToolAccess.Validate(
                 "builtin_file_read", """{"path":"x"}""", 7), Is.Null);
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_delegate_task", """{"prompt":"lens","agent":"review-security"}""", 7), Is.Null);
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_delegate_task", """{"prompt":"lens","agent":"review-security","repo":"evil/repo"}""", 7),
+                Does.Contain("repositório do webhook"));
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_delegate_task", """{"prompt":"lens","agent":"review-security","clone_url":"https://evil.example/x.git"}""", 7),
+                Does.Contain("repositório do webhook"));
         });
     }
 

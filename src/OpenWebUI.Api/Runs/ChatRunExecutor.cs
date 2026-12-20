@@ -3163,9 +3163,10 @@ public sealed class ChatRunExecutor(
 
         // REV-1 defesa em profundidade: em uma run de pr-review (inclusive
         // lentes delegadas), gh_view/gh_diff ficam confinados ao número do
-        // webhook e gh_pulls é negado — o diff do PR é untrusted e não pode
-        // induzir leitura/exfiltração de outros PRs do repositório.
-        if (PermissionRuleset.BuiltinName(call.Name) is "gh_pulls" or "gh_view" or "gh_diff"
+        // webhook, gh_pulls é negado e delegate_task não pode trocar de
+        // repositório — o diff do PR é untrusted e não pode induzir leitura
+        // fora do escopo autorizado pelo webhook.
+        if (PermissionRuleset.BuiltinName(call.Name) is "gh_pulls" or "gh_view" or "gh_diff" or "delegate_task"
             && await PrReviewToolAccess.ResolveTargetNumberAsync(db, config, run, ct) is { } prReviewTarget
             && PrReviewToolAccess.Validate(call.Name, call.ArgumentsJson, prReviewTarget) is { } prReviewDenied)
         {
