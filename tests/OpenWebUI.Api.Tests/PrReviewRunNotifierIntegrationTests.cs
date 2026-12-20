@@ -377,6 +377,34 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+    /// <summary>Covers RF-007 segurança: marcador copiado por terceiro não bloqueia a publicação autenticada.</summary>
+    [Test]
+    public async Task Notifier_MarcadorDeTerceiro_NaoBloqueiaPublicacao()
+    {
+        var github = new PrReviewGitHubStub
+        {
+            CommentId = 42,
+            CommentAuthor = "attacker",
+            CommentBody = "<!-- openwebui-pr-review hook:h1 run:old at:9999999999 sha:x -->",
+        };
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidOutput("legitimo")), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
+            Assert.That(github.Posts, Is.EqualTo(1));
+            Assert.That(github.Patches, Is.Zero);
+        });
+    }
+
     /// <summary>Covers RF-007 segurança: markdown/HTML e caracteres de formato não viram markup no comentário.</summary>
     [Test]
     public async Task Notifier_OutputMalicioso_EscapaMarkupEFormato()
@@ -473,6 +501,7 @@ public class PrReviewRunNotifierIntegrationTests
         public bool FailDiff { get; set; }
         public bool ForceHundredFiles { get; set; }
         public bool FailComments { get; set; }
+        public string CommentAuthor { get; set; } = "reviewer-bot";
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -503,9 +532,16 @@ public class PrReviewRunNotifierIntegrationTests
                         Content = new StringContent("{}", Encoding.UTF8, "application/json"),
                     };
                 }
-                body = CommentId is null ? "[]" : $$"""
-                    [{"id":{{CommentId}},"body":{{JsonSerializer.Serialize(CommentBody)}},"html_url":"https://example.test/comment/{{CommentId}}"}]
-                    """;
+                body = CommentId is null ? "[]" : JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        id = CommentId.Value,
+                        body = CommentBody,
+                        html_url = $"https://example.test/comment/{CommentId.Value}",
+                        user = new { login = CommentAuthor },
+                    },
+                });
             }
             else if (path.EndsWith("/comments", StringComparison.Ordinal)
                 && request.Method == HttpMethod.Post)
@@ -525,6 +561,10 @@ public class PrReviewRunNotifierIntegrationTests
                 using var patched = JsonDocument.Parse(raw);
                 CommentBody = patched.RootElement.GetProperty("body").GetString();
                 body = """{"id":99,"html_url":"https://example.test/comment/99"}""";
+            }
+            else if (path == "/user")
+            {
+                body = """{"login":"reviewer-bot"}""";
             }
             else
             {

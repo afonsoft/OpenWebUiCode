@@ -109,6 +109,44 @@ public sealed class GitHubService(
         return login;
     }
 
+    /// <summary>
+    /// Login efetivo associado ao token que seria usado internamente
+    /// (usuário → global). Valida e persiste o login quando instalações
+    /// legadas têm apenas o token no kv.
+    /// </summary>
+    public async Task<string?> GetEffectiveLoginAsync(string userId, CancellationToken ct)
+    {
+        if (await config.GetAsync<string?>(TokenKey(userId), null, ct) is { Length: > 0 } userToken)
+        {
+            var login = await config.GetAsync<string?>(LoginKey(userId), null, ct);
+            if (!string.IsNullOrWhiteSpace(login))
+            {
+                return login;
+            }
+            login = await ValidateTokenAsync(userToken, ct);
+            if (login is not null)
+            {
+                await config.SetAsync(LoginKey(userId), login, ct);
+            }
+            return login;
+        }
+        if (await config.GetAsync<string?>(GlobalTokenKey, null, ct) is { Length: > 0 } globalToken)
+        {
+            var login = await config.GetAsync<string?>(GlobalLoginKey, null, ct);
+            if (!string.IsNullOrWhiteSpace(login))
+            {
+                return login;
+            }
+            login = await ValidateTokenAsync(globalToken, ct);
+            if (login is not null)
+            {
+                await config.SetAsync(GlobalLoginKey, login, ct);
+            }
+            return login;
+        }
+        return null;
+    }
+
     /// <summary>Remove token + login do usuário.</summary>
     public async Task ClearTokenAsync(string userId, CancellationToken ct)
     {
@@ -427,7 +465,8 @@ public sealed class GitHubService(
                         && id.TryGetInt64(out var commentId))
                     {
                         comments.Add(new GitHubIssueCommentResponse(
-                            commentId, GetString(item, "body"), GetString(item, "html_url")));
+                            commentId, GetString(item, "body"), GetString(item, "html_url"),
+                            GetNestedString(item, "user", "login")));
                     }
                 }
                 if (doc.RootElement.GetArrayLength() < 100)
