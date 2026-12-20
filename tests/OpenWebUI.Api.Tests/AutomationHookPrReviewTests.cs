@@ -104,6 +104,7 @@ public class AutomationHookPrReviewTests
             Valid() with { Secret = null },
             Valid() with { Provider = "generic" },
             Valid() with { RepoSlug = "repo-sem-owner" },
+            Valid() with { RepoSlug = "dono/répo" },
             Valid() with { ModelId = null },
             Valid() with { ChatId = chat.Id },
             Valid() with { Events = ["push"] },

@@ -175,7 +175,7 @@ public static class AutomationHookEndpoints
         slug?.Split('/') is [var owner, var repo]
         && owner.Length is > 0 and <= 100
         && repo.Length is > 0 and <= 100
-        && owner.Concat(repo).All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.');
+        && owner.Concat(repo).All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
     /// <summary>Resposta pública do hook, incluindo metadados de pipeline quando presentes.</summary>
     private static AutomationHookResponse ToResponse(AutomationHook hook) =>
