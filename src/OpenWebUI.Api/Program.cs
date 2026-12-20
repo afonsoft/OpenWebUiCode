@@ -275,6 +275,7 @@ builder.Services.AddScoped<IWebPushSender, WebPushSender>();
 builder.Services.AddScoped<IChatRunNotifier, SignalRChatRunNotifier>();
 builder.Services.AddScoped<IChatRunNotifier, WebPushChatRunNotifier>();
 builder.Services.AddScoped<IChatRunNotifier, PersonaTurnNotifier>();
+builder.Services.AddScoped<IChatRunNotifier, OpenWebUI.Api.Runs.PrReviewRunNotifier>();
 builder.Services.AddScoped<PersonaDispatchService>();
 builder.Services.AddHttpClient("webpush");
 
