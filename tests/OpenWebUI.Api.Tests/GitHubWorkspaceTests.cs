@@ -1822,6 +1822,7 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task GhView_FilhoDelegado_ResolveBindingDoPai()
     {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
         await _repos.EnsureLightChatBindingAsync("u1", "pai", "a/ra", "main", default);
         await _repos.SetScratchParentAsync("filho", "pai", default);
         var tool = new GhViewBuiltinTool(_svc, _repos);
@@ -1829,7 +1830,7 @@ public class GitHubWorkspaceTests
         var result = await tool.ExecuteAsync(args.RootElement,
             new BuiltinToolContext("u1", "filho", null, "/tmp", "/tmp"), default);
 
-        Assert.That(result.Text, Does.Not.Contain("não tem repo vinculado"));
+        Assert.That(result.Text, Does.Contain("# a/ra PR #7"));
     }
 
     private sealed class StubEnv(string contentRoot) : IHostEnvironment
