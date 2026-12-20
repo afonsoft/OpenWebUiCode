@@ -232,8 +232,8 @@ internal sealed class AcpHost
             CancelPendingRequests(session.SessionId);
             try
             {
-                // ReSharper disable once MethodHasAsyncOverload
                 // Callbacks precisam observar cancelamento imediatamente.
+                // ReSharper disable once MethodHasAsyncOverload
                 cts?.Cancel();
             }
             catch (ObjectDisposedException)
@@ -687,8 +687,8 @@ internal sealed class AcpHost
         }
         finally
         {
-            // ReSharper disable once CSharpWarnings::CS8601
             // O descarte de out não carrega referência observável.
+            // ReSharper disable once CSharpWarnings::CS8601
             _pendingClientRequests.TryRemove(JsonSerializer.Serialize(requestId), out _);
         }
     }
