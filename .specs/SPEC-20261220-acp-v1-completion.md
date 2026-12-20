@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261220-acp-v1-completion` |
 | Ticket | `[sem issue — implementação direta aprovada pelo usuário]` |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 > Aprovação registrada na conversa: o usuário aprovou a implementação da roadmap (`Aprovado, pode implementar`) e depois escolheu explicitamente a direção (`Complete a v1 primeiro, depois contine com as demais itens.`). Esta SPEC consolida essa decisão sem bloquear a execução por uma nova rodada de aprovação.
 
@@ -90,7 +90,7 @@ src/OpenWebUI.Acp/AcpHost.cs
 src/OpenWebUI.Acp/AcpRunRelay.cs          # novo, se a separação reduzir acoplamento
 src/OpenWebUI.Acp/AcpRunTranslation.cs    # novo, se a separação reduzir acoplamento
 tests/OpenWebUI.Api.Tests/AcpDispatchTests.cs
-tests/OpenWebUI.Api.Tests/AcpTests.cs
+tests/OpenWebUI.Api.Tests/AcpTests.cs            # removido: cobria apenas helper legado morto
 tests/OpenWebUI.Api.Tests/AcpV1ContractTests.cs  # novo
 ```
 
@@ -123,12 +123,12 @@ tests/OpenWebUI.Api.Tests/AcpV1ContractTests.cs  # novo
 
 ### RF-004: Prompt baseline `text` + `resource_link`
 - **Description:** `session/prompt` deve montar texto interno a partir de blocos `text` e `resource_link`.
-- **Rules:** blocos `text` entram como texto; `resource_link` exige `name` e `uri`; para `file:`/caminho absoluto, o host tenta `fs/read_text_file` quando `clientCapabilities.fs.readTextFile=true`, com limite de linhas; sem essa capability pode ler arquivo local pequeno quando acessível; falhas de leitura degradam para referência textual ao URI. `image`, `audio` e `resource` retornam `-32602`. Prompt vazio retorna `-32602`.
+- **Rules:** blocos `text` entram como texto; `resource_link` exige `name` e `uri`; para `file:`/caminho absoluto, o host tenta `fs/read_text_file` quando `clientCapabilities.fs.readTextFile=true`, com limite de linhas; falha/recusa dessa leitura degrada para referência textual ao URI e nunca é contornada por leitura local; sem essa capability pode ler arquivo local pequeno quando acessível. `image`, `audio` e `resource` retornam `-32602`. Prompt vazio retorna `-32602`.
 - **Input → Output:** array `prompt` ACP → string de prompt interno `runs.start`.
 
 ### RF-005: Turno assíncrono e concorrência
 - **Description:** `session/prompt` deve rodar em background para que o stdin continue processando cancelamento e responses.
-- **Rules:** apenas um prompt ativo por sessão; segundo prompt retorna erro `-32002` (`session busy`); prompts de sessões diferentes podem coexistir; a resposta original só é enviada no terminal do turno.
+- **Rules:** apenas um prompt ativo por sessão; segundo prompt retorna erro `-32002` (`session busy`); prompts de sessões diferentes podem coexistir; a resposta original só é enviada no terminal do turno. Como o ACP v1 não possui seletor de modelo, o adaptador preserva o campo legado top-level `model` quando presente; na ausência dele resolve o primeiro modelo efetivo do catálogo backend. `_meta` é reservado pelo protocolo e não pode ser canal implícito de seleção de modelo.
 - **Input → Output:** request `session/prompt` → task de turno + response terminal `PromptResponse` ou erro JSON-RPC.
 
 ### RF-006: Tradução de eventos canônicos
@@ -138,7 +138,7 @@ tests/OpenWebUI.Api.Tests/AcpV1ContractTests.cs  # novo
 
 ### RF-007: Permission flow oficial
 - **Description:** `approval_asked` deve virar request agent→client `session/request_permission`.
-- **Rules:** incluir `toolCallId`, `title`, `name`, `kind`, `status:"pending"` e `rawInput` quando parseável; opções `allow_once`/`reject_once` sempre, e `allow_always`/`reject_always` somente quando `canRemember=true`; `selected` mapeia para `decision=approve|deny`, com `remember=true` para `*_always`; outcome `cancelled`, erro do cliente ou cancelamento do turno mapeiam fail-closed para deny best-effort; timeout/ausência de resposta nunca aprova.
+- **Rules:** incluir `toolCallId`, `title`, `name`, `kind`, `status:"pending"` e `rawInput` quando parseável; opções `allow_once`/`reject_once` sempre, e `allow_always`/`reject_always` somente quando `canRemember=true` explicitamente; `selected` mapeia para `decision=approve|deny`, com `remember=true` para `*_always`; `optionId` desconhecido ou não oferecido é inválido e nunca aprova; outcome `cancelled`, erro do cliente ou cancelamento do turno mapeiam fail-closed para deny best-effort; timeout/ausência de resposta nunca aprova.
 - **Input → Output:** `approval_asked` SSE → `session/request_permission` → POST approval backend → update `in_progress`/`failed`.
 
 ### RF-008: Cancelamento coerente
@@ -148,7 +148,7 @@ tests/OpenWebUI.Api.Tests/AcpV1ContractTests.cs  # novo
 
 ### RF-009: Terminal states e erros
 - **Description:** O motivo de término deve derivar dos estados reais da run, não de tipos sintéticos.
-- **Rules:** `completed` → `stopReason:"end_turn"`; `stopped` → `stopReason:"cancelled"`; `failed` → response de erro JSON-RPC `-32603` com mensagem sanitizada; `[DONE]` sem status terminal usa polling/`runs.get` para decidir; `stopReason:"error"` não pode ser emitido porque não pertence ao enum ACP.
+- **Rules:** `completed` → `stopReason:"end_turn"`; `stopped` → `stopReason:"cancelled"`; `failed` → response de erro JSON-RPC `-32603` com mensagem sanitizada; `interrupted` também é terminal de falha sanitizada, nunca `end_turn` nem loop infinito; `[DONE]` sem status terminal usa polling/`runs.get` para decidir; `stopReason:"error"` não pode ser emitido porque não pertence ao enum ACP.
 - **Input → Output:** terminal backend → response `session/prompt` válida.
 
 ### RF-010: Fallback de polling durável
@@ -227,6 +227,7 @@ Uso: cancelamento da run.
 - [ ] **Given** eventos reais `tool_call`/`tool_result` **when** o relay traduz **then** o cliente recebe `tool_call` e `tool_call_update` com enums `pending`/`in_progress`/`completed`/`failed` válidos.
 - [ ] **Given** `approval_asked` com `canRemember=true` **when** o relay traduz **then** o cliente recebe `session/request_permission` com quatro opções na ordem allow/reject once/always definida pelo adaptador.
 - [ ] **Given** outcome `selected` com `allow_always` **when** o host decide **then** o backend recebe `decision:"approve"` e `remember:true`.
+- [ ] **Given** outcome `selected` com `optionId` desconhecido ou não oferecido **when** o host decide **then** o backend recebe deny best-effort; nunca approve.
 - [ ] **Given** outcome `cancelled`, erro do cliente ou cancelamento do turno **when** o host decide **then** o backend recebe deny best-effort ou a run é interrompida; nunca approve.
 - [ ] **Given** SSE com run `failed` ou payload `{"error":...}` **when** o turno termina **then** a response JSON-RPC é erro `-32603` e não existe `stopReason:"error"`.
 - [ ] **Given** SSE indisponível mas backlog durável terminal **when** o relay faz polling **then** os eventos são traduzidos sem duplicar seq e o terminal correto é retornado.

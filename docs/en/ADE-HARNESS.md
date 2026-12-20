@@ -88,9 +88,18 @@ dotnet run --project src/OpenWebUI.Api -- --headless \
 
 ### 4.3 ACP — `src/OpenWebUI.Acp` (Agent Client Protocol)
 
-**stdio** host for editors (Zed and similar): `session/new` creates a chat,
-`session/prompt` enqueues a run and durable events become `session/update`.
-Bearer via `OPENWEBUI_ACP_TOKEN`, URL via `OPENWEBUI_URL`.
+**stdio** host for editors (Zed and similar) implementing the stable ACP v1
+baseline: `initialize` negotiates protocol version 1 and honest capabilities,
+`session/new` creates a chat, `session/prompt` starts a detached run,
+`session/cancel`/`session/close` stop work fail-closed, and durable run events
+become `session/update` notifications. Sensitive tool approvals use the
+official `session/request_permission` round-trip; timeout, disconnect or
+client errors never approve. Bearer via `OPENWEBUI_ACP_TOKEN`, URL via
+`OPENWEBUI_URL`. ACP v1 has no standard model selector: the legacy top-level
+`model` field is honored when present, otherwise the first effective backend
+catalog model is used; `_meta` is never interpreted as a model channel.
+Dynamic MCP servers, session resume/list/load and remote ACP transports are
+intentionally not advertised.
 
 ### 4.4 MCP — `src/OpenWebUI.Mcp` (Model Context Protocol)
 
