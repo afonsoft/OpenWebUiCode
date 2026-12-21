@@ -1,20 +1,18 @@
 namespace OpenWebUI.Application.Interfaces;
 
 /// <summary>Snapshot operacional sanitizado de uma run de gateway.</summary>
-/// <param name="RunId">Identificador da run.</param>
 /// <param name="Status">Status persistido da run.</param>
 /// <param name="Model">Modelo solicitado.</param>
 /// <param name="IsActive">True quando queued/running/paused.</param>
 /// <param name="HasPendingApproval">Há aprovação de tool aguardando decisão.</param>
 /// <param name="HasPendingQuestion">Há pergunta aguardando resposta.</param>
 public sealed record GatewayRunSnapshot(
-    string RunId, string Status, string Model, bool IsActive,
+    string Status, string Model, bool IsActive,
     bool HasPendingApproval, bool HasPendingQuestion);
 
 /// <summary>Resultado sanitizado de uma operação de controle do gateway.</summary>
-/// <param name="Ok">True quando a operação foi aplicada/aceita.</param>
 /// <param name="Message">Mensagem operacional segura para o canal externo.</param>
-public sealed record GatewayRunControlResult(bool Ok, string Message);
+public sealed record GatewayRunControlResult(string Message);
 
 /// <summary>
 /// Fachada de controle de runs para o messaging gateway. Implementada na
