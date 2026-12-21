@@ -279,10 +279,12 @@ builder.Services.AddScoped<IChatRunNotifier, PrReviewRunNotifier>();
 builder.Services.AddScoped<PersonaDispatchService>();
 builder.Services.AddHttpClient("webpush");
 
-// Messaging gateway (SPEC-20261023-messaging-gateway): adapters por
-// plataforma (v1: telegram), pipeline inbound e reply via notifier.
+// Messaging gateway (SPEC-20261023-messaging-gateway + Slack): adapters por
+// plataforma, pipeline inbound e reply via notifier.
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
     OpenWebUI.Infrastructure.Services.Gateway.TelegramAdapter>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
+    OpenWebUI.Infrastructure.Services.Gateway.SlackAdapter>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayPairingService>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayInboundService>();
 builder.Services.AddScoped<IChatRunNotifier,

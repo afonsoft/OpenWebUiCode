@@ -459,10 +459,18 @@ public static class GatewayEndpoints
             string.Equals(a.Platform, platform, StringComparison.OrdinalIgnoreCase));
         var adapterHeader = adapter is null ? null
             : http.Request.Headers[adapter.SignatureHeader].ToString();
+        var timestampHeader = adapter?.TimestampHeader is null ? null
+            : http.Request.Headers[adapter.TimestampHeader].ToString();
         var result = await deps.Inbound.HandleAsync(
             platform, token,
             string.IsNullOrEmpty(adapterHeader) ? null : adapterHeader,
+            string.IsNullOrEmpty(timestampHeader) ? null : timestampHeader,
             raw, ct);
+        if (result.Body is not null)
+        {
+            return Results.Text(
+                result.Body, result.ContentType ?? "text/plain");
+        }
         return result.StatusCode switch
         {
             200 => Results.Ok(new { }),

@@ -29,22 +29,29 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
     /// <inheritdoc />
     public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
 
+    /// <inheritdoc />
+    public string? TimestampHeader => null;
+
     /// <summary>
     /// Retorna assinatura de verify.
     /// </summary>
     public bool VerifySignature(
-        GatewayChannel channel, string? headerValue, string rawBody)
+        GatewayChannel channel, string? signatureValue, string? timestampValue,
+        string? verificationSecret, string rawBody)
     {
         if (string.IsNullOrEmpty(channel.WebhookSecret)
-            || string.IsNullOrEmpty(headerValue))
+            || string.IsNullOrEmpty(signatureValue))
         {
             return false;
         }
         var expected = Encoding.UTF8.GetBytes(channel.WebhookSecret);
-        var actual = Encoding.UTF8.GetBytes(headerValue);
+        var actual = Encoding.UTF8.GetBytes(signatureValue);
         return expected.Length == actual.Length
             && CryptographicOperations.FixedTimeEquals(expected, actual);
     }
+
+    /// <inheritdoc />
+    public string? ParseUrlVerificationChallenge(string rawBody) => null;
 
     /// <summary>
     /// Analisa os dados de inbound.
@@ -115,7 +122,7 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
     /// Envia resposta de forma assíncrona.
     /// </summary>
     public async Task<GatewaySendResult> SendReplyAsync(
-        GatewayChannel channel, GatewayPeer peer, string text,
+        GatewayChannel channel, GatewayReplyTarget target, string text,
         string botToken, CancellationToken ct)
     {
         if (await SsrfGuard.IsBlockedAsync(ApiHost, allowLoopback: false, ct))
@@ -129,12 +136,12 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
         foreach (var chunk in chunks)
         {
             var (ok, error) = await SendChunkAsync(
-                client, url, peer.ExternalChatId, chunk, useMarkdown: true, ct);
+                client, url, target.ExternalChatId, chunk, useMarkdown: true, ct);
             if (!ok)
             {
                 // Markup rejeitado (entidade markdown inválida) → texto puro.
                 (ok, error) = await SendChunkAsync(
-                    client, url, peer.ExternalChatId, chunk,
+                    client, url, target.ExternalChatId, chunk,
                     useMarkdown: false, ct);
             }
             if (!ok)

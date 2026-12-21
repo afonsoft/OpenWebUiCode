@@ -287,22 +287,26 @@ public class GatewayReplyTests
 
         public string Platform => GatewayPlatforms.Telegram;
         public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
+        public string? TimestampHeader => null;
 
         public bool VerifySignature(
-            GatewayChannel channel, string? headerValue, string rawBody) =>
-            headerValue == channel.WebhookSecret;
+            GatewayChannel channel, string? signatureValue, string? timestampValue,
+            string? verificationSecret, string rawBody) =>
+            signatureValue == channel.WebhookSecret;
+
+        public string? ParseUrlVerificationChallenge(string rawBody) => null;
 
         public GatewayInboundMessage? ParseInbound(string rawBody) => null;
 
         public Task<GatewaySendResult> SendReplyAsync(
-            GatewayChannel channel, GatewayPeer peer, string text,
+            GatewayChannel channel, GatewayReplyTarget target, string text,
             string botToken, CancellationToken ct)
         {
             if (FailWith is not null)
             {
                 return Task.FromResult(new GatewaySendResult(false, FailWith));
             }
-            Sent.Add((peer, text));
+            Sent.Add((new GatewayPeer { ExternalChatId = target.ExternalChatId }, text));
             return Task.FromResult(new GatewaySendResult(true, null));
         }
     }

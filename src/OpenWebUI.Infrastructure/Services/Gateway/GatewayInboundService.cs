@@ -10,7 +10,11 @@ namespace OpenWebUI.Infrastructure.Services.Gateway;
 /// <summary>Resultado interno do pipeline inbound (o endpoint mapeia para HTTP).</summary>
 /// <param name="StatusCode">Código HTTP da resposta imediata.</param>
 /// <param name="Detail">Detalhe genérico de erro (sem vazar plataforma/token).</param>
-public sealed record GatewayInboundResult(int StatusCode, string? Detail = null)
+/// <param name="Body">Corpo de resposta quando a plataforma exige handshake.</param>
+/// <param name="ContentType">Content-Type do corpo de handshake.</param>
+public sealed record GatewayInboundResult(
+    int StatusCode, string? Detail = null, string? Body = null,
+    string? ContentType = null)
 {
     /// <summary>200 imediato — processamento segue assíncrono.</summary>
     public static readonly GatewayInboundResult Ok = new(200);
@@ -49,7 +53,7 @@ public sealed class GatewayInboundService(
     /// </summary>
     public async Task<GatewayInboundResult> HandleAsync(
         string platform, string token, string? signatureHeader,
-        string rawBody, CancellationToken ct)
+        string? timestampHeader, string rawBody, CancellationToken ct)
     {
         if (!await config.GetAsync(EnabledKey, false, ct))
         {
@@ -68,10 +72,18 @@ public sealed class GatewayInboundService(
         {
             return new GatewayInboundResult(404, "não encontrado");
         }
-        if (!adapter.VerifySignature(channel, signatureHeader, rawBody))
+        var verificationSecret = await ResolveVerificationSecretAsync(channel, ct);
+        if (!adapter.VerifySignature(
+            channel, signatureHeader, timestampHeader, verificationSecret, rawBody))
         {
             await AuditAsync(new AuditInfo(channel.Id, null, "in", "rejected", null, null, null, "assinatura inválida"), ct);
             return new GatewayInboundResult(401, "assinatura inválida");
+        }
+        if (adapter.ParseUrlVerificationChallenge(rawBody) is { Length: > 0 } challenge)
+        {
+            await AuditAsync(new AuditInfo(channel.Id, null, "in", "challenge", null, null, null, null), ct);
+            return new GatewayInboundResult(
+                200, Body: challenge, ContentType: "text/plain");
         }
         var inbound = adapter.ParseInbound(rawBody);
         if (inbound is null)
@@ -105,7 +117,8 @@ public sealed class GatewayInboundService(
             await AuditAsync(new AuditInfo(channel.Id, peer.Id, "in", "failed", inbound.MessageId, null, Excerpt(inbound.Text), "sem modelo: configure defaultModelId no canal"), ct);
             if (botToken is not null)
             {
-                await adapter.SendReplyAsync(channel, peer,
+                await adapter.SendReplyAsync(channel,
+                    new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
                     "Este canal ainda não tem modelo configurado — peça ao "
                     + "dono para definir defaultModelId em Settings → Gateway.",
                     botToken, ct);
@@ -159,7 +172,8 @@ public sealed class GatewayInboundService(
         string? sendError = null;
         if (botToken is not null && code is not null)
         {
-            var send = await adapter.SendReplyAsync(channel, peer,
+            var send = await adapter.SendReplyAsync(channel,
+                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
                 $"Seu código de pareamento é {code} (válido por "
                 + $"{await config.GetAsync("agent.gateway.pairingTtlMinutes", GatewayPairingService.DefaultTtlMinutes, ct)} min). "
                 + "Informe-o em Settings → Gateway na web UI.",
@@ -314,15 +328,25 @@ public sealed class GatewayInboundService(
 
     /// <summary>Resolve o token do bot a partir do <c>SecretRef</c> no cofre do dono.</summary>
     public async Task<string?> ResolveBotTokenAsync(
-        GatewayChannel channel, CancellationToken ct)
+        GatewayChannel channel, CancellationToken ct) =>
+        await ResolveSecretAsync(channel, channel.SecretRef, ct);
+
+    /// <summary>Resolve o segredo de verificação da plataforma a partir do vault.</summary>
+    private async Task<string?> ResolveVerificationSecretAsync(
+        GatewayChannel channel, CancellationToken ct) =>
+        await ResolveSecretAsync(channel, channel.VerificationSecretRef, ct);
+
+    /// <summary>Resolve uma referência de segredo do canal no vault do dono.</summary>
+    private async Task<string?> ResolveSecretAsync(
+        GatewayChannel channel, string? secretRef, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(channel.SecretRef))
+        if (string.IsNullOrWhiteSpace(secretRef))
         {
             return null;
         }
         var userSecrets = await secrets.GetUserSecretsAsync(
             channel.OwnerUserId, ct);
-        return userSecrets.TryGetValue(channel.SecretRef, out var s)
+        return userSecrets.TryGetValue(secretRef, out var s)
             ? s.Value : null;
     }
 

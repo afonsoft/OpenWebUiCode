@@ -77,7 +77,8 @@ public sealed class GatewayReplyService(
             return;
         }
         var send = await adapter.SendReplyAsync(
-            channel, peer, text, botToken, cancellationToken);
+            channel, new GatewayReplyTarget(peer.ExternalChatId), text,
+            botToken, cancellationToken);
         if (!send.Ok)
         {
             logger.LogWarning(
