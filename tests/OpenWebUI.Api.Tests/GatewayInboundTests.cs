@@ -1642,6 +1642,27 @@ public class GatewayInboundTests
             s => s.PeerId == peer.Id), Is.EqualTo(0));
     }
 
+    /// <summary>Covers AC Teams: peer novo em DM recebe código por reply do Bot Connector.</summary>
+    [Test]
+    public async Task Teams_Peer_Novo_Recebe_Codigo_Por_DM()
+    {
+        var channel = await CreateTeamsChannelAsync();
+        var body = """
+            {"type":"message","id":"act-dm-1","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"oi","from":{"id":"29:user","aadObjectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"Ana"},"recipient":{"id":"28:bot","name":"Bot"},"conversation":{"id":"19:dm","conversationType":"personal"},"channelData":{"tenant":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}}
+            """;
+        var before = _sentBodies.Count;
+
+        var res = await _client.SendAsync(TeamsInbound(channel, body));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        await using var db = NewDb();
+        var peer = await db.GatewayPeers.SingleAsync(
+            p => p.ChannelId == channel.Id && p.ExternalChatId == "19:dm");
+        Assert.That(peer.PairingCode, Is.Not.Null);
+        Assert.That(_sentBodies.Skip(before),
+            Has.Some.Contains(peer.PairingCode!));
+    }
+
     /// <summary>Covers RF-002/RF-005: webhook Teams autenticado persiste serviceUrl/thread no destino da run.</summary>
     [Test]
     public async Task Teams_Run_MetaJson_Guarda_ServiceUrl_E_Thread_Raiz()
@@ -1789,6 +1810,15 @@ public class GatewayInboundTests
         {
             sentBodies.Add(
                 await request.Content!.ReadAsStringAsync(cancellationToken));
+            if (request.RequestUri!.Host == "login.microsoftonline.com")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"token_type":"Bearer","expires_in":3600,"access_token":"teams-connector-token"}""",
+                        Encoding.UTF8, "application/json"),
+                };
+            }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("""{"ok":true}"""),
