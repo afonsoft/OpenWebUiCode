@@ -191,15 +191,10 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
             }
 
             using var request = new HttpRequestMessage(
-                HttpMethod.Post, $"https://{ApiHost}/api/chat.postMessage")
-            {
-                Content = JsonContent.Create(payload),
-                Headers =
-                {
-                    Authorization = new AuthenticationHeaderValue(
-                        "Bearer", botToken),
-                },
-            };
+                HttpMethod.Post, $"https://{ApiHost}/api/chat.postMessage");
+            request.Content = JsonContent.Create(payload);
+            request.Headers.Authorization = new AuthenticationHeaderValue(
+                "Bearer", botToken);
             using var response = await client.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
