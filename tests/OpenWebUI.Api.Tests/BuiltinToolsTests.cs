@@ -1676,6 +1676,23 @@ public class BuiltinToolsTests
         });
     }
 
+    /// <summary>Covers hardening TLS: redirect não pode rebaixar HTTPS para HTTP.</summary>
+    [Test]
+    public async Task FetchUrl_RedirectHttpsParaHttp_BloqueiaDowngradeSemBaixar()
+    {
+        var handler = new RedirectHandler("http://8.8.8.8/final", "destino em texto claro");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"https://93.184.216.34/redir\"}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("HTTPS").And.Contain("HTTP"));
+            Assert.That(handler.FinalRequests, Is.EqualTo(0));
+        });
+    }
+
     // ---------------- WebSearch — resultados ----------------
 
     [Test]

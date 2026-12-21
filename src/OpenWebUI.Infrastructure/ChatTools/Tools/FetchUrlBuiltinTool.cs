@@ -9,7 +9,8 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// <c>builtin:fetch_url</c> — baixa uma URL pública e devolve texto
 /// (SPEC-20261007-chat-agent-tools RF-005). Guard SSRF: só http/https,
 /// e o host resolvido — inclusive cada hop de redirect — não pode ser
-/// loopback, RFC1918, link-local ou reservado. HTML vira texto
+/// loopback, RFC1918, link-local ou reservado; redirect HTTPS→HTTP é
+/// bloqueado como downgrade de TLS. HTML vira texto
 /// (script/style cortados, tags de bloco viram quebra de linha, resto é
 /// stripado, entidades decodadas) e a saída é
 /// truncada com segredos mascarados.
@@ -101,6 +102,13 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
                             "Redirect inválido — destino não é uma URL http(s) absoluta.",
                             Refused: true,
                             RefuseReason: "invalid-redirect");
+                    }
+                    if (currentUri.Scheme == "https" && nextUri.Scheme == "http")
+                    {
+                        return new BuiltinToolResult(
+                            "Redirect HTTPS para HTTP bloqueado — downgrade de TLS não é permitido.",
+                            Refused: true,
+                            RefuseReason: "tls-downgrade");
                     }
                     if (await SsrfGuard.IsBlockedAsync(nextUri.Host, allowLoopback: false, ct))
                     {
