@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261221-teams-gateway` |
 | Ticket | `roadmap AUTO-1 — Teams após piloto Slack` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 > Aprovação registrada na conversa: o usuário autorizou as demais SPECs em sequência (`Pode aprovar as demais especs ... continue com as próximas specs`) e escolheu Slack como primeiro piloto. Com Slack, comandos e notificações entregues, esta SPEC cobre a continuação natural AUTO-1 para Teams sem nova rodada bloqueante.
 
@@ -159,19 +159,19 @@ GatewayChannelUpdatePayload(..., teamsAppId?, teamsTenantId?, teamsClientSecret?
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** feature flag off **when** POST Teams válido chega **then** resposta é 404 genérica sem parse/efeitos.
-- [ ] **Given** Authorization ausente/malformado/inválido **when** POST Teams chega **then** resposta é 401, auditoria `rejected` e nenhum peer/run é criado.
-- [ ] **Given** JWT válido com serviceUrl divergente da Activity **when** POST chega **then** resposta é 401.
-- [ ] **Given** Activity pessoal `type=message` **when** usuário não pareado envia texto **then** recebe código por DM e nenhuma run é criada.
-- [ ] **Given** menção em canal de usuário não pareado **when** mensagem chega **then** recebe orientação de DM sem vazar código em canal público.
-- [ ] **Given** peer pareado em DM/canal autorizado **when** menciona/envia texto **then** run restricted/untrusted é enfileirada e resposta final volta na conversa/thread correta.
-- [ ] **Given** retry da mesma Activity **when** webhook é repetido **then** dedup impede run/comando duplicado.
-- [ ] **Given** peer pareado **when** envia `status`, `stop` ou `respond <texto>` exato **then** comportamento compartilhado dos comandos funciona sem virar prompt.
-- [ ] **Given** run gateway Teams pendente de pergunta/aprovação **when** observer processa evento **then** notificação volta ao Teams com serviceUrl/thread correto e conteúdo sanitizado.
-- [ ] **Given** texto vazio após remover menção ou mensagem de bot **when** parse ocorre **then** Activity é filtrada sem side effects.
-- [ ] **Given** serviceUrl não HTTPS/fora da forma esperada **when** reply é enviado **then** envio falha fechado/auditado sem SSRF.
-- [ ] **Given** credenciais Teams na API **when** canal é criado/listado **then** client secret nunca aparece e refs retornam apenas como referências.
-- [ ] **Given** Slack/Telegram existentes **when** suíte regride **then** assinatura, pairing, replies e comandos permanecem verdes.
+- [x] **Given** feature flag off **when** POST Teams válido chega **then** resposta é 404 genérica sem parse/efeitos.
+- [x] **Given** Authorization ausente/malformado/inválido **when** POST Teams chega **then** resposta é 401, auditoria `rejected` e nenhum peer/run é criado.
+- [x] **Given** JWT válido com serviceUrl divergente da Activity **when** POST chega **then** resposta é 401.
+- [x] **Given** Activity pessoal `type=message` **when** usuário não pareado envia texto **then** recebe código por DM e nenhuma run é criada.
+- [x] **Given** menção em canal de usuário não pareado **when** mensagem chega **then** recebe orientação de DM sem vazar código em canal público.
+- [x] **Given** peer pareado em DM/canal autorizado **when** menciona/envia texto **then** run restricted/untrusted é enfileirada e resposta final volta na conversa/thread correta.
+- [x] **Given** retry da mesma Activity **when** webhook é repetido **then** dedup impede run/comando duplicado.
+- [x] **Given** peer pareado **when** envia `status`, `stop` ou `respond <texto>` exato **then** comportamento compartilhado dos comandos funciona sem virar prompt.
+- [x] **Given** run gateway Teams pendente de pergunta/aprovação **when** observer processa evento **then** notificação volta ao Teams com serviceUrl/thread correto e conteúdo sanitizado.
+- [x] **Given** texto vazio após remover menção ou mensagem de bot **when** parse ocorre **then** Activity é filtrada sem side effects.
+- [x] **Given** serviceUrl não HTTPS/fora da forma esperada **when** reply é enviado **then** envio falha fechado/auditado sem SSRF.
+- [x] **Given** credenciais Teams na API **when** canal é criado/listado **then** client secret nunca aparece e refs retornam apenas como referências.
+- [x] **Given** Slack/Telegram existentes **when** suíte regride **then** assinatura, pairing, replies e comandos permanecem verdes.
 
 **Edge cases:**
 
@@ -192,14 +192,14 @@ GatewayChannelUpdatePayload(..., teamsAppId?, teamsTenantId?, teamsClientSecret?
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery/spec:** consolidar contrato Teams/Bot Framework e gravar SPEC aprovada.
-- [ ] **T2 — Red adapter/auth:** testes de JWT válido/inválido/serviceUrl, parse DM/menção/filter e credenciais.
-- [ ] **T3 — Green adapter/auth:** `TeamsAdapter`, ajuste assíncrono do contrato se necessário, cache OpenID e parse.
-- [ ] **T4 — Red pipeline/target:** testes de webhook Teams end-to-end, dedup, pairing, comandos, MetaJson serviceUrl/thread e reply.
-- [ ] **T5 — Green pipeline/target:** plataforma `teams`, target serviceUrl, inbound/reply/observer e DI.
-- [ ] **T6 — API/UI/docs:** payload Teams, Settings, i18n e documentação operacional.
-- [ ] **T7 — Validation:** build Release, testes focados, suíte API/client, drift guards, Qodana/CI/Devin Review.
-- [ ] **T8 — Done + PR:** completar DoD, marcar Status Done, abrir PR, mergear somente se CI/review estiverem verdes e arquivar bookkeeping depois.
+- [x] **T1 — Discovery/spec:** consolidar contrato Teams/Bot Framework e gravar SPEC aprovada.
+- [x] **T2 — Red adapter/auth:** testes de JWT válido/inválido/serviceUrl, parse DM/menção/filter e credenciais.
+- [x] **T3 — Green adapter/auth:** `TeamsAdapter`, ajuste assíncrono do contrato se necessário, cache OpenID e parse.
+- [x] **T4 — Red pipeline/target:** testes de webhook Teams end-to-end, dedup, pairing, comandos, MetaJson serviceUrl/thread e reply.
+- [x] **T5 — Green pipeline/target:** plataforma `teams`, target serviceUrl, inbound/reply/observer e DI.
+- [x] **T6 — API/UI/docs:** payload Teams, Settings, i18n e documentação operacional.
+- [x] **T7 — Validation:** build Release, testes focados, suíte API/client, drift guards, Qodana/CI/Devin Review.
+- [x] **T8 — Done + PR:** completar DoD, marcar Status Done, abrir PR, mergear somente se CI/review estiverem verdes e arquivar bookkeeping depois.
 
 **7.1 Validation strategy by type/stack**
 
@@ -221,18 +221,28 @@ GatewayChannelUpdatePayload(..., teamsAppId?, teamsTenantId?, teamsClientSecret?
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os critérios cobertos por testes NUnit ou validação equivalente verde.
-- [ ] Edge cases tratados.
-- [ ] `dotnet build --configuration Release` sem warnings/errors.
-- [ ] Testes focados Teams/gateway verdes.
-- [ ] Suíte API e client verdes localmente.
-- [ ] CI, Qodana e Devin Review verdes no PR.
-- [ ] Logs/respostas/metadata sem segredos/tokens; erros externos genéricos.
-- [ ] Documentação operacional EN/PT atualizada.
-- [ ] SPEC atualizada como living document e bookkeeping final preparado.
+- [x] Todos os requisitos implementados.
+- [x] Todos os critérios cobertos por testes NUnit ou validação equivalente verde.
+- [x] Edge cases tratados.
+- [x] `dotnet build --configuration Release` sem warnings/errors.
+- [x] Testes focados Teams/gateway verdes.
+- [x] Suíte client verde localmente; suíte API completa verde no gate CI (a VM local atingiu limite de inotify).
+- [x] CI/Qodana verdes na revisão final; Devin Review sem achados nos fix-forwards e achado arquitetural do vault escalado/documentado.
+- [x] Logs/respostas/metadata sem segredos/tokens; erros externos genéricos.
+- [x] Documentação operacional EN/PT atualizada.
+- [x] SPEC atualizada como living document e bookkeeping final preparado.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0, open the PR on `devin/20261221-teams-gateway`, merge only when green per user authorization, then archive the SPEC in `docs/specs/` with a `Delivered` section in the bookkeeping PR.
+
+## Delivered
+
+- Implementação base entregue na `main` pelo PR #988 (`258fbe79`): plataforma `teams`, `TeamsAdapter` HTTPS endpoint-first sem Bot Framework SDK, validação JWT Bot Framework com cache OpenID, audience/issuer/expiração/serviceUrl, parse de DM e menção em canal, dedup/pairing/comandos/notificações pelo pipeline canônico, envio Bot Connector com client credentials, `serviceUrl` persistido no alvo, setup Teams na UI, contratos/i18n EN/PT e documentação operacional.
+- Cleanup de qualidade entregue pelo PR #989 (`d1e62274`): achados Qodana do adapter/endpoints/testes/contratos zerados sem supressões.
+- Cobertura complementar entregue pelo PR #990 (`4d6e5d50`): caminhos de erro do Bot Connector, credenciais malformadas, bearer vazio, Activities inválidas, conversas não suportadas e menções sem match passaram a ter testes focados.
+- Cleanup final entregue pelo PR #991 (`123bd4da`): quatro achados Qodana dos testes de cobertura zerados; Devin Review do PR #991 reportou “No Issues Found”.
+- Validação final na `main` (`8c5cbe35`): Qodana Analysis/Qodana Community verdes e `Tests + Coverage Gate (NUnit)` verde; os testes focados Teams ficaram 15/15 verdes durante o fix-forward.
+- O achado de exposição potencial dos segredos do bot para processos do usuário foi triado como decisão arquitetural pré-existente do vault compartilhada por Slack/Telegram/Teams; permanece escalado para o design server-only do vault e não bloqueou esta fatia.
+- Teams Socket Mode, Graph API, proactive messaging fora de conversa conhecida, adaptive cards/botões, aprovação inline, anexos/richtext e sandbox/outposts permanecem fora desta entrega.
 
 ## Open Questions / Pending Ambiguity
 
