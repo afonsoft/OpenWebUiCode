@@ -831,6 +831,53 @@ public class GatewayInboundTests
     }
 
 
+
+    /// <summary>Covers RF-002/010: assinatura Slack inválida falha fechada sem efeitos.</summary>
+    [Test]
+    public async Task Slack_Assinatura_Invalida_401_Sem_Peer_Ou_Challenge()
+    {
+        var channel = await CreateSlackChannelAsync();
+        const string body = """{"type":"url_verification","challenge":"nao-ecoa"}""";
+
+        var res = await _client.SendAsync(SlackInbound(
+            channel, body, signingSecret: "segredo-errado"));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(await res.Content.ReadAsStringAsync(),
+            Does.Not.Contain("nao-ecoa"));
+        await using var db = NewDb();
+        Assert.That(await db.GatewayPeers.CountAsync(
+            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db.GatewayInboundEvents.CountAsync(
+            e => e.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
+    }
+
+    /// <summary>Covers RF-004/010: subtype Slack é filtered com 200 e sem peer/run.</summary>
+    [Test]
+    public async Task Slack_Subtype_E_Filtrado_Sem_Efeitos()
+    {
+        var channel = await CreateSlackChannelAsync();
+        var body = SlackEventBody("EvFiltered", new
+        {
+            type = "message", subtype = "message_changed",
+            channel_type = "im", user = "U1", text = "editado",
+            ts = "1700000006.000100", channel = "D1",
+        });
+
+        var res = await _client.SendAsync(SlackInbound(channel, body));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using var db = NewDb();
+        Assert.That(await db.GatewayPeers.CountAsync(
+            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db.GatewayInboundEvents.CountAsync(
+            e => e.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "filtered"), Is.True);
+    }
+
     /// <summary>Covers RF-003: challenge assinado responde plaintext sem efeitos.</summary>
     [Test]
     public async Task Slack_UrlVerification_Responde_Challenge_Sem_Efeitos()
