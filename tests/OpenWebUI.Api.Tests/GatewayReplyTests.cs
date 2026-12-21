@@ -101,7 +101,7 @@ public class GatewayReplyTests
     public async Task RunCompleted_Envia_Texto_E_Audita_Ok()
     {
         var (svc, spy, db) = await BuildAsync();
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
 
         Assert.That(spy.Sent, Has.Count.EqualTo(1));
         Assert.That(spy.Sent[0].Text, Is.EqualTo("resposta final"));
@@ -139,7 +139,7 @@ public class GatewayReplyTests
         peer.Blocked = true;
         await db.SaveChangesAsync();
 
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "skipped"), Is.True);
@@ -153,7 +153,7 @@ public class GatewayReplyTests
         channel.Enabled = false;
         await db.SaveChangesAsync();
 
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "skipped"), Is.True);
@@ -264,7 +264,7 @@ public class GatewayReplyTests
         });
         await db.SaveChangesAsync();
 
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
 
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
@@ -284,7 +284,7 @@ public class GatewayReplyTests
         });
         await db.SaveChangesAsync();
 
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
 
         Assert.That(spy.Sent, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
@@ -298,7 +298,7 @@ public class GatewayReplyTests
     public async Task Texto_Vazio_Nao_Envia()
     {
         var (svc, spy, _) = await BuildAsync();
-        await svc.RunCompletedAsync(Run(content: null), default);
+        await svc.RunCompletedAsync(Run(content: null), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
     }
 
@@ -306,7 +306,7 @@ public class GatewayReplyTests
     public async Task Sem_Secret_Marca_Delivery_Failed()
     {
         var (svc, spy, db) = await BuildAsync(withSecret: false);
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "failed"), Is.True);
@@ -317,7 +317,7 @@ public class GatewayReplyTests
     {
         var (svc, spy, db) = await BuildAsync();
         spy.FailWith = "telegram 500: down";
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "failed"
                 && d.Error != null && d.Error.Contains("telegram")), Is.True);

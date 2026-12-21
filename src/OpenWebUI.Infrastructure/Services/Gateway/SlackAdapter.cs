@@ -18,13 +18,13 @@ namespace OpenWebUI.Infrastructure.Services.Gateway;
 public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapter
 {
     /// <summary>Host fixo da Slack Web API — validado pelo <see cref="SsrfGuard"/> antes do envio.</summary>
-    public const string ApiHost = "slack.com";
+    private const string ApiHost = "slack.com";
 
     /// <summary>Limite recomendado de chars por mensagem Slack antes de chunking.</summary>
-    public const int MaxMessageChars = 4000;
+    private const int MaxMessageChars = 4000;
 
     /// <summary>Janela máxima aceita do timestamp Slack, em segundos.</summary>
-    public const int MaxTimestampSkewSeconds = 300;
+    private const int MaxTimestampSkewSeconds = 300;
 
     /// <inheritdoc />
     public string Platform => GatewayPlatforms.Slack;
@@ -33,7 +33,7 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
     public string SignatureHeader => "X-Slack-Signature";
 
     /// <inheritdoc />
-    public string? TimestampHeader => "X-Slack-Request-Timestamp";
+    public string TimestampHeader => "X-Slack-Request-Timestamp";
 
     /// <inheritdoc />
     public bool VerifySignature(
@@ -194,9 +194,12 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
                 HttpMethod.Post, $"https://{ApiHost}/api/chat.postMessage")
             {
                 Content = JsonContent.Create(payload),
+                Headers =
+                {
+                    Authorization = new AuthenticationHeaderValue(
+                        "Bearer", botToken),
+                },
             };
-            request.Headers.Authorization = new AuthenticationHeaderValue(
-                "Bearer", botToken);
             using var response = await client.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
@@ -259,7 +262,7 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
             return trimmed;
         }
         var id = trimmed[2..close];
-        return id.All(c => char.IsLetterOrDigit(c))
+        return id.All(char.IsLetterOrDigit)
             ? trimmed[(close + 1)..].TrimStart()
             : trimmed;
     }
