@@ -58,4 +58,4 @@ SPEC aprovado (humano)
 - [`.specs/`](../../.specs/) — SPECs ativas · [`docs/specs/`](../specs/) — entregues
 - [`CLAUDE.md`](../../CLAUDE.md) — entry point e regras do agente
 - [`.claude/`](../../.claude/) — harness (rules, skills, memory)
-- [`README.md`](./README.md) — documentação do sistema
+- [`SYSTEM-OVERVIEW.md`](./SYSTEM-OVERVIEW.md) — documentação do sistema

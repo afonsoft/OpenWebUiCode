@@ -1,6 +1,6 @@
 # Documentação do Sistema
 
-> 🇺🇸 [English version](../en/README.md)
+> 🇺🇸 [English version](../en/SYSTEM-OVERVIEW.md)
 
 ## Overview
 
@@ -60,7 +60,7 @@ Primeiro usuário registrado vira admin — ou semeado no primeiro boot via `ADM
 
 | Tema | pt-BR | en-US |
 |---|---|---|
-| Visão do sistema | [pt/README.md](./README.md) | [en/README.md](../en/README.md) |
+| Visão do sistema | [pt/SYSTEM-OVERVIEW.md](./SYSTEM-OVERVIEW.md) | [en/README.md](../en/SYSTEM-OVERVIEW.md) |
 | Funcionalidades | [pt/features.md](./features.md) | [en/features.md](../en/features.md) |
 | API | [pt/api.md](./api.md) | [en/api.md](../en/api.md) |
 | Tecnologias | [pt/technologies.md](./technologies.md) | [en/technologies.md](../en/technologies.md) |
