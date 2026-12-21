@@ -124,7 +124,8 @@ public static class AutomationHealth
     }
 }
 
-/// <summary>Webhook de automação vinculado a um chat (RF-021).</summary>
+/// <summary>Webhook de automação vinculado a um chat (RF-021); <c>SecurityReview</c>
+/// indica se a pipeline <c>pr-review</c> inclui a camada dedicada de segurança.</summary>
 public sealed record AutomationHookResponse(
     string Id,
     string Name,
@@ -135,14 +136,17 @@ public sealed record AutomationHookResponse(
     string Url,
     string? Pipeline = null,
     string? ModelId = null,
-    string[]? Labels = null);
+    string[]? Labels = null,
+    bool SecurityReview = false);
 
 /// <summary>
 /// Criação de webhook de automação; ChatId nulo cria um chat novo.
 /// Campos v2 (SPEC-20261021-harness-seams RF-D1): <c>Secret</c> liga a
 /// verificação HMAC-SHA256; <c>Provider</c> = generic|github;
 /// <c>Events</c> = filtro de tipos de evento; <c>PromptTemplate</c> =
-/// texto com placeholders <c>{{campo.path}}</c> do payload.
+/// texto com placeholders <c>{{campo.path}}</c> do payload. Em
+/// <c>pipeline=pr-review</c>, <c>SecurityReview</c> habilita a camada dedicada
+/// de segurança na mesma run read-only.
 /// </summary>
 public sealed record AutomationHookCreateRequest(
     string Name,
@@ -156,7 +160,8 @@ public sealed record AutomationHookCreateRequest(
     string? AgentMode = null,
     string? Pipeline = null,
     string? ModelId = null,
-    string[]? Labels = null);
+    string[]? Labels = null,
+    bool SecurityReview = false);
 
 /// <summary>Entrega registrada de um disparo de webhook (RF-D2).</summary>
 public sealed record AutomationHookDeliveryResponse(

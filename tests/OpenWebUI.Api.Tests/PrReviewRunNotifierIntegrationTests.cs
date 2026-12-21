@@ -66,13 +66,41 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(artifact.Type, Is.EqualTo("pr-review"));
             Assert.That(artifact.Version, Is.EqualTo(1));
             Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("success"));
+            Assert.That(metadata.GetProperty("securityReview").GetBoolean(), Is.False);
             Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
             Assert.That(metadata.GetProperty("diffSha256").GetString(), Has.Length.EqualTo(64));
             Assert.That(metadata.GetProperty("diffTruncated").GetBoolean(), Is.False);
             Assert.That(metadata.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.EqualTo(1));
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.CommentBody, Does.Contain("openwebui-pr-review"));
+            Assert.That(github.CommentBody, Does.Contain("**Dedicated security:** disabled"));
             Assert.That(github.CommentBody, Does.Not.Contain("](javascript:"));
+        });
+    }
+
+    /// <summary>Covers RF-005 REV-1b: artifact/comentário únicos auditam a camada dedicada habilitada.</summary>
+    [Test]
+    public async Task Notifier_SecurityReviewEnabled_AuditaArtifactEComentario()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, securityReview: true);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidOutput("achado security", lens: "security-appsec")), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        var metadata = MetadataJson(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.GetProperty("securityReview").GetBoolean(), Is.True);
+            Assert.That(metadata.GetProperty("securityFindings").GetInt32(), Is.EqualTo(1));
+            Assert.That(artifact.ArtifactKey, Is.EqualTo("pr-review:h1:7"));
+            Assert.That(artifact.Content, Does.Contain("Dedicated security: enabled"));
+            Assert.That(github.Posts, Is.EqualTo(1));
+            Assert.That(github.CommentBody, Does.Contain("**Dedicated security:** enabled"));
         });
     }
 
@@ -129,6 +157,33 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(metadata.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.EqualTo(0));
             Assert.That(github.CommentBody, Does.Contain("parse"));
             Assert.That(github.CommentBody, Does.Not.Contain("Null no caminho feliz"));
+        });
+    }
+
+    /// <summary>Covers RF-005 REV-1b edge: parse failure com camada dedicada continua único e auditável.</summary>
+    [Test]
+    public async Task Notifier_ParseFailureComSecurity_AuditaEnabledSemContagem()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, securityReview: true);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            "não é json"), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        var metadata = MetadataJson(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("failed"));
+            Assert.That(metadata.GetProperty("securityReview").GetBoolean(), Is.True);
+            Assert.That(metadata.GetProperty("securityFindings").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(artifact.ArtifactKey, Is.EqualTo("pr-review:h1:7"));
+            Assert.That(github.Posts, Is.EqualTo(1));
+            Assert.That(github.Patches, Is.EqualTo(0));
+            Assert.That(github.CommentBody, Does.Contain("**Dedicated security:** enabled"));
         });
     }
 
@@ -234,6 +289,11 @@ public class PrReviewRunNotifierIntegrationTests
                 Does.Contain("repositório do webhook"));
             Assert.That(PrReviewToolAccess.Validate(
                 "builtin_delegate_task", """{"prompt":"lens","agent":"review-security","clone_url":"https://evil.example/x.git"}""", 7),
+                Does.Contain("repositório do webhook"));
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_delegate_task", """{"prompt":"security","agent":"security-review-orchestrator"}""", 7), Is.Null);
+            Assert.That(PrReviewToolAccess.Validate(
+                "builtin_delegate_task", """{"prompt":"security","agent":"security-review-orchestrator","repo":"evil/repo"}""", 7),
                 Does.Contain("repositório do webhook"));
         });
     }
@@ -447,7 +507,8 @@ public class PrReviewRunNotifierIntegrationTests
             NullLogger<PrReviewRunNotifier>.Instance);
 
     private async Task SeedPrReviewRunAsync(
-        string runId, long createdAt, string deliveryId = "d1", string deliveryKey = "delivery-1")
+        string runId, long createdAt, string deliveryId = "d1",
+        string deliveryKey = "delivery-1", bool securityReview = false)
     {
         if (!await _db.Users.AnyAsync(u => u.Id == "u1"))
         {
@@ -480,19 +541,20 @@ public class PrReviewRunNotifierIntegrationTests
             Status = ChatRunStatus.Completed, RequestJson = "{}", CreatedAt = createdAt,
         });
         await _db.SaveChangesAsync();
-        await _config.SetAsync($"r:{runId}:prreview", """
+        await _config.SetAsync($"r:{runId}:prreview", $$"""
             {"action":"opened","repo":"o/r","number":7,
              "headSha":"abcdef0","baseSha":"123abcf","headRef":"feature/x",
-             "baseRef":"main","labels":["ready-for-review"]}
+             "baseRef":"main","labels":["ready-for-review"],
+             "dedicatedSecurity":{{securityReview.ToString().ToLowerInvariant()}}}
             """, CancellationToken.None);
     }
 
-    private static string ValidOutput(string title) => $$"""
+    private static string ValidOutput(string title, string lens = "correctness") => $$"""
         {
           "summary": "Resumo {{title}}",
           "findings": [{
             "severity": "high", "path": "src/A.cs", "line": 42,
-            "lens": "correctness", "title": "{{title}}",
+            "lens": "{{lens}}", "title": "{{title}}",
             "evidence": "evidence", "impact": "impact",
             "recommendation": "recommendation", "regression": true
           }],

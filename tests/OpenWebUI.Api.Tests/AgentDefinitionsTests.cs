@@ -231,6 +231,8 @@ public class AgentDefinitionsTests
             Assert.That(orchestrator.SystemPrompt, Does.Contain("quick"));
             Assert.That(orchestrator.SystemPrompt, Does.Contain("standard"));
             Assert.That(orchestrator.SystemPrompt, Does.Contain("deep"));
+            Assert.That(orchestrator.SystemPrompt,
+                Does.Contain("dedicatedSecurity is true"));
         });
 
         foreach (var lens in new[]
@@ -375,6 +377,8 @@ public class AgentDefinitionsTests
             Assert.That(orchestrator.SystemPrompt, Does.Contain("quick"));
             Assert.That(orchestrator.SystemPrompt, Does.Contain("standard"));
             Assert.That(orchestrator.SystemPrompt, Does.Contain("deep"));
+            Assert.That(orchestrator.SystemPrompt,
+                Does.Contain("Machine-readable delegated security mode"));
         });
 
         foreach (var lens in lenses)

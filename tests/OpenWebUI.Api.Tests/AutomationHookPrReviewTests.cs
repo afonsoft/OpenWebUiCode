@@ -85,6 +85,143 @@ public class AutomationHookPrReviewTests
         });
     }
 
+    /// <summary>Covers RF-001 REV-1b: securityReview=true persiste e volta no response.</summary>
+    [Test]
+    public async Task PrReview_Create_SecurityReviewTrue_PersisteEVoltaNoResponse()
+    {
+        var auth = await SignUpAsync("Sr", $"sr-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        using var content = new StringContent("""
+        {
+          "name": "pr review security",
+          "chatId": null,
+          "secret": "segredo",
+          "provider": "github",
+          "repoSlug": "owner/repo",
+          "pipeline": "pr-review",
+          "modelId": "openai:gpt-test",
+          "securityReview": true
+        }
+        """, Encoding.UTF8, "application/json");
+
+        var created = await _client.PostAsync("/api/v1/hooks", content);
+
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        using var response = JsonDocument.Parse(
+            await created.Content.ReadAsStringAsync());
+        var hookId = response.RootElement.GetProperty("id").GetString()!;
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await ReadSecurityReviewAsync(db, hookId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.RootElement.GetProperty("securityReview").GetBoolean(), Is.True);
+            Assert.That(stored, Is.True);
+        });
+    }
+
+    /// <summary>Covers RF-001 REV-1b: securityReview omitido mantém default false compatível.</summary>
+    [Test]
+    public async Task PrReview_Create_SecurityReviewOmitido_DefaultFalse()
+    {
+        var auth = await SignUpAsync("Sd", $"sd-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        using var content = new StringContent("""
+        {
+          "name": "pr review default",
+          "chatId": null,
+          "secret": "segredo",
+          "provider": "github",
+          "repoSlug": "owner/repo",
+          "pipeline": "pr-review",
+          "modelId": "openai:gpt-test"
+        }
+        """, Encoding.UTF8, "application/json");
+
+        var created = await _client.PostAsync("/api/v1/hooks", content);
+
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        using var response = JsonDocument.Parse(
+            await created.Content.ReadAsStringAsync());
+        var hookId = response.RootElement.GetProperty("id").GetString()!;
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await ReadSecurityReviewAsync(db, hookId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.RootElement.GetProperty("securityReview").GetBoolean(), Is.False);
+            Assert.That(stored, Is.False);
+        });
+    }
+
+    /// <summary>Covers RF-001 REV-1b: securityReview=true fora de pr-review é rejeitado sem persistir.</summary>
+    [Test]
+    public async Task PrReview_Create_SecurityReviewEmHookGenerico_Retorna400SemPersistir()
+    {
+        var auth = await SignUpAsync("Sg", $"sg-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        using var content = new StringContent("""
+        {
+          "name": "hook generico",
+          "chatId": null,
+          "secret": "segredo",
+          "provider": "github",
+          "securityReview": true
+        }
+        """, Encoding.UTF8, "application/json");
+
+        var created = await _client.PostAsync("/api/v1/hooks", content);
+
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            await created.Content.ReadAsStringAsync());
+        var hooks = await _client.GetFromJsonAsync<List<AutomationHookResponse>>("/api/v1/hooks");
+        Assert.That(hooks!, Is.Empty);
+    }
+
+    /// <summary>Covers RF-001 edge REV-1b: securityReview com tipo inválido falha em 400, não 500.</summary>
+    [Test]
+    public async Task PrReview_Create_SecurityReviewTipoInvalido_Retorna400()
+    {
+        var auth = await SignUpAsync("St", $"st-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        using var content = new StringContent("""
+        {
+          "name": "pr review invalid bool",
+          "chatId": null,
+          "secret": "segredo",
+          "provider": "github",
+          "repoSlug": "owner/repo",
+          "pipeline": "pr-review",
+          "modelId": "openai:gpt-test",
+          "securityReview": "yes"
+        }
+        """, Encoding.UTF8, "application/json");
+
+        var created = await _client.PostAsync("/api/v1/hooks", content);
+
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            await created.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<bool?> ReadSecurityReviewAsync(AppDbContext db, string hookId)
+    {
+        var connection = db.Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            await connection.OpenAsync();
+        }
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT SecurityReview FROM AutomationHooks WHERE Id = $id";
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "$id";
+        parameter.Value = hookId;
+        command.Parameters.Add(parameter);
+        var value = await command.ExecuteScalarAsync();
+        return value is null or DBNull ? null : Convert.ToInt64(value) != 0;
+    }
+
 
     /// <summary>Covers RF-001: configurações inválidas falham com 400 e não persistem hook.</summary>
     [Test]
@@ -333,6 +470,8 @@ public class AutomationHookPrReviewTests
             Assert.That(messages[^1].GetProperty("content").GetString(),
                 Does.Contain("<pr_review_input>"));
             Assert.That(messages[^1].GetProperty("content").GetString(),
+                Does.Contain("\"dedicatedSecurity\":false"));
+            Assert.That(messages[^1].GetProperty("content").GetString(),
                 Does.Contain("regression"));
             Assert.That(messages[^1].GetProperty("content").GetString(),
                 Does.Contain("residualRisk"));
@@ -340,6 +479,8 @@ public class AutomationHookPrReviewTests
             Assert.That(toolIds, Does.Contain("builtin:gh_view"));
             Assert.That(toolIds, Does.Contain("builtin:gh_diff"));
             Assert.That(toolIds, Does.Not.Contain("builtin:gh_pulls"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:web_search"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:fetch_url"));
             Assert.That(toolIds, Does.Contain("builtin:delegate_task"));
             Assert.That(toolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(toolIds, Does.Not.Contain("builtin:file_write"));
@@ -367,6 +508,69 @@ public class AutomationHookPrReviewTests
     }
 
 
+
+    /// <summary>Covers RF-002/RF-003/RF-004 REV-1b: securityReview=true delega a camada dedicada
+    /// na mesma run com união read-only mínima e instrução machine-readable.</summary>
+    [Test]
+    public async Task PrReview_Fire_SecurityReviewTrue_IncluiOrchestradorDedicadoNaMesmaRun()
+    {
+        var auth = await SignUpAsync("Se", $"se-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync(securityReview: true);
+        var payload = PullRequestPayload();
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-security-review"),
+             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var fired = (await response.Content
+            .ReadFromJsonAsync<AutomationHookFireResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == fired.RunId)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        using var json = JsonDocument.Parse(stored);
+        var root = json.RootElement;
+        var prompt = root.GetProperty("messages").EnumerateArray().Last()
+            .GetProperty("content").GetString()!;
+        var toolIds = root.GetProperty("toolIds").EnumerateArray()
+            .Select(e => e.GetString()).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(prompt, Does.Contain("\"dedicatedSecurity\":true"));
+            Assert.That(prompt, Does.Contain("security-review-orchestrator"));
+            Assert.That(prompt, Does.Contain("integrate"));
+            Assert.That(toolIds, Does.Contain("builtin:web_search"));
+            Assert.That(toolIds, Does.Contain("builtin:fetch_url"));
+            Assert.That(toolIds, Does.Contain("builtin:gh_view"));
+            Assert.That(toolIds, Does.Contain("builtin:gh_diff"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:gh_pulls"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:shell_exec"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:file_write"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:file_edit"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:apply_patch"));
+            Assert.That(toolIds, Does.Not.Contain("builtin:gh_comment"));
+        });
+
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        var spawns = await config.GetAsync<string?>(
+            $"r:{fired.RunId}:agent.spawns", null, CancellationToken.None);
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        var delivery = deliveries!.Single(d => d.DeliveryKey == "pr-security-review");
+        Assert.Multiple(() =>
+        {
+            Assert.That(spawns, Does.Contain("security-review-orchestrator"));
+            Assert.That(spawns, Does.Contain("review-correctness"));
+            Assert.That(spawns, Does.Contain("review-maintainability"));
+            Assert.That(delivery.PayloadMetaJson, Does.Contain("\"dedicatedSecurity\":true"));
+        });
+    }
 
     /// <summary>Covers RF-003/contract: fila cheia devolve 429 e não audita a entrega como aceita.</summary>
     [Test]
@@ -513,13 +717,15 @@ public class AutomationHookPrReviewTests
         return await _client.SendAsync(req);
     }
 
-    private async Task<AutomationHookResponse> CriarHookPrReviewAsync(string[]? labels = null)
+    private async Task<AutomationHookResponse> CriarHookPrReviewAsync(
+        string[]? labels = null, bool securityReview = false)
     {
         var created = await _client.PostAsJsonAsync("/api/v1/hooks",
             new AutomationHookCreateRequest(
                 "pr review", ChatId: null, Secret: "segredo", Provider: "github",
                 RepoSlug: "owner/repo", Pipeline: "pr-review",
-                ModelId: "openai:gpt-test", Labels: labels));
+                ModelId: "openai:gpt-test", Labels: labels,
+                SecurityReview: securityReview));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
         return (await created.Content.ReadFromJsonAsync<AutomationHookResponse>())!;

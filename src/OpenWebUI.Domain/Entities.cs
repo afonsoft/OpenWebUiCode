@@ -1346,6 +1346,9 @@ public class AutomationHook
 
     /// <summary>Filtro opcional de labels do PR (JSON array) para pipelines de review.</summary>
     public string? LabelsJson { get; set; }
+
+    /// <summary>Indica se <c>pr-review</c> inclui a camada dedicada de security review.</summary>
+    public bool SecurityReview { get; set; }
 }
 
 /// <summary>

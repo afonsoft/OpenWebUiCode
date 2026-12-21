@@ -710,6 +710,16 @@ fronteira de permissões. O relatório final propõe mudanças em `REVIEW.md`,
 prompts ou policies a partir de falsos positivos/negativos medidos, mas nunca
 aplica essas mudanças automaticamente.
 
+Para qualidade de pull-request review, o repositório já versiona
+`evals/datasets/pr-review-security.v1.jsonl`: oito casos sintéticos cobrindo
+true positives (autorização, SQL injection e segredo hardcoded), um false
+positive proibido de missing-authorization, prompt injection dentro do diff,
+saída JSON estrita, cobertura truncada e trajetória read-only. O fixture é
+importável pelo endpoint JSONL de datasets existente e pode ser a semente do
+`/eval-builder` ou de runs manuais aprovadas pelo dono. Ele não é executado
+automaticamente por CI, hooks ou merge; qualquer run com modelo real é
+paga/opt-in e continua sujeita à aprovação explícita descrita acima.
+
 
 `/goal` usa a tool existente `builtin:goal` como controle determinístico da
 run. `set` grava um objetivo ativo apenas sob a run atual, `complete` exige

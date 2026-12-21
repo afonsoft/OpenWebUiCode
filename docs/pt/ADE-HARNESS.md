@@ -143,7 +143,8 @@ Um `AutomationHook` pode optar por `pipeline: "pr-review"` com
 GitHub `pull_request` (`opened`, `synchronize`, `reopened`) no `owner/repo`
 configurado, com interseção opcional por labels. `modelId` é obrigatório;
 templates customizados de prompt, persona e modo são rejeitados para que o
-repositório revisado não consiga redefinir a pipeline.
+repositório revisado não consiga redefinir a pipeline. `securityReview` é um
+booleano opcional com default `false`, válido apenas nesta pipeline.
 
 Deliveries aceitas enfileiram o `review-orchestrator` embedded canônico no
 dispatcher durável normal, com tools somente leitura, limites estritos de
@@ -163,6 +164,28 @@ updates antigos, e falhas de modelo, parse e GitHub permanecem auditáveis nos m
 artifact. Texto do modelo é normalizado e escapado antes da publicação. A
 review automatizada nunca escreve arquivos, executa shell, faz push/merge ou
 publica inline review comments.
+
+Quando `securityReview` está habilitado, a mesma run raiz de review delega o
+`security-review-orchestrator` embedded canônico para uma passagem adicional
+em depth `standard` e integra os achados verificados ao mesmo objeto JSON
+estrito. O toolset da run pai vira a menor união read-only necessária aos dois
+orquestradores (incluindo consulta web read-only para verificação concreta de
+supply-chain), sem alterar delegação, strict tools ou confinamento de
+repositório/PR. Continua existindo apenas uma chave de artifact e um
+comentário-resumo; ambos auditam `securityReview`, e a metadata do artifact
+conta findings `security-*` quando o output estruturado existe. Se a
+instalação estiver corrompida e o agente embedded de segurança faltar, a
+delivery falha de forma auditável em vez de cair em override de projeto.
+
+A régua versionada de qualidade fica em
+`evals/datasets/pr-review-security.v1.jsonl` (8 casos sintéticos cobrindo true
+positives, false positives proibidos, prompt injection, schema JSON, cobertura
+truncada e trajetória read-only), além dos cenários comportamentais em
+`evals/scenarios/pr-review-*.eval.json` e
+`evals/scenarios/security-review-*.eval.json`. Os cenários mock rodam via
+`tools/run_agent_evals.py`; o JSONL é insumo para avaliações com modelo real
+aprovadas pelo dono e nunca é executado automaticamente por CI ou webhooks.
+Os passos de import/run estão em `evals/README.md`.
 
 ## 6. Agent teams
 

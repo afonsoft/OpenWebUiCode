@@ -114,6 +114,9 @@ internal sealed class PrReviewRunNotifier(
                 diffSha256,
                 diffTruncated,
                 coverageUnavailable,
+                securityReview = meta.DedicatedSecurity,
+                securityFindings = parsed.Output?.Findings.Count(f =>
+                    f.Lens.StartsWith("security-", StringComparison.OrdinalIgnoreCase)),
                 severityCounts = counts,
                 parseStatus,
                 parseError = parsed.Error,
@@ -140,7 +143,7 @@ internal sealed class PrReviewRunNotifier(
     /// <summary>Metadata estruturada gravada no enqueue do webhook.</summary>
     private sealed record PrReviewKvMeta(
         string Action, string Repo, int Number, string HeadSha, string BaseSha,
-        string HeadRef, string BaseRef, string[] Labels);
+        string HeadRef, string BaseRef, string[] Labels, bool DedicatedSecurity = false);
 
     /// <summary>Resultado interno da publicação.</summary>
     private sealed record PublicationResult(string Status, string? Error);
@@ -277,6 +280,8 @@ internal sealed class PrReviewRunNotifier(
         sb.AppendLine();
         sb.Append("**Status:** ").AppendLine(EscapeInline(status));
         sb.Append("**Artifact:** `").Append(artifactKey).AppendLine("`");
+        sb.Append("**Dedicated security:** ")
+            .AppendLine(meta.DedicatedSecurity ? "enabled" : "disabled");
         sb.Append("**Coverage:** ").AppendLine(EscapeInline(coverage));
         sb.Append("**Residual risk:** ").AppendLine(EscapeInline(residual));
         sb.AppendLine();
@@ -335,6 +340,7 @@ internal sealed class PrReviewRunNotifier(
         sb.AppendLine($"- Base/head: `{meta.BaseSha}` → `{meta.HeadSha}`");
         sb.AppendLine($"- Parse: `{parseStatus}`");
         sb.AppendLine($"- Publication: `{publicationStatus}`");
+        sb.AppendLine($"- Dedicated security: {(meta.DedicatedSecurity ? "enabled" : "disabled")}");
         sb.AppendLine($"- Diff coverage: `{(coverageUnavailable ? "unavailable" : diffTruncated ? "truncated" : "available")}`");
         sb.AppendLine();
         if (parsed.Output is { } output)
