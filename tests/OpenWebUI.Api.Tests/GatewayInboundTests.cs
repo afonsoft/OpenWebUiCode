@@ -59,6 +59,8 @@ public class GatewayInboundTests
             var config = scope.ServiceProvider
                 .GetRequiredService<ConfigService>();
             await config.SetAsync("agent.gateway.enabled", true, default);
+            await config.SetAsync("ratelimit",
+                new RateLimitConfig(true, 10000, 60, 5, 300), default);
         }
     }
 
@@ -889,6 +891,11 @@ public class GatewayInboundTests
             });
             await db.SaveChangesAsync();
         }
+        int runsBefore;
+        await using (var dbBefore = NewDb())
+        {
+            runsBefore = await dbBefore.ChatRuns.CountAsync();
+        }
         var res = await _client.SendAsync(Inbound(channel,
             """
             {"update_id":3,"message":{"chat":{"id":555},"from":{"id":999},"text":"hello"}}
@@ -899,7 +906,7 @@ public class GatewayInboundTests
         Assert.That(await db2.GatewayDeliveries.AnyAsync(
             d => d.ChannelId == channel.Id && d.Status == "blocked"),
             Is.True);
-        Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(0));
+        Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
     }
 
     [Test]
@@ -1145,8 +1152,11 @@ public class GatewayInboundTests
         // Nova mensagem → peer não-pareado: recebe código, sem run e sem
         // reabrir o chat antigo.
         _client.DefaultRequestHeaders.Authorization = null;
+        const string secondUpdate = """
+            {"update_id":2,"message":{"message_id":8,"chat":{"id":555},"from":{"id":777,"username":"ana"},"text":"oi bot"}}
+            """;
         var res = await _client.SendAsync(
-            Inbound(channel, Update, channel.WebhookSecret));
+            Inbound(channel, secondUpdate, channel.WebhookSecret));
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db2 = NewDb();
         Assert.That(await db2.ChatRuns.CountAsync(
@@ -1159,6 +1169,7 @@ public class GatewayInboundTests
     public async Task DeleteChannel_Limpa_Dependentes_E_Segredo()
     {
         var channel = await CreateChannelAsync();
+        string peerId;
         await using (var db = NewDb())
         {
             var peer = new GatewayPeer
@@ -1169,6 +1180,7 @@ public class GatewayInboundTests
             };
             db.GatewayPeers.Add(peer);
             await db.SaveChangesAsync();
+            peerId = peer.Id;
             db.GatewaySessions.Add(new GatewaySession
             {
                 PeerId = peer.Id, ChatId = "chat-orphan", CreatedAt = 1,
@@ -1195,7 +1207,8 @@ public class GatewayInboundTests
             c => c.Id == channel.Id), Is.EqualTo(0));
         Assert.That(await db2.GatewayPeers.CountAsync(
             p => p.ChannelId == channel.Id), Is.EqualTo(0));
-        Assert.That(await db2.GatewaySessions.CountAsync(), Is.EqualTo(0));
+        Assert.That(await db2.GatewaySessions.CountAsync(
+            x => x.PeerId == peerId), Is.EqualTo(0));
         Assert.That(await db2.GatewayDeliveries.CountAsync(
             d => d.ChannelId == channel.Id), Is.EqualTo(0));
         Assert.That(await db2.GatewayInboundEvents.CountAsync(

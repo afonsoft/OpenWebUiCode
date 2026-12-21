@@ -194,11 +194,11 @@ IGatewayRunControl.RespondPendingQuestionAsync(chatId, answer, ct)
 ## 7. Task Plan
 
 - [x] **T1 — Discovery/spec:** ler gateway/run-control/observer e gravar SPEC aprovada.
-- [ ] **T2 — Red parser/control:** testes de parser exato, status, stop/cancel e respond usando seams/fakes.
-- [ ] **T3 — Green parser/control:** `GatewayCommandParser`, `IGatewayRunControl`, `GatewayRunControl`, `ChatRunControlService` e integração inbound.
-- [ ] **T4 — Red observer/link:** testes de URL canônica e notificações approval/question/thread/no-target.
-- [ ] **T5 — Green observer/link:** `GatewayPublicUrlResolver`, eventos internos no executor, `GatewayRunAttentionObserver` e DI.
-- [ ] **T6 — Regressão/docs:** testes Slack/Telegram existentes, documentação `.env.exemplo` + EN/PT, validação de comportamento sem endpoint novo.
+- [x] **T2 — Red parser/control:** testes de parser exato, status, stop/cancel e respond usando seams/fakes.
+- [x] **T3 — Green parser/control:** `GatewayCommandParser`, `IGatewayRunControl`, `GatewayRunControl`, `ChatRunControlService` e integração inbound.
+- [x] **T4 — Red observer/link:** testes de URL canônica e notificações approval/question/thread/no-target.
+- [x] **T5 — Green observer/link:** `GatewayPublicUrlResolver`, eventos internos no executor, `GatewayRunAttentionObserver` e DI.
+- [x] **T6 — Regressão/docs:** testes Slack/Telegram existentes, documentação `.env.exemplo` + EN/PT, validação de comportamento sem endpoint novo.
 - [ ] **T7 — Validation:** build Release, testes focados, suíte API/client, drift guards quando aplicável, Qodana/CI/Devin Review.
 - [ ] **T8 — Done + PR:** completar DoD, marcar Status Done, abrir PR, mergear somente se CI/review estiverem verdes e arquivar bookkeeping depois.
 
