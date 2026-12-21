@@ -228,6 +228,14 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
   stdout, exit code = status da run), `POST /api/v1/rpc` (JSON-RPC 2.0) e host
   ACP stdio (`src/OpenWebUI.Acp`) para integração com editores; runs por
   webhook via `AutomationHook` provider-aware com verificação HMAC.
+- **PR review automatizado** — hooks de automação GitHub provider-aware para
+  `pull_request` executam orquestração read-only de review, publicam artifacts
+  versionados e um único comentário-resumo idempotente no PR; security review
+  dedicado e datasets/runner de evals versionados ficam disponíveis como camada opt-in.
+- **Messaging gateway** — canais Telegram, Slack e Microsoft Teams com validação
+  de assinatura/JWT, pairing obrigatório, dedup, respostas em thread/conversa,
+  comandos de controle (`status`, `stop`/`cancel`, `respond`) e notificações de
+  atenção; aprovações de tools mutáveis continuam somente na web autenticada.
 - **Runs duráveis** — eventos de run persistidos, replay de checkpoint e
   heartbeat ownership: uma run viva sobrevive a restart da API e retoma no
   drain.
@@ -242,12 +250,12 @@ sessões, advisor e ferramentas de contexto guiou várias features abaixo.
   gerenciado (`builtin:big_output`) em vez de inundar a janela de contexto.
 - **View de fonte markdown** — toggle view/source e copiar nas mensagens do
   assistente.
-- **Secrets de agente no env** — secrets chave→valor (global de admin +
-  override por usuário) injetados nas superfícies de processo do agente, com
-  escopos opcionais por secret (`shell`, `terminal`, `eval`, `scm`); secrets
-  legados sem escopo mantêm todos por compatibilidade. Escopos reduzem a
-  exposição, mas não são um proxy de credenciais. O token do GitHub da
-  integração entra por padrão.
+- **Vault criptografado de secrets de agente** — secrets chave→valor (global de
+  admin + override por usuário) criptografados em repouso com ASP.NET Core Data
+  Protection e injetados nas superfícies de processo do agente, com escopos
+  opcionais por secret (`shell`, `terminal`, `eval`, `scm`); secrets legados sem
+  escopo mantêm todos por compatibilidade. Escopos reduzem a exposição, mas não
+  são um proxy de credenciais. O token do GitHub da integração entra por padrão.
 - **Loop visual do browser** — tools de browser via Playwright
   (`browser_navigate`/`browser_observe`/`browser_act`/`browser_screenshot`)
   com OCR local para loops de raciocínio visual.

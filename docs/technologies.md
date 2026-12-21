@@ -7,7 +7,7 @@
 | Frontend | Blazor WebAssembly | .NET 10 |
 | Backend | ASP.NET Core Minimal APIs | .NET 10 |
 | ORM | Entity Framework Core | 10.0 |
-| Banco | SQLite (`webui.db`) | — |
+| Banco | SQLite (`data/openwebui.db`; `webui.db` é legado/baseline) | — |
 | Auth | JWT Bearer + chaves `sk-*` | — |
 | CSS | Tailwind CSS | v4 (saída estática) |
 | Fonte | Inter Variable | `wwwroot/assets/fonts/` |

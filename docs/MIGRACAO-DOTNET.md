@@ -15,7 +15,7 @@ Documento de acompanhamento da migração de tecnologia do Open WebUI
 ┌─────────────────────────────────────────────┐
 │ OpenWebUI.Api (ASP.NET Core 10)             │
 │  ├── serve OpenWebUI.Client (Blazor WASM)   │
-│  ├── /api/v1/*  (17 grupos de endpoints)    │
+│  ├── /api/v1/*  (70+ grupos de endpoints)   │
 │  ├── /api/chat/completions  (SSE)           │
 │  ├── /ws  (SignalR — canais realtime)       │
 │  └── EF Core SQLite (data/openwebui.db)     │
@@ -68,7 +68,7 @@ Documento de acompanhamento da migração de tecnologia do Open WebUI
 | Área | Feito | Residual |
 |---|---|---|
 | `tools` (15 eps) | Tools HTTP com loop server-side + **MCP tool servers** (registry admin, discovery `tools/list`, execução `tools/call` — SPEC-20261003) | Filters/pipes em código arbitrário — decisão do plugin-ecosystem: .NET não executa código do usuário; filters são declarativos |
-| `terminals` | Terminal servers admin + proxy HTTP/WS + engine jupyter no chat | Spawn do processo Jupyter local / PTY no host — decisão documentada: só proxy externo |
+| `terminals` | Terminal servers admin + proxy HTTP/WS, engine Jupyter no chat, spawn local configurável e terminal PTY embutido da Web IDE | Integrações avançadas de kernels/terminal servers seguem dependentes de deployment/configuração externa |
 | Multi-instância | Não implementado — persistência única em SQLite (`data/openwebui.db`), uploads em disco local e SignalR sem backplane (presença/notas colab em memória, single-instance) | `DATABASE_PROVIDER` (Postgres), `REDIS_URL` (backplane), `IFileStorage` S3 e `/health` de orquestração — dependem de decisão de roadmap, não existem no código |
 
 ### Fase 3 entregue (Epic #79)
@@ -115,5 +115,7 @@ Documento de acompanhamento da migração de tecnologia do Open WebUI
   estaticamente (mesmo padrão `.data/` do agent-harness).
 - **`UseForwardedHeaders`** — `X-Forwarded-For/Proto/Host` honrados para
   `redirect_uri` de OAuth e cookies corretos atrás de proxy.
-- **Voz/execução client-side** — Web Speech + Web Worker + Pyodide WASM,
-  sem infra extra no servidor.
+- **Voz e execução híbridas** — Web Speech, Web Worker e Pyodide WASM continuam
+  como caminho client-side sem infra extra; STT/TTS server-side por providers,
+  Jupyter via proxy/spawn configurável e terminal PTY embutido já existem como
+  superfícies server-side/hospedadas quando habilitadas.

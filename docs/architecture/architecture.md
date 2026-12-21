@@ -24,7 +24,7 @@ flowchart LR
 
     subgraph Server["ASP.NET Core 10 (OpenWebUI.Api)"]
         FH["UseForwardedHeaders<br/>(X-Forwarded-For/Proto/Host)"]
-        EP["Minimal APIs — ~30 grupos<br/>(auth, chats, users, files, models,<br/>knowledge, tools, mcp, n8n,<br/>channels, calendar, automation,<br/>terminal, video, audio, saml, scim…)"]
+        EP["Minimal APIs — 70+ grupos<br/>(auth, chats, users, files, models,<br/>knowledge, tools, mcp, n8n,<br/>channels, calendar, automation,<br/>terminal, video, audio, saml, scim…)"]
         WS["SignalR Hub /ws<br/>(channels realtime + terminal PTY)"]
         AuthMW["JWT Bearer + sk-* keys"]
         OAuth["OAuth/OIDC + SAML + SCIM + LDAP"]
@@ -258,8 +258,9 @@ Os três diagramas clássicos também têm fontes `.mmd`:
 - **Realtime**: SignalR `/ws` para canais — `message:new`, `typing`, `presence`.
 - **RAG**: embeddings por provider + busca por cosseno em SQLite
   (sem vector store externo).
-- **Voz/execução**: Web Speech API (STT/TTS), Web Worker JS e Pyodide WASM —
-  tudo client-side, degradando silenciosamente.
+- **Voz/execução**: Web Speech API, Web Worker JS e Pyodide WASM como caminho
+  client-side; STT/TTS server-side, Jupyter configurável e terminal PTY embutido
+  como superfícies hospedadas quando habilitadas.
 - **PWA**: manifest + service worker do shell; `Cache-Control: no-cache` no
   documento para evitar loop de reload.
 - **i18n**: dicionários `wwwroot/i18n/{lang}.json` carregados no boot do WASM,
@@ -269,8 +270,8 @@ Os três diagramas clássicos também têm fontes `.mmd`:
 
 ## Fora de escopo (deferido nos SPECs / gap-analysis)
 
-SAML/SCIM, ComfyUI/A1111, web search RAG (engines de busca), Pipes/Filters,
-Jupyter/Open Terminal, Whisper/Kokoro TTS/STT remoto, VAD, DM channels,
-threads/reações em canais, arena models, notificações webhook, routers de
-passthrough `/ollama/*` `/openai/*`, Postgres, Redis backplane (multi-instância),
-comunidade openwebui.com.
+Os gaps remanescentes conhecidos são mais restritos: Postgres/Redis backplane
+para multi-instância, comunidade openwebui.com, execução de pipes/filters de
+código arbitrário do usuário (filters declarativos já existem) e paridades
+avançadas específicas de providers. Consulte `../MIGRACAO-DOTNET.md` como fonte
+operacional atualizada.

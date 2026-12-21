@@ -1,5 +1,7 @@
 # ADE / Harness — Agentic Development Environment
 
+> 🇧🇷 [Versão em português](../pt/ADE-HARNESS.md)
+
 This fork operates as an **ADE (Agentic Development Environment)** — *The AI
 Orchestrator*: runs execute on the server independent of any client, are
 extensible through documented seams, and controllable from multiple surfaces

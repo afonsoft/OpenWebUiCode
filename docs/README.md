@@ -16,7 +16,7 @@ Acp/Mcp ──▶ Api/Infrastructure (integração externa)
 
 - **Domain**: entidades (usuários, chats, mensagens, pastas, arquivos, modelos custom, memórias, notas, avaliações, conexões).
 - **Application**: contratos/DTOs e interfaces de serviços.
-- **Infrastructure**: EF Core + SQLite (`webui.db`, schema evoluído por EF Migrations com baseline de bases legadas), JWT, providers (Ollama, OpenAI-compatível), tools do agente, worktrees/SCM, sandbox, memória, automações e seed de conexões por env.
+- **Infrastructure**: EF Core + SQLite (`data/openwebui.db`, schema evoluído por EF Migrations com baseline de `webui.db` legadas), JWT, providers (Ollama, OpenAI-compatível), tools do agente, worktrees/SCM, sandbox, memória, automações e seed de conexões por env.
 - **Api**: Minimal APIs (`/api/v1/*`, `/api/config`) + hosting do WASM via `MapStaticAssets` + espelho `/framework-assets/{stem}/{ext}` (boot resiliente a proxies que bloqueiam `.dat`/`.wasm`).
 - **Client**: Blazor WASM com Tailwind v4 (tema upstream, `.dark` class, Inter).
 

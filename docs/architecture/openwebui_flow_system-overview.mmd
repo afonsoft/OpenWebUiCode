@@ -15,7 +15,7 @@ flowchart LR
 
     subgraph Server["⚙️ ASP.NET Core 10 (OpenWebUI.Api)"]
         FH["UseForwardedHeaders<br/>(X-Forwarded-For/Proto/Host)"]
-        EP["Minimal APIs — ~30 grupos<br/>(auth, chats, users, files, models,<br/>knowledge, tools, mcp, n8n,<br/>channels, calendar, automation,<br/>terminal, video, audio, saml, scim…)"]
+        EP["Minimal APIs — 70+ grupos<br/>(auth, chats, users, files, models,<br/>knowledge, tools, mcp, n8n,<br/>channels, calendar, automation,<br/>terminal, video, audio, saml, scim…)"]
         WS["SignalR Hub /ws<br/>(channels realtime + terminal PTY)"]
         AuthMW["🔐 JWT Bearer + sk-* keys"]
         OAuth["OAuth/OIDC + SAML + SCIM + LDAP"]
