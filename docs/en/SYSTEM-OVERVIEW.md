@@ -54,6 +54,7 @@ The first registered user becomes admin — or is seeded on first boot through `
 - Expected Release build: **0 warnings / 0 errors**.
 - Coverage is measured by Coverlet; the gate uses `.ci/coverage-baseline.txt` (line) and `.ci/coverage-branch-baseline.txt` (branch).
 - CI runs API and client tests, CSS/i18n/SPEC drift guards, SonarQube/Qodana analysis, security scanners and real-provider chat E2E when credentials are available.
+- Before documentation PRs, run `python3 tools/check-docs-parity.py` to validate required bilingual pairs, simple internal links, endpoint-inventory coverage and configured staleness markers.
 - XML `<summary>` documentation is expected on production methods and constructors, including internal helpers, to keep navigation and operational contracts clear.
 
 ## Living bilingual documentation

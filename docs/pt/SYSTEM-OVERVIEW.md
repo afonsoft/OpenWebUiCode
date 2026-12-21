@@ -54,6 +54,7 @@ Primeiro usuário registrado vira admin — ou semeado no primeiro boot via `ADM
 - Build Release esperado: **0 warnings / 0 errors**.
 - Cobertura medida por Coverlet; o gate usa `.ci/coverage-baseline.txt` (linha) e `.ci/coverage-branch-baseline.txt` (branch).
 - O workflow de CI executa testes de API e cliente, drift guards de CSS/i18n/SPEC, análise SonarQube/Qodana, scanners de segurança e E2E de chat com provider real quando credenciais estão disponíveis.
+- Antes de PRs documentais, rode `python3 tools/check-docs-parity.py` para validar os pares bilíngues obrigatórios, links internos simples, cobertura do inventário de endpoints e marcadores de desatualização configurados.
 - Documentação XML `<summary>` é esperada em métodos e construtores do código de produção, inclusive helpers internos, para manter navegabilidade e contratos operacionais claros.
 
 ## Documentação viva bilíngue
