@@ -9,8 +9,8 @@
 | Stack | `.NET` |
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261221-pr-review-security-evals` |
-| Ticket | `[sem issue — implementação direta aprovada em sequência]` |
-| Status | `In implementation` |
+| Ticket | `[PRs #967 e #968]` |
+| Status | `Done` |
 
 > Aprovação registrada na conversa: o usuário aprovou a fatia REV-1 com a decisão explícita de deixar `security-review-orchestrator` e dataset/evals para REV-1b e depois autorizou as demais SPECs em sequência (`Pode aprovar as demais especs ... continue com as próximas specs`). Esta SPEC consolida essa aprovação sem nova rodada bloqueante.
 
@@ -219,7 +219,7 @@ Sem endpoint novo para evals. O dataset versionado usa o contrato existente `POS
 - [x] **T7 — Green eval harness:** schema `command`/`commandArgs`, assertion JSON, cenários e runner/documentação.
 - [x] **T8 — Dataset:** criar JSONL, teste de schema/importabilidade e docs de uso manual/custo.
 - [x] **T9 — Compatibilidade/documentação:** testes REV-1 existentes, docs bilíngues, migration SQL e drift guards.
-- [ ] **T10 — Validation/PR:** build Release, testes focados, eval runner mock, suíte completa, Qodana/CI/Devin Review, merge somente se verde e bookkeeping final.
+- [x] **T10 — Validation/PR:** build Release, testes focados, eval runner mock, suíte completa, Qodana/CI/Devin Review, merge somente se verde e bookkeeping final.
 
 ## 8. Organization Guardrails
 
@@ -245,6 +245,16 @@ Sem endpoint novo para evals. O dataset versionado usa o contrato existente `POS
 - [x] Docs bilíngues atualizadas.
 - [x] Logs/artifacts/comments/evals sem tokens ou secrets reais.
 - [x] Guardrails respeitados.
+
+## Delivered
+
+- Implementação base entregue na `main` pelo PR #967 (`02ecade0`), incluindo `securityReview` opt-in/default false, migration SQLite, delegação do `security-review-orchestrator` na mesma run raiz, auditoria em artifact/comentário, cenários de eval e dataset versionado.
+- Follow-up de segurança/qualidade entregue pelo PR #968 (`8b78d471`): cada hop de redirect de `fetch_url` passa pelo `SsrfGuard`, redirects automáticos foram desabilitados no cliente de produção, downgrade HTTPS→HTTP é bloqueado e os achados Qodana da fatia foram limpos sem supressões.
+- Validação local da implementação base: build Release limpo; suíte API verde com 4196 passed, 0 failed, 8 skipped; client verde com 259 passed, 0 failed; eval runner mock verde com 14 passed, 0 failed, 1 skip explícito real-only; migration SQL e drift guards verdes.
+- Validação final do fix-forward no PR #968 antes do merge: CI 26 passed, 0 failed, 0 pending, 2 skipped; Qodana sem novos problemas; Devin Review sem achados abertos após correção red→green do downgrade TLS.
+- O achado de SSRF por redirect do review do PR #967 foi triado como resolvido no commit `a65f93503195d33f3a06a1c70dc0145eea8f63d6`, e o achado posterior de downgrade TLS foi resolvido no commit `90d45d5034bb49f05691e5b04c719d701cda3e7c`.
+- Dataset `evals/datasets/pr-review-security.v1.jsonl` entregue com 8 casos sintéticos importáveis; nenhum eval pago/automático foi executado ou habilitado em CI.
+- Documentação bilíngue atualizada para `securityReview`, integração na mesma run, custo/aprovação explícita de evals e ausência de execução automática.
 
 ## Open Questions / Pending Ambiguity
 
