@@ -1275,12 +1275,12 @@
   "admin.policies_denied": "Denegado por política",
   "admin.policies_allowed": "Permitido (sin match)",
   "admin.policies_denials": "Bloqueos recientes",
-  "settings.gateway_hint": "Canales de mensajería externos (Telegram): registra el token del bot y vincula peers por código.",
+  "settings.gateway_hint": "Canales de mensajería externos (Telegram/Slack): añade las credenciales del bot y vincula peers por código.",
   "settings.gateway_enabled": "habilitado",
   "settings.gateway_disabled": "deshabilitado",
   "settings.gateway_none": "Aún no hay canales de gateway.",
-  "settings.gateway_add": "Añadir canal de Telegram",
-  "settings.gateway_token_ph": "Token del bot (de @BotFather)",
+  "settings.gateway_add": "Añadir canal",
+  "settings.gateway_token_ph": "Token del bot",
   "settings.gateway_model_ph": "Id del modelo por defecto (opcional)",
   "settings.gateway_policy_note": "Los canales usan tools restringidas (solo lectura + memoria + web).",
   "settings.gateway_pair": "Vincular con código",
@@ -1592,5 +1592,7 @@
   "chat.cmd_pack_ship": "Guiar validación, rama, PR y CI sin fusionar",
   "chat.cmd_pack_steward": "Observar CI y revisiones del PR y aplicar correcciones aprobadas",
   "chat.cmd_pack_goal": "Perseguir un objetivo con continuaciones limitadas y evidencia",
-  "chat.cmd_pack_batch": "Guiar fan-out paralelo aprobado para una tarea grande descomponible"
+  "chat.cmd_pack_batch": "Guiar fan-out paralelo aprobado para una tarea grande descomponible",
+  "settings.gateway_platform": "Plataforma",
+  "settings.gateway_signing_ph": "Secreto de firma de Slack"
 }

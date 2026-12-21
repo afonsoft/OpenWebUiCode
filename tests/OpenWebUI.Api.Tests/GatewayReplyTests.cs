@@ -251,6 +251,30 @@ public class GatewayReplyTests
         Assert.That(spy.Sent[0].Text, Is.EqualTo("resposta do histórico"));
     }
 
+
+    /// <summary>Covers RF-007: MetaJson.gateway direciona reply para a thread Slack original.</summary>
+    [Test]
+    public async Task RunCompleted_MetaJson_Usa_ExternalChat_E_Thread()
+    {
+        var (svc, spy, db) = await BuildAsync();
+        db.ChatRuns.Add(new ChatRun
+        {
+            Id = "r1", ChatId = "chat1", UserId = "u1", Model = "m1",
+            MetaJson = """{"gateway":{"platform":"slack","externalChatId":"C1","threadId":"1700.1","messageId":"1700.2"}}""",
+            CreatedAt = 1,
+        });
+        await db.SaveChangesAsync();
+
+        await svc.RunCompletedAsync(Run(), default);
+
+        Assert.That(spy.Sent, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(spy.Sent[0].Target.ExternalChatId, Is.EqualTo("C1"));
+            Assert.That(spy.Sent[0].Target.ThreadId, Is.EqualTo("1700.1"));
+        });
+    }
+
     [Test]
     public async Task Texto_Vazio_Nao_Envia()
     {
@@ -282,27 +306,31 @@ public class GatewayReplyTests
 
     private sealed class SpyAdapter : IGatewayAdapter
     {
-        public List<(GatewayPeer Peer, string Text)> Sent = [];
+        public List<(GatewayReplyTarget Target, string Text)> Sent = [];
         public string? FailWith;
 
         public string Platform => GatewayPlatforms.Telegram;
         public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
+        public string? TimestampHeader => null;
 
         public bool VerifySignature(
-            GatewayChannel channel, string? headerValue, string rawBody) =>
-            headerValue == channel.WebhookSecret;
+            GatewayChannel channel, string? signatureValue, string? timestampValue,
+            string? verificationSecret, string rawBody) =>
+            signatureValue == channel.WebhookSecret;
+
+        public string? ParseUrlVerificationChallenge(string rawBody) => null;
 
         public GatewayInboundMessage? ParseInbound(string rawBody) => null;
 
         public Task<GatewaySendResult> SendReplyAsync(
-            GatewayChannel channel, GatewayPeer peer, string text,
+            GatewayChannel channel, GatewayReplyTarget target, string text,
             string botToken, CancellationToken ct)
         {
             if (FailWith is not null)
             {
                 return Task.FromResult(new GatewaySendResult(false, FailWith));
             }
-            Sent.Add((peer, text));
+            Sent.Add((target, text));
             return Task.FromResult(new GatewaySendResult(true, null));
         }
     }

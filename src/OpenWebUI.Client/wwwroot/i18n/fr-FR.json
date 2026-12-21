@@ -1275,12 +1275,12 @@
   "admin.policies_denied": "Refusé par politique",
   "admin.policies_allowed": "Autorisé (aucun match)",
   "admin.policies_denials": "Blocages récents",
-  "settings.gateway_hint": "Canaux de messagerie externes (Telegram) — enregistrez le token du bot puis liez les pairs par code.",
+  "settings.gateway_hint": "Canaux de messagerie externes (Telegram/Slack) — ajoutez les identifiants du bot puis liez les pairs par code.",
   "settings.gateway_enabled": "activé",
   "settings.gateway_disabled": "désactivé",
   "settings.gateway_none": "Aucun canal de passerelle pour le moment.",
-  "settings.gateway_add": "Ajouter un canal Telegram",
-  "settings.gateway_token_ph": "Token du bot (de @BotFather)",
+  "settings.gateway_add": "Ajouter un canal",
+  "settings.gateway_token_ph": "Jeton du bot",
   "settings.gateway_model_ph": "Id du modèle par défaut (optionnel)",
   "settings.gateway_policy_note": "Les canaux utilisent des outils restreints (lecture seule + mémoire + web).",
   "settings.gateway_pair": "Appairer avec un code",
@@ -1592,5 +1592,7 @@
   "chat.cmd_pack_ship": "Guider validation, branche, PR et CI sans fusionner",
   "chat.cmd_pack_steward": "Observer la CI et les revues de la PR, puis appliquer les corrections approuvées",
   "chat.cmd_pack_goal": "Poursuivre un objectif avec continuations limitées et preuves",
-  "chat.cmd_pack_batch": "Guider un fan-out parallèle approuvé pour une grande tâche décomposable"
+  "chat.cmd_pack_batch": "Guider un fan-out parallèle approuvé pour une grande tâche décomposable",
+  "settings.gateway_platform": "Plateforme",
+  "settings.gateway_signing_ph": "Secret de signature Slack"
 }

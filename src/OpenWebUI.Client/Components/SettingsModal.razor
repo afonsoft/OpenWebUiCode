@@ -527,7 +527,7 @@
                                     <div class="flex items-center justify-between gap-2 min-h-11">
                                         <div class="min-w-0">
                                             <div class="text-sm truncate">@ch.Platform · @(ch.Enabled ? L["settings.gateway_enabled"] : L["settings.gateway_disabled"]) · @ch.ToolsPolicy</div>
-                                            <div class="text-xs text-gray-400 truncate font-mono">@ch.WebhookUrl</div>
+                                            <div class="text-xs text-gray-400 break-all font-mono">@ch.WebhookUrl</div>
                                         </div>
                                         <button type="button" class="msg-action danger" disabled="@_gwBusy"
                                                 aria-label="@($"{ch.Platform} remove")"
@@ -535,7 +535,7 @@
                                     </div>
                                     @if (ch.SetWebhookHint is not null)
                                     {
-                                        <div class="text-[0.625rem] text-gray-500 truncate font-mono">@ch.SetWebhookHint</div>
+                                        <div class="text-[0.625rem] text-gray-500 break-words font-mono">@ch.SetWebhookHint</div>
                                     }
                                 </div>
                             }
@@ -549,13 +549,24 @@
                             }
                             <div class="field mt-2">
                                 <div class="field-label">@L["settings.gateway_add"]</div>
-                                <div class="flex gap-2">
-                                    <input class="input flex-1" type="password" autocomplete="off" spellcheck="false"
+                                <div class="flex flex-wrap gap-2">
+                                    <select class="input flex-none" @bind="_gwPlatform"
+                                            aria-label="@L["settings.gateway_platform"]">
+                                        <option value="telegram">Telegram</option>
+                                        <option value="slack">Slack</option>
+                                    </select>
+                                    <input class="input flex-1 min-w-40" type="password" autocomplete="off" spellcheck="false"
                                            @bind="_gwBotToken" aria-label="@L["settings.gateway_token_ph"]"
                                            placeholder="@L["settings.gateway_token_ph"]" />
-                                    <input class="input flex-1" @bind="_gwModel" aria-label="@L["settings.gateway_model_ph"]"
+                                    @if (_gwPlatform == "slack")
+                                    {
+                                        <input class="input flex-1 min-w-40" type="password" autocomplete="off" spellcheck="false"
+                                               @bind="_gwSigningSecret" aria-label="@L["settings.gateway_signing_ph"]"
+                                               placeholder="@L["settings.gateway_signing_ph"]" />
+                                    }
+                                    <input class="input flex-1 min-w-40" @bind="_gwModel" aria-label="@L["settings.gateway_model_ph"]"
                                            placeholder="@L["settings.gateway_model_ph"]" />
-                                    <button class="primary-btn flex-none" disabled="@(_gwBusy || string.IsNullOrWhiteSpace(_gwBotToken))"
+                                    <button class="primary-btn flex-none" disabled="@(_gwBusy || string.IsNullOrWhiteSpace(_gwBotToken) || (_gwPlatform == "slack" && string.IsNullOrWhiteSpace(_gwSigningSecret)))"
                                             @onclick="CreateGatewayChannelAsync">@L["common.add"]</button>
                                 </div>
                                 <div class="field-note">@L["settings.gateway_policy_note"]</div>
@@ -3480,7 +3491,9 @@
     // ── Messaging gateway (tab Integrations) ──
     private List<GatewayChannelResponse>? _gwChannels;
     private List<GatewayPeerResponse>? _gwPeers;
+    private string _gwPlatform = "telegram";
     private string _gwBotToken = string.Empty;
+    private string _gwSigningSecret = string.Empty;
     private string _gwModel = string.Empty;
     private string _gwPairCode = string.Empty;
     private bool _gwBusy;
@@ -3505,10 +3518,12 @@
     {
         _gwBusy = true;
         var created = await Api.CreateGatewayChannelAsync(
-            new GatewayChannelCreatePayload("telegram", _gwBotToken.Trim(),
+            new GatewayChannelCreatePayload(_gwPlatform, _gwBotToken.Trim(),
                 null,
                 string.IsNullOrWhiteSpace(_gwModel) ? null : _gwModel.Trim(),
-                null));
+                null,
+                _gwPlatform == "slack" && !string.IsNullOrWhiteSpace(_gwSigningSecret)
+                    ? _gwSigningSecret.Trim() : null));
         _gwBusy = false;
         if (created is null)
         {
@@ -3516,6 +3531,7 @@
             return;
         }
         _gwBotToken = string.Empty;
+        _gwSigningSecret = string.Empty;
         _gwModel = string.Empty;
         _gwMessage = L["settings.gateway_created"];
         await LoadGatewayAsync();

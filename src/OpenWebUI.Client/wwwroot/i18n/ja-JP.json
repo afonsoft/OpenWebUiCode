@@ -1275,12 +1275,12 @@
   "admin.policies_denied": "ポリシーによりされました",
   "admin.policies_allowed": " (マッチなし)",
   "admin.policies_denials": "の",
-  "settings.gateway_hint": "メッセージングチャネル（Telegram）— ボットトークンをし、コードでピアをリンクします。",
+  "settings.gateway_hint": "外部メッセージングチャネル（Telegram/Slack） — botの認証情報を追加し、コードでピアを連携します。",
   "settings.gateway_enabled": "",
   "settings.gateway_disabled": "",
   "settings.gateway_none": "ゲートウェイチャネルはまだありません。",
-  "settings.gateway_add": "Telegram チャネルを",
-  "settings.gateway_token_ph": "ボットトークン（@BotFather から）",
+  "settings.gateway_add": "チャネルを追加",
+  "settings.gateway_token_ph": "Botトークン",
   "settings.gateway_model_ph": "デフォルトのモデル ID（）",
   "settings.gateway_policy_note": "チャネルはきツール（みり＋メモリ＋Web）でされます。",
   "settings.gateway_pair": "コードでペアリング",
@@ -1592,5 +1592,7 @@
   "chat.cmd_pack_ship": "マージせずに検証・ブランチ・PR・CIを案内",
   "chat.cmd_pack_steward": "PRのCIとレビューを観察し承認済み修正を適用",
   "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence",
-  "chat.cmd_pack_batch": "分解可能な大規模タスクの承認済み並列ファンアウトを案内"
+  "chat.cmd_pack_batch": "分解可能な大規模タスクの承認済み並列ファンアウトを案内",
+  "settings.gateway_platform": "プラットフォーム",
+  "settings.gateway_signing_ph": "Slack署名シークレット"
 }

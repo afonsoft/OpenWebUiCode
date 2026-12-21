@@ -37,16 +37,16 @@ public class TelegramAdapterTests
     public void VerifySignature_Ok_When_Header_Equals_Secret()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.VerifySignature(Channel(), "sec", "{}"), Is.True);
+        Assert.That(a.VerifySignature(Channel(), "sec", null, null, "{}"), Is.True);
     }
 
     [Test]
     public void VerifySignature_Rejeita_Errado_Nulo_E_Sem_Secret()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.VerifySignature(Channel(), "wrong", "{}"), Is.False);
-        Assert.That(a.VerifySignature(Channel(), null, "{}"), Is.False);
-        Assert.That(a.VerifySignature(Channel(secret: ""), "x", "{}"), Is.False);
+        Assert.That(a.VerifySignature(Channel(), "wrong", null, null, "{}"), Is.False);
+        Assert.That(a.VerifySignature(Channel(), null, null, null, "{}"), Is.False);
+        Assert.That(a.VerifySignature(Channel(secret: ""), "x", null, null, "{}"), Is.False);
     }
 
     // ---------- parse ----------
@@ -122,7 +122,7 @@ public class TelegramAdapterTests
                     { Content = new StringContent("""{"ok":true}""") };
         });
         var a = new TelegramAdapter(factory);
-        var res = await a.SendReplyAsync(Channel(), Peer(), "oi", "tok", default);
+        var res = await a.SendReplyAsync(Channel(), new GatewayReplyTarget(Peer().ExternalChatId), "oi", "tok", default);
         Assert.That(res.Ok, Is.True);
         Assert.That(calls, Has.Count.EqualTo(2));
         Assert.That(calls[0], Does.Contain("MarkdownV2"));
@@ -138,7 +138,7 @@ public class TelegramAdapterTests
                 Content = new StringContent("""{"description":"unauthorized"}"""),
             }));
         var a = new TelegramAdapter(factory);
-        var res = await a.SendReplyAsync(Channel(), Peer(), "oi", "tok", default);
+        var res = await a.SendReplyAsync(Channel(), new GatewayReplyTarget(Peer().ExternalChatId), "oi", "tok", default);
         Assert.That(res.Ok, Is.False);
         Assert.That(res.Error, Does.Contain("401"));
     }
@@ -155,7 +155,7 @@ public class TelegramAdapterTests
         });
         var a = new TelegramAdapter(factory);
         var res = await a.SendReplyAsync(
-            Channel(), Peer(), new string('a', 8100), "tok", default);
+            Channel(), new GatewayReplyTarget(Peer().ExternalChatId), new string('a', 8100), "tok", default);
         Assert.That(res.Ok, Is.True);
         Assert.That(calls, Is.EqualTo(3)); // 4000+4000+100
     }

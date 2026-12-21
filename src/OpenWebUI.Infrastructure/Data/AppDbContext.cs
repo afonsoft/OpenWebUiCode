@@ -240,6 +240,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Sessões persistentes peer→chat.</summary>
     public DbSet<GatewaySession> GatewaySessions => Set<GatewaySession>();
 
+    /// <summary>Eventos inbound reservados para idempotência do gateway.</summary>
+    public DbSet<GatewayInboundEvent> GatewayInboundEvents => Set<GatewayInboundEvent>();
+
     /// <summary>Auditoria de entregas in/out do gateway.</summary>
     public DbSet<GatewayDelivery> GatewayDeliveries => Set<GatewayDelivery>();
 
@@ -758,6 +761,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasKey(s => s.Id);
             entity.HasIndex(s => s.PeerId).IsUnique();
             entity.HasIndex(s => s.ChatId);
+        });
+        modelBuilder.Entity<GatewayInboundEvent>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.ChannelId, e.EventId }).IsUnique();
         });
         modelBuilder.Entity<GatewayDelivery>(entity =>
         {

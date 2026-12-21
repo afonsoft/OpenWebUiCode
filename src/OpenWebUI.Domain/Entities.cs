@@ -2463,15 +2463,19 @@ public class EvalBaseline
     public long CreatedAt { get; set; }
 }
 
-/// <summary>Plataformas de mensageria suportadas pelo gateway (v1: telegram).</summary>
+/// <summary>Plataformas de mensageria suportadas pelo gateway.</summary>
 public static class GatewayPlatforms
 {
     /// <summary>Telegram Bot API.</summary>
     public const string Telegram = "telegram";
 
+    /// <summary>Slack Events/Web API.</summary>
+    public const string Slack = "slack";
+
     /// <summary>True quando a plataforma é suportada.</summary>
     public static bool IsSupported(string? platform) =>
-        string.Equals(platform, Telegram, StringComparison.OrdinalIgnoreCase);
+        string.Equals(platform, Telegram, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(platform, Slack, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Políticas de tools para runs originadas no gateway.</summary>
@@ -2523,6 +2527,13 @@ public class GatewayChannel
     /// token do bot (ex.: <c>GATEWAY_BOT_ABC123</c>).
     /// </summary>
     public string SecretRef { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Nome do segredo no <c>UserSecretsService</c> do dono que guarda o
+    /// segredo de verificação da plataforma (ex.: Slack signing secret);
+    /// null para plataformas que usam <see cref="WebhookSecret"/> local.
+    /// </summary>
+    public string? VerificationSecretRef { get; set; }
 
     /// <summary>
     /// Segredo de verificação inbound exigido no header da plataforma
@@ -2611,6 +2622,30 @@ public class GatewaySession
 
     /// <summary>Última mensagem inbound processada (epoch seconds).</summary>
     public long LastInboundAt { get; set; }
+}
+
+/// <summary>
+/// Evento inbound já aceito pelo gateway, usado para idempotência de retries
+/// da plataforma (ex.: Slack <c>event_id</c>). A unicidade por
+/// (canal,evento) é enforce no banco e o processamento acontece só após a
+/// reserva.
+/// </summary>
+public class GatewayInboundEvent
+{
+    /// <summary>Identificador único (Guid).</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Canal que recebeu o evento.</summary>
+    public string ChannelId { get; set; } = string.Empty;
+
+    /// <summary>Id único do evento na plataforma.</summary>
+    public string EventId { get; set; } = string.Empty;
+
+    /// <summary>Id da mensagem na plataforma, quando presente.</summary>
+    public string? MessageId { get; set; }
+
+    /// <summary>Reserva/processamento (epoch seconds).</summary>
+    public long CreatedAt { get; set; }
 }
 
 /// <summary>

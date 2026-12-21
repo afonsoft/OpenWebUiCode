@@ -82,11 +82,20 @@ public static class GatewayEndpoints
         if (!GatewayPlatforms.IsSupported(platform))
         {
             return Results.BadRequest(
-                new { detail = "platform deve ser 'telegram'." });
+                new { detail = "platform deve ser 'telegram' ou 'slack'." });
         }
         if (string.IsNullOrWhiteSpace(request?.BotToken))
         {
             return Results.BadRequest(new { detail = "botToken é obrigatório." });
+        }
+        var isSlack = platform == GatewayPlatforms.Slack;
+        if (isSlack && string.IsNullOrWhiteSpace(request.SigningSecret))
+        {
+            return Results.BadRequest(new { detail = "signingSecret é obrigatório para slack." });
+        }
+        if (!isSlack && request.SigningSecret is not null)
+        {
+            return Results.BadRequest(new { detail = "signingSecret só é válido para slack." });
         }
         var policy = (request.ToolsPolicy ?? GatewayToolsPolicies.Restricted)
             .Trim().ToLowerInvariant();
@@ -109,11 +118,27 @@ public static class GatewayEndpoints
             CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         };
         channel.SecretRef = $"GATEWAY_BOT_{channel.Id[..8].ToUpperInvariant()}";
+        if (isSlack)
+        {
+            channel.VerificationSecretRef =
+                $"GATEWAY_SIGN_{channel.Id[..8].ToUpperInvariant()}";
+        }
         var error = await secrets.SetUserAsync(
             user.Id, channel.SecretRef, request.BotToken.Trim(), ct);
         if (error is not null)
         {
             return Results.BadRequest(new { detail = $"botToken: {error}" });
+        }
+        if (isSlack)
+        {
+            error = await secrets.SetUserAsync(
+                user.Id, channel.VerificationSecretRef!,
+                request.SigningSecret!.Trim(), ct);
+            if (error is not null)
+            {
+                await secrets.DeleteUserAsync(user.Id, channel.SecretRef, ct);
+                return Results.BadRequest(new { detail = $"signingSecret: {error}" });
+            }
         }
         db.GatewayChannels.Add(channel);
         await db.SaveChangesAsync(ct);
@@ -149,6 +174,28 @@ public static class GatewayEndpoints
             if (error is not null)
             {
                 return Results.BadRequest(new { detail = $"botToken: {error}" });
+            }
+        }
+        if (request?.SigningSecret is not null)
+        {
+            if (channel.Platform != GatewayPlatforms.Slack)
+            {
+                return Results.BadRequest(new { detail = "signingSecret só é válido para slack." });
+            }
+            if (string.IsNullOrWhiteSpace(request.SigningSecret))
+            {
+                return Results.BadRequest(new { detail = "signingSecret não pode ser vazio." });
+            }
+        }
+        if (request?.SigningSecret is { Length: > 0 } signingSecret)
+        {
+            channel.VerificationSecretRef ??=
+                $"GATEWAY_SIGN_{channel.Id[..8].ToUpperInvariant()}";
+            var error = await secrets.SetUserAsync(
+                user.Id, channel.VerificationSecretRef, signingSecret.Trim(), ct);
+            if (error is not null)
+            {
+                return Results.BadRequest(new { detail = $"signingSecret: {error}" });
             }
         }
         if (request?.RotateWebhookSecret == true)
@@ -215,6 +262,8 @@ public static class GatewayEndpoints
             .Where(p => p.ChannelId == channel.Id).Select(p => p.Id);
         await db.GatewayDeliveries.Where(d => d.ChannelId == channel.Id)
             .ExecuteDeleteAsync(ct);
+        await db.GatewayInboundEvents.Where(e => e.ChannelId == channel.Id)
+            .ExecuteDeleteAsync(ct);
         await db.GatewaySessions.Where(s => peerIds.Contains(s.PeerId))
             .ExecuteDeleteAsync(ct);
         await db.GatewayPeers.Where(p => p.ChannelId == channel.Id)
@@ -224,6 +273,10 @@ public static class GatewayEndpoints
         if (channel.SecretRef is { Length: > 0 } secretRef)
         {
             await secrets.DeleteUserAsync(user.Id, secretRef, ct);
+        }
+        if (channel.VerificationSecretRef is { Length: > 0 } verificationSecretRef)
+        {
+            await secrets.DeleteUserAsync(user.Id, verificationSecretRef, ct);
         }
         return Results.Ok(new { deleted = true });
     }
@@ -414,10 +467,18 @@ public static class GatewayEndpoints
             string.Equals(a.Platform, platform, StringComparison.OrdinalIgnoreCase));
         var adapterHeader = adapter is null ? null
             : http.Request.Headers[adapter.SignatureHeader].ToString();
+        var timestampHeader = adapter?.TimestampHeader is null ? null
+            : http.Request.Headers[adapter.TimestampHeader].ToString();
         var result = await deps.Inbound.HandleAsync(
             platform, token,
             string.IsNullOrEmpty(adapterHeader) ? null : adapterHeader,
+            string.IsNullOrEmpty(timestampHeader) ? null : timestampHeader,
             raw, ct);
+        if (result.Body is not null)
+        {
+            return Results.Text(
+                result.Body, result.ContentType ?? "text/plain");
+        }
         return result.StatusCode switch
         {
             200 => Results.Ok(new { }),
@@ -448,14 +509,21 @@ public static class GatewayEndpoints
     /// </summary>
     private static object ToResponse(GatewayChannel c) => new
     {
-        c.Id, c.Platform, c.SecretRef, webhookSecret = c.WebhookSecret,
+        c.Id, c.Platform, c.SecretRef,
+        verificationSecretRef = c.VerificationSecretRef,
+        webhookSecret = c.WebhookSecret,
         c.ToolsPolicy, c.DefaultModelId, c.PersonaId, c.Enabled, c.CreatedAt,
         webhookUrl = $"/api/v1/gateway/{c.Platform}/{c.Id}",
         setWebhookHint = c.Platform == GatewayPlatforms.Telegram
             ? $"https://api.telegram.org/bot<TOKEN>/setWebhook"
               + $"?url=<BASE>/api/v1/gateway/{c.Platform}/{c.Id}"
               + $"&secret_token={c.WebhookSecret}"
-            : null,
+            : c.Platform == GatewayPlatforms.Slack
+                ? "Slack App → Event Subscriptions → Request URL: "
+                  + $"<BASE>/api/v1/gateway/{c.Platform}/{c.Id}"
+                  + "; events: app_mention, message.im; scopes: "
+                  + "app_mentions:read, im:history, chat:write"
+                : null,
     };
 
     /// <summary>
@@ -469,12 +537,13 @@ public static class GatewayEndpoints
 /// <summary>Payload de criação de canal de gateway.</summary>
 public sealed record GatewayChannelCreateRequest(
     string? Platform, string? BotToken, string? ToolsPolicy,
-    string? DefaultModelId, string? PersonaId);
+    string? DefaultModelId, string? PersonaId, string? SigningSecret);
 
 /// <summary>Payload de atualização de canal (campos opcionais).</summary>
 public sealed record GatewayChannelUpdateRequest(
     bool? Enabled, string? ToolsPolicy, string? DefaultModelId,
-    string? PersonaId, string? BotToken, bool? RotateWebhookSecret);
+    string? PersonaId, string? BotToken, bool? RotateWebhookSecret,
+    string? SigningSecret);
 
 /// <summary>Payload de atualização de peer (block/unpair).</summary>
 public sealed record GatewayPeerUpdateRequest(bool? Blocked, bool? Unpair);
