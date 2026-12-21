@@ -201,7 +201,8 @@ public sealed class GatewayInboundService(
             peer.ExternalName = inbound.ExternalName;
         }
 
-        if (peer.PairedUserId is null && !peer.Blocked)
+        if (channel.Platform == GatewayPlatforms.Slack
+            && peer.PairedUserId is null && !peer.Blocked)
         {
             var pairedUserId = await db.GatewayPeers.AsNoTracking()
                 .Where(p => p.ChannelId == channel.Id
