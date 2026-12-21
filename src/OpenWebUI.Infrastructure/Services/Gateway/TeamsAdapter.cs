@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.IdentityModel.Protocols;
@@ -173,10 +174,173 @@ public sealed class TeamsAdapter : IGatewayAdapter
     }
 
     /// <inheritdoc />
-    public Task<GatewaySendResult> SendReplyAsync(
+    public async Task<GatewaySendResult> SendReplyAsync(
         GatewayChannel channel, GatewayReplyTarget target, string text,
-        string botToken, CancellationToken ct) =>
-        Task.FromResult(new GatewaySendResult(false, "teams send não implementado"));
+        string botToken, CancellationToken ct)
+    {
+        if (!TryParseCredentials(botToken, out var credentials))
+        {
+            return new GatewaySendResult(false, "teams: credenciais inválidas");
+        }
+        if (!TryCreateActivitiesUri(target, out var activitiesUri)
+            || await SsrfGuard.IsBlockedAsync(
+                activitiesUri.Host, allowLoopback: false, ct)
+            || await SsrfGuard.IsBlockedAsync(
+                "login.microsoftonline.com", allowLoopback: false, ct))
+        {
+            return new GatewaySendResult(false, "ssrf: host da API bloqueado");
+        }
+
+        var client = _httpFactory.CreateClient("gateway");
+        var (token, tokenError) = await GetConnectorTokenAsync(
+            client, credentials, ct);
+        if (token is null)
+        {
+            return new GatewaySendResult(false, tokenError);
+        }
+
+        string? lastError = null;
+        foreach (var chunk in TelegramAdapter.Chunk(text, MaxMessageChars))
+        {
+            var (ok, error) = await SendChunkAsync(
+                client, activitiesUri, chunk, token, ct);
+            if (!ok)
+            {
+                lastError = error;
+                break;
+            }
+        }
+        return lastError is null
+            ? new GatewaySendResult(true, null)
+            : new GatewaySendResult(false, lastError);
+    }
+
+    private sealed record TeamsCredentials(
+        string AppId, string TenantId, string ClientSecret);
+
+    private static bool TryParseCredentials(
+        string botToken, out TeamsCredentials credentials)
+    {
+        credentials = new TeamsCredentials(string.Empty, string.Empty, string.Empty);
+        try
+        {
+            using var doc = JsonDocument.Parse(botToken);
+            var root = doc.RootElement;
+            var appId = ReadString(root, "appId");
+            var tenantId = ReadString(root, "tenantId");
+            var clientSecret = ReadString(root, "clientSecret");
+            if (!Guid.TryParse(appId, out _)
+                || string.IsNullOrWhiteSpace(tenantId)
+                || !tenantId.All(c => char.IsLetterOrDigit(c) || c is '.' or '-')
+                || string.IsNullOrWhiteSpace(clientSecret))
+            {
+                return false;
+            }
+            credentials = new TeamsCredentials(appId, tenantId, clientSecret);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryCreateActivitiesUri(
+        GatewayReplyTarget target, out Uri uri)
+    {
+        uri = null!;
+        if (string.IsNullOrWhiteSpace(target.ServiceUrl)
+            || !Uri.TryCreate(target.ServiceUrl.Trim(), UriKind.Absolute, out var serviceUri)
+            || serviceUri.Scheme != "https"
+            || !string.IsNullOrEmpty(serviceUri.UserInfo)
+            || !string.IsNullOrEmpty(serviceUri.Query)
+            || !string.IsNullOrEmpty(serviceUri.Fragment)
+            || !IsAllowedServiceHost(serviceUri.Host))
+        {
+            return false;
+        }
+        var baseUrl = target.ServiceUrl.Trim().TrimEnd('/');
+        var path = $"{baseUrl}/v3/conversations/{Uri.EscapeDataString(target.ExternalChatId)}/activities";
+        if (!string.IsNullOrWhiteSpace(target.ThreadId))
+        {
+            path += "/" + Uri.EscapeDataString(target.ThreadId);
+        }
+        return Uri.TryCreate(path, UriKind.Absolute, out uri!);
+    }
+
+    private static bool IsAllowedServiceHost(string host) =>
+        host.Equals("smba.trafficmanager.net", StringComparison.OrdinalIgnoreCase)
+        || host.Equals("smba.infra.gcc.teams.microsoft.com", StringComparison.OrdinalIgnoreCase)
+        || host.Equals("smba.infra.gov.teams.microsoft.us", StringComparison.OrdinalIgnoreCase)
+        || host.Equals("smba.infra.dod.teams.microsoft.us", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<(string? Token, string? Error)> GetConnectorTokenAsync(
+        HttpClient client, TeamsCredentials credentials, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"https://login.microsoftonline.com/{Uri.EscapeDataString(credentials.TenantId)}/oauth2/v2.0/token");
+            request.Content = new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["grant_type"] = "client_credentials",
+                    ["client_id"] = credentials.AppId,
+                    ["client_secret"] = credentials.ClientSecret,
+                    ["scope"] = TokenScope,
+                });
+            using var response = await client.SendAsync(request, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                return (null,
+                    $"teams token {(int)response.StatusCode}: {Truncate(body)}");
+            }
+            using var doc = JsonDocument.Parse(body);
+            var token = ReadString(doc.RootElement, "access_token");
+            return token is null
+                ? (null, "teams token: resposta inválida")
+                : (token, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException
+            or TaskCanceledException or JsonException)
+        {
+            return (null, $"teams token: {ex.Message}");
+        }
+    }
+
+    private static async Task<(bool Ok, string? Error)> SendChunkAsync(
+        HttpClient client, Uri activitiesUri, string chunk,
+        string connectorToken, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, activitiesUri);
+            request.Headers.Authorization = new AuthenticationHeaderValue(
+                "Bearer", connectorToken);
+            request.Content = JsonContent.Create(new Dictionary<string, object?>
+            {
+                ["type"] = "message",
+                ["text"] = chunk,
+            });
+            using var response = await client.SendAsync(request, ct);
+            if (response.IsSuccessStatusCode)
+            {
+                return (true, null);
+            }
+            var body = await response.Content.ReadAsStringAsync(ct);
+            return (false,
+                $"teams {(int)response.StatusCode}: {Truncate(body)}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return (false, $"teams send: {ex.Message}");
+        }
+    }
+
+    private static string Truncate(string value) =>
+        value.Length <= 200 ? value : value[..200];
 
     private static bool TryFindBotMention(
         JsonElement root, string recipientId, out string? mentionText)

@@ -1,4 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Text;
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -126,7 +128,42 @@ public class TeamsAdapterTests
         });
     }
 
-    private static TeamsAdapter NewAdapter(RSA rsa)
+    [Test]
+    public async Task SendReplyAsync_Usa_ClientCredentials_E_ReplyToId_No_ServiceUrl()
+    {
+        // Covers RF-004: reply Teams usa token Entra, serviceUrl da Activity e thread raiz.
+        using var rsa = RSA.Create(2048);
+        var handler = new CaptureHandler();
+        var adapter = new TeamsAdapter(new Factory(handler), Config(rsa));
+        var credentials = """{"appId":"11111111-1111-1111-1111-111111111111","tenantId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","clientSecret":"secret-test"}""";
+        var target = new GatewayReplyTarget("19:chat", "act-1", ServiceUrl);
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), target, "ola teams", credentials, CancellationToken.None);
+
+        Assert.That(result.Ok, Is.True, result.Error);
+        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.Requests[0].RequestUri!.Host,
+                Is.EqualTo("login.microsoftonline.com"));
+            Assert.That(handler.Requests[0].RequestUri!.AbsolutePath,
+                Is.EqualTo("/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/oauth2/v2.0/token"));
+            Assert.That(handler.Bodies[0], Does.Contain("scope=https%3A%2F%2Fapi.botframework.com%2F.default"));
+            Assert.That(handler.Requests[1].RequestUri!.Host,
+                Is.EqualTo("smba.trafficmanager.net"));
+            Assert.That(handler.Requests[1].RequestUri!.AbsolutePath,
+                Is.EqualTo("/amer/v3/conversations/19%3Achat/activities/act-1"));
+            Assert.That(handler.Requests[1].Headers.Authorization?.Parameter,
+                Is.EqualTo("connector-token"));
+            Assert.That(handler.Bodies[1], Does.Contain("ola teams"));
+        });
+    }
+
+    private static TeamsAdapter NewAdapter(RSA rsa) =>
+        new(new StubFactory(), Config(rsa));
+
+    private static StaticConfig Config(RSA rsa)
     {
         var key = new RsaSecurityKey(rsa.ExportParameters(false)) { KeyId = "teams-test" };
         var config = new OpenIdConnectConfiguration
@@ -134,7 +171,7 @@ public class TeamsAdapterTests
             Issuer = "https://api.botframework.com",
         };
         config.SigningKeys.Add(key);
-        return new TeamsAdapter(new StubFactory(), new StaticConfig(config));
+        return new StaticConfig(config);
     }
 
     private static string CreateToken(
@@ -173,6 +210,39 @@ public class TeamsAdapterTests
 
         public void RequestRefresh()
         {
+        }
+    }
+
+    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, false);
+    }
+
+    private sealed class CaptureHandler : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+        public List<string> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Bodies.Add(request.Content is null
+                ? string.Empty
+                : await request.Content.ReadAsStringAsync(cancellationToken));
+            Requests.Add(request);
+            if (request.RequestUri!.Host == "login.microsoftonline.com")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"token_type":"Bearer","expires_in":3600,"access_token":"connector-token"}""",
+                        Encoding.UTF8, "application/json"),
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            };
         }
     }
 
