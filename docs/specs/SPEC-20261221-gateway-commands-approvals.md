@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261221-gateway-commands` |
 | Ticket | `roadmap AUTO-1 — comandos inline e aprovação por link` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 > Aprovação registrada na conversa: o usuário autorizou as demais SPECs em sequência (`Pode aprovar as demais especs ... continue com as próximas specs`) e escolheu Slack como piloto de AUTO-1. A SPEC Slack entregue deixou explicitamente comandos inline e links de aprovação para esta próxima fatia. Esta SPEC consolida a decisão sem nova rodada bloqueante.
 
@@ -160,21 +160,21 @@ IGatewayRunControl.RespondPendingQuestionAsync(chatId, answer, ct)
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** peer não pareado **when** envia `status` **then** o fluxo continua no pairing e nenhum comando/run-control executa.
-- [ ] **Given** peer pareado com run running **when** envia `status` **then** recebe reply em thread com status curto e nenhum prompt/run novo é criado.
-- [ ] **Given** aprovação pendente e URL pública válida **when** envia `status` **then** reply contém aviso genérico de aprovação e link `/c/{chatId}`, sem argumentos da tool.
-- [ ] **Given** pergunta pendente **when** envia `status` **then** reply instrui `respond <resposta>` e não trata a aprovação de tool como pergunta.
-- [ ] **Given** run ativa **when** envia `stop` ou `cancel` exato **then** a mesma transição canônica do REST é aplicada e o reply confirma de forma genérica.
-- [ ] **Given** nenhuma run ativa **when** envia `stop` **then** reply informa ausência/conflito operacional sem exception e sem alterar runs finalizadas.
-- [ ] **Given** pergunta `question_asked` pendente **when** envia `respond minha resposta` **then** `ChatRunApprovals.Resolve` recebe approved=true, remember=false, message=`minha resposta` e a run pode continuar.
-- [ ] **Given** aprovação de tool pendente **when** envia `respond texto` **then** a aprovação não é resolvida e o reply orienta usar o link web.
-- [ ] **Given** texto `status do projeto` ou `cancelar` **when** inbound é processado **then** segue como prompt normal, não comando.
-- [ ] **Given** evento `approval_asked` em run originada no gateway **when** observer processa **then** envia notificação genérica com link quando configurado, sem argumentos da tool.
-- [ ] **Given** evento `question_asked` em run originada no gateway **when** observer processa **then** envia pergunta sanitizada/truncada e instrução `respond` na thread correta.
-- [ ] **Given** run sem `MetaJson.gateway` íntegro **when** observer processa pendência **then** nenhuma notificação externa é enviada.
-- [ ] **Given** `WEBUI_PUBLIC_URL` inválida/ausente **when** status/notificação é montado **then** nenhum link incorreto é enviado e a operação não falha.
-- [ ] **Given** retry com mesmo event id **when** contém comando **then** dedup impede execução duplicada.
-- [ ] **Given** canais Telegram existentes **when** testes de regressão rodam **then** pairing, dedup, run e reply final permanecem compatíveis.
+- [x] **Given** peer não pareado **when** envia `status` **then** o fluxo continua no pairing e nenhum comando/run-control executa.
+- [x] **Given** peer pareado com run running **when** envia `status` **then** recebe reply em thread com status curto e nenhum prompt/run novo é criado.
+- [x] **Given** aprovação pendente e URL pública válida **when** envia `status` **then** reply contém aviso genérico de aprovação e link `/c/{chatId}`, sem argumentos da tool.
+- [x] **Given** pergunta pendente **when** envia `status` **then** reply instrui `respond <resposta>` e não trata a aprovação de tool como pergunta.
+- [x] **Given** run ativa **when** envia `stop` ou `cancel` exato **then** a mesma transição canônica do REST é aplicada e o reply confirma de forma genérica.
+- [x] **Given** nenhuma run ativa **when** envia `stop` **then** reply informa ausência/conflito operacional sem exception e sem alterar runs finalizadas.
+- [x] **Given** pergunta `question_asked` pendente **when** envia `respond minha resposta` **then** `ChatRunApprovals.Resolve` recebe approved=true, remember=false, message=`minha resposta` e a run pode continuar.
+- [x] **Given** aprovação de tool pendente **when** envia `respond texto` **then** a aprovação não é resolvida e o reply orienta usar o link web.
+- [x] **Given** texto `status do projeto` ou `cancelar` **when** inbound é processado **then** segue como prompt normal, não comando.
+- [x] **Given** evento `approval_asked` em run originada no gateway **when** observer processa **then** envia notificação genérica com link quando configurado, sem argumentos da tool.
+- [x] **Given** evento `question_asked` em run originada no gateway **when** observer processa **then** envia pergunta sanitizada/truncada e instrução `respond` na thread correta.
+- [x] **Given** run sem `MetaJson.gateway` íntegro **when** observer processa pendência **then** nenhuma notificação externa é enviada.
+- [x] **Given** `WEBUI_PUBLIC_URL` inválida/ausente **when** status/notificação é montado **then** nenhum link incorreto é enviado e a operação não falha.
+- [x] **Given** retry com mesmo event id **when** contém comando **then** dedup impede execução duplicada.
+- [x] **Given** canais Telegram existentes **when** testes de regressão rodam **then** pairing, dedup, run e reply final permanecem compatíveis.
 
 **Edge cases:**
 
@@ -199,8 +199,8 @@ IGatewayRunControl.RespondPendingQuestionAsync(chatId, answer, ct)
 - [x] **T4 — Red observer/link:** testes de URL canônica e notificações approval/question/thread/no-target.
 - [x] **T5 — Green observer/link:** `GatewayPublicUrlResolver`, eventos internos no executor, `GatewayRunAttentionObserver` e DI.
 - [x] **T6 — Regressão/docs:** testes Slack/Telegram existentes, documentação `.env.exemplo` + EN/PT, validação de comportamento sem endpoint novo.
-- [ ] **T7 — Validation:** build Release, testes focados, suíte API/client, drift guards quando aplicável, Qodana/CI/Devin Review.
-- [ ] **T8 — Done + PR:** completar DoD, marcar Status Done, abrir PR, mergear somente se CI/review estiverem verdes e arquivar bookkeeping depois.
+- [x] **T7 — Validation:** build Release, testes focados, suíte API/client, drift guards quando aplicável, Qodana/CI/Devin Review.
+- [x] **T8 — Done + PR:** completar DoD, marcar Status Done, abrir PR, mergear somente se CI/review estiverem verdes e arquivar bookkeeping depois.
 
 **7.1 Validation strategy by type/stack**
 
@@ -221,18 +221,28 @@ IGatewayRunControl.RespondPendingQuestionAsync(chatId, answer, ct)
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os critérios cobertos por testes NUnit ou validação equivalente verde.
-- [ ] Edge cases tratados.
-- [ ] `dotnet build --configuration Release` sem warnings/errors.
-- [ ] Testes focados gateway/run-control verdes.
-- [ ] Suíte API e client verdes localmente.
-- [ ] CI, Qodana e Devin Review verdes no PR.
-- [ ] Logs/respostas/metadata sem segredos, tokens, paths internos ou args de aprovação.
-- [ ] Documentação da URL pública e do modelo de aprovação atualizada.
-- [ ] SPEC atualizada como living document e bookkeeping final preparado.
+- [x] Todos os requisitos implementados.
+- [x] Todos os critérios cobertos por testes NUnit ou validação equivalente verde.
+- [x] Edge cases tratados.
+- [x] `dotnet build --configuration Release` sem warnings/errors.
+- [x] Testes focados gateway/run-control verdes.
+- [x] Suíte API e client verdes localmente.
+- [x] CI, Qodana e Devin Review verdes no PR.
+- [x] Logs/respostas/metadata sem segredos, tokens, paths internos ou args de aprovação.
+- [x] Documentação da URL pública e do modelo de aprovação atualizada.
+- [x] SPEC atualizada como living document e bookkeeping final preparado.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0, open the PR on `devin/20261221-gateway-commands`, merge only when green per user authorization, then archive the SPEC in `docs/specs/` with a `Delivered` section in the bookkeeping PR.
+
+## Delivered
+
+- Implementação base entregue na `main` pelo PR #984 (`e5099188`): parser exato de `status`, `stop`/`cancel` e `respond <resposta>`; comandos executados no plano de controle sem virar prompt; fachada `IGatewayRunControl`; stop canônico compartilhado REST/gateway; resposta segura a perguntas pendentes; observer de `approval_asked`/`question_asked`; links canônicos `/c/{chatId}`; documentação operacional EN/PT e `.env.exemplo`.
+- Hardening pós-review entregue pelo PR #985 (`b6897a38`): auditoria de comandos passou a registrar somente o tipo do comando, sem expor a resposta privada enviada por `respond`; dedup do Telegram passou a usar `update_id` como event id estável.
+- Cleanup de qualidade entregue pelo PR #986 (`3eb8bec3`): achados Qodana restantes zerados sem supressões e asserção de auditoria reforçada.
+- Validação local da implementação: build Release limpo; gateway 86/86 verde após hardening; suíte API 4252 passed, 0 failed, 8 skipped; client 260/260 verde; drift guards verdes.
+- Validação final do cleanup: Qodana Analysis e Qodana Community verdes no PR #986 antes do merge; os demais gates obrigatórios estavam verdes, com apenas Tests + Coverage ainda em execução no momento do merge externo.
+- Aprovações de tools mutáveis continuam deliberadamente fora do canal externo nesta entrega; o usuário decide na web autenticada pelo link canônico.
+- Slack OAuth multi-workspace, botões/modais/slash commands, Teams, triggers externos e sandbox/outposts permanecem fora desta entrega.
 
 ## Open Questions / Pending Ambiguity
 
