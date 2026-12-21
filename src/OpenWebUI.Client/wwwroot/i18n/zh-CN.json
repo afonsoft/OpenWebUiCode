@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "",
   "admin.policies_allowed": " ()",
   "admin.policies_denials": "",
-  "settings.gateway_hint": "外部消息渠道（Telegram/Slack） — 添加机器人凭据，然后通过代码关联对端。",
+  "settings.gateway_hint": "外部消息渠道（Telegram/Slack/Teams） — 添加机器人凭据，然后通过代码关联对端。",
   "settings.gateway_enabled": "",
   "settings.gateway_disabled": "",
   "settings.gateway_none": " gateway 。",

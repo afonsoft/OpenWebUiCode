@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "ポリシーによりされました",
   "admin.policies_allowed": " (マッチなし)",
   "admin.policies_denials": "の",
-  "settings.gateway_hint": "外部メッセージングチャネル（Telegram/Slack） — botの認証情報を追加し、コードでピアを連携します。",
+  "settings.gateway_hint": "外部メッセージングチャネル（Telegram/Slack/Teams） — botの認証情報を追加し、コードでピアを連携します。",
   "settings.gateway_enabled": "",
   "settings.gateway_disabled": "",
   "settings.gateway_none": "ゲートウェイチャネルはまだありません。",

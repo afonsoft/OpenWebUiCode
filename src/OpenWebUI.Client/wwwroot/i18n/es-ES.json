@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "Denegado por política",
   "admin.policies_allowed": "Permitido (sin match)",
   "admin.policies_denials": "Bloqueos recientes",
-  "settings.gateway_hint": "Canales de mensajería externos (Telegram/Slack): añade las credenciales del bot y vincula peers por código.",
+  "settings.gateway_hint": "Canales de mensajería externos (Telegram/Slack/Teams): añade las credenciales del bot y vincula peers por código.",
   "settings.gateway_enabled": "habilitado",
   "settings.gateway_disabled": "deshabilitado",
   "settings.gateway_none": "Aún no hay canales de gateway.",

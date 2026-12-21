@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "Refusé par politique",
   "admin.policies_allowed": "Autorisé (aucun match)",
   "admin.policies_denials": "Blocages récents",
-  "settings.gateway_hint": "Canaux de messagerie externes (Telegram/Slack) — ajoutez les identifiants du bot puis liez les pairs par code.",
+  "settings.gateway_hint": "Canaux de messagerie externes (Telegram/Slack/Teams) — ajoutez les identifiants du bot puis liez les pairs par code.",
   "settings.gateway_enabled": "activé",
   "settings.gateway_disabled": "désactivé",
   "settings.gateway_none": "Aucun canal de passerelle pour le moment.",
