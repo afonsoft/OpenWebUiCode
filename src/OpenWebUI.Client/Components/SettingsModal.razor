@@ -527,7 +527,7 @@
                                     <div class="flex items-center justify-between gap-2 min-h-11">
                                         <div class="min-w-0">
                                             <div class="text-sm truncate">@ch.Platform · @(ch.Enabled ? L["settings.gateway_enabled"] : L["settings.gateway_disabled"]) · @ch.ToolsPolicy</div>
-                                            <div class="text-xs text-gray-400 truncate font-mono">@ch.WebhookUrl</div>
+                                            <div class="text-xs text-gray-400 break-all font-mono">@ch.WebhookUrl</div>
                                         </div>
                                         <button type="button" class="msg-action danger" disabled="@_gwBusy"
                                                 aria-label="@($"{ch.Platform} remove")"
@@ -535,7 +535,7 @@
                                     </div>
                                     @if (ch.SetWebhookHint is not null)
                                     {
-                                        <div class="text-[0.625rem] text-gray-500 truncate font-mono">@ch.SetWebhookHint</div>
+                                        <div class="text-[0.625rem] text-gray-500 break-words font-mono">@ch.SetWebhookHint</div>
                                     }
                                 </div>
                             }

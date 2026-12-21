@@ -907,6 +907,8 @@ public class GatewayInboundTests
             Assert.That(publicPeer.PairingCode, Does.Match("^[0-9]{6}$"));
             Assert.That(_sentBodies.Count(b => b.Contains(
                 publicPeer.PairingCode!)), Is.EqualTo(0));
+            Assert.That(_sentBodies.Any(b => b.Contains("\"channel\":\"C1\"")
+                && b.Contains("mensagem direta")), Is.True);
         }
 
         var dmBody = SlackDirect(

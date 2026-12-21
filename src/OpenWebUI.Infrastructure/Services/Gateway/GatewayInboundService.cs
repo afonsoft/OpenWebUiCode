@@ -231,14 +231,17 @@ public sealed class GatewayInboundService(
         var code = await pairing.EnsureCodeAsync(peer, ct);
         await db.SaveChangesAsync(ct);
         string? sendError = null;
-        if (botToken is not null && code is not null && inbound.IsDirectMessage)
+        if (botToken is not null && code is not null)
         {
+            var text = inbound.IsDirectMessage
+                ? $"Seu código de pareamento é {code} (válido por "
+                  + $"{await config.GetAsync("agent.gateway.pairingTtlMinutes", GatewayPairingService.DefaultTtlMinutes, ct)} min). "
+                  + "Informe-o em Settings → Gateway na web UI."
+                : "Para parear com segurança, fale comigo por mensagem direta (DM); "
+                  + "não envio códigos em canais públicos.";
             var send = await adapter.SendReplyAsync(channel,
                 new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
-                $"Seu código de pareamento é {code} (válido por "
-                + $"{await config.GetAsync("agent.gateway.pairingTtlMinutes", GatewayPairingService.DefaultTtlMinutes, ct)} min). "
-                + "Informe-o em Settings → Gateway na web UI.",
-                botToken, ct);
+                text, botToken, ct);
             sendError = send.Ok ? null : send.Error;
         }
         await AuditAsync(new AuditInfo(channel.Id, peer.Id, "in", "pairing", inbound.MessageId, null, Excerpt(inbound.Text), sendError), ct);

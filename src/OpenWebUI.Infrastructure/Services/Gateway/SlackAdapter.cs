@@ -42,6 +42,7 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
     {
         if (string.IsNullOrWhiteSpace(verificationSecret)
             || string.IsNullOrWhiteSpace(signatureValue)
+            || !signatureValue.StartsWith("v0=", StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(timestampValue)
             || !long.TryParse(timestampValue, NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var timestamp))
@@ -59,7 +60,7 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
         var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(
             $"v0:{timestampValue}:{rawBody}"));
         var expected = "v0=" + Convert.ToHexString(hash).ToLowerInvariant();
-        var actual = signatureValue.ToLowerInvariant();
+        var actual = "v0=" + signatureValue[3..].ToLowerInvariant();
         var expectedBytes = Encoding.UTF8.GetBytes(expected);
         var actualBytes = Encoding.UTF8.GetBytes(actual);
         return expectedBytes.Length == actualBytes.Length

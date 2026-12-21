@@ -68,6 +68,7 @@ public class SlackAdapterTests
             Assert.That(adapter.VerifySignature(Channel(), sig, old, Secret, Body), Is.False);
             Assert.That(adapter.VerifySignature(Channel(), sig, future, Secret, Body), Is.False);
             Assert.That(adapter.VerifySignature(Channel(), "v0=00", ts, Secret, Body), Is.False);
+            Assert.That(adapter.VerifySignature(Channel(), sig.Replace("v0=", "V0="), ts, Secret, Body), Is.False);
         });
     }
 
