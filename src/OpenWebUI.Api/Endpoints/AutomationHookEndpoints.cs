@@ -118,7 +118,11 @@ public static class AutomationHookEndpoints
     private static IResult? ValidatePipelineRequest(
         AutomationHookCreateRequest? request, string provider)
     {
-        var pipeline = OrNull(request?.Pipeline)?.Trim().ToLowerInvariant();
+        if (request is null)
+        {
+            return null;
+        }
+        var pipeline = OrNull(request.Pipeline)?.Trim().ToLowerInvariant();
         if (pipeline is null)
         {
             return null;
@@ -131,15 +135,15 @@ public static class AutomationHookEndpoints
         {
             return Results.BadRequest(new { detail = "pr-review exige provider 'github'." });
         }
-        if (string.IsNullOrWhiteSpace(request?.Secret))
+        if (string.IsNullOrWhiteSpace(request.Secret))
         {
             return Results.BadRequest(new { detail = "pr-review exige secret HMAC." });
         }
-        if (!IsValidRepoSlug(request?.RepoSlug))
+        if (!IsValidRepoSlug(request.RepoSlug))
         {
             return Results.BadRequest(new { detail = "pr-review exige repoSlug owner/repo válido." });
         }
-        if (string.IsNullOrWhiteSpace(request?.ModelId))
+        if (string.IsNullOrWhiteSpace(request.ModelId))
         {
             return Results.BadRequest(new { detail = "pr-review exige modelId." });
         }
@@ -149,7 +153,7 @@ public static class AutomationHookEndpoints
         }
         if (request.Events is { Length: > 0 } events
             && !(events.Length == 1
-                && events[0]?.Equals("pull_request", StringComparison.OrdinalIgnoreCase) == true))
+                && string.Equals(events[0], "pull_request", StringComparison.OrdinalIgnoreCase)))
         {
             return Results.BadRequest(new { detail = "pr-review aceita apenas o evento pull_request." });
         }
@@ -172,9 +176,9 @@ public static class AutomationHookEndpoints
 
     /// <summary>Slug GitHub <c>owner/repo</c> com caracteres seguros.</summary>
     private static bool IsValidRepoSlug(string? slug) =>
-        slug?.Split('/') is [var owner, var repo]
-        && owner.Length is > 0 and <= 100
-        && repo.Length is > 0 and <= 100
+        slug?.Split('/') is [
+            { Length: > 0 and <= 100 } owner,
+            { Length: > 0 and <= 100 } repo]
         && owner.Concat(repo).All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
     /// <summary>Resposta pública do hook, incluindo metadados de pipeline quando presentes.</summary>
@@ -581,7 +585,7 @@ public static class AutomationHookEndpoints
             return false;
         }
         value = element.GetString() ?? string.Empty;
-        return value.Length > 0 && value.Length <= 512;
+        return value.Length is > 0 and <= 512;
     }
 
     /// <summary>Extrai inteiro estritamente positivo sem aceitar texto/decimal.</summary>
@@ -661,7 +665,17 @@ public static class AutomationHookEndpoints
     /// <summary>Serializa metadata validada já mascarando padrões conhecidos de segredo.</summary>
     private static string SerializePrReviewMeta(PullRequestReviewMeta meta, AutomationHook hook) =>
         SecretScrubber.Scrub(
-            JsonSerializer.Serialize(meta, JsonOptions),
+            JsonSerializer.Serialize(new
+            {
+                action = meta.Action,
+                repo = meta.Repo,
+                number = meta.Number,
+                headSha = meta.HeadSha,
+                baseSha = meta.BaseSha,
+                headRef = meta.HeadRef,
+                baseRef = meta.BaseRef,
+                labels = meta.Labels,
+            }, JsonOptions),
             hook.Secret is null ? null : [hook.Secret])
             ?? string.Empty;
 

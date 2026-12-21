@@ -130,9 +130,8 @@ public sealed record WorkspacePullCommentResponse(
 /// <summary>Comentário de issue/PR retornado pela API do GitHub.</summary>
 /// <param name="Id">Id numérico estável do comentário.</param>
 /// <param name="Body">Corpo markdown.</param>
-/// <param name="Url">URL web do comentário.</param>
 /// <param name="Author">Login do autor do comentário.</param>
-public sealed record GitHubIssueCommentResponse(long Id, string? Body, string? Url, string? Author);
+public sealed record GitHubIssueCommentResponse(long Id, string? Body, string? Author);
 
 /// <summary>Resultado da listagem de comentários de um PR.</summary>
 /// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
@@ -144,8 +143,7 @@ public sealed record GitHubIssueCommentListResponse(
 /// <summary>Resultado de update de comentário existente.</summary>
 /// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
 /// <param name="NeedsToken">true quando falta (ou expirou) o PAT.</param>
-/// <param name="NotFound">true quando o comentário/PR não existe.</param>
 /// <param name="Success">true quando a mutação foi aceita.</param>
 /// <param name="Url">URL web do comentário atualizado.</param>
 public sealed record GitHubIssueCommentMutationResponse(
-    bool Github, bool NeedsToken, bool NotFound, bool Success, string? Url);
+    bool Github, bool NeedsToken, bool Success, string? Url);

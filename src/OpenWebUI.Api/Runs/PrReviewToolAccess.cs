@@ -56,8 +56,9 @@ internal static class PrReviewToolAccess
             {
                 return target;
             }
+            var currentRunId = runId;
             runId = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == runId)
+                .Where(r => r.Id == currentRunId)
                 .Select(r => r.ParentRunId)
                 .FirstOrDefaultAsync(ct);
         }
@@ -65,7 +66,7 @@ internal static class PrReviewToolAccess
     }
 
     /// <summary>Extrai somente o número estruturado da metadata kv; metadata inválida não confina.</summary>
-    internal static bool TryTargetNumber(string? metadataJson, out int targetNumber)
+    private static bool TryTargetNumber(string? metadataJson, out int targetNumber)
     {
         targetNumber = 0;
         if (string.IsNullOrWhiteSpace(metadataJson))

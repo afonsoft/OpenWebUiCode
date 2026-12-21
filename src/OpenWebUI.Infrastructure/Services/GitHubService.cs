@@ -465,8 +465,7 @@ public sealed class GitHubService(
                         && id.TryGetInt64(out var commentId))
                     {
                         comments.Add(new GitHubIssueCommentResponse(
-                            commentId, GetString(item, "body"), GetString(item, "html_url"),
-                            GetNestedString(item, "user", "login")));
+                            commentId, GetString(item, "body"), GetNestedString(item, "user", "login")));
                     }
                 }
                 if (doc.RootElement.GetArrayLength() < 100)
@@ -489,7 +488,7 @@ public sealed class GitHubService(
         var token = await GetTokenAsync(userId, ct);
         if (token is null)
         {
-            return new GitHubIssueCommentMutationResponse(false, true, false, false, null);
+            return new GitHubIssueCommentMutationResponse(false, true, false, null);
         }
         try
         {
@@ -498,22 +497,22 @@ public sealed class GitHubService(
                 $"{ApiBase}/repos/{owner}/{repo}/issues/comments/{commentId}", ct, content);
             if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                return new GitHubIssueCommentMutationResponse(false, true, false, false, null);
+                return new GitHubIssueCommentMutationResponse(false, true, false, null);
             }
             if (status is HttpStatusCode.NotFound)
             {
-                return new GitHubIssueCommentMutationResponse(true, false, true, false, null);
+                return new GitHubIssueCommentMutationResponse(true, false, false, null);
             }
             if (doc is null)
             {
-                return new GitHubIssueCommentMutationResponse(false, false, false, false, null);
+                return new GitHubIssueCommentMutationResponse(false, false, false, null);
             }
             return new GitHubIssueCommentMutationResponse(
-                true, false, false, true, GetString(doc.RootElement, "html_url"));
+                true, false, true, GetString(doc.RootElement, "html_url"));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new GitHubIssueCommentMutationResponse(false, false, false, false, null);
+            return new GitHubIssueCommentMutationResponse(false, false, false, null);
         }
     }
 

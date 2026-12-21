@@ -80,7 +80,7 @@ public class AutomationHookPrReviewTests
         {
             Assert.That(hook?.Pipeline, Is.EqualTo("pr-review"));
             Assert.That(hook?.ModelId, Is.EqualTo("openai:gpt-test"));
-            Assert.That(hook?.Labels, Is.EqualTo(new[] { "ready-for-review" }));
+            Assert.That(hook?.Labels, Is.EqualTo((string[])["ready-for-review"]));
             Assert.That(eventsJson, Does.Contain("pull_request"));
         });
     }
@@ -380,10 +380,8 @@ public class AutomationHookPrReviewTests
             builder.ConfigureServices(services =>
                 services.AddSingleton<IChatRunDispatcher>(new RejectingDispatcher())));
         using var rejectingClient = rejectingFactory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, hook.Url)
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, hook.Url);
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
         request.Headers.TryAddWithoutValidation("X-GitHub-Event", "pull_request");
         request.Headers.TryAddWithoutValidation("X-GitHub-Delivery", "pr-queue-full");
         request.Headers.TryAddWithoutValidation("X-Hub-Signature-256", Sign("segredo", payload));

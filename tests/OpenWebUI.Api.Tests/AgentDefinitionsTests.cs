@@ -982,9 +982,9 @@ public class AgentDefinitionsTests
                 new System.Text.Json.JsonSerializerOptions(
                     System.Text.Json.JsonSerializerDefaults.Web));
         var spawns = await Config().GetAsync<string?>(
-            $"r:{childRun.Id}:agent.spawns", null, default);
+            $"r:{childRun.Id}:agent.spawns", null);
         var depth = await Config().GetAsync<int?>(
-            $"r:{childRun.Id}:agent.depth", null, default);
+            $"r:{childRun.Id}:agent.depth", null);
         Assert.Multiple(() =>
         {
             // Com spawns + maxDepth>0: o filho mantém delegate_task.
@@ -1032,7 +1032,7 @@ public class AgentDefinitionsTests
         var ctx = new BuiltinToolContext("u1", null, null, _root, _root);
         var args = System.Text.Json.JsonDocument.Parse("""{"prompt":"  "}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("'prompt'"));
     }
@@ -1047,7 +1047,7 @@ public class AgentDefinitionsTests
         var args = System.Text.Json.JsonDocument.Parse(
             """{"prompt":"livre","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("revisor"));
     }

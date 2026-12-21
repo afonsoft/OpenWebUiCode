@@ -59,17 +59,17 @@ public class PrReviewRunNotifierIntegrationTests
             ValidOutput("[click](javascript:alert(1))")), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
             Assert.That(artifact.ArtifactKey, Is.EqualTo("pr-review:h1:7"));
             Assert.That(artifact.Type, Is.EqualTo("pr-review"));
             Assert.That(artifact.Version, Is.EqualTo(1));
-            Assert.That(metadata.RootElement.GetProperty("parseStatus").GetString(), Is.EqualTo("success"));
-            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
-            Assert.That(metadata.RootElement.GetProperty("diffSha256").GetString(), Has.Length.EqualTo(64));
-            Assert.That(metadata.RootElement.GetProperty("diffTruncated").GetBoolean(), Is.False);
-            Assert.That(metadata.RootElement.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("success"));
+            Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
+            Assert.That(metadata.GetProperty("diffSha256").GetString(), Has.Length.EqualTo(64));
+            Assert.That(metadata.GetProperty("diffTruncated").GetBoolean(), Is.False);
+            Assert.That(metadata.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.EqualTo(1));
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.CommentBody, Does.Contain("openwebui-pr-review"));
             Assert.That(github.CommentBody, Does.Not.Contain("](javascript:"));
@@ -95,13 +95,13 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifacts = await _db.RunArtifacts.AsNoTracking()
             .OrderBy(a => a.Version).ToListAsync();
-        using var metadata = JsonDocument.Parse(artifacts[^1].MetadataJson);
+        var metadata = MetadataJson(artifacts[^1].MetadataJson);
         Assert.Multiple(() =>
         {
             Assert.That(artifacts, Has.Count.EqualTo(2));
             Assert.That(artifacts[0].Status, Is.EqualTo(RunArtifactStatus.Superseded));
             Assert.That(artifacts[1].Version, Is.EqualTo(2));
-            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("updated"));
+            Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("updated"));
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.Patches, Is.EqualTo(1));
             Assert.That(github.CommentBody, Does.Contain("segundo"));
@@ -122,11 +122,11 @@ public class PrReviewRunNotifierIntegrationTests
             "não é json"), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
-            Assert.That(metadata.RootElement.GetProperty("parseStatus").GetString(), Is.EqualTo("failed"));
-            Assert.That(metadata.RootElement.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.EqualTo(0));
+            Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("failed"));
+            Assert.That(metadata.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.EqualTo(0));
             Assert.That(github.CommentBody, Does.Contain("parse"));
             Assert.That(github.CommentBody, Does.Not.Contain("Null no caminho feliz"));
         });
@@ -150,10 +150,10 @@ public class PrReviewRunNotifierIntegrationTests
             ValidOutput("antigo")), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
-            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("skipped-stale"));
+            Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("skipped-stale"));
             Assert.That(github.Posts, Is.EqualTo(0));
             Assert.That(github.Patches, Is.EqualTo(0));
             Assert.That(github.CommentBody, Does.Contain("novo"));
@@ -175,12 +175,12 @@ public class PrReviewRunNotifierIntegrationTests
             "modelo indisponível", null), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
-            Assert.That(metadata.RootElement.GetProperty("parseStatus").GetString(), Is.EqualTo("not-run"));
-            Assert.That(metadata.RootElement.GetProperty("runError").GetString(), Is.EqualTo("modelo indisponível"));
-            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
+            Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("not-run"));
+            Assert.That(metadata.GetProperty("runError").GetString(), Is.EqualTo("modelo indisponível"));
+            Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
             Assert.That(github.CommentBody, Does.Contain("run failed"));
             Assert.That(github.CommentBody, Does.Contain("modelo indisponível"));
         });
@@ -270,11 +270,11 @@ public class PrReviewRunNotifierIntegrationTests
             ValidOutput("cobertura")), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
-            Assert.That(metadata.RootElement.GetProperty("coverageUnavailable").GetBoolean(), Is.True);
-            Assert.That(metadata.RootElement.GetProperty("diffSha256").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(metadata.GetProperty("coverageUnavailable").GetBoolean(), Is.True);
+            Assert.That(metadata.GetProperty("diffSha256").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(github.CommentBody, Does.Contain("coverage unavailable"));
         });
     }
@@ -294,10 +294,10 @@ public class PrReviewRunNotifierIntegrationTests
             ValidOutput("truncado")), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
-            Assert.That(metadata.RootElement.GetProperty("diffTruncated").GetBoolean(), Is.True);
+            Assert.That(metadata.GetProperty("diffTruncated").GetBoolean(), Is.True);
             Assert.That(github.CommentBody, Does.Contain("diff truncated"));
         });
     }
@@ -316,11 +316,11 @@ public class PrReviewRunNotifierIntegrationTests
             ValidOutput("falha github")), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
-            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("failed"));
-            Assert.That(metadata.RootElement.GetProperty("publicationError").GetString(),
+            Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("failed"));
+            Assert.That(metadata.GetProperty("publicationError").GetString(),
                 Is.EqualTo("github list comments falhou"));
             Assert.That(github.Posts, Is.EqualTo(0));
         });
@@ -404,10 +404,10 @@ public class PrReviewRunNotifierIntegrationTests
             ValidOutput("legitimo")), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        using var metadata = JsonDocument.Parse(artifact.MetadataJson);
+        var metadata = MetadataJson(artifact.MetadataJson);
         Assert.Multiple(() =>
         {
-            Assert.That(metadata.RootElement.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
+            Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.Patches, Is.Zero);
         });
@@ -433,6 +433,12 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(github.CommentBody, Does.Not.Contain("](https://evil.example)"));
             Assert.That(github.CommentBody, Does.Not.Contain('‮'));
         });
+    }
+
+    private static JsonElement MetadataJson(string metadataJson)
+    {
+        using var doc = JsonDocument.Parse(metadataJson);
+        return doc.RootElement.Clone();
     }
 
     private PrReviewRunNotifier CriarNotifier(PrReviewGitHubStub github) =>
@@ -506,10 +512,10 @@ public class PrReviewRunNotifierIntegrationTests
         public string? CommentBody { get; set; }
         public int Posts { get; private set; }
         public int Patches { get; private set; }
-        public bool FailDiff { get; set; }
-        public bool ForceHundredFiles { get; set; }
-        public bool FailComments { get; set; }
-        public string CommentAuthor { get; set; } = "reviewer-bot";
+        public bool FailDiff { get; init; }
+        public bool ForceHundredFiles { get; init; }
+        public bool FailComments { get; init; }
+        public string CommentAuthor { get; init; } = "reviewer-bot";
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
