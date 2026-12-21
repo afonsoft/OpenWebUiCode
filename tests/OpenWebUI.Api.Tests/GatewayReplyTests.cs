@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
@@ -60,8 +61,10 @@ public class GatewayReplyTests
         var secrets = new UserSecretsService(config, new TestSecretProtector());
         var spy = new SpyAdapter(platform);
         var pairing = new GatewayPairingService(db, config);
+        var publicUrl = new GatewayPublicUrlResolver(
+            new ConfigurationBuilder().Build());
         var inbound = new GatewayInboundService(
-            db, [spy], pairing, secrets, config, new NullDispatcher());
+            db, [spy], pairing, secrets, config, new NullDispatcher(), publicUrl);
         var svc = new GatewayReplyService(
             db, [spy], inbound, NullLogger<GatewayReplyService>.Instance);
 

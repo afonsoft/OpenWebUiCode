@@ -37,7 +37,9 @@ public sealed class GatewayInboundService(
     GatewayPairingService pairing,
     UserSecretsService secrets,
     ConfigService config,
-    IChatRunDispatcher dispatcher)
+    IChatRunDispatcher dispatcher,
+    GatewayPublicUrlResolver publicUrl,
+    IGatewayRunControl? runControl = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -111,6 +113,13 @@ public sealed class GatewayInboundService(
         if (peer.PairedUserId is null)
         {
             await HandlePairingAsync(channel, peer, inbound, adapter, botToken, ct);
+            return GatewayInboundResult.Ok;
+        }
+
+        if (GatewayCommandParser.Parse(inbound.Text) is { } command)
+        {
+            await HandleCommandAsync(
+                channel, peer, inbound, command, adapter, botToken, ct);
             return GatewayInboundResult.Ok;
         }
 
@@ -248,6 +257,75 @@ public sealed class GatewayInboundService(
             sendError = send.Ok ? null : send.Error;
         }
         await AuditAsync(new AuditInfo(channel.Id, peer.Id, "in", "pairing", inbound.MessageId, null, Excerpt(inbound.Text), sendError), ct);
+    }
+
+    /// <summary>Executa comando operacional sem transformar o texto em prompt/model input.</summary>
+    private async Task HandleCommandAsync(
+        GatewayChannel channel, GatewayPeer peer,
+        GatewayInboundMessage inbound, GatewayCommand command,
+        IGatewayAdapter adapter, string? botToken, CancellationToken ct)
+    {
+        var chatId = await db.GatewaySessions.AsNoTracking()
+            .Where(s => s.PeerId == peer.Id)
+            .Select(s => s.ChatId)
+            .FirstOrDefaultAsync(ct);
+        var text = await CommandTextAsync(command, chatId, ct);
+        string? sendError = null;
+        if (botToken is not null)
+        {
+            var send = await adapter.SendReplyAsync(channel,
+                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
+                text, botToken, ct);
+            sendError = send.Ok ? null : send.Error;
+        }
+        await AuditAsync(new AuditInfo(
+            channel.Id, peer.Id, "in", "command", inbound.MessageId,
+            null, Excerpt(inbound.Text), sendError), ct);
+    }
+
+    /// <summary>Resolve o texto sanitizado do comando via fachada de run-control.</summary>
+    private async Task<string> CommandTextAsync(
+        GatewayCommand command, string? chatId, CancellationToken ct)
+    {
+        if (command.Kind == GatewayCommandKind.Invalid)
+        {
+            return "Use: respond <resposta>";
+        }
+        if (runControl is null || chatId is null)
+        {
+            return "Nenhuma run ativa nesta conversa.";
+        }
+        if (command.Kind == GatewayCommandKind.Stop)
+        {
+            return (await runControl.StopActiveAsync(chatId, ct)).Message;
+        }
+        if (command.Kind == GatewayCommandKind.Respond)
+        {
+            return (await runControl.RespondPendingQuestionAsync(
+                chatId, command.Answer ?? string.Empty, ct)).Message;
+        }
+
+        var snapshot = await runControl.GetSnapshotAsync(chatId, ct);
+        if (snapshot is null)
+        {
+            return "Nenhuma run ativa nesta conversa.";
+        }
+        var text = snapshot.IsActive
+            ? $"Run {snapshot.Status} (modelo {snapshot.Model})."
+            : $"Nenhuma run ativa nesta conversa. Última run: {snapshot.Status}.";
+        if (snapshot.HasPendingApproval)
+        {
+            text += " Há uma aprovação pendente; por segurança, decida na web UI.";
+        }
+        if (snapshot.HasPendingQuestion)
+        {
+            text += " Há uma pergunta pendente; responda com: respond <resposta>";
+        }
+        if (publicUrl.ChatUrl(chatId) is { } link)
+        {
+            text += " Abrir conversa: " + link;
+        }
+        return text;
     }
 
     /// <summary>Chat da sessão do peer — cria chat+session na primeira mensagem.</summary>

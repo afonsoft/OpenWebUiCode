@@ -3891,6 +3891,11 @@ public sealed class ChatRunExecutor(
             call.Id, call.Name, kind, argsPreview, canRemember);
         broadcaster.Publish(run.Id,
             $"event: approval_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
+        await runBus.PublishAsync(
+            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+                run.Id, run.ChatId, run.UserId, "run.approval_asked",
+                JsonSerializer.Serialize(asked, JsonOptions)),
+            ct);
         await KickAdvisorAsync(run, "pause", builtinContext, ct);
         var result = await WaitApprovalAsync(
             new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
@@ -3957,6 +3962,11 @@ public sealed class ChatRunExecutor(
                 ["Executar o plano", "Continuar planejando"], false);
             broadcaster.Publish(run.Id,
                 $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
+            await runBus.PublishAsync(
+                new OpenWebUI.Application.Interfaces.AgentRunEvent(
+                    run.Id, run.ChatId, run.UserId, "run.question_asked",
+                    JsonSerializer.Serialize(asked, JsonOptions)),
+                ct);
             var result = await WaitApprovalAsync(
                 new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
                     "*", asked, run.UserId), ct);
@@ -4052,6 +4062,11 @@ public sealed class ChatRunExecutor(
             "builtin:ask_user");
         broadcaster.Publish(run.Id,
             $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
+        await runBus.PublishAsync(
+            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+                run.Id, run.ChatId, run.UserId, "run.question_asked",
+                JsonSerializer.Serialize(asked, JsonOptions)),
+            ct);
 
         var result = await WaitApprovalAsync(
             new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,

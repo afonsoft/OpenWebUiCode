@@ -137,6 +137,9 @@ builder.Services.AddSingleton<ChatRunPauses>();
 builder.Services.AddSingleton<ChatRunDispatcher>();
 builder.Services.AddSingleton<IChatRunDispatcher>(
     sp => sp.GetRequiredService<ChatRunDispatcher>());
+builder.Services.AddScoped<ChatRunControlService>();
+builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IGatewayRunControl,
+    GatewayRunControl>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ChatRunDispatcher>());
 builder.Services.AddScoped<ChatRunPipelineDeps>();
 builder.Services.AddScoped<ChatRunToolsDeps>();
@@ -287,6 +290,9 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAda
     OpenWebUI.Infrastructure.Services.Gateway.SlackAdapter>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayPairingService>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayInboundService>();
+builder.Services.AddSingleton<OpenWebUI.Infrastructure.Services.Gateway.GatewayPublicUrlResolver>();
+builder.Services.AddScoped<IAgentRunObserver,
+    OpenWebUI.Infrastructure.Services.Gateway.GatewayRunAttentionObserver>();
 builder.Services.AddScoped<IChatRunNotifier,
     OpenWebUI.Infrastructure.Services.Gateway.GatewayReplyService>();
 builder.Services.AddHttpClient("gateway");

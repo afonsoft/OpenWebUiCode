@@ -82,8 +82,10 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
             var name = ReadSenderName(msg);
             var messageId = msg.TryGetProperty("message_id", out var mid)
                 ? mid.ToString() : null;
+            var eventId = root.TryGetProperty("update_id", out var updateId)
+                ? updateId.ToString() : null;
             return new GatewayInboundMessage(
-                chatId, userId, name, text, messageId);
+                chatId, userId, name, text, messageId, eventId);
         }
         catch (JsonException)
         {
