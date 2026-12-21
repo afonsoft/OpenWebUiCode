@@ -36,11 +36,10 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
     public string TimestampHeader => "X-Slack-Request-Timestamp";
 
     /// <inheritdoc />
-    public async Task<bool> VerifySignatureAsync(
+    public Task<bool> VerifySignatureAsync(
         GatewayChannel channel, string? signatureValue, string? timestampValue,
         string? verificationSecret, string rawBody)
     {
-        await Task.CompletedTask;
         if (string.IsNullOrWhiteSpace(verificationSecret)
             || string.IsNullOrWhiteSpace(signatureValue)
             || !signatureValue.StartsWith("v0=", StringComparison.Ordinal)
@@ -48,12 +47,12 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
             || !long.TryParse(timestampValue, NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var timestamp))
         {
-            return false;
+            return Task.FromResult(false);
         }
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (Math.Abs(now - timestamp) > MaxTimestampSkewSeconds)
         {
-            return false;
+            return Task.FromResult(false);
         }
 
         using var hmac = new HMACSHA256(
@@ -64,8 +63,8 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
         var actual = "v0=" + signatureValue[3..].ToLowerInvariant();
         var expectedBytes = Encoding.UTF8.GetBytes(expected);
         var actualBytes = Encoding.UTF8.GetBytes(actual);
-        return expectedBytes.Length == actualBytes.Length
-            && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
+        return Task.FromResult(expectedBytes.Length == actualBytes.Length
+            && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes));
     }
 
     /// <inheritdoc />

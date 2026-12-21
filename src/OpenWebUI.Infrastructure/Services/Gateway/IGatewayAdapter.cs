@@ -11,6 +11,7 @@ namespace OpenWebUI.Infrastructure.Services.Gateway;
 /// <param name="EventId">Id externo do evento entregue pela plataforma, quando existir.</param>
 /// <param name="ThreadId">Thread raiz da resposta, quando a plataforma usa threads.</param>
 /// <param name="IsDirectMessage">True quando a conversa é direta com o bot.</param>
+/// <param name="ServiceUrl">Endpoint regional Bot Connector recebido na Activity, quando aplicável.</param>
 public sealed record GatewayInboundMessage(
     string ExternalChatId, string ExternalUserId, string? ExternalName,
     string Text, string? MessageId, string? EventId = null,
@@ -20,6 +21,7 @@ public sealed record GatewayInboundMessage(
 /// <summary>Destino normalizado de uma resposta da plataforma.</summary>
 /// <param name="ExternalChatId">Chat/conversa na plataforma.</param>
 /// <param name="ThreadId">Thread raiz, quando aplicável.</param>
+/// <param name="ServiceUrl">Endpoint regional Bot Connector persistido do inbound, quando aplicável.</param>
 public sealed record GatewayReplyTarget(
     string ExternalChatId, string? ThreadId = null, string? ServiceUrl = null);
 
