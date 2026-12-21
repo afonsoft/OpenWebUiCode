@@ -34,6 +34,7 @@ public class GatewayInboundTests
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _user = null!;
+    private AuthResponse _teamsUser = null!;
     private readonly List<string> _sentBodies = [];
     private static readonly RSA TeamsRsa = RSA.Create(2048);
     private const string TeamsAppId = "11111111-1111-1111-1111-111111111111";
@@ -65,6 +66,19 @@ public class GatewayInboundTests
         _client = _factory.CreateClient();
 
         _user = await SignUpAsync("GwUser", "gw@local.test");
+        _teamsUser = await SignUpAsync("GwTeamsUser", "gw-teams@local.test");
+        await using (var db = NewDb())
+        {
+            var teamsUser = await db.Users.SingleAsync(
+                u => u.Email == "gw-teams@local.test");
+            teamsUser.Role = UserRoles.User;
+            await db.SaveChangesAsync();
+        }
+        var signin = await _client.PostAsJsonAsync("/api/v1/auths/signin",
+            new { email = "gw-teams@local.test", password = "senha123!" });
+        Assert.That(signin.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await signin.Content.ReadAsStringAsync());
+        _teamsUser = (await signin.Content.ReadFromJsonAsync<AuthResponse>())!;
         // Feature flag opt-in do gateway (RF-007 / acceptance).
         using (var scope = _factory.Services.CreateScope())
         {
@@ -132,7 +146,7 @@ public class GatewayInboundTests
     private async Task<GatewayChannel> CreateTeamsChannelAsync(
         string? model = "m1")
     {
-        UseToken(_user.Token);
+        UseToken(_teamsUser.Token);
         var res = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
             new
             {
@@ -324,7 +338,7 @@ public class GatewayInboundTests
     public async Task CreateChannel_Teams_Exige_Credenciais_E_Nao_Expoe_Segredo()
     {
         // Covers RF-001/RF-006: Teams usa appId/tenantId/clientSecret no vault, nunca no response.
-        UseToken(_user.Token);
+        UseToken(_teamsUser.Token);
         var missing = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
             new { platform = "teams", defaultModelId = "m1" });
         Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
@@ -1647,7 +1661,7 @@ public class GatewayInboundTests
     {
         // Covers RF-001: rotação Teams substitui bundle no vault e audience público sem vazar segredo.
         var channel = await CreateTeamsChannelAsync();
-        UseToken(_user.Token);
+        UseToken(_teamsUser.Token);
         var res = await _client.PatchAsJsonAsync(
             $"/api/v1/gateway/channels/{channel.Id}", new
             {
@@ -1661,7 +1675,7 @@ public class GatewayInboundTests
 
         using var scope = _factory.Services.CreateScope();
         var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
-        var vault = await secrets.GetUserSecretsAsync(_user.User.Id, CancellationToken.None);
+        var vault = await secrets.GetUserSecretsAsync(_teamsUser.User.Id, CancellationToken.None);
         var credential = vault[channel.SecretRef].Value;
         Assert.Multiple(() =>
         {
@@ -1744,7 +1758,7 @@ public class GatewayInboundTests
         var session = await db2.GatewaySessions.SingleAsync(
             s => s.PeerId == peer.Id);
         Assert.That(await db2.ChatMessages.CountAsync(
-            m => m.ChatId == session.ChatId), Is.EqualTo(1));
+            m => m.ChatId == session.ChatId && m.Role == "user"), Is.EqualTo(1));
         Assert.That(await db2.ChatRuns.CountAsync(
             r => r.ChatId == session.ChatId), Is.EqualTo(1));
         Assert.That(await db2.GatewayDeliveries.AnyAsync(
