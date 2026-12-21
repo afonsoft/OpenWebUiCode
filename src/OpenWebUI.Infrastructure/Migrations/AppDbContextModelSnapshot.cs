@@ -1821,6 +1821,33 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.ToTable("GatewayDeliveries");
                 });
 
+            modelBuilder.Entity("OpenWebUI.Domain.GatewayInboundEvent", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChannelId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EventId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId", "EventId")
+                        .IsUnique();
+
+                    b.ToTable("GatewayInboundEvents");
+                });
+
             modelBuilder.Entity("OpenWebUI.Domain.GatewayPeer", b =>
                 {
                     b.Property<string>("Id")

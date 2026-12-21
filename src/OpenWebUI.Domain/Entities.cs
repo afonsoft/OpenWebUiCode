@@ -2625,6 +2625,30 @@ public class GatewaySession
 }
 
 /// <summary>
+/// Evento inbound já aceito pelo gateway, usado para idempotência de retries
+/// da plataforma (ex.: Slack <c>event_id</c>). A unicidade por
+/// (canal,evento) é enforce no banco e o processamento acontece só após a
+/// reserva.
+/// </summary>
+public class GatewayInboundEvent
+{
+    /// <summary>Identificador único (Guid).</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Canal que recebeu o evento.</summary>
+    public string ChannelId { get; set; } = string.Empty;
+
+    /// <summary>Id único do evento na plataforma.</summary>
+    public string EventId { get; set; } = string.Empty;
+
+    /// <summary>Id da mensagem na plataforma, quando presente.</summary>
+    public string? MessageId { get; set; }
+
+    /// <summary>Reserva/processamento (epoch seconds).</summary>
+    public long CreatedAt { get; set; }
+}
+
+/// <summary>
 /// Auditoria de entregas do gateway (mesmo espírito de
 /// <c>AutomationHookDelivery</c>): direção in/out, status e trecho.
 /// </summary>

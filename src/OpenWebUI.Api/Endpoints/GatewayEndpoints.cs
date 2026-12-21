@@ -256,6 +256,8 @@ public static class GatewayEndpoints
             .Where(p => p.ChannelId == channel.Id).Select(p => p.Id);
         await db.GatewayDeliveries.Where(d => d.ChannelId == channel.Id)
             .ExecuteDeleteAsync(ct);
+        await db.GatewayInboundEvents.Where(e => e.ChannelId == channel.Id)
+            .ExecuteDeleteAsync(ct);
         await db.GatewaySessions.Where(s => peerIds.Contains(s.PeerId))
             .ExecuteDeleteAsync(ct);
         await db.GatewayPeers.Where(p => p.ChannelId == channel.Id)

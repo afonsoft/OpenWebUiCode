@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using OpenWebUI.Application.Interfaces;
@@ -76,8 +77,12 @@ public sealed class GatewayReplyService(
                     "secretRef do bot não resolvido"), cancellationToken);
             return;
         }
+        var metaJson = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.RunId)
+            .Select(r => r.MetaJson)
+            .FirstOrDefaultAsync(cancellationToken);
         var send = await adapter.SendReplyAsync(
-            channel, new GatewayReplyTarget(peer.ExternalChatId), text,
+            channel, ResolveReplyTarget(peer, metaJson), text,
             botToken, cancellationToken);
         if (!send.Ok)
         {
@@ -91,6 +96,37 @@ public sealed class GatewayReplyService(
                 send.Ok ? "ok" : "failed", null, run.RunId,
                 text.Length <= 200 ? text : text[..200],
                 send.Error), cancellationToken);
+    }
+
+    /// <summary>Destino persistido no MetaJson da run; fallback para o chat do peer.</summary>
+    private static GatewayReplyTarget ResolveReplyTarget(
+        GatewayPeer peer, string? metaJson)
+    {
+        if (metaJson is not null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(metaJson);
+                if (doc.RootElement.TryGetProperty("gateway", out var gateway))
+                {
+                    var chatId = gateway.TryGetProperty("externalChatId", out var external)
+                        && external.ValueKind == JsonValueKind.String
+                            ? external.GetString() : null;
+                    var threadId = gateway.TryGetProperty("threadId", out var thread)
+                        && thread.ValueKind == JsonValueKind.String
+                            ? thread.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(chatId))
+                    {
+                        return new GatewayReplyTarget(chatId, threadId);
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Meta corrompida cai no endereço persistente do peer.
+            }
+        }
+        return new GatewayReplyTarget(peer.ExternalChatId);
     }
 
     /// <summary>

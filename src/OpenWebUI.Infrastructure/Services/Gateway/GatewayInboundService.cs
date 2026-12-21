@@ -93,6 +93,12 @@ public sealed class GatewayInboundService(
         }
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (!await TryReserveEventAsync(channel, inbound, now, ct))
+        {
+            await AuditAsync(new AuditInfo(channel.Id, null, "in", "duplicate", inbound.MessageId, null, null, null), ct);
+            return GatewayInboundResult.Ok;
+        }
+
         var peer = await ResolvePeerAsync(channel, inbound, now, ct);
         if (peer.Blocked)
         {
@@ -131,6 +137,40 @@ public sealed class GatewayInboundService(
         return GatewayInboundResult.Ok;
     }
 
+    /// <summary>Reserva o evento inbound antes de side effects; false = retry duplicado.</summary>
+    private async Task<bool> TryReserveEventAsync(
+        GatewayChannel channel, GatewayInboundMessage inbound,
+        long now, CancellationToken ct)
+    {
+        if (inbound.EventId is null)
+        {
+            return true;
+        }
+        if (await db.GatewayInboundEvents.AnyAsync(e =>
+            e.ChannelId == channel.Id && e.EventId == inbound.EventId, ct))
+        {
+            return false;
+        }
+        var row = new GatewayInboundEvent
+        {
+            ChannelId = channel.Id,
+            EventId = inbound.EventId,
+            MessageId = inbound.MessageId,
+            CreatedAt = now,
+        };
+        db.GatewayInboundEvents.Add(row);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.Entry(row).State = EntityState.Detached;
+            return false;
+        }
+    }
+
     /// <summary>Peer por (channel, chat externo, usuário externo) — cria ou atualiza o nome.</summary>
     private async Task<GatewayPeer> ResolvePeerAsync(
         GatewayChannel channel, GatewayInboundMessage inbound,
@@ -158,6 +198,27 @@ public sealed class GatewayInboundService(
         {
             peer.ExternalName = inbound.ExternalName;
         }
+
+        if (peer.PairedUserId is null && !peer.Blocked)
+        {
+            var pairedUserId = await db.GatewayPeers.AsNoTracking()
+                .Where(p => p.ChannelId == channel.Id
+                    && p.ExternalUserId == inbound.ExternalUserId
+                    && p.Id != peer.Id && p.PairedUserId != null
+                    && !p.Blocked)
+                .OrderByDescending(p => p.PairedAt)
+                .Select(p => p.PairedUserId)
+                .FirstOrDefaultAsync(ct);
+            if (pairedUserId is not null)
+            {
+                peer.PairedUserId = pairedUserId;
+                peer.PairedAt = now;
+                peer.PairingCode = null;
+                peer.PairingExpiresAt = null;
+                peer.PairingAttempts = 0;
+                await db.SaveChangesAsync(ct);
+            }
+        }
         return peer;
     }
 
@@ -170,7 +231,7 @@ public sealed class GatewayInboundService(
         var code = await pairing.EnsureCodeAsync(peer, ct);
         await db.SaveChangesAsync(ct);
         string? sendError = null;
-        if (botToken is not null && code is not null)
+        if (botToken is not null && code is not null && inbound.IsDirectMessage)
         {
             var send = await adapter.SendReplyAsync(channel,
                 new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
@@ -317,6 +378,16 @@ public sealed class GatewayInboundService(
                     ToolIds: channel.ToolsPolicy == GatewayToolsPolicies.Restricted
                         ? GatewayToolsPolicies.RestrictedToolIds : null),
                 JsonOptions),
+            MetaJson = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["gateway"] = new Dictionary<string, object?>
+                {
+                    ["platform"] = channel.Platform,
+                    ["externalChatId"] = inbound.ExternalChatId,
+                    ["threadId"] = inbound.ThreadId,
+                    ["messageId"] = inbound.MessageId,
+                },
+            }, JsonOptions),
             CreatedAt = now,
         };
         db.ChatRuns.Add(run);

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -107,6 +108,74 @@ public class GatewayInboundTests
         await using var db = NewDb();
         return await db.GatewayChannels.FirstAsync(c => c.Id == id);
     }
+
+
+    private async Task<GatewayChannel> CreateSlackChannelAsync(
+        string? model = "m1")
+    {
+        UseToken(_user.Token);
+        var res = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new
+            {
+                platform = "slack", botToken = "xoxb-test",
+                signingSecret = "slack-signing-test", defaultModelId = model,
+            });
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await res.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(
+            await res.Content.ReadAsStringAsync());
+        var id = doc.RootElement.GetProperty("id").GetString()!;
+        await using var db = NewDb();
+        return await db.GatewayChannels.FirstAsync(c => c.Id == id);
+    }
+
+    private static string SlackSignature(string secret, string timestamp, string body)
+    {
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+        var hash = hmac.ComputeHash(
+            Encoding.UTF8.GetBytes($"v0:{timestamp}:{body}"));
+        return "v0=" + Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static HttpRequestMessage SlackInbound(
+        GatewayChannel channel, string body,
+        string signingSecret = "slack-signing-test")
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        var req = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/v1/gateway/slack/{channel.Id}")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Add("X-Slack-Request-Timestamp", timestamp);
+        req.Headers.Add("X-Slack-Signature",
+            SlackSignature(signingSecret, timestamp, body));
+        return req;
+    }
+
+    private static string SlackEventBody(string eventId, object evt) =>
+        JsonSerializer.Serialize(new
+        {
+            type = "event_callback", event_id = eventId, team_id = "T1",
+            @event = evt,
+        });
+
+    private static string SlackDirect(
+        string eventId, string ts, string text, string channel = "D1") =>
+        SlackEventBody(eventId, new
+        {
+            type = "message", channel_type = "im", user = "U1",
+            text, ts, channel,
+        });
+
+    private static string SlackMention(
+        string eventId, string ts, string text, string channel = "C1",
+        string? threadTs = null) =>
+        SlackEventBody(eventId, new
+        {
+            type = "app_mention", user = "U1", text, ts, channel,
+            thread_ts = threadTs,
+        });
 
     private HttpRequestMessage Inbound(
         GatewayChannel channel, string body, string? secret)
@@ -672,6 +741,10 @@ public class GatewayInboundTests
                 ChannelId = channel.Id, PeerId = peer.Id,
                 Direction = "in", Status = "accepted", CreatedAt = 1,
             });
+            db.GatewayInboundEvents.Add(new GatewayInboundEvent
+            {
+                ChannelId = channel.Id, EventId = "EvDelete", CreatedAt = 1,
+            });
             await db.SaveChangesAsync();
         }
 
@@ -688,6 +761,8 @@ public class GatewayInboundTests
         Assert.That(await db2.GatewaySessions.CountAsync(), Is.EqualTo(0));
         Assert.That(await db2.GatewayDeliveries.CountAsync(
             d => d.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db2.GatewayInboundEvents.CountAsync(
+            e => e.ChannelId == channel.Id), Is.EqualTo(0));
     }
 
     [Test]
@@ -727,6 +802,203 @@ public class GatewayInboundTests
         req.Headers.Add("X-Telegram-Bot-Api-Secret-Token", channel.WebhookSecret);
         var res = await _client.SendAsync(req);
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.RequestEntityTooLarge));
+    }
+
+
+    // ---------- Slack transport/inbound ----------
+
+    /// <summary>Covers RF-003: challenge assinado responde plaintext sem efeitos.</summary>
+    [Test]
+    public async Task Slack_UrlVerification_Responde_Challenge_Sem_Efeitos()
+    {
+        var channel = await CreateSlackChannelAsync();
+        const string body = """{"type":"url_verification","challenge":"abc123","token":"legacy"}""";
+
+        var res = await _client.SendAsync(SlackInbound(channel, body));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(res.Content.Headers.ContentType?.MediaType,
+            Is.EqualTo("text/plain"));
+        Assert.That(await res.Content.ReadAsStringAsync(), Is.EqualTo("abc123"));
+        await using var db = NewDb();
+        Assert.That(await db.GatewayPeers.CountAsync(
+            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "challenge"), Is.True);
+    }
+
+    /// <summary>Covers RF-005: retry Slack com mesmo event_id não duplica side effects.</summary>
+    [Test]
+    public async Task Slack_Evento_Duplicado_Nao_Duplica_Mensagem_Ou_Run()
+    {
+        var channel = await CreateSlackChannelAsync(model: "gpt-test");
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "D1",
+                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+        var body = SlackDirect("EvDup", "1700000000.000100", "oi direto");
+
+        var first = await _client.SendAsync(SlackInbound(channel, body));
+        var second = await _client.SendAsync(SlackInbound(channel, body));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        });
+        await using var db2 = NewDb();
+        var peer = await db2.GatewayPeers.SingleAsync(
+            p => p.ChannelId == channel.Id);
+        var session = await db2.GatewaySessions.SingleAsync(
+            s => s.PeerId == peer.Id);
+        Assert.That(await db2.ChatMessages.CountAsync(
+            m => m.ChatId == session.ChatId), Is.EqualTo(1));
+        Assert.That(await db2.ChatRuns.CountAsync(
+            r => r.ChatId == session.ChatId), Is.EqualTo(1));
+        Assert.That(await db2.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "duplicate"), Is.True);
+    }
+
+    /// <summary>Covers RF-006: código nunca vai para canal público e autorização propaga por identidade Slack.</summary>
+    [Test]
+    public async Task Slack_Publico_Nao_Vaza_Codigo_E_Pareamento_Propaga_Por_Usuario()
+    {
+        var channel = await CreateSlackChannelAsync(model: "gpt-test");
+        var publicBody = SlackMention(
+            "EvPublic1", "1700000001.000100", "<@UBOT> posso usar?");
+
+        var publicRes = await _client.SendAsync(
+            SlackInbound(channel, publicBody));
+        Assert.That(publicRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using (var db = NewDb())
+        {
+            var publicPeer = await db.GatewayPeers.SingleAsync(
+                p => p.ChannelId == channel.Id && p.ExternalChatId == "C1");
+            Assert.That(publicPeer.PairingCode, Does.Match("^[0-9]{6}$"));
+            Assert.That(_sentBodies.Count(b => b.Contains(
+                publicPeer.PairingCode!)), Is.EqualTo(0));
+        }
+
+        var dmBody = SlackDirect(
+            "EvDm1", "1700000002.000100", "quero parear");
+        var dmRes = await _client.SendAsync(SlackInbound(channel, dmBody));
+        Assert.That(dmRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        string code;
+        await using (var db = NewDb())
+        {
+            var dmPeer = await db.GatewayPeers.SingleAsync(
+                p => p.ChannelId == channel.Id && p.ExternalChatId == "D1");
+            code = dmPeer.PairingCode!;
+            Assert.That(_sentBodies.Any(b => b.Contains(code)
+                && b.Contains("\"channel\":\"D1\"")), Is.True);
+        }
+
+        UseToken(_user.Token);
+        var pair = await _client.PostAsJsonAsync("/api/v1/gateway/pair",
+            new { code });
+        Assert.That(pair.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var secondMention = SlackMention(
+            "EvPublic2", "1700000003.000100", "<@UBOT> agora vai");
+        var secondRes = await _client.SendAsync(
+            SlackInbound(channel, secondMention));
+        Assert.That(secondRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        await using var db2 = NewDb();
+        var peers = await db2.GatewayPeers.Where(
+            p => p.ChannelId == channel.Id).ToListAsync();
+        var pairedUserId = _user.User!.Id;
+        var propagatedIds = peers.Where(p => p.ExternalUserId == "T1:U1")
+            .Select(p => p.PairedUserId).ToList();
+        Assert.That(propagatedIds, Is.Not.Empty);
+        Assert.That(propagatedIds, Is.All.EqualTo(pairedUserId));
+        var publicPeer2 = peers.Single(p => p.ExternalChatId == "C1");
+        var session = await db2.GatewaySessions.SingleAsync(
+            s => s.PeerId == publicPeer2.Id);
+        Assert.That(await db2.ChatRuns.CountAsync(
+            r => r.ChatId == session.ChatId), Is.EqualTo(1));
+    }
+
+    /// <summary>Covers RF-006: propagação não desbloqueia peer explicitamente bloqueado.</summary>
+    [Test]
+    public async Task Slack_Peer_Bloqueado_Nao_E_Desbloqueado_Por_Propagacao()
+    {
+        var channel = await CreateSlackChannelAsync(model: "gpt-test");
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "D1",
+                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "C1",
+                ExternalUserId = "T1:U1", Blocked = true,
+                CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var res = await _client.SendAsync(SlackInbound(channel,
+            SlackMention("EvBlocked", "1700000004.000100", "<@UBOT> ainda bloqueado")));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        await using var db2 = NewDb();
+        var blocked = await db2.GatewayPeers.SingleAsync(
+            p => p.ChannelId == channel.Id && p.ExternalChatId == "C1");
+        Assert.That(blocked.Blocked, Is.True);
+        Assert.That(await db2.GatewaySessions.CountAsync(
+            s => s.PeerId == blocked.Id), Is.EqualTo(0));
+        Assert.That(await db2.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.PeerId == blocked.Id
+                && d.Status == "blocked"), Is.True);
+    }
+
+    /// <summary>Covers RF-007: run carrega reply target Slack com thread raiz.</summary>
+    [Test]
+    public async Task Slack_Run_MetaJson_Guarda_Plataforma_Chat_E_Thread_Raiz()
+    {
+        var channel = await CreateSlackChannelAsync(model: "gpt-test");
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "C1",
+                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+        var body = SlackMention("EvThread", "1700000005.000200",
+            "<@UBOT> responde na thread", threadTs: "1700000005.000100");
+
+        var res = await _client.SendAsync(SlackInbound(channel, body));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        await using var db2 = NewDb();
+        var peer = await db2.GatewayPeers.SingleAsync(
+            p => p.ChannelId == channel.Id);
+        var session = await db2.GatewaySessions.SingleAsync(
+            s => s.PeerId == peer.Id);
+        var run = await db2.ChatRuns.SingleAsync(
+            r => r.ChatId == session.ChatId);
+        Assert.That(run.MetaJson, Is.Not.Null);
+        using var meta = JsonDocument.Parse(run.MetaJson!);
+        var gateway = meta.RootElement.GetProperty("gateway");
+        Assert.Multiple(() =>
+        {
+            Assert.That(gateway.GetProperty("platform").GetString(), Is.EqualTo("slack"));
+            Assert.That(gateway.GetProperty("externalChatId").GetString(), Is.EqualTo("C1"));
+            Assert.That(gateway.GetProperty("threadId").GetString(), Is.EqualTo("1700000005.000100"));
+        });
     }
 
     /// <summary>Handler de teste: captura o corpo e responde ok=true do Telegram.</summary>
