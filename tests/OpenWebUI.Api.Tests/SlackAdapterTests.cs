@@ -157,11 +157,12 @@ public class SlackAdapterTests
     [Test]
     public async Task SendReply_PostMessage_Usa_Bearer_Channel_Thread_E_Chunks()
     {
-        var calls = new List<(string? Auth, string Body)>();
+        var calls = new List<(string? Auth, string Body, HttpMethod Method, string? RequestUri, string? ContentType)>();
         var factory = new StubFactory(async req =>
         {
             calls.Add((req.Headers.Authorization?.ToString(),
-                await req.Content!.ReadAsStringAsync()));
+                await req.Content!.ReadAsStringAsync(), req.Method,
+                req.RequestUri?.ToString(), req.Content?.Headers.ContentType?.MediaType));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("""{"ok":true}"""),
@@ -178,6 +179,9 @@ public class SlackAdapterTests
         Assert.Multiple(() =>
         {
             Assert.That(calls[0].Auth, Is.EqualTo("Bearer xoxb-test"));
+            Assert.That(calls[0].Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(calls[0].RequestUri, Is.EqualTo("https://slack.com/api/chat.postMessage"));
+            Assert.That(calls[0].ContentType, Is.EqualTo("application/json"));
             Assert.That(calls[0].Body, Does.Contain("\"channel\":\"C1\""));
             Assert.That(calls[0].Body, Does.Contain("\"thread_ts\":\"1700000000.000100\""));
             Assert.That(calls[0].Body.Length, Is.GreaterThan(4000));
