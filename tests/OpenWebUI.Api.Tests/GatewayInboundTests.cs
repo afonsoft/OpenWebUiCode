@@ -741,6 +741,8 @@ public class GatewayInboundTests
         Assert.That(sent.Any(
             b => b.Contains("Qual branch devo usar?")), Is.True);
         Assert.That(sent.Any(b => b.Contains("555")), Is.True);
+        Assert.That(sent.Any(
+            b => b.Contains("https://webui.test/c/")), Is.True);
     }
 
     /// <summary>Covers RF-005/RF-007: approval_asked notifica sem argsPreview nem caminhos.</summary>
