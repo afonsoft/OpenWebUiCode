@@ -1641,6 +1641,58 @@ public class BuiltinToolsTests
         Assert.That(r.Text, Does.Contain("Falha ao baixar"));
     }
 
+    /// <summary>Covers hardening SSRF: todo hop de redirect passa pelo guard antes de ser baixado.</summary>
+    [Test]
+    public async Task FetchUrl_RedirectParaHostPrivado_BloqueiaHopSemBaixar()
+    {
+        var handler = new RedirectHandler("http://127.0.0.1:8080/admin", "conteudo interno");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("privado").Or.Contain("loopback"));
+            Assert.That(handler.PrivateRequests, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Covers hardening SSRF: redirect público continua funcionando após validação do hop.</summary>
+    [Test]
+    public async Task FetchUrl_RedirectPublico_SegueDepoisDeValidarHop()
+    {
+        var handler = new RedirectHandler("http://8.8.8.8/final", "destino final público");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("HTTP 200"));
+            Assert.That(r.Text, Does.Contain("destino final público"));
+            Assert.That(handler.FinalRequests, Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>Covers hardening TLS: redirect não pode rebaixar HTTPS para HTTP.</summary>
+    [Test]
+    public async Task FetchUrl_RedirectHttpsParaHttp_BloqueiaDowngradeSemBaixar()
+    {
+        var handler = new RedirectHandler("http://8.8.8.8/final", "destino em texto claro");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"https://93.184.216.34/redir\"}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("HTTPS").And.Contain("HTTP"));
+            Assert.That(handler.FinalRequests, Is.EqualTo(0));
+        });
+    }
+
     // ---------------- WebSearch — resultados ----------------
 
     [Test]
@@ -3640,6 +3692,37 @@ public class BuiltinToolsTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken) =>
             throw new HttpRequestException("conexão recusada");
+    }
+
+    private sealed class RedirectHandler(string location, string finalBody) : HttpMessageHandler
+    {
+        public int PrivateRequests { get; private set; }
+        public int FinalRequests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var host = request.RequestUri?.Host;
+            if (host is "127.0.0.1" or "localhost")
+            {
+                PrivateRequests++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("conteudo interno"),
+                });
+            }
+            if (host == "8.8.8.8")
+            {
+                FinalRequests++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(finalBody),
+                });
+            }
+            var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+            redirect.Headers.Location = new Uri(location, UriKind.RelativeOrAbsolute);
+            return Task.FromResult(redirect);
+        }
     }
 
     // ---------------- builtin:run_result (SPEC-20261010-async-delegate) ----------------

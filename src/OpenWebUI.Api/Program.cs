@@ -458,7 +458,13 @@ builder.Services.AddHttpClient(N8nService.HttpClientName,
 builder.Services.AddScoped<BuiltinToolRegistry>();
 builder.Services.AddScoped<ToolApprovalOverrideService>();
 builder.Services.AddSingleton<ChatJobService>();
-builder.Services.AddHttpClient(nameof(FetchUrlBuiltinTool));
+builder.Services.AddHttpClient(nameof(FetchUrlBuiltinTool))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        // fetch_url valida cada hop contra o SSRF guard; redirect automático
+        // pularia essa validação antes de tocar o destino interno.
+        AllowAutoRedirect = false,
+    });
 
 // Proxy do port preview (SPEC-20261009-port-preview): sem redirects,
 // sem cookie jar compartilhado entre usuários, sem descompressão

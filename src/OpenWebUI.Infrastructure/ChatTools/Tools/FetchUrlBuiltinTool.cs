@@ -8,14 +8,17 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// <summary>
 /// <c>builtin:fetch_url</c> — baixa uma URL pública e devolve texto
 /// (SPEC-20261007-chat-agent-tools RF-005). Guard SSRF: só http/https,
-/// e o host resolvido não pode ser loopback, RFC1918, link-local ou
-/// reservado. HTML vira texto (script/style cortados, tags de bloco viram
-/// quebra de linha, resto é stripado, entidades decodadas) e a saída é
+/// e o host resolvido — inclusive cada hop de redirect — não pode ser
+/// loopback, RFC1918, link-local ou reservado; redirect HTTPS→HTTP é
+/// bloqueado como downgrade de TLS. HTML vira texto
+/// (script/style cortados, tags de bloco viram quebra de linha, resto é
+/// stripado, entidades decodadas) e a saída é
 /// truncada com segredos mascarados.
 /// </summary>
 public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) : IBuiltinChatTool
 {
     private const int MaxOutputChars = 8_000;
+    private const int MaxRedirects = 5;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
     /// <inheritdoc />
@@ -75,15 +78,59 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
         string body;
         string? contentType;
         int status;
+        Uri finalUri;
         try
         {
-            using var response = await client.GetAsync(uri, ct);
-            status = (int)response.StatusCode;
-            contentType = response.Content.Headers.ContentType?.MediaType;
-            var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-            var charset = response.Content.Headers.ContentType?.CharSet;
-            var encoding = ResolveEncoding(charset);
-            body = encoding.GetString(bytes);
+            var currentUri = uri;
+            var redirects = 0;
+            while (true)
+            {
+                using var response = await client.GetAsync(currentUri, ct);
+                if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location)
+                {
+                    if (redirects >= MaxRedirects)
+                    {
+                        return new BuiltinToolResult(
+                            $"Limite de {MaxRedirects} redirects excedido.",
+                            Refused: true,
+                            RefuseReason: "redirect-limit");
+                    }
+                    var nextUri = ResolveRedirect(currentUri, location);
+                    if (nextUri is null || nextUri.Scheme is not ("http" or "https"))
+                    {
+                        return new BuiltinToolResult(
+                            "Redirect inválido — destino não é uma URL http(s) absoluta.",
+                            Refused: true,
+                            RefuseReason: "invalid-redirect");
+                    }
+                    if (currentUri.Scheme == "https" && nextUri.Scheme == "http")
+                    {
+                        return new BuiltinToolResult(
+                            "Redirect HTTPS para HTTP bloqueado — downgrade de TLS não é permitido.",
+                            Refused: true,
+                            RefuseReason: "tls-downgrade");
+                    }
+                    if (await SsrfGuard.IsBlockedAsync(nextUri.Host, allowLoopback: false, ct))
+                    {
+                        return new BuiltinToolResult(
+                            $"Host '{nextUri.Host}' resolve para endereço privado/loopback — bloqueado.",
+                            Refused: true,
+                            RefuseReason: "ssrf-guard");
+                    }
+                    currentUri = nextUri;
+                    redirects++;
+                    continue;
+                }
+
+                status = (int)response.StatusCode;
+                finalUri = currentUri;
+                contentType = response.Content.Headers.ContentType?.MediaType;
+                var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+                var charset = response.Content.Headers.ContentType?.CharSet;
+                var encoding = ResolveEncoding(charset);
+                body = encoding.GetString(bytes);
+                break;
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -112,10 +159,22 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
         {
             status,
             contentType,
-            url = uri.ToString(),
+            url = finalUri.ToString(),
             truncated,
         });
     }
+
+    /// <summary>Identifica respostas de redirect que exigem validação explícita do próximo hop.</summary>
+    private static bool IsRedirect(HttpStatusCode status) =>
+        status is HttpStatusCode.MovedPermanently
+            or HttpStatusCode.Found
+            or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect
+            or HttpStatusCode.PermanentRedirect;
+
+    /// <summary>Resolve location relativo/absoluto sem aceitar formato inválido.</summary>
+    private static Uri? ResolveRedirect(Uri currentUri, Uri location) =>
+        Uri.TryCreate(currentUri, location, out var resolved) ? resolved : null;
 
     /// <summary>
     /// Resolve encoding.
