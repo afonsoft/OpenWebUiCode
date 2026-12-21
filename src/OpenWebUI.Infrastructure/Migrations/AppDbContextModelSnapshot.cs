@@ -1889,6 +1889,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<long?>("PairingExpiresAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("PairingRevoked")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PairedUserId");

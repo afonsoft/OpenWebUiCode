@@ -2595,6 +2595,9 @@ public class GatewayPeer
     /// <summary>Momento do pareamento (epoch seconds).</summary>
     public long? PairedAt { get; set; }
 
+    /// <summary>Pareamento revogado manualmente; exige novo código antes de autorizar.</summary>
+    public bool PairingRevoked { get; set; }
+
     /// <summary>Peer bloqueado: nunca executa run nem recebe novo código.</summary>
     public bool Blocked { get; set; }
 

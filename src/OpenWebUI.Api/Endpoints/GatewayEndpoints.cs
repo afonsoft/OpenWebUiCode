@@ -370,6 +370,7 @@ public static class GatewayEndpoints
         {
             peer.PairedUserId = null;
             peer.PairedAt = null;
+            peer.PairingRevoked = true;
             // A sessão é do dono anterior — remover para não reusar o chat
             // (contexto e sidebar) com outro usuário após re-pair.
             await db.GatewaySessions.Where(s => s.PeerId == peer.Id)

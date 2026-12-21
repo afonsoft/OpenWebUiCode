@@ -1075,6 +1075,48 @@ public class GatewayInboundTests
             s => s.PeerId == groupPeer.Id), Is.EqualTo(0));
     }
 
+    /// <summary>Regressão: unpair explícito exige novo código e não volta por propagação.</summary>
+    [Test]
+    public async Task Slack_Unpair_Nao_Volta_Por_Propagacao()
+    {
+        var channel = await CreateSlackChannelAsync(model: "gpt-test");
+        string publicPeerId;
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "D1",
+                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            var publicPeer = new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "C1",
+                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            };
+            db.GatewayPeers.Add(publicPeer);
+            await db.SaveChangesAsync();
+            publicPeerId = publicPeer.Id;
+        }
+
+        UseToken(_user.Token);
+        var unpair = await _client.PatchAsJsonAsync(
+            $"/api/v1/gateway/peers/{publicPeerId}", new { unpair = true });
+        Assert.That(unpair.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        _client.DefaultRequestHeaders.Authorization = null;
+
+        var res = await _client.SendAsync(SlackInbound(channel,
+            SlackMention("EvRevoked", "1700000006.000100", "<@UBOT> ainda autorizado?")));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        await using var db2 = NewDb();
+        var peer = await db2.GatewayPeers.SingleAsync(p => p.Id == publicPeerId);
+        Assert.That(peer.PairedUserId, Is.Null);
+        Assert.That(await db2.GatewaySessions.CountAsync(
+            s => s.PeerId == peer.Id), Is.EqualTo(0));
+    }
+
     /// <summary>Covers RF-007: run carrega reply target Slack com thread raiz.</summary>
     [Test]
     public async Task Slack_Run_MetaJson_Guarda_Plataforma_Chat_E_Thread_Raiz()
