@@ -1,0 +1,48 @@
+# Integrações e Extensões
+
+> 🇺🇸 [English version](../en/plugins.md)
+
+## Providers de IA
+
+| Provider | Configuração |
+|---|---|
+| Ollama | `OLLAMA_BASE_URL` / `OLLAMA_BASE_URLS` (`;`-separados) |
+| OpenAI-compatível | `OPENAI_API_BASE_URL(S)`, `OPENAI_API_KEY(S)` |
+
+Seed de conexões acontece apenas no primeiro boot (env → tabela de conexões). Depois, gerenciadas em Configurações → Conexões.
+
+## Superfícies de agente e automação
+
+| Integração | Superfície |
+|---|---|
+| GitHub | repos, PRs, token da integração e hooks provider-aware |
+| Messaging gateway | Telegram, Slack e Microsoft Teams com pairing, dedup, comandos e replies |
+| Automation hooks | webhooks inbound assinados para runs agendadas/externas |
+| n8n | listagem e disparo de workflows |
+| MCP | servidores MCP admin/usuário, OAuth de MCP e servidor MCP próprio em `src/OpenWebUI.Mcp` |
+| ACP | host stdio em `src/OpenWebUI.Acp` para editores |
+| JSON-RPC/headless | `POST /api/v1/rpc` e modo `--headless` |
+| Skills/plugins | catálogo de skills, functions/pipelines declarativas e imports admin |
+| Jupyter/terminal | servidores terminal/Jupyter por proxy, spawn local configurável e PTY embutido |
+
+## Auth corporativa e mídia
+
+- OAuth/OIDC: Google, GitHub, Microsoft e OIDC genérico.
+- SAML, LDAP e SCIM para SSO/provisioning corporativo.
+- Imagens: OpenAI Images/ComfyUI; vídeo: Sora; áudio: Web Speech no navegador e providers server-side configuráveis.
+
+## Harness de agentes
+
+| Componente | Origem |
+|---|---|
+| `.devin/skills/` | catálogo `afonsoft/skills` (spec-driven: orchestrator, write-specs, execute-specs, qa-analyst, gap-analysis, code-review-and-quality, create-issues, architecture, design, diagnose, ...) |
+| `.devin/blueprint.yaml` | setup de ambiente Devin (git-managed) |
+| `.claude/` | harness local (rules, sub-agents, skills do repo, knowledge, memory) |
+
+## Docker
+
+`Dockerfile` multi-stage (SDK → publish → runtime ASP.NET). Dois compose:
+`docker-compose.yaml` (só o app, lê `.env` — ver `.env.exemplo`) e
+`docker-compose.full.yaml` (app + Ollama + Whisper para testes). O volume `/data`
+persiste `openwebui.db` e uploads; a porta padrão publicada é `3032:8080`
+(`WEBUI_PORT`).

@@ -129,8 +129,8 @@ Nenhum endpoint novo ou alterado. A documentação de API deve refletir contrato
 
 - [x] **T1 — SPEC:** registrar escopo aprovado e validar `check-spec-status`.
 - [x] **T2 — Verdade operacional:** corrigir features/API/migração/arquitetura/AD-0005/READMEs/regras e links cruzados.
-- [ ] **T3 — PR verdade documental:** validar guards/documentos e abrir PR separado.
-- [ ] **T4 — Paridade estrutural:** criar pares bilíngues centrais e atualizar índices/links.
+- [x] **T3 — PR verdade documental:** validar guards/documentos e abrir PR separado.
+- [x] **T4 — Paridade estrutural:** criar pares bilíngues centrais e atualizar índices/links.
 - [ ] **T5 — PR paridade estrutural:** validar links e abrir PR separado.
 - [ ] **T6 — Checker:** implementar `tools/check-docs-parity.py` e documentar uso.
 - [ ] **T7 — PR checker:** validar checker e abrir PR separado.

@@ -421,7 +421,7 @@ Mapa completo de pipelines e ferramentas: [docs/pt/CI-CD.md](docs/pt/CI-CD.md) �
 - [docs/en/AGENT-FEATURES.md](docs/en/AGENT-FEATURES.md) — agent platform details (EN)
 - [docs/pt/COMANDOS-SLASH.md](docs/pt/COMANDOS-SLASH.md) — referência detalhada dos comandos slash (PT-BR)
 - [docs/en/SLASH-COMMANDS.md](docs/en/SLASH-COMMANDS.md) — detailed slash command reference (EN)
-- [docs/MIGRACAO-DOTNET.md](docs/MIGRACAO-DOTNET.md) — mapa de paridade upstream → .NET
+- [docs/pt/MIGRACAO-DOTNET.md](docs/pt/MIGRACAO-DOTNET.md) — mapa de paridade upstream → .NET · [EN](docs/en/DOTNET-MIGRATION.md)
 - [docs/architecture/architecture.md](docs/architecture/architecture.md) — arquitetura (Mermaid)
 - [docs/analise-fork-alltomatos-opencode.md](docs/analise-fork-alltomatos-opencode.md) — análise do fork do opencode que guiou o roadmap de agente
 - `.specs/` — SPECs em andamento; `docs/specs/` — SPECs entregues
