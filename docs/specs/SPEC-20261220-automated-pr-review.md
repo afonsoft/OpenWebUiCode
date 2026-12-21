@@ -9,8 +9,8 @@
 | Stack | `.NET` |
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261220-automated-pr-review` |
-| Ticket | `[sem issue — a decidir após aprovação]` |
-| Status | `In implementation` |
+| Ticket | `[PRs #963, #964 e #965]` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -178,21 +178,21 @@ docs/pt/ADE-HARNESS.md
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** pipeline sem secret/provider github/repo/modelo **when** criado **then** retorna 400 e nada persiste.
-- [ ] **Given** pipeline válido **when** criado sem events **then** persiste events `pull_request`, pipeline e modelId.
-- [ ] **Given** payload assinado `opened` do repo configurado **when** dispara **then** retorna 202 e a run contém prompt server-generated, system prompt review-orchestrator e somente tools read-only.
-- [ ] **Given** payload `closed` ou `edited` **when** dispara **then** retorna filtered/ok sem criar run.
-- [ ] **Given** payload de outro repo ou sem label configurada **when** dispara **then** é filtered sem criar run.
-- [ ] **Given** payload sem `pull_request.head.sha` **when** dispara **then** retorna 422 e delivery rejected auditável.
-- [ ] **Given** mesma `X-GitHub-Delivery` repetida **when** dispara **then** retorna duplicate e não cria segunda run.
-- [ ] **Given** RequestJson da run **when** inspecionado **then** não contém shell, write, edit, gh_comment nem tool write/execute.
-- [ ] **Given** output JSON válido com findings **when** run completa **then** artifact versionado contém severidades, path/line/evidence e regression/pre-existing.
-- [ ] **Given** segundo push no mesmo PR **when** run completa **then** artifact incrementa versão e comentário existente é atualizado, não duplicado.
-- [ ] **Given** output sem JSON válido **when** run completa **then** artifact registra parse failure e comentário informa falha auditável sem inventar findings.
-- [ ] **Given** run failed por modelo indisponível **when** notifier processa **then** artifact/comentário registram falha e dispatcher continua.
-- [ ] **Given** diff truncado pela API **when** artifact/comentário são gerados **then** cobertura/limitação aparece explicitamente.
-- [ ] **Given** texto LLM com markdown/link malicioso **when** comentário é renderizado **then** conteúdo é escapado/neutralizado e não vira link executável controlado pelo modelo.
-- [ ] **Given** hook genérico existente **when** dispara como antes **then** comportamento legado permanece.
+- [x] **Given** pipeline sem secret/provider github/repo/modelo **when** criado **then** retorna 400 e nada persiste.
+- [x] **Given** pipeline válido **when** criado sem events **then** persiste events `pull_request`, pipeline e modelId.
+- [x] **Given** payload assinado `opened` do repo configurado **when** dispara **then** retorna 202 e a run contém prompt server-generated, system prompt review-orchestrator e somente tools read-only.
+- [x] **Given** payload `closed` ou `edited` **when** dispara **then** retorna filtered/ok sem criar run.
+- [x] **Given** payload de outro repo ou sem label configurada **when** dispara **then** é filtered sem criar run.
+- [x] **Given** payload sem `pull_request.head.sha` **when** dispara **then** retorna 422 e delivery rejected auditável.
+- [x] **Given** mesma `X-GitHub-Delivery` repetida **when** dispara **then** retorna duplicate e não cria segunda run.
+- [x] **Given** RequestJson da run **when** inspecionado **then** não contém shell, write, edit, gh_comment nem tool write/execute.
+- [x] **Given** output JSON válido com findings **when** run completa **then** artifact versionado contém severidades, path/line/evidence e regression/pre-existing.
+- [x] **Given** segundo push no mesmo PR **when** run completa **then** artifact incrementa versão e comentário existente é atualizado, não duplicado.
+- [x] **Given** output sem JSON válido **when** run completa **then** artifact registra parse failure e comentário informa falha auditável sem inventar findings.
+- [x] **Given** run failed por modelo indisponível **when** notifier processa **then** artifact/comentário registram falha e dispatcher continua.
+- [x] **Given** diff truncado pela API **when** artifact/comentário são gerados **then** cobertura/limitação aparece explicitamente.
+- [x] **Given** texto LLM com markdown/link malicioso **when** comentário é renderizado **then** conteúdo é escapado/neutralizado e não vira link executável controlado pelo modelo.
+- [x] **Given** hook genérico existente **when** dispara como antes **then** comportamento legado permanece.
 
 **Edge cases:**
 
@@ -208,16 +208,16 @@ docs/pt/ADE-HARNESS.md
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** reler arquivos da seção 3 e confirmar contratos atuais.
-- [ ] **T2 — SPEC approval:** aprovar escopo/decisões de modelo, labels, binding leve e fatiamento de security/evals.
-- [ ] **T3 — Schema/API:** migration + entidades/contratos + validação de create/list/deliveries.
-- [ ] **T4 — Webhook parser:** testes red para ações/repo/label/payload inválido; implementar metadata e filtros.
-- [ ] **T5 — Enqueue read-only:** testes red de tool contract/system prompt/modelo; implementar binding leve, prompt e kv.
-- [ ] **T6 — Output contract:** ajustar `review-orchestrator.agent.md` e testes de parse/render.
-- [ ] **T7 — GitHub comments:** testes red de list/update/create e idempotência; implementar métodos.
-- [ ] **T8 — Notifier/artifacts:** testes red de valid JSON, parse failure, run failure, versão, hash/coverage, escaping e corrida de comentário; implementar.
-- [ ] **T9 — Compatibilidade/documentação:** testes webhook v2 existentes, docs bilíngues e migration SQL/drift guards.
-- [ ] **T10 — Validation:** build Release + suíte completa; preencher DoD, arquivar SPEC e abrir PR.
+- [x] **T1 — Discovery:** reler arquivos da seção 3 e confirmar contratos atuais.
+- [x] **T2 — SPEC approval:** aprovar escopo/decisões de modelo, labels, binding leve e fatiamento de security/evals.
+- [x] **T3 — Schema/API:** migration + entidades/contratos + validação de create/list/deliveries.
+- [x] **T4 — Webhook parser:** testes red para ações/repo/label/payload inválido; implementar metadata e filtros.
+- [x] **T5 — Enqueue read-only:** testes red de tool contract/system prompt/modelo; implementar binding leve, prompt e kv.
+- [x] **T6 — Output contract:** ajustar `review-orchestrator.agent.md` e testes de parse/render.
+- [x] **T7 — GitHub comments:** testes red de list/update/create e idempotência; implementar métodos.
+- [x] **T8 — Notifier/artifacts:** testes red de valid JSON, parse failure, run failure, versão, hash/coverage, escaping e corrida de comentário; implementar.
+- [x] **T9 — Compatibilidade/documentação:** testes webhook v2 existentes, docs bilíngues e migration SQL/drift guards.
+- [x] **T10 — Validation:** build Release + suíte completa; preencher DoD, arquivar SPEC e abrir PR.
 
 ## 8. Organization Guardrails
 
@@ -231,14 +231,25 @@ docs/pt/ADE-HARNESS.md
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os critérios cobertos por testes NUnit verdes.
-- [ ] Edge cases tratados.
-- [ ] Build Release sem warnings e suíte completa verde.
-- [ ] Migration SQL/drift guards verdes.
-- [ ] Docs bilíngues atualizadas.
-- [ ] Logs/artifacts/comments sem tokens ou secrets.
-- [ ] Guardrails respeitados.
+- [x] Todos os requisitos implementados.
+- [x] Todos os critérios cobertos por testes NUnit verdes.
+- [x] Edge cases tratados.
+- [x] Build Release sem warnings e suíte completa verde.
+- [x] Migration SQL/drift guards verdes.
+- [x] Docs bilíngues atualizadas.
+- [x] Logs/artifacts/comments sem tokens ou secrets.
+- [x] Guardrails respeitados.
+
+## Delivered
+
+- Pipeline REV-1 entregue na `main` em três incrementos: implementação base no PR #963 (`43eb4539`), hardening de segurança no PR #964 (`e1f730d3`) e cleanup Qodana/contratos no PR #965 (`b70898e4`).
+- Escopo entregue: hook opt-in `pr-review`, parser/filtros de `pull_request`, binding leve confinado, enqueue read-only do `review-orchestrator` canônico, artifact versionado, comentário-resumo idempotente, auditoria de falhas, proteção contra prompt injection, scrubbing de segredos e confinamento de lenses delegadas.
+- Validação final do cleanup: `dotnet build tests/OpenWebUI.Api.Tests --configuration Release --no-restore` verde com 0 warnings/0 errors; regressão focada 144/144 verde; suíte completa Release verde com 4184 passed, 0 failed, 8 skipped em 4192 testes.
+- CI do commit final `4d2b9ec0` completamente verde antes do merge efetivo: 26 passed, 0 failed, 0 pending, 2 skipped; Qodana Community for .NET sem novos problemas; Devin Review sem achados.
+- Migration SQL gerada com `dotnet ef migrations script` e contém `20261220212755_AutomatedPrReview`, incluindo `Pipeline`, `ModelId`, `LabelsJson` e `PayloadMetaJson`.
+- Drift guards verdes: `check-css-classes.py`, `check-form-a11y.py`, `check-i18n-parity.py` e `check-spec-status.py`.
+- Documentação bilíngue `docs/en/ADE-HARNESS.md` e `docs/pt/ADE-HARNESS.md` atualizada com o pipeline, hardening, confinamento e limitações de cobertura.
+- Limitações explicitamente preservadas para REV-1b ou fatias posteriores: security-review dedicado, dataset/evals, inline review comments formais e checkout completo do PR.
 
 ## Open Questions / Pending Ambiguity
 
