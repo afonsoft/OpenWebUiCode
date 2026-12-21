@@ -142,14 +142,15 @@ public sealed class TeamsAdapter : IGatewayAdapter
                 return null;
             }
 
-            string? mentionText = null;
             if (isGroup)
             {
-                if (!TryFindBotMention(root, recipientId, out mentionText))
+                if (!TryFindBotMention(root, recipientId, out var mentionText)
+                    || string.IsNullOrWhiteSpace(mentionText)
+                    || !text.TrimStart().StartsWith(mentionText, StringComparison.Ordinal))
                 {
                     return null;
                 }
-                text = StripMention(text, mentionText);
+                text = text.TrimStart()[mentionText.Length..].TrimStart();
             }
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -364,15 +365,6 @@ public sealed class TeamsAdapter : IGatewayAdapter
             return true;
         }
         return false;
-    }
-
-    private static string StripMention(string text, string? mentionText)
-    {
-        if (string.IsNullOrWhiteSpace(mentionText))
-        {
-            return text.Trim();
-        }
-        return text.Replace(mentionText, " ", StringComparison.Ordinal).Trim();
     }
 
     private static string? ReadTenantId(JsonElement root)

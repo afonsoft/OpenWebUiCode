@@ -85,6 +85,19 @@ public class TeamsAdapterTests
     }
 
     [Test]
+    public void ParseInbound_Filtra_Mencao_Ao_Bot_Fora_Do_Inicio()
+    {
+        // Edge case SPEC: menção no meio não é invocação de canal na v1.
+        using var rsa = RSA.Create(2048);
+        var adapter = NewAdapter(rsa);
+        const string activity = """
+            {"type":"message","id":"act-mid","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"olá <at>Bot</at>","from":{"id":"29:user"},"recipient":{"id":"28:bot"},"conversation":{"id":"19:channel","conversationType":"channel"},"entities":[{"type":"mention","text":"<at>Bot</at>","mentioned":{"id":"28:bot","name":"Bot"}}]}
+            """;
+
+        Assert.That(adapter.ParseInbound(activity), Is.Null);
+    }
+
+    [Test]
     public void ParseInbound_Filtra_Tipos_Bot_Vazio_E_CanalSemMencao()
     {
         // Covers RF-003/AC: activities inelegíveis não viram mensagem nem side-effect.
