@@ -373,11 +373,11 @@ public class TeamsAdapterTests
     {
         public List<HttpRequestMessage> Requests { get; } = [];
         public List<string> Bodies { get; } = [];
-        public HttpStatusCode TokenStatus { get; set; } = HttpStatusCode.OK;
-        public string TokenBody { get; set; } =
+        public HttpStatusCode TokenStatus { get; init; } = HttpStatusCode.OK;
+        public string TokenBody { get; init; } =
             """{"token_type":"Bearer","expires_in":3600,"access_token":"connector-token"}""";
-        public HttpStatusCode ConnectorStatus { get; set; } = HttpStatusCode.OK;
-        public string ConnectorBody { get; set; } = "{}";
+        public HttpStatusCode ConnectorStatus { get; init; } = HttpStatusCode.OK;
+        public string ConnectorBody { get; init; } = "{}";
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
