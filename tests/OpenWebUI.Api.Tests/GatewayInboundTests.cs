@@ -512,6 +512,35 @@ public class GatewayInboundTests
             b => b.Contains("https://webui.test/c/")), Is.True);
     }
 
+    /// <summary>Covers RF-001/AC dedup: retry do mesmo comando executa uma única vez.</summary>
+    [Test]
+    public async Task Comando_Status_Retry_Eh_Dedupado()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "555",
+                ExternalUserId = "777", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        const string body = """
+            {"update_id":45,"message":{"message_id":45,"chat":{"id":555},"from":{"id":777},"text":"status"}}
+            """;
+        var before = _sentBodies.Count;
+        var first = await _client.SendAsync(Inbound(channel, body, channel.WebhookSecret));
+        var second = await _client.SendAsync(Inbound(channel, body, channel.WebhookSecret));
+
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(_sentBodies.Skip(before).Count(
+            b => b.Contains("Nenhuma run ativa")), Is.EqualTo(1));
+    }
+
     /// <summary>Covers RF-003: cancel aplica stop canônico em run queued.</summary>
     [Test]
     public async Task Comando_Cancel_Interrompe_Run_Queued()

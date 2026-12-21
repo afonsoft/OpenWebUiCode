@@ -187,6 +187,24 @@ truncada e trajetória read-only), além dos cenários comportamentais em
 aprovadas pelo dono e nunca é executado automaticamente por CI ou webhooks.
 Os passos de import/run estão em `evals/README.md`.
 
+### 5.2 Messaging gateway — comandos Slack/Telegram
+
+O messaging gateway aceita comandos de controle exatos somente depois da
+verificação de assinatura, dedup e pareamento do peer. `status` reporta a run
+ativa/mais recente; `stop`/`cancel` usam a mesma semântica canônica de stop do
+endpoint REST; `respond <resposta>` resolve apenas uma `question_asked`
+pendente pelo gate canônico de aprovações. Aprovações de tools mutáveis nunca
+são aprovadas inline — o reply externo orienta o dono a decidir na web UI
+autenticada.
+
+Runs criadas pelo gateway carregam o destino externo em `MetaJson.gateway`.
+Quando emitem `approval_asked` ou `question_asked`, o observer de atenção do
+gateway envia uma notificação sanitizada para o mesmo chat/thread externo;
+argumentos, paths, stack traces e internals não são encaminhados. Configure
+`WEBUI_PUBLIC_URL` (ou `Webui__PublicUrl`) com uma URL base HTTP(S) absoluta,
+sem user-info/query/fragment, para incluir o link canônico `/c/{chatId}`.
+Configuração ausente/inválida apenas omite o link.
+
 ## 6. Agent teams
 
 Sem entidade Team — a hierarquia de chats existente é o roster:
