@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
@@ -417,6 +418,263 @@ public class GatewayInboundTests
             s => s.PeerId == peer.Id), Is.EqualTo(1));
         Assert.That(await db3.ChatRuns.CountAsync(
             r => r.ChatId == chat.Id), Is.EqualTo(2));
+    }
+
+    /// <summary>Covers RF-002: comando status não vira prompt nem cria run.</summary>
+    [Test]
+    public async Task Comando_Status_Nao_Cria_Run_E_Responde_No_Canal()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "555",
+                ExternalUserId = "777", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var before = _sentBodies.Count;
+        int runsBefore;
+        await using (var dbBefore = NewDb())
+        {
+            runsBefore = await dbBefore.ChatRuns.CountAsync();
+        }
+        var res = await _client.SendAsync(Inbound(channel,
+            """
+            {"update_id":44,"message":{"message_id":44,"chat":{"id":555},"from":{"id":777},"text":"status"}}
+            """,
+            channel.WebhookSecret));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using var db2 = NewDb();
+        Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("Nenhuma run ativa")), Is.True);
+        Assert.That(await db2.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "command"), Is.True);
+    }
+
+    /// <summary>Covers RF-002: status usa a run ativa existente sem criar outra.</summary>
+    [Test]
+    public async Task Comando_Status_Reporta_Run_Ativa_Sem_Duplicar()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        string chatId;
+        await using (var db = NewDb())
+        {
+            var peer = new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "555",
+                ExternalUserId = "777", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            };
+            db.GatewayPeers.Add(peer);
+            var chat = new Chat
+            {
+                UserId = _user.User.Id, Title = "gateway-test",
+                CreatedAt = 1, UpdatedAt = 1,
+            };
+            db.Chats.Add(chat);
+            await db.SaveChangesAsync();
+            chatId = chat.Id;
+            db.GatewaySessions.Add(new GatewaySession
+            {
+                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+            });
+            db.ChatRuns.Add(new ChatRun
+            {
+                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
+                Status = ChatRunStatus.Running, CreatedAt = 1, StartedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var before = _sentBodies.Count;
+        var res = await _client.SendAsync(Inbound(channel,
+            """
+            {"update_id":45,"message":{"message_id":45,"chat":{"id":555},"from":{"id":777},"text":"STATUS"}}
+            """,
+            channel.WebhookSecret));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using var db2 = NewDb();
+        Assert.That(await db2.ChatRuns.CountAsync(r => r.ChatId == chatId),
+            Is.EqualTo(1));
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("running") && b.Contains("gpt-test")), Is.True);
+    }
+
+    /// <summary>Covers RF-003: cancel aplica stop canônico em run queued.</summary>
+    [Test]
+    public async Task Comando_Cancel_Interrompe_Run_Queued()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        string runId;
+        await using (var db = NewDb())
+        {
+            var peer = new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "555",
+                ExternalUserId = "777", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            };
+            db.GatewayPeers.Add(peer);
+            var chat = new Chat
+            {
+                UserId = _user.User.Id, Title = "gateway-test",
+                CreatedAt = 1, UpdatedAt = 1,
+            };
+            db.Chats.Add(chat);
+            await db.SaveChangesAsync();
+            var run = new ChatRun
+            {
+                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
+                Status = ChatRunStatus.Queued, CreatedAt = 1,
+            };
+            db.ChatRuns.Add(run);
+            db.GatewaySessions.Add(new GatewaySession
+            {
+                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+            runId = run.Id;
+        }
+
+        var before = _sentBodies.Count;
+        var res = await _client.SendAsync(Inbound(channel,
+            """
+            {"update_id":46,"message":{"message_id":46,"chat":{"id":555},"from":{"id":777},"text":"cancel"}}
+            """,
+            channel.WebhookSecret));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using var db2 = NewDb();
+        var runAfter = await db2.ChatRuns.SingleAsync(r => r.Id == runId);
+        Assert.That(runAfter.Status, Is.EqualTo(ChatRunStatus.Stopped));
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("Run interrompida")), Is.True);
+    }
+
+    /// <summary>Covers RF-004: respond resolve somente question_asked pelo gate canônico.</summary>
+    [Test]
+    public async Task Comando_Respond_Resolve_Pergunta_Pendente()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        string chatId;
+        string runId;
+        await using (var db = NewDb())
+        {
+            var peer = new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "555",
+                ExternalUserId = "777", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            };
+            db.GatewayPeers.Add(peer);
+            var chat = new Chat
+            {
+                UserId = _user.User.Id, Title = "gateway-test",
+                CreatedAt = 1, UpdatedAt = 1,
+            };
+            db.Chats.Add(chat);
+            await db.SaveChangesAsync();
+            chatId = chat.Id;
+            var run = new ChatRun
+            {
+                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
+                Status = ChatRunStatus.Running, CreatedAt = 1, StartedAt = 1,
+            };
+            db.ChatRuns.Add(run);
+            db.GatewaySessions.Add(new GatewaySession
+            {
+                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+            runId = run.Id;
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var approvals = scope.ServiceProvider.GetRequiredService<ChatRunApprovals>();
+        var asked = new RunQuestionAskedEvent("call-question", "Escolha?", [], false);
+        var wait = approvals.WaitAsync(
+            runId, chatId, "call-question", "builtin:ask_user",
+            CancellationToken.None, askedPayload: asked);
+
+        var res = await _client.SendAsync(Inbound(channel,
+            """
+            {"update_id":47,"message":{"message_id":47,"chat":{"id":555},"from":{"id":777},"text":"respond minha resposta"}}
+            """,
+            channel.WebhookSecret));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var completed = await Task.WhenAny(wait, Task.Delay(2000));
+        Assert.That(completed, Is.SameAs(wait));
+        Assert.That(wait.Result.Approved, Is.True);
+        Assert.That(wait.Result.Message, Is.EqualTo("minha resposta"));
+    }
+
+    /// <summary>Covers RF-004/RF-007: respond nunca aprova tool mutável inline.</summary>
+    [Test]
+    public async Task Comando_Respond_Nao_Resolve_Aprovacao_De_Tool()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        string chatId;
+        string runId;
+        await using (var db = NewDb())
+        {
+            var peer = new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "555",
+                ExternalUserId = "777", PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            };
+            db.GatewayPeers.Add(peer);
+            var chat = new Chat
+            {
+                UserId = _user.User.Id, Title = "gateway-test",
+                CreatedAt = 1, UpdatedAt = 1,
+            };
+            db.Chats.Add(chat);
+            await db.SaveChangesAsync();
+            chatId = chat.Id;
+            var run = new ChatRun
+            {
+                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
+                Status = ChatRunStatus.Running, CreatedAt = 1, StartedAt = 1,
+            };
+            db.ChatRuns.Add(run);
+            db.GatewaySessions.Add(new GatewaySession
+            {
+                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+            runId = run.Id;
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var approvals = scope.ServiceProvider.GetRequiredService<ChatRunApprovals>();
+        var asked = new RunApprovalAskedEvent(
+            "call-approval", "builtin:shell_exec", "python", "args");
+        var wait = approvals.WaitAsync(
+            runId, chatId, "call-approval", "builtin:shell_exec",
+            CancellationToken.None, askedPayload: asked);
+
+        var before = _sentBodies.Count;
+        var res = await _client.SendAsync(Inbound(channel,
+            """
+            {"update_id":48,"message":{"message_id":48,"chat":{"id":555},"from":{"id":777},"text":"respond aprova tudo"}}
+            """,
+            channel.WebhookSecret));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(wait.IsCompleted, Is.False);
+        Assert.That(approvals.IsPending(runId, "call-approval"), Is.True);
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("decida na web UI")), Is.True);
+        approvals.Cancel(runId);
     }
 
     [Test]

@@ -137,6 +137,8 @@ builder.Services.AddSingleton<ChatRunPauses>();
 builder.Services.AddSingleton<ChatRunDispatcher>();
 builder.Services.AddSingleton<IChatRunDispatcher>(
     sp => sp.GetRequiredService<ChatRunDispatcher>());
+builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IGatewayRunControl,
+    GatewayRunControl>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ChatRunDispatcher>());
 builder.Services.AddScoped<ChatRunPipelineDeps>();
 builder.Services.AddScoped<ChatRunToolsDeps>();
