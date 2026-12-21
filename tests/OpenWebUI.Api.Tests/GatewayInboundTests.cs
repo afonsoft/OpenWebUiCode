@@ -165,6 +165,44 @@ public class GatewayInboundTests
             Does.Not.Contain("123:abc"));
     }
 
+    /// <summary>Covers RF-001: Slack exige signingSecret no vault e resposta expõe só referências.</summary>
+    [Test]
+    public async Task CreateChannel_Slack_Exige_SigningSecret_E_Expoe_So_Referencias()
+    {
+        UseToken(_user.Token);
+        var missing = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new { platform = "slack", botToken = "xoxb-test" });
+        Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        var telegramComSigning = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new { platform = "telegram", botToken = "123:abc", signingSecret = "sig" });
+        Assert.That(telegramComSigning.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        var ok = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new
+            {
+                platform = "slack", botToken = "xoxb-test",
+                signingSecret = "slack-signing-test",
+            });
+        Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await ok.Content.ReadAsStringAsync());
+        var body = await ok.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(body);
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("webhookUrl").GetString(),
+                Does.StartWith("/api/v1/gateway/slack/"));
+            Assert.That(doc.RootElement.GetProperty("secretRef").GetString(),
+                Does.StartWith("GATEWAY_BOT_"));
+            Assert.That(doc.RootElement.GetProperty("verificationSecretRef").GetString(),
+                Does.StartWith("GATEWAY_SIGN_"));
+            Assert.That(doc.RootElement.GetProperty("setWebhookHint").GetString(),
+                Does.Contain("app_mention").And.Contain("message.im").And.Contain("chat:write"));
+            Assert.That(body, Does.Not.Contain("xoxb-test"));
+            Assert.That(body, Does.Not.Contain("slack-signing-test"));
+        });
+    }
+
     // ---------- inbound gate ----------
 
     [Test]

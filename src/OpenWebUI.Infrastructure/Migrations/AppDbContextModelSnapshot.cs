@@ -1765,6 +1765,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("VerificationSecretRef")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("WebhookSecret")
                         .IsRequired()
                         .HasColumnType("TEXT");

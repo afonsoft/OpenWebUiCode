@@ -2463,15 +2463,19 @@ public class EvalBaseline
     public long CreatedAt { get; set; }
 }
 
-/// <summary>Plataformas de mensageria suportadas pelo gateway (v1: telegram).</summary>
+/// <summary>Plataformas de mensageria suportadas pelo gateway.</summary>
 public static class GatewayPlatforms
 {
     /// <summary>Telegram Bot API.</summary>
     public const string Telegram = "telegram";
 
+    /// <summary>Slack Events/Web API.</summary>
+    public const string Slack = "slack";
+
     /// <summary>True quando a plataforma é suportada.</summary>
     public static bool IsSupported(string? platform) =>
-        string.Equals(platform, Telegram, StringComparison.OrdinalIgnoreCase);
+        string.Equals(platform, Telegram, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(platform, Slack, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Políticas de tools para runs originadas no gateway.</summary>
@@ -2523,6 +2527,13 @@ public class GatewayChannel
     /// token do bot (ex.: <c>GATEWAY_BOT_ABC123</c>).
     /// </summary>
     public string SecretRef { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Nome do segredo no <c>UserSecretsService</c> do dono que guarda o
+    /// segredo de verificação da plataforma (ex.: Slack signing secret);
+    /// null para plataformas que usam <see cref="WebhookSecret"/> local.
+    /// </summary>
+    public string? VerificationSecretRef { get; set; }
 
     /// <summary>
     /// Segredo de verificação inbound exigido no header da plataforma

@@ -9,17 +9,19 @@ namespace OpenWebUI.Application.Contracts;
 public sealed record GatewayChannelResponse(
     string Id, string Platform, string SecretRef, string WebhookSecret,
     string ToolsPolicy, string? DefaultModelId, string? PersonaId,
-    bool Enabled, long CreatedAt, string WebhookUrl, string? SetWebhookHint);
+    bool Enabled, long CreatedAt, string WebhookUrl, string? SetWebhookHint,
+    string? VerificationSecretRef = null);
 
 /// <summary>Payload de criação de canal (botToken vai para o cofre).</summary>
 public sealed record GatewayChannelCreatePayload(
     string Platform, string BotToken, string? ToolsPolicy,
-    string? DefaultModelId, string? PersonaId);
+    string? DefaultModelId, string? PersonaId, string? SigningSecret = null);
 
 /// <summary>Payload de atualização de canal.</summary>
 public sealed record GatewayChannelUpdatePayload(
     bool? Enabled, string? ToolsPolicy, string? DefaultModelId,
-    string? PersonaId, string? BotToken, bool? RotateWebhookSecret);
+    string? PersonaId, string? BotToken, bool? RotateWebhookSecret,
+    string? SigningSecret = null);
 
 /// <summary>Peer externo visto num canal do dono.</summary>
 public sealed record GatewayPeerResponse(
