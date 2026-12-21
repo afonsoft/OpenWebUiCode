@@ -205,8 +205,9 @@ argumentos, paths, stack traces e internals não são encaminhados. Configure
 sem user-info/query/fragment, para incluir o link canônico `/c/{chatId}`.
 Configuração ausente/inválida apenas omite o link.
 O setup de Teams usa o mesmo fluxo em Settings → Gateway. Registre um bot do
-Bot Framework com Microsoft App ID, copie o client secret gerado e configure
-o messaging endpoint como a URL de webhook mostrada pelo OpenWebUI. Em
+Bot Framework com Microsoft App ID, adicione o canal Microsoft Teams a esse
+bot, copie o client secret gerado e configure o messaging endpoint como a URL
+de webhook mostrada pelo OpenWebUI. Em
 Settings, escolha `teams` e informe Microsoft App ID, tenant id (ou
 `botframework.com` no registro multi-tenant) e client secret. O client secret
 e o bundle de credenciais ficam criptografados no vault server-side e nunca
