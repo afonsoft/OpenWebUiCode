@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261221-slack-gateway` |
 | Ticket | `roadmap AUTO-1 — piloto Slack` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 > Aprovação registrada na conversa: o usuário escolheu explicitamente `Slack primeiro` como canal piloto de AUTO-1 e já havia autorizado as demais SPECs em sequência (`Pode aprovar as demais especs ... continue com as próximas specs`). Esta SPEC consolida essa decisão sem nova rodada bloqueante.
 
@@ -214,22 +214,22 @@ X-Slack-Request-Timestamp: <unix-seconds>
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** criação Slack sem signing secret **when** POST channel **then** retorna 400 e nenhum canal/secret é criado.
-- [ ] **Given** criação Slack válida **when** response/DB são inspecionados **then** plataforma é aceita, há duas referências de vault e nenhum valor secreto aparece na response/canal.
-- [ ] **Given** payload Slack assinado com timestamp dentro de 5 minutos **when** enviado ao webhook **then** passa na verificação; timestamp velho, futuro ou assinatura errada retorna 401 sem peer/run.
-- [ ] **Given** `url_verification` assinado **when** recebido **then** endpoint retorna 200 plaintext exatamente com o challenge; sem assinatura válida não há echo.
-- [ ] **Given** `app_mention` válido em canal **when** usuário é pareado **then** uma run é enfileirada com texto sem a menção inicial e metadata de thread raiz.
-- [ ] **Given** `message.im` válido **when** usuário é pareado **then** uma run é enfileirada na DM sem exigir menção.
-- [ ] **Given** evento de bot/subtype/outro tipo/JSON inválido **when** recebido **then** retorna 200 filtered sem peer/run.
-- [ ] **Given** mesmo `event_id` entregue duas vezes **when** o segundo retry chega **then** não existe segunda mensagem/run e a auditoria marca duplicate.
-- [ ] **Given** usuário não pareado mencionando em canal público **when** evento chega **then** nenhuma run é criada e a resposta pública não contém código de pairing.
-- [ ] **Given** usuário que pareou por DM **when** depois menciona em canal **then** executa como o mesmo usuário interno sem novo pairing.
-- [ ] **Given** peer bloqueado mesmo com outro peer pareado **when** evento chega **then** permanece bloqueado e não executa.
-- [ ] **Given** resposta final de uma run originada em menção **when** reply service envia **then** `chat.postMessage` usa channel original e `thread_ts` correto, com bearer token e chunks ≤4000.
-- [ ] **Given** Slack retorna `ok=false` ou HTTP erro **when** envio ocorre **then** delivery outbound fica failed com erro resumido sem vazar token.
-- [ ] **Given** fluxos Telegram existentes **when** testes regressivos rodam **then** comportamento de assinatura/pairing/run/reply permanece verde.
-- [ ] **Given** Settings Gateway **when** usuário seleciona Slack **then** consegue preencher bot token/signing secret e vê URL/instruções; Telegram continua funcionando.
-- [ ] **Given** i18n/Tailwind/drift guards **when** validação roda **then** paridade de locales e guards do client passam.
+- [x] **Given** criação Slack sem signing secret **when** POST channel **then** retorna 400 e nenhum canal/secret é criado.
+- [x] **Given** criação Slack válida **when** response/DB são inspecionados **then** plataforma é aceita, há duas referências de vault e nenhum valor secreto aparece na response/canal.
+- [x] **Given** payload Slack assinado com timestamp dentro de 5 minutos **when** enviado ao webhook **then** passa na verificação; timestamp velho, futuro ou assinatura errada retorna 401 sem peer/run.
+- [x] **Given** `url_verification` assinado **when** recebido **then** endpoint retorna 200 plaintext exatamente com o challenge; sem assinatura válida não há echo.
+- [x] **Given** `app_mention` válido em canal **when** usuário é pareado **then** uma run é enfileirada com texto sem a menção inicial e metadata de thread raiz.
+- [x] **Given** `message.im` válido **when** usuário é pareado **then** uma run é enfileirada na DM sem exigir menção.
+- [x] **Given** evento de bot/subtype/outro tipo/JSON inválido **when** recebido **then** retorna 200 filtered sem peer/run.
+- [x] **Given** mesmo `event_id` entregue duas vezes **when** o segundo retry chega **then** não existe segunda mensagem/run e a auditoria marca duplicate.
+- [x] **Given** usuário não pareado mencionando em canal público **when** evento chega **then** nenhuma run é criada e a resposta pública não contém código de pairing.
+- [x] **Given** usuário que pareou por DM **when** depois menciona em canal **then** executa como o mesmo usuário interno sem novo pairing.
+- [x] **Given** peer bloqueado mesmo com outro peer pareado **when** evento chega **then** permanece bloqueado e não executa.
+- [x] **Given** resposta final de uma run originada em menção **when** reply service envia **then** `chat.postMessage` usa channel original e `thread_ts` correto, com bearer token e chunks ≤4000.
+- [x] **Given** Slack retorna `ok=false` ou HTTP erro **when** envio ocorre **then** delivery outbound fica failed com erro resumido sem vazar token.
+- [x] **Given** fluxos Telegram existentes **when** testes regressivos rodam **then** comportamento de assinatura/pairing/run/reply permanece verde.
+- [x] **Given** Settings Gateway **when** usuário seleciona Slack **then** consegue preencher bot token/signing secret e vê URL/instruções; Telegram continua funcionando.
+- [x] **Given** i18n/Tailwind/drift guards **when** validação roda **then** paridade de locales e guards do client passam.
 
 **Edge cases:**
 
@@ -249,16 +249,16 @@ X-Slack-Request-Timestamp: <unix-seconds>
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery/spec:** ler gateway atual, docs Slack e gravar SPEC aprovada.
-- [ ] **T2 — Red schema/API:** testes para criação/validação Slack, response sem segredos, contratos client e migration shape.
-- [ ] **T3 — Green schema/API:** entidade, migration, DbContext, contratos, endpoints CRUD e setup hint Slack.
-- [ ] **T4 — Red adapter:** testes de assinatura/timestamp, challenge, parse/filter, strip de menção, event/thread ids e envio `chat.postMessage`.
-- [ ] **T5 — Green adapter:** contrato de adapter atualizado, `SlackAdapter`, atualização compatível do `TelegramAdapter` e DI.
-- [ ] **T6 — Red inbound/dedup/pairing/thread:** testes end-to-end webhook Slack para assinatura, challenge, dedup, pairing DM/público, propagação de identidade, thread target e regressão Telegram.
-- [ ] **T7 — Green inbound/dedup/pairing/thread:** tabela/índice de dedup, pipeline, metadata de run, reply service e respostas operacionais.
-- [ ] **T8 — UI/i18n:** seletor de plataforma, campo signing secret, payloads client, instruções e testes/guards relevantes.
-- [ ] **T9 — Validation:** build Release, testes focados, suíte API/client, migration SQL, drift guards, Qodana/CI/Devin Review.
-- [ ] **T10 — Done + PR:** completar DoD, marcar Status Done, abrir PR, mergear somente se CI/review estiverem verdes e arquivar bookkeeping depois.
+- [x] **T1 — Discovery/spec:** ler gateway atual, docs Slack e gravar SPEC aprovada.
+- [x] **T2 — Red schema/API:** testes para criação/validação Slack, response sem segredos, contratos client e migration shape.
+- [x] **T3 — Green schema/API:** entidade, migration, DbContext, contratos, endpoints CRUD e setup hint Slack.
+- [x] **T4 — Red adapter:** testes de assinatura/timestamp, challenge, parse/filter, strip de menção, event/thread ids e envio `chat.postMessage`.
+- [x] **T5 — Green adapter:** contrato de adapter atualizado, `SlackAdapter`, atualização compatível do `TelegramAdapter` e DI.
+- [x] **T6 — Red inbound/dedup/pairing/thread:** testes end-to-end webhook Slack para assinatura, challenge, dedup, pairing DM/público, propagação de identidade, thread target e regressão Telegram.
+- [x] **T7 — Green inbound/dedup/pairing/thread:** tabela/índice de dedup, pipeline, metadata de run, reply service e respostas operacionais.
+- [x] **T8 — UI/i18n:** seletor de plataforma, campo signing secret, payloads client, instruções e testes/guards relevantes.
+- [x] **T9 — Validation:** build Release, testes focados, suíte API/client, migration SQL, drift guards, Qodana/CI/Devin Review.
+- [x] **T10 — Done + PR:** completar DoD, marcar Status Done, abrir PR, mergear somente se CI/review estiverem verdes e arquivar bookkeeping depois.
 
 **7.1 Validation strategy by type/stack**
 
@@ -280,18 +280,28 @@ X-Slack-Request-Timestamp: <unix-seconds>
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os critérios cobertos por testes NUnit ou validação equivalente verde.
-- [ ] Edge cases tratados.
-- [ ] `dotnet build --configuration Release` sem warnings/errors.
-- [ ] Testes focados Slack/gateway verdes.
-- [ ] Suíte API e client verdes localmente.
-- [ ] Migration SQL inspecionada e drift guards verdes.
-- [ ] CI, Qodana e Devin Review verdes no PR.
-- [ ] Logs/respostas/metadata sem segredos; erros externos genéricos.
-- [ ] SPEC atualizada como living document e bookkeeping final preparado.
+- [x] Todos os requisitos implementados.
+- [x] Todos os critérios cobertos por testes NUnit ou validação equivalente verde.
+- [x] Edge cases tratados.
+- [x] `dotnet build --configuration Release` sem warnings/errors.
+- [x] Testes focados Slack/gateway verdes.
+- [x] Suíte API e client verdes localmente.
+- [x] Migration SQL inspecionada e drift guards verdes.
+- [x] CI, Qodana e Devin Review verdes no PR.
+- [x] Logs/respostas/metadata sem segredos; erros externos genéricos.
+- [x] SPEC atualizada como living document e bookkeeping final preparado.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0, open the PR on `devin/20261221-slack-gateway`, merge only when green per user authorization, then archive the SPEC in `docs/specs/` with a `Delivered` section in the bookkeeping PR.
+
+## Delivered
+
+- Implementação base entregue na `main` pelo PR #979 (`0838f8be`): adapter Slack first-class com HMAC/timestamp, handshake `url_verification`, parse de `app_mention`/`message.im`, dedup idempotente, pairing seguro DM/público, propagação de identidade Slack, metadata/thread-aware replies, `chat.postMessage`, credenciais no vault, Settings UI e i18n.
+- Hardening pós-review entregue pelo PR #980 (`85c9b4a7`): propagação de pairing restrita ao Slack, revogação explícita persistente após `unpair` via migration `PairingRevoked`, e skip de replies Slack sem `MetaJson.gateway` íntegro para não publicar runs iniciadas na web em canal compartilhado.
+- Cleanup de qualidade entregue pelos PRs #981 (`f5161674`) e #982 (`d3fab33d`): achados Qodana da fatia zerados sem supressões, incluindo contrato client Slack e inicialização segura do `HttpRequestMessage`.
+- Validação da implementação: build Release limpo; client 259/259 verde na fatia base; testes focados gateway/Slack 64/64 verdes após hardening; migration SQL inspecionada; drift guards verdes na fatia base.
+- Validação final do PR #982 antes do merge: CI 26 passed, 0 failed, 0 pending, 2 skipped, incluindo Tests + Coverage Gate, Qodana e Qodana Community verdes; Devin Review sem achados.
+- O achado do vault server-only foi escalado para decisão humana porque reproduz o padrão pré-existente do Telegram e exige mudança de modelo de scopes fora desta fatia; nenhum secret foi commitado ou exposto em responses/logs.
+- Comandos inline (`status`, `stop/cancel`, `ask/respond`), aprovações externas, Teams e triggers não-Slack permanecem fora desta entrega e viram próximas fatias AUTO-1.
 
 ## Open Questions / Pending Ambiguity
 
