@@ -61,6 +61,71 @@ public class TeamsAdapterTests
         });
     }
 
+    [Test]
+    public void ParseInbound_MencaoEmCanal_RemoveSoBot_E_DefineThread()
+    {
+        // Covers RF-003: menção em canal remove a entidade do bot e preserva menções humanas.
+        using var rsa = RSA.Create(2048);
+        var adapter = NewAdapter(rsa);
+        const string activity = """
+            {"type":"message","id":"act-2","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"<at>Bot</at> status <at>Ana</at>","from":{"id":"29:user","aadObjectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"Ana"},"recipient":{"id":"28:bot","name":"Bot"},"conversation":{"id":"19:channel","conversationType":"channel"},"channelData":{"tenant":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}},"entities":[{"type":"mention","text":"<at>Bot</at>","mentioned":{"id":"28:bot","name":"Bot"}},{"type":"mention","text":"<at>Ana</at>","mentioned":{"id":"29:user","name":"Ana"}}]}
+            """;
+
+        var msg = adapter.ParseInbound(activity);
+
+        Assert.That(msg, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(msg!.Text, Is.EqualTo("status <at>Ana</at>"));
+            Assert.That(msg.ThreadId, Is.EqualTo("act-2"));
+            Assert.That(msg.IsDirectMessage, Is.False);
+        });
+    }
+
+    [Test]
+    public void ParseInbound_Filtra_Tipos_Bot_Vazio_E_CanalSemMencao()
+    {
+        // Covers RF-003/AC: activities inelegíveis não viram mensagem nem side-effect.
+        using var rsa = RSA.Create(2048);
+        var adapter = NewAdapter(rsa);
+        const string baseActivity = """
+            {"type":"message","id":"act-3","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"olá","from":{"id":"29:user","aadObjectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},"recipient":{"id":"28:bot"},"conversation":{"id":"19:chat","conversationType":"personal"}}
+            """;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.ParseInbound(baseActivity.Replace("\"message\"", "\"invoke\"")), Is.Null);
+            Assert.That(adapter.ParseInbound(baseActivity.Replace("olá", "   ")), Is.Null);
+            Assert.That(adapter.ParseInbound(baseActivity.Replace("29:user", "28:bot")), Is.Null);
+            Assert.That(adapter.ParseInbound(baseActivity.Replace("personal", "channel")), Is.Null);
+            Assert.That(adapter.ParseInbound("not json"), Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task VerifySignature_Rejeita_Audience_Issuer_Expirado_E_ServiceUrl_Divergente()
+    {
+        // Covers RF-002/AC: qualquer falha de autenticação é fail-closed.
+        using var rsa = RSA.Create(2048);
+        var adapter = NewAdapter(rsa);
+        var activity = $$"""{"type":"message","serviceUrl":"{{ServiceUrl}}"}""";
+        var wrongService = $$"""{"type":"message","serviceUrl":"https://evil.example/"}""";
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await adapter.VerifySignatureAsync(Channel(), null, null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(), "Bearer x", null, null, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, "wrong-app", ServiceUrl), null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, AppId, ServiceUrl, issuer: "https://evil.example"), null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, AppId, ServiceUrl, expires: DateTime.UtcNow.AddMinutes(-10)), null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, AppId, ServiceUrl), null, AppId, wrongService), Is.False);
+        });
+    }
+
     private static TeamsAdapter NewAdapter(RSA rsa)
     {
         var key = new RsaSecurityKey(rsa.ExportParameters(false)) { KeyId = "teams-test" };
@@ -81,6 +146,7 @@ public class TeamsAdapterTests
         {
             Issuer = issuer,
             Audience = audience,
+            NotBefore = DateTime.UtcNow.AddMinutes(-15),
             Expires = expires ?? DateTime.UtcNow.AddMinutes(10),
             SigningCredentials = new SigningCredentials(
                 key, SecurityAlgorithms.RsaSha256),
