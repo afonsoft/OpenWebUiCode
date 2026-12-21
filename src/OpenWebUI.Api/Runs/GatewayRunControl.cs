@@ -14,7 +14,7 @@ namespace OpenWebUI.Api.Runs;
 public sealed class GatewayRunControl(
     AppDbContext db,
     ChatRunApprovals approvals,
-    ChatRunDispatcher dispatcher) : IGatewayRunControl
+    ChatRunControlService runControl) : IGatewayRunControl
 {
     private static readonly string[] ActiveStatuses =
     [
@@ -56,32 +56,15 @@ public sealed class GatewayRunControl(
                 false, "Nenhuma run ativa nesta conversa.");
         }
 
-        if (run is { Status: ChatRunStatus.Queued }
-            or { Status: ChatRunStatus.Paused, StartedAt: null })
+        return await runControl.StopAsync(run, ct) switch
         {
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var stopped = await db.ChatRuns
-                .Where(r => r.Id == run.Id
-                    && (r.Status == ChatRunStatus.Queued
-                        || (r.Status == ChatRunStatus.Paused && r.StartedAt == null)))
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.Status, ChatRunStatus.Stopped)
-                    .SetProperty(r => r.CompletedAt, now), ct);
-            if (stopped == 1)
-            {
-                return new GatewayRunControlResult(true, "Run interrompida.");
-            }
-            await db.Entry(run).ReloadAsync(ct);
-        }
-
-        if (run.Status is ChatRunStatus.Running or ChatRunStatus.Paused)
-        {
-            dispatcher.TryStop(run.Id);
-            return new GatewayRunControlResult(
-                true, "Interrupção da run solicitada.");
-        }
-        return new GatewayRunControlResult(
-            false, $"A run já está finalizada ({run.Status}).");
+            ChatRunStopResult.Stopped => new GatewayRunControlResult(
+                true, "Run interrompida."),
+            ChatRunStopResult.StopRequested => new GatewayRunControlResult(
+                true, "Interrupção da run solicitada."),
+            _ => new GatewayRunControlResult(
+                false, $"A run já está finalizada ({run.Status})."),
+        };
     }
 
     /// <inheritdoc />

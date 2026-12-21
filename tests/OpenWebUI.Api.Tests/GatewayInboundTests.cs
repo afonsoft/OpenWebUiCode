@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -43,6 +44,7 @@ public class GatewayInboundTests
         Environment.SetEnvironmentVariable("ConnectionStrings__Default",
             $"Data Source={_dbPath}");
         Environment.SetEnvironmentVariable("Providers__MaxAttempts", "1");
+        Environment.SetEnvironmentVariable("WEBUI_PUBLIC_URL", "https://webui.test");
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(b => b.ConfigureServices(s =>
                 s.AddHttpClient("gateway")
@@ -66,6 +68,7 @@ public class GatewayInboundTests
         _client.Dispose();
         _factory.Dispose();
         Environment.SetEnvironmentVariable("Providers__MaxAttempts", null);
+        Environment.SetEnvironmentVariable("WEBUI_PUBLIC_URL", null);
         if (File.Exists(_dbPath))
         {
             TestInfra.DeleteDb(_dbPath);
@@ -505,6 +508,8 @@ public class GatewayInboundTests
             Is.EqualTo(1));
         Assert.That(_sentBodies.Skip(before).Any(
             b => b.Contains("running") && b.Contains("gpt-test")), Is.True);
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("https://webui.test/c/")), Is.True);
     }
 
     /// <summary>Covers RF-003: cancel aplica stop canônico em run queued.</summary>
@@ -675,6 +680,144 @@ public class GatewayInboundTests
         Assert.That(_sentBodies.Skip(before).Any(
             b => b.Contains("decida na web UI")), Is.True);
         approvals.Cancel(runId);
+    }
+
+    /// <summary>Covers RF-005: observer notifica question_asked na thread gateway sem internals.</summary>
+    [Test]
+    public async Task Observer_QuestionAsked_Notifica_Peer_Gateway()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        var (chatId, runId) = await SeedGatewayRunAsync(channel, "555", "777");
+        using var scope = _factory.Services.CreateScope();
+        var observer = scope.ServiceProvider
+            .GetServices<IAgentRunObserver>()
+            .OfType<GatewayRunAttentionObserver>()
+            .Single();
+        var before = _sentBodies.Count;
+        var payload = JsonSerializer.Serialize(new
+        {
+            callId = "call-question",
+            question = "Qual branch devo usar?",
+            options = Array.Empty<string>(),
+            multiple = false,
+        });
+
+        await observer.OnRunEventAsync(new AgentRunEvent(
+            runId, chatId, _user.User.Id, "run.question_asked", payload),
+            CancellationToken.None);
+
+        var sent = _sentBodies.Skip(before).ToArray();
+        Assert.That(sent.Any(
+            b => b.Contains("Qual branch devo usar?")), Is.True);
+        Assert.That(sent.Any(b => b.Contains("555")), Is.True);
+    }
+
+    /// <summary>Covers RF-005/RF-007: approval_asked notifica sem argsPreview nem caminhos.</summary>
+    [Test]
+    public async Task Observer_ApprovalAsked_Notifica_Sem_Args()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        var (chatId, runId) = await SeedGatewayRunAsync(channel, "555", "777");
+        using var scope = _factory.Services.CreateScope();
+        var observer = scope.ServiceProvider
+            .GetServices<IAgentRunObserver>()
+            .OfType<GatewayRunAttentionObserver>()
+            .Single();
+        var before = _sentBodies.Count;
+        var payload = JsonSerializer.Serialize(new
+        {
+            callId = "call-approval",
+            toolName = "builtin:shell_exec",
+            kind = "python",
+            argsPreview = "cmd=rm -rf /tmp/secret",
+            canRemember = true,
+        });
+
+        await observer.OnRunEventAsync(new AgentRunEvent(
+            runId, chatId, _user.User.Id, "run.approval_asked", payload),
+            CancellationToken.None);
+
+        var sent = _sentBodies.Skip(before).ToArray();
+        Assert.That(sent.Any(
+            b => b.Contains("builtin:shell_exec")), Is.True);
+        Assert.That(sent.Any(b => b.Contains("rm -rf")), Is.False);
+        Assert.That(sent.Any(b => b.Contains("/tmp/secret")), Is.False);
+    }
+
+    /// <summary>Covers RF-005: run sem MetaJson gateway íntegro não recebe notificação externa.</summary>
+    [Test]
+    public async Task Observer_Run_Sem_Meta_Gateway_Nao_Notifica()
+    {
+        var channel = await CreateChannelAsync(model: "gpt-test");
+        var (chatId, runId) = await SeedGatewayRunAsync(
+            channel, "555", "777", includeGatewayMeta: false);
+        using var scope = _factory.Services.CreateScope();
+        var observer = scope.ServiceProvider
+            .GetServices<IAgentRunObserver>()
+            .OfType<GatewayRunAttentionObserver>()
+            .Single();
+        var before = _sentBodies.Count;
+        var payload = JsonSerializer.Serialize(new
+        {
+            callId = "call-question",
+            question = "Qual branch devo usar?",
+            options = Array.Empty<string>(),
+            multiple = false,
+        });
+
+        await observer.OnRunEventAsync(new AgentRunEvent(
+            runId, chatId, _user.User.Id, "run.question_asked", payload),
+            CancellationToken.None);
+
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("Qual branch devo usar?")), Is.False);
+    }
+
+    /// <summary>Semeia peer pareado, sessão e run com destino gateway íntegro.</summary>
+    private async Task<(string ChatId, string RunId)> SeedGatewayRunAsync(
+        GatewayChannel channel, string externalChatId, string externalUserId,
+        bool includeGatewayMeta = true)
+    {
+        await using var db = NewDb();
+        var peer = new GatewayPeer
+        {
+            ChannelId = channel.Id, ExternalChatId = externalChatId,
+            ExternalUserId = externalUserId, PairedUserId = _user.User.Id,
+            PairedAt = 1, CreatedAt = 1,
+        };
+        db.GatewayPeers.Add(peer);
+        var chat = new Chat
+        {
+            UserId = _user.User.Id, Title = "gateway-test",
+            CreatedAt = 1, UpdatedAt = 1,
+        };
+        db.Chats.Add(chat);
+        await db.SaveChangesAsync();
+        var metaJson = includeGatewayMeta
+            ? JsonSerializer.Serialize(new
+            {
+                gateway = new
+                {
+                    platform = channel.Platform,
+                    externalChatId,
+                    threadId = "7",
+                    messageId = "7",
+                },
+            })
+            : null;
+        var run = new ChatRun
+        {
+            ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
+            Status = ChatRunStatus.Running, CreatedAt = 1, StartedAt = 1,
+            MetaJson = metaJson,
+        };
+        db.ChatRuns.Add(run);
+        db.GatewaySessions.Add(new GatewaySession
+        {
+            PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+        });
+        await db.SaveChangesAsync();
+        return (chat.Id, run.Id);
     }
 
     [Test]

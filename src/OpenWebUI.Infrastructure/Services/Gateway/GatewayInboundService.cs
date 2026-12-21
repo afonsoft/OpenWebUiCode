@@ -38,6 +38,7 @@ public sealed class GatewayInboundService(
     UserSecretsService secrets,
     ConfigService config,
     IChatRunDispatcher dispatcher,
+    GatewayPublicUrlResolver publicUrl,
     IGatewayRunControl? runControl = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -319,6 +320,10 @@ public sealed class GatewayInboundService(
         if (snapshot.HasPendingQuestion)
         {
             text += " Há uma pergunta pendente; responda com: respond <resposta>";
+        }
+        if (publicUrl.ChatUrl(chatId) is { } link)
+        {
+            text += " Abrir conversa: " + link;
         }
         return text;
     }
