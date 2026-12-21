@@ -15,6 +15,7 @@ Base: `/api/v1` — Minimal APIs em `src/OpenWebUI.Api/Endpoints/`. Auth: `Autho
 | `CheckpointEndpoints` | checkpoints/revert do workspace |
 | `WorkspaceEndpoints` | folders, prompts, memories, notes, models custom |
 | `WorkspaceFileEndpoints` | arquivos do workspace |
+| `FileEndpoints` | upload/listagem/conteúdo/exclusão de arquivos do usuário em `/api/v1/files` |
 | `WorkspaceTestRunEndpoints` | execução de testes da worktree (aba Testes) |
 | `ModelEndpoints` | listagem e modelos custom |
 | `ComboEndpoints` | combos de modelos com failover (strategies, RPM/TPM, cooldown) |
@@ -27,6 +28,7 @@ Base: `/api/v1` — Minimal APIs em `src/OpenWebUI.Api/Endpoints/`. Auth: `Autho
 | `SecretEndpoints` | secrets de agente (global admin + override por usuário) |
 | `AutomationEndpoints` | automações agendadas (prompt/skill/mcp/reminder/webhook) |
 | `AutomationHookEndpoints` | webhooks inbound vinculados a chats |
+| `HookEndpoints` | lifecycle hooks do workspace/repo: resolução, escrita admin, trust e dry-run |
 | `CalendarEndpoints` | calendário mensal de execuções |
 | `NotificationEndpoints` | notificações in-app + Web Push (VAPID) |
 | `ChannelEndpoints` | canais/DMs com realtime |
