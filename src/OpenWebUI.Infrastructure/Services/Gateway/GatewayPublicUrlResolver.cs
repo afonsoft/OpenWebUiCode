@@ -20,7 +20,7 @@ public sealed class GatewayPublicUrlResolver(IConfiguration config)
     }
 
     /// <summary>Base pública validada, sem trailing slash; null quando inválida.</summary>
-    public string? BaseUrl()
+    private string? BaseUrl()
     {
         var raw = config["WEBUI_PUBLIC_URL"]
             ?? config["Webui:PublicUrl"];

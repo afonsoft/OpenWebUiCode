@@ -38,7 +38,7 @@ public sealed class GatewayRunControl(
         }
         var asked = approvals.PendingAsked(run.Id);
         return new GatewayRunSnapshot(
-            run.Id, run.Status, run.Model, IsActive(run.Status),
+            run.Status, run.Model, IsActive(run.Status),
             asked is RunApprovalAskedEvent,
             asked is RunQuestionAskedEvent);
     }
@@ -53,17 +53,17 @@ public sealed class GatewayRunControl(
         if (run is null)
         {
             return new GatewayRunControlResult(
-                false, "Nenhuma run ativa nesta conversa.");
+                "Nenhuma run ativa nesta conversa.");
         }
 
         return await runControl.StopAsync(run, ct) switch
         {
             ChatRunStopResult.Stopped => new GatewayRunControlResult(
-                true, "Run interrompida."),
+                "Run interrompida."),
             ChatRunStopResult.StopRequested => new GatewayRunControlResult(
-                true, "Interrupção da run solicitada."),
+                "Interrupção da run solicitada."),
             _ => new GatewayRunControlResult(
-                false, $"A run já está finalizada ({run.Status})."),
+                $"A run já está finalizada ({run.Status})."),
         };
     }
 
@@ -74,12 +74,12 @@ public sealed class GatewayRunControl(
         if (string.IsNullOrWhiteSpace(answer))
         {
             return new GatewayRunControlResult(
-                false, "Use: respond <resposta>");
+                "Use: respond <resposta>");
         }
         if (answer.Length > 2048)
         {
             return new GatewayRunControlResult(
-                false, "A resposta deve ter até 2KB.");
+                "A resposta deve ter até 2KB.");
         }
         var run = await ActiveRunQuery(chatId)
             .OrderByDescending(r => r.CreatedAt)
@@ -87,7 +87,7 @@ public sealed class GatewayRunControl(
         if (run is null)
         {
             return new GatewayRunControlResult(
-                false, "Nenhuma run ativa nesta conversa.");
+                "Nenhuma run ativa nesta conversa.");
         }
 
         switch (approvals.PendingAsked(run.Id))
@@ -96,16 +96,15 @@ public sealed class GatewayRunControl(
                 return approvals.Resolve(
                     run.Id, run.ChatId, question.CallId,
                     approved: true, remember: false, answer.Trim())
-                    ? new GatewayRunControlResult(true, "Resposta enviada para a run.")
+                    ? new GatewayRunControlResult("Resposta enviada para a run.")
                     : new GatewayRunControlResult(
-                        false, "A pergunta não está mais pendente.");
+                        "A pergunta não está mais pendente.");
             case RunApprovalAskedEvent:
                 return new GatewayRunControlResult(
-                    false,
                     "Há uma aprovação pendente; por segurança, decida na web UI.");
             default:
                 return new GatewayRunControlResult(
-                    false, "Nenhuma pergunta pendente nesta conversa.");
+                    "Nenhuma pergunta pendente nesta conversa.");
         }
     }
 

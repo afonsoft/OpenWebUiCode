@@ -58,9 +58,9 @@ public class GatewayInboundTests
         {
             var config = scope.ServiceProvider
                 .GetRequiredService<ConfigService>();
-            await config.SetAsync("agent.gateway.enabled", true, default);
+            await config.SetAsync("agent.gateway.enabled", true);
             await config.SetAsync("ratelimit",
-                new RateLimitConfig(true, 10000, 60, 5, 300), default);
+                new RateLimitConfig(true, 10000, 60, 5, 300));
         }
     }
 

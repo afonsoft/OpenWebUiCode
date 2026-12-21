@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Api.Completions;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
@@ -688,7 +689,7 @@ public sealed class ChatRunExecutor(
         // RF-A1 harness-seams: ciclo de vida no barramento interno —
         // observers recebem run.started antes do primeiro round.
         await runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId, "run.started",
                 JsonSerializer.Serialize(
                     new { model = run.Model, resumed = resumePlan is not null },
@@ -2294,7 +2295,7 @@ public sealed class ChatRunExecutor(
                 $"event: steer\ndata: {JsonSerializer.Serialize(new { mode = steer.Mode, content = steer.Content }, JsonOptions)}");
             // RF-A1: steer promovido vira evento interno para observers.
             await runBus.PublishAsync(
-                new OpenWebUI.Application.Interfaces.AgentRunEvent(
+                new AgentRunEvent(
                     run.Id, run.ChatId, run.UserId, "run.steer",
                     JsonSerializer.Serialize(new { mode = steer.Mode }, JsonOptions)),
                 ct);
@@ -3892,7 +3893,7 @@ public sealed class ChatRunExecutor(
         broadcaster.Publish(run.Id,
             $"event: approval_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
         await runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId, "run.approval_asked",
                 JsonSerializer.Serialize(asked, JsonOptions)),
             ct);
@@ -3963,7 +3964,7 @@ public sealed class ChatRunExecutor(
             broadcaster.Publish(run.Id,
                 $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
             await runBus.PublishAsync(
-                new OpenWebUI.Application.Interfaces.AgentRunEvent(
+                new AgentRunEvent(
                     run.Id, run.ChatId, run.UserId, "run.question_asked",
                     JsonSerializer.Serialize(asked, JsonOptions)),
                 ct);
@@ -4063,7 +4064,7 @@ public sealed class ChatRunExecutor(
         broadcaster.Publish(run.Id,
             $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
         await runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId, "run.question_asked",
                 JsonSerializer.Serialize(asked, JsonOptions)),
             ct);
@@ -4862,7 +4863,7 @@ public sealed class ChatRunExecutor(
         broadcaster.Publish(run.Id, $"data: {JsonSerializer.Serialize(new { error })}");
         broadcaster.Publish(run.Id, SseDoneLine);
         await runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId, "run.failed",
                 JsonSerializer.Serialize(new { error }, JsonOptions)),
             CancellationToken.None);
@@ -4871,7 +4872,7 @@ public sealed class ChatRunExecutor(
     /// <summary>Publica o evento de término no barramento interno (RF-A1).</summary>
     private Task PublishRunFinishedAsync(ChatRun run) =>
         runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId,
                 run.Status switch
                 {
