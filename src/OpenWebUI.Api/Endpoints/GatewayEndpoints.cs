@@ -618,7 +618,7 @@ public static class GatewayEndpoints
                 : c.Platform == GatewayPlatforms.Teams
                     ? "Teams/Bot Framework → Configuration → Messaging endpoint: "
                       + $"<BASE>/api/v1/gateway/{c.Platform}/{c.Id}"
-                      + "; registre o bot com o Microsoft App ID informado"
+                      + "; registre o canal Microsoft Teams do bot com o Microsoft App ID informado"
                     : null,
     };
 
