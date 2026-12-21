@@ -288,6 +288,8 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAda
     OpenWebUI.Infrastructure.Services.Gateway.TelegramAdapter>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
     OpenWebUI.Infrastructure.Services.Gateway.SlackAdapter>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
+    OpenWebUI.Infrastructure.Services.Gateway.TeamsAdapter>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayPairingService>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayInboundService>();
 builder.Services.AddSingleton<OpenWebUI.Infrastructure.Services.Gateway.GatewayPublicUrlResolver>();

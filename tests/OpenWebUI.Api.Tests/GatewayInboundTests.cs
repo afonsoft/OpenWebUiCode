@@ -3,6 +3,10 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +35,10 @@ public class GatewayInboundTests
     private string _dbPath = null!;
     private AuthResponse _user = null!;
     private readonly List<string> _sentBodies = [];
+    private static readonly RSA TeamsRsa = RSA.Create(2048);
+    private const string TeamsAppId = "11111111-1111-1111-1111-111111111111";
+    private const string TeamsTenantId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private const string TeamsServiceUrl = "https://smba.trafficmanager.net/amer/";
 
     private const string Update = """
         {"update_id":1,"message":{"message_id":7,"chat":{"id":555},"from":{"id":777,"username":"ana"},"text":"oi bot"}}
@@ -47,9 +55,13 @@ public class GatewayInboundTests
         Environment.SetEnvironmentVariable("WEBUI_PUBLIC_URL", "https://webui.test");
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(b => b.ConfigureServices(s =>
+            {
                 s.AddHttpClient("gateway")
                     .ConfigurePrimaryHttpMessageHandler(_ =>
-                        new EchoHandler(_sentBodies))));
+                        new EchoHandler(_sentBodies));
+                s.AddSingleton<IConfigurationManager<OpenIdConnectConfiguration>>(
+                    new StaticTeamsOpenIdConfig());
+            }));
         _client = _factory.CreateClient();
 
         _user = await SignUpAsync("GwUser", "gw@local.test");
@@ -67,6 +79,7 @@ public class GatewayInboundTests
     [OneTimeTearDown]
     public void OneTimeTearDown()
     {
+        TeamsRsa.Dispose();
         _client.Dispose();
         _factory.Dispose();
         Environment.SetEnvironmentVariable("Providers__MaxAttempts", null);
@@ -115,6 +128,26 @@ public class GatewayInboundTests
         return await db.GatewayChannels.FirstAsync(c => c.Id == id);
     }
 
+
+    private async Task<GatewayChannel> CreateTeamsChannelAsync(
+        string? model = "m1")
+    {
+        UseToken(_user.Token);
+        var res = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new
+            {
+                platform = "teams", teamsAppId = TeamsAppId,
+                teamsTenantId = TeamsTenantId,
+                teamsClientSecret = "teams-secret-test", defaultModelId = model,
+            });
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await res.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(
+            await res.Content.ReadAsStringAsync());
+        var id = doc.RootElement.GetProperty("id").GetString()!;
+        await using var db = NewDb();
+        return await db.GatewayChannels.FirstAsync(c => c.Id == id);
+    }
 
     private async Task<GatewayChannel> CreateSlackChannelAsync(
         string? model = "m1")
@@ -286,6 +319,40 @@ public class GatewayInboundTests
     }
 
     // ---------- inbound gate ----------
+
+    [Test]
+    public async Task CreateChannel_Teams_Exige_Credenciais_E_Nao_Expoe_Segredo()
+    {
+        // Covers RF-001/RF-006: Teams usa appId/tenantId/clientSecret no vault, nunca no response.
+        UseToken(_user.Token);
+        var missing = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new { platform = "teams", defaultModelId = "m1" });
+        Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        var res = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new
+            {
+                platform = "teams",
+                teamsAppId = "11111111-1111-1111-1111-111111111111",
+                teamsTenantId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                teamsClientSecret = "teams-client-secret-test",
+                defaultModelId = "m1",
+            });
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+        Assert.That(body, Does.Not.Contain("teams-client-secret-test"));
+        using var doc = JsonDocument.Parse(body);
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("platform").GetString(), Is.EqualTo("teams"));
+            Assert.That(doc.RootElement.GetProperty("verificationSecretRef").GetString(),
+                Does.StartWith("GATEWAY_SIGN_"));
+            Assert.That(doc.RootElement.GetProperty("webhookUrl").GetString(),
+                Does.Contain("/api/v1/gateway/teams/"));
+            Assert.That(doc.RootElement.GetProperty("setWebhookHint").GetString(),
+                Does.Contain("Messaging endpoint"));
+        });
+    }
 
     [Test]
     public async Task Inbound_Token_Invalido_404_E_Assinatura_Errada_401()
@@ -1575,6 +1642,46 @@ public class GatewayInboundTests
             s => s.PeerId == peer.Id), Is.EqualTo(0));
     }
 
+    /// <summary>Covers RF-002/RF-005: webhook Teams autenticado persiste serviceUrl/thread no destino da run.</summary>
+    [Test]
+    public async Task Teams_Run_MetaJson_Guarda_ServiceUrl_E_Thread_Raiz()
+    {
+        var channel = await CreateTeamsChannelAsync(model: "gpt-test");
+        const string teamsUser = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "19:channel",
+                ExternalUserId = teamsUser, PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var res = await _client.SendAsync(TeamsInbound(channel,
+            TeamsMention("act-teams-1", "<at>Bot</at> responde na thread")));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await res.Content.ReadAsStringAsync());
+
+        await using var db2 = NewDb();
+        var peer = await db2.GatewayPeers.SingleAsync(
+            p => p.ChannelId == channel.Id);
+        var session = await db2.GatewaySessions.SingleAsync(
+            s => s.PeerId == peer.Id);
+        var run = await db2.ChatRuns.SingleAsync(
+            r => r.ChatId == session.ChatId);
+        using var meta = JsonDocument.Parse(run.MetaJson!);
+        var gateway = meta.RootElement.GetProperty("gateway");
+        Assert.Multiple(() =>
+        {
+            Assert.That(gateway.GetProperty("platform").GetString(), Is.EqualTo("teams"));
+            Assert.That(gateway.GetProperty("externalChatId").GetString(), Is.EqualTo("19:channel"));
+            Assert.That(gateway.GetProperty("threadId").GetString(), Is.EqualTo("act-teams-1"));
+            Assert.That(gateway.GetProperty("serviceUrl").GetString(), Is.EqualTo(TeamsServiceUrl));
+        });
+    }
+
     /// <summary>Covers RF-007: run carrega reply target Slack com thread raiz.</summary>
     [Test]
     public async Task Slack_Run_MetaJson_Guarda_Plataforma_Chat_E_Thread_Raiz()
@@ -1612,6 +1719,66 @@ public class GatewayInboundTests
             Assert.That(gateway.GetProperty("externalChatId").GetString(), Is.EqualTo("C1"));
             Assert.That(gateway.GetProperty("threadId").GetString(), Is.EqualTo("1700000005.000100"));
         });
+    }
+
+    private static HttpRequestMessage TeamsInbound(
+        GatewayChannel channel, string body)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/v1/gateway/teams/{channel.Id}");
+        req.Headers.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Bearer", CreateTeamsJwt(TeamsServiceUrl));
+        req.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        return req;
+    }
+
+    private static string TeamsMention(string activityId, string text) => """
+        {"type":"message","id":"__ACTIVITY__","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"__TEXT__","from":{"id":"29:user","aadObjectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"Ana"},"recipient":{"id":"28:bot","name":"Bot"},"conversation":{"id":"19:channel","conversationType":"channel"},"channelData":{"tenant":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}},"entities":[{"type":"mention","text":"<at>Bot</at>","mentioned":{"id":"28:bot","name":"Bot"}}]}
+        """.Replace("__ACTIVITY__", activityId).Replace("__TEXT__", text);
+
+    private static string CreateTeamsJwt(string serviceUrl)
+    {
+        var key = new RsaSecurityKey(TeamsRsa) { KeyId = "teams-test" };
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = "https://api.botframework.com",
+            Audience = TeamsAppId,
+            NotBefore = DateTime.UtcNow.AddMinutes(-5),
+            Expires = DateTime.UtcNow.AddMinutes(10),
+            SigningCredentials = new SigningCredentials(
+                key, SecurityAlgorithms.RsaSha256),
+            Claims = new Dictionary<string, object>
+            {
+                ["serviceurl"] = serviceUrl,
+            },
+        };
+        return new JwtSecurityTokenHandler().CreateEncodedJwt(descriptor);
+    }
+
+    private sealed class StaticTeamsOpenIdConfig
+        : IConfigurationManager<OpenIdConnectConfiguration>
+    {
+        private static readonly OpenIdConnectConfiguration Config = CreateConfig();
+
+        public Task<OpenIdConnectConfiguration> GetConfigurationAsync(
+            CancellationToken cancel) => Task.FromResult(Config);
+
+        public void RequestRefresh()
+        {
+        }
+
+        private static OpenIdConnectConfiguration CreateConfig()
+        {
+            var key = new RsaSecurityKey(
+                TeamsRsa.ExportParameters(false)) { KeyId = "teams-test" };
+            var config = new OpenIdConnectConfiguration
+            {
+                Issuer = "https://api.botframework.com",
+            };
+            config.SigningKeys.Add(key);
+            return config;
+        }
     }
 
     /// <summary>Handler de teste: captura o corpo e responde ok=true do Telegram.</summary>

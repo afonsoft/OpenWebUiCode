@@ -82,7 +82,7 @@ public sealed class GatewayReplyService(
             .Select(r => r.MetaJson)
             .FirstOrDefaultAsync(cancellationToken);
         var hasGatewayTarget = TryResolveGatewayTarget(metaJson, out var gatewayTarget);
-        if (channel.Platform == GatewayPlatforms.Slack && !hasGatewayTarget)
+        if ((channel.Platform is GatewayPlatforms.Slack or GatewayPlatforms.Teams) && !hasGatewayTarget)
         {
             await inbound.AuditAsync(
                 new GatewayInboundService.AuditInfo(
@@ -132,11 +132,14 @@ public sealed class GatewayReplyService(
             var threadId = gateway.TryGetProperty("threadId", out var thread)
                 && thread.ValueKind == JsonValueKind.String
                     ? thread.GetString() : null;
+            var serviceUrl = gateway.TryGetProperty("serviceUrl", out var service)
+                && service.ValueKind == JsonValueKind.String
+                    ? service.GetString() : null;
             if (string.IsNullOrWhiteSpace(chatId))
             {
                 return false;
             }
-            target = new GatewayReplyTarget(chatId, threadId);
+            target = new GatewayReplyTarget(chatId, threadId, serviceUrl);
             return true;
         }
         catch (JsonException)
