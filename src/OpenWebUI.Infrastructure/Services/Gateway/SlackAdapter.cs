@@ -36,10 +36,11 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
     public string TimestampHeader => "X-Slack-Request-Timestamp";
 
     /// <inheritdoc />
-    public bool VerifySignature(
+    public async Task<bool> VerifySignatureAsync(
         GatewayChannel channel, string? signatureValue, string? timestampValue,
         string? verificationSecret, string rawBody)
     {
+        await Task.CompletedTask;
         if (string.IsNullOrWhiteSpace(verificationSecret)
             || string.IsNullOrWhiteSpace(signatureValue)
             || !signatureValue.StartsWith("v0=", StringComparison.Ordinal)

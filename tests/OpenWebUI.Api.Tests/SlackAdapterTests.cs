@@ -41,12 +41,12 @@ public class SlackAdapterTests
     // ---------- assinatura ----------
 
     [Test]
-    public void VerifySignature_Aceita_Hmac_Valido_Com_Timestamp_Recente()
+    public async Task VerifySignature_Aceita_Hmac_Valido_Com_Timestamp_Recente()
     {
         var ts = Now();
         var adapter = new SlackAdapter(new StubFactory());
         var sig = Sign(Secret, ts, Body);
-        Assert.That(adapter.VerifySignature(
+        Assert.That(await adapter.VerifySignatureAsync(
             Channel(), sig, ts, Secret, Body), Is.True);
     }
 
@@ -61,14 +61,14 @@ public class SlackAdapterTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(adapter.VerifySignature(Channel(), sig, ts, null, Body), Is.False);
-            Assert.That(adapter.VerifySignature(Channel(), null, ts, Secret, Body), Is.False);
-            Assert.That(adapter.VerifySignature(Channel(), sig, null, Secret, Body), Is.False);
-            Assert.That(adapter.VerifySignature(Channel(), sig, "abc", Secret, Body), Is.False);
-            Assert.That(adapter.VerifySignature(Channel(), sig, old, Secret, Body), Is.False);
-            Assert.That(adapter.VerifySignature(Channel(), sig, future, Secret, Body), Is.False);
-            Assert.That(adapter.VerifySignature(Channel(), "v0=00", ts, Secret, Body), Is.False);
-            Assert.That(adapter.VerifySignature(Channel(), sig.Replace("v0=", "V0="), ts, Secret, Body), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), sig, ts, null, Body).GetAwaiter().GetResult(), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), null, ts, Secret, Body).GetAwaiter().GetResult(), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), sig, null, Secret, Body).GetAwaiter().GetResult(), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), sig, "abc", Secret, Body).GetAwaiter().GetResult(), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), sig, old, Secret, Body).GetAwaiter().GetResult(), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), sig, future, Secret, Body).GetAwaiter().GetResult(), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), "v0=00", ts, Secret, Body).GetAwaiter().GetResult(), Is.False);
+            Assert.That(adapter.VerifySignatureAsync(Channel(), sig.Replace("v0=", "V0="), ts, Secret, Body).GetAwaiter().GetResult(), Is.False);
         });
     }
 

@@ -76,7 +76,7 @@ public sealed class GatewayInboundService(
             return new GatewayInboundResult(404, "não encontrado");
         }
         var verificationSecret = await ResolveVerificationSecretAsync(channel, ct);
-        if (!adapter.VerifySignature(
+        if (!await adapter.VerifySignatureAsync(
             channel, signatureHeader, timestampHeader, verificationSecret, rawBody))
         {
             await AuditAsync(new AuditInfo(channel.Id, null, "in", "rejected", null, null, null, "assinatura inválida"), ct);

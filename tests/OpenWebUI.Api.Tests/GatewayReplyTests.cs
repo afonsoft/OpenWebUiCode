@@ -335,10 +335,10 @@ public class GatewayReplyTests
         public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
         public string? TimestampHeader => null;
 
-        public bool VerifySignature(
+        public Task<bool> VerifySignatureAsync(
             GatewayChannel channel, string? signatureValue, string? timestampValue,
             string? verificationSecret, string rawBody) =>
-            signatureValue == channel.WebhookSecret;
+            Task.FromResult(signatureValue == channel.WebhookSecret);
 
         public string? ParseUrlVerificationChallenge(string rawBody) => null;
 

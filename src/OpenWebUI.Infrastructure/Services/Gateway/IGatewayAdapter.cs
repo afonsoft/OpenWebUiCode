@@ -14,12 +14,14 @@ namespace OpenWebUI.Infrastructure.Services.Gateway;
 public sealed record GatewayInboundMessage(
     string ExternalChatId, string ExternalUserId, string? ExternalName,
     string Text, string? MessageId, string? EventId = null,
-    string? ThreadId = null, bool IsDirectMessage = true);
+    string? ThreadId = null, bool IsDirectMessage = true,
+    string? ServiceUrl = null);
 
 /// <summary>Destino normalizado de uma resposta da plataforma.</summary>
 /// <param name="ExternalChatId">Chat/conversa na plataforma.</param>
 /// <param name="ThreadId">Thread raiz, quando aplicável.</param>
-public sealed record GatewayReplyTarget(string ExternalChatId, string? ThreadId = null);
+public sealed record GatewayReplyTarget(
+    string ExternalChatId, string? ThreadId = null, string? ServiceUrl = null);
 
 /// <summary>Resultado de um envio para a plataforma.</summary>
 /// <param name="Ok">True quando todos os chunks foram aceitos.</param>
@@ -51,7 +53,7 @@ public interface IGatewayAdapter
     /// <param name="timestampValue">Valor do header <see cref="TimestampHeader"/>.</param>
     /// <param name="verificationSecret">Segredo de verificação resolvido do vault.</param>
     /// <param name="rawBody">Corpo cru (para plataformas com HMAC do corpo).</param>
-    bool VerifySignature(
+    Task<bool> VerifySignatureAsync(
         GatewayChannel channel, string? signatureValue, string? timestampValue,
         string? verificationSecret, string rawBody);
 
