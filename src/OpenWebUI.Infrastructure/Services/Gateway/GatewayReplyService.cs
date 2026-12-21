@@ -81,9 +81,21 @@ public sealed class GatewayReplyService(
             .Where(r => r.Id == run.RunId)
             .Select(r => r.MetaJson)
             .FirstOrDefaultAsync(cancellationToken);
+        var hasGatewayTarget = TryResolveGatewayTarget(metaJson, out var gatewayTarget);
+        if (channel.Platform == GatewayPlatforms.Slack && !hasGatewayTarget)
+        {
+            await inbound.AuditAsync(
+                new GatewayInboundService.AuditInfo(
+                    channel.Id, peer.Id, "out", "skipped",
+                    null, run.RunId, null,
+                    "run sem destino gateway"), cancellationToken);
+            return;
+        }
+        var target = hasGatewayTarget
+            ? gatewayTarget!
+            : new GatewayReplyTarget(peer.ExternalChatId);
         var send = await adapter.SendReplyAsync(
-            channel, ResolveReplyTarget(peer, metaJson), text,
-            botToken, cancellationToken);
+            channel, target, text, botToken, cancellationToken);
         if (!send.Ok)
         {
             logger.LogWarning(
@@ -98,35 +110,39 @@ public sealed class GatewayReplyService(
                 send.Error), cancellationToken);
     }
 
-    /// <summary>Destino persistido no MetaJson da run; fallback para o chat do peer.</summary>
-    private static GatewayReplyTarget ResolveReplyTarget(
-        GatewayPeer peer, string? metaJson)
+    /// <summary>Extrai o destino persistido no MetaJson da run, quando íntegro.</summary>
+    private static bool TryResolveGatewayTarget(
+        string? metaJson, out GatewayReplyTarget? target)
     {
-        if (metaJson is not null)
+        target = null;
+        if (metaJson is null)
         {
-            try
-            {
-                using var doc = JsonDocument.Parse(metaJson);
-                if (doc.RootElement.TryGetProperty("gateway", out var gateway))
-                {
-                    var chatId = gateway.TryGetProperty("externalChatId", out var external)
-                        && external.ValueKind == JsonValueKind.String
-                            ? external.GetString() : null;
-                    var threadId = gateway.TryGetProperty("threadId", out var thread)
-                        && thread.ValueKind == JsonValueKind.String
-                            ? thread.GetString() : null;
-                    if (!string.IsNullOrWhiteSpace(chatId))
-                    {
-                        return new GatewayReplyTarget(chatId, threadId);
-                    }
-                }
-            }
-            catch (JsonException)
-            {
-                // Meta corrompida cai no endereço persistente do peer.
-            }
+            return false;
         }
-        return new GatewayReplyTarget(peer.ExternalChatId);
+        try
+        {
+            using var doc = JsonDocument.Parse(metaJson);
+            if (!doc.RootElement.TryGetProperty("gateway", out var gateway))
+            {
+                return false;
+            }
+            var chatId = gateway.TryGetProperty("externalChatId", out var external)
+                && external.ValueKind == JsonValueKind.String
+                    ? external.GetString() : null;
+            var threadId = gateway.TryGetProperty("threadId", out var thread)
+                && thread.ValueKind == JsonValueKind.String
+                    ? thread.GetString() : null;
+            if (string.IsNullOrWhiteSpace(chatId))
+            {
+                return false;
+            }
+            target = new GatewayReplyTarget(chatId, threadId);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

@@ -53,12 +53,12 @@ public class GatewayReplyTests
 
     /// <summary>Monta o notifier com adapter espião e segredo opcional no cofre.</summary>
     private async Task<(GatewayReplyService Svc, SpyAdapter Spy, AppDbContext Db)>
-        BuildAsync(bool withSecret = true, bool withSession = true)
+        BuildAsync(bool withSecret = true, bool withSession = true, string platform = GatewayPlatforms.Telegram)
     {
         var db = NewDb();
         var config = new ConfigService(db, TestCache.Create());
         var secrets = new UserSecretsService(config, new TestSecretProtector());
-        var spy = new SpyAdapter();
+        var spy = new SpyAdapter(platform);
         var pairing = new GatewayPairingService(db, config);
         var inbound = new GatewayInboundService(
             db, [spy], pairing, secrets, config, new NullDispatcher());
@@ -68,7 +68,7 @@ public class GatewayReplyTests
         db.GatewayChannels.Add(new GatewayChannel
         {
             Id = "ch1", OwnerUserId = "u1",
-            Platform = GatewayPlatforms.Telegram,
+            Platform = platform,
             SecretRef = "GATEWAY_BOT_X", WebhookSecret = "s",
         });
         db.GatewayPeers.Add(new GatewayPeer
@@ -252,6 +252,25 @@ public class GatewayReplyTests
     }
 
 
+    /// <summary>Regressão: run iniciada na web não é publicada em canal Slack compartilhado.</summary>
+    [Test]
+    public async Task Slack_Run_Sem_MetaJson_Nao_Publica_No_Canal()
+    {
+        var (svc, spy, db) = await BuildAsync(platform: GatewayPlatforms.Slack);
+        db.ChatRuns.Add(new ChatRun
+        {
+            Id = "r1", ChatId = "chat1", UserId = "u1", Model = "m1",
+            Status = ChatRunStatus.Completed, MetaJson = null, CreatedAt = 1,
+        });
+        await db.SaveChangesAsync();
+
+        await svc.RunCompletedAsync(Run(), default);
+
+        Assert.That(spy.Sent, Is.Empty);
+        Assert.That(await db.GatewayDeliveries.AnyAsync(
+            d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+    }
+
     /// <summary>Covers RF-007: MetaJson.gateway direciona reply para a thread Slack original.</summary>
     [Test]
     public async Task RunCompleted_MetaJson_Usa_ExternalChat_E_Thread()
@@ -304,12 +323,12 @@ public class GatewayReplyTests
                 && d.Error != null && d.Error.Contains("telegram")), Is.True);
     }
 
-    private sealed class SpyAdapter : IGatewayAdapter
+    private sealed class SpyAdapter(string platform) : IGatewayAdapter
     {
         public List<(GatewayReplyTarget Target, string Text)> Sent = [];
         public string? FailWith;
 
-        public string Platform => GatewayPlatforms.Telegram;
+        public string Platform => platform;
         public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
         public string? TimestampHeader => null;
 
