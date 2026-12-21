@@ -227,6 +227,14 @@ context-tooling design shaped several features below.
   exit code = run status), `POST /api/v1/rpc` (JSON-RPC 2.0) and an ACP
   stdio host (`src/OpenWebUI.Acp`) for editor integration; webhook-triggered
   runs via provider-aware `AutomationHook` with HMAC verification.
+- **Automated pull request review** — provider-aware GitHub `pull_request`
+  automation hooks run read-only review orchestration, publish versioned
+  artifacts and one idempotent PR summary comment; dedicated security review
+  and versioned eval datasets/runner are available as an opt-in layer.
+- **Messaging gateway** — Telegram, Slack and Microsoft Teams channels with
+  signature/JWT validation, mandatory pairing, dedup, thread/conversation
+  replies, control-plane commands (`status`, `stop`/`cancel`, `respond`) and
+  attention notifications; mutable tool approvals stay web-authenticated only.
 - **Durable runs** — persisted run events, checkpoint replay and heartbeat
   ownership: a live run survives an API restart and resumes on drain.
 - **Run steps + usage/cost** — per-agent step feed, last-step wrap-up and
@@ -240,11 +248,12 @@ context-tooling design shaped several features below.
   (`builtin:big_output`) instead of flooding the context window.
 - **Markdown source view** — view/source toggle and copy on assistant
   messages.
-- **Agent secrets env** — key→value secrets (admin-global + per-user
-  overrides) injected into agent process surfaces, with optional per-secret
-  scopes (`shell`, `terminal`, `eval`, `scm`); unscoped legacy secrets keep
-  all scopes for compatibility. Scopes reduce exposure but are not a credential
-  proxy. The GitHub token from the integration is included by default.
+- **Encrypted agent secrets vault** — key→value secrets (admin-global + per-user
+  overrides) encrypted at rest with ASP.NET Core Data Protection and injected
+  into agent process surfaces, with optional per-secret scopes (`shell`,
+  `terminal`, `eval`, `scm`); unscoped legacy secrets keep all scopes for
+  compatibility. Scopes reduce exposure but are not a credential proxy. The
+  GitHub token from the integration is included by default.
 - **Browser visual loop** — Playwright browser tools
   (`browser_navigate`/`browser_observe`/`browser_act`/`browser_screenshot`)
   with local OCR for visual-reasoning loops.

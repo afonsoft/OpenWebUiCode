@@ -1,5 +1,7 @@
 # Recursos de agente — guia detalhado
 
+> 🇺🇸 [English version](../en/AGENT-FEATURES.md)
+
 Tudo abaixo é **camada aditiva** sobre a paridade com o upstream: nenhuma rota
 nem o core de gateway foi reestruturado. Cada item lista a superfície
 (tool/endpoint/UI), o comportamento e onde aparece na tela.

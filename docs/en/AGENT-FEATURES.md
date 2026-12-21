@@ -1,5 +1,7 @@
 # Agent features — detailed guide
 
+> 🇧🇷 [Versão em português](../pt/RECURSOS-AGENTE.md)
+
 Everything below is an **additive layer** on top of upstream parity: no core
 gateway/route was restructured. Each item lists the surface (tool/endpoint/UI),
 the behavior, and where it shows on screen.

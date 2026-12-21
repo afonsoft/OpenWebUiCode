@@ -24,7 +24,7 @@ Status detalhado de paridade com o upstream: ver `docs/MIGRACAO-DOTNET.md`.
 - **Painel Workspace** no chat: tabs Tasks/Changes (diff da run)/Jobs/MCPs/Info, divisor arrastável.
 - **Slash commands**: `/` no composer — prompts do workspace + skills/commands do repo vinculado, com expansão server-side e overrides por run.
 - **Mentions `@`**: `@query` no composer lista arquivos do repo vinculado e referências (chips, dirs-first, debounce, seleção por teclado).
-- **Secrets de agente**: chave→valor (global admin + override por usuário) injetados no env de `shell_exec` e do terminal; `GITHUB_TOKEN` da integração incluído por padrão.
+- **Secrets de agente**: vault chave→valor (global admin + override por usuário) criptografado em repouso com ASP.NET Core Data Protection, injeção com escopos (`shell`, `terminal`, `eval`, `scm`) e `GITHUB_TOKEN` da integração incluído por padrão; escopos reduzem exposição, mas não substituem um proxy de credenciais.
 - **Configurações**: modal com seções categorizadas (Geral, Conta, Memórias, Modelos, Combos, Agentes, Conexões, Admin, Manutenção, …) e barra de salvar unificada.
 - **Manutenção**: retenção de chats/memórias por usuário com dry-run e execução manual (Settings → Manutenção).
 - **Prompt base**: system prompt de qualidade injetado pelo servidor antes do system do modelo custom.
@@ -32,9 +32,12 @@ Status detalhado de paridade com o upstream: ver `docs/MIGRACAO-DOTNET.md`.
 - **Knowledge/RAG**: coleções, embeddings, retrieval vetorial híbrido (cosseno + BM25).
 - **i18n**: 8 locales com troca sem reload.
 - **PWA**: manifest + service worker dual-cache (shell network-first / framework cache-first fingerprinted), offline-safe.
-- **Voz**: STT/TTS/Call via Web Speech API.
+- **Voz**: STT/TTS/Call via Web Speech API no navegador, com fallback/engines server-side configuráveis (Whisper para STT; ElevenLabs/Azure para TTS).
 - **Geração de mídia**: imagens (OpenAI/ComfyUI) e vídeo (Sora).
 - **Automações**: execuções agendadas + calendário mensal; webhooks inbound (`/api/v1/hooks/{token}`).
+- **PR review automatizado**: hooks GitHub provider-aware para eventos `pull_request` opt-in, run read-only do `review-orchestrator`, artifact versionado, comentário-resumo idempotente no PR, security review dedicado opcional e dataset/harness de evals versionados.
+- **Messaging gateway**: canais Telegram, Slack e Microsoft Teams com validação de assinatura/JWT, pairing obrigatório, dedup, rate limit, replies em thread/conversa, comandos de controle (`status`, `stop`/`cancel`, `respond`) e notificações de atenção; aprovações de tools mutáveis continuam somente na web autenticada.
+- **Superfícies headless/API**: modo `--headless`, `POST /api/v1/rpc` (JSON-RPC 2.0), host ACP stdio para editores e servidor MCP para agentes externos.
 - **Auth**: OAuth/OIDC (Google/GitHub/Microsoft), SAML, LDAP, SCIM, grupos/RBAC.
 - **Analytics admin**: tokens/custos/runs, leaderboard.
 - **Notificações**: toast, Notification API e Web Push (VAPID).
@@ -42,7 +45,7 @@ Status detalhado de paridade com o upstream: ver `docs/MIGRACAO-DOTNET.md`.
 
 ## Parcial / pendente (roadmap)
 
-Vault de secrets por usuário, árvore de runs filhas (visual), boards, bot de review próprio — ver tabela de paridade.
+Boards — ver tabela de paridade. Vault de secrets, hierarquia de chats/runs e PR review automatizado já constam como implementados acima.
 
 Em SPEC aprovada (docs.devin.ai como referência — ver `docs/en/ANALYSIS-DEVIN-WEBAPP.md` §6):
 

@@ -70,7 +70,7 @@ python3 tools/check-spec-status.py   # drift de bookkeeping .specs/ vs docs/spec
 ### DO
 
 - Manter paridade visual/funcional com o upstream `open-webui/open-webui` (referência: `git fetch upstream --depth 1 && git show FETCH_HEAD:<path>`).
-- Documentação, comentários e nomes de testes em português (pt-BR); código e commits em inglês.
+- Documentação de usuário/operação em `docs/` deve existir em pt-BR e en-US; comentários e nomes de testes em português (pt-BR); código e commits em inglês.
 - Documentação XML (`///`) em APIs públicas.
 - `async/await` com sufixo `Async`; nunca `.Result`/`.Wait()`.
 - Regenerar `wwwroot/css/tailwind.css` após alterar classes em `.razor` e commitar o resultado.
@@ -80,7 +80,7 @@ python3 tools/check-spec-status.py   # drift de bookkeeping .specs/ vs docs/spec
 
 - Não fazer push/commit direto em `main`.
 - Não modificar `.github/workflows/` sem revisão humana.
-- Não commitar secrets, `.env`, `webui.db` ou bases SQLite.
+- Não commitar secrets, `.env`, `openwebui.db`/`webui.db` ou bases SQLite.
 - Não editar `wwwroot/css/tailwind.css` manualmente (é gerado).
 - Não usar `UseStaticFiles`/`MapFallbackToFile` para o WASM — usar `app.MapStaticAssets()` (placeholders `#[.{fingerprint}]` só são resolvidos por ele).
 - O boot WASM passa por `js/boot.js` (`autostart="false"`): assets de `_framework` que não sejam `.js` são buscados no espelho sem extensão `GET /framework-assets/{stem}/{ext}` (com `?enc=b64` como fallback anti content-sniffing) para sobreviver a proxies corporativos que bloqueiam `.dat`/`.wasm`.

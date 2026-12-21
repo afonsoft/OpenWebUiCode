@@ -1,5 +1,7 @@
 # Comparative analysis — Open WebUI (.NET) vs Devin web app
 
+> 🇧🇷 [Versão em português](../pt/ANALISE-DEVIN-WEBAPP.md)
+
 **Date:** 2026-10-09 · **Author:** Devin · **Epic:** E16 (Web IDE) — companion analysis
 **Goal:** compare Devin's web app (`app.devin.ai`) with our fork and map what is worth migrating — same format as `ANALYSIS-WEB-IDE-OPENCODE.md`. Devin is closed-source: the "Devin" column is feature-level (public UI + docs.devin.ai); the "ours" column is evidence-backed by file.
 
