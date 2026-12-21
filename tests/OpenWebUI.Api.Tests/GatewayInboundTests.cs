@@ -807,6 +807,30 @@ public class GatewayInboundTests
 
     // ---------- Slack transport/inbound ----------
 
+
+    /// <summary>Covers RF-001: rotação do signing secret atualiza vault sem expor valor.</summary>
+    [Test]
+    public async Task UpdateChannel_Slack_Rotaciona_SigningSecret_Sem_Expor()
+    {
+        var channel = await CreateSlackChannelAsync();
+        UseToken(_user.Token);
+        var patch = await _client.PatchAsJsonAsync(
+            $"/api/v1/gateway/channels/{channel.Id}",
+            new { signingSecret = "new-signing-secret" });
+        Assert.That(patch.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await patch.Content.ReadAsStringAsync(),
+            Does.Not.Contain("new-signing-secret"));
+
+        const string challenge = """{"type":"url_verification","challenge":"rotated"}""";
+        var oldRes = await _client.SendAsync(SlackInbound(channel, challenge));
+        Assert.That(oldRes.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        var newRes = await _client.SendAsync(SlackInbound(
+            channel, challenge, signingSecret: "new-signing-secret"));
+        Assert.That(newRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await newRes.Content.ReadAsStringAsync(), Is.EqualTo("rotated"));
+    }
+
+
     /// <summary>Covers RF-003: challenge assinado responde plaintext sem efeitos.</summary>
     [Test]
     public async Task Slack_UrlVerification_Responde_Challenge_Sem_Efeitos()

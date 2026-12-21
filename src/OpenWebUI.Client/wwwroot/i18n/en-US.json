@@ -1275,12 +1275,12 @@
   "admin.policies_denied": "Denied by policy",
   "admin.policies_allowed": "Allowed (no match)",
   "admin.policies_denials": "Recent denials",
-  "settings.gateway_hint": "External messaging channels (Telegram) — pair a bot token, then link peers by code.",
+  "settings.gateway_hint": "External messaging channels (Telegram/Slack) — add bot credentials, then link peers by code.",
   "settings.gateway_enabled": "enabled",
   "settings.gateway_disabled": "disabled",
   "settings.gateway_none": "No gateway channels yet.",
-  "settings.gateway_add": "Add Telegram channel",
-  "settings.gateway_token_ph": "Bot token (from @BotFather)",
+  "settings.gateway_add": "Add channel",
+  "settings.gateway_token_ph": "Bot token",
   "settings.gateway_model_ph": "Default model id (optional)",
   "settings.gateway_policy_note": "Channels run with restricted tools (read-only + memory + web).",
   "settings.gateway_pair": "Pair a device code",
@@ -1592,5 +1592,7 @@
   "chat.cmd_pack_ship": "Guide validation, branch, PR, and CI without merging",
   "chat.cmd_pack_steward": "Observe PR CI and review feedback, then apply approved fixes",
   "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence",
-  "chat.cmd_pack_batch": "Guide approved parallel fan-out for a large decomposable task"
+  "chat.cmd_pack_batch": "Guide approved parallel fan-out for a large decomposable task",
+  "settings.gateway_platform": "Platform",
+  "settings.gateway_signing_ph": "Slack signing secret"
 }

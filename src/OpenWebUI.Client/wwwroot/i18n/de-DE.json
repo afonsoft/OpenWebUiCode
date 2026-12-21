@@ -1275,12 +1275,12 @@
   "admin.policies_denied": "Durch Richtlinie verweigert",
   "admin.policies_allowed": "Erlaubt (kein Match)",
   "admin.policies_denials": "Letzte Blockierungen",
-  "settings.gateway_hint": "Externe Messaging-Kanäle (Telegram) — Bot-Token hinterlegen und Peers per Code verknüpfen.",
+  "settings.gateway_hint": "Externe Messaging-Kanäle (Telegram/Slack) — Bot-Zugangsdaten hinzufügen und Peers per Code verknüpfen.",
   "settings.gateway_enabled": "aktiviert",
   "settings.gateway_disabled": "deaktiviert",
   "settings.gateway_none": "Noch keine Gateway-Kanäle.",
-  "settings.gateway_add": "Telegram-Kanal hinzufügen",
-  "settings.gateway_token_ph": "Bot-Token (von @BotFather)",
+  "settings.gateway_add": "Kanal hinzufügen",
+  "settings.gateway_token_ph": "Bot-Token",
   "settings.gateway_model_ph": "Standard-Modell-ID (optional)",
   "settings.gateway_policy_note": "Kanäle laufen mit eingeschränkten Tools (nur lesen + Gedächtnis + Web).",
   "settings.gateway_pair": "Per Code verknüpfen",
@@ -1592,5 +1592,7 @@
   "chat.cmd_pack_ship": "Validierung, Branch, PR und CI ohne Merge steuern",
   "chat.cmd_pack_steward": "PR-CI und Review-Feedback beobachten und genehmigte Korrekturen anwenden",
   "chat.cmd_pack_goal": "Ein Ziel mit begrenzten Fortsetzungen und Nachweisen verfolgen",
-  "chat.cmd_pack_batch": "Genehmigten parallelen Fan-out für eine große zerlegbare Aufgabe steuern"
+  "chat.cmd_pack_batch": "Genehmigten parallelen Fan-out für eine große zerlegbare Aufgabe steuern",
+  "settings.gateway_platform": "Plattform",
+  "settings.gateway_signing_ph": "Slack-Signing-Secret"
 }

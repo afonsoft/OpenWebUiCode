@@ -1275,12 +1275,12 @@
   "admin.policies_denied": "Negato da policy",
   "admin.policies_allowed": "Consentito (nessun match)",
   "admin.policies_denials": "Blocchi recenti",
-  "settings.gateway_hint": "Canali di messaggistica esterni (Telegram): registra il token del bot e collega i peer tramite codice.",
+  "settings.gateway_hint": "Canali di messaggistica esterni (Telegram/Slack) — aggiungi le credenziali del bot e collega i peer tramite codice.",
   "settings.gateway_enabled": "abilitato",
   "settings.gateway_disabled": "disabilitato",
   "settings.gateway_none": "Nessun canale gateway al momento.",
-  "settings.gateway_add": "Aggiungi canale Telegram",
-  "settings.gateway_token_ph": "Token del bot (da @BotFather)",
+  "settings.gateway_add": "Aggiungi canale",
+  "settings.gateway_token_ph": "Token del bot",
   "settings.gateway_model_ph": "Id del modello predefinito (opzionale)",
   "settings.gateway_policy_note": "I canali usano tool ristretti (sola lettura + memoria + web).",
   "settings.gateway_pair": "Associa con codice",
@@ -1592,5 +1592,7 @@
   "chat.cmd_pack_ship": "Guidare validazione, branch, PR e CI senza merge",
   "chat.cmd_pack_steward": "Osservare CI e revisioni della PR e applicare correzioni approvate",
   "chat.cmd_pack_goal": "Persegui un obiettivo con continuazioni limitate ed evidenze",
-  "chat.cmd_pack_batch": "Guidare un fan-out parallelo approvato per un'attività grande scomponibile"
+  "chat.cmd_pack_batch": "Guidare un fan-out parallelo approvato per un'attività grande scomponibile",
+  "settings.gateway_platform": "Piattaforma",
+  "settings.gateway_signing_ph": "Segreto di firma Slack"
 }

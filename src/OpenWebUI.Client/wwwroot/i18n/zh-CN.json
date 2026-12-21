@@ -1275,12 +1275,12 @@
   "admin.policies_denied": "",
   "admin.policies_allowed": " ()",
   "admin.policies_denials": "",
-  "settings.gateway_hint": "（Telegram）— 。",
+  "settings.gateway_hint": "外部消息渠道（Telegram/Slack） — 添加机器人凭据，然后通过代码关联对端。",
   "settings.gateway_enabled": "",
   "settings.gateway_disabled": "",
   "settings.gateway_none": " gateway 。",
-  "settings.gateway_add": " Telegram ",
-  "settings.gateway_token_ph": "（ @BotFather）",
+  "settings.gateway_add": "添加频道",
+  "settings.gateway_token_ph": "机器人令牌",
   "settings.gateway_model_ph": " ID（）",
   "settings.gateway_policy_note": "（ +  + Web）。",
   "settings.gateway_pair": "",
@@ -1592,5 +1592,7 @@
   "chat.cmd_pack_ship": "引导验证、分支、PR 和 CI，但不合并",
   "chat.cmd_pack_steward": "观察 PR CI 与评审反馈并应用已批准的修复",
   "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence",
-  "chat.cmd_pack_batch": "引导针对大型可拆分任务的已批准并行分发"
+  "chat.cmd_pack_batch": "引导针对大型可拆分任务的已批准并行分发",
+  "settings.gateway_platform": "平台",
+  "settings.gateway_signing_ph": "Slack 签名密钥"
 }
