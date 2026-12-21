@@ -160,6 +160,26 @@ public class TeamsAdapterTests
         });
     }
 
+    [Test]
+    public async Task SendReplyAsync_Rejeita_ServiceUrl_Fora_Do_BotConnector()
+    {
+        using var rsa = RSA.Create(2048);
+        var handler = new CaptureHandler();
+        var adapter = new TeamsAdapter(new Factory(handler), Config(rsa));
+        var target = new GatewayReplyTarget(
+            "19:chat", "act-1", "https://evil.example/teams/");
+        var credentials = """
+            {"appId":"11111111-1111-1111-1111-111111111111","tenantId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","clientSecret":"secret"}
+            """;
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), target, "ola", credentials, CancellationToken.None);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Error, Does.Contain("ssrf"));
+        Assert.That(handler.Requests, Is.Empty);
+    }
+
     private static TeamsAdapter NewAdapter(RSA rsa) =>
         new(new StubFactory(), Config(rsa));
 
