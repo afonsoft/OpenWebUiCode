@@ -176,10 +176,16 @@ public static class GatewayEndpoints
                 return Results.BadRequest(new { detail = $"botToken: {error}" });
             }
         }
-        if (request?.SigningSecret is not null
-            && channel.Platform != GatewayPlatforms.Slack)
+        if (request?.SigningSecret is not null)
         {
-            return Results.BadRequest(new { detail = "signingSecret só é válido para slack." });
+            if (channel.Platform != GatewayPlatforms.Slack)
+            {
+                return Results.BadRequest(new { detail = "signingSecret só é válido para slack." });
+            }
+            if (string.IsNullOrWhiteSpace(request.SigningSecret))
+            {
+                return Results.BadRequest(new { detail = "signingSecret não pode ser vazio." });
+            }
         }
         if (request?.SigningSecret is { Length: > 0 } signingSecret)
         {

@@ -814,6 +814,10 @@ public class GatewayInboundTests
     {
         var channel = await CreateSlackChannelAsync();
         UseToken(_user.Token);
+        var empty = await _client.PatchAsJsonAsync(
+            $"/api/v1/gateway/channels/{channel.Id}",
+            new { signingSecret = "   " });
+        Assert.That(empty.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         var patch = await _client.PatchAsJsonAsync(
             $"/api/v1/gateway/channels/{channel.Id}",
             new { signingSecret = "new-signing-secret" });
