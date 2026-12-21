@@ -1899,7 +1899,7 @@ public sealed class ChatRunExecutor(
             return claimed;
         }
         var outcome = await interceptors.RunPreStepAsync(
-            new OpenWebUI.Application.Interfaces.PreStepContext(
+            new PreStepContext(
                 run.Id, run.ChatId, run.UserId,
                 state.CurrentStep, claimed), t);
         if (!outcome.Rejected)
@@ -3090,7 +3090,7 @@ public sealed class ChatRunExecutor(
         if (interceptors.HasInterceptors)
         {
             var outcome = await interceptors.RunToolCallAsync(
-                new OpenWebUI.Application.Interfaces.ToolCallContext(
+                new ToolCallContext(
                     run.Id, run.ChatId, run.UserId,
                     call.Name, call.ArgumentsJson), ct);
             if (outcome.Vetoed)
