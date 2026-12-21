@@ -288,7 +288,9 @@ builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAda
     OpenWebUI.Infrastructure.Services.Gateway.TelegramAdapter>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
     OpenWebUI.Infrastructure.Services.Gateway.SlackAdapter>();
-builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
+// Teams é singleton: o ConfigurationManager interno preserva o cache de
+// chaves OpenID do Bot Framework entre requests.
+builder.Services.AddSingleton<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
     OpenWebUI.Infrastructure.Services.Gateway.TeamsAdapter>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayPairingService>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayInboundService>();
