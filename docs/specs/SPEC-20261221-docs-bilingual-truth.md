@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/20261221-docs-truth` |
 | Ticket | `roadmap pós-AUTO-1 — revisão documental pt-BR/en-US` |
-| Status | `Approved` |
+| Status | `Done` |
 
 > Aprovação registrada na conversa: após receber o relatório bilíngue de gaps, o usuário respondeu `Aprovado, pode implementar`. A aprovação cobre a recomendação do relatório: corrigir a verdade operacional, alinhar a política bilíngue, criar paridade estrutural incrementalmente e adicionar prevenção contra drift.
 
@@ -116,14 +116,14 @@ Nenhum endpoint novo ou alterado. A documentação de API deve refletir contrato
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `docs/features.md` **when** lido **then** vault, PR review e gateways entregues não aparecem como pendentes/ausentes.
-- [ ] **Given** `docs/api.md` **when** comparado ao inventário `*Endpoints.cs` **then** nenhum grupo ativo relevante fica sem menção/indexação explícita.
-- [ ] **Given** `docs/MIGRACAO-DOTNET.md` e `docs/architecture/architecture.md` **when** lidos **then** não repetem contagens/capacidades obsoletas de endpoints, terminal ou STT/TTS.
-- [ ] **Given** `CLAUDE.md` e `.claude/rules/global-rules.md` **when** lidos **then** a regra bilíngue de documentação está clara e não contradiz comentários/testes pt-BR.
-- [ ] **Given** pares existentes em `docs/en`/`docs/pt` **when** abertos **then** possuem link recíproco de idioma.
-- [ ] **Given** documentação operacional central **when** navegada **then** existe caminho pt-BR/en-US ou exceção histórica explícita.
-- [ ] **Given** `python3 tools/check-docs-parity.py` **when** executado **then** passa no estado final ou reporta apenas exceções explicitamente permitidas.
-- [ ] **Given** mudanças da SPEC **when** finalizadas **then** `python3 tools/check-spec-status.py` passa.
+- [x] **Given** `docs/features.md` **when** lido **then** vault, PR review e gateways entregues não aparecem como pendentes/ausentes.
+- [x] **Given** `docs/api.md` **when** comparado ao inventário `*Endpoints.cs` **then** nenhum grupo ativo relevante fica sem menção/indexação explícita.
+- [x] **Given** `docs/MIGRACAO-DOTNET.md` e `docs/architecture/architecture.md` **when** lidos **then** não repetem contagens/capacidades obsoletas de endpoints, terminal ou STT/TTS.
+- [x] **Given** `CLAUDE.md` e `.claude/rules/global-rules.md` **when** lidos **then** a regra bilíngue de documentação está clara e não contradiz comentários/testes pt-BR.
+- [x] **Given** pares existentes em `docs/en`/`docs/pt` **when** abertos **then** possuem link recíproco de idioma.
+- [x] **Given** documentação operacional central **when** navegada **then** existe caminho pt-BR/en-US ou exceção histórica explícita.
+- [x] **Given** `python3 tools/check-docs-parity.py` **when** executado **then** passa no estado final ou reporta apenas exceções explicitamente permitidas.
+- [x] **Given** mudanças da SPEC **when** finalizadas **then** `python3 tools/check-spec-status.py` passa.
 
 ## 7. Task Plan
 
@@ -133,8 +133,8 @@ Nenhum endpoint novo ou alterado. A documentação de API deve refletir contrato
 - [x] **T4 — Paridade estrutural:** criar pares bilíngues centrais e atualizar índices/links.
 - [x] **T5 — PR paridade estrutural:** validar links e abrir PR separado.
 - [x] **T6 — Checker:** implementar `tools/check-docs-parity.py` e documentar uso.
-- [ ] **T7 — PR checker:** validar checker e abrir PR separado.
-- [ ] **T8 — Bookkeeping:** após entregas, marcar DoD/Delivered e arquivar SPEC em PR separado.
+- [x] **T7 — PR checker:** validar checker e abrir PR separado.
+- [x] **T8 — Bookkeeping:** após entregas, marcar DoD/Delivered e arquivar SPEC em PR separado.
 
 **7.1 Validation strategy by type/stack**
 
@@ -155,15 +155,24 @@ Nenhum endpoint novo ou alterado. A documentação de API deve refletir contrato
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados ou exceção explícita registrada.
-- [ ] Fatos documentais centrais corrigidos.
-- [ ] Núcleo operacional bilíngue navegável.
-- [ ] Checker documental verde no estado final.
-- [ ] `python3 tools/check-spec-status.py` verde.
-- [ ] PRs pequenos/separados por fase, com CI/review verdes antes de merge.
-- [ ] SPEC atualizada como living document e arquivada com seção `Delivered`.
+- [x] Todos os requisitos implementados ou exceção explícita registrada.
+- [x] Fatos documentais centrais corrigidos.
+- [x] Núcleo operacional bilíngue navegável.
+- [x] Checker documental verde no estado final.
+- [x] `python3 tools/check-spec-status.py` verde.
+- [x] PRs pequenos/separados por fase, com CI/review verdes antes de merge.
+- [x] SPEC atualizada como living document e arquivada com seção `Delivered`.
 
 **Next action after DoD is complete:** archive this SPEC in `docs/specs/` with a `Delivered` section in a separate bookkeeping PR.
+
+## Delivered
+
+- Verdade operacional e política bilíngue entregues na `main` pelo PR #993: `features`, API, migração/paridade, arquitetura/AD-0005, READMEs, `CLAUDE.md` e regras globais passaram a refletir vault criptografado, PR review automatizado, messaging gateway e superfícies headless já implementados; links recíprocos foram adicionados aos pares bilíngues existentes.
+- Paridade estrutural entregue na `main` pelo PR #994: o núcleo operacional passou a viver em `docs/pt/` e `docs/en/`, com redirects pequenos nos caminhos históricos, versões en-US dos documentos centrais e README/referências atualizados para os caminhos canônicos.
+- Prevenção contra drift entregue na `main` pelo PR #995: `tools/check-docs-parity.py` valida 14 pares bilíngues obrigatórios, links cruzados, paridade estrutural de headings, links Markdown internos simples, inventário de 73 grupos `*Endpoints.cs` nas referências de API e marcadores de desatualização configurados.
+- O primeiro uso estrito do checker encontrou dois gaps reais de inventário (`FileEndpoints` e `HookEndpoints`), corrigidos nos documentos de API pt-BR/en-US no próprio PR #995.
+- Validação final local antes do bookkeeping: `python3 tools/check-docs-parity.py` retornou `OK: 14 bilingual pairs, 174 internal links, 73 endpoint groups documented, no configured stale markers`; `python3 tools/check-spec-status.py` retornou verde; sondas negativas do checker retornaram exit 1 para par ausente, link quebrado, endpoint omitido e marcador obsoleto.
+- Exceções explicitamente preservadas: relatórios datados/históricos continuam classificados como registros pontuais sem tradução completa obrigatória; `docs/architecture/` permanece majoritariamente pt-BR e foi identificado como candidato prioritário a tradução futura; nenhum workflow em `.github/workflows/` foi alterado.
 
 ## Open Questions / Pending Ambiguity
 
