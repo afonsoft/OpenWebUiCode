@@ -23,4 +23,4 @@ Documentos que descrevem e decidem a arquitetura do Open WebUI .NET.
   - [openwebui_flow_client-boot.mmd](openwebui_flow_client-boot.mmd) — boot do WASM (framework-assets mirror, lazy xterm/Pyodide)
   - [openwebui_flow_ci-pipeline.mmd](openwebui_flow_ci-pipeline.mmd) — workflows do GitHub Actions e gates
 - [runtime-architecture.html](runtime-architecture.html) — diagrama interativo standalone (archify)
-- [../MIGRACAO-DOTNET.md](../MIGRACAO-DOTNET.md) — mapa de paridade com o upstream
+- [../pt/MIGRACAO-DOTNET.md](../pt/MIGRACAO-DOTNET.md) — mapa de paridade com o upstream

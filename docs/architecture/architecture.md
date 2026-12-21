@@ -273,5 +273,5 @@ Os três diagramas clássicos também têm fontes `.mmd`:
 Os gaps remanescentes conhecidos são mais restritos: Postgres/Redis backplane
 para multi-instância, comunidade openwebui.com, execução de pipes/filters de
 código arbitrário do usuário (filters declarativos já existem) e paridades
-avançadas específicas de providers. Consulte `../MIGRACAO-DOTNET.md` como fonte
+avançadas específicas de providers. Consulte `../pt/MIGRACAO-DOTNET.md` como fonte
 operacional atualizada.
