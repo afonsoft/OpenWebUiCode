@@ -36,6 +36,7 @@ public class GatewayInboundTests
     private AuthResponse _user = null!;
     private AuthResponse _teamsUser = null!;
     private readonly List<string> _sentBodies = [];
+    private readonly List<string> _sentRequestUris = [];
     private static readonly RSA TeamsRsa = RSA.Create(2048);
     private const string TeamsAppId = "11111111-1111-1111-1111-111111111111";
     private const string TeamsTenantId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -59,7 +60,7 @@ public class GatewayInboundTests
             {
                 s.AddHttpClient("gateway")
                     .ConfigurePrimaryHttpMessageHandler(_ =>
-                        new EchoHandler(_sentBodies));
+                        new EchoHandler(_sentBodies, _sentRequestUris));
                 s.AddSingleton<IConfigurationManager<OpenIdConnectConfiguration>>(
                     new StaticTeamsOpenIdConfig());
             }));
@@ -896,7 +897,8 @@ public class GatewayInboundTests
     /// <summary>Semeia peer pareado, sessão e run com destino gateway íntegro.</summary>
     private async Task<(string ChatId, string RunId)> SeedGatewayRunAsync(
         GatewayChannel channel, string externalChatId, string externalUserId,
-        bool includeGatewayMeta = true)
+        bool includeGatewayMeta = true, string? serviceUrl = null,
+        string threadId = "7")
     {
         await using var db = NewDb();
         var peer = new GatewayPeer
@@ -920,8 +922,9 @@ public class GatewayInboundTests
                 {
                     platform = channel.Platform,
                     externalChatId,
-                    threadId = "7",
+                    threadId,
                     messageId = "7",
+                    serviceUrl,
                 },
             })
             : null;
@@ -1708,6 +1711,62 @@ public class GatewayInboundTests
             Has.Some.Contains(peer.PairingCode!));
     }
 
+    /// <summary>Covers AC Teams: menção pública não vaza código e orienta DM.</summary>
+    [Test]
+    public async Task Teams_Mencao_Publica_Nao_Vaza_Codigo()
+    {
+        var channel = await CreateTeamsChannelAsync(model: "gpt-test");
+        var before = _sentBodies.Count;
+
+        var res = await _client.SendAsync(TeamsInbound(channel,
+            TeamsMention("act-public-1", "<at>Bot</at> posso usar?")));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using var db = NewDb();
+        var peer = await db.GatewayPeers.SingleAsync(
+            p => p.ChannelId == channel.Id && p.ExternalChatId == "19:channel");
+        Assert.That(peer.PairingCode, Is.Not.Null);
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains(peer.PairingCode!)), Is.False);
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("mensagem direta")), Is.True);
+        Assert.That(await db.GatewaySessions.CountAsync(
+            x => x.PeerId == peer.Id), Is.EqualTo(0));
+    }
+
+    /// <summary>Covers AC Teams: observer envia pergunta ao serviceUrl/thread persistidos.</summary>
+    [Test]
+    public async Task Teams_Observer_QuestionAsked_Usa_ServiceUrl_E_Thread()
+    {
+        var channel = await CreateTeamsChannelAsync(model: "gpt-test");
+        const string teamsUser = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        var (chatId, runId) = await SeedGatewayRunAsync(
+            channel, "19:channel", teamsUser,
+            serviceUrl: TeamsServiceUrl, threadId: "act-root");
+        using var scope = _factory.Services.CreateScope();
+        var observer = scope.ServiceProvider
+            .GetServices<IAgentRunObserver>()
+            .OfType<GatewayRunAttentionObserver>()
+            .Single();
+        var before = _sentBodies.Count;
+        var payload = JsonSerializer.Serialize(new
+        {
+            callId = "call-question",
+            question = "Qual branch devo usar?",
+            options = Array.Empty<string>(),
+            multiple = false,
+        });
+
+        await observer.OnRunEventAsync(new AgentRunEvent(
+            runId, chatId, _user.User.Id, "run.question_asked", payload),
+            CancellationToken.None);
+
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("Qual branch devo usar?")), Is.True);
+        Assert.That(_sentRequestUris.Skip(before).Any(
+            u => u.Contains("/amer/v3/conversations/19%3Achannel/activities/act-root")), Is.True);
+    }
+
     /// <summary>Covers AC Teams: Bearer inválido falha fechada sem peer nem evento.</summary>
     [Test]
     public async Task Teams_Token_Invalido_401_Sem_Efeitos()
@@ -1947,11 +2006,13 @@ public class GatewayInboundTests
     }
 
     /// <summary>Handler de teste: captura o corpo e responde ok=true do Telegram.</summary>
-    private sealed class EchoHandler(List<string> sentBodies) : HttpMessageHandler
+    private sealed class EchoHandler(
+        List<string> sentBodies, List<string> sentRequestUris) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            sentRequestUris.Add(request.RequestUri!.ToString());
             sentBodies.Add(
                 await request.Content!.ReadAsStringAsync(cancellationToken));
             if (request.RequestUri!.Host == "login.microsoftonline.com")
