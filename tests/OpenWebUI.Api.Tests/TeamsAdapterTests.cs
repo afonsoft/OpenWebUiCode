@@ -190,6 +190,127 @@ public class TeamsAdapterTests
         Assert.That(handler.Requests, Is.Empty);
     }
 
+    [Test]
+    public async Task VerifySignature_Rejeita_Bearer_Vazio_E_Activity_Malformada()
+    {
+        using var rsa = RSA.Create(2048);
+        var adapter = NewAdapter(rsa);
+        var token = CreateToken(rsa, AppId, ServiceUrl);
+        var activity = $$"""{"type":"message","serviceUrl":"{{ServiceUrl}}"}""";
+
+        Assert.That(await adapter.VerifySignatureAsync(
+            Channel(), "Bearer ", null, AppId, activity), Is.False);
+        Assert.That(await adapter.VerifySignatureAsync(
+            Channel(), "Bearer " + token, null, AppId, "not json"), Is.False);
+    }
+
+    [Test]
+    public void ParseInbound_Filtra_Conversa_NaoSuportada_E_Aceita_Pessoal_Sem_Tenant()
+    {
+        using var rsa = RSA.Create(2048);
+        var adapter = NewAdapter(rsa);
+        const string unsupported = """
+            {"type":"message","id":"act-x","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"olá","from":{"id":"29:user"},"recipient":{"id":"28:bot"},"conversation":{"id":"19:x","conversationType":"meeting"}}
+            """;
+        const string personalWithoutTenant = """
+            {"type":"message","id":"act-y","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"olá","from":{"id":"29:user"},"recipient":{"id":"28:bot"},"conversation":{"id":"19:chat","conversationType":"personal"}}
+            """;
+
+        Assert.That(adapter.ParseInbound(unsupported), Is.Null);
+        var msg = adapter.ParseInbound(personalWithoutTenant);
+        Assert.That(msg, Is.Not.Null);
+        Assert.That(msg!.ExternalUserId, Is.EqualTo("29:user"));
+    }
+
+    [Test]
+    public void ParseInbound_Filtra_Canal_Com_Entidades_Sem_Mencao_Do_Bot()
+    {
+        using var rsa = RSA.Create(2048);
+        var adapter = NewAdapter(rsa);
+        const string activity = """
+            {"type":"message","id":"act-z","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"<at>Ana</at> olá","from":{"id":"29:user"},"recipient":{"id":"28:bot"},"conversation":{"id":"19:channel","conversationType":"channel"},"entities":[{"type":"mention","text":"<at>Ana</at>","mentioned":{"id":"29:user","name":"Ana"}}]}
+            """;
+
+        Assert.That(adapter.ParseInbound(activity), Is.Null);
+    }
+
+    [Test]
+    public async Task SendReplyAsync_Rejeita_Credenciais_Malformadas()
+    {
+        using var rsa = RSA.Create(2048);
+        var handler = new CaptureHandler();
+        var adapter = new TeamsAdapter(new Factory(handler), Config(rsa));
+        var target = new GatewayReplyTarget("19:chat", "act-1", ServiceUrl);
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), target, "ola", "not-json", CancellationToken.None);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Error, Does.Contain("credenciais inválidas"));
+        Assert.That(handler.Requests, Is.Empty);
+    }
+
+    [Test]
+    public async Task SendReplyAsync_Retorna_Erro_Quando_Token_Falha()
+    {
+        using var rsa = RSA.Create(2048);
+        var handler = new CaptureHandler
+        {
+            TokenStatus = HttpStatusCode.InternalServerError,
+            TokenBody = new string('x', 250),
+        };
+        var adapter = new TeamsAdapter(new Factory(handler), Config(rsa));
+        var target = new GatewayReplyTarget("19:chat", "act-1", ServiceUrl);
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), target, "ola", ValidCredentials(), CancellationToken.None);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Error, Does.Contain("teams token 500"));
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task SendReplyAsync_Retorna_Erro_Quando_Token_Vem_Invalido()
+    {
+        using var rsa = RSA.Create(2048);
+        var handler = new CaptureHandler { TokenBody = "{}" };
+        var adapter = new TeamsAdapter(new Factory(handler), Config(rsa));
+        var target = GatewayConnectorTarget();
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), target, "ola", ValidCredentials(), CancellationToken.None);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Error, Does.Contain("resposta inválida"));
+    }
+
+    [Test]
+    public async Task SendReplyAsync_Retorna_Erro_Quando_Conector_Falha()
+    {
+        using var rsa = RSA.Create(2048);
+        var handler = new CaptureHandler
+        {
+            ConnectorStatus = HttpStatusCode.BadGateway,
+            ConnectorBody = "bad gateway",
+        };
+        var adapter = new TeamsAdapter(new Factory(handler), Config(rsa));
+        var target = GatewayConnectorTarget();
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), target, "ola", ValidCredentials(), CancellationToken.None);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Error, Does.Contain("teams 502"));
+        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+    }
+
+    private static GatewayReplyTarget GatewayConnectorTarget() =>
+        new("19:chat", "act-1", ServiceUrl);
+
+    private static string ValidCredentials() =>
+        """{"appId":"11111111-1111-1111-1111-111111111111","tenantId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","clientSecret":"secret-test"}""";
+
     private static TeamsAdapter NewAdapter(RSA rsa) =>
         new(new StubFactory(), Config(rsa));
 
@@ -252,6 +373,11 @@ public class TeamsAdapterTests
     {
         public List<HttpRequestMessage> Requests { get; } = [];
         public List<string> Bodies { get; } = [];
+        public HttpStatusCode TokenStatus { get; set; } = HttpStatusCode.OK;
+        public string TokenBody { get; set; } =
+            """{"token_type":"Bearer","expires_in":3600,"access_token":"connector-token"}""";
+        public HttpStatusCode ConnectorStatus { get; set; } = HttpStatusCode.OK;
+        public string ConnectorBody { get; set; } = "{}";
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -262,16 +388,15 @@ public class TeamsAdapterTests
             Requests.Add(request);
             if (request.RequestUri!.Host == "login.microsoftonline.com")
             {
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                return new HttpResponseMessage(TokenStatus)
                 {
                     Content = new StringContent(
-                        """{"token_type":"Bearer","expires_in":3600,"access_token":"connector-token"}""",
-                        Encoding.UTF8, "application/json"),
+                        TokenBody, Encoding.UTF8, "application/json"),
                 };
             }
-            return new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(ConnectorStatus)
             {
-                Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                Content = new StringContent(ConnectorBody, Encoding.UTF8, "application/json"),
             };
         }
     }
