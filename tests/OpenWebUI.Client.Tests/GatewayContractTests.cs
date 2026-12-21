@@ -55,6 +55,12 @@ public class GatewayContractTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(create.TeamsAppId, Is.EqualTo("11111111-1111-1111-1111-111111111111"));
+            Assert.That(create.TeamsTenantId, Is.EqualTo("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+            Assert.That(create.TeamsClientSecret, Is.EqualTo("client-secret-test"));
+            Assert.That(update.TeamsAppId, Is.EqualTo("11111111-1111-1111-1111-111111111111"));
+            Assert.That(update.TeamsTenantId, Is.EqualTo("botframework.com"));
+            Assert.That(update.TeamsClientSecret, Is.EqualTo("client-secret-new"));
             Assert.That(createJson, Does.Contain("teamsAppId").And.Contains("11111111-1111-1111-1111-111111111111"));
             Assert.That(createJson, Does.Contain("teamsTenantId").And.Contains("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
             Assert.That(createJson, Does.Contain("teamsClientSecret").And.Contains("client-secret-test"));

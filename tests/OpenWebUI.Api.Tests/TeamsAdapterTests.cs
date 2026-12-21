@@ -124,21 +124,18 @@ public class TeamsAdapterTests
         using var rsa = RSA.Create(2048);
         var adapter = NewAdapter(rsa);
         var activity = $$"""{"type":"message","serviceUrl":"{{ServiceUrl}}"}""";
-        var wrongService = $$"""{"type":"message","serviceUrl":"https://evil.example/"}""";
+        const string wrongService = """{"type":"message","serviceUrl":"https://evil.example/"}""";
 
-        Assert.Multiple(async () =>
-        {
-            Assert.That(await adapter.VerifySignatureAsync(Channel(), null, null, AppId, activity), Is.False);
-            Assert.That(await adapter.VerifySignatureAsync(Channel(), "Bearer x", null, null, activity), Is.False);
-            Assert.That(await adapter.VerifySignatureAsync(Channel(),
-                "Bearer " + CreateToken(rsa, "wrong-app", ServiceUrl), null, AppId, activity), Is.False);
-            Assert.That(await adapter.VerifySignatureAsync(Channel(),
-                "Bearer " + CreateToken(rsa, AppId, ServiceUrl, issuer: "https://evil.example"), null, AppId, activity), Is.False);
-            Assert.That(await adapter.VerifySignatureAsync(Channel(),
-                "Bearer " + CreateToken(rsa, AppId, ServiceUrl, expires: DateTime.UtcNow.AddMinutes(-10)), null, AppId, activity), Is.False);
-            Assert.That(await adapter.VerifySignatureAsync(Channel(),
-                "Bearer " + CreateToken(rsa, AppId, ServiceUrl), null, AppId, wrongService), Is.False);
-        });
+        Assert.That(await adapter.VerifySignatureAsync(Channel(), null, null, AppId, activity), Is.False);
+        Assert.That(await adapter.VerifySignatureAsync(Channel(), "Bearer x", null, null, activity), Is.False);
+        Assert.That(await adapter.VerifySignatureAsync(Channel(),
+            "Bearer " + CreateToken(rsa, "wrong-app", ServiceUrl), null, AppId, activity), Is.False);
+        Assert.That(await adapter.VerifySignatureAsync(Channel(),
+            "Bearer " + CreateToken(rsa, AppId, ServiceUrl, issuer: "https://evil.example"), null, AppId, activity), Is.False);
+        Assert.That(await adapter.VerifySignatureAsync(Channel(),
+            "Bearer " + CreateToken(rsa, AppId, ServiceUrl, expires: DateTime.UtcNow.AddMinutes(-10)), null, AppId, activity), Is.False);
+        Assert.That(await adapter.VerifySignatureAsync(Channel(),
+            "Bearer " + CreateToken(rsa, AppId, ServiceUrl), null, AppId, wrongService), Is.False);
     }
 
     [Test]

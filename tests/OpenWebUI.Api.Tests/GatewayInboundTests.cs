@@ -357,16 +357,13 @@ public class GatewayInboundTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
         Assert.That(body, Does.Not.Contain("teams-client-secret-test"));
         using var doc = JsonDocument.Parse(body);
-        Assert.Multiple(() =>
-        {
-            Assert.That(doc.RootElement.GetProperty("platform").GetString(), Is.EqualTo("teams"));
-            Assert.That(doc.RootElement.GetProperty("verificationSecretRef").GetString(),
-                Does.StartWith("GATEWAY_SIGN_"));
-            Assert.That(doc.RootElement.GetProperty("webhookUrl").GetString(),
-                Does.Contain("/api/v1/gateway/teams/"));
-            Assert.That(doc.RootElement.GetProperty("setWebhookHint").GetString(),
-                Does.Contain("Messaging endpoint"));
-        });
+        Assert.That(doc.RootElement.GetProperty("platform").GetString(), Is.EqualTo("teams"));
+        Assert.That(doc.RootElement.GetProperty("verificationSecretRef").GetString(),
+            Does.StartWith("GATEWAY_SIGN_"));
+        Assert.That(doc.RootElement.GetProperty("webhookUrl").GetString(),
+            Does.Contain("/api/v1/gateway/teams/"));
+        Assert.That(doc.RootElement.GetProperty("setWebhookHint").GetString(),
+            Does.Contain("Messaging endpoint"));
     }
 
     [Test]
