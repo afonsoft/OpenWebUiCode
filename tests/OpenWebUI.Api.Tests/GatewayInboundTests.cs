@@ -256,16 +256,23 @@ public class GatewayInboundTests
         Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await ok.Content.ReadAsStringAsync());
         var body = await ok.Content.ReadAsStringAsync();
-        using var doc = JsonDocument.Parse(body);
+        string webhookUrl;
+        string? secretRef;
+        string? verificationSecretRef;
+        string? setWebhookHint;
+        using (var doc = JsonDocument.Parse(body))
+        {
+            webhookUrl = doc.RootElement.GetProperty("webhookUrl").GetString()!;
+            secretRef = doc.RootElement.GetProperty("secretRef").GetString();
+            verificationSecretRef = doc.RootElement.GetProperty("verificationSecretRef").GetString();
+            setWebhookHint = doc.RootElement.GetProperty("setWebhookHint").GetString();
+        }
         Assert.Multiple(() =>
         {
-            Assert.That(doc.RootElement.GetProperty("webhookUrl").GetString(),
-                Does.StartWith("/api/v1/gateway/slack/"));
-            Assert.That(doc.RootElement.GetProperty("secretRef").GetString(),
-                Does.StartWith("GATEWAY_BOT_"));
-            Assert.That(doc.RootElement.GetProperty("verificationSecretRef").GetString(),
-                Does.StartWith("GATEWAY_SIGN_"));
-            Assert.That(doc.RootElement.GetProperty("setWebhookHint").GetString(),
+            Assert.That(webhookUrl, Does.StartWith("/api/v1/gateway/slack/"));
+            Assert.That(secretRef, Does.StartWith("GATEWAY_BOT_"));
+            Assert.That(verificationSecretRef, Does.StartWith("GATEWAY_SIGN_"));
+            Assert.That(setWebhookHint,
                 Does.Contain("app_mention").And.Contain("message.im").And.Contain("chat:write"));
             Assert.That(body, Does.Not.Contain("xoxb-test"));
             Assert.That(body, Does.Not.Contain("slack-signing-test"));
@@ -990,7 +997,7 @@ public class GatewayInboundTests
         await using var db2 = NewDb();
         var peers = await db2.GatewayPeers.Where(
             p => p.ChannelId == channel.Id).ToListAsync();
-        var pairedUserId = _user.User!.Id;
+        var pairedUserId = _user.User.Id;
         var propagatedIds = peers.Where(p => p.ExternalUserId == "T1:U1")
             .Select(p => p.PairedUserId).ToList();
         Assert.That(propagatedIds, Is.Not.Empty);

@@ -171,7 +171,7 @@ public class SlackAdapterTests
         var target = new GatewayReplyTarget("C1", "1700000000.000100");
 
         var result = await adapter.SendReplyAsync(
-            Channel(), target, new string('a', 4100), "xoxb-test", default);
+            Channel(), target, new string('a', 4100), "xoxb-test", CancellationToken.None);
 
         Assert.That(result.Ok, Is.True);
         Assert.That(calls, Has.Count.EqualTo(2));
@@ -195,23 +195,19 @@ public class SlackAdapterTests
         var adapter = new SlackAdapter(factory);
 
         var result = await adapter.SendReplyAsync(
-            Channel(), new GatewayReplyTarget("C1"), "oi", "xoxb-secret", default);
+            Channel(), new GatewayReplyTarget("C1"), "oi", "xoxb-secret", CancellationToken.None);
 
         Assert.That(result.Ok, Is.False);
         Assert.That(result.Error, Does.Contain("channel_not_found"));
         Assert.That(result.Error, Does.Not.Contain("xoxb-secret"));
     }
 
-    private sealed class StubFactory : IHttpClientFactory
+    private sealed class StubFactory(
+        Func<HttpRequestMessage, Task<HttpResponseMessage>>? respond = null)
+        : IHttpClientFactory
     {
-        private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>>? _respond;
-
-        public StubFactory(
-            Func<HttpRequestMessage, Task<HttpResponseMessage>>? respond = null) =>
-            _respond = respond;
-
         public HttpClient CreateClient(string name) =>
-            new(new StubHandler(_respond ?? (_ => Task.FromResult(
+            new(new StubHandler(respond ?? (_ => Task.FromResult(
                 new HttpResponseMessage(HttpStatusCode.OK)
                 { Content = new StringContent("""{"ok":true}""") }))));
     }
