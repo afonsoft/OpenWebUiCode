@@ -1642,6 +1642,37 @@ public class GatewayInboundTests
             s => s.PeerId == peer.Id), Is.EqualTo(0));
     }
 
+    [Test]
+    public async Task UpdateChannel_Teams_Rotaciona_Credenciais_Sem_Expor()
+    {
+        // Covers RF-001: rotação Teams substitui bundle no vault e audience público sem vazar segredo.
+        var channel = await CreateTeamsChannelAsync();
+        UseToken(_user.Token);
+        var res = await _client.PatchAsJsonAsync(
+            $"/api/v1/gateway/channels/{channel.Id}", new
+            {
+                teamsAppId = "22222222-2222-2222-2222-222222222222",
+                teamsTenantId = "botframework.com",
+                teamsClientSecret = "teams-client-secret-rotated",
+            });
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+        Assert.That(body, Does.Not.Contain("teams-client-secret-rotated"));
+
+        using var scope = _factory.Services.CreateScope();
+        var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
+        var vault = await secrets.GetUserSecretsAsync(_user.User.Id, CancellationToken.None);
+        var credential = vault[channel.SecretRef].Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(credential, Does.Contain("22222222-2222-2222-2222-222222222222"));
+            Assert.That(credential, Does.Contain("botframework.com"));
+            Assert.That(credential, Does.Contain("teams-client-secret-rotated"));
+            Assert.That(vault[channel.VerificationSecretRef!].Value,
+                Is.EqualTo("22222222-2222-2222-2222-222222222222"));
+        });
+    }
+
     /// <summary>Covers AC Teams: peer novo em DM recebe código por reply do Bot Connector.</summary>
     [Test]
     public async Task Teams_Peer_Novo_Recebe_Codigo_Por_DM()
@@ -1661,6 +1692,98 @@ public class GatewayInboundTests
         Assert.That(peer.PairingCode, Is.Not.Null);
         Assert.That(_sentBodies.Skip(before),
             Has.Some.Contains(peer.PairingCode!));
+    }
+
+    /// <summary>Covers AC Teams: Bearer inválido falha fechada sem peer nem evento.</summary>
+    [Test]
+    public async Task Teams_Token_Invalido_401_Sem_Efeitos()
+    {
+        var channel = await CreateTeamsChannelAsync();
+        var res = await _client.SendAsync(TeamsInbound(
+            channel, TeamsDirect("act-invalid", "oi"), token: "invalid-token"));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        await using var db = NewDb();
+        Assert.That(await db.GatewayPeers.CountAsync(
+            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db.GatewayInboundEvents.CountAsync(
+            e => e.ChannelId == channel.Id), Is.EqualTo(0));
+        Assert.That(await db.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
+    }
+
+    /// <summary>Covers AC Teams: retry da mesma activity não duplica mensagem nem run.</summary>
+    [Test]
+    public async Task Teams_Activity_Duplicada_Nao_Duplica_Mensagem_Ou_Run()
+    {
+        var channel = await CreateTeamsChannelAsync(model: "gpt-test");
+        const string teamsUser = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "19:dm",
+                ExternalUserId = teamsUser, PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+        var body = TeamsDirect("act-dup", "oi direto");
+
+        var first = await _client.SendAsync(TeamsInbound(channel, body));
+        var second = await _client.SendAsync(TeamsInbound(channel, body));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        });
+        await using var db2 = NewDb();
+        var peer = await db2.GatewayPeers.SingleAsync(
+            p => p.ChannelId == channel.Id);
+        var session = await db2.GatewaySessions.SingleAsync(
+            s => s.PeerId == peer.Id);
+        Assert.That(await db2.ChatMessages.CountAsync(
+            m => m.ChatId == session.ChatId), Is.EqualTo(1));
+        Assert.That(await db2.ChatRuns.CountAsync(
+            r => r.ChatId == session.ChatId), Is.EqualTo(1));
+        Assert.That(await db2.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "duplicate"), Is.True);
+    }
+
+    /// <summary>Covers AC Teams: comando status compartilhado não cria run e responde pelo Connector.</summary>
+    [Test]
+    public async Task Teams_Comando_Status_Nao_Cria_Run()
+    {
+        var channel = await CreateTeamsChannelAsync(model: "gpt-test");
+        const string teamsUser = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        await using (var db = NewDb())
+        {
+            db.GatewayPeers.Add(new GatewayPeer
+            {
+                ChannelId = channel.Id, ExternalChatId = "19:dm",
+                ExternalUserId = teamsUser, PairedUserId = _user.User.Id,
+                PairedAt = 1, CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+        var before = _sentBodies.Count;
+        int runsBefore;
+        await using (var dbBefore = NewDb())
+        {
+            runsBefore = await dbBefore.ChatRuns.CountAsync();
+        }
+
+        var res = await _client.SendAsync(TeamsInbound(channel,
+            TeamsDirect("act-status", "status")));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using var db2 = NewDb();
+        Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
+        Assert.That(_sentBodies.Skip(before).Any(
+            b => b.Contains("Nenhuma run ativa")), Is.True);
+        Assert.That(await db2.GatewayDeliveries.AnyAsync(
+            d => d.ChannelId == channel.Id && d.Status == "command"), Is.True);
     }
 
     /// <summary>Covers RF-002/RF-005: webhook Teams autenticado persiste serviceUrl/thread no destino da run.</summary>
@@ -1743,16 +1866,23 @@ public class GatewayInboundTests
     }
 
     private static HttpRequestMessage TeamsInbound(
-        GatewayChannel channel, string body)
+        GatewayChannel channel, string body, string? token = null)
     {
         var req = new HttpRequestMessage(HttpMethod.Post,
             $"/api/v1/gateway/teams/{channel.Id}");
         req.Headers.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue(
-                "Bearer", CreateTeamsJwt(TeamsServiceUrl));
+                "Bearer", token ?? CreateTeamsJwt(TeamsServiceUrl));
         req.Content = new StringContent(body, Encoding.UTF8, "application/json");
         return req;
     }
+
+    private static string TeamsDirect(
+        string activityId, string text, string conversationId = "19:dm") => """
+        {"type":"message","id":"__ACTIVITY__","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"__TEXT__","from":{"id":"29:user","aadObjectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"Ana"},"recipient":{"id":"28:bot","name":"Bot"},"conversation":{"id":"__CONVERSATION__","conversationType":"personal"},"channelData":{"tenant":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}}
+        """.Replace("__ACTIVITY__", activityId)
+            .Replace("__TEXT__", text)
+            .Replace("__CONVERSATION__", conversationId);
 
     private static string TeamsMention(string activityId, string text) => """
         {"type":"message","id":"__ACTIVITY__","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"__TEXT__","from":{"id":"29:user","aadObjectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"Ana"},"recipient":{"id":"28:bot","name":"Bot"},"conversation":{"id":"19:channel","conversationType":"channel"},"channelData":{"tenant":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}},"entities":[{"type":"mention","text":"<at>Bot</at>","mentioned":{"id":"28:bot","name":"Bot"}}]}

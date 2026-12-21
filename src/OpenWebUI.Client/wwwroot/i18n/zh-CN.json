@@ -1594,5 +1594,8 @@
   "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence",
   "chat.cmd_pack_batch": "引导针对大型可拆分任务的已批准并行分发",
   "settings.gateway_platform": "平台",
-  "settings.gateway_signing_ph": "Slack 签名密钥"
+  "settings.gateway_signing_ph": "Slack 签名密钥",
+  "settings.gateway_teams_appid_ph": "Microsoft App ID",
+  "settings.gateway_teams_tenant_ph": "租户 ID",
+  "settings.gateway_teams_secret_ph": "Teams 客户端密钥"
 }

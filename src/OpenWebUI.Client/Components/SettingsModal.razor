@@ -554,19 +554,35 @@
                                             aria-label="@L["settings.gateway_platform"]">
                                         <option value="telegram">Telegram</option>
                                         <option value="slack">Slack</option>
+                                        <option value="teams">Microsoft Teams</option>
                                     </select>
-                                    <input class="input flex-1 min-w-40" type="password" autocomplete="off" spellcheck="false"
-                                           @bind="_gwBotToken" aria-label="@L["settings.gateway_token_ph"]"
-                                           placeholder="@L["settings.gateway_token_ph"]" />
+                                    @if (_gwPlatform != "teams")
+                                    {
+                                        <input class="input flex-1 min-w-40" type="password" autocomplete="off" spellcheck="false"
+                                               @bind="_gwBotToken" aria-label="@L["settings.gateway_token_ph"]"
+                                               placeholder="@L["settings.gateway_token_ph"]" />
+                                    }
                                     @if (_gwPlatform == "slack")
                                     {
                                         <input class="input flex-1 min-w-40" type="password" autocomplete="off" spellcheck="false"
                                                @bind="_gwSigningSecret" aria-label="@L["settings.gateway_signing_ph"]"
                                                placeholder="@L["settings.gateway_signing_ph"]" />
                                     }
+                                    @if (_gwPlatform == "teams")
+                                    {
+                                        <input class="input flex-1 min-w-40" @bind="_gwTeamsAppId"
+                                               aria-label="@L["settings.gateway_teams_appid_ph"]"
+                                               placeholder="@L["settings.gateway_teams_appid_ph"]" />
+                                        <input class="input flex-1 min-w-40" @bind="_gwTeamsTenantId"
+                                               aria-label="@L["settings.gateway_teams_tenant_ph"]"
+                                               placeholder="@L["settings.gateway_teams_tenant_ph"]" />
+                                        <input class="input flex-1 min-w-40" type="password" autocomplete="off" spellcheck="false"
+                                               @bind="_gwTeamsClientSecret" aria-label="@L["settings.gateway_teams_secret_ph"]"
+                                               placeholder="@L["settings.gateway_teams_secret_ph"]" />
+                                    }
                                     <input class="input flex-1 min-w-40" @bind="_gwModel" aria-label="@L["settings.gateway_model_ph"]"
                                            placeholder="@L["settings.gateway_model_ph"]" />
-                                    <button class="primary-btn flex-none" disabled="@(_gwBusy || string.IsNullOrWhiteSpace(_gwBotToken) || (_gwPlatform == "slack" && string.IsNullOrWhiteSpace(_gwSigningSecret)))"
+                                    <button class="primary-btn flex-none" disabled="@(_gwBusy || !GatewayCreateReady())"
                                             @onclick="CreateGatewayChannelAsync">@L["common.add"]</button>
                                 </div>
                                 <div class="field-note">@L["settings.gateway_policy_note"]</div>
@@ -3494,6 +3510,9 @@
     private string _gwPlatform = "telegram";
     private string _gwBotToken = string.Empty;
     private string _gwSigningSecret = string.Empty;
+    private string _gwTeamsAppId = string.Empty;
+    private string _gwTeamsTenantId = string.Empty;
+    private string _gwTeamsClientSecret = string.Empty;
     private string _gwModel = string.Empty;
     private string _gwPairCode = string.Empty;
     private bool _gwBusy;
@@ -3514,16 +3533,28 @@
         }
     }
 
+    private bool GatewayCreateReady() =>
+        _gwPlatform == "teams"
+            ? !string.IsNullOrWhiteSpace(_gwTeamsAppId)
+              && !string.IsNullOrWhiteSpace(_gwTeamsTenantId)
+              && !string.IsNullOrWhiteSpace(_gwTeamsClientSecret)
+            : !string.IsNullOrWhiteSpace(_gwBotToken)
+              && (_gwPlatform != "slack" || !string.IsNullOrWhiteSpace(_gwSigningSecret));
+
     private async Task CreateGatewayChannelAsync()
     {
         _gwBusy = true;
         var created = await Api.CreateGatewayChannelAsync(
-            new GatewayChannelCreatePayload(_gwPlatform, _gwBotToken.Trim(),
+            new GatewayChannelCreatePayload(_gwPlatform,
+                _gwPlatform == "teams" ? string.Empty : _gwBotToken.Trim(),
                 null,
                 string.IsNullOrWhiteSpace(_gwModel) ? null : _gwModel.Trim(),
                 null,
                 _gwPlatform == "slack" && !string.IsNullOrWhiteSpace(_gwSigningSecret)
-                    ? _gwSigningSecret.Trim() : null));
+                    ? _gwSigningSecret.Trim() : null,
+                _gwPlatform == "teams" ? _gwTeamsAppId.Trim() : null,
+                _gwPlatform == "teams" ? _gwTeamsTenantId.Trim() : null,
+                _gwPlatform == "teams" ? _gwTeamsClientSecret.Trim() : null));
         _gwBusy = false;
         if (created is null)
         {
@@ -3532,6 +3563,9 @@
         }
         _gwBotToken = string.Empty;
         _gwSigningSecret = string.Empty;
+        _gwTeamsAppId = string.Empty;
+        _gwTeamsTenantId = string.Empty;
+        _gwTeamsClientSecret = string.Empty;
         _gwModel = string.Empty;
         _gwMessage = L["settings.gateway_created"];
         await LoadGatewayAsync();

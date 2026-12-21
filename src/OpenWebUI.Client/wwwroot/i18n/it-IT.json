@@ -1594,5 +1594,8 @@
   "chat.cmd_pack_goal": "Persegui un obiettivo con continuazioni limitate ed evidenze",
   "chat.cmd_pack_batch": "Guidare un fan-out parallelo approvato per un'attività grande scomponibile",
   "settings.gateway_platform": "Piattaforma",
-  "settings.gateway_signing_ph": "Segreto di firma Slack"
+  "settings.gateway_signing_ph": "Segreto di firma Slack",
+  "settings.gateway_teams_appid_ph": "Microsoft App ID",
+  "settings.gateway_teams_tenant_ph": "ID tenant",
+  "settings.gateway_teams_secret_ph": "Segreto client Teams"
 }

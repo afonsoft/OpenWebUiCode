@@ -225,6 +225,43 @@ public static class GatewayEndpoints
                 return Results.BadRequest(new { detail = $"signingSecret: {error}" });
             }
         }
+        var teamsRotationRequested = request is not null
+            && (request.TeamsAppId is not null
+                || request.TeamsTenantId is not null
+                || request.TeamsClientSecret is not null);
+        if (teamsRotationRequested)
+        {
+            if (channel.Platform != GatewayPlatforms.Teams)
+            {
+                return Results.BadRequest(
+                    new { detail = "credenciais Teams só são válidas para canais teams." });
+            }
+            if (TeamsValidationError(request!.TeamsAppId,
+                request.TeamsTenantId, request.TeamsClientSecret) is { } teamsError)
+            {
+                return Results.BadRequest(new { detail = teamsError });
+            }
+            var credential = JsonSerializer.Serialize(new
+            {
+                appId = request.TeamsAppId!.Trim(),
+                tenantId = request.TeamsTenantId!.Trim(),
+                clientSecret = request.TeamsClientSecret!.Trim(),
+            });
+            var credentialError = await secrets.SetUserAsync(
+                user.Id, channel.SecretRef, credential, ct);
+            if (credentialError is not null)
+            {
+                return Results.BadRequest(new { detail = $"teamsClientSecret: {credentialError}" });
+            }
+            channel.VerificationSecretRef ??=
+                $"GATEWAY_VERIFY_{channel.Id[..8].ToUpperInvariant()}";
+            var audienceError = await secrets.SetUserAsync(
+                user.Id, channel.VerificationSecretRef, request.TeamsAppId.Trim(), ct);
+            if (audienceError is not null)
+            {
+                return Results.BadRequest(new { detail = $"teamsAppId: {audienceError}" });
+            }
+        }
         if (request?.RotateWebhookSecret == true)
         {
             channel.WebhookSecret = Guid.NewGuid().ToString("N");
@@ -234,19 +271,24 @@ public static class GatewayEndpoints
     }
 
     /// <summary>Valida os três campos obrigatórios do registro Teams.</summary>
-    private static string? TeamsValidationError(GatewayChannelCreateRequest request)
+    private static string? TeamsValidationError(GatewayChannelCreateRequest request) =>
+        TeamsValidationError(request.TeamsAppId, request.TeamsTenantId, request.TeamsClientSecret);
+
+    /// <summary>Valida o bundle completo de credenciais Teams.</summary>
+    private static string? TeamsValidationError(
+        string? teamsAppId, string? teamsTenantId, string? teamsClientSecret)
     {
-        if (string.IsNullOrWhiteSpace(request.TeamsAppId)
-            || string.IsNullOrWhiteSpace(request.TeamsTenantId)
-            || string.IsNullOrWhiteSpace(request.TeamsClientSecret))
+        if (string.IsNullOrWhiteSpace(teamsAppId)
+            || string.IsNullOrWhiteSpace(teamsTenantId)
+            || string.IsNullOrWhiteSpace(teamsClientSecret))
         {
             return "teamsAppId, teamsTenantId e teamsClientSecret são obrigatórios para teams.";
         }
-        if (!Guid.TryParse(request.TeamsAppId.Trim(), out _))
+        if (!Guid.TryParse(teamsAppId.Trim(), out _))
         {
             return "teamsAppId deve ser um GUID válido.";
         }
-        var tenant = request.TeamsTenantId.Trim();
+        var tenant = teamsTenantId.Trim();
         if (!tenant.All(c => char.IsLetterOrDigit(c) || c is '.' or '-')
             || tenant.Length > 128)
         {
