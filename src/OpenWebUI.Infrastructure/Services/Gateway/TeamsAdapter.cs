@@ -19,7 +19,7 @@ namespace OpenWebUI.Infrastructure.Services.Gateway;
 public sealed class TeamsAdapter : IGatewayAdapter
 {
     /// <summary>Metadata OpenID oficial do Bot Framework.</summary>
-    public const string OpenIdMetadataAddress =
+    private const string OpenIdMetadataAddress =
         "https://login.botframework.com/v1/.well-known/openidconfiguration";
 
     private const string Issuer = "https://api.botframework.com";

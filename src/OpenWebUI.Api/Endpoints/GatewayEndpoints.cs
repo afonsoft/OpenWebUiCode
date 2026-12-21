@@ -90,7 +90,7 @@ public static class GatewayEndpoints
         }
         var isSlack = platform == GatewayPlatforms.Slack;
         var isTeams = platform == GatewayPlatforms.Teams;
-        if (!isTeams && string.IsNullOrWhiteSpace(request?.BotToken))
+        if (!isTeams && string.IsNullOrWhiteSpace(request.BotToken))
         {
             return Results.BadRequest(new { detail = "botToken é obrigatório." });
         }
