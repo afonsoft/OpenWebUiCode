@@ -149,12 +149,12 @@ public class EvalEndpointsTests
         foreach (var line in lines)
         {
             using var doc = JsonDocument.Parse(line);
+            var prompt = doc.RootElement.GetProperty("prompt").GetString();
+            var grader = doc.RootElement.GetProperty("grader").GetString();
             Assert.Multiple(() =>
             {
-                Assert.That(doc.RootElement.GetProperty("prompt").GetString(),
-                    Has.Length.GreaterThan(100));
-                Assert.That(doc.RootElement.GetProperty("grader").GetString(),
-                    Is.AnyOf("rubric", "trajectory", "regex", "contains", "exact"));
+                Assert.That(prompt, Has.Length.GreaterThan(100));
+                Assert.That(grader, Is.AnyOf("rubric", "trajectory", "regex", "contains", "exact"));
             });
         }
 
@@ -167,11 +167,12 @@ public class EvalEndpointsTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await res.Content.ReadAsStringAsync());
         using var body = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        var imported = body.RootElement.GetProperty("imported").GetInt32();
+        var errorCount = body.RootElement.GetProperty("errors").GetArrayLength();
         Assert.Multiple(() =>
         {
-            Assert.That(body.RootElement.GetProperty("imported").GetInt32(),
-                Is.EqualTo(lines.Length));
-            Assert.That(body.RootElement.GetProperty("errors").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(imported, Is.EqualTo(lines.Length));
+            Assert.That(errorCount, Is.EqualTo(0));
         });
     }
 

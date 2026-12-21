@@ -112,10 +112,16 @@ public class AgentEvalHarnessTests
             {"summary":"ok","findings":[],"coverage":"full","residualRisk":"none"}
             """;
 
+        var expect = new EvalExpect
+        {
+            FinalJson = ["summary", "findings", "coverage", "residualRisk"],
+            RequireCompleted = false,
+        };
+
         Assert.Multiple(() =>
         {
-            Assert.DoesNotThrow(() => AssertFinalJson(
-                valid, ["summary", "findings", "coverage", "residualRisk"]));
+            Assert.That(expect.RequireCompleted, Is.False);
+            Assert.DoesNotThrow(() => AssertFinalJson(valid, expect.FinalJson));
             Assert.Throws<AssertionException>(() => AssertFinalJson(
                 "```json\n" + valid + "\n```", ["summary"]));
             Assert.Throws<AssertionException>(() => AssertFinalJson(
@@ -192,7 +198,7 @@ public class AgentEvalHarnessTests
 
     private static IEnumerable<string> OfferedToolNames(string body)
     {
-        JsonDocument? doc = null;
+        JsonDocument? doc;
         try
         {
             doc = JsonDocument.Parse(body);
@@ -243,7 +249,7 @@ public class AgentEvalHarnessTests
 
     private static void AssertFinalJson(string content, string[] requiredProperties)
     {
-        JsonDocument? doc = null;
+        JsonDocument doc;
         try
         {
             doc = JsonDocument.Parse(content.Trim());
@@ -545,7 +551,7 @@ public class AgentEvalHarnessTests
         public bool RealOnly { get; set; }
         public string[] Tools { get; set; } = [];
         public EvalMock MockModel { get; set; } = new();
-        public EvalExpect Expect { get; set; } = new();
+        public EvalExpect Expect { get; init; } = new();
     }
 
     public sealed class EvalMock
@@ -556,7 +562,7 @@ public class AgentEvalHarnessTests
     public sealed class EvalStep
     {
         public string When { get; set; } = "initial";
-        public string? Content { get; set; }
+        public string? Content { get; init; }
         public EvalToolCall? ToolCall { get; set; }
         public EvalToolCall[]? ToolCalls { get; set; }
     }
@@ -578,8 +584,8 @@ public class AgentEvalHarnessTests
         public string[] RequestContains { get; set; } = [];
         public string[] RequestNotContains { get; set; } = [];
         public string[] RequestToolsAbsent { get; set; } = [];
-        public string[] FinalJson { get; set; } = [];
-        public bool RequireCompleted { get; set; } = true;
+        public string[] FinalJson { get; init; } = [];
+        public bool RequireCompleted { get; init; } = true;
     }
 
     private sealed class EvalTranscript

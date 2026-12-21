@@ -114,9 +114,10 @@ public class AutomationHookPrReviewTests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await ReadSecurityReviewAsync(db, hookId);
+        var securityReview = response.RootElement.GetProperty("securityReview").GetBoolean();
         Assert.Multiple(() =>
         {
-            Assert.That(response.RootElement.GetProperty("securityReview").GetBoolean(), Is.True);
+            Assert.That(securityReview, Is.True);
             Assert.That(stored, Is.True);
         });
     }
@@ -149,9 +150,10 @@ public class AutomationHookPrReviewTests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await ReadSecurityReviewAsync(db, hookId);
+        var securityReview = response.RootElement.GetProperty("securityReview").GetBoolean();
         Assert.Multiple(() =>
         {
-            Assert.That(response.RootElement.GetProperty("securityReview").GetBoolean(), Is.False);
+            Assert.That(securityReview, Is.False);
             Assert.That(stored, Is.False);
         });
     }

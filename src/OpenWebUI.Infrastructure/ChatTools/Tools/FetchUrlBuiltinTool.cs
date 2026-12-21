@@ -74,10 +74,10 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
         client.Timeout = Timeout;
         client.DefaultRequestHeaders.UserAgent.ParseAdd("OpenWebUI-Chat/1.0");
 
-        string body = string.Empty;
-        string? contentType = null;
-        var status = 0;
-        var finalUri = uri;
+        string body;
+        string? contentType;
+        int status;
+        Uri finalUri;
         try
         {
             var currentUri = uri;
@@ -165,21 +165,8 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
             or HttpStatusCode.PermanentRedirect;
 
     /// <summary>Resolve location relativo/absoluto sem aceitar formato inválido.</summary>
-    private static Uri? ResolveRedirect(Uri currentUri, Uri location)
-    {
-        if (location.IsAbsoluteUri)
-        {
-            return location;
-        }
-        try
-        {
-            return new Uri(currentUri, location);
-        }
-        catch (UriFormatException)
-        {
-            return null;
-        }
-    }
+    private static Uri? ResolveRedirect(Uri currentUri, Uri location) =>
+        Uri.TryCreate(currentUri, location, out var resolved) ? resolved : null;
 
     /// <summary>
     /// Resolve encoding.
