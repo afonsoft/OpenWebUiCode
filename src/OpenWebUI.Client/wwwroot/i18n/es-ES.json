@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "Denegado por política",
   "admin.policies_allowed": "Permitido (sin match)",
   "admin.policies_denials": "Bloqueos recientes",
-  "settings.gateway_hint": "Canales de mensajería externos (Telegram/Slack): añade las credenciales del bot y vincula peers por código.",
+  "settings.gateway_hint": "Canales de mensajería externos (Telegram/Slack/Teams): añade las credenciales del bot y vincula peers por código.",
   "settings.gateway_enabled": "habilitado",
   "settings.gateway_disabled": "deshabilitado",
   "settings.gateway_none": "Aún no hay canales de gateway.",
@@ -1594,5 +1594,8 @@
   "chat.cmd_pack_goal": "Perseguir un objetivo con continuaciones limitadas y evidencia",
   "chat.cmd_pack_batch": "Guiar fan-out paralelo aprobado para una tarea grande descomponible",
   "settings.gateway_platform": "Plataforma",
-  "settings.gateway_signing_ph": "Secreto de firma de Slack"
+  "settings.gateway_signing_ph": "Secreto de firma de Slack",
+  "settings.gateway_teams_appid_ph": "Microsoft App ID",
+  "settings.gateway_teams_tenant_ph": "Tenant ID",
+  "settings.gateway_teams_secret_ph": "Secreto de cliente de Teams"
 }

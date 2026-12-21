@@ -78,17 +78,22 @@ public static class GatewayEndpoints
         {
             return Results.Unauthorized();
         }
-        var platform = (request?.Platform ?? string.Empty).Trim().ToLowerInvariant();
+        if (request is null)
+        {
+            return Results.BadRequest(new { detail = "payload é obrigatório." });
+        }
+        var platform = (request.Platform ?? string.Empty).Trim().ToLowerInvariant();
         if (!GatewayPlatforms.IsSupported(platform))
         {
             return Results.BadRequest(
-                new { detail = "platform deve ser 'telegram' ou 'slack'." });
+                new { detail = "platform deve ser 'telegram', 'slack' ou 'teams'." });
         }
-        if (string.IsNullOrWhiteSpace(request?.BotToken))
+        var isSlack = platform == GatewayPlatforms.Slack;
+        var isTeams = platform == GatewayPlatforms.Teams;
+        if (!isTeams && string.IsNullOrWhiteSpace(request?.BotToken))
         {
             return Results.BadRequest(new { detail = "botToken é obrigatório." });
         }
-        var isSlack = platform == GatewayPlatforms.Slack;
         if (isSlack && string.IsNullOrWhiteSpace(request.SigningSecret))
         {
             return Results.BadRequest(new { detail = "signingSecret é obrigatório para slack." });
@@ -96,6 +101,15 @@ public static class GatewayEndpoints
         if (!isSlack && request.SigningSecret is not null)
         {
             return Results.BadRequest(new { detail = "signingSecret só é válido para slack." });
+        }
+        if (isTeams && TeamsValidationError(request) is { } teamsError)
+        {
+            return Results.BadRequest(new { detail = teamsError });
+        }
+        if (!isTeams && (request.TeamsAppId is not null
+            || request.TeamsTenantId is not null || request.TeamsClientSecret is not null))
+        {
+            return Results.BadRequest(new { detail = "credenciais teams só são válidas para teams." });
         }
         var policy = (request.ToolsPolicy ?? GatewayToolsPolicies.Restricted)
             .Trim().ToLowerInvariant();
@@ -118,26 +132,39 @@ public static class GatewayEndpoints
             CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         };
         channel.SecretRef = $"GATEWAY_BOT_{channel.Id[..8].ToUpperInvariant()}";
-        if (isSlack)
+        if (isSlack || isTeams)
         {
             channel.VerificationSecretRef =
                 $"GATEWAY_SIGN_{channel.Id[..8].ToUpperInvariant()}";
         }
+        var secretValue = isTeams
+            ? JsonSerializer.Serialize(new
+            {
+                appId = request.TeamsAppId!.Trim(),
+                tenantId = request.TeamsTenantId!.Trim(),
+                clientSecret = request.TeamsClientSecret!.Trim(),
+            })
+            : request.BotToken!.Trim();
         var error = await secrets.SetUserAsync(
-            user.Id, channel.SecretRef, request.BotToken.Trim(), ct);
+            user.Id, channel.SecretRef, secretValue, ct);
         if (error is not null)
         {
             return Results.BadRequest(new { detail = $"botToken: {error}" });
         }
-        if (isSlack)
+        if (isSlack || isTeams)
         {
+            var verificationValue = isSlack
+                ? request.SigningSecret!.Trim()
+                : request.TeamsAppId!.Trim();
             error = await secrets.SetUserAsync(
                 user.Id, channel.VerificationSecretRef!,
-                request.SigningSecret!.Trim(), ct);
+                verificationValue, ct);
             if (error is not null)
             {
                 await secrets.DeleteUserAsync(user.Id, channel.SecretRef, ct);
-                return Results.BadRequest(new { detail = $"signingSecret: {error}" });
+                return Results.BadRequest(new { detail = isSlack
+                    ? $"signingSecret: {error}"
+                    : $"teamsAppId: {error}" });
             }
         }
         db.GatewayChannels.Add(channel);
@@ -198,12 +225,76 @@ public static class GatewayEndpoints
                 return Results.BadRequest(new { detail = $"signingSecret: {error}" });
             }
         }
+        var teamsRotationRequested = request is not null
+            && (request.TeamsAppId is not null
+                || request.TeamsTenantId is not null
+                || request.TeamsClientSecret is not null);
+        if (teamsRotationRequested)
+        {
+            if (channel.Platform != GatewayPlatforms.Teams)
+            {
+                return Results.BadRequest(
+                    new { detail = "credenciais Teams só são válidas para canais teams." });
+            }
+            if (TeamsValidationError(request!.TeamsAppId,
+                request.TeamsTenantId, request.TeamsClientSecret) is { } teamsError)
+            {
+                return Results.BadRequest(new { detail = teamsError });
+            }
+            var credential = JsonSerializer.Serialize(new
+            {
+                appId = request.TeamsAppId!.Trim(),
+                tenantId = request.TeamsTenantId!.Trim(),
+                clientSecret = request.TeamsClientSecret!.Trim(),
+            });
+            var credentialError = await secrets.SetUserAsync(
+                user.Id, channel.SecretRef, credential, ct);
+            if (credentialError is not null)
+            {
+                return Results.BadRequest(new { detail = $"teamsClientSecret: {credentialError}" });
+            }
+            channel.VerificationSecretRef ??=
+                $"GATEWAY_VERIFY_{channel.Id[..8].ToUpperInvariant()}";
+            var audienceError = await secrets.SetUserAsync(
+                user.Id, channel.VerificationSecretRef, request.TeamsAppId.Trim(), ct);
+            if (audienceError is not null)
+            {
+                return Results.BadRequest(new { detail = $"teamsAppId: {audienceError}" });
+            }
+        }
         if (request?.RotateWebhookSecret == true)
         {
             channel.WebhookSecret = Guid.NewGuid().ToString("N");
         }
         await db.SaveChangesAsync(ct);
         return Results.Ok(ToResponse(channel));
+    }
+
+    /// <summary>Valida os três campos obrigatórios do registro Teams.</summary>
+    private static string? TeamsValidationError(GatewayChannelCreateRequest request) =>
+        TeamsValidationError(request.TeamsAppId, request.TeamsTenantId, request.TeamsClientSecret);
+
+    /// <summary>Valida o bundle completo de credenciais Teams.</summary>
+    private static string? TeamsValidationError(
+        string? teamsAppId, string? teamsTenantId, string? teamsClientSecret)
+    {
+        if (string.IsNullOrWhiteSpace(teamsAppId)
+            || string.IsNullOrWhiteSpace(teamsTenantId)
+            || string.IsNullOrWhiteSpace(teamsClientSecret))
+        {
+            return "teamsAppId, teamsTenantId e teamsClientSecret são obrigatórios para teams.";
+        }
+        if (!Guid.TryParse(teamsAppId.Trim(), out _))
+        {
+            return "teamsAppId deve ser um GUID válido.";
+        }
+        var tenant = teamsTenantId.Trim();
+        if (!tenant.All(c => char.IsLetterOrDigit(c) || c is '.' or '-')
+            || tenant.Length > 128)
+        {
+            return "teamsTenantId inválido.";
+        }
+        return null;
     }
 
     /// <summary>Aplica enabled/toolsPolicy/defaultModelId/personaId; devolve 400 em policy inválida.</summary>
@@ -524,7 +615,11 @@ public static class GatewayEndpoints
                   + $"<BASE>/api/v1/gateway/{c.Platform}/{c.Id}"
                   + "; events: app_mention, message.im; scopes: "
                   + "app_mentions:read, im:history, chat:write"
-                : null,
+                : c.Platform == GatewayPlatforms.Teams
+                    ? "Teams/Bot Framework → Configuration → Messaging endpoint: "
+                      + $"<BASE>/api/v1/gateway/{c.Platform}/{c.Id}"
+                      + "; registre o canal Microsoft Teams do bot com o Microsoft App ID informado"
+                    : null,
     };
 
     /// <summary>
@@ -538,13 +633,15 @@ public static class GatewayEndpoints
 /// <summary>Payload de criação de canal de gateway.</summary>
 public sealed record GatewayChannelCreateRequest(
     string? Platform, string? BotToken, string? ToolsPolicy,
-    string? DefaultModelId, string? PersonaId, string? SigningSecret);
+    string? DefaultModelId, string? PersonaId, string? SigningSecret,
+    string? TeamsAppId, string? TeamsTenantId, string? TeamsClientSecret);
 
 /// <summary>Payload de atualização de canal (campos opcionais).</summary>
 public sealed record GatewayChannelUpdateRequest(
     bool? Enabled, string? ToolsPolicy, string? DefaultModelId,
     string? PersonaId, string? BotToken, bool? RotateWebhookSecret,
-    string? SigningSecret);
+    string? SigningSecret, string? TeamsAppId, string? TeamsTenantId,
+    string? TeamsClientSecret);
 
 /// <summary>Payload de atualização de peer (block/unpair).</summary>
 public sealed record GatewayPeerUpdateRequest(bool? Blocked, bool? Unpair);

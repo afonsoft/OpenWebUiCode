@@ -37,4 +37,29 @@ public class GatewayContractTests
             Assert.That(response?.VerificationSecretRef, Is.EqualTo("GATEWAY_SIGN_X"));
         });
     }
+
+    [Test]
+    public void TeamsContracts_Preservam_Credenciais_Entra_No_Payload()
+    {
+        var create = new GatewayChannelCreatePayload(
+            "teams", string.Empty, null, "m1", null, null,
+            "11111111-1111-1111-1111-111111111111",
+            "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "client-secret-test");
+        var update = new GatewayChannelUpdatePayload(
+            null, null, null, null, null, null, null,
+            "11111111-1111-1111-1111-111111111111",
+            "botframework.com", "client-secret-new");
+
+        var createJson = JsonSerializer.Serialize(create, CamelCase);
+        var updateJson = JsonSerializer.Serialize(update, CamelCase);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(createJson, Does.Contain("teamsAppId").And.Contains("11111111-1111-1111-1111-111111111111"));
+            Assert.That(createJson, Does.Contain("teamsTenantId").And.Contains("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+            Assert.That(createJson, Does.Contain("teamsClientSecret").And.Contains("client-secret-test"));
+            Assert.That(updateJson, Does.Contain("teamsTenantId").And.Contains("botframework.com"));
+            Assert.That(updateJson, Does.Contain("teamsClientSecret").And.Contains("client-secret-new"));
+        });
+    }
 }

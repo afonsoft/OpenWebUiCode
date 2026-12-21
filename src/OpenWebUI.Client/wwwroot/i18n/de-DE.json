@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "Durch Richtlinie verweigert",
   "admin.policies_allowed": "Erlaubt (kein Match)",
   "admin.policies_denials": "Letzte Blockierungen",
-  "settings.gateway_hint": "Externe Messaging-Kanäle (Telegram/Slack) — Bot-Zugangsdaten hinzufügen und Peers per Code verknüpfen.",
+  "settings.gateway_hint": "Externe Messaging-Kanäle (Telegram/Slack/Teams) — Bot-Zugangsdaten hinzufügen und Peers per Code verknüpfen.",
   "settings.gateway_enabled": "aktiviert",
   "settings.gateway_disabled": "deaktiviert",
   "settings.gateway_none": "Noch keine Gateway-Kanäle.",
@@ -1594,5 +1594,8 @@
   "chat.cmd_pack_goal": "Ein Ziel mit begrenzten Fortsetzungen und Nachweisen verfolgen",
   "chat.cmd_pack_batch": "Genehmigten parallelen Fan-out für eine große zerlegbare Aufgabe steuern",
   "settings.gateway_platform": "Plattform",
-  "settings.gateway_signing_ph": "Slack-Signing-Secret"
+  "settings.gateway_signing_ph": "Slack-Signing-Secret",
+  "settings.gateway_teams_appid_ph": "Microsoft-App-ID",
+  "settings.gateway_teams_tenant_ph": "Mandanten-ID",
+  "settings.gateway_teams_secret_ph": "Teams-Client-Secret"
 }

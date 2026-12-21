@@ -2472,10 +2472,14 @@ public static class GatewayPlatforms
     /// <summary>Slack Events/Web API.</summary>
     public const string Slack = "slack";
 
+    /// <summary>Microsoft Teams/Bot Framework Connector.</summary>
+    public const string Teams = "teams";
+
     /// <summary>True quando a plataforma é suportada.</summary>
     public static bool IsSupported(string? platform) =>
         string.Equals(platform, Telegram, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(platform, Slack, StringComparison.OrdinalIgnoreCase);
+        || string.Equals(platform, Slack, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(platform, Teams, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Políticas de tools para runs originadas no gateway.</summary>

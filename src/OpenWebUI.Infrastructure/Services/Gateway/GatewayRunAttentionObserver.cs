@@ -152,12 +152,13 @@ public sealed class GatewayRunAttentionObserver(
             platform = ReadString(gateway, "platform");
             var chatId = ReadString(gateway, "externalChatId");
             var threadId = ReadString(gateway, "threadId");
+            var serviceUrl = ReadString(gateway, "serviceUrl");
             if (string.IsNullOrWhiteSpace(platform)
                 || string.IsNullOrWhiteSpace(chatId))
             {
                 return false;
             }
-            target = new GatewayReplyTarget(chatId, threadId);
+            target = new GatewayReplyTarget(chatId, threadId, serviceUrl);
             return true;
         }
         catch (JsonException)

@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "",
   "admin.policies_allowed": " ()",
   "admin.policies_denials": "",
-  "settings.gateway_hint": "外部消息渠道（Telegram/Slack） — 添加机器人凭据，然后通过代码关联对端。",
+  "settings.gateway_hint": "外部消息渠道（Telegram/Slack/Teams） — 添加机器人凭据，然后通过代码关联对端。",
   "settings.gateway_enabled": "",
   "settings.gateway_disabled": "",
   "settings.gateway_none": " gateway 。",
@@ -1594,5 +1594,8 @@
   "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence",
   "chat.cmd_pack_batch": "引导针对大型可拆分任务的已批准并行分发",
   "settings.gateway_platform": "平台",
-  "settings.gateway_signing_ph": "Slack 签名密钥"
+  "settings.gateway_signing_ph": "Slack 签名密钥",
+  "settings.gateway_teams_appid_ph": "Microsoft App ID",
+  "settings.gateway_teams_tenant_ph": "租户 ID",
+  "settings.gateway_teams_secret_ph": "Teams 客户端密钥"
 }

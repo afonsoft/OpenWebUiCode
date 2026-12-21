@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "ポリシーによりされました",
   "admin.policies_allowed": " (マッチなし)",
   "admin.policies_denials": "の",
-  "settings.gateway_hint": "外部メッセージングチャネル（Telegram/Slack） — botの認証情報を追加し、コードでピアを連携します。",
+  "settings.gateway_hint": "外部メッセージングチャネル（Telegram/Slack/Teams） — botの認証情報を追加し、コードでピアを連携します。",
   "settings.gateway_enabled": "",
   "settings.gateway_disabled": "",
   "settings.gateway_none": "ゲートウェイチャネルはまだありません。",
@@ -1594,5 +1594,8 @@
   "chat.cmd_pack_goal": "Pursue an objective with bounded continuations and evidence",
   "chat.cmd_pack_batch": "分解可能な大規模タスクの承認済み並列ファンアウトを案内",
   "settings.gateway_platform": "プラットフォーム",
-  "settings.gateway_signing_ph": "Slack署名シークレット"
+  "settings.gateway_signing_ph": "Slack署名シークレット",
+  "settings.gateway_teams_appid_ph": "Microsoft App ID",
+  "settings.gateway_teams_tenant_ph": "テナント ID",
+  "settings.gateway_teams_secret_ph": "Teams クライアントシークレット"
 }

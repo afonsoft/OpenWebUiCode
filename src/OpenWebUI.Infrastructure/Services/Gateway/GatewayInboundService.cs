@@ -76,7 +76,7 @@ public sealed class GatewayInboundService(
             return new GatewayInboundResult(404, "não encontrado");
         }
         var verificationSecret = await ResolveVerificationSecretAsync(channel, ct);
-        if (!adapter.VerifySignature(
+        if (!await adapter.VerifySignatureAsync(
             channel, signatureHeader, timestampHeader, verificationSecret, rawBody))
         {
             await AuditAsync(new AuditInfo(channel.Id, null, "in", "rejected", null, null, null, "assinatura inválida"), ct);
@@ -134,7 +134,7 @@ public sealed class GatewayInboundService(
             if (botToken is not null)
             {
                 await adapter.SendReplyAsync(channel,
-                    new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
+                    new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId, inbound.ServiceUrl),
                     "Este canal ainda não tem modelo configurado — peça ao "
                     + "dono para definir defaultModelId em Settings → Gateway.",
                     botToken, ct);
@@ -210,7 +210,7 @@ public sealed class GatewayInboundService(
             peer.ExternalName = inbound.ExternalName;
         }
 
-        if (channel.Platform == GatewayPlatforms.Slack
+        if (channel.Platform is GatewayPlatforms.Slack or GatewayPlatforms.Teams
             && peer is { PairedUserId: null, Blocked: false, PairingRevoked: false })
         {
             var pairedUserId = await db.GatewayPeers.AsNoTracking()
@@ -252,7 +252,7 @@ public sealed class GatewayInboundService(
                 : "Para parear com segurança, fale comigo por mensagem direta (DM); "
                   + "não envio códigos em canais públicos.";
             var send = await adapter.SendReplyAsync(channel,
-                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
+                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId, inbound.ServiceUrl),
                 text, botToken, ct);
             sendError = send.Ok ? null : send.Error;
         }
@@ -274,7 +274,7 @@ public sealed class GatewayInboundService(
         if (botToken is not null)
         {
             var send = await adapter.SendReplyAsync(channel,
-                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId),
+                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId, inbound.ServiceUrl),
                 text, botToken, ct);
             sendError = send.Ok ? null : send.Error;
         }
@@ -477,6 +477,7 @@ public sealed class GatewayInboundService(
                     ["externalChatId"] = inbound.ExternalChatId,
                     ["threadId"] = inbound.ThreadId,
                     ["messageId"] = inbound.MessageId,
+                    ["serviceUrl"] = inbound.ServiceUrl,
                 },
             }, JsonOptions),
             CreatedAt = now,

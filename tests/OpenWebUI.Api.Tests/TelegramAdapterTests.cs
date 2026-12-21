@@ -37,16 +37,16 @@ public class TelegramAdapterTests
     public void VerifySignature_Ok_When_Header_Equals_Secret()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.VerifySignature(Channel(), "sec", null, null, "{}"), Is.True);
+        Assert.That(a.VerifySignatureAsync(Channel(), "sec", null, null, "{}").GetAwaiter().GetResult(), Is.True);
     }
 
     [Test]
     public void VerifySignature_Rejeita_Errado_Nulo_E_Sem_Secret()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.VerifySignature(Channel(), "wrong", null, null, "{}"), Is.False);
-        Assert.That(a.VerifySignature(Channel(), null, null, null, "{}"), Is.False);
-        Assert.That(a.VerifySignature(Channel(secret: ""), "x", null, null, "{}"), Is.False);
+        Assert.That(a.VerifySignatureAsync(Channel(), "wrong", null, null, "{}").GetAwaiter().GetResult(), Is.False);
+        Assert.That(a.VerifySignatureAsync(Channel(), null, null, null, "{}").GetAwaiter().GetResult(), Is.False);
+        Assert.That(a.VerifySignatureAsync(Channel(secret: ""), "x", null, null, "{}").GetAwaiter().GetResult(), Is.False);
     }
 
     // ---------- parse ----------

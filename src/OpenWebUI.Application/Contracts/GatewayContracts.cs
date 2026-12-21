@@ -15,13 +15,16 @@ public sealed record GatewayChannelResponse(
 /// <summary>Payload de criação de canal (botToken vai para o cofre).</summary>
 public sealed record GatewayChannelCreatePayload(
     string Platform, string BotToken, string? ToolsPolicy,
-    string? DefaultModelId, string? PersonaId, string? SigningSecret = null);
+    string? DefaultModelId, string? PersonaId, string? SigningSecret = null,
+    string? TeamsAppId = null, string? TeamsTenantId = null,
+    string? TeamsClientSecret = null);
 
 /// <summary>Payload de atualização de canal.</summary>
 public sealed record GatewayChannelUpdatePayload(
     bool? Enabled, string? ToolsPolicy, string? DefaultModelId,
     string? PersonaId, string? BotToken, bool? RotateWebhookSecret,
-    string? SigningSecret = null);
+    string? SigningSecret = null, string? TeamsAppId = null,
+    string? TeamsTenantId = null, string? TeamsClientSecret = null);
 
 /// <summary>Peer externo visto num canal do dono.</summary>
 public sealed record GatewayPeerResponse(

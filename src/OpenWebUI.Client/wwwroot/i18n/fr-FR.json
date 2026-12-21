@@ -1275,7 +1275,7 @@
   "admin.policies_denied": "Refusé par politique",
   "admin.policies_allowed": "Autorisé (aucun match)",
   "admin.policies_denials": "Blocages récents",
-  "settings.gateway_hint": "Canaux de messagerie externes (Telegram/Slack) — ajoutez les identifiants du bot puis liez les pairs par code.",
+  "settings.gateway_hint": "Canaux de messagerie externes (Telegram/Slack/Teams) — ajoutez les identifiants du bot puis liez les pairs par code.",
   "settings.gateway_enabled": "activé",
   "settings.gateway_disabled": "désactivé",
   "settings.gateway_none": "Aucun canal de passerelle pour le moment.",
@@ -1594,5 +1594,8 @@
   "chat.cmd_pack_goal": "Poursuivre un objectif avec continuations limitées et preuves",
   "chat.cmd_pack_batch": "Guider un fan-out parallèle approuvé pour une grande tâche décomposable",
   "settings.gateway_platform": "Plateforme",
-  "settings.gateway_signing_ph": "Secret de signature Slack"
+  "settings.gateway_signing_ph": "Secret de signature Slack",
+  "settings.gateway_teams_appid_ph": "Microsoft App ID",
+  "settings.gateway_teams_tenant_ph": "ID de locataire",
+  "settings.gateway_teams_secret_ph": "Secret client Teams"
 }

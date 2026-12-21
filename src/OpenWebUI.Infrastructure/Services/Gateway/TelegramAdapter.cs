@@ -35,19 +35,19 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
     /// <summary>
     /// Retorna assinatura de verify.
     /// </summary>
-    public bool VerifySignature(
+    public Task<bool> VerifySignatureAsync(
         GatewayChannel channel, string? signatureValue, string? timestampValue,
         string? verificationSecret, string rawBody)
     {
         if (string.IsNullOrEmpty(channel.WebhookSecret)
             || string.IsNullOrEmpty(signatureValue))
         {
-            return false;
+            return Task.FromResult(false);
         }
         var expected = Encoding.UTF8.GetBytes(channel.WebhookSecret);
         var actual = Encoding.UTF8.GetBytes(signatureValue);
-        return expected.Length == actual.Length
-            && CryptographicOperations.FixedTimeEquals(expected, actual);
+        return Task.FromResult(expected.Length == actual.Length
+            && CryptographicOperations.FixedTimeEquals(expected, actual));
     }
 
     /// <inheritdoc />

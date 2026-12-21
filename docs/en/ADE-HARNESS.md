@@ -189,7 +189,7 @@ truncated coverage and read-only trajectory) plus behavioral scenarios in
 owner-approved real-model evaluations only and is never executed automatically
 by CI or webhooks. See `evals/README.md` for import/run steps.
 
-### 5.2 Messaging gateway — Slack/Telegram commands
+### 5.2 Messaging gateway — Slack/Teams/Telegram commands
 
 The messaging gateway accepts exact control commands only after signature
 verification, dedup and peer pairing. `status` reports the active/latest run;
@@ -205,6 +205,19 @@ arguments, paths, stack traces and internals are not forwarded. Configure
 `WEBUI_PUBLIC_URL` (or `Webui__PublicUrl`) with an absolute HTTP(S) base URL,
 without user-info/query/fragment, to include the canonical `/c/{chatId}` link.
 Missing or invalid configuration only omits the link.
+Teams setup uses the same Settings → Gateway flow. Register a Bot Framework
+bot with a Microsoft App ID, add the Microsoft Teams channel to that bot,
+copy the generated client secret, and configure the messaging endpoint as the
+channel webhook shown by OpenWebUI. In Settings,
+choose `teams` and enter the Microsoft App ID, tenant id (or `botframework.com`
+for the multi-tenant registration) and client secret. The client secret and
+bot token bundle are stored encrypted in the server-side vault and never
+returned by the API; only the public Microsoft App ID is reused as the inbound
+JWT audience. Teams v1 is text-only: personal conversations are accepted
+directly, while channel/group messages require a bot mention. Replies and
+attention notifications use the incoming Activity `serviceUrl` and preserve
+the root thread when present.
+
 
 ## 6. Agent teams
 
