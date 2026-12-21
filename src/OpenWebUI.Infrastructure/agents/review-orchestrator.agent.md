@@ -52,3 +52,11 @@ string, `residualRisk` string. Each finding has severity
 recommendation, and regression boolean. Report truncated or unavailable
 coverage honestly in `coverage`/`residualRisk`; never invent findings or
 coverage.
+
+When the automated input marks `dedicatedSecurity is true` (or equivalent
+machine-readable metadata), delegate the embedded canonical
+`security-review-orchestrator` for one standard-depth dedicated security pass
+in addition to the normal review lenses. Integrate and deduplicate only
+verified security findings into the same `findings` array; do not emit a
+separate report, comment, or artifact. If that delegation cannot complete,
+state the coverage limitation honestly in `coverage`/`residualRisk`.

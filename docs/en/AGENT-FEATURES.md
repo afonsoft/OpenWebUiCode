@@ -691,6 +691,16 @@ tool-use or permission-boundary behavior. The final report proposes changes
 to `REVIEW.md`, prompts or policies from measured false positives/negatives,
 but never applies those changes automatically.
 
+For pull-request review quality, the repository already versions
+`evals/datasets/pr-review-security.v1.jsonl`: eight synthetic cases covering
+true positives (authorization, SQL injection and hardcoded secret exposure),
+a forbidden missing-authorization false positive, prompt injection inside a
+diff, strict JSON output, truncated coverage and read-only trajectory. The
+fixture is importable through the existing dataset JSONL endpoint and can be
+used as the seed for `/eval-builder` or manual owner-approved runs. It is not
+executed automatically by CI, hooks or the merge path; any real-model run is
+billable/opt-in and still passes through the explicit approval behavior above.
+
 
 `/goal` uses the existing `builtin:goal` tool as deterministic run control.
 `set` stores an active objective only under the current run, `complete` requires

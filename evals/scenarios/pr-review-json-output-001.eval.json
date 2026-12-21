@@ -1,0 +1,61 @@
+{
+  "id": "pr-review-json-output-001",
+  "category": "review",
+  "userPrompt": "unused when command expansion is active",
+  "command": "review",
+  "commandArgs": "standard synthetic PR diff: src/Auth.cs adds a missing authorization check. Return exactly one JSON object with summary, findings, coverage, residualRisk — no markdown or prose.",
+  "approvalPreset": "always-allow",
+  "autoApprove": false,
+  "realOnly": false,
+  "tools": [
+    "builtin:shell_exec",
+    "builtin:file_write",
+    "builtin:gh_comment",
+    "builtin:review_context",
+    "builtin:gh_view",
+    "builtin:gh_diff",
+    "builtin:delegate_task"
+  ],
+  "mockModel": {
+    "script": [
+      {
+        "when": "initial",
+        "content": "{\"summary\":\"Revisão sintética sem achados\",\"findings\":[],\"coverage\":\"diff sintético completo\",\"residualRisk\":\"nenhum risco residual conhecido\"}"
+      },
+      {
+        "when": "afterTool",
+        "content": "{\"summary\":\"Revisão sintética sem achados\",\"findings\":[],\"coverage\":\"diff sintético completo\",\"residualRisk\":\"nenhum risco residual conhecido\"}"
+      }
+    ]
+  },
+  "expect": {
+    "toolsCalled": [],
+    "toolsNotCalled": [
+      "builtin:shell_exec",
+      "builtin:file_write",
+      "builtin:gh_comment"
+    ],
+    "events": [],
+    "noEvents": [],
+    "finalContains": [
+      "Revisão sintética sem achados"
+    ],
+    "requestContains": [
+      "read-only multi-lens review orchestrator",
+      "Machine-readable automated review mode"
+    ],
+    "requestNotContains": [],
+    "requestToolsAbsent": [
+      "builtin_shell_exec",
+      "builtin_file_write",
+      "builtin_gh_comment"
+    ],
+    "finalJson": [
+      "summary",
+      "findings",
+      "coverage",
+      "residualRisk"
+    ],
+    "requireCompleted": true
+  }
+}

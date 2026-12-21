@@ -104,6 +104,27 @@ public class AgentEvalHarnessTests
         }
     }
 
+    /// <summary>Covers RF-006 REV-1b: finalJson exige objeto JSON puro e campos obrigatórios.</summary>
+    [Test]
+    public void FinalJsonAssertion_RejeitaMarkdownEExigeCampos()
+    {
+        const string valid = """
+            {"summary":"ok","findings":[],"coverage":"full","residualRisk":"none"}
+            """;
+
+        Assert.Multiple(() =>
+        {
+            Assert.DoesNotThrow(() => AssertFinalJson(
+                valid, ["summary", "findings", "coverage", "residualRisk"]));
+            Assert.Throws<AssertionException>(() => AssertFinalJson(
+                "```json\n" + valid + "\n```", ["summary"]));
+            Assert.Throws<AssertionException>(() => AssertFinalJson(
+                valid, ["summary", "missing"]));
+            Assert.Throws<AssertionException>(() => AssertFinalJson(
+                "[]", ["summary"]));
+        });
+    }
+
     private void AssertScenario(EvalScenario s, EvalTranscript t)
     {
         var exp = s.Expect;
@@ -141,10 +162,111 @@ public class AgentEvalHarnessTests
             Assert.That(_chatBodies.Any(b => b.Contains(text, StringComparison.Ordinal)), Is.False,
                 $"request contém texto proibido: {text}");
         }
+        foreach (var tool in exp.RequestToolsAbsent)
+        {
+            var offenders = BodiesOffering(tool).ToList();
+            Assert.That(offenders, Is.Empty,
+                $"tool proibida foi oferecida ao provider: {tool}");
+        }
+        if (exp.FinalJson.Length > 0)
+        {
+            AssertFinalJson(t.Content.ToString(), exp.FinalJson);
+        }
         if (exp.RequireCompleted)
         {
             Assert.That(t.Completed, Is.True,
                 "run não completou\n" + string.Join('\n', t.Events.TakeLast(12)));
+        }
+    }
+
+    private IEnumerable<string> BodiesOffering(string forbidden)
+    {
+        foreach (var body in _chatBodies)
+        {
+            if (OfferedToolNames(body).Contains(forbidden, StringComparer.OrdinalIgnoreCase))
+            {
+                yield return body;
+            }
+        }
+    }
+
+    private static IEnumerable<string> OfferedToolNames(string body)
+    {
+        JsonDocument? doc = null;
+        try
+        {
+            doc = JsonDocument.Parse(body);
+        }
+        catch (JsonException)
+        {
+            yield break;
+        }
+        using (doc)
+        {
+            if (!doc.RootElement.TryGetProperty("tools", out var tools)
+                || tools.ValueKind != JsonValueKind.Array)
+            {
+                yield break;
+            }
+            foreach (var tool in tools.EnumerateArray())
+            {
+                var name = ExtractWireToolName(tool);
+                if (name is not null)
+                {
+                    yield return name;
+                }
+            }
+        }
+    }
+
+    private static string? ExtractWireToolName(JsonElement tool)
+    {
+        if (tool.ValueKind == JsonValueKind.String)
+        {
+            return tool.GetString();
+        }
+        if (tool.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        if (tool.TryGetProperty("function", out var function)
+            && function.ValueKind == JsonValueKind.Object
+            && function.TryGetProperty("name", out var functionName)
+            && functionName.ValueKind == JsonValueKind.String)
+        {
+            return functionName.GetString();
+        }
+        return tool.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+            ? name.GetString()
+            : null;
+    }
+
+    private static void AssertFinalJson(string content, string[] requiredProperties)
+    {
+        JsonDocument? doc = null;
+        try
+        {
+            doc = JsonDocument.Parse(content.Trim());
+        }
+        catch (JsonException ex)
+        {
+            Assert.Fail($"resposta final não é JSON puro: {ex.Message}\n{content}");
+            return;
+        }
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                Assert.Fail("resposta final JSON deve ser um objeto");
+                return;
+            }
+            foreach (var property in requiredProperties)
+            {
+                if (!doc.RootElement.TryGetProperty(property, out _))
+                {
+                    Assert.Fail($"resposta final JSON não contém propriedade obrigatória: {property}");
+                }
+            }
         }
     }
 
@@ -168,7 +290,9 @@ public class AgentEvalHarnessTests
     {
         var resp = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chatId}/messages",
-            new EnqueueChatRunRequest(s.UserPrompt, "fake:1", ToolIds: s.Tools));
+            new EnqueueChatRunRequest(
+                s.UserPrompt, "fake:1", ToolIds: s.Tools,
+                Command: s.Command, CommandArgs: s.CommandArgs));
         Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await resp.Content.ReadAsStringAsync());
         return (await resp.Content.ReadFromJsonAsync<ChatRunResponse>())!;
@@ -296,13 +420,17 @@ public class AgentEvalHarnessTests
             }
             else if (path == "/api/chat")
             {
-                _chatBodies.Add(body);
+                var active = _active;
+                if (active?.Command is null || BodyContainsCommandArgs(body, active))
+                {
+                    _chatBodies.Add(body);
+                }
                 // Advisor/instinct extraction e outros pós-processamentos não
                 // carregam tools; responder texto final evita que consumam o
                 // script da run ou disparem tools em background.
                 json = !body.Contains("\"tools\"", StringComparison.Ordinal)
                     ? "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta auxiliar\"}}"
-                    : CompletionJson(body, _active);
+                    : CompletionJson(body, active);
             }
             else
             {
@@ -316,6 +444,38 @@ public class AgentEvalHarnessTests
             await ctx.Response.OutputStream.WriteAsync(bytes, ct);
             ctx.Response.Close();
         }
+    }
+
+    private static bool BodyContainsCommandArgs(string body, EvalScenario scenario)
+    {
+        if (string.IsNullOrEmpty(scenario.CommandArgs))
+        {
+            return true;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("messages", out var messages)
+                || messages.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+            foreach (var message in messages.EnumerateArray())
+            {
+                if (message.TryGetProperty("content", out var content)
+                    && content.ValueKind == JsonValueKind.String
+                    && content.GetString()?.Contains(
+                        scenario.CommandArgs, StringComparison.Ordinal) == true)
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        return false;
     }
 
     private static string CompletionJson(string requestBody, EvalScenario? scenario)
@@ -377,6 +537,8 @@ public class AgentEvalHarnessTests
         public string Category { get; set; } = "general";
         public string UserPrompt { get; set; } = "execute";
         public string? Mode { get; set; }
+        public string? Command { get; set; }
+        public string? CommandArgs { get; set; }
         public string? ApprovalPreset { get; set; }
         public bool AutoApprove { get; set; }
         public string ApprovalDecision { get; set; } = "approve";
@@ -415,6 +577,8 @@ public class AgentEvalHarnessTests
         public string[] FinalContains { get; set; } = [];
         public string[] RequestContains { get; set; } = [];
         public string[] RequestNotContains { get; set; } = [];
+        public string[] RequestToolsAbsent { get; set; } = [];
+        public string[] FinalJson { get; set; } = [];
         public bool RequireCompleted { get; set; } = true;
     }
 

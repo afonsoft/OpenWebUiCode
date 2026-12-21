@@ -138,6 +138,58 @@ public class EvalEndpointsTests
             Is.EqualTo(1));
     }
 
+    /// <summary>Covers RF-007 REV-1b: dataset versionado de PR review/security é JSONL importável.</summary>
+    [Test]
+    public async Task PrReviewSecurityDatasetFixture_JsonlImportavelSemErros()
+    {
+        var path = FindRepoFile("evals/datasets/pr-review-security.v1.jsonl");
+        var jsonl = await File.ReadAllTextAsync(path);
+        var lines = jsonl.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(lines.Length, Is.InRange(6, 10));
+        foreach (var line in lines)
+        {
+            using var doc = JsonDocument.Parse(line);
+            Assert.Multiple(() =>
+            {
+                Assert.That(doc.RootElement.GetProperty("prompt").GetString(),
+                    Has.Length.GreaterThan(100));
+                Assert.That(doc.RootElement.GetProperty("grader").GetString(),
+                    Is.AnyOf("rubric", "trajectory", "regex", "contains", "exact"));
+            });
+        }
+
+        var dsId = await SeedDatasetAsync(0);
+        UseToken(_user.Token);
+        var res = await _client.PostAsync(
+            $"/api/v1/evals/datasets/{dsId}/cases:import",
+            new StringContent(jsonl, Encoding.UTF8, "application/jsonl"));
+
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await res.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(body.RootElement.GetProperty("imported").GetInt32(),
+                Is.EqualTo(lines.Length));
+            Assert.That(body.RootElement.GetProperty("errors").GetArrayLength(), Is.EqualTo(0));
+        });
+    }
+
+    private static string FindRepoFile(string relative)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Join(dir.FullName, relative);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException($"arquivo do repositório não encontrado: {relative}");
+    }
+
     [Test]
     public async Task CreateRun_ValidatesDatasetAndK()
     {
