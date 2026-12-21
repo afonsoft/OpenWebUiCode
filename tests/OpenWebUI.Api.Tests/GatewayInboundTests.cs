@@ -650,6 +650,12 @@ public class GatewayInboundTests
         Assert.That(completed, Is.SameAs(wait));
         Assert.That(wait.Result.Approved, Is.True);
         Assert.That(wait.Result.Message, Is.EqualTo("minha resposta"));
+        await using var dbAudit = NewDb();
+        var audit = await dbAudit.GatewayDeliveries.SingleAsync(
+            d => d.ChannelId == channel.Id && d.MessageId == "47"
+                && d.Status == "command");
+        Assert.That(audit.Excerpt, Does.Not.Contain("minha resposta"),
+            "auditoria do comando não pode expor a resposta privada do peer");
     }
 
     /// <summary>Covers RF-004/RF-007: respond nunca aprova tool mutável inline.</summary>

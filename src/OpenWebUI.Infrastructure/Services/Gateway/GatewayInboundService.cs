@@ -278,9 +278,16 @@ public sealed class GatewayInboundService(
                 text, botToken, ct);
             sendError = send.Ok ? null : send.Error;
         }
+        var auditText = command.Kind switch
+        {
+            GatewayCommandKind.Status => "status",
+            GatewayCommandKind.Stop => "stop",
+            GatewayCommandKind.Respond => "respond",
+            _ => "invalid-command",
+        };
         await AuditAsync(new AuditInfo(
             channel.Id, peer.Id, "in", "command", inbound.MessageId,
-            null, Excerpt(inbound.Text), sendError), ct);
+            null, auditText, sendError), ct);
     }
 
     /// <summary>Resolve o texto sanitizado do comando via fachada de run-control.</summary>
