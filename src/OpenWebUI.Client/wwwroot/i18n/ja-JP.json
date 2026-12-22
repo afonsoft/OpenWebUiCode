@@ -1488,6 +1488,7 @@
   "customize.wiki_refresh_failed": "Wikiの更新をキューに登録できませんでした。",
   "settings.secret_scopes": "スコープ",
   "settings.secret_scopes_ph": "スコープ: shell,terminal,eval,scm",
+  "settings.secret_server_scope_reserved": "server スコープはサーバーが管理する資格情報専用です。",
   "settings.secret_scopes_hint": "任意のカンマ区切りスコープ。空欄では現在のスコープを維持し、新しいsecretはデフォルトで全スコープを使用します。",
   "chat.cmd_slash_help": "スラッシュコマンドのヘルプを表示する",
   "chat.cmd_slash_context": "ローカル チャットを表示してコンテキストを実行する",

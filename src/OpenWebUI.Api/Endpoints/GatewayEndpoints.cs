@@ -19,7 +19,6 @@ namespace OpenWebUI.Api.Endpoints;
 public static class GatewayEndpoints
 {
     private const int MaxPayloadBytes = 256 * 1024;
-
     /// <summary>Limite sempre ativo do webhook anônimo (30 req/min por IP).</summary>
     private static readonly RateLimitConfig WebhookRateLimit = new(true, 30, 60, 5, 300);
 
@@ -145,7 +144,7 @@ public static class GatewayEndpoints
                 clientSecret = request.TeamsClientSecret!.Trim(),
             })
             : request.BotToken!.Trim();
-        var error = await secrets.SetUserAsync(
+        var error = await secrets.SetUserServerAsync(
             user.Id, channel.SecretRef, secretValue, ct);
         if (error is not null)
         {
@@ -156,7 +155,7 @@ public static class GatewayEndpoints
             var verificationValue = isSlack
                 ? request.SigningSecret!.Trim()
                 : request.TeamsAppId!.Trim();
-            error = await secrets.SetUserAsync(
+            error = await secrets.SetUserServerAsync(
                 user.Id, channel.VerificationSecretRef!,
                 verificationValue, ct);
             if (error is not null)
@@ -196,7 +195,7 @@ public static class GatewayEndpoints
         }
         if (request?.BotToken is { Length: > 0 } token)
         {
-            var error = await secrets.SetUserAsync(
+            var error = await secrets.SetUserServerAsync(
                 user.Id, channel.SecretRef, token.Trim(), ct);
             if (error is not null)
             {
@@ -218,7 +217,7 @@ public static class GatewayEndpoints
         {
             channel.VerificationSecretRef ??=
                 $"GATEWAY_SIGN_{channel.Id[..8].ToUpperInvariant()}";
-            var error = await secrets.SetUserAsync(
+            var error = await secrets.SetUserServerAsync(
                 user.Id, channel.VerificationSecretRef, signingSecret.Trim(), ct);
             if (error is not null)
             {
@@ -247,7 +246,7 @@ public static class GatewayEndpoints
                 tenantId = request.TeamsTenantId!.Trim(),
                 clientSecret = request.TeamsClientSecret!.Trim(),
             });
-            var credentialError = await secrets.SetUserAsync(
+            var credentialError = await secrets.SetUserServerAsync(
                 user.Id, channel.SecretRef, credential, ct);
             if (credentialError is not null)
             {
@@ -255,7 +254,7 @@ public static class GatewayEndpoints
             }
             channel.VerificationSecretRef ??=
                 $"GATEWAY_VERIFY_{channel.Id[..8].ToUpperInvariant()}";
-            var audienceError = await secrets.SetUserAsync(
+            var audienceError = await secrets.SetUserServerAsync(
                 user.Id, channel.VerificationSecretRef, request.TeamsAppId.Trim(), ct);
             if (audienceError is not null)
             {

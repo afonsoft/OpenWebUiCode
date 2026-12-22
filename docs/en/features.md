@@ -29,7 +29,7 @@ Detailed upstream parity status: see `docs/en/DOTNET-MIGRATION.md`.
 - **Skill `!` trigger**: `!` in the composer lists the effective skill catalog, respects admin/user denials and restrictions, and injects the selected skill content into the prompt.
 - **Customize hub** (`/customize`): Knowledge tabs (organizational/personal notes with pin, trigger and per-repo scope), Skills (unified global/personal/repo catalog, import and admin deny), MCPs and Wiki.
 - **Session Insights v2**: per-chat XS–XL/category/issue/timeline heuristic classification, on-demand LLM analysis with applicable action items and admin aggregates.
-- **Agent secrets**: key→value vault (admin-global + per-user override) encrypted at rest with ASP.NET Core Data Protection, scoped injection (`shell`, `terminal`, `eval`, `scm`) and the integration `GITHUB_TOKEN` included by default; scopes reduce exposure but do not replace a credential proxy.
+- **Agent secrets**: key→value vault (admin-global + per-user override) encrypted at rest with ASP.NET Core Data Protection, scoped injection (`shell`, `terminal`, `eval`, `scm`) and the integration `GITHUB_TOKEN` included by default. Connector and automation-hook credentials use the internal `server` scope: they are resolved only by the audited server-side broker, never injected into agent processes, and never returned by the API.
 - **Settings**: modal with categorized sections (General, Account, Memories, Models, Combos, Agents, Connections, Admin, Maintenance, …) and unified save bar.
 - **Maintenance**: per-user chat/memory retention with dry-run and manual execution (Settings → Maintenance).
 - **Base prompt**: quality system prompt injected by the server before the custom model prompt.

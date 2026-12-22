@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Caching.Hybrid;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
@@ -361,21 +362,18 @@ public class RagEdgeTests
     }
 
     [Test]
-    public async Task Migrate_BaseLegada_MarcaTodasAsMigracoesComoAplicadas()
+    public async Task Migrate_BaseLegada_AplicaMigracoesPosterioresPreservandoDados()
     {
-        // EnsureCreated sobe o schema atual sem __EFMigrationsHistory:
-        // é o caso do baseline de bases pré-migrations.
+        // A base pré-migrations corresponde ao snapshot InitialSchema sem
+        // __EFMigrationsHistory; migrações posteriores devem ser aplicadas.
         await using (var legacy = CreateContext())
         {
-            await legacy.Database.EnsureCreatedAsync();
-            legacy.Users.Add(new User
-            {
-                Name = "Legado",
-                Email = "legado@rag.local",
-                PasswordHash = "x",
-                Role = "admin",
-            });
-            await legacy.SaveChangesAsync();
+            await legacy.Database.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>()
+                .MigrateAsync("20261001211231_InitialSchema");
+            await legacy.Database.ExecuteSqlRawAsync(
+                "DROP TABLE IF EXISTS \"__EFMigrationsHistory\"");
+            await legacy.Database.ExecuteSqlRawAsync(
+                "INSERT INTO \"Users\" (\"Id\",\"Name\",\"Email\",\"PasswordHash\",\"Role\",\"SettingsJson\",\"CreatedAt\",\"UpdatedAt\") VALUES ('u1','Legado','legado@rag.local','x','admin','{{}}',1,1)");
         }
 
         await using var db = CreateContext();

@@ -1488,6 +1488,7 @@
   "customize.wiki_refresh_failed": "Wiki-Aktualisierung konnte nicht eingeplant werden.",
   "settings.secret_scopes": "Bereiche",
   "settings.secret_scopes_ph": "Bereiche: shell,terminal,eval,scm",
+  "settings.secret_server_scope_reserved": "Der Bereich server ist für vom Server verwaltete Anmeldedaten reserviert.",
   "settings.secret_scopes_hint": "Optionale kommagetrennte Bereiche. Leer behält die aktuellen Bereiche; neue Secrets verwenden standardmäßig alle.",
   "chat.cmd_slash_help": "Hilfe für Slash-Befehle anzeigen",
   "chat.cmd_slash_context": "Lokalen Chat anzeigen und Kontext ausführen",

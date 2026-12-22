@@ -129,8 +129,19 @@ Extensão do `AutomationHook` existente:
   (`X-GitHub-Event`/`X-GitHub-Delivery`).
 - `Secret`: HMAC-SHA256 em `X-Hub-Signature-256`, verificação timing-safe;
   hooks sem secret continuam aceitos (marcados `unsigned` na auditoria).
+  Novos signing secrets enviados na criação do hook ficam somente no vault
+  server-only referenciados por `SecretRef`; a coluna plaintext permanece
+  apenas como fallback de rollout para linhas legadas ainda não migradas. O
+  backfill de startup copia plaintext legado para o vault criptografado,
+  verifica a cópia, limpa a coluna e é idempotente. A verificação inbound
+  resolve `SecretRef` pelo broker server-side, então o signing secret nunca
+  entra em processos do agente nem é retornado por APIs. Excluir o hook
+  também remove a entrada server-only correspondente do vault.
 - `EventsJson`: filtro de eventos — fora da lista vira delivery `filtered`.
 - `PromptTemplate`: `{{path.dotted}}` renderizado sobre o payload JSON.
+  O conteúdo de prompt renderizado ou legado é mascarado contra o signing
+  secret resolvido antes de persistir, então payloads que ecoem essa
+  credencial não a propagam para o contexto do modelo.
 - Binding opcional de repo/persona/mode para a run disparada.
 - `AutomationHookDelivery`: auditoria por delivery (`accepted`/`rejected`/
   `filtered`) + idempotência — mesmo delivery id devolve a run original.
@@ -212,8 +223,9 @@ bot, copie o client secret gerado e configure o messaging endpoint como a URL
 de webhook mostrada pelo OpenWebUI. Em
 Settings, escolha `teams` e informe Microsoft App ID, tenant id (ou
 `botframework.com` no registro multi-tenant) e client secret. O client secret
-e o bundle de credenciais ficam criptografados no vault server-side e nunca
-são retornados pela API; apenas o Microsoft App ID público é reutilizado como
+e o bundle de credenciais ficam criptografados no vault server-side como
+entradas server-only e nunca são retornados pela API nem injetados em
+processos do agente; apenas o Microsoft App ID público é reutilizado como
 audience do JWT inbound. Teams v1 é somente texto: conversas pessoais são
 aceitas diretamente, enquanto canal/grupo exigem menção ao bot. Replies e
 notificações de atenção usam o `serviceUrl` da Activity recebida e preservam

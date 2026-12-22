@@ -488,7 +488,18 @@ ou digitadas diretamente:
   Configurações ou na API de secrets. Secrets legados/sem escopo mantêm o
   padrão compatível de todos os escopos. O filtro reduz exposição por
   superfície, mas não é um proxy de credenciais: um processo que recebeu o
-  secret ainda pode usá-lo indevidamente. O kernel persistente de eval é
+  secret ainda pode usá-lo indevidamente. O escopo interno `server` é
+  reservado para credenciais gerenciadas pelo próprio servidor (tokens de
+  bot/client secrets do gateway e signing secrets de automation hooks).
+  Gravações controladas pelo usuário que declaram o escopo `server` são
+  rejeitadas na API pública, e gravações não podem converter uma entrada
+  server-only existente para escopo de processo; omitir escopos preserva a
+  classificação server. Entradas server-only nunca entram em shell,
+  terminal, eval, SCM,
+  browser ou payloads de modelo e só podem ser resolvidas pelo broker
+  server-side allowlisted. Tentativas do broker são auditadas com metadata
+  de consumer, referência, timestamp e resultado — nunca o valor do secret.
+  O kernel persistente de eval é
   reiniciado quando o ambiente efetivo de secrets muda, descartando o estado
   Python em memória em vez de reter um secret removido do escopo `eval`.
   Os valores ficam criptografados em repouso com ASP.NET Core Data
@@ -503,8 +514,10 @@ ou digitadas diretamente:
   lógicos do banco; restrinja backups ou volumes de host que contenham banco
   e key ring juntos. Acessos de injeção/manutenção são auditados por
   escopo/contagem em `GET /api/v1/secrets/audit` (eventos do
-  próprio usuário) e `GET /api/v1/configs/secrets/audit` (admin); linhas de
-  auditoria nunca contêm nomes nem valores de secrets. Injeção por host,
+  próprio usuário) e `GET /api/v1/configs/secrets/audit` (admin). Linhas de
+  injeção em processos não contêm nomes nem valores de secrets; linhas de
+  resolução server-side contêm apenas a referência estável necessária para
+  operação e nunca o valor. Injeção por host,
   modo readonly, providers externos de KMS/KeyVault, retenção/limpeza da
   auditoria e confirmação por uso continuam como hardening futuro.
 - **Loop visual do browser** — `browser_navigate`/`browser_observe`/

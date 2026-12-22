@@ -432,6 +432,32 @@ public class AutomationHookPrReviewTests
 
 
 
+    [Test]
+    public async Task PrReview_Fire_SecretNumericoColidindoComNumero_RejeitaFailClosed()
+    {
+        var auth = await SignUpAsync("Nf", $"nf-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync(secret: "7");
+        var payload = PullRequestPayload();
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-numeric-secret"),
+             ("X-Hub-Signature-256", Sign("7", payload))]);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity),
+            await response.Content.ReadAsStringAsync());
+
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        var rejected = deliveries!.Single(d => d.DeliveryKey == "pr-numeric-secret");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejected.Status, Is.EqualTo("rejected"));
+            Assert.That(rejected.RunId, Is.Null);
+            Assert.That(rejected.PayloadMetaJson, Is.Null);
+        });
+    }
+
     /// <summary>Covers RF-003/RF-004/RF-009: enqueue usa system canônico, tools read-only,
     /// constraints explícitas e binding leve sem clone.</summary>
     [Test]
@@ -619,14 +645,14 @@ public class AutomationHookPrReviewTests
     {
         var auth = await SignUpAsync("S", $"s-{Guid.NewGuid():N}@prreview.local");
         UseToken(auth.Token);
-        var hook = await CriarHookPrReviewAsync();
+        var hook = await CriarHookPrReviewAsync(secret: "abc");
         const string token = "sk-abcdefghijklmnopqrstuvwxyz";
-        const string hookSecret = "segredo";
+        const string hookSecret = "abc";
         var payload = PullRequestPayload(labels: ["ready-for-review", token, hookSecret]);
 
         var response = await FireRawAsync(hook.Url, payload,
             [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-secret-meta"),
-             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+             ("X-Hub-Signature-256", Sign("abc", payload))]);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await response.Content.ReadAsStringAsync());
         var fired = (await response.Content
@@ -720,11 +746,11 @@ public class AutomationHookPrReviewTests
     }
 
     private async Task<AutomationHookResponse> CriarHookPrReviewAsync(
-        string[]? labels = null, bool securityReview = false)
+        string[]? labels = null, bool securityReview = false, string secret = "segredo")
     {
         var created = await _client.PostAsJsonAsync("/api/v1/hooks",
             new AutomationHookCreateRequest(
-                "pr review", ChatId: null, Secret: "segredo", Provider: "github",
+                "pr review", ChatId: null, Secret: secret, Provider: "github",
                 RepoSlug: "owner/repo", Pipeline: "pr-review",
                 ModelId: "openai:gpt-test", Labels: labels,
                 SecurityReview: securityReview));

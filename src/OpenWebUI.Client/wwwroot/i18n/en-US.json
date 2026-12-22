@@ -1488,6 +1488,7 @@
   "customize.wiki_refresh_failed": "Could not queue the wiki refresh.",
   "settings.secret_scopes": "Scopes",
   "settings.secret_scopes_ph": "scopes: shell,terminal,eval,scm",
+  "settings.secret_server_scope_reserved": "The server scope is reserved for credentials managed by the server.",
   "settings.secret_scopes_hint": "Optional comma-separated scopes. Empty keeps the current scopes; new secrets default to all scopes.",
   "chat.cmd_slash_help": "Show help for slash commands",
   "chat.cmd_slash_context": "Show local chat and run context",

@@ -477,6 +477,16 @@ or typed directly:
   secrets API. Legacy/unscoped secrets keep the compatible default of all
   scopes. Scope filtering reduces env exposure by surface, but it is not a
   credential proxy: a process that receives a secret can still misuse it.
+  The internal `server` scope is reserved for credentials managed by the
+  server itself (gateway bot tokens/client secrets and automation-hook
+  signing secrets). User-controlled writes that declare the `server` scope
+  are rejected by the public secrets API, and writes cannot convert an
+  existing server-only entry to a process scope; omitting scopes preserves
+  its server classification. Server-only entries are never
+  injected into shell, terminal, eval, SCM, browser or model payloads, and
+  can be resolved only through the
+  allowlisted server-side broker. Broker attempts are audited with consumer,
+  reference, timestamp and result metadata — never the secret value.
   The persistent eval kernel restarts when its effective secret environment
   changes, discarding in-memory Python state rather than retaining a secret
   removed from the `eval` scope. Values are encrypted at rest with ASP.NET
@@ -491,8 +501,10 @@ or typed directly:
   or host volumes that contain both the database and the key ring.
   Injection/maintenance access is audited by scope/count through
   `GET /api/v1/secrets/audit` (own events) and
-  `GET /api/v1/configs/secrets/audit` (admin); audit rows never contain
-  secret names or values. Host-based injection, read-only modes, external
+  `GET /api/v1/configs/secrets/audit` (admin). Process-injection audit rows
+  do not contain secret names or values; server-resolution rows contain only
+  the stable secret reference metadata needed for operations and never the
+  value. Host-based injection, read-only modes, external
   KMS/KeyVault providers, audit retention/cleanup and per-use confirmation
   remain future hardening work.
 - **Browser visual loop** — `browser_navigate`/`browser_observe`/

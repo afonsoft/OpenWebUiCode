@@ -63,8 +63,10 @@ public class GatewayReplyTests
         var pairing = new GatewayPairingService(db, config);
         var publicUrl = new GatewayPublicUrlResolver(
             new ConfigurationBuilder().Build());
+        var audit = new SecretAccessAuditService(db);
+        var serverSecrets = new ServerSecretResolver(secrets, audit);
         var inbound = new GatewayInboundService(
-            db, [spy], pairing, secrets, config, new NullDispatcher(), publicUrl);
+            db, [spy], pairing, serverSecrets, config, new NullDispatcher(), publicUrl);
         var svc = new GatewayReplyService(
             db, [spy], inbound, NullLogger<GatewayReplyService>.Instance);
 
@@ -89,7 +91,8 @@ public class GatewayReplyTests
         await db.SaveChangesAsync();
         if (withSecret)
         {
-            await secrets.SetUserAsync("u1", "GATEWAY_BOT_X", "123:abc", default);
+            await secrets.SetUserAsync("u1", "GATEWAY_BOT_X", "123:abc",
+                [UserSecretsService.ServerScope], default);
         }
         return (svc, spy, db);
     }
@@ -338,6 +341,23 @@ public class GatewayReplyTests
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "failed"), Is.True);
+    }
+
+    [Test]
+    public async Task RunCompleted_ComServerOnly_UsaBrokerEAuditaResolucaoSemValor()
+    {
+        var (svc, spy, db) = await BuildAsync();
+
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
+
+        Assert.That(spy.Sent, Has.Count.EqualTo(1));
+        var audit = await db.SecretAccessAudits.SingleAsync(a =>
+            a.Action == "server-resolve" && a.SecretRef == "GATEWAY_BOT_X");
+        Assert.Multiple(() =>
+        {
+            Assert.That(audit.Consumer, Is.EqualTo(ServerSecretConsumers.Gateway));
+            Assert.That(audit.Result, Is.EqualTo("resolved"));
+        });
     }
 
     [Test]

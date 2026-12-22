@@ -1304,11 +1304,18 @@ public class AutomationHook
     public long? LastFiredAt { get; set; }
 
     /// <summary>
-    /// Segredo HMAC-SHA256 do webhook (SPEC-20261021-harness-seams RF-D1):
-    /// quando setado exige <c>X-Hub-Signature-256: sha256=&lt;hmac&gt;</c>
-    /// com comparação timing-safe. Null = hook legado sem assinatura.
+    /// Segredo HMAC-SHA256 plaintext legado do webhook, preservado apenas
+    /// durante a migração server-only. Null = hook sem assinatura legado ou
+    /// segredo já migrado para <see cref="SecretRef"/>.
     /// </summary>
     public string? Secret { get; set; }
+
+    /// <summary>
+    /// Nome do segredo server-only no vault do dono com o HMAC-SHA256 do
+    /// webhook. Novas gravações usam somente esta referência; o valor nunca
+    /// é persistido nesta tabela.
+    /// </summary>
+    public string? SecretRef { get; set; }
 
     /// <summary>
     /// Provider do remetente: <c>generic</c> (default; header
@@ -2119,7 +2126,7 @@ public class SecretAccessAudit
     /// <summary>Nível resolvido: <c>merged</c>, <c>global</c>, <c>user</c> ou <c>all</c>.</summary>
     public string Level { get; set; } = string.Empty;
 
-    /// <summary>Ação auditada: <c>inject</c>, <c>resolve</c> ou <c>reencrypt</c>.</summary>
+    /// <summary>Ação auditada: <c>inject</c>, <c>resolve</c>, <c>reencrypt</c>, <c>server-resolve</c>, <c>server-backfill</c> ou <c>server-only-omitted</c>.</summary>
     public string Action { get; set; } = string.Empty;
 
     /// <summary>Superfície de processo (<c>shell</c>, <c>terminal</c>, <c>eval</c>, <c>scm</c>) ou manutenção.</summary>
@@ -2127,6 +2134,15 @@ public class SecretAccessAudit
 
     /// <summary>Contagem de variáveis injetadas ou entradas processadas.</summary>
     public int Count { get; set; }
+
+    /// <summary>Consumer servidor autorizado em resoluções server-only; null nas demais auditorias.</summary>
+    public string? Consumer { get; set; }
+
+    /// <summary>Referência/chave resolvida em auditoria server-only — metadata, nunca valor.</summary>
+    public string? SecretRef { get; set; }
+
+    /// <summary>Resultado da resolução server-only (<c>resolved</c>, <c>denied</c>, <c>wrong-scope</c>, <c>not-found</c>, <c>error</c>).</summary>
+    public string? Result { get; set; }
 
     /// <summary>Quando (epoch seconds).</summary>
     public long CreatedAt { get; set; }

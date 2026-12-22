@@ -64,6 +64,13 @@ public static class SecretEndpoints
         {
             return Results.BadRequest(new { detail = "value é obrigatório." });
         }
+        if (ContainsServerScope(request.Scopes))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "scope server é reservado para credenciais gerenciadas pelo servidor.",
+            });
+        }
         var error = await secrets.SetUserAsync(user.Id, name, request.Value, request.Scopes, ct);
         return error is null
             ? Results.Ok(new SecretUpsertResponse(name))
@@ -100,7 +107,16 @@ public static class SecretEndpoints
 
     private static SecretAccessAuditResponse ToAuditResponse(SecretAccessAudit item) =>
         new(item.Id, item.UserId, item.Level, item.Action,
-            item.Surface, item.Count, item.CreatedAt);
+            item.Surface, item.Count, item.CreatedAt,
+            item.Consumer, item.SecretRef, item.Result);
+
+    private static bool ContainsServerScope(IReadOnlyList<string>? scopes) =>
+        scopes?.Any(IsServerScope) == true;
+
+    private static bool IsServerScope(string? scope) =>
+        scope is not null
+        && string.Equals(scope.Trim(), UserSecretsService.ServerScope,
+            StringComparison.OrdinalIgnoreCase);
 
     // ---------------- nível global (admin) ----------------
 
@@ -129,6 +145,13 @@ public static class SecretEndpoints
         if (request.Value is null)
         {
             return Results.BadRequest(new { detail = "value é obrigatório." });
+        }
+        if (ContainsServerScope(request.Scopes))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "scope server é reservado para credenciais gerenciadas pelo servidor.",
+            });
         }
         var error = await secrets.SetGlobalAsync(name, request.Value, request.Scopes, ct);
         return error is null

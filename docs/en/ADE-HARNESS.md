@@ -128,10 +128,21 @@ Extension of the existing `AutomationHook`:
 - `Provider`: `generic` (`X-Event-Type`/`X-Delivery-Id`) or `github`
   (`X-GitHub-Event`/`X-GitHub-Delivery`).
 - `Secret`: HMAC-SHA256 in `X-Hub-Signature-256`, timing-safe verification;
-  secret-less hooks still accepted (flagged `unsigned` in the audit).
+  secret-less hooks still accepted (flagged `unsigned` in the audit). New
+  signing secrets submitted at hook creation are stored only as server-only
+  vault entries referenced by `SecretRef`; the plaintext column remains only
+  as a rollout fallback for unmigrated legacy rows. Startup backfill copies
+  legacy plaintext into the encrypted vault, verifies the copy, clears the
+  column and is idempotent. Inbound verification resolves `SecretRef`
+  through the server-side broker, so the signing secret is never injected
+  into agent processes or returned by APIs. Deleting the hook also removes
+  its server-only vault entry.
 - `EventsJson`: event filter — out-of-list events become `filtered`
   deliveries.
 - `PromptTemplate`: `{{path.dotted}}` rendered against the JSON payload.
+  Rendered or legacy prompt content is scrubbed against the resolved signing
+  secret before persistence, so payloads echoing that credential cannot
+  propagate it into model context.
 - Optional repo/persona/mode binding for the triggered run.
 - `AutomationHookDelivery`: per-delivery audit (`accepted`/`rejected`/
   `filtered`) + idempotency — a repeated delivery id returns the original
@@ -213,8 +224,9 @@ copy the generated client secret, and configure the messaging endpoint as the
 channel webhook shown by OpenWebUI. In Settings,
 choose `teams` and enter the Microsoft App ID, tenant id (or `botframework.com`
 for the multi-tenant registration) and client secret. The client secret and
-bot token bundle are stored encrypted in the server-side vault and never
-returned by the API; only the public Microsoft App ID is reused as the inbound
+bot token bundle are stored encrypted in the server-side vault as
+server-only entries and never returned by the API or injected into agent
+processes; only the public Microsoft App ID is reused as the inbound
 JWT audience. Teams v1 is text-only: personal conversations are accepted
 directly, while channel/group messages require a bot mention. Replies and
 attention notifications use the incoming Activity `serviceUrl` and preserve

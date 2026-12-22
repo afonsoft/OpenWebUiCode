@@ -295,8 +295,9 @@ public sealed class TeamsAdapter : IGatewayAdapter
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
-                return (null,
-                    $"teams token {(int)response.StatusCode}: {Truncate(body)}");
+                return (null, ScrubError(
+                    $"teams token {(int)response.StatusCode}: {Truncate(body)}",
+                    credentials.ClientSecret));
             }
             using var doc = JsonDocument.Parse(body);
             var token = ReadString(doc.RootElement, "access_token");
@@ -307,7 +308,8 @@ public sealed class TeamsAdapter : IGatewayAdapter
         catch (Exception ex) when (ex is HttpRequestException
             or TaskCanceledException or JsonException)
         {
-            return (null, $"teams token: {ex.Message}");
+            return (null, ScrubError(
+                $"teams token: {ex.Message}", credentials.ClientSecret));
         }
     }
 
@@ -331,14 +333,19 @@ public sealed class TeamsAdapter : IGatewayAdapter
                 return (true, null);
             }
             var body = await response.Content.ReadAsStringAsync(ct);
-            return (false,
-                $"teams {(int)response.StatusCode}: {Truncate(body)}");
+            return (false, ScrubError(
+                $"teams {(int)response.StatusCode}: {Truncate(body)}",
+                connectorToken));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return (false, $"teams send: {ex.Message}");
+            return (false, ScrubError(
+                $"teams send: {ex.Message}", connectorToken));
         }
     }
+
+    private static string ScrubError(string error, string secret) =>
+        SecretScrubber.Scrub(error, [secret]) ?? error;
 
     private static string Truncate(string value) =>
         value.Length <= 200 ? value : value[..200];

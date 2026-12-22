@@ -35,7 +35,7 @@ public sealed class GatewayInboundService(
     AppDbContext db,
     IEnumerable<IGatewayAdapter> adapters,
     GatewayPairingService pairing,
-    UserSecretsService secrets,
+    ServerSecretResolver serverSecrets,
     ConfigService config,
     IChatRunDispatcher dispatcher,
     GatewayPublicUrlResolver publicUrl,
@@ -507,10 +507,8 @@ public sealed class GatewayInboundService(
         {
             return null;
         }
-        var userSecrets = await secrets.GetUserSecretsAsync(
-            channel.OwnerUserId, ct);
-        return userSecrets.TryGetValue(secretRef, out var s)
-            ? s.Value : null;
+        return await serverSecrets.ResolveAsync(
+            ServerSecretConsumers.Gateway, channel.OwnerUserId, secretRef, ct);
     }
 
     /// <summary>Dados de auditoria de entrega inbound (S107).</summary>

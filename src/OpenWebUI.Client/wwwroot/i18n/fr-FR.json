@@ -1488,6 +1488,7 @@
   "customize.wiki_refresh_failed": "Impossible de planifier l’actualisation du wiki.",
   "settings.secret_scopes": "Portées",
   "settings.secret_scopes_ph": "portées : shell,terminal,eval,scm",
+  "settings.secret_server_scope_reserved": "La portée server est réservée aux identifiants gérés par le serveur.",
   "settings.secret_scopes_hint": "Portées facultatives séparées par des virgules. Vide conserve les portées actuelles ; les nouveaux secrets utilisent toutes les portées.",
   "chat.cmd_slash_help": "Afficher l'aide pour les commandes slash",
   "chat.cmd_slash_context": "Afficher le chat local et exécuter le contexte",

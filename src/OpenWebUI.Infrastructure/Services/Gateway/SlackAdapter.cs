@@ -170,7 +170,7 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
         }
         return lastError is null
             ? new GatewaySendResult(true, null)
-            : new GatewaySendResult(false, lastError);
+            : new GatewaySendResult(false, ScrubError(lastError, botToken));
     }
 
     /// <summary>Envia um chunk pelo método chat.postMessage.</summary>
@@ -213,6 +213,9 @@ public sealed class SlackAdapter(IHttpClientFactory httpFactory) : IGatewayAdapt
             return (false, $"slack send: {ex.Message}");
         }
     }
+
+    private static string ScrubError(string error, string secret) =>
+        SecretScrubber.Scrub(error, [secret]) ?? error;
 
     /// <summary>Interpreta o envelope ok=true da Slack Web API.</summary>
     private static bool SlackOk(string body)

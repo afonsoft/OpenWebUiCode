@@ -6,8 +6,8 @@ namespace OpenWebUI.Infrastructure.Services;
 
 /// <summary>
 /// Persiste e consulta auditoria de acesso/injeção do vault de secrets.
-/// O evento contém apenas metadados operacionais (usuário, nível, ação,
-/// superfície, contagem e timestamp) — nunca nomes nem valores de secrets.
+/// Eventos de injeção contêm apenas metadados operacionais agregados; eventos
+/// server-only podem incluir consumer/ref/resultado operacional — nunca valores.
 /// </summary>
 public sealed class SecretAccessAuditService(AppDbContext db)
 {
@@ -29,6 +29,44 @@ public sealed class SecretAccessAuditService(AppDbContext db)
             CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         });
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Registra uma resolução server-only sem incluir valor nem material sensível.</summary>
+    public Task RecordServerResolveAsync(
+        string? userId, string consumer, string secretRef, string result,
+        CancellationToken ct)
+    {
+        db.SecretAccessAudits.Add(new SecretAccessAudit
+        {
+            UserId = userId,
+            Level = "server",
+            Action = "server-resolve",
+            Surface = null,
+            Count = result == "resolved" ? 1 : 0,
+            Consumer = consumer,
+            SecretRef = secretRef,
+            Result = result,
+            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        });
+        return db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Registra o resultado do backfill server-only sem valores sensíveis.</summary>
+    public Task RecordServerBackfillAsync(
+        string? userId, string secretRef, string result, CancellationToken ct)
+    {
+        db.SecretAccessAudits.Add(new SecretAccessAudit
+        {
+            UserId = userId,
+            Level = "server",
+            Action = "server-backfill",
+            Count = result is "migrated" or "marked" ? 1 : 0,
+            Consumer = "server-backfill",
+            SecretRef = secretRef,
+            Result = result,
+            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        });
+        return db.SaveChangesAsync(ct);
     }
 
     /// <summary>Lista eventos do próprio usuário, mais recentes primeiro.</summary>
