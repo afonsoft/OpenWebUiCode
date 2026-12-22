@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Application.Contracts;
@@ -589,6 +590,13 @@ public static class AutomationHookEndpoints
                 return FilteredPr("PR não contém nenhuma label configurada.");
             }
 
+            if (signingSecret is { Length: > 0 }
+                && (repo.Contains(signingSecret, StringComparison.Ordinal)
+                    || number.ToString(CultureInfo.InvariantCulture)
+                        .Contains(signingSecret, StringComparison.Ordinal)))
+            {
+                return RejectedPr("metadata estrutural do PR conflita com a credencial de assinatura.");
+            }
             var meta = new PullRequestReviewMeta(
                 action, repo, number, headSha, baseSha, headRef, baseRef, labels);
             return new PrReviewParseResult(
@@ -719,21 +727,27 @@ public static class AutomationHookEndpoints
     /// <summary>Serializa metadata validada já mascarando padrões conhecidos de segredo.</summary>
     private static string SerializePrReviewMeta(
         PullRequestReviewMeta meta, AutomationHook hook, string? signingSecret) =>
-        ScrubHookContent(
-            JsonSerializer.Serialize(new
-            {
-                action = meta.Action,
-                repo = meta.Repo,
-                number = meta.Number,
-                headSha = meta.HeadSha,
-                baseSha = meta.BaseSha,
-                headRef = meta.HeadRef,
-                baseRef = meta.BaseRef,
-                labels = meta.Labels,
-                dedicatedSecurity = hook.SecurityReview,
-            }, JsonOptions),
-            signingSecret)
-            ?? string.Empty;
+        JsonSerializer.Serialize(new
+        {
+            action = ScrubMetadataString(meta.Action, signingSecret),
+            // Repo e número são campos de enforcement/publicação; mascará-los
+            // quebraria o confinamento. Colisões com o signing secret são
+            // rejeitadas no parse antes da serialização.
+            repo = meta.Repo,
+            number = meta.Number,
+            headSha = ScrubMetadataString(meta.HeadSha, signingSecret),
+            baseSha = ScrubMetadataString(meta.BaseSha, signingSecret),
+            headRef = ScrubMetadataString(meta.HeadRef, signingSecret),
+            baseRef = ScrubMetadataString(meta.BaseRef, signingSecret),
+            labels = meta.Labels
+                .Select(label => ScrubMetadataString(label, signingSecret))
+                .ToArray(),
+            dedicatedSecurity = hook.SecurityReview,
+        }, JsonOptions);
+
+    /// <summary>Mascara um valor textual sem alterar a estrutura JSON da metadata.</summary>
+    private static string ScrubMetadataString(string value, string? signingSecret) =>
+        ScrubHookContent(value, signingSecret) ?? value;
 
     /// <summary>Normaliza tools do agente canônico para ids executáveis,
     /// admitindo apenas leitura além das tools de orquestração explicitamente controladas.</summary>

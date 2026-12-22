@@ -432,6 +432,32 @@ public class AutomationHookPrReviewTests
 
 
 
+    [Test]
+    public async Task PrReview_Fire_SecretNumericoColidindoComNumero_RejeitaFailClosed()
+    {
+        var auth = await SignUpAsync("Nf", $"nf-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync(secret: "7");
+        var payload = PullRequestPayload();
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-numeric-secret"),
+             ("X-Hub-Signature-256", Sign("7", payload))]);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity),
+            await response.Content.ReadAsStringAsync());
+
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        var rejected = deliveries!.Single(d => d.DeliveryKey == "pr-numeric-secret");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejected.Status, Is.EqualTo("rejected"));
+            Assert.That(rejected.RunId, Is.Null);
+            Assert.That(rejected.PayloadMetaJson, Is.Null);
+        });
+    }
+
     /// <summary>Covers RF-003/RF-004/RF-009: enqueue usa system canônico, tools read-only,
     /// constraints explícitas e binding leve sem clone.</summary>
     [Test]
