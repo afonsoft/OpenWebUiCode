@@ -51,7 +51,7 @@ public class ServerOnlyStartupBackfillTests
                 hookId = hook.Id;
             }
 
-            using var factory = new WebApplicationFactory<Program>();
+            await using var factory = new WebApplicationFactory<Program>();
             using var client = factory.CreateClient();
 
             using var scope = factory.Services.CreateScope();

@@ -248,8 +248,11 @@ public sealed class UserSecretsService(
 
     /// <summary>Se a entrada é server-only. Qualquer metadata contendo server falha fechado.</summary>
     public static bool IsServerOnly(StoredSecret secret) =>
-        secret.Scopes?.Any(s => string.Equals(s?.Trim(), ServerScope,
-            StringComparison.OrdinalIgnoreCase)) == true;
+        secret.Scopes?.Any(IsServerScope) == true;
+
+    private static bool IsServerScope(string? scope) =>
+        scope is not null
+        && string.Equals(scope.Trim(), ServerScope, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Se a entrada pode ser injetada na superfície solicitada.</summary>
     public static bool AllowsSurface(StoredSecret secret, string? surface) =>

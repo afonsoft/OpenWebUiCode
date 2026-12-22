@@ -15,6 +15,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ServerOnlySecretsTests
 {
+    private static readonly string[] ExpectedServerScope = ["server"];
+
     private string _dbPath = null!;
     private string _tmp = null!;
 
@@ -50,7 +52,7 @@ public class ServerOnlySecretsTests
     public void ServerScope_NormalizaCaseEspacos()
     {
         Assert.That(UserSecretsService.NormalizeScopes([" SERVER "]),
-            Is.EqualTo(new[] { "server" }));
+            Is.EqualTo(ExpectedServerScope));
     }
 
     [Test]
@@ -89,7 +91,7 @@ public class ServerOnlySecretsTests
         Assert.Multiple(() =>
         {
             Assert.That(stored.Value, Is.EqualTo(plaintext));
-            Assert.That(stored.Scopes, Is.EqualTo(new[] { "server" }));
+            Assert.That(stored.Scopes, Is.EqualTo(ExpectedServerScope));
         });
 
         var raw = await db.ConfigEntries.AsNoTracking()
@@ -119,7 +121,7 @@ public class ServerOnlySecretsTests
             Assert.That(conversionError, Is.Not.Null);
             Assert.That(valueOnlyError, Is.Null);
             Assert.That(stored.Value, Is.EqualTo("rotated-server-value-123"));
-            Assert.That(stored.Scopes, Is.EqualTo(new[] { "server" }));
+            Assert.That(stored.Scopes, Is.EqualTo(ExpectedServerScope));
         });
     }
 
@@ -187,12 +189,22 @@ public class ServerOnlySecretsTests
         Assert.That(events, Has.Count.EqualTo(3));
         Assert.Multiple(() =>
         {
-            Assert.That(events.Any(e => e.Consumer == ServerSecretConsumers.Gateway
-                && e.SecretRef == "GATEWAY_BOT_BROKER" && e.Result == "resolved"), Is.True);
-            Assert.That(events.Any(e => e.SecretRef == "PROCESS_ONLY"
-                && e.Result == "wrong-scope"), Is.True);
-            Assert.That(events.Any(e => e.SecretRef == "MISSING"
-                && e.Result == "not-found"), Is.True);
+            Assert.That(events.Any(e => e is
+            {
+                Consumer: ServerSecretConsumers.Gateway,
+                SecretRef: "GATEWAY_BOT_BROKER",
+                Result: "resolved",
+            }), Is.True);
+            Assert.That(events.Any(e => e is
+            {
+                SecretRef: "PROCESS_ONLY",
+                Result: "wrong-scope",
+            }), Is.True);
+            Assert.That(events.Any(e => e is
+            {
+                SecretRef: "MISSING",
+                Result: "not-found",
+            }), Is.True);
             Assert.That(string.Join('|', events.Select(e =>
                 $"{e.Consumer}{e.SecretRef}{e.Result}{e.Level}{e.Surface}")),
                 Does.Not.Contain(plaintext));
@@ -256,9 +268,9 @@ public class ServerOnlySecretsTests
             Assert.That(second.GatewayMarked, Is.EqualTo(0));
             Assert.That(second.AlreadyServerOnly, Is.GreaterThanOrEqualTo(2));
             Assert.That(entries["GATEWAY_BOT_ABC12345"].Value, Is.EqualTo(botValue));
-            Assert.That(entries["GATEWAY_BOT_ABC12345"].Scopes, Is.EqualTo(new[] { "server" }));
+            Assert.That(entries["GATEWAY_BOT_ABC12345"].Scopes, Is.EqualTo(ExpectedServerScope));
             Assert.That(entries["GATEWAY_SIGN_ABC12345"].Value, Is.EqualTo(signValue));
-            Assert.That(entries["GATEWAY_SIGN_ABC12345"].Scopes, Is.EqualTo(new[] { "server" }));
+            Assert.That(entries["GATEWAY_SIGN_ABC12345"].Scopes, Is.EqualTo(ExpectedServerScope));
         });
         var auditRows = await db.SecretAccessAudits.AsNoTracking()
             .Where(a => a.Action == "server-backfill").ToListAsync();
@@ -317,11 +329,12 @@ public class ServerOnlySecretsTests
 
         var result = await backfill.RunAsync(CancellationToken.None);
 
-        Assert.Multiple(async () =>
+        var channelCount = await db.GatewayChannels.CountAsync();
+        Assert.Multiple(() =>
         {
             Assert.That(result.Failed, Is.EqualTo(1));
             Assert.That(result.Missing, Is.EqualTo(1));
-            Assert.That(await db.GatewayChannels.CountAsync(), Is.EqualTo(2));
+            Assert.That(channelCount, Is.EqualTo(2));
         });
     }
 
@@ -372,7 +385,7 @@ public class ServerOnlySecretsTests
         Assert.Multiple(() =>
         {
             Assert.That(entries[firstRef!].Value, Is.EqualTo(plaintext));
-            Assert.That(entries[firstRef!].Scopes, Is.EqualTo(new[] { "server" }));
+            Assert.That(entries[firstRef!].Scopes, Is.EqualTo(ExpectedServerScope));
         });
     }
 

@@ -22,6 +22,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class UserSecretsTests
 {
+    private static readonly string[] ExpectedServerScope = ["server"];
+    private static readonly string[][] ForbiddenServerScopes = [["server"], ["server", "shell"]];
     private static readonly string[] ExpectedEvalScope = ["eval"];
     private static readonly string[] ExpectedTerminalScmScopes = ["terminal", "scm"];
 
@@ -168,7 +170,7 @@ public class UserSecretsTests
         var user = await SignUpAsync("SSRV", "ssrv@sec.local");
         UseToken(user.Token);
 
-        foreach (var scopes in new[] { new[] { "server" }, new[] { "server", "shell" } })
+        foreach (var scopes in ForbiddenServerScopes)
         {
             var resp = await _client.PutAsJsonAsync(
                 "/api/v1/secrets/USER_SERVER",
@@ -188,7 +190,7 @@ public class UserSecretsTests
 
         var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
         var entry = list!.Single(s => s.Name == "GATEWAY_BOT_MANAGED");
-        Assert.That(entry.Scopes, Is.EqualTo(new[] { "server" }));
+        Assert.That(entry.Scopes, Is.EqualTo(ExpectedServerScope));
         var raw = await (await _client.GetAsync("/api/v1/secrets")).Content.ReadAsStringAsync();
         Assert.That(raw, Does.Not.Contain(managed));
     }

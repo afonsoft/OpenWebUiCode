@@ -1200,11 +1200,8 @@ public static class AutomationHookEndpoints
     private static (string? Content, string? Model) ReadPrompt(
         string raw, string? signingSecret)
     {
-        if (raw.Length > MaxPromptChars * 4)
-        {
-            raw = raw[..(MaxPromptChars * 4)];
-        }
-
+        // O endpoint já limita o corpo a MaxPayloadBytes antes da assinatura;
+        // truncar aqui corromperia JSON válido e impediria o scrub por nó.
         if (string.IsNullOrWhiteSpace(raw))
         {
             return (null, null);

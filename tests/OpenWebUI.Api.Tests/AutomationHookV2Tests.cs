@@ -22,6 +22,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class AutomationHookV2Tests
 {
+    private static readonly string[] ExpectedServerScope = ["server"];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -112,7 +114,7 @@ public class AutomationHookV2Tests
         Assert.Multiple(() =>
         {
             Assert.That(entries[stored.SecretRef!].Value, Is.EqualTo(plaintext));
-            Assert.That(entries[stored.SecretRef!].Scopes, Is.EqualTo(new[] { "server" }));
+            Assert.That(entries[stored.SecretRef!].Scopes, Is.EqualTo(ExpectedServerScope));
         });
 
         var body = """{"ref":"main"}""";
@@ -132,25 +134,24 @@ public class AutomationHookV2Tests
         var hook = await CreateHookAsync(new AutomationHookCreateRequest(
             "delete server hook", chat.Id, Secret: "delete-hook-secret", Provider: "github"));
 
-        using (var scope = _factory.Services.CreateScope())
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.AutomationHooks.AsNoTracking().SingleAsync(h => h.Id == hook.Id);
+        var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
+        Assert.That((await secrets.GetUserSecretsAsync(auth.User.Id, CancellationToken.None))
+            .ContainsKey(stored.SecretRef!), Is.True);
+
+        var deleted = await _client.DeleteAsync($"/api/v1/hooks/{hook.Id}");
+        Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await deleted.Content.ReadAsStringAsync());
+
+        var entries = await secrets.GetUserSecretsAsync(auth.User.Id, CancellationToken.None);
+        var hookExists = await db.AutomationHooks.AnyAsync(h => h.Id == hook.Id);
+        Assert.Multiple(() =>
         {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var stored = await db.AutomationHooks.AsNoTracking().SingleAsync(h => h.Id == hook.Id);
-            var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
-            Assert.That((await secrets.GetUserSecretsAsync(auth.User.Id, CancellationToken.None))
-                .ContainsKey(stored.SecretRef!), Is.True);
-
-            var deleted = await _client.DeleteAsync($"/api/v1/hooks/{hook.Id}");
-            Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK),
-                await deleted.Content.ReadAsStringAsync());
-
-            var entries = await secrets.GetUserSecretsAsync(auth.User.Id, CancellationToken.None);
-            Assert.Multiple(async () =>
-            {
-                Assert.That(entries.ContainsKey(stored.SecretRef!), Is.False);
-                Assert.That(await db.AutomationHooks.AnyAsync(h => h.Id == hook.Id), Is.False);
-            });
-        }
+            Assert.That(entries.ContainsKey(stored.SecretRef!), Is.False);
+            Assert.That(hookExists, Is.False);
+        });
     }
 
     [Test]
@@ -205,6 +206,36 @@ public class AutomationHookV2Tests
         Assert.Multiple(() =>
         {
             Assert.That(stored, Does.Not.Contain(plaintext));
+            Assert.That(stored, Does.Not.Contain("abc\\u0022def"));
+            Assert.That(stored, Does.Not.Contain("abc\\\"def"));
+            Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
+        });
+    }
+
+    [Test]
+    public async Task Webhook_PayloadJsonGrandeEcoandoSecretEscapado_MascaraAntesDeTruncar()
+    {
+        var auth = await SignUpAsync("BigJsonScrub", "bigjsonscrub@hooks.local");
+        UseToken(auth.Token);
+        const string plaintext = "abc\"def";
+        var chat = await CriarChatAsync("Chat hook big json scrub", ["llama3"]);
+        var hook = await CreateHookAsync(new AutomationHookCreateRequest(
+            "big json scrub hook", chat.Id, Secret: plaintext, Provider: "github"));
+
+        var padding = new string('x', 17 * 1024);
+        var body = $$"""{"note":"use abc\u0022def here","pad":"{{padding}}"}""";
+        var accepted = await FireRawAsync(hook.Url, body,
+            [("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "scrub-json-big"),
+             ("X-Hub-Signature-256", Sign(plaintext, body))]);
+        Assert.That(accepted.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await accepted.Content.ReadAsStringAsync());
+
+        UseToken(auth.Token);
+        var depois = await _client.GetFromJsonAsync<ChatResponse>(
+            $"/api/v1/chats/{chat.Id}");
+        var stored = string.Join('\n', depois!.Messages.Select(m => m.Content));
+        Assert.Multiple(() =>
+        {
             Assert.That(stored, Does.Not.Contain("abc\\u0022def"));
             Assert.That(stored, Does.Not.Contain("abc\\\"def"));
             Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));

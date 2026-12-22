@@ -77,11 +77,14 @@ public class MigrationsTests
         await using var db = CreateContext();
         await DatabaseMigrator.MigrateAsync(db);
 
-        Assert.Multiple(async () =>
+        var pending = await db.Database.GetPendingMigrationsAsync();
+        var hasSecretRef = await ColumnExistsAsync(db, "AutomationHooks", "SecretRef");
+        var hasConsumer = await ColumnExistsAsync(db, "SecretAccessAudits", "Consumer");
+        Assert.Multiple(() =>
         {
-            Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
-            Assert.That(await ColumnExistsAsync(db, "AutomationHooks", "SecretRef"), Is.True);
-            Assert.That(await ColumnExistsAsync(db, "SecretAccessAudits", "Consumer"), Is.True);
+            Assert.That(pending, Is.Empty);
+            Assert.That(hasSecretRef, Is.True);
+            Assert.That(hasConsumer, Is.True);
         });
     }
 
@@ -169,11 +172,13 @@ public class MigrationsTests
         await DatabaseMigrator.MigrateAsync(db); // idempotente
 
         var tables = Tables(db);
-        Assert.Multiple(async () =>
+        var userCount = await db.Users.CountAsync();
+        var pending = await db.Database.GetPendingMigrationsAsync();
+        Assert.Multiple(() =>
         {
             Assert.That(tables, Does.Contain("__EFMigrationsHistory"));
-            Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
-            Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
+            Assert.That(userCount, Is.EqualTo(1));
+            Assert.That(pending, Is.Empty);
         });
     }
 }

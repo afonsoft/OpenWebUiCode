@@ -30,6 +30,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class GatewayInboundTests
 {
+    private static readonly string[] ExpectedServerScope = [UserSecretsService.ServerScope];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -261,7 +263,7 @@ public class GatewayInboundTests
         Assert.Multiple(() =>
         {
             Assert.That(entries[channel.SecretRef].Scopes,
-                Is.EqualTo(new[] { UserSecretsService.ServerScope }));
+                Is.EqualTo(ExpectedServerScope));
             Assert.That(UserSecretsService.AllowsSurface(
                 entries[channel.SecretRef], UserSecretsService.ShellScope), Is.False);
             Assert.That(UserSecretsService.AllowsSurface(

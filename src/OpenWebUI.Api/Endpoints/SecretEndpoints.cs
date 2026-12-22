@@ -111,8 +111,12 @@ public static class SecretEndpoints
             item.Consumer, item.SecretRef, item.Result);
 
     private static bool ContainsServerScope(IReadOnlyList<string>? scopes) =>
-        scopes?.Any(s => string.Equals(s?.Trim(), UserSecretsService.ServerScope,
-            StringComparison.OrdinalIgnoreCase)) == true;
+        scopes?.Any(IsServerScope) == true;
+
+    private static bool IsServerScope(string? scope) =>
+        scope is not null
+        && string.Equals(scope.Trim(), UserSecretsService.ServerScope,
+            StringComparison.OrdinalIgnoreCase);
 
     // ---------------- nível global (admin) ----------------
 
