@@ -235,9 +235,23 @@ objeto JSON estrito, faz upsert versionado do RunArtifact com chave
 hook/PR usando marcador estável. Marcadores existentes só são confiáveis
 quando assinados pelo login do token GitHub efetivo; runs mais novas vencem
 updates antigos, e falhas de modelo, parse e GitHub permanecem auditáveis nos metadados do
-artifact. Texto do modelo é normalizado e escapado antes da publicação. A
-review automatizada nunca escreve arquivos, executa shell, faz push/merge ou
-publica inline review comments.
+artifact. Texto do modelo é normalizado, escapado e tem URLs HTTP(S) removidas
+antes da publicação inline. A review automatizada nunca escreve arquivos, executa shell, faz push/merge,
+aprova ou solicita mudanças. `inlineComments` é um segundo booleano opcional
+com default `false`, válido apenas nesta pipeline. Quando habilitado, a
+publicação terminal valida os campos estruturados do finding (`path`, `line`,
+`side`, `severity`, `confidence`, `title`, `body`, `fingerprint`) contra os
+patches de arquivos do PR retornados pelo GitHub antes de publicar qualquer
+comentário. Somente findings de severidade high/medium com confidence high são
+elegíveis; os caps determinísticos usam por default 10 comentários por review e
+3 por arquivo, e os campos opcionais `inlineMaxPerReview`/`inlineMaxPerFile` do
+hook ficam limitados aos tetos seguros de 20 por review e 3 por arquivo.
+Findings válidos são publicados em uma única Pull Request Review formal cujo
+evento é sempre `COMMENT`, cada corpo carrega
+um fingerprint estável com escopo calculado no servidor, fingerprints já
+publicados não são duplicados, e posições inválidas, patches binários/truncados
+ou falhas da API do GitHub degradam para o caminho auditável de summary-only
+sem apagar o artifact. O comentário-resumo permanece nos dois modos.
 
 Quando `securityReview` está habilitado, a mesma run raiz de review delega o
 `security-review-orchestrator` embedded canônico para uma passagem adicional

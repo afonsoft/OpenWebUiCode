@@ -116,8 +116,10 @@ public sealed record WorkspacePullDetailResponse(
 /// <param name="NotFound">true quando o número não existe no repo.</param>
 /// <param name="Diff">Patch montado por arquivo, possivelmente truncado.</param>
 /// <param name="Truncated">true quando o cap local/paginação cortou conteúdo.</param>
+/// <param name="Files">Arquivos/patches estruturados da primeira página, quando disponíveis.</param>
 public sealed record WorkspacePullDiffResponse(
-    bool Github, bool NeedsToken, bool NotFound, string? Diff, bool Truncated);
+    bool Github, bool NeedsToken, bool NotFound, string? Diff, bool Truncated,
+    IReadOnlyList<GitHubPullFile>? Files = null);
 
 /// <summary>Resultado de comentário em PR (`builtin:gh_comment`).</summary>
 /// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
@@ -127,11 +129,21 @@ public sealed record WorkspacePullDiffResponse(
 public sealed record WorkspacePullCommentResponse(
     bool Github, bool NeedsToken, bool Created, string? Url);
 
+/// <summary>Arquivo do PR retornado pela API de arquivos do GitHub.</summary>
+/// <param name="Path">Caminho relativo atual no repositório.</param>
+/// <param name="Patch">Patch textual do arquivo; null em binário/arquivo grande omitido pelo GitHub.</param>
+public sealed record GitHubPullFile(
+    string Path,
+    string? Patch);
+
 /// <summary>Comentário de issue/PR retornado pela API do GitHub.</summary>
 /// <param name="Id">Id numérico estável do comentário.</param>
 /// <param name="Body">Corpo markdown.</param>
 /// <param name="Author">Login do autor do comentário.</param>
-public sealed record GitHubIssueCommentResponse(long Id, string? Body, string? Author);
+/// <param name="IsActive">false quando a API identifica review comment outdated;
+/// null quando desconhecido/não aplicável.</param>
+public sealed record GitHubIssueCommentResponse(
+    long Id, string? Body, string? Author, bool? IsActive = null);
 
 /// <summary>Resultado da listagem de comentários de um PR.</summary>
 /// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
@@ -147,3 +159,11 @@ public sealed record GitHubIssueCommentListResponse(
 /// <param name="Url">URL web do comentário atualizado.</param>
 public sealed record GitHubIssueCommentMutationResponse(
     bool Github, bool NeedsToken, bool Success, string? Url);
+
+/// <summary>Resultado da criação de uma Pull Request Review formal.</summary>
+/// <param name="NeedsToken">true quando falta (ou expirou) o PAT.</param>
+/// <param name="Success">true quando a review foi aceita.</param>
+/// <param name="StatusCode">Status HTTP observado quando disponível, para auditoria sem corpo sensível.</param>
+/// <param name="Id">Id numérico da review quando retornado pela API.</param>
+public sealed record GitHubPullReviewMutationResponse(
+    bool NeedsToken, bool Success, int? StatusCode = null, long? Id = null);

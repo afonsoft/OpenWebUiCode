@@ -388,6 +388,15 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<string>("FiltersJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("InlineComments")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("InlineMaxPerFile")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("InlineMaxPerReview")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("LabelsJson")
                         .HasColumnType("TEXT");
 

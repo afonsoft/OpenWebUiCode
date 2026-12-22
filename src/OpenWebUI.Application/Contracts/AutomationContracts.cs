@@ -153,7 +153,10 @@ public sealed record AutomationHookResponse(
     bool SecurityReview = false,
     string? Provider = null,
     string? TemplateKey = null,
-    Dictionary<string, AutomationHookFilterRule>? Filters = null);
+    Dictionary<string, AutomationHookFilterRule>? Filters = null,
+    bool InlineComments = false,
+    int? InlineMaxPerReview = null,
+    int? InlineMaxPerFile = null);
 
 /// <summary>
 /// Criação de webhook de automação; ChatId nulo cria um chat novo.
@@ -164,7 +167,9 @@ public sealed record AutomationHookResponse(
 /// template/filtros first-class de providers externos; <c>PromptTemplate</c> =
 /// texto com placeholders <c>{{campo.path}}</c> do payload. Em
 /// <c>pipeline=pr-review</c>, <c>SecurityReview</c> habilita a camada dedicada
-/// de segurança na mesma run read-only.
+/// de segurança na mesma run read-only e <c>InlineComments</c> habilita a
+/// publicação opt-in de review comments formais restritos a COMMENT; caps inline
+/// configuráveis ficam limitados aos tetos seguros.
 /// </summary>
 public sealed record AutomationHookCreateRequest(
     string Name,
@@ -181,7 +186,10 @@ public sealed record AutomationHookCreateRequest(
     string[]? Labels = null,
     bool SecurityReview = false,
     string? TemplateKey = null,
-    Dictionary<string, AutomationHookFilterRule>? Filters = null);
+    Dictionary<string, AutomationHookFilterRule>? Filters = null,
+    bool InlineComments = false,
+    int? InlineMaxPerReview = null,
+    int? InlineMaxPerFile = null);
 
 /// <summary>Entrega registrada de um disparo de webhook (RF-D2).</summary>
 public sealed record AutomationHookDeliveryResponse(
