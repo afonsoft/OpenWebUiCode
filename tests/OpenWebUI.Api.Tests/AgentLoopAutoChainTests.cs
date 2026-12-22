@@ -854,7 +854,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "ask_plain";
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:ask_user");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
