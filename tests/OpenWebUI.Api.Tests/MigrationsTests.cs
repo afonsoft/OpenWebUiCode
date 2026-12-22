@@ -110,6 +110,47 @@ public class MigrationsTests
     }
 
     [Test]
+    public async Task Migrate_RollbackServerOnly_HookMigradoNaoViraWebhookSemAssinatura()
+    {
+        await using (var db = CreateContext())
+        {
+            await DatabaseMigrator.MigrateAsync(db);
+            var user = new Domain.User
+            {
+                Name = "Rollback", Email = "rollback@test.local",
+                PasswordHash = "x", Role = "admin",
+            };
+            var chat = new Domain.Chat { UserId = user.Id, Title = "rollback" };
+            db.Users.Add(user);
+            db.Chats.Add(chat);
+            db.AutomationHooks.Add(new Domain.AutomationHook
+            {
+                UserId = user.Id,
+                ChatId = chat.Id,
+                Name = "signed hook",
+                Secret = null,
+                SecretRef = "HOOK_SIGN_ROLLBACK",
+                CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+
+            await db.Database.GetService<IMigrator>()
+                .MigrateAsync("20261221125455_SlackGatewayPairingRevoked");
+        }
+
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT \"Secret\" FROM \"AutomationHooks\" LIMIT 1";
+        var secret = await command.ExecuteScalarAsync() as string;
+        Assert.Multiple(() =>
+        {
+            Assert.That(secret, Is.Not.Null);
+            Assert.That(secret!.Length, Is.GreaterThanOrEqualTo(32));
+        });
+    }
+
+    [Test]
     // Covers RF-002: base legada pré-migrations é baselinada em InitialSchema, migrada e preservada.
     public async Task Migrate_BancoLegado_FazBaselineSemRecriar()
     {
