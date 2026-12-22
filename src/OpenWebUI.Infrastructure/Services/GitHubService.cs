@@ -401,11 +401,14 @@ public sealed class GitHubService(
             var sb = new StringBuilder();
             var files = 0;
             var truncated = false;
+            List<GitHubPullFile> structuredFiles = [];
             foreach (var file in doc.RootElement.EnumerateArray())
             {
                 files++;
                 var name = GetString(file, "filename") ?? "arquivo-desconhecido";
                 var patch = GetString(file, "patch");
+                structuredFiles.Add(new GitHubPullFile(
+                    name, GetString(file, "status") ?? "modified", patch));
                 var chunk = $"diff --git a/{name} b/{name}\n"
                     + (patch is null
                         ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
@@ -425,7 +428,7 @@ public sealed class GitHubService(
                 sb.Append("\n… (primeira página de 100 arquivos; diff pode continuar)\n");
             }
             return new WorkspacePullDiffResponse(
-                true, false, false, sb.ToString(), truncated);
+                true, false, false, sb.ToString(), truncated, structuredFiles);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -434,8 +437,18 @@ public sealed class GitHubService(
     }
 
     /// <summary>Lista comentários de issue do PR em páginas de 100 (cap defensivo de 1000).</summary>
-    public async Task<GitHubIssueCommentListResponse> ListPullCommentsAsync(
-        string userId, string owner, string repo, int number, CancellationToken ct)
+    public Task<GitHubIssueCommentListResponse> ListPullCommentsAsync(
+        string userId, string owner, string repo, int number, CancellationToken ct) =>
+        ListCommentsAsync(userId, owner, repo, number, reviewComments: false, ct);
+
+    /// <summary>Lista review comments formais do PR em páginas de 100 (cap defensivo de 1000).</summary>
+    public Task<GitHubIssueCommentListResponse> ListPullReviewCommentsAsync(
+        string userId, string owner, string repo, int number, CancellationToken ct) =>
+        ListCommentsAsync(userId, owner, repo, number, reviewComments: true, ct);
+
+    /// <summary>Lista comentários de issue ou review comments usando o endpoint apropriado.</summary>
+    private async Task<GitHubIssueCommentListResponse> ListCommentsAsync(
+        string userId, string owner, string repo, int number, bool reviewComments, CancellationToken ct)
     {
         var token = await GetTokenAsync(userId, ct);
         if (token is null)
@@ -445,10 +458,11 @@ public sealed class GitHubService(
         try
         {
             List<GitHubIssueCommentResponse> comments = [];
+            var kind = reviewComments ? "pulls" : "issues";
             for (var page = 1; page <= 10; page++)
             {
                 var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
-                    $"{ApiBase}/repos/{owner}/{repo}/issues/{number}/comments?per_page=100&page={page}", ct);
+                    $"{ApiBase}/repos/{owner}/{repo}/{kind}/{number}/comments?per_page=100&page={page}", ct);
                 if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     return new GitHubIssueCommentListResponse(false, true, []);
@@ -464,8 +478,14 @@ public sealed class GitHubService(
                         && id.ValueKind == JsonValueKind.Number
                         && id.TryGetInt64(out var commentId))
                     {
+                        bool? isActive = null;
+                        if (reviewComments && item.TryGetProperty("position", out var position))
+                        {
+                            isActive = position.ValueKind != JsonValueKind.Null;
+                        }
                         comments.Add(new GitHubIssueCommentResponse(
-                            commentId, GetString(item, "body"), GetNestedString(item, "user", "login")));
+                            commentId, GetString(item, "body"), GetNestedString(item, "user", "login"),
+                            isActive));
                     }
                 }
                 if (doc.RootElement.GetArrayLength() < 100)
@@ -478,6 +498,72 @@ public sealed class GitHubService(
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             return new GitHubIssueCommentListResponse(false, false, []);
+        }
+    }
+
+    /// <summary>
+    /// Cria uma Pull Request Review formal exclusivamente com evento COMMENT e
+    /// comentários já validados contra o diff. APPROVE/REQUEST_CHANGES não são suportados.
+    /// </summary>
+    public async Task<GitHubPullReviewMutationResponse> CreatePullReviewAsync(
+        string userId, string owner, string repo, int number, string commitId,
+        string reviewBody, IReadOnlyList<PrReviewInlineComment> comments, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null)
+        {
+            return new GitHubPullReviewMutationResponse(false, true, false, null);
+        }
+        if (comments.Count == 0)
+        {
+            return new GitHubPullReviewMutationResponse(true, false, false, null);
+        }
+        try
+        {
+            using var content = JsonContent.Create(new
+            {
+                commit_id = commitId,
+                body = reviewBody,
+                @event = "COMMENT",
+                comments = comments.Select(comment => new
+                {
+                    path = comment.Path,
+                    line = comment.Line,
+                    side = comment.Side,
+                    body = comment.Body,
+                }).ToArray(),
+            });
+            var (status, text) = await SendTextAsync(token, HttpMethod.Post,
+                $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/reviews", ct, content);
+            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return new GitHubPullReviewMutationResponse(
+                    false, true, false, null, (int)status);
+            }
+            if (status is not HttpStatusCode.OK and not HttpStatusCode.Created)
+            {
+                return new GitHubPullReviewMutationResponse(
+                    true, false, false, null, (int)status);
+            }
+            string? url = null;
+            long? id = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                using var doc = JsonDocument.Parse(text);
+                url = GetString(doc.RootElement, "html_url");
+                if (doc.RootElement.TryGetProperty("id", out var idEl)
+                    && idEl.ValueKind == JsonValueKind.Number
+                    && idEl.TryGetInt64(out var parsedId))
+                {
+                    id = parsedId;
+                }
+            }
+            return new GitHubPullReviewMutationResponse(
+                true, false, true, url, (int)status, id);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new GitHubPullReviewMutationResponse(false, false, false, null);
         }
     }
 

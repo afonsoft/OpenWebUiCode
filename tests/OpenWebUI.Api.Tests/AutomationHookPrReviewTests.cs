@@ -182,6 +182,105 @@ public class AutomationHookPrReviewTests
         Assert.That(hooks!, Is.Empty);
     }
 
+    /// <summary>Covers RF-001 inline: opt-in válido persiste e volta no response.</summary>
+    [Test]
+    public async Task PrReview_Create_InlineCommentsTrue_PersisteEVoltaNoResponse()
+    {
+        var auth = await SignUpAsync("Ii", $"ii-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        using var content = new StringContent("""
+        {
+          "name": "pr review inline",
+          "chatId": null,
+          "secret": "segredo",
+          "provider": "github",
+          "repoSlug": "owner/repo",
+          "pipeline": "pr-review",
+          "modelId": "openai:gpt-test",
+          "inlineComments": true
+        }
+        """, Encoding.UTF8, "application/json");
+
+        var created = await _client.PostAsync("/api/v1/hooks", content);
+
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        using var response = JsonDocument.Parse(
+            await created.Content.ReadAsStringAsync());
+        var hookId = response.RootElement.GetProperty("id").GetString()!;
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await ReadBoolColumnAsync(db, hookId, "InlineComments");
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.RootElement.GetProperty("inlineComments").GetBoolean(), Is.True);
+            Assert.That(stored, Is.True);
+        });
+    }
+
+    /// <summary>Covers RF-001 inline: opt-in fora de pr-review é rejeitado sem persistir.</summary>
+    [Test]
+    public async Task PrReview_Create_InlineCommentsEmHookGenerico_Retorna400SemPersistir()
+    {
+        var auth = await SignUpAsync("Ig", $"ig-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        using var content = new StringContent("""
+        {
+          "name": "hook generico inline",
+          "chatId": null,
+          "secret": "segredo",
+          "provider": "github",
+          "inlineComments": true
+        }
+        """, Encoding.UTF8, "application/json");
+
+        var created = await _client.PostAsync("/api/v1/hooks", content);
+
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            await created.Content.ReadAsStringAsync());
+        var hooks = await _client.GetFromJsonAsync<List<AutomationHookResponse>>("/api/v1/hooks");
+        Assert.That(hooks!, Is.Empty);
+    }
+
+    /// <summary>Covers RF-004 inline: caps configuráveis válidos persistem e inválidos retornam 400.</summary>
+    [Test]
+    public async Task PrReview_Create_InlineCaps_ValidaLimites()
+    {
+        var auth = await SignUpAsync("Ic", $"ic-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        const string valid = """
+        {
+          "name": "pr review inline caps", "chatId": null, "secret": "segredo",
+          "provider": "github", "repoSlug": "owner/repo", "pipeline": "pr-review",
+          "modelId": "openai:gpt-test", "inlineComments": true,
+          "inlineMaxPerReview": 20, "inlineMaxPerFile": 3
+        }
+        """;
+        using var validContent = new StringContent(valid, Encoding.UTF8, "application/json");
+        var created = await _client.PostAsync("/api/v1/hooks", validContent);
+
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        using var response = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.RootElement.GetProperty("inlineMaxPerReview").GetInt32(), Is.EqualTo(20));
+            Assert.That(response.RootElement.GetProperty("inlineMaxPerFile").GetInt32(), Is.EqualTo(3));
+        });
+
+        foreach (var (reviewCap, fileCap) in new[] { (0, 1), (21, 1), (2, 0), (2, 4) })
+        {
+            var invalid = valid
+                .Replace("pr review inline caps", "invalid caps", StringComparison.Ordinal)
+                .Replace("\"inlineMaxPerReview\": 20", $"\"inlineMaxPerReview\": {reviewCap}", StringComparison.Ordinal)
+                .Replace("\"inlineMaxPerFile\": 3", $"\"inlineMaxPerFile\": {fileCap}", StringComparison.Ordinal);
+            using var invalidContent = new StringContent(invalid, Encoding.UTF8, "application/json");
+            var rejected = await _client.PostAsync("/api/v1/hooks", invalidContent);
+            Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+                $"{reviewCap}/{fileCap}: {await rejected.Content.ReadAsStringAsync()}");
+        }
+    }
+
     /// <summary>Covers RF-001 edge REV-1b: securityReview com tipo inválido falha em 400, não 500.</summary>
     [Test]
     public async Task PrReview_Create_SecurityReviewTipoInvalido_Retorna400()
@@ -207,15 +306,23 @@ public class AutomationHookPrReviewTests
             await created.Content.ReadAsStringAsync());
     }
 
-    private static async Task<bool?> ReadSecurityReviewAsync(AppDbContext db, string hookId)
+    private static Task<bool?> ReadSecurityReviewAsync(AppDbContext db, string hookId) =>
+        ReadBoolColumnAsync(db, hookId, "SecurityReview");
+
+    private static async Task<bool?> ReadBoolColumnAsync(
+        AppDbContext db, string hookId, string column)
     {
+        if (column is not ("SecurityReview" or "InlineComments"))
+        {
+            throw new ArgumentOutOfRangeException(nameof(column));
+        }
         var connection = db.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open)
         {
             await connection.OpenAsync();
         }
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT SecurityReview FROM AutomationHooks WHERE Id = $id";
+        command.CommandText = $"SELECT {column} FROM AutomationHooks WHERE Id = $id";
         var parameter = command.CreateParameter();
         parameter.ParameterName = "$id";
         parameter.Value = hookId;
@@ -503,6 +610,8 @@ public class AutomationHookPrReviewTests
                 Does.Contain("regression"));
             Assert.That(messages[^1].GetProperty("content").GetString(),
                 Does.Contain("residualRisk"));
+            Assert.That(messages[^1].GetProperty("content").GetString(),
+                Does.Not.Contain("\"fingerprint\""));
             Assert.That(root.GetProperty("params").GetProperty("prReview").GetBoolean(), Is.True);
             Assert.That(toolIds, Does.Contain("builtin:gh_view"));
             Assert.That(toolIds, Does.Contain("builtin:gh_diff"));
@@ -597,6 +706,41 @@ public class AutomationHookPrReviewTests
             Assert.That(spawns, Does.Contain("review-correctness"));
             Assert.That(spawns, Does.Contain("review-maintainability"));
             Assert.That(delivery.PayloadMetaJson, Does.Contain("\"dedicatedSecurity\":true"));
+        });
+    }
+
+    /// <summary>Covers RF-002 inline: opt-in acrescenta os campos estruturados somente quando habilitado.</summary>
+    [Test]
+    public async Task PrReview_Fire_InlineEnabled_IncluiSchemaInlineNoPrompt()
+    {
+        var auth = await SignUpAsync("Pi", $"pi-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync(inlineComments: true);
+        var payload = PullRequestPayload();
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-inline-prompt"),
+             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var fired = (await response.Content
+            .ReadFromJsonAsync<AutomationHookFireResponse>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == fired.RunId)
+            .Select(r => r.RequestJson)
+            .SingleAsync();
+        using var json = JsonDocument.Parse(stored);
+        var prompt = json.RootElement.GetProperty("messages").EnumerateArray().Last()
+            .GetProperty("content").GetString()!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(prompt, Does.Contain("\"side\":\"RIGHT|LEFT\""));
+            Assert.That(prompt, Does.Contain("\"confidence\":\"high|medium|low\""));
+            Assert.That(prompt, Does.Contain("\"fingerprint\":string"));
+            Assert.That(prompt, Does.Contain("\"body\":string"));
         });
     }
 
@@ -746,14 +890,15 @@ public class AutomationHookPrReviewTests
     }
 
     private async Task<AutomationHookResponse> CriarHookPrReviewAsync(
-        string[]? labels = null, bool securityReview = false, string secret = "segredo")
+        string[]? labels = null, bool securityReview = false, string secret = "segredo",
+        bool inlineComments = false)
     {
         var created = await _client.PostAsJsonAsync("/api/v1/hooks",
             new AutomationHookCreateRequest(
                 "pr review", ChatId: null, Secret: secret, Provider: "github",
                 RepoSlug: "owner/repo", Pipeline: "pr-review",
                 ModelId: "openai:gpt-test", Labels: labels,
-                SecurityReview: securityReview));
+                SecurityReview: securityReview, InlineComments: inlineComments));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
         return (await created.Content.ReadFromJsonAsync<AutomationHookResponse>())!;

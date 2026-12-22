@@ -237,9 +237,23 @@ RunArtifact keyed by `pr-review:{hookId}:{prNumber}`, and creates or updates
 one marker-based summary issue comment per hook/PR. Existing markers are
 trusted only when authored by the effective GitHub token login; newer runs win
 stale updates, and model, parse, and GitHub failures remain auditable in artifact
-metadata. Text from the model is flattened and Markdown-escaped before
-publication. Automated review never writes files, executes shell commands,
-pushes, merges, or posts inline review comments.
+metadata. Text from the model is flattened, Markdown-escaped and stripped of
+HTTP(S) URLs before inline publication. Automated review never writes files, executes shell commands,
+pushes, merges, approves, or requests changes. `inlineComments` is a second
+optional boolean defaulting to `false`, valid only for this pipeline. When it
+is enabled, terminal publication validates structured finding fields
+(`path`, `line`, `side`, `severity`, `confidence`, `title`, `body`,
+`fingerprint`) against the GitHub pull-file patches before posting anything.
+Only high/medium-severity findings with high confidence are eligible;
+deterministic caps default to 10 comments per review and 3 per file, and the
+optional `inlineMaxPerReview`/`inlineMaxPerFile` hook fields are bounded by the
+safe ceilings of 20 per review and 3 per file. Valid findings are published in
+one formal Pull Request Review whose event is always `COMMENT`, each body
+carries a stable server-scoped
+fingerprint, existing fingerprints are not duplicated, and invalid positions,
+binary/truncated patches or GitHub API failures degrade to the auditable
+summary-only path without deleting the artifact. The summary comment remains
+in either mode.
 
 When `securityReview` is enabled, the same root review run delegates the
 embedded canonical `security-review-orchestrator` for one additional

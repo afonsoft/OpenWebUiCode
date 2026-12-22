@@ -1361,6 +1361,15 @@ public class AutomationHook
 
     /// <summary>Indica se <c>pr-review</c> inclui a camada dedicada de security review.</summary>
     public bool SecurityReview { get; set; }
+
+    /// <summary>Indica se <c>pr-review</c> publica inline review comments formais restritos a COMMENT.</summary>
+    public bool InlineComments { get; set; }
+
+    /// <summary>Cap configurado de inline comments por review; null usa o default seguro.</summary>
+    public int? InlineMaxPerReview { get; set; }
+
+    /// <summary>Cap configurado de inline comments por arquivo; null usa o default seguro.</summary>
+    public int? InlineMaxPerFile { get; set; }
 }
 
 /// <summary>

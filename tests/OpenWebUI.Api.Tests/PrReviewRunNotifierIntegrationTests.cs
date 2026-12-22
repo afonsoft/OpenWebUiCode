@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Api.Runs;
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
@@ -495,6 +496,209 @@ public class PrReviewRunNotifierIntegrationTests
         });
     }
 
+    /// <summary>Covers RF-001: hook sem opt-in mantém somente comentário-resumo mesmo com finding estruturado.</summary>
+    [Test]
+    public async Task Notifier_InlineDisabled_NaoPublicaReview()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, inlineComments: false);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidInlineOutput()), CancellationToken.None);
+
+        var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.ReviewPosts, Is.Zero);
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("enabled").GetBoolean(), Is.False);
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("disabled"));
+        });
+    }
+
+    /// <summary>Covers RF-005: opt-in publica Pull Request Review formal com event COMMENT e comentário posicionado.</summary>
+    [Test]
+    public async Task Notifier_InlineEnabled_PublicaReviewComment()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, inlineComments: true);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidInlineOutput()), CancellationToken.None);
+
+        var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.ReviewPosts, Is.EqualTo(1));
+            Assert.That(github.ReviewEvent, Is.EqualTo("COMMENT"));
+            Assert.That(github.ReviewEvent, Is.Not.EqualTo("APPROVE"));
+            Assert.That(github.ReviewEvent, Is.Not.EqualTo("REQUEST_CHANGES"));
+            Assert.That(github.ReviewCommentPath, Is.EqualTo("src/A.cs"));
+            Assert.That(github.ReviewCommentLine, Is.EqualTo(1));
+            Assert.That(github.ReviewCommentSide, Is.EqualTo("RIGHT"));
+            Assert.That(github.ReviewCommentBody, Does.Contain("fingerprint:fp-inline-1"));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("published"));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("reviewId").GetInt64(), Is.EqualTo(77));
+            Assert.That(metadata.GetProperty("artifactSha256").GetString(), Has.Length.EqualTo(64));
+        });
+    }
+
+    /// <summary>Covers RF-003/AC: finding fora do diff fica summary-only sem tentar posição inválida.</summary>
+    [Test]
+    public async Task Notifier_InlineForaDoDiff_FazFallbackSummaryOnly()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, inlineComments: true);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidInlineOutput(line: 99)), CancellationToken.None);
+
+        var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.ReviewPosts, Is.Zero);
+            Assert.That(github.Posts, Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("summary-only"));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("invalidPositions").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>Covers RF-004: cap reduzido do hook é propagado à seleção e auditado como omitido.</summary>
+    [Test]
+    public async Task Notifier_InlineCapReduzido_PublicaSomenteUmEAuditaOmitido()
+    {
+        var github = new PrReviewGitHubStub();
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, inlineComments: true,
+            inlineMaxPerReview: 1);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidInlineOutput(count: 2)), CancellationToken.None);
+
+        var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.ReviewPosts, Is.EqualTo(1));
+            Assert.That(github.ReviewCommentCount, Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("omitted").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>Covers RF-006: fingerprint já publicado pelo mesmo hook não é duplicado.</summary>
+    [Test]
+    public async Task Notifier_FingerprintExistente_NaoDuplicaInline()
+    {
+        var github = new PrReviewGitHubStub();
+        var seededFingerprint = PrReviewInlineCommentService.Select(
+            [new PrReviewInlineCandidate(
+                "high", "src/A.cs", 1, "RIGHT", "high", "inline finding",
+                "evidence", "impact", "recommendation", "fp-inline-1", "body")],
+            [new GitHubPullFile("src/A.cs", "modified", "@@ -1 +1 @@\n-a\n+b")],
+            "h1", "o/r#7").Comments.Single().Fingerprint;
+        github.ExistingReviewCommentBodies.Add(
+            $"<!-- openwebui-pr-review-inline hook:h1 fingerprint:{seededFingerprint} -->");
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, inlineComments: true);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidInlineOutput()), CancellationToken.None);
+
+        var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.ReviewPosts, Is.Zero);
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("skipped-existing"));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("skippedExisting").GetInt32(), Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Covers RF-006 edge: listagem de review comments preserva o estado outdated informado pela API.</summary>
+    [Test]
+    public async Task GitHubService_ListPullReviewComments_MarcaOutdated()
+    {
+        var github = new PrReviewGitHubStub { ExistingReviewCommentsOutdated = true };
+        github.ExistingReviewCommentBodies.Add("existing");
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        var service = new GitHubService(new StubFactory(github), _config);
+
+        var result = await service.ListPullReviewCommentsAsync("u1", "o", "r", 7, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Github, Is.True);
+            Assert.That(result.Comments.Single().IsActive, Is.False);
+        });
+    }
+
+    /// <summary>Covers RF-006 edge: fingerprint outdated não cobre finding atual em synchronize.</summary>
+    [Test]
+    public async Task Notifier_FingerprintExistenteOutdated_RenovaInlineAtual()
+    {
+        var seededFingerprint = PrReviewInlineCommentService.Select(
+            [new PrReviewInlineCandidate(
+                "high", "src/A.cs", 1, "RIGHT", "high", "inline finding",
+                "evidence", "impact", "recommendation", "fp-inline-1", "body")],
+            [new GitHubPullFile("src/A.cs", "modified", "@@ -1 +1,2 @@\n-a\n+b\n+c")],
+            "h1", "o/r#7").Comments.Single().Fingerprint;
+        var github = new PrReviewGitHubStub { ExistingReviewCommentsOutdated = true };
+        github.ExistingReviewCommentBodies.Add(
+            $"<!-- openwebui-pr-review-inline hook:h1 fingerprint:{seededFingerprint} -->");
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, inlineComments: true);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidInlineOutput()), CancellationToken.None);
+
+        var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(github.ReviewPosts, Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("skippedExisting").GetInt32(), Is.EqualTo(0));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>Covers RF-005/AC: 422 da API degrada para summary-only auditado sem apagar artifact nem falhar a run.</summary>
+    [Test]
+    public async Task Notifier_InlineApi422_AuditaFallbackSemApagarArtifact()
+    {
+        var github = new PrReviewGitHubStub { FailReview = true };
+        var notifier = CriarNotifier(github);
+        await _config.SetAsync("u:u1:github.token", "pat", CancellationToken.None);
+        await SeedPrReviewRunAsync("r1", createdAt: 1000, inlineComments: true);
+
+        await notifier.RunCompletedAsync(new ChatRunFinished(
+            "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
+            ValidInlineOutput()), CancellationToken.None);
+
+        var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
+        var metadata = MetadataJson(artifact.MetadataJson);
+        Assert.Multiple(() =>
+        {
+            Assert.That(artifact.Content, Does.Contain("inline finding"));
+            Assert.That(github.Posts, Is.EqualTo(1));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("failed"));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("error").GetString(), Does.Contain("422"));
+        });
+    }
+
     private static JsonElement MetadataJson(string metadataJson)
     {
         using var doc = JsonDocument.Parse(metadataJson);
@@ -508,7 +712,8 @@ public class PrReviewRunNotifierIntegrationTests
 
     private async Task SeedPrReviewRunAsync(
         string runId, long createdAt, string deliveryId = "d1",
-        string deliveryKey = "delivery-1", bool securityReview = false)
+        string deliveryKey = "delivery-1", bool securityReview = false,
+        bool inlineComments = false, int? inlineMaxPerReview = null)
     {
         if (!await _db.Users.AnyAsync(u => u.Id == "u1"))
         {
@@ -527,6 +732,8 @@ public class PrReviewRunNotifierIntegrationTests
                 Id = "h1", UserId = "u1", ChatId = "c1", Name = "review",
                 Provider = "github", RepoSlug = "o/r", Pipeline = "pr-review",
                 ModelId = "openai:gpt-test", CreatedAt = createdAt,
+                InlineComments = inlineComments,
+                InlineMaxPerReview = inlineMaxPerReview,
             });
         }
         _db.AutomationHookDeliveries.Add(new AutomationHookDelivery
@@ -547,6 +754,21 @@ public class PrReviewRunNotifierIntegrationTests
              "baseRef":"main","labels":["ready-for-review"],
              "dedicatedSecurity":{{securityReview.ToString().ToLowerInvariant()}}}
             """, CancellationToken.None);
+    }
+
+    private static string ValidInlineOutput(int line = 1, int count = 1)
+    {
+        var findings = string.Join(",", Enumerable.Range(1, count).Select(i => $$"""
+            {"severity":"high","path":"src/A.cs","line":{{line + i - 1}},
+             "lens":"correctness","title":"inline finding","evidence":"evidence",
+             "impact":"impact","recommendation":"recommendation","regression":true,
+             "side":"RIGHT","confidence":"high","fingerprint":"fp-inline-{{i}}",
+             "body":"body"}
+            """));
+        return $$"""
+        {"summary":"Resumo inline","findings":[{{findings}}],
+         "coverage":"diff completo","residualRisk":"residual"}
+        """;
     }
 
     private static string ValidOutput(string title, string lens = "correctness") => $$"""
@@ -577,7 +799,17 @@ public class PrReviewRunNotifierIntegrationTests
         public bool FailDiff { get; init; }
         public bool ForceHundredFiles { get; init; }
         public bool FailComments { get; init; }
+        public bool FailReview { get; init; }
         public string CommentAuthor { get; init; } = "reviewer-bot";
+        public bool ExistingReviewCommentsOutdated { get; init; }
+        public int ReviewPosts { get; private set; }
+        public string? ReviewEvent { get; private set; }
+        public string? ReviewCommentPath { get; private set; }
+        public int? ReviewCommentLine { get; private set; }
+        public int ReviewCommentCount { get; private set; }
+        public string? ReviewCommentSide { get; private set; }
+        public string? ReviewCommentBody { get; private set; }
+        public List<string> ExistingReviewCommentBodies { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -596,7 +828,43 @@ public class PrReviewRunNotifierIntegrationTests
                 body = ForceHundredFiles
                     ? "[" + string.Join(",", Enumerable.Range(1, 100).Select(i =>
                         $$"""{"filename":"src/A{{i}}.cs","patch":"@@ -1 +1 @@\n-a\n+b"}""")) + "]"
-                    : """[{"filename":"src/A.cs","patch":"@@ -1 +1 @@\n-a\n+b"}]""";
+                    : """[{"filename":"src/A.cs","patch":"@@ -1 +1,2 @@\n-a\n+b\n+c"}]""";
+            }
+            else if (path.EndsWith("/comments", StringComparison.Ordinal)
+                && path.Contains("/pulls/", StringComparison.Ordinal)
+                && request.Method == HttpMethod.Get)
+            {
+                body = JsonSerializer.Serialize(ExistingReviewCommentBodies.Select((bodyText, index) => new
+                {
+                    id = index + 1,
+                    body = bodyText,
+                    position = ExistingReviewCommentsOutdated ? null : (int?)1,
+                    user = new { login = CommentAuthor },
+                }));
+            }
+            else if (path.EndsWith("/reviews", StringComparison.Ordinal)
+                && request.Method == HttpMethod.Post)
+            {
+                ReviewPosts++;
+                if (FailReview)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)
+                    {
+                        Content = new StringContent("{\"message\":\"Validation Failed\"}",
+                            Encoding.UTF8, "application/json"),
+                    };
+                }
+                var raw = await request.Content!.ReadAsStringAsync(cancellationToken);
+                using var review = JsonDocument.Parse(raw);
+                ReviewEvent = review.RootElement.GetProperty("event").GetString();
+                var comments = review.RootElement.GetProperty("comments");
+                ReviewCommentCount = comments.GetArrayLength();
+                var comment = comments[0];
+                ReviewCommentPath = comment.GetProperty("path").GetString();
+                ReviewCommentLine = comment.GetProperty("line").GetInt32();
+                ReviewCommentSide = comment.GetProperty("side").GetString();
+                ReviewCommentBody = comment.GetProperty("body").GetString();
+                body = """{"id":77,"html_url":"https://example.test/review/77"}""";
             }
             else if (path.EndsWith("/comments", StringComparison.Ordinal)
                 && request.Method == HttpMethod.Get)

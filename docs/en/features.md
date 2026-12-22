@@ -41,7 +41,7 @@ Detailed upstream parity status: see `docs/en/DOTNET-MIGRATION.md`.
 - **Voice**: STT/TTS/Call through browser Web Speech API, with configurable server-side fallback/engines (Whisper for STT; ElevenLabs/Azure for TTS).
 - **Media generation**: images (OpenAI/ComfyUI) and video (Sora).
 - **Automations**: scheduled runs + monthly calendar; inbound webhooks (`/api/v1/hooks/{token}`) with signed first-class Jira, Linear and PagerDuty triggers, provider dedup, structured filters and safe provenance-marked templates.
-- **Automated PR review**: provider-aware GitHub hooks for opt-in `pull_request` events, read-only `review-orchestrator` run, versioned artifact, idempotent PR summary comment, optional dedicated security review and versioned eval dataset/harness.
+- **Automated PR review**: provider-aware GitHub hooks for opt-in `pull_request` events, read-only `review-orchestrator` run, versioned artifact, idempotent PR summary comment, optional dedicated security review, opt-in diff-validated inline review comments (formal `COMMENT` reviews only, with caps/fingerprint dedup), and versioned eval dataset/harness.
 - **Messaging gateway**: Telegram, Slack and Microsoft Teams channels with signature/JWT validation, mandatory pairing, dedup, rate limit, thread/conversation replies, control-plane commands (`status`, `stop`/`cancel`, `respond`) and attention notifications; mutable tool approvals remain web-authenticated only.
 - **Headless/API surfaces**: `--headless` mode, `POST /api/v1/rpc` (JSON-RPC 2.0), ACP stdio host for editors and MCP server for external agents.
 - **Auth**: OAuth/OIDC (Google/GitHub/Microsoft), SAML, LDAP, SCIM, groups/RBAC.
