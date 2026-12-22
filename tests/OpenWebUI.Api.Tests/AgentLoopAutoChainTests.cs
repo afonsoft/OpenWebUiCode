@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +44,9 @@ public class AgentLoopAutoChainTests
 
     /// <summary>Delay one-shot (ms) aplicado à próxima request /api/chat.</summary>
     private volatile int _firstDelayMs = 0;
+
+    /// <summary>Quantas respostas truncadas ainda serão emitidas no modo length_burst.</summary>
+    private volatile int _lengthResponsesLeft = 0;
 
     /// <summary>Bodies recebidos pelo mock em <c>/api/chat</c> (inspeção de notas).</summary>
     private readonly ConcurrentBag<string> _bodies = new();
@@ -171,6 +175,15 @@ public class AgentLoopAutoChainTests
                 if (body.Contains("run advisor watching", StringComparison.Ordinal))
                 {
                     json = "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
+                }
+                else if (_emit == "length_burst")
+                {
+                    // Resposta NDJSON truncada seguida de resposta final:
+                    // exercita o wiring durável do executor sem tool calls.
+                    var lengthLeft = Interlocked.Decrement(ref _lengthResponsesLeft);
+                    json = lengthLeft >= 0
+                        ? "{\"message\":{\"role\":\"assistant\",\"content\":\"parte truncada\"},\"done\":true,\"done_reason\":\"length\"}"
+                        : "{\"message\":{\"role\":\"assistant\",\"content\":\" final\"},\"done\":true,\"done_reason\":\"stop\"}";
                 }
                 else
                 {
@@ -327,6 +340,54 @@ public class AgentLoopAutoChainTests
         }
         Assert.Fail($"Runs do chat {chatId} não estabilizaram em 90s.");
         return null!;
+    }
+
+    [Test]
+    public async Task OutputTruncation_ExecutorGravaEventosDuraveisSemConteudo()
+    {
+        // Covers RF-002/AC executor: continuar/exaurir vira evento durável
+        // tipado com metadata e sem copiar o texto truncado.
+        _emit = "length_burst";
+        _lengthResponsesLeft = 4;
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync("always-allow");
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_read");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Failed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && (e.Type == RunEventWriter.Types.OutputTruncationContinued
+                    || e.Type == RunEventWriter.Types.OutputTruncationExhausted))
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events.Select(e => e.Type).ToList(), Is.EqualTo(new[]
+        {
+            RunEventWriter.Types.OutputTruncationContinued,
+            RunEventWriter.Types.OutputTruncationContinued,
+            RunEventWriter.Types.OutputTruncationContinued,
+            RunEventWriter.Types.OutputTruncationExhausted,
+        }));
+        using var firstPayload = JsonDocument.Parse(events[0].PayloadJson);
+        using var exhaustedPayload = JsonDocument.Parse(events[3].PayloadJson);
+        var first = firstPayload.RootElement;
+        var exhausted = exhaustedPayload.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.GetProperty("round").GetInt32(), Is.EqualTo(1));
+            Assert.That(first.GetProperty("continuation").GetInt32(), Is.EqualTo(1));
+            Assert.That(first.GetProperty("maxContinuations").GetInt32(), Is.EqualTo(3));
+            Assert.That(first.GetProperty("finishReason").GetString(), Is.EqualTo("length"));
+            Assert.That(first.GetProperty("contentChars").GetInt32(), Is.EqualTo(14));
+            Assert.That(exhausted.GetProperty("round").GetInt32(), Is.EqualTo(4));
+            Assert.That(exhausted.GetProperty("continuation").GetInt32(), Is.EqualTo(3));
+            Assert.That(events.Select(e => e.PayloadJson),
+                Has.None.Contains("parte truncada"));
+        });
     }
 
     // ---- RF-002: chain dispara, herda e é limitada por maxAutoChain ----

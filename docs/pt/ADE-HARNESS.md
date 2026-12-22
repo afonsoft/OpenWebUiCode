@@ -47,7 +47,8 @@ public interface IRunInterceptor
 - Tipos de evento: `run.started`, `run.completed`, `run.failed`,
   `run.stopped`, `run.steer`, `interceptor.veto`, `step_started`,
   `step_finished`, `tool_call`, `tool_result`, `messages_added`,
-  `content_delta`, `phase`, `note`, `snapshot`.
+  `content_delta`, `phase`, `note`, `snapshot`,
+  `output_truncation_continued`, `output_truncation_exhausted`.
 - Payloads passam pelo `SecretScrubber` — observers nunca veem secrets.
 - Built-ins: `TelemetryObserver` (logs/metrics), `AttentionObserver`
   (inbox persistido), `RepeatToolGuard` (veta a 3ª tool call idêntica

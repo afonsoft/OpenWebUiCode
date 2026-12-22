@@ -358,8 +358,9 @@ public class ChatRun
 /// <summary>
 /// Evento durável de uma run (SPEC-20261016-run-recovery RF-001) — append-only:
 /// <c>step_started</c>, <c>content_delta</c> (agregado), <c>tool_call</c>,
-/// <c>tool_result</c>, <c>step_finished</c>, <c>phase</c>, <c>note</c> e
-/// <c>snapshot</c> (loop-state por fronteira de round, RF-002). O seq é
+/// <c>tool_result</c>, <c>step_finished</c>, <c>phase</c>, <c>note</c>,
+/// <c>snapshot</c> (loop-state por fronteira de round, RF-002),
+/// <c>output_truncation_continued</c> e <c>output_truncation_exhausted</c>. O seq é
 /// monotônico por run e a reconstrução usa último snapshot + eventos
 /// posteriores; nunca há update/delete.
 /// </summary>

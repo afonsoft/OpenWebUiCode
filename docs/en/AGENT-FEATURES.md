@@ -379,7 +379,14 @@ or typed directly:
   adopt orphan runs instead of abandoning them (`run-recovery`).
 - **Provider resilience** — retry with backoff on transient failures,
   automatic continuation on `finish_reason=length`, and context-overflow
-  recovery (shrink-and-retry) inside the run pipeline.
+  recovery (shrink-and-retry) inside the run pipeline. The consecutive
+  continuation cap is configurable through
+  `AgentLoop__MaxLengthContinuations` (default `3`; `0` disables it; values
+  are clamped to `0..10`; a missing/invalid value falls back to the default).
+  Every decision writes a durable
+  `output_truncation_continued` or `output_truncation_exhausted` event with
+  metadata only (`round`, `continuation`, `maxContinuations`, `finishReason`,
+  `contentChars`) — never model content, tool arguments or secrets.
 - **Parallel tool calls** — tools flagged `SafeInParallel` execute
   concurrently within one provider round; unsafe tools still run serially.
 - **Per-agent steps + usage/cost** — runs expose a per-agent step feed, a

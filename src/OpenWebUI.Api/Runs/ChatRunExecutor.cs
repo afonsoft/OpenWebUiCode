@@ -1533,6 +1533,10 @@ public sealed class ChatRunExecutor(
         var toolProgressSec = await config.GetAsync<int?>(
             $"u:{run.UserId}:agentLoop.toolProgressSeconds", null, ct)
             ?? await config.GetAsync("agentLoop.toolProgressSeconds", 15, ct);
+        var maxLengthContinuations =
+            int.TryParse(cfg["AgentLoop:MaxLengthContinuations"], out var parsedMaxLength)
+                ? parsedMaxLength
+                : (int?)null;
         var callbacks = BuildToolLoopCallbacks(
             new CallbackDeps(run, commandMode, effective, loopTools,
                 budgetLimits, outletRules, builtinContext, state));
@@ -1543,7 +1547,8 @@ public sealed class ChatRunExecutor(
                 toolExecutor.MaxParallel, resumeSeed,
                 toolProgressSec > 0
                     ? TimeSpan.FromSeconds(toolProgressSec)
-                    : null));
+                    : null,
+                maxLengthContinuations));
         if (outcome is not null)
         {
             await ApplyUsageMetaAsync(run, outcome, ct);
@@ -1715,6 +1720,19 @@ public sealed class ChatRunExecutor(
                 runEvents.AppendAsync(run.Id,
                     RunEventWriter.Types.MessagesAdded,
                     new { messages = added, toolMessages = toolAdded }, t),
+            OnOutputTruncationAsync: (notice, t) =>
+                runEvents.AppendAsync(run.Id,
+                    notice.WillContinue
+                        ? RunEventWriter.Types.OutputTruncationContinued
+                        : RunEventWriter.Types.OutputTruncationExhausted,
+                    new
+                    {
+                        round = notice.Round,
+                        continuation = notice.Continuation,
+                        maxContinuations = notice.MaxContinuations,
+                        finishReason = notice.FinishReason,
+                        contentChars = notice.ContentChars,
+                    }, t),
             // Veto de budget por rodada (SPEC-20261023-run-cost-
             // budgets RF-002/003): o próximo provider step só sai
             // se os caps da política ainda tiverem folga.
