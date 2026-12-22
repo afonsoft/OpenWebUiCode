@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-secrets-vault-server-only` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -176,7 +176,17 @@ Nenhum endpoint público novo é obrigatório. Se metadados de escopo forem expo
 - [x] Logs/auditoria não contêm segredos.
 - [x] Documentação pt-BR/en-US atualizada.
 
-**Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR.
+**Next action after DoD is complete:** delivered and archived.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1001 (merge `0c043444`): escopo interno `server`, broker com allowlist estática `gateway`/`automation-hook`, auditoria metadata-only antes da liberação, bloqueio de injeção em shell/terminal/eval/SCM e impedância de conversão de entradas server-only para escopos de processo.
+- Gateway Slack/Teams/Telegram passou a gravar e resolver credenciais por referência server-only; hooks de automação passaram a gravar signing secrets novos no vault, resolver assinatura pelo broker e remover a entrada do vault quando o hook é excluído.
+- Backfill idempotente no startup migra refs de gateway e signing secrets legados com verificação antes de limpar plaintext; entradas ausentes, corrompidas ou não verificadas são preservadas e auditadas sem valores.
+- Migration EF aditiva adiciona `AutomationHooks.SecretRef` e metadata de auditoria; rollback de hooks migrados falha fechado com segredo aleatório desconhecido em vez de transformar webhooks em unsigned.
+- Hardening de revisão incluído: metadata estrutural de PR review não é corrompida por redação, payloads JSON válidos grandes não são truncados antes do scrub, e formulários Unicode-escaped de signing secrets são mascarados antes de persistir prompts.
+- Validação final do PR: CI 26 checks verdes, 0 falhas, Qodana/Qodana Community limpos, `Tests + Coverage Gate (NUnit)` verde; validação local do follow-up final foi build Release limpo e 116/116 testes focados verdes.
+- Permanecem fora desta entrega, por escopo: KMS/HSM/Vault corporativo, rotação automática externa, sandbox/outposts e redisenho completo de superfícies legadas fora dos consumers `gateway`/`automation-hook`.
 
 ## Open Questions / Pending Ambiguity
 
