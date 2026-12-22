@@ -1318,9 +1318,8 @@ public class AutomationHook
     public string? SecretRef { get; set; }
 
     /// <summary>
-    /// Provider do remetente: <c>generic</c> (default; header
-    /// <c>X-Event-Type</c> opcional) ou <c>github</c> (<c>X-GitHub-Event</c>
-    /// + dedup por <c>X-GitHub-Delivery</c>).
+    /// Provider do remetente: <c>generic</c> (default), <c>github</c> ou
+    /// os providers first-class <c>jira</c>/<c>linear</c>/<c>pagerduty</c>.
     /// </summary>
     public string Provider { get; set; } = "generic";
 
@@ -1334,6 +1333,12 @@ public class AutomationHook
     /// do payload JSON (máx. 4KB interpolado); null = payload cru vira prompt.
     /// </summary>
     public string? PromptTemplate { get; set; }
+
+    /// <summary>Template builtin versionado usado quando não há override customizado.</summary>
+    public string? TemplateKey { get; set; }
+
+    /// <summary>Filtros declarativos validados por provider (JSON object path → operadores).</summary>
+    public string? FiltersJson { get; set; }
 
     /// <summary>Repo <c>owner/name</c> a vincular no chat da run disparada.</summary>
     public string? RepoSlug { get; set; }
@@ -1374,11 +1379,12 @@ public class AutomationHookDelivery
 
     /// <summary>
     /// Chave de dedup do remetente (<c>X-GitHub-Delivery</c>,
-    /// <c>X-Delivery-Id</c>); null = entrega sem idempotência declarada.
+    /// <c>X-Delivery-Id</c> ou chave provider-specific); null = entrega sem
+    /// idempotência declarada.
     /// </summary>
     public string? DeliveryKey { get; set; }
 
-    /// <summary>Tipo de evento (<c>X-GitHub-Event</c>/<c>X-Event-Type</c>).</summary>
+    /// <summary>Tipo de evento (<c>X-GitHub-Event</c>/<c>X-Event-Type</c> ou metadata provider-specific).</summary>
     public string? EventType { get; set; }
 
     /// <summary>

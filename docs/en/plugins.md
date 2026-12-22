@@ -17,7 +17,7 @@ Connection seeding happens only on first boot (env → connections table). After
 |---|---|
 | GitHub | repositories, PRs, integration token and provider-aware hooks |
 | Messaging gateway | Telegram, Slack and Microsoft Teams with pairing, dedup, commands and replies |
-| Automation hooks | signed inbound webhooks for scheduled/external runs |
+| Automation hooks | signed inbound webhooks for scheduled/external runs, including first-class Jira/Linear/PagerDuty triggers |
 | n8n | workflow listing and triggering |
 | MCP | admin/user MCP servers, MCP OAuth and the built-in MCP server in `src/OpenWebUI.Mcp` |
 | ACP | stdio host in `src/OpenWebUI.Acp` for editors |
