@@ -1,8 +1,11 @@
 import importlib.util
+import io
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -227,6 +230,55 @@ class SpecStalenessScanTests(unittest.TestCase):
             self.assertEqual(1, len(strict))
             self.assertIn("SPEC-SDD-01", strict[0])
             self.assertEqual([], warnings)
+
+
+class SpecStalenessCliTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.parity = load_parity_module()
+
+    def run_main(self, strict, warnings, argv=None):
+        with (
+            mock.patch.object(self.parity, "validate_pairs", return_value=[]),
+            mock.patch.object(
+                self.parity, "validate_mermaid_pairs", return_value=0
+            ),
+            mock.patch.object(
+                self.parity, "validate_internal_links", return_value=0
+            ),
+            mock.patch.object(
+                self.parity, "validate_endpoint_inventory", return_value=0
+            ),
+            mock.patch.object(self.parity, "validate_stale_markers"),
+            mock.patch.object(
+                self.parity,
+                "scan_spec_staleness",
+                return_value=(strict, warnings),
+            ),
+            redirect_stdout(io.StringIO()) as stdout,
+        ):
+            code = self.parity.main(argv or [])
+        return code, stdout.getvalue()
+
+    def test_warn_only_preserves_strict_failure_exit(self):
+        code, output = self.run_main(["strict finding"], [], ["--warn-only"])
+
+        self.assertEqual(1, code)
+        self.assertIn("FAIL strict finding", output)
+        self.assertNotIn("WARN strict finding", output)
+
+    def test_warn_only_controls_heuristic_warning_visibility(self):
+        code, output = self.run_main([], ["heuristic warning"])
+
+        self.assertEqual(0, code)
+        self.assertNotIn("heuristic warning", output)
+        self.assertIn("0 SPEC staleness warnings", output)
+
+        code, output = self.run_main([], ["heuristic warning"], ["--warn-only"])
+
+        self.assertEqual(0, code)
+        self.assertIn("WARN heuristic warning", output)
+        self.assertIn("1 SPEC staleness warnings", output)
 
 
 if __name__ == "__main__":

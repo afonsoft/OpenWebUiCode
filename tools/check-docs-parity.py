@@ -315,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--warn-only",
         action="store_true",
-        help="report SPEC staleness strict findings as warnings without failing the command",
+        help="also report lower-confidence SPEC staleness heuristics as warnings",
     )
     args = parser.parse_args(argv)
 
@@ -326,14 +326,12 @@ def main(argv: list[str] | None = None) -> int:
     endpoint_count = validate_endpoint_inventory(problems)
     validate_stale_markers(canonical, problems)
     spec_strict, spec_warnings = scan_spec_staleness(ROOT, canonical)
-    if args.warn_only:
-        spec_warnings.extend(spec_strict)
-    else:
-        problems.extend(spec_strict)
+    problems.extend(spec_strict)
+    visible_warnings = spec_warnings if args.warn_only else []
 
-    if spec_warnings:
+    if visible_warnings:
         print("Documentation staleness warnings:")
-        for warning in spec_warnings:
+        for warning in visible_warnings:
             print(f"  WARN {warning}")
 
     if problems:
@@ -348,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{mermaid_count} Mermaid pairs, "
         f"{link_count} internal links, "
         f"{endpoint_count} endpoint groups documented, "
-        f"{len(spec_warnings)} SPEC staleness warnings, "
+        f"{len(visible_warnings)} SPEC staleness warnings, "
         "no configured stale markers"
     )
     return 0

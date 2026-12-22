@@ -392,8 +392,9 @@ fails when a terminal SPEC is referenced as pending/roadmap/planned in living
 documentation. Historical reports and archived SPECs are outside the scan;
 `docs/sdd/specs/spec-*.md` blueprints in `Draft` must not be presented as
 approved or executable. Use `python3 tools/check-docs-parity.py --warn-only`
-for a local audit without turning those findings into failures. When changing
-the checker, run `python3 -m unittest discover -s tests/tools -p 'test_*.py'`.
+to also show lower-confidence heuristic warnings; strict findings still fail.
+When changing the checker, run
+`python3 -m unittest discover -s tests/tools -p 'test_*.py'`.
 
 Index: [architecture/README.md](architecture/README.md) ·
 [pt-BR version](../pt/architecture/README.md).

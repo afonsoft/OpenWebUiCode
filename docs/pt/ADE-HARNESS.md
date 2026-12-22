@@ -389,9 +389,10 @@ O checker também inventaria `.specs/SPEC-*.md` e `docs/specs/SPEC-*.md` e falha
 quando uma SPEC terminal é citada como pendente/roadmap/planejada em documento
 vivo. Relatórios históricos e SPECs arquivadas ficam fora do scan; blueprints
 `docs/sdd/specs/spec-*.md` em `Draft` não podem ser apresentados como aprovados
-ou executáveis. Use `python3 tools/check-docs-parity.py --warn-only` para uma
-auditoria local sem transformar esses achados em falha. Ao alterar o checker,
-rode `python3 -m unittest discover -s tests/tools -p 'test_*.py'`.
+ou executáveis. Use `python3 tools/check-docs-parity.py --warn-only` para exibir
+também alertas heurísticos de baixa confiança; achados strict continuam falhando.
+Ao alterar o checker, rode
+`python3 -m unittest discover -s tests/tools -p 'test_*.py'`.
 
 Índice: [architecture/README.md](architecture/README.md) ·
 [versão en-US](../en/architecture/README.md).
