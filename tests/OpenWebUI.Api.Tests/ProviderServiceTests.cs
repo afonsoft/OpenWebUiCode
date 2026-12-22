@@ -2909,6 +2909,87 @@ public class ProviderServiceTests
     }
 
     [Test]
+    public async Task RunToolLoop_LengthCapCustomizado_UmaContinuacaoDepoisOutputLimit()
+    {
+        // Covers RF-001/RF-002: cap customizado limita a continuação existente
+        // e emite metadata auditável sem conteúdo do modelo.
+        _routes["/chat/completions"] = (200, Sse("bla", "length"), 0);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var notices = new List<ChatPipeline.OutputTruncationNotice>();
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnOutputTruncationAsync: (notice, _) =>
+            {
+                notices.Add(notice);
+                return Task.CompletedTask;
+            });
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance, MaxLengthContinuations: 1)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Message, Does.Contain("output-limit"));
+            Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
+                Is.EqualTo(2));
+            Assert.That(notices, Has.Count.EqualTo(2));
+            Assert.That(notices[0].Round, Is.EqualTo(1));
+            Assert.That(notices[0].Continuation, Is.EqualTo(1));
+            Assert.That(notices[0].MaxContinuations, Is.EqualTo(1));
+            Assert.That(notices[0].FinishReason, Is.EqualTo("length"));
+            Assert.That(notices[0].ContentChars, Is.EqualTo(3));
+            Assert.That(notices[0].WillContinue, Is.True);
+            Assert.That(notices[1].Continuation, Is.EqualTo(1));
+            Assert.That(notices[1].WillContinue, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_LengthCapZero_NaoContinua()
+    {
+        // Covers RF-001/RF-002: zero desliga a continuação sem alterar o
+        // erro fail-closed de output-limit.
+        _routes["/chat/completions"] = (200, Sse("bla", "length"), 0);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var notices = new List<ChatPipeline.OutputTruncationNotice>();
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnOutputTruncationAsync: (notice, _) =>
+            {
+                notices.Add(notice);
+                return Task.CompletedTask;
+            });
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance, MaxLengthContinuations: 0)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Message, Does.Contain("output-limit"));
+            Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
+                Is.EqualTo(1));
+            Assert.That(notices, Has.Count.EqualTo(1));
+            Assert.That(notices[0].Continuation, Is.EqualTo(0));
+            Assert.That(notices[0].MaxContinuations, Is.EqualTo(0));
+            Assert.That(notices[0].WillContinue, Is.False);
+        });
+    }
+
+    [Test]
+    public void ChatPipeline_NormalizeMaxLengthContinuations_ClampaFaixa()
+    {
+        // Covers RF-001: ausente preserva default 3; zero desliga; hard cap 10.
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(null), Is.EqualTo(3));
+            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(-1), Is.EqualTo(0));
+            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(0), Is.EqualTo(0));
+            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(3), Is.EqualTo(3));
+            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(99), Is.EqualTo(10));
+        });
+    }
+
+    [Test]
     public async Task RunToolLoop_ContextOverflow_CompactaComTailProgressivo()
     {
         // 2 overflows (stream+buffered cada) depois 200 — as duas primeiras

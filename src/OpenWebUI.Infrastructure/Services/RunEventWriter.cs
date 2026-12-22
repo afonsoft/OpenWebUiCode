@@ -59,6 +59,12 @@ public sealed class RunEventWriter(
         /// <summary>Transição de objetivo executável da run
         /// (SPEC-20261219-goal-executable).</summary>
         public const string Goal = "goal";
+        /// <summary>Output truncado aceito para continuação automática;
+        /// payload contém apenas metadata/contadores.</summary>
+        public const string OutputTruncationContinued = "output_truncation_continued";
+        /// <summary>Cap de continuações por output truncado exaurido antes
+        /// do erro output-limit; payload contém apenas metadata/contadores.</summary>
+        public const string OutputTruncationExhausted = "output_truncation_exhausted";
     }
 
     /// <summary>Append de um evento com payload já serializado.</summary>

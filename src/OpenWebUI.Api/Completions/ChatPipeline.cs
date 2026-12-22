@@ -438,6 +438,23 @@ public static class ChatPipeline
     public sealed record RoundUsage(
         int Step, int PromptTokens, int CompletionTokens, int? ReasoningTokens);
 
+    /// <summary>Metadata auditável de uma decisão de continuação por
+    /// truncamento de output. Nunca carrega conteúdo do modelo, argumentos
+    /// de tools ou segredos — apenas contadores e tamanhos.</summary>
+    /// <param name="Round">Round 1-based em que o truncamento foi observado.</param>
+    /// <param name="Continuation">Quantidade de continuações consecutivas já usadas neste turno.</param>
+    /// <param name="MaxContinuations">Cap efetivo após default/clamp.</param>
+    /// <param name="FinishReason">Finish reason normalizado reportado pelo provider.</param>
+    /// <param name="ContentChars">Tamanho em chars do trecho truncado, sem copiar o conteúdo.</param>
+    /// <param name="WillContinue">True quando a continuação será injetada; false quando o cap exauriu.</param>
+    public sealed record OutputTruncationNotice(
+        int Round,
+        int Continuation,
+        int MaxContinuations,
+        string? FinishReason,
+        int ContentChars,
+        bool WillContinue);
+
     /// <summary>
     /// Callbacks do loop de tools para streaming/gate
     /// (SPEC-20261007-chat-tool-streaming): <paramref name="OnPhaseAsync"/>
@@ -458,6 +475,12 @@ public static class ChatPipeline
     /// usada para anexar avisos de segurança sem alterar o resultado
     /// estruturado nem bloquear o conteúdo original. Não é chamada para
     /// resultados negados pelo gate.
+    /// </param>
+    /// <param name="OnOutputTruncationAsync">
+    /// Decisão de continuação por output truncado
+    /// (SPEC-20261222-output-continuation-hardening RF-002): emitida
+    /// antes de injetar a continuação ou de falhar com output-limit;
+    /// o payload é apenas metadata, nunca conteúdo do modelo.
     /// </param>
     public sealed record ToolLoopCallbacks(
         Func<string, string?, CancellationToken, Task>? OnPhaseAsync = null,
@@ -564,7 +587,8 @@ public static class ChatPipeline
         /// permite o encerramento.
         /// </summary>
         Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null,
-        Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null);
+        Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null,
+        Func<OutputTruncationNotice, CancellationToken, Task>? OnOutputTruncationAsync = null);
 
     /// <summary>
     /// Loop de tool calling: chama o modelo com tools até resposta final
@@ -575,6 +599,9 @@ public static class ChatPipeline
     /// resultado (runs desacopladas emitem no SSE; o endpoint legado passa
     /// null — tools invisíveis lá).
     /// </summary>
+    /// <param name="MaxLengthContinuations">Cap opcional de continuações
+    /// por output truncado; null preserva o default operacional e valores
+    /// efetivos passam por clamp.</param>
     public sealed record ToolLoopOptions(
         ToolLoopCallbacks? Callbacks = null,
         BuiltinToolContext? BuiltinContext = null,
@@ -583,7 +610,8 @@ public static class ChatPipeline
         int? MaxSteps = null,
         int MaxParallelTools = 4,
         RunLoopCheckpoint? Resume = null,
-        TimeSpan? ToolProgressInterval = null);
+        TimeSpan? ToolProgressInterval = null,
+        int? MaxLengthContinuations = null);
 
     /// <summary>
     /// Executa a operação de ferramenta loop de forma assíncrona.
@@ -602,6 +630,8 @@ public static class ChatPipeline
         var log = options?.Log;
         var maxSteps = options?.MaxSteps;
         var maxParallelTools = options?.MaxParallelTools ?? 4;
+        var maxLengthContinuations =
+            NormalizeMaxLengthContinuations(options?.MaxLengthContinuations);
         var resume = options?.Resume;
         // Teto global default do tool loop: efetivamente ilimitado — a
         // run só para por decisão do modelo, por `steps:` explícito do
@@ -616,7 +646,7 @@ public static class ChatPipeline
 
         // SPEC-20261016-provider-resilience: retry com backoff nas chamadas
         // de completion (RF-001/005), continuação em finish=length (RF-003,
-        // até 3 seguidas) e overflow → compact → retry com tail progressivo
+        // cap configurável com default 3) e overflow → compact → retry com tail progressivo
         // 70%/50%/35% (RF-004, até 3x por run).
         while (state.Round < maxRounds)
         {
@@ -654,11 +684,12 @@ public static class ChatPipeline
 
 
             // RF-003: resposta truncada (finish_reason=length) recebe um
-            // pedido sintético de continuação e o loop segue — até 3
-            // continuações seguidas, depois erro output-limit. O texto
+            // pedido sintético de continuação e o loop segue — até o cap
+            // configurado (default 3), depois erro output-limit. O texto
             // truncado vai como mensagem assistant para o modelo completar
             // sem repetir; só conta quando não há tool calls.
-            if (await TryLengthContinuationAsync(state, step, callbacks, log, ct))
+            if (await TryLengthContinuationAsync(
+                state, step, callbacks, log, maxLengthContinuations, ct))
             {
                 continue;
             }
@@ -828,7 +859,14 @@ public static class ChatPipeline
         RegexDefaults.MatchTimeout);
     // Continuações sintéticas de resposta truncada (finish_reason=length)
     // antes do erro output-limit (SPEC-20261016-provider-resilience RF-003).
-    private const int MaxLengthContinuations = 3;
+    private const int DefaultMaxLengthContinuations = 3;
+    private const int HardMaxLengthContinuations = 10;
+
+    /// <summary>Normaliza o cap de continuações: ausente/inválido preserva
+    /// o default histórico; zero desliga; o hard cap evita loops excessivos.</summary>
+    internal static int NormalizeMaxLengthContinuations(int? maxContinuations) =>
+        Math.Clamp(maxContinuations ?? DefaultMaxLengthContinuations,
+            0, HardMaxLengthContinuations);
 
     /// <summary>Estado mutável compartilhado do tool loop — janela,
     /// tail de tools, contadores de continuação e o request (reescrito
@@ -1152,35 +1190,53 @@ public static class ChatPipeline
     }
 
     /// <summary>RF-003: resposta truncada (finish_reason=length) recebe um
-    /// pedido sintético de continuação e o loop segue — até 3
-    /// continuações seguidas, depois erro output-limit. O texto truncado
+    /// pedido sintético de continuação e o loop segue — até o cap
+    /// configurado (default 3), depois erro output-limit. O texto truncado
     /// vai como mensagem assistant para o modelo completar sem repetir;
     /// só conta quando não há tool calls.</summary>
     private static async Task<bool> TryLengthContinuationAsync(
         ToolLoopMutable state, ProviderCompletion step,
         ToolLoopCallbacks? callbacks,
-        Microsoft.Extensions.Logging.ILogger? log, CancellationToken ct)
+        Microsoft.Extensions.Logging.ILogger? log,
+        int maxLengthContinuations, CancellationToken ct)
     {
         if (!ProviderRetryPolicy.IsLengthFinish(step.FinishReason)
             || step.ToolCalls.Count != 0)
         {
             return false;
         }
-        if (state.LengthContinuations >= MaxLengthContinuations)
+
+        var round = state.Round + 1;
+        var content = step.Content;
+        var contentChars = content.Length;
+        if (state.LengthContinuations >= maxLengthContinuations)
         {
+            if (callbacks?.OnOutputTruncationAsync is { } exhausted)
+            {
+                await exhausted(new OutputTruncationNotice(
+                    round, state.LengthContinuations, maxLengthContinuations,
+                    step.FinishReason, contentChars, WillContinue: false), ct);
+            }
             throw new InvalidOperationException(
                 "output-limit: a resposta do modelo continua truncada "
-                + $"após {MaxLengthContinuations} continuações.");
+                + $"após {maxLengthContinuations} continuações.");
         }
+
         state.LengthContinuations++;
-        state.ContinuedAnswer.Append(step.Content);
+        if (callbacks?.OnOutputTruncationAsync is { } continued)
+        {
+            await continued(new OutputTruncationNotice(
+                round, state.LengthContinuations, maxLengthContinuations,
+                step.FinishReason, contentChars, WillContinue: true), ct);
+        }
+        state.ContinuedAnswer.Append(content);
         log?.LogWarning(
             "Round {Round} truncado (finish_reason={FinishReason}) — "
             + "continuação automática {N}/{Max} injetada.",
-            state.Round + 1, step.FinishReason,
-            state.LengthContinuations, MaxLengthContinuations);
+            round, step.FinishReason,
+            state.LengthContinuations, maxLengthContinuations);
         var truncatedAssistant = new ChatCompletionMessage(
-            RoleAssistant, step.Content);
+            RoleAssistant, content);
         state.Messages.Add(truncatedAssistant);
         state.ToolMessages.Add(truncatedAssistant);
         var continuePrompt = new ChatCompletionMessage(

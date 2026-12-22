@@ -382,7 +382,14 @@ ou digitadas diretamente:
   reiniciada adote runs órfãs em vez de abandoná-las (`run-recovery`).
 - **Resiliência de provider** — retry com backoff em falhas transientes,
   continuação automática em `finish_reason=length` e recuperação de
-  context-overflow (encolher e retentar) dentro do pipeline da run.
+  context-overflow (encolher e retentar) dentro do pipeline da run. O cap de
+  continuações consecutivas é configurável por
+  `AgentLoop__MaxLengthContinuations` (default `3`; `0` desliga; valores são
+  limitados ao intervalo `0..10`; valor ausente/inválido cai no default).
+  Cada decisão grava evento durável
+  `output_truncation_continued` ou `output_truncation_exhausted` com apenas
+  metadata (`round`, `continuation`, `maxContinuations`, `finishReason`,
+  `contentChars`) — nunca conteúdo do modelo, argumentos de tools ou secrets.
 - **Tool calls em paralelo** — tools marcadas `SafeInParallel` executam em
   concorrência numa mesma rodada do provider; tools inseguras seguem seriais.
 - **Passos por agente + uso/custo** — runs expõem feed de passos por agente,
