@@ -2,16 +2,17 @@
 """Drift guard for the bilingual documentation structure.
 
 Validates the living pt-BR/en-US documentation pairs, reciprocal language
-links, heading-count parity, simple internal Markdown links, endpoint inventory
-coverage in the API references, and a small configured set of known-stale
-statements. Historical point-in-time reports are intentionally not required to
-be bilingual.
+links, heading-count parity, required architecture Mermaid source pairs, simple
+internal Markdown links, endpoint inventory coverage in the API references, and
+a small configured set of known-stale statements. Historical point-in-time
+reports are intentionally not required to be bilingual.
 
 Uso: python3 tools/check-docs-parity.py  (exit 0 = OK, 1 = drift)
 """
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -39,6 +40,22 @@ REQUIRED_PAIRS: tuple[tuple[str, str], ...] = (
     ("ADE-HARNESS.md", "ADE-HARNESS.md"),
     ("COMANDOS-SLASH.md", "SLASH-COMMANDS.md"),
     ("PROMPT-VARIANTS.md", "PROMPT-VARIANTS.md"),
+    ("architecture/README.md", "architecture/README.md"),
+    ("architecture/architecture.md", "architecture/architecture.md"),
+    ("architecture/AD-0001-clean-architecture.md", "architecture/AD-0001-clean-architecture.md"),
+    ("architecture/AD-0002-sqlite-ef-migrations.md", "architecture/AD-0002-sqlite-ef-migrations.md"),
+    ("architecture/AD-0003-server-held-secrets.md", "architecture/AD-0003-server-held-secrets.md"),
+    ("architecture/AD-0004-realtime-signalr.md", "architecture/AD-0004-realtime-signalr.md"),
+    ("architecture/AD-0005-client-side-media-exec.md", "architecture/AD-0005-client-side-media-exec.md"),
+    ("architecture/AD-0006-run-failure-visibility.md", "architecture/AD-0006-run-failure-visibility.md"),
+)
+
+REQUIRED_MERMAID: tuple[str, ...] = (
+    "openwebui_flow_ci-pipeline.mmd",
+    "openwebui_flow_client-boot.mmd",
+    "openwebui_flow_deploy.mmd",
+    "openwebui_flow_system-overview.mmd",
+    "openwebui_sequence_chat-rag-tools.mmd",
 )
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
@@ -84,10 +101,12 @@ def validate_pairs(problems: list[str]) -> list[Path]:
 
         pt_text = pt.read_text(encoding="utf-8")
         en_text = en.read_text(encoding="utf-8")
-        if f"../en/{en_name}" not in pt_text[:2000]:
-            problems.append(f"{rel(pt)}: missing reciprocal link to ../en/{en_name}")
-        if f"../pt/{pt_name}" not in en_text[:2000]:
-            problems.append(f"{rel(en)}: missing reciprocal link to ../pt/{pt_name}")
+        pt_link = os.path.relpath(en, start=pt.parent)
+        en_link = os.path.relpath(pt, start=en.parent)
+        if pt_link not in pt_text[:2000]:
+            problems.append(f"{rel(pt)}: missing reciprocal link to {pt_link}")
+        if en_link not in en_text[:2000]:
+            problems.append(f"{rel(en)}: missing reciprocal link to {en_link}")
 
         pt_headings = len(HEADING_RE.findall(pt_text))
         en_headings = len(HEADING_RE.findall(en_text))
@@ -97,6 +116,25 @@ def validate_pairs(problems: list[str]) -> list[Path]:
                 f"({pt_headings} != {en_headings})"
             )
     return canonical
+
+
+def validate_mermaid_pairs(problems: list[str]) -> int:
+    checked = 0
+    for name in REQUIRED_MERMAID:
+        pt = PT / "architecture" / name
+        en = EN / "architecture" / name
+        checked += 1
+        if not pt.exists():
+            problems.append(f"{rel(pt)}: required pt-BR Mermaid source is missing")
+            continue
+        if not en.exists():
+            problems.append(f"{rel(en)}: required en-US Mermaid source is missing")
+            continue
+        pt_kind = pt.read_text(encoding="utf-8").lstrip().split(None, 1)[0]
+        en_kind = en.read_text(encoding="utf-8").lstrip().split(None, 1)[0]
+        if pt_kind != en_kind:
+            problems.append(f"{rel(pt)} / {rel(en)}: Mermaid diagram kind drift ({pt_kind} != {en_kind})")
+    return checked
 
 
 def validate_internal_links(problems: list[str]) -> int:
@@ -145,6 +183,7 @@ def validate_stale_markers(paths: list[Path], problems: list[str]) -> None:
 def main() -> int:
     problems: list[str] = []
     canonical = validate_pairs(problems)
+    mermaid_count = validate_mermaid_pairs(problems)
     link_count = validate_internal_links(problems)
     endpoint_count = validate_endpoint_inventory(problems)
     validate_stale_markers(canonical, problems)
@@ -158,6 +197,7 @@ def main() -> int:
     print(
         "OK: "
         f"{len(REQUIRED_PAIRS)} bilingual pairs, "
+        f"{mermaid_count} Mermaid pairs, "
         f"{link_count} internal links, "
         f"{endpoint_count} endpoint groups documented, "
         "no configured stale markers"

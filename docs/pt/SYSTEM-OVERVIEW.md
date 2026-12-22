@@ -33,7 +33,7 @@ Acp/Mcp ──▶ Api/Infrastructure (integração externa)
 | `src/` | Projetos .NET (`Domain`, `Application`, `Infrastructure`, `Api`, `Client`, `Acp`, `Mcp`) |
 | `tests/` | `OpenWebUI.Api.Tests` e `OpenWebUI.Client.Tests` (NUnit/bUnit) |
 | `docs/pt/` + `docs/en/` | documentação viva bilíngue do sistema |
-| `docs/architecture/` | arquitetura, ADRs e diagramas |
+| `docs/pt/architecture/` + `docs/en/architecture/` | arquitetura, ADRs e diagramas bilíngues; `docs/architecture/` preserva redirects e artefato archify |
 | `docs/specs/` | SPECs entregues |
 | `.claude/` | harness de agentes (rules, agents, skills, memory) |
 | `.devin/` | `blueprint.yaml`, `config.json`, `skills/` (catálogo afonsoft/skills) |
@@ -75,10 +75,11 @@ Primeiro usuário registrado vira admin — ou semeado no primeiro boot via `ADM
 | ADE/Harness | [pt/ADE-HARNESS.md](./ADE-HARNESS.md) | [en/ADE-HARNESS.md](../en/ADE-HARNESS.md) |
 | Slash commands | [pt/COMANDOS-SLASH.md](./COMANDOS-SLASH.md) | [en/SLASH-COMMANDS.md](../en/SLASH-COMMANDS.md) |
 | Variantes de prompt | [pt/PROMPT-VARIANTS.md](./PROMPT-VARIANTS.md) | [en/PROMPT-VARIANTS.md](../en/PROMPT-VARIANTS.md) |
+| Arquitetura/ADRs | [pt/architecture/README.md](./architecture/README.md) | [en/architecture/README.md](../en/architecture/README.md) |
 
 ## Referências auxiliares
 
 - [dockerhub/overview.md](../dockerhub/overview.md) — overview publicado na página do Docker Hub
-- [../architecture/architecture.md](../architecture/architecture.md) — arquitetura e diagramas (atualmente pt-BR; candidato prioritário a tradução futura)
+- [architecture/architecture.md](architecture/architecture.md) — arquitetura e diagramas em pt-BR; versão en-US em [../en/architecture/architecture.md](../en/architecture/architecture.md)
 - [../specs/](../specs/) — SPECs entregues
 - [../qa/test-plan-repo-wiki.md](../qa/test-plan-repo-wiki.md), [../perf/loadtest-2026-10-10.md](../perf/loadtest-2026-10-10.md) — relatórios pontuais/históricos

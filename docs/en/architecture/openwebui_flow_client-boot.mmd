@@ -1,0 +1,34 @@
+flowchart TD
+    IDX["index.html<br/>(defer scripts · meta description<br/>96px splash · no xterm at boot)"]
+    IDX --> BOOT["js/boot.js<br/>(autostart=false — manual boot)"]
+    IDX --> CSS["css/tailwind.css<br/>(generated and committed Tailwind v4)"]
+
+    BOOT --> FA{"asset _framework/*<br/>has .js extension?"}
+    FA -->|"yes (.js)"| DIR["GET /_framework/*<br/>(MapStaticAssets + fingerprint)"]
+    FA -->|"no (.dat/.wasm/…)"| MIR["GET /framework-assets/{stem}/{ext}<br/>(mirror without original extension)<br/>?enc=b64 anti-sniffing fallback"]
+
+    DIR --> WASM["blazor.webassembly.js<br/>→ dotnet.wasm → *.dll"]
+    MIR --> WASM
+
+    WASM --> ROUTER["App.razor / Router<br/>FocusOnNavigate → h1[tabindex=-1]"]
+    I18N["i18n/{lang}.json<br/>(8 locales · loaded at boot<br/>switch without reload)"] --> ROUTER
+    ROUTER --> READY["✅ interactive UI"]
+
+    subgraph Lazy["Lazy on demand (outside boot)"]
+        XT["terminal.js → xterm.js<br/>(only when opening TerminalView)"]
+        PY["py-worker.js → Pyodide WASM<br/>(only when executing Python)"]
+        SW["service-worker.js<br/>shell cache (PWA)"]
+    end
+    READY -.-> Lazy
+
+    BOOT -->|fatal failure| ERR["boot error-ui<br/>(localized en/pt copy)"]
+
+    classDef boot fill:#90EE90,stroke:#333,stroke-width:2px,color:#145A32
+    classDef mirror fill:#FFD700,stroke:#333,stroke-width:2px,color:#5C4400
+    classDef lazy fill:#E6E6FA,stroke:#333,stroke-width:2px,color:#3B2E7A
+    classDef err fill:#FFB6C1,stroke:#DC143C,stroke-width:2px,color:#4A0E1B
+
+    class IDX,BOOT,CSS,WASM,ROUTER,READY boot
+    class FA,DIR,MIR,I18N mirror
+    class Lazy,XT,PY,SW lazy
+    class ERR err
