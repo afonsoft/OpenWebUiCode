@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-docs-staleness-checker` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -121,12 +121,12 @@ Exit codes: `0` sem strict drift; `1` com strict drift; `2` uso/configuração i
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** uma SPEC terminal arquivada **when** `features.md` a lista em seção “pendente/roadmap” **then** o checker falha com arquivo/linha e status terminal.
-- [ ] **Given** o mesmo identificador de SPEC **when** o texto diz “entregue/implementado” em seção implemented **then** o checker não falha.
-- [ ] **Given** relatório histórico datado **when** menciona SPECs antigas como planejadas **then** não há falha por escopo/allowlist.
-- [ ] **Given** blueprint `docs/sdd/specs` em Draft **when** docs vivos o chamam de SPEC aprovada/executável **then** o checker falha ou alerta conforme severidade configurada.
-- [ ] **Given** fixture negativa válida **when** testes da ferramenta rodam **then** nenhum falso positivo é reportado.
-- [ ] **Given** o repositório atual **when** o checker executa **then** retorna verde após correções documentais existentes.
+- [x] **Given** uma SPEC terminal arquivada **when** `features.md` a lista em seção “pendente/roadmap” **then** o checker falha com arquivo/linha e status terminal.
+- [x] **Given** o mesmo identificador de SPEC **when** o texto diz “entregue/implementado” em seção implemented **then** o checker não falha.
+- [x] **Given** relatório histórico datado **when** menciona SPECs antigas como planejadas **then** não há falha por escopo/allowlist.
+- [x] **Given** blueprint `docs/sdd/specs` em Draft **when** docs vivos o chamam de SPEC aprovada/executável **then** o checker falha ou alerta conforme severidade configurada.
+- [x] **Given** fixture negativa válida **when** testes da ferramenta rodam **then** nenhum falso positivo é reportado.
+- [x] **Given** o repositório atual **when** o checker executa **then** retorna verde após correções documentais existentes.
 
 **Edge cases:**
 
@@ -141,13 +141,13 @@ Exit codes: `0` sem strict drift; `1` com strict drift; `2` uso/configuração i
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Discovery:** comparar parsing atual de `check-docs-parity.py` e `check-spec-status.py`; decidir extração compartilhada mínima.
-- [ ] **T2 — Inventory:** implementar parser/inventário canonical com testes.
-- [ ] **T3 — Rules:** implementar detecção strict high-confidence e allowlist.
-- [ ] **T4 — SDD blueprints:** classificar Draft blueprints sem misturar lifecycle.
-- [ ] **T5 — Fixtures/tests:** criar testes positivos/negativos isolados.
-- [ ] **T6 — Docs bilíngues:** documentar uso, escopo e limitações.
-- [ ] **T7 — Validation:** rodar checker atual, testes Python, `check-spec-status.py`, `git diff --check` e PR.
+- [x] **T1 — Discovery:** comparar parsing atual de `check-docs-parity.py` e `check-spec-status.py`; decidir extração compartilhada mínima.
+- [x] **T2 — Inventory:** implementar parser/inventário canonical com testes.
+- [x] **T3 — Rules:** implementar detecção strict high-confidence e allowlist.
+- [x] **T4 — SDD blueprints:** classificar Draft blueprints sem misturar lifecycle.
+- [x] **T5 — Fixtures/tests:** criar testes positivos/negativos isolados.
+- [x] **T6 — Docs bilíngues:** documentar uso, escopo e limitações.
+- [x] **T7 — Validation:** rodar checker atual, testes Python, `check-spec-status.py`, `git diff --check` e PR.
 
 **7.1 Validation strategy by type/stack**
 
@@ -165,16 +165,28 @@ Exit codes: `0` sem strict drift; `1` com strict drift; `2` uso/configuração i
 
 ## 9. Definition of Done
 
-- [ ] Inventário de SPECs implementado e testado.
-- [ ] Regras strict e allowlist implementadas.
-- [ ] Fixtures positivas/negativas passam.
-- [ ] Checker verde no repositório atual.
-- [ ] Documentação pt-BR/en-US atualizada.
-- [ ] Nenhuma alteração em workflows/CI.
+- [x] Inventário de SPECs implementado e testado.
+- [x] Regras strict e allowlist implementadas.
+- [x] Fixtures positivas/negativas passam.
+- [x] Checker verde no repositório atual.
+- [x] Documentação pt-BR/en-US atualizada.
+- [x] Nenhuma alteração em workflows/CI.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR.
 
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1010 (commit squash `91123f07`): `tools/check-docs-parity.py` agora constrói inventário canonical de `.specs/SPEC-*.md` e `docs/specs/SPEC-*.md`, compartilha parsing/terminalidade com `tools/check-spec-status.py` via `tools/spec_status_inventory.py` e falha em referências high-confidence a SPECs terminais ainda apresentadas como pendentes/roadmap/planejadas em documentos vivos bilíngues.
+- O scan cobre os pares bilíngues obrigatórios já governados pelo checker documental. `docs/specs/`, `docs/sdd/specs/`, `docs/qa/` e `docs/perf/` ficam explicitamente fora do escopo de living product docs com justificativas versionadas em `STALENESS_EXCLUDED_ZONES`; nomes duplicados entre active/archive são strict failures. Headers `Status` ausentes continuam delegados ao `check-spec-status.py`.
+- Blueprints `docs/sdd/specs/spec-*.md` são classificados separadamente das SPECs executáveis: referências que apresentem blueprint `Draft` como aprovado/executável são strict failures; wording ambíguo de implementação vira warning heurístico somente visível com `--warn-only`. O modo `--warn-only` não rebaixa achados strict, preservando exit `1` para drift high-confidence.
+- Mensagens de drift incluem arquivo, linha, identificador e status terminal/Draft. Uso inválido da CLI retorna exit `2`; não há dependência Python externa nem alteração de workflow/CI.
+- `tests/tools/test_check_docs_parity.py` adiciona 16 fixtures isoladas cobrindo inventário, parsing dos três formatos de status, duplicidade active/archive, SPEC terminal em seção pendente, texto entregue/implementado, link neutro, menção histórica “antes pendente, hoje entregue”, blueprint Draft aprovado/executável, aliases `SPEC-SDD-01`/`spec-01`, warning ambíguo, blueprint explicitamente Draft, zona histórica excluída e composição da CLI.
+- Documentação operacional bilíngue atualizada em `docs/pt/ADE-HARNESS.md`, `docs/en/ADE-HARNESS.md`, `docs/pt/CI-CD.md` e `docs/en/CI-CD.md` com escopo, modo `--warn-only` e comando de testes.
+- Validação local antes do merge: 16/16 testes Python, `check-docs-parity` default e `--warn-only` verdes com 22 pares bilíngues/5 pares Mermaid/236 links/73 grupos de endpoints, `check-spec-status` verde, sintaxe Python válida, exit 2 para argumento inválido e `git diff --check` limpo. Uma referência temporária injetada em `docs/pt/features.md` a uma SPEC terminal em roadmap falhou com arquivo/linha/status inclusive em `--warn-only` e foi restaurada.
+- Validação final do PR #1010: CI 23 verdes, 0 falhas, 2 skips; Qodana/Qodana Community sem novos problemas; Devin Review sem achados.
+- Permanecem fora desta entrega, por escopo: gate obrigatório em CI, scan de documentos fora dos pares bilíngues obrigatórios sem opt-in futuro, reescrita automática de docs, inferência semântica por LLM e implementação dos blueprints arquiteturais `docs/sdd/specs/spec-01…05`.
+
 ## Open Questions / Pending Ambiguity
 
-- A regra para blueprints `docs/sdd/specs` deve ser strict ou warn-only inicialmente? Recomendação: strict quando a doc os chamar explicitamente de aprovados/executáveis; warn-only para menções ambíguas.
-- O inventário deve ser compartilhado com `check-spec-status.py` em módulo comum ou duplicado minimamente? Recomendação: módulo comum pequeno se não aumentar complexidade; caso contrário duplicar parsing simples com testes.
+- ~~A regra para blueprints `docs/sdd/specs` deve ser strict ou warn-only inicialmente?~~ Resolvido: strict quando a documentação os chama explicitamente de aprovados/executáveis; warning heurístico apenas para wording ambíguo e somente visível com `--warn-only`.
+- ~~O inventário deve ser compartilhado com `check-spec-status.py` em módulo comum ou duplicado minimamente?~~ Resolvido: módulo comum pequeno `tools/spec_status_inventory.py`, com testes de parsing/inventário e sem duplicar a classificação terminal.

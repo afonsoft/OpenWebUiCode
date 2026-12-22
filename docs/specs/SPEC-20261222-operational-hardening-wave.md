@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-operational-hardening-wave` |
 | Ticket | N/A |
-| Status | `Draft` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -131,12 +131,12 @@ Não aplicável a esta SPEC de coordenação. Contratos concretos pertencem às 
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** as cinco SPECs filhas **when** a onda é planejada **then** cada uma tem ordem/dependência explícita e nenhuma é implementada sem aprovação.
-- [ ] **Given** `external-trigger-templates` **when** aprovada **then** seu tratamento de signing secrets é compatível com a decisão server-only/criptografia registrada.
-- [ ] **Given** `pr-review-inline-comments` **when** implementada **then** nenhuma chamada usa `APPROVE` ou `REQUEST_CHANGES`.
-- [ ] **Given** `architecture-docs-bilingual` e `docs-staleness-checker-coverage` **when** ambas terminam **then** o checker cobre a estrutura final sem regras transitórias ambíguas.
-- [ ] **Given** o fim da onda **when** guards locais rodam **then** `check-spec-status.py` e `check-docs-parity.py` estão verdes.
-- [ ] **Given** `docs/sdd/specs` **when** consultados durante a onda **then** são usados apenas como referência e não viram implementação implícita.
+- [x] **Given** as cinco SPECs filhas **when** a onda é planejada **then** cada uma tem ordem/dependência explícita e nenhuma é implementada sem aprovação.
+- [x] **Given** `external-trigger-templates` **when** aprovada **then** seu tratamento de signing secrets é compatível com a decisão server-only/criptografia registrada.
+- [x] **Given** `pr-review-inline-comments` **when** implementada **then** nenhuma chamada usa `APPROVE` ou `REQUEST_CHANGES`.
+- [x] **Given** `architecture-docs-bilingual` e `docs-staleness-checker-coverage` **when** ambas terminam **then** o checker cobre a estrutura final sem regras transitórias ambíguas.
+- [x] **Given** o fim da onda **when** guards locais rodam **then** `check-spec-status.py` e `check-docs-parity.py` estão verdes.
+- [x] **Given** `docs/sdd/specs` **when** consultados durante a onda **then** são usados apenas como referência e não viram implementação implícita.
 
 **Edge cases:**
 
@@ -150,13 +150,13 @@ Não aplicável a esta SPEC de coordenação. Contratos concretos pertencem às 
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Reconcile drafts:** ajustar as SPECs filhas para refletir as invariantes desta onda, especialmente signing secrets.
-- [ ] **T2 — User approval:** apresentar a onda e as SPECs filhas para aprovação explícita antes de implementação.
-- [ ] **T3 — Security foundation:** executar `secrets-vault-server-only-scope` como primeira fatia de produto quando aprovada.
-- [ ] **T4 — Integrations/features:** executar `external-trigger-templates` e/ou `pr-review-inline-comments` conforme aprovação/dependências.
-- [ ] **T5 — Documentation structure:** executar `architecture-docs-bilingual`.
-- [ ] **T6 — Drift prevention:** executar `docs-staleness-checker-coverage` sobre a estrutura final.
-- [ ] **T7 — Bookkeeping:** arquivar SPECs entregues, validar guards e atualizar documentação de status.
+- [x] **T1 — Reconcile drafts:** ajustar as SPECs filhas para refletir as invariantes desta onda, especialmente signing secrets.
+- [x] **T2 — User approval:** apresentar a onda e as SPECs filhas para aprovação explícita antes de implementação.
+- [x] **T3 — Security foundation:** executar `secrets-vault-server-only-scope` como primeira fatia de produto quando aprovada.
+- [x] **T4 — Integrations/features:** executar `external-trigger-templates` e/ou `pr-review-inline-comments` conforme aprovação/dependências.
+- [x] **T5 — Documentation structure:** executar `architecture-docs-bilingual`.
+- [x] **T6 — Drift prevention:** executar `docs-staleness-checker-coverage` sobre a estrutura final.
+- [x] **T7 — Bookkeeping:** arquivar SPECs entregues, validar guards e atualizar documentação de status.
 
 **7.1 Validation strategy by type/stack**
 
@@ -174,16 +174,26 @@ Não aplicável a esta SPEC de coordenação. Contratos concretos pertencem às 
 
 ## 9. Definition of Done
 
-- [ ] Todas as cinco SPECs filhas entregues ou explicitamente canceladas/replanejadas.
-- [ ] Nenhuma credencial nova persistida em plaintext operacional.
-- [ ] Documentação pt/en consistente com o estado entregue.
-- [ ] Checker de staleness integrado à estrutura final.
-- [ ] SPECs terminais arquivadas corretamente.
-- [ ] Guards locais verdes.
+- [x] Todas as cinco SPECs filhas entregues ou explicitamente canceladas/replanejadas.
+- [x] Nenhuma credencial nova persistida em plaintext operacional.
+- [x] Documentação pt/en consistente com o estado entregue.
+- [x] Checker de staleness integrado à estrutura final.
+- [x] SPECs terminais arquivadas corretamente.
+- [x] Guards locais verdes.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0 and archive this coordination SPEC.
 
+## Delivered
+
+- Onda concluída como Epic de coordenação: as cinco SPECs filhas foram implementadas na ordem aprovada e arquivadas em `docs/specs/` — vault server-only (#1001, bookkeeping #1002), triggers first-class Jira/Linear/PagerDuty (#1003/#1004, bookkeeping #1005), inline PR review comments (#1006, bookkeeping #1007), arquitetura bilíngue (#1008, bookkeeping #1009) e checker de staleness documental (#1010, arquivado neste PR).
+- A dependência de segurança foi respeitada: o vault server-only mergeou antes dos triggers externos; hooks first-class gravam signing secrets novos somente por referência server-only/criptografada e rejeitam fallback plaintext legado para esses providers. Nenhum blueprint `docs/sdd/specs/spec-01…05` virou implementação implícita.
+- A expansão de PR review permaneceu estritamente read-only/auditoria mais Pull Request Review formal `COMMENT`; `APPROVE`, `REQUEST_CHANGES`, autofix, push, merge e mutations de branch ficaram fora do fluxo entregue.
+- A estrutura final de arquitetura bilíngue foi concluída antes do checker de staleness; o checker agora cobre os 22 pares bilíngues obrigatórios, o inventário canonical de SPECs e a classificação separada dos blueprints SDD Draft.
+- `docs/pt/features.md` e `docs/en/features.md` refletem o estado final user-facing: vault server-only/criptografado, triggers Jira/Linear/PagerDuty, PR review com inline comments opt-in e demais capacidades entregues; documentação operacional pt/en foi atualizada pelas SPECs filhas.
+- Validação integrada antes deste arquivamento: `check-spec-status.py` verde com 1 SPEC em voo/328 arquivadas imediatamente antes de arquivar esta Epic, `check-docs-parity.py` verde com 22 pares bilíngues, 5 pares Mermaid, 236 links internos, 73 grupos de endpoints e 0 warnings de staleness. Não houve alteração em `.github/workflows/` nesta onda.
+- Permanecem fora desta onda, por escopo/decisão: sandbox/outposts/remote execution, implementação dos blueprints arquiteturais `spec-01…05`, gates novos de CI, criação automática de GitHub Issues e execução de evals pagas.
+
 ## Open Questions / Pending Ambiguity
 
-- Esta SPEC deve ser tratada como Epic long-lived ou como documento de sequenciamento que vira `Done` quando as filhas forem aprovadas/executadas? Recomendação: Epic long-lived, arquivada somente após o último filho.
-- A aprovação da onda deve aprovar todas as filhas nominalmente ou apenas a ordem/gates? Recomendação: aprovar primeiro a ordem/gates; cada filha ainda recebe aprovação individual antes de código.
+- ~~Esta SPEC deve ser tratada como Epic long-lived ou como documento de sequenciamento que vira `Done` quando as filhas forem aprovadas/executadas?~~ Resolvido: tratada como Epic long-lived e arquivada somente após a entrega/arquivamento do último filho.
+- ~~A aprovação da onda deve aprovar todas as filhas nominalmente ou apenas a ordem/gates?~~ Resolvido: a aprovação explícita da onda cobriu as cinco filhas nominalmente e a ordem/gates; a execução ocorreu em PRs separados com validação verde.
