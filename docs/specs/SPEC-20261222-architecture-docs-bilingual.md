@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-architecture-docs-bilingual` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -141,12 +141,12 @@ Não aplicável; mudança documental/estrutural.
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um leitor pt-BR **when** abre `docs/pt/architecture/README.md` **then** encontra ADRs, diagramas e link para versão en-US.
-- [ ] **Given** um leitor en-US **when** abre `docs/en/architecture/README.md` **then** encontra o mesmo inventário estrutural e link para pt-BR.
-- [ ] **Given** link antigo `docs/architecture/architecture.md` **when** resolvido no repositório **then** não está quebrado e leva ao conteúdo canônico adequado.
-- [ ] **Given** `architecture.md` en-US **when** comparado ao pt-BR **then** cobre as mesmas seções/decisões sem alteração conceitual.
-- [ ] **Given** os `.mmd` **when** inspecionados **then** seguem uma estratégia consistente de idioma/paridade.
-- [ ] **Given** o checker documental **when** executado **then** inclui os pares de arquitetura e retorna verde.
+- [x] **Given** um leitor pt-BR **when** abre `docs/pt/architecture/README.md` **then** encontra ADRs, diagramas e link para versão en-US.
+- [x] **Given** um leitor en-US **when** abre `docs/en/architecture/README.md` **then** encontra o mesmo inventário estrutural e link para pt-BR.
+- [x] **Given** link antigo `docs/architecture/architecture.md` **when** resolvido no repositório **then** não está quebrado e leva ao conteúdo canônico adequado.
+- [x] **Given** `architecture.md` en-US **when** comparado ao pt-BR **then** cobre as mesmas seções/decisões sem alteração conceitual.
+- [x] **Given** os `.mmd` **when** inspecionados **then** seguem uma estratégia consistente de idioma/paridade.
+- [x] **Given** o checker documental **when** executado **then** inclui os pares de arquitetura e retorna verde.
 
 **Edge cases:**
 
@@ -160,13 +160,13 @@ Não aplicável; mudança documental/estrutural.
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Inventory/decision:** confirmar inventário e escolher estratégia de redirect + `.mmd` + archify.
-- [ ] **T2 — Move/canonical structure:** criar `docs/pt/architecture` preservando conteúdo e stubs legados.
-- [ ] **T3 — Translation:** criar `docs/en/architecture` para README, architecture e ADRs.
-- [ ] **T4 — Diagrams/runtime:** aplicar estratégia `.mmd` e archify.
-- [ ] **T5 — Links/checker:** atualizar links, SYSTEM-OVERVIEW e `check-docs-parity.py`.
-- [ ] **T6 — Validation:** rodar checker, link validation, `git diff --check` e revisar amostras renderizadas.
-- [ ] **T7 — PR:** abrir PR documental.
+- [x] **T1 — Inventory/decision:** confirmar inventário e escolher estratégia de redirect + `.mmd` + archify.
+- [x] **T2 — Move/canonical structure:** criar `docs/pt/architecture` preservando conteúdo e stubs legados.
+- [x] **T3 — Translation:** criar `docs/en/architecture` para README, architecture e ADRs.
+- [x] **T4 — Diagrams/runtime:** aplicar estratégia `.mmd` e archify.
+- [x] **T5 — Links/checker:** atualizar links, SYSTEM-OVERVIEW e `check-docs-parity.py`.
+- [x] **T6 — Validation:** rodar checker, link validation, `git diff --check` e revisar amostras renderizadas.
+- [x] **T7 — PR:** abrir PR documental.
 
 **7.1 Validation strategy by type/stack**
 
@@ -183,16 +183,26 @@ Não aplicável; mudança documental/estrutural.
 
 ## 9. Definition of Done
 
-- [ ] Estrutura canônica bilíngue criada.
-- [ ] README/architecture/ADRs traduzidos.
-- [ ] Estratégia `.mmd` e archify implementada/documentada.
-- [ ] Links legados preservados.
-- [ ] Checker documental verde incluindo arquitetura.
-- [ ] Processo futuro documentado em pt/en.
+- [x] Estrutura canônica bilíngue criada.
+- [x] README/architecture/ADRs traduzidos.
+- [x] Estratégia `.mmd` e archify implementada/documentada.
+- [x] Links legados preservados.
+- [x] Checker documental verde incluindo arquitetura.
+- [x] Processo futuro documentado em pt/en.
 
-**Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR.
+**Next action after DoD is complete:** delivered and archived.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1008 (commit squash `5b80ccb0`): a documentação viva de arquitetura agora tem pares canônicos em `docs/pt/architecture/` e `docs/en/architecture/` para README, visão `architecture.md` e ADRs AD-0001 a AD-0006.
+- As cinco fontes Mermaid foram duplicadas por idioma: pt-BR preserva as fontes originais e en-US recebe labels traduzidos, mantendo o mesmo tipo de diagrama e inventário estrutural. O artifact archify `runtime-architecture.html/json` permanece em `docs/architecture/` como visão visual auxiliar mantida em pt-BR; a exceção está documentada e o conteúdo substantivo está no Markdown bilíngue.
+- Os caminhos legados `docs/architecture/*.md` viraram redirects pequenos bilíngues para os pares canônicos, sem duplicar conteúdo substantivo e preservando links antigos de README/ADRs/visão geral.
+- `tools/check-docs-parity.py` agora cobre 22 pares bilíngues obrigatórios, incluindo arquitetura em subdiretórios, valida crosslinks relativos corretos e exige os 5 pares `.mmd` com o mesmo tipo de diagrama.
+- `README.md`, `README.pt-BR.md`, `SYSTEM-OVERVIEW` e `ADE-HARNESS` em pt/en passaram a apontar para a estrutura canônica e documentam que novas ADRs/documentos vivos/fontes Mermaid devem nascer ou ser atualizados em pt-BR e en-US antes do merge.
+- Validação local da implementação: checker documental verde com 22 pares bilíngues, 5 pares Mermaid, 236 links internos e 73 grupos de endpoints; validação negativa do checker ao remover temporariamente uma fonte `.mmd`; comparação estrutural pt/en com headings, fences, blocos Mermaid, linhas de tabela e links equivalentes; `py_compile`, `check-spec-status` e `git diff --check` verdes. Antes deste arquivamento, as 20 fontes/blocos Mermaid pt/en (5 fontes `.mmd` por idioma + 5 blocos embutidos por idioma) renderizaram com sucesso via `mmdc`. CI final do PR #1008: 20 checks verdes, 0 falhas, 2 skips; Devin Review sem achados.
+- Permanecem fora desta entrega, por escopo: regenerar ou traduzir o HTML archify linha a linha, mudar decisões arquiteturais, traduzir relatórios históricos point-in-time e adaptar o catálogo completo de skills do harness que ainda menciona `docs/architecture/` como diretório de trabalho genérico.
 
 ## Open Questions / Pending Ambiguity
 
-- Duplicar `.mmd` por idioma ou manter labels language-neutral? Recomendação: duplicar apenas quando labels forem substantivos para entendimento; manter uma fonte comum se a tradução gerar drift excessivo.
-- `runtime-architecture` deve ser regenerado por idioma ou tratado como artefato visual auxiliar? Recomendação: artefato auxiliar com fonte JSON versionada; conteúdo substantivo permanece em Markdown bilíngue, salvo se o HTML for efetivamente usado como documento principal.
+- ~~Duplicar `.mmd` por idioma ou manter labels language-neutral?~~ Resolvido: duplicar por idioma; os labels são substantivos para entendimento e o checker agora exige os 5 pares com o mesmo tipo de diagrama.
+- ~~`runtime-architecture` deve ser regenerado por idioma ou tratado como artefato visual auxiliar?~~ Resolvido: artefato visual auxiliar mantido em pt-BR, com exceção documentada; o conteúdo substantivo permanece em Markdown bilíngue.
