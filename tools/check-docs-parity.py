@@ -7,15 +7,21 @@ internal Markdown links, endpoint inventory coverage in the API references, and
 a small configured set of known-stale statements. Historical point-in-time
 reports are intentionally not required to be bilingual.
 
-Uso: python3 tools/check-docs-parity.py  (exit 0 = OK, 1 = drift)
+Uso: python3 tools/check-docs-parity.py [--warn-only]  (exit 0 = OK, 1 = drift, 2 = uso inválido)
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import sys
 from pathlib import Path
+
+from spec_status_inventory import (
+    build_inventory,
+    build_sdd_blueprint_inventory,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -60,6 +66,42 @@ REQUIRED_MERMAID: tuple[str, ...] = (
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^#{1,6}\s", re.MULTILINE)
+SPEC_REF_RE = re.compile(r"\bSPEC-\d{8}(?:-[A-Za-z0-9]+)*\b")
+SDD_REF_RE = re.compile(r"\b(?:SPEC-SDD-\d+|spec-\d{2})\b", re.IGNORECASE)
+PENDING_RE = re.compile(
+    r"pendente|pending|roadmap|planejad[oa]|planned|parcial|partial|"
+    r"em\s+spec\s+aprovada|approved\s+spec",
+    re.IGNORECASE,
+)
+PENDING_SECTION_RE = re.compile(
+    r"pendente|pending|roadmap|planejad[oa]|planned|parcial|partial",
+    re.IGNORECASE,
+)
+DELIVERED_RE = re.compile(
+    r"entregue|implementad[oa]|implemented|delivered|shipped|arquivad[oa]|archived",
+    re.IGNORECASE,
+)
+SDD_APPROVED_RE = re.compile(
+    r"approved|aprovad[oa]|executable|executável|executavel|"
+    r"ready\s+for\s+implementation|pront[ao]\s+para\s+implementação",
+    re.IGNORECASE,
+)
+SDD_IMPLEMENTATION_RE = re.compile(
+    r"implementation|implementação|implementacao|roadmap",
+    re.IGNORECASE,
+)
+SDD_DRAFT_GUARD_RE = re.compile(r"draft|rascunho|blueprint", re.IGNORECASE)
+NEGATION_RE = re.compile(r"\b(?:not|non|não|nao)\b", re.IGNORECASE)
+
+# Historical/generated zones are intentionally outside the living-product scan.
+# The scan itself is the canonical REQUIRED_PAIRS list; these documented zones
+# explain why point-in-time or lifecycle-owned files are not added to it.
+STALENESS_EXCLUDED_ZONES = {
+    "docs/specs/": "terminal SPECs are historical delivery records, not living product documentation",
+    "docs/sdd/specs/": "architectural blueprints have their own Draft lifecycle outside executable .specs",
+    "docs/qa/": "dated point-in-time reports may describe the roadmap as it existed then",
+    "docs/perf/": "dated performance reports may describe the roadmap as it existed then",
+}
 
 # High-confidence stale claims that should not return to the living docs.
 # Keep this list deliberately small; point-in-time/historical reports are not
@@ -116,6 +158,94 @@ def validate_pairs(problems: list[str]) -> list[Path]:
                 f"({pt_headings} != {en_headings})"
             )
     return canonical
+
+
+def line_numbered_rel(path: Path, root: Path, line_number: int) -> str:
+    try:
+        base = str(path.relative_to(root))
+    except ValueError:
+        base = str(path)
+    return f"{base}:{line_number}"
+
+
+def is_stale_pending_reference(line: str, section: str) -> bool:
+    if DELIVERED_RE.search(line):
+        return False
+    return bool(PENDING_RE.search(line) or PENDING_SECTION_RE.search(section))
+
+
+def is_excluded_from_staleness_scan(path: Path, root: Path) -> bool:
+    try:
+        normalized = path.relative_to(root).as_posix()
+    except ValueError:
+        normalized = path.as_posix()
+    return any(normalized.startswith(prefix) for prefix in STALENESS_EXCLUDED_ZONES)
+
+
+def scan_spec_staleness(root: Path, scan_paths: list[Path]) -> tuple[list[str], list[str]]:
+    """Scan living docs for high-confidence stale references to terminal SPECs."""
+    strict: list[str] = []
+    warnings: list[str] = []
+    # Missing Status headers remain the responsibility of check-spec-status.py;
+    # duplicate active/archive names are repeated here because they make the
+    # terminality inventory ambiguous even when the docs checker runs alone.
+    inventory, inventory_problems = build_inventory(root)
+    blueprints = build_sdd_blueprint_inventory(root)
+    strict.extend(inventory_problems)
+
+    for path in scan_paths:
+        if (
+            not path.exists()
+            or path.suffix != ".md"
+            or is_excluded_from_staleness_scan(path, root)
+        ):
+            continue
+        section = ""
+        for line_number, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            if HEADING_RE.match(line):
+                section = line.strip()
+
+            for match in SPEC_REF_RE.finditer(line):
+                spec_id = match.group(0)
+                record = inventory.get(spec_id)
+                if record is None or not record.terminal:
+                    continue
+                if is_stale_pending_reference(line, section):
+                    strict.append(
+                        f"{line_numbered_rel(path, root, line_number)}: "
+                        f"{spec_id} has terminal status `{record.status}` "
+                        "but is referenced as pending/roadmap/planned"
+                    )
+
+            for match in SDD_REF_RE.finditer(line):
+                reference = match.group(0).lower()
+                blueprint = next(
+                    (
+                        item
+                        for item in blueprints.values()
+                        if reference in item.aliases
+                    ),
+                    None,
+                )
+                if blueprint is None or not blueprint.draft:
+                    continue
+                location = line_numbered_rel(path, root, line_number)
+                if SDD_APPROVED_RE.search(line) and not NEGATION_RE.search(line):
+                    strict.append(
+                        f"{location}: {blueprint.blueprint_id} is Draft "
+                        "but is referenced as approved/executable"
+                    )
+                elif (
+                    SDD_IMPLEMENTATION_RE.search(line)
+                    and not SDD_DRAFT_GUARD_RE.search(line)
+                ):
+                    warnings.append(
+                        f"{location}: {blueprint.blueprint_id} is Draft; "
+                        "implementation wording is ambiguous"
+                    )
+    return strict, warnings
 
 
 def validate_mermaid_pairs(problems: list[str]) -> int:
@@ -180,13 +310,31 @@ def validate_stale_markers(paths: list[Path], problems: list[str]) -> None:
                 problems.append(f"{rel(path)}:{line}: stale marker — {description}")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--warn-only",
+        action="store_true",
+        help="report SPEC staleness strict findings as warnings without failing the command",
+    )
+    args = parser.parse_args(argv)
+
     problems: list[str] = []
     canonical = validate_pairs(problems)
     mermaid_count = validate_mermaid_pairs(problems)
     link_count = validate_internal_links(problems)
     endpoint_count = validate_endpoint_inventory(problems)
     validate_stale_markers(canonical, problems)
+    spec_strict, spec_warnings = scan_spec_staleness(ROOT, canonical)
+    if args.warn_only:
+        spec_warnings.extend(spec_strict)
+    else:
+        problems.extend(spec_strict)
+
+    if spec_warnings:
+        print("Documentation staleness warnings:")
+        for warning in spec_warnings:
+            print(f"  WARN {warning}")
 
     if problems:
         print("Documentation parity drift:")
@@ -200,6 +348,7 @@ def main() -> int:
         f"{mermaid_count} Mermaid pairs, "
         f"{link_count} internal links, "
         f"{endpoint_count} endpoint groups documented, "
+        f"{len(spec_warnings)} SPEC staleness warnings, "
         "no configured stale markers"
     )
     return 0
