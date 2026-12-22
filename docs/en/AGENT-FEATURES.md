@@ -30,6 +30,13 @@ Recent hardening focused on the inner coding loop rather than adding more tools:
   cleanup and records best-effort cleanup failures instead of silently swallowing them.
 - **Deterministic stream correction** — malformed or partial patch/tool text can be
   corrected during streaming without waiting for a failed post-processing pass.
+- **Deferred tools with bounded reissue** — when the `BuiltinTools:Deferred` index is
+  active, a direct call to a still-deferred tool neither executes nor asks for approval.
+  If the arguments are valid JSON, the runtime loads the already permitted schema into
+  the run and returns `tool_result.result` with `retryToolCall=true`/`schemaLoaded=true`
+  so the model reissues the same call; the reissued call follows the normal pipeline.
+  Schema-invalid arguments return `validationError=true` without executing, and malformed
+  JSON remains fail-closed through the existing correction path.
 - **Hashline-anchored editing** — file edits can anchor against stable line hashes and
   snapshots, reducing destructive patch application when surrounding content drifted.
 - **Token optimization** — RTK rewrites supported `shell_exec` commands after the

@@ -304,9 +304,12 @@ public sealed record RunApprovalDecisionRequest(
 /// não nulo substitui os argumentos da call na execução — emitido por
 /// interceptors <c>tool.call</c> de rewrite (SPEC-20261021-harness-seams).
 /// </summary>
+/// <param name="Result">Metadata estruturada opcional propagada para
+/// <c>tool_result.result</c> quando <paramref name="Output"/> faz shortcut da
+/// execução; nunca substitui o texto observável pelo modelo.</param>
 public sealed record ToolGateDecision(
     bool Approved, string? DenyMessage = null, string? Output = null,
-    string? RewriteArgsJson = null)
+    string? RewriteArgsJson = null, JsonElement? Result = null)
 {
     /// <summary>Aprovado.</summary>
     public static readonly ToolGateDecision Allow = new(true);

@@ -29,6 +29,13 @@ O hardening recente focou o loop interno de codificação, e não apenas a adiç
   para cleanup e registra falhas best-effort de cleanup em vez de engolir exceções.
 - **Correção determinística durante stream** — texto parcial ou malformado de patch/tool pode
   ser corrigido durante o streaming sem esperar uma falha de pós-processamento.
+- **Tools deferidas com reemissão bounded** — quando o índice `BuiltinTools:Deferred`
+  está ativo, uma chamada direta a uma tool ainda deferida não executa nem pede aprovação.
+  Se os arguments forem JSON válido, o runtime carrega o schema já permitido na run e
+  devolve `tool_result.result` com `retryToolCall=true`/`schemaLoaded=true` para o modelo
+  reemitir a mesma chamada; a reemissão segue o pipeline normal. Arguments inválidos para
+  o schema retornam `validationError=true` sem executar, e JSON malformado continua
+  fail-closed no caminho de correção já existente.
 - **Edição ancorada por hashline** — edições de arquivo podem ancorar em hashes estáveis de linha
   e snapshots, reduzindo aplicação destrutiva quando o conteúdo ao redor sofreu drift.
 - **Otimização de tokens** — o RTK reescreve comandos `shell_exec` suportados depois do

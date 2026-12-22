@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797978289-deferred-tool-reissue` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -122,12 +122,12 @@ public sealed record ToolGateDecision(
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** uma tool deferida chamada diretamente com JSON válido **when** o gate avalia a call **then** o schema é carregado, a tool não executa e o resultado estruturado contém `retryToolCall=true`.
-- [ ] **Given** a mesma tool reemitida na rodada seguinte **when** o gate avalia a call **then** ela segue permissions/aprovação/execução normais sem novo reissue.
-- [ ] **Given** arguments válidos sintaticamente mas violando `required`/tipo do schema carregado **when** a blind call é avaliada **then** a resposta é erro de validação sem efeito colateral e sem `retryToolCall=true`.
-- [ ] **Given** JSON sintaticamente inválido numa blind call **when** o gate avalia a call **then** o fluxo permanece fail-closed e nenhuma execução ocorre.
-- [ ] **Given** `builtin_tool_search` existente **when** usado antes da blind call **then** seu comportamento permanece compatível.
-- [ ] **Given** documentação pt/en **when** inspecionada **then** explica que blind calls carregam schema e exigem reemissão, sem execução imediata.
+- [x] **Given** uma tool deferida chamada diretamente com JSON válido **when** o gate avalia a call **then** o schema é carregado, a tool não executa e o resultado estruturado contém `retryToolCall=true`.
+- [x] **Given** a mesma tool reemitida na rodada seguinte **when** o gate avalia a call **then** ela segue permissions/aprovação/execução normais sem novo reissue.
+- [x] **Given** arguments válidos sintaticamente mas violando `required`/tipo do schema carregado **when** a blind call é avaliada **then** a resposta é erro de validação sem efeito colateral e sem `retryToolCall=true`.
+- [x] **Given** JSON sintaticamente inválido numa blind call **when** o gate avalia a call **then** o fluxo permanece fail-closed e nenhuma execução ocorre.
+- [x] **Given** `builtin_tool_search` existente **when** usado antes da blind call **then** seu comportamento permanece compatível.
+- [x] **Given** documentação pt/en **when** inspecionada **then** explica que blind calls carregam schema e exigem reemissão, sem execução imediata.
 
 **Edge cases:**
 
@@ -141,10 +141,10 @@ public sealed record ToolGateDecision(
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red tests:** adicionar testes do helper/protocolo e da propagação de metadata estruturada no pipeline.
-- [ ] **T2 — Contracts/pipeline:** adicionar `Result` aditivo ao gate shortcut e propagá-lo a `ToolExecutionOutcome`.
-- [ ] **T3 — Validator/reissue:** implementar extração/validação de schema e observação de reemissão sem execução.
-- [ ] **T4 — Executor:** substituir a rejeição terminal pelo protocolo e cobrir compatibilidade.
+- [x] **T1 — Red tests:** adicionar testes do helper/protocolo e da propagação de metadata estruturada no pipeline.
+- [x] **T2 — Contracts/pipeline:** adicionar `Result` aditivo ao gate shortcut e propagá-lo a `ToolExecutionOutcome`.
+- [x] **T3 — Validator/reissue:** implementar extração/validação de schema e observação de reemissão sem execução.
+- [x] **T4 — Executor:** substituir a rejeição terminal pelo protocolo e cobrir compatibilidade.
 - [ ] **T5 — Docs/validation:** documentar em pt/en; build Release, testes focados, guards e PR verde.
 
 **7.1 Validation strategy by type/stack**
@@ -163,12 +163,12 @@ public sealed record ToolGateDecision(
 
 ## 9. Definition of Done
 
-- [ ] Blind call com JSON válido carrega schema e retorna retry observation estruturada.
-- [ ] Arguments são validados quando schema está disponível.
-- [ ] Reissued call segue pipeline normal sem recursão.
-- [ ] `tool_search` e comportamento fora de deferral permanecem compatíveis.
-- [ ] Testes novos/atualizados verdes.
-- [ ] Documentação pt-BR/en-US atualizada.
+- [x] Blind call com JSON válido carrega schema e retorna retry observation estruturada.
+- [x] Arguments são validados quando schema está disponível.
+- [x] Reissued call segue pipeline normal sem recursão.
+- [x] `tool_search` e comportamento fora de deferral permanecem compatíveis.
+- [x] Testes novos/atualizados verdes.
+- [x] Documentação pt-BR/en-US atualizada.
 - [ ] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural slice.

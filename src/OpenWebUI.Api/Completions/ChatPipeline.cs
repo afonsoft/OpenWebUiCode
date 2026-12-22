@@ -1556,7 +1556,7 @@ public static class ChatPipeline
         // direto via ToolGateDecision.Output (RF-005).
         if (gate.Output is { Length: > 0 } gateOutput)
         {
-            return new ToolExecutionOutcome(gateOutput);
+            return new ToolExecutionOutcome(gateOutput, gate.Result);
         }
         if (cap is not null)
         {

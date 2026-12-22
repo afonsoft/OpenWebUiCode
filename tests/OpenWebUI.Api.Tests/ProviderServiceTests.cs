@@ -3533,6 +3533,49 @@ public class ProviderServiceTests
         });
     }
 
+    [Test]
+    public async Task RunToolLoop_GateOutputResult_PropagaMetadataEstruturada()
+    {
+        // Covers RF-002/AC-01: metadata estruturada emitida por um shortcut
+        // de gate chega a tool_result sem virar texto nem copiar arguments.
+        var tool = new FakeMutatingTool("t_gate");
+        var (executor, tools) = NewExecutorWith([tool]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t_gate"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+        var marker = JsonSerializer.SerializeToElement(new
+        {
+            retryToolCall = true,
+            schemaLoaded = true,
+            reason = "deferred_tool_schema_loaded",
+        });
+        JsonElement? observed = null;
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            GateAsync: (_, _) => Task.FromResult(
+                new ToolGateDecision(true, Output: "reemitir", Result: marker)),
+            OnResultAsync: (_, output, result, _, _) =>
+            {
+                observed = result;
+                return Task.CompletedTask;
+            });
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(
+                callbacks, TestCtx(), UserId: "u1",
+                Log: NullLogger.Instance, MaxSteps: 5));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tool.Calls, Is.EqualTo(0));
+            Assert.That(observed, Is.Not.Null);
+            Assert.That(observed!.Value.GetProperty("retryToolCall").GetBoolean(), Is.True);
+            Assert.That(outcome!.ToolMessages.Single(m => m.Role == "tool").Content,
+                Is.EqualTo("reemitir"));
+        });
+    }
+
     // ---- Autonomia: retry de tool que lança exceção + auto-continue
     // quando o turno encerra com tarefas abertas no todo_write ----
 
