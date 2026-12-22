@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
@@ -1048,7 +1049,7 @@ public static class AutomationHookEndpoints
                     new { detail = $"template: {tex.Message}" }));
             }
         }
-        var (content, modelOverride) = ReadPrompt(raw);
+        var (content, modelOverride) = ReadPrompt(raw, signingSecret);
         // Ramo legado (sem template): o conteúdo cru do payload também
         // ganha proveniência explícita — doutrina <untrusted_input> do
         // SPEC-20261023 cap. D vale para QUALQUER conteúdo externo.
@@ -1196,7 +1197,8 @@ public static class AutomationHookEndpoints
     /// <c>prompt</c>/<c>payload</c>/<c>model</c> opcionais, JSON genérico
     /// (vira bloco de código) ou texto puro.
     /// </summary>
-    private static (string? Content, string? Model) ReadPrompt(string raw)
+    private static (string? Content, string? Model) ReadPrompt(
+        string raw, string? signingSecret)
     {
         if (raw.Length > MaxPromptChars * 4)
         {
@@ -1214,7 +1216,7 @@ public static class AutomationHookEndpoints
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return (Truncate(raw), null);
+                return (Truncate(ScrubJsonText(raw, signingSecret)), null);
             }
 
             var model = root.TryGetProperty("model", out var m)
@@ -1223,7 +1225,7 @@ public static class AutomationHookEndpoints
                 : null;
             var prompt = root.TryGetProperty("prompt", out var p)
                          && p.ValueKind == JsonValueKind.String
-                ? p.GetString()
+                ? ScrubHookContent(p.GetString(), signingSecret)
                 : null;
             root.TryGetProperty("payload", out var payload);
 
@@ -1231,15 +1233,62 @@ public static class AutomationHookEndpoints
             {
                 var content = payload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                     ? prompt
-                    : $"{prompt}\n\n```json\n{Truncate(payload.GetRawText(), MaxPromptChars)}\n```";
+                    : $"{prompt}\n\n```json\n{Truncate(ScrubJsonText(payload.GetRawText(), signingSecret), MaxPromptChars)}\n```";
                 return (Truncate(content), model);
             }
 
-            return (Truncate($"```json\n{Truncate(raw, MaxPromptChars)}\n```"), model);
+            return (Truncate(
+                $"```json\n{Truncate(ScrubJsonText(raw, signingSecret), MaxPromptChars)}\n```"),
+                model);
         }
         catch (JsonException)
         {
-            return (Truncate(raw), null);
+            return (Truncate(ScrubHookContent(raw, signingSecret) ?? raw), null);
+        }
+    }
+
+    /// <summary>Mascara strings decodificadas de um JSON sem depender da forma de escape original.</summary>
+    private static string ScrubJsonText(string raw, string? signingSecret)
+    {
+        try
+        {
+            var node = JsonNode.Parse(raw);
+            return ScrubJsonNode(node, signingSecret)?.ToJsonString(JsonOptions)
+                ?? ScrubHookContent(raw, signingSecret)
+                ?? raw;
+        }
+        catch (JsonException)
+        {
+            return ScrubHookContent(raw, signingSecret) ?? raw;
+        }
+    }
+
+    /// <summary>Reconstrói um nó JSON mascarando valores e nomes de propriedades textualmente.</summary>
+    private static JsonNode? ScrubJsonNode(JsonNode? node, string? signingSecret)
+    {
+        switch (node)
+        {
+            case null:
+                return null;
+            case JsonObject obj:
+                var scrubbedObject = new JsonObject();
+                foreach (var property in obj)
+                {
+                    var name = ScrubHookContent(property.Key, signingSecret) ?? property.Key;
+                    scrubbedObject[name] = ScrubJsonNode(property.Value, signingSecret);
+                }
+                return scrubbedObject;
+            case JsonArray array:
+                var scrubbedArray = new JsonArray();
+                foreach (var item in array)
+                {
+                    scrubbedArray.Add(ScrubJsonNode(item, signingSecret));
+                }
+                return scrubbedArray;
+            case JsonValue value when value.TryGetValue<string>(out var text):
+                return JsonValue.Create(ScrubHookContent(text, signingSecret) ?? text);
+            default:
+                return node.DeepClone();
         }
     }
 

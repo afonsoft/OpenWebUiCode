@@ -182,6 +182,36 @@ public class AutomationHookV2Tests
     }
 
     [Test]
+    public async Task Webhook_PayloadJsonEcoandoSigningSecretEscapado_MascaraAntesDePersistir()
+    {
+        var auth = await SignUpAsync("JsonScrub", "jsonscrub@hooks.local");
+        UseToken(auth.Token);
+        const string plaintext = "abc\"def";
+        var chat = await CriarChatAsync("Chat hook json scrub", ["llama3"]);
+        var hook = await CreateHookAsync(new AutomationHookCreateRequest(
+            "json scrub hook", chat.Id, Secret: plaintext, Provider: "github"));
+
+        const string body = """{"note":"use abc\u0022def here"}""";
+        var accepted = await FireRawAsync(hook.Url, body,
+            [("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "scrub-json-1"),
+             ("X-Hub-Signature-256", Sign(plaintext, body))]);
+        Assert.That(accepted.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await accepted.Content.ReadAsStringAsync());
+
+        UseToken(auth.Token);
+        var depois = await _client.GetFromJsonAsync<ChatResponse>(
+            $"/api/v1/chats/{chat.Id}");
+        var stored = string.Join('\n', depois!.Messages.Select(m => m.Content));
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Does.Not.Contain(plaintext));
+            Assert.That(stored, Does.Not.Contain("abc\\u0022def"));
+            Assert.That(stored, Does.Not.Contain("abc\\\"def"));
+            Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
+        });
+    }
+
+    [Test]
     public async Task Webhook_PayloadEcoandoSigningSecretCurto_MascaraMesmoAbaixoDoMinimoGenerico()
     {
         var auth = await SignUpAsync("ShortHook", "shorthook@hooks.local");
