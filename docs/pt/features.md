@@ -26,12 +26,16 @@ Status detalhado de paridade com o upstream: ver `docs/pt/MIGRACAO-DOTNET.md`.
 - **Painel Workspace** no chat: tabs Tasks/Changes (diff da run)/Jobs/MCPs/Info, divisor arrastável.
 - **Slash commands**: `/` no composer — prompts do workspace + skills/commands do repo vinculado, com expansão server-side e overrides por run.
 - **Mentions `@`**: `@query` no composer lista arquivos do repo vinculado e referências (chips, dirs-first, debounce, seleção por teclado).
+- **Trigger `!` de skills**: `!` no composer lista o catálogo efetivo de skills, respeita denials/restrições e injeta o conteúdo da skill selecionada no prompt.
+- **Customize hub** (`/customize`): abas Knowledge (notas organizacionais/pessoais com pin, trigger e escopo por repo), Skills (catálogo unificado global/pessoal/repo, importação e deny admin), MCPs e Wiki.
+- **Session Insights v2**: classificação heurística XS–XL/categoria/issues/timeline por chat, análise LLM sob demanda com action items aplicáveis e agregados admin.
 - **Secrets de agente**: vault chave→valor (global admin + override por usuário) criptografado em repouso com ASP.NET Core Data Protection, injeção com escopos (`shell`, `terminal`, `eval`, `scm`) e `GITHUB_TOKEN` da integração incluído por padrão; escopos reduzem exposição, mas não substituem um proxy de credenciais.
 - **Configurações**: modal com seções categorizadas (Geral, Conta, Memórias, Modelos, Combos, Agentes, Conexões, Admin, Manutenção, …) e barra de salvar unificada.
 - **Manutenção**: retenção de chats/memórias por usuário com dry-run e execução manual (Settings → Manutenção).
 - **Prompt base**: system prompt de qualidade injetado pelo servidor antes do system do modelo custom.
 - **Canais em grupo** com realtime SignalR (`/ws`), menção `@modelo`, typing/presence.
 - **Knowledge/RAG**: coleções, embeddings, retrieval vetorial híbrido (cosseno + BM25).
+- **Contexto de repositório/wiki**: cadeia DeepWiki → wiki organizacional interna → índice de arquivos curados; consulta DeepWiki somente para repos públicos verificados, sugestões de wiki com aprovação admin, bootstrap em background e UI em `/customize/wiki`; DeepWiki MCP também é semeado como servidor global default.
 - **i18n**: 8 locales com troca sem reload.
 - **PWA**: manifest + service worker dual-cache (shell network-first / framework cache-first fingerprinted), offline-safe.
 - **Voz**: STT/TTS/Call via Web Speech API no navegador, com fallback/engines server-side configuráveis (Whisper para STT; ElevenLabs/Azure para TTS).
@@ -47,11 +51,4 @@ Status detalhado de paridade com o upstream: ver `docs/pt/MIGRACAO-DOTNET.md`.
 
 ## Parcial / pendente (roadmap)
 
-Boards — ver tabela de paridade. Vault de secrets, hierarquia de chats/runs e PR review automatizado já constam como implementados acima.
-
-Em SPEC aprovada (docs.devin.ai como referência — ver `docs/en/ANALYSIS-DEVIN-WEBAPP.md` §6):
-
-- **Customize hub** (`SPEC-20261104-customize-hub`): página `/customize` com abas Knowledge (notas de contexto estilo Devin, org+pessoal, pin/trigger, injeção no system prompt), Skills (catálogo unificado global/pessoal/repo + import de `afonsoft/skills` + deny admin) e MCPs (seções organização/pessoal unificadas).
-- **Trigger `!` de skills** (`SPEC-20261104-chat-bang-trigger`): `!` no composer lista o catálogo efetivo de skills e injeta o conteúdo — estilo Devin web (`@` arquivos já existe).
-- **Session Insights v2** (`SPEC-20261104-session-insights-v2`): chip de tamanho XS–XL, categoria, timeline de issues, análise por LLM sob demanda (improved prompt + action items) e agregados no admin.
-- **DeepWiki MCP** configurado em `.mcp.json` (`https://mcp.deepwiki.com/mcp`) para contexto de repositório em sessões de agente.
+Boards — ver tabela de paridade. Capacidades antes listadas aqui como pendentes (Customize hub, trigger `!`, Session Insights v2 e contexto DeepWiki/wiki) já foram entregues e constam em “Implementado”.
