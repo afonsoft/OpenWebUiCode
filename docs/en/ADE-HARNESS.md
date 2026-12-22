@@ -376,6 +376,20 @@ Guaranteed order in `ChatEndpoints.ReleaseChatDiskAsync`:
 Same routine on delete-all. Locked directories are left for the retention
 sweeper (best-effort).
 
+## 10. Bilingual architecture documentation
+
+Living architecture has canonical pairs in `docs/pt/architecture/` and
+`docs/en/architecture/`. New ADRs, design documents and Mermaid sources must
+be created/updated in both languages before merge; translation is not an
+architectural redecision. Legacy `docs/architecture/*.md` paths are
+compatibility redirects and must not receive substantive content. The
+`runtime-architecture.html/json` archify artifact is an auxiliary visual view
+maintained in pt-BR; substantive content must exist in bilingual Markdown.
+Before documentation PRs, run `python3 tools/check-docs-parity.py`.
+
+Index: [architecture/README.md](architecture/README.md) ·
+[pt-BR version](../pt/architecture/README.md).
+
 ## Quick reference
 
 | Surface | Detail |

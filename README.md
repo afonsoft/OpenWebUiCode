@@ -417,7 +417,7 @@ Full pipeline & tooling map: [docs/en/CI-CD.md](docs/en/CI-CD.md) ·
 - [docs/en/SLASH-COMMANDS.md](docs/en/SLASH-COMMANDS.md) — detailed slash command reference (EN)
 - [docs/pt/COMANDOS-SLASH.md](docs/pt/COMANDOS-SLASH.md) — referência detalhada dos comandos slash (PT-BR)
 - [docs/en/DOTNET-MIGRATION.md](docs/en/DOTNET-MIGRATION.md) — upstream → .NET parity map (EN) · [pt-BR](docs/pt/MIGRACAO-DOTNET.md)
-- [docs/architecture/architecture.md](docs/architecture/architecture.md) — architecture (Mermaid)
+- [docs/en/architecture/architecture.md](docs/en/architecture/architecture.md) — architecture (Mermaid, EN) · [pt-BR](docs/pt/architecture/architecture.md)
 - [docs/analise-fork-alltomatos-opencode.md](docs/analise-fork-alltomatos-opencode.md) — opencode-fork analysis that drove the agent roadmap
 - `.specs/` — in-flight SPECs; `docs/specs/` — delivered SPECs
 - [CHANGELOG.md](CHANGELOG.md)

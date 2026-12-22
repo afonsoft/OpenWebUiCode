@@ -374,6 +374,20 @@ Ordem garantida em `ChatEndpoints.ReleaseChatDiskAsync`:
 Mesma rotina no delete-all. Diretórios presos por lock ficam para o sweeper
 de retenção (best-effort).
 
+## 10. Documentação de arquitetura bilíngue
+
+Arquitetura viva tem pares canônicos em `docs/pt/architecture/` e
+`docs/en/architecture/`. Novas ADRs, documentos de design e fontes Mermaid
+devem ser criados/atualizados nos dois idiomas antes do merge; tradução não é
+redecisão arquitetural. Os caminhos legados `docs/architecture/*.md` são
+redirects de compatibilidade e não devem receber conteúdo substantivo. O
+artifact archify `runtime-architecture.html/json` é uma visão visual auxiliar
+mantida em pt-BR; o conteúdo substantivo precisa existir no Markdown bilíngue.
+Antes de PRs documentais, rode `python3 tools/check-docs-parity.py`.
+
+Índice: [architecture/README.md](architecture/README.md) ·
+[versão en-US](../en/architecture/README.md).
+
 ## Referência rápida
 
 | Superfície | Detalhe |
