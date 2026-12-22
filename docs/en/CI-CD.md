@@ -158,6 +158,7 @@ Docker Hub (`linux/amd64` + `linux/arm64`).
 | `tools/check-i18n-parity.py` | `blazor-client-validation` + PR checklist | the 8 locales carry the same keys |
 | `tools/check-i18n-placeholders.py` | manual / PR checklist | placeholders match across locale values |
 | `tools/check-spec-status.py` | manual / PR checklist | `.specs/` bookkeeping vs `docs/specs/` status |
+| `tools/check-docs-parity.py` | manual / documentation PR checklist | bilingual pairs, links, endpoints, Mermaid and SPEC staleness |
 | `tools/perf/` | `perf.yml` | `mock_ollama.py` + `loadtest.py` load harness |
 | `tools/ide-bundle/` | IDE surface build | Node bundle for the in-app IDE |
 | `scripts/classify-changes.sh` | `changes` job | diff → `code`/`docs`/`docker` outputs |
@@ -185,6 +186,8 @@ python3 tools/check-form-a11y.py
 python3 tools/check-i18n-parity.py
 python3 tools/check-i18n-placeholders.py
 python3 tools/check-spec-status.py
+python3 tools/check-docs-parity.py
+python3 -m unittest discover -s tests/tools -p 'test_*.py'  # when changing the docs checker
 
 # tailwind artifact freshness
 tailwindcss -i src/OpenWebUI.Client/tailwind.input.css \

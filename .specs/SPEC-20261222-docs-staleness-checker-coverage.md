@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-docs-staleness-checker` |
 | Ticket | N/A |
-| Status | `Draft` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
