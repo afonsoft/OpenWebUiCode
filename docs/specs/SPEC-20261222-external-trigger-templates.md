@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-external-trigger-templates` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -186,7 +186,7 @@ Campos novos propostos no request (shape final pode ser ajustado na implementaç
 - [x] **T4 — Templates/filtros:** implementar templates whitelisted e filtros declarativos.
 - [x] **T5 — Contratos/schema/UI opcional:** estender API e, se aplicável, formulário existente.
 - [x] **T6 — Documentação bilíngue:** exemplos de setup por provider.
-- [ ] **T7 — Validation:** build Release, testes focados, suíte API, client validation se UI mudar, drift guards e PR.
+- [x] **T7 — Validation:** build Release, testes focados, suíte API, client validation se UI mudar, drift guards e PR.
 
 **7.1 Validation strategy by type/stack**
 
@@ -205,15 +205,26 @@ Campos novos propostos no request (shape final pode ser ajustado na implementaç
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Signing secrets novos não são persistidos em plaintext operacional.
-- [ ] Acceptance criteria cobertos por testes.
-- [ ] Fixtures/vectors oficiais ou derivados da documentação incluídos nos testes.
-- [ ] Build/testes verdes e cobertura sem regressão.
-- [ ] Documentação pt-BR/en-US atualizada.
-- [ ] Logs/auditoria sem segredos ou payload bruto sensível.
+- [x] Todos os requisitos implementados.
+- [x] Signing secrets novos não são persistidos em plaintext operacional.
+- [x] Acceptance criteria cobertos por testes.
+- [x] Fixtures/vectors oficiais ou derivados da documentação incluídos nos testes.
+- [x] Build/testes verdes e cobertura sem regressão.
+- [x] Documentação pt-BR/en-US atualizada.
+- [x] Logs/auditoria sem segredos ou payload bruto sensível.
 
-**Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR.
+**Next action after DoD is complete:** delivered and archived.
+
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1003 (commit `25768fc2`) e cleanup test-only do Qodana pelo PR #1004 (commit `c8fa644d`): providers first-class `jira`, `linear` e `pagerduty`, validação HMAC provider-specific, metadata/dedup por provider, filtros declarativos allowlisted, templates versionados compactos e auditoria mínima redacted/truncated.
+- Hooks first-class exigem signing secret no create, gravam novos secrets somente por referência server-only/criptografada, rejeitam fallback plaintext legado para esses providers e falham fechado para provider desconhecido persistido.
+- Templates builtin e overrides renderizam campos externos com proveniência `<untrusted_input>`; payloads usados em templates first-class passam por scrub antes de truncamento para evitar vazamento parcial de signing secret em bordas de cap.
+- Migration EF aditiva adiciona `AutomationHooks.TemplateKey` e `AutomationHooks.FiltersJson`; não há alteração automática de hooks `generic`/`github` existentes.
+- Documentação operacional bilíngue atualizada em `docs/en/ADE-HARNESS.md` e `docs/pt/ADE-HARNESS.md`, com exemplos de headers, secrets, templates e filtros.
+- Validação final na `main`: Qodana/Qodana Community verdes, Devin Review sem achados, demais gates verdes e `Tests + Coverage Gate (NUnit)` verde com cobertura ratcheted de 90.65/78.88 para 90.67/78.98. Validação local: build Release limpo e regressão focada 51/51 verde antes do follow-up test-only.
+- Permanecem fora desta entrega, por escopo: criação outbound de webhooks nos sistemas externos, OAuth/sync bidirectional, ações mutáveis em Jira/Linear/PagerDuty e UI para edição estruturada de filtros.
 
 ## Open Questions / Pending Ambiguity
 
