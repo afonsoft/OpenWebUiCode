@@ -3192,14 +3192,17 @@ public sealed class ChatRunExecutor(
             return new ToolGateDecision(true, Output: prReviewDenied);
         }
 
-        // RF-004/invariante: call direta em tool ainda deferida → erro
-        // didático, sem executar nem pedir aprovação.
-        if (tool is not null && deferred.IsDeferredOnly(run.Id, tool))
+        // RF-004/invariante: call direta em tool ainda deferida nunca
+        // executa nem pede aprovação. Quando os arguments são JSON válido,
+        // o schema já permitido é carregado e o modelo recebe uma
+        // observação estruturada para reemitir a mesma chamada.
+        if (tool is not null
+            && DeferredToolReissue.TryCreate(
+                deferred, run.Id, tool, call.Name, call.ArgumentsJson)
+                is { } reissue)
         {
-            return new ToolGateDecision(true, Output:
-                $"Erro: a tool '{call.Name}' não está carregada nesta run "
-                + "— chame builtin_tool_search com uma query para carregar "
-                + "o schema antes de usar.");
+            return new ToolGateDecision(
+                true, Output: reissue.Output, Result: reissue.Result);
         }
 
         if (await PolicyDeniedAsync(run, call, ct) is { } policyDenied)
@@ -4921,14 +4924,11 @@ public sealed class ChatRunExecutor(
         await PublishToolResultAsync(run, call, output, result, denied);
         // RF-001: tool_result é o fato que liquida a call na
         // retomada — gravação mandatória (SPEC run-recovery).
+        object durablePayload = result is null
+            ? new { callId = call.Id, output, denied }
+            : new { callId = call.Id, output, result, denied };
         await runEvents.AppendAsync(run.Id,
-            RunEventWriter.Types.ToolResult,
-            new
-            {
-                callId = call.Id,
-                output,
-                denied,
-            }, t);
+            RunEventWriter.Types.ToolResult, durablePayload, t);
         lock (_recentTools)
         {
             _recentTools.Enqueue(

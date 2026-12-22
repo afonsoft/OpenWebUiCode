@@ -105,7 +105,7 @@ public sealed class DeferredToolState
 
     /// <summary>
     /// <paramref name="functionName"/> ainda está deferido nesta run —
-    /// chamada direta deve falhar com "use tool_search".
+    /// chamada direta em JSON válido carrega o schema e pede reemissão.
     /// </summary>
     public bool IsDeferredOnly(string? key, string functionName)
     {
