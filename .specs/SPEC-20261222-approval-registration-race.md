@@ -79,16 +79,16 @@ docs/en/AGENT-FEATURES.md
 
 ## 5. API Contract
 
-Sem mudança de API externa. A alteração é interna e pode introduzir um hook/seam no contrato interno de espera para executar a publicação somente depois do registro.
+Sem mudança de API externa. A alteração é interna: o contrato interno de espera passa a garantir registro síncrono antes de devolver a task, permitindo iniciar a espera, publicar o evento e só então aguardar a decisão.
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** uma aprovação registrada com publicação posterior **when** o callback de publicação dispara uma decisão imediata **then** `Resolve` retorna true e a espera conclui com a decisão.
-- [ ] **Given** `approval_asked` de tool **when** o gate executa **then** o pending já existe antes do evento ser publicado.
-- [ ] **Given** `question_asked` de `ask_user` **when** o gate executa **then** o pending já existe antes do evento ser publicado.
-- [ ] **Given** `plan_exit` manual **when** o gate executa **then** o pending já existe antes do evento ser publicado.
-- [ ] **Given** testes existentes de reject-siblings/remember/cancelamento **when** executados **then** permanecem verdes.
-- [ ] **Given** documentação pt/en **when** inspecionada **then** menciona decisão imediata aceita sem corrida de registro.
+- [x] **Given** uma aprovação registrada com publicação posterior **when** a publicação dispara uma decisão imediata **then** `Resolve` retorna true e a espera conclui com a decisão.
+- [x] **Given** `approval_asked` de tool **when** o gate executa **then** o pending já existe antes do evento ser publicado.
+- [x] **Given** `question_asked` de `ask_user` **when** o gate executa **then** o pending já existe antes do evento ser publicado.
+- [x] **Given** `plan_exit` manual **when** o gate executa **then** o pending já existe antes do evento ser publicado.
+- [x] **Given** testes existentes de reject-siblings/remember/cancelamento **when** executados **then** permanecem verdes.
+- [x] **Given** documentação pt/en **when** inspecionada **then** menciona decisão imediata aceita sem corrida de registro.
 
 **Edge cases:**
 
@@ -101,10 +101,10 @@ Sem mudança de API externa. A alteração é interna e pode introduzir um hook/
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red tests:** adicionar teste unitário que resolve a pendência dentro do seam pós-registro e falha antes da alteração.
-- [ ] **T2 — Seam de registro:** ajustar `ChatRunApprovals.WaitAsync`/`ApprovalWait` para executar publicação somente após `TryAdd`, com limpeza em falha/cancelamento.
-- [ ] **T3 — Executor:** mover as publicações dos três gates para o seam pós-registro sem mudar payloads.
-- [ ] **T4 — Regression/docs:** rodar testes focados/existentes e atualizar documentação operacional pt/en.
+- [x] **T1 — Red tests:** adicionar teste unitário que prova a janela de registro e falha antes da alteração.
+- [x] **T2 — Registro síncrono:** ajustar `ChatRunApprovals.WaitAsync` para registrar a pendência antes de devolver a task, com limpeza em falha/cancelamento.
+- [x] **T3 — Executor:** iniciar a espera antes das publicações dos três gates sem mudar payloads.
+- [x] **T4 — Regression/docs:** rodar testes focados/existentes e atualizar documentação operacional pt/en.
 - [ ] **T5 — Validation/PR:** build Release, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
@@ -123,11 +123,11 @@ Sem mudança de API externa. A alteração é interna e pode introduzir um hook/
 
 ## 9. Definition of Done
 
-- [ ] Pendência registrada antes de qualquer evento de decisão observável.
-- [ ] Decisão imediata não retorna 404 por janela de registro.
-- [ ] Timeout/cancelamento/reject-siblings/remember continuam compatíveis.
-- [ ] Testes novos/atualizados verdes.
-- [ ] Documentação pt-BR/en-US atualizada.
+- [x] Pendência registrada antes de qualquer evento de decisão observável.
+- [x] Decisão imediata não retorna 404 por janela de registro.
+- [x] Timeout/cancelamento/reject-siblings/remember continuam compatíveis.
+- [x] Testes novos/atualizados verdes.
+- [x] Documentação pt-BR/en-US atualizada.
 - [ ] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural slice.

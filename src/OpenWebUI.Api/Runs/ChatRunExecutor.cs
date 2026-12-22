@@ -3760,19 +3760,25 @@ public sealed class ChatRunExecutor(
         bool CanRemember = true);
 
     /// <summary>
-    /// Aguarda approval de forma assíncrona.
+    /// Aguarda approval de forma assíncrona. A pendência é registrada antes da
+    /// task ser devolvida; gates iniciam esta espera antes de publicar o evento
+    /// observável para eliminar a janela de decisão rápida cair em 404.
     /// </summary>
-    private async Task<ChatRunApprovals.ApprovalResult> WaitApprovalAsync(
+    private Task<ChatRunApprovals.ApprovalResult> WaitApprovalAsync(
         ApprovalWait w, CancellationToken ct)
     {
         var interval = int.TryParse(cfg["AgentLoop:CacheKeepaliveSeconds"], out var ka) ? ka : 0;
-        if (interval <= 0)
-        {
-            return await approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
-                w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
-        }
         var wait = approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
             w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
+        return interval <= 0
+            ? wait
+            : WaitApprovalWithKeepaliveAsync(w, wait, interval, ct);
+    }
+
+    private async Task<ChatRunApprovals.ApprovalResult> WaitApprovalWithKeepaliveAsync(
+        ApprovalWait w, Task<ChatRunApprovals.ApprovalResult> wait,
+        int interval, CancellationToken ct)
+    {
         var delay = TimeSpan.FromSeconds(interval);
         var model = w.RunId is null ? null : ModelOfRun(w.RunId);
         while (!wait.IsCompleted)
@@ -3906,11 +3912,15 @@ public sealed class ChatRunExecutor(
                 StringComparison.Ordinal) => "mcp",
             _ => "http",
         };
-        broadcaster.Publish(run.Id,
-            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
         var canRemember = !builtins.RequiresExplicitApproval(tool, call.ArgumentsJson);
         var asked = new RunApprovalAskedEvent(
             call.Id, call.Name, kind, argsPreview, canRemember);
+        var wait = WaitApprovalAsync(
+            new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
+                PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
+                asked, run.UserId, canRemember), ct);
+        broadcaster.Publish(run.Id,
+            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
         broadcaster.Publish(run.Id,
             $"event: approval_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
         await runBus.PublishAsync(
@@ -3919,10 +3929,7 @@ public sealed class ChatRunExecutor(
                 JsonSerializer.Serialize(asked, JsonOptions)),
             ct);
         await KickAdvisorAsync(run, "pause", builtinContext, ct);
-        var result = await WaitApprovalAsync(
-            new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
-                PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
-                asked, run.UserId, canRemember), ct);
+        var result = await wait;
         var message = string.IsNullOrWhiteSpace(result.Message)
             ? null
             : Scrub(Truncate(result.Message, PreviewChars));
@@ -3978,10 +3985,13 @@ public sealed class ChatRunExecutor(
         //    — auto-responder esvaziaria o "aprovar → build".
         if (preset is not ("always-allow" or "auto"))
         {
-            broadcaster.Publish(run.Id,
-                $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
             var asked = new RunQuestionAskedEvent(call.Id, "Executar este plano?",
                 ["Executar o plano", "Continuar planejando"], false);
+            var wait = WaitApprovalAsync(
+                new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
+                    "*", asked, run.UserId), ct);
+            broadcaster.Publish(run.Id,
+                $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
             broadcaster.Publish(run.Id,
                 $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
             await runBus.PublishAsync(
@@ -3989,9 +3999,7 @@ public sealed class ChatRunExecutor(
                     run.Id, run.ChatId, run.UserId, "run.question_asked",
                     JsonSerializer.Serialize(asked, JsonOptions)),
                 ct);
-            var result = await WaitApprovalAsync(
-                new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
-                    "*", asked, run.UserId), ct);
+            var result = await wait;
 
             if (!result.Approved)
             {
@@ -4071,8 +4079,6 @@ public sealed class ChatRunExecutor(
             return AutoPickAnswer(run, call.Id, items, single);
         }
 
-        broadcaster.Publish(run.Id,
-            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
         var asked = new RunQuestionAskedEvent(
             call.Id,
             Scrub(Truncate(first.Question, PreviewChars)),
@@ -4082,6 +4088,11 @@ public sealed class ChatRunExecutor(
                 Question = Scrub(Truncate(i.Question, PreviewChars))
             }).ToArray(),
             "builtin:ask_user");
+        var wait = WaitApprovalAsync(
+            new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
+                "*", asked, run.UserId), ct);
+        broadcaster.Publish(run.Id,
+            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
         broadcaster.Publish(run.Id,
             $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
         await runBus.PublishAsync(
@@ -4089,10 +4100,7 @@ public sealed class ChatRunExecutor(
                 run.Id, run.ChatId, run.UserId, "run.question_asked",
                 JsonSerializer.Serialize(asked, JsonOptions)),
             ct);
-
-        var result = await WaitApprovalAsync(
-            new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
-                "*", asked, run.UserId), ct);
+        var result = await wait;
 
         // RF-004: deny/skip devolve recusa — a run segue, o modelo decide.
         if (!result.Approved || string.IsNullOrWhiteSpace(result.Message))

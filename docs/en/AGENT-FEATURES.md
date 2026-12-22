@@ -626,6 +626,11 @@ and resource. It never stores `argumentsJson`, argument previews, user text,
 file contents or secrets. Validation failures, expired/nonexistent calls,
 finalized runs and auto-approved calls do not create this audit event.
 
+The pending decision is registered server-side before `approval_asked` or
+`question_asked` is published. A decision clicked immediately after the event
+therefore finds the call already registered instead of hitting a false 404
+registration race; timeout, cancellation and remember semantics are unchanged.
+
 The analysis endpoint is read-only and user-scoped:
 `GET /api/v1/permissions/prompt-suggestions?days=30&limit=10` (`days` 1–90,
 `limit` 1–20, at most 5,000 recent events). It inspects only approved manual

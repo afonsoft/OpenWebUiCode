@@ -94,8 +94,11 @@ public sealed class ChatRunApprovals
         _pending.Values.Select(p => p.ChatId).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// Registra a pendência e espera a decisão. Resolve aprovado, ou negado
-    /// (decisão — com a mensagem de instrução opcional —, timeout ou
+    /// Registra a pendência e devolve a espera pela decisão. O registro acontece
+    /// antes da <see cref="Task{TResult}"/> ser devolvida — o caller pode iniciar
+    /// a espera, publicar o evento observável e só depois aguardar a task, sem
+    /// abrir janela para uma decisão rápida cair em 404. Resolve aprovado, ou
+    /// negado (decisão — com a mensagem de instrução opcional —, timeout ou
     /// cancelamento da run).
     /// </summary>
     /// <param name="argPattern">
@@ -106,7 +109,7 @@ public sealed class ChatRunApprovals
     /// False quando a operação exige decisão explícita por execução e a
     /// pendência não pode virar grant em memória ou aprovação durável.
     /// </param>
-    public async Task<ApprovalResult> WaitAsync(
+    public Task<ApprovalResult> WaitAsync(
         string runId, string chatId, string callId, string toolName,
         CancellationToken ct, string argPattern = "*",
         object? askedPayload = null, bool canRemember = true)
@@ -115,11 +118,14 @@ public sealed class ChatRunApprovals
             new TaskCompletionSource<ApprovalResult>(
                 TaskCreationOptions.RunContinuationsAsynchronously),
             askedPayload);
-        if (!_pending.TryAdd(Key(runId, callId), pending))
-        {
-            return new ApprovalResult(false, null);
-        }
+        return !_pending.TryAdd(Key(runId, callId), pending)
+            ? Task.FromResult(new ApprovalResult(false, null))
+            : WaitPendingAsync(runId, callId, pending, ct);
+    }
 
+    private async Task<ApprovalResult> WaitPendingAsync(
+        string runId, string callId, Pending pending, CancellationToken ct)
+    {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
