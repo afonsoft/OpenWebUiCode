@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797972121-truncated-tool-call-recovery` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -139,7 +139,7 @@ O evento durável existente `interceptor_veto` permanece suficiente; o campo `re
 - [x] **T2 — Contracts:** adicionar metadata aditiva em `ProviderToolCall` e `ToolCallContext` com default compatível.
 - [x] **T3 — Pipeline/executor:** marcar calls de finish length, preservar args brutos e propagar o sinal.
 - [x] **T4 — Guard:** converter rewrite de output truncado em veto corretivo bounded.
-- [ ] **T5 — Docs/validation:** documentar em pt/en; build Release, testes focados, guards e PR verde.
+- [x] **T5 — Docs/validation:** documentar em pt/en; build Release, testes focados, guards e PR verde.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green-refactor; build Release limpo.
@@ -163,9 +163,18 @@ O evento durável existente `interceptor_veto` permanece suficiente; o campo `re
 - [x] Comportamento fora de length permanece compatível.
 - [x] Testes novos/atualizados verdes.
 - [x] Documentação pt-BR/en-US atualizada.
-- [ ] CI/review verdes antes do merge.
+- [x] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural slice.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1014 (commit squash `13a21ff6`): completions com finish reason length/max tokens marcam internamente as `ProviderToolCall` como output-truncated; o pipeline preserva os arguments brutos nesse caso em vez de aplicar `ToolArgRepair.TryRepair`; `ChatRunExecutor` propaga o sinal aditivo ao `ToolCallContext` dos interceptors.
+- `CriticalToolCallGuard` converte rewrite de `json_repaired` em veto corretivo bounded (`stream_intervention.output_truncated_tool_call`) somente para calls truncadas, sem copiar arguments/conteúdo para o motivo e mantendo o anti-loop persistido; malformed JSON fora de truncamento continua no caminho de rewrite existente e JSON já válido permanece no fluxo normal.
+- Testes adicionados em `tests/OpenWebUI.Api.Tests/StreamCorrectionTests.cs`, `tests/OpenWebUI.Api.Tests/ProviderServiceTests.cs` e `tests/OpenWebUI.Api.Tests/AgentLoopAutoChainTests.cs` cobrem veto no guard, não execução de tool mutável com JSON parcial, compatibilidade de arguments válidos e integração server-side com evento durável `interceptor_veto` sem vazamento de args.
+- Documentação operacional bilíngue atualizada em `docs/pt/RECURSOS-AGENTE.md` e `docs/en/AGENT-FEATURES.md`.
+- Validação antes do merge: build Release não incremental limpo (0 warnings/0 errors), regressão focada 69/69 verde, guards CSS/a11y/i18n/SPEC/docs verdes e Devin Review sem achados. O Qodana do PR #1014 falhou apenas por dois warnings em linhas preexistentes deslocadas; o fix-forward test-only PR #1015 (commit squash `14b83b37`) removeu esses warnings com testes focados verdes, Qodana verde, gate completo de testes/cobertura verde e Devin Review sem achados.
+- Permanecem fora por escopo: detector semântico de JSON válido mas textualmente incompleto, normalized stream parser completo, unified envelope, capability registry, structured output, prompt budgeter e sandbox/outposts/remote execution.
 
 ## Open Questions / Pending Ambiguity
 
