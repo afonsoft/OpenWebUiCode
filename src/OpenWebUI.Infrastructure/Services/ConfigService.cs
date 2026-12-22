@@ -63,6 +63,20 @@ public class ConfigService(AppDbContext db, HybridCache cache)
         }
     }
 
+    /// <summary>Obtém uma configuração sem ocultar JSON corrompido.</summary>
+    /// <typeparam name="T">Tipo do valor.</typeparam>
+    /// <param name="key">Chave da configuração.</param>
+    /// <param name="defaultValue">Valor usado quando a chave não existe.</param>
+    /// <param name="ct">Token de cancelamento.</param>
+    public async Task<T> GetStrictAsync<T>(string key, T defaultValue, CancellationToken ct = default)
+    {
+        var entry = await db.ConfigEntries.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Key == key, ct);
+        return entry is null
+            ? defaultValue
+            : JsonSerializer.Deserialize<T>(entry.ValueJson, JsonOptions) ?? defaultValue;
+    }
+
     // Nullable<T> e T compartilham o slot — um SetAsync("k", false) deve
     // invalidar o GetAsync<bool?>("k") (mesmo valor serializado no DB).
     /// <summary>

@@ -463,6 +463,8 @@ builder.Services.AddHttpClient(GitHubService.HttpClientName,
 builder.Services.AddSingleton<ISecretValueProtector, DataProtectionSecretValueProtector>();
 builder.Services.AddScoped<UserSecretsService>();
 builder.Services.AddScoped<SecretAccessAuditService>();
+builder.Services.AddScoped<ServerSecretResolver>();
+builder.Services.AddScoped<ServerSecretBackfillService>();
 builder.Services.AddScoped<AgentSecretsEnvService>();
 builder.Services.AddScoped<N8nService>();
 builder.Services.AddHttpClient(N8nService.HttpClientName,
@@ -531,6 +533,15 @@ if (OpenWebUI.Api.Headless.HeadlessRunner.IsHeadless(args))
 }
 
 var app = builder.Build();
+
+// Backfill de credenciais server-only antes de aceitar tráfego: idempotente,
+// preserva entradas ilegíveis e nunca escreve valores em log/auditoria.
+await using (var serverSecretScope = app.Services.CreateAsyncScope())
+{
+    await serverSecretScope.ServiceProvider
+        .GetRequiredService<ServerSecretBackfillService>()
+        .RunAsync(CancellationToken.None);
+}
 
 if (OpenWebUI.Api.Headless.HeadlessRunner.IsHeadless(args))
 {

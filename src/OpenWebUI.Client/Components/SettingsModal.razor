@@ -1856,6 +1856,11 @@
     private bool _secretsBusy;
     private string? _secretsMessage;
 
+    private static bool HasServerScope(string? scopesCsv) =>
+        !string.IsNullOrWhiteSpace(scopesCsv)
+        && scopesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(scope => string.Equals(scope, "server", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Carrega os secrets resolvidos (global + override do usuário).</summary>
     private async Task LoadSecretsAsync()
     {
@@ -1874,6 +1879,11 @@
     /// <summary>Cria/atualiza o secret do usuário (valor write-only).</summary>
     private async Task AddSecretAsync()
     {
+        if (HasServerScope(_secretScopes))
+        {
+            _secretsMessage = L["settings.secret_server_scope_reserved"];
+            return;
+        }
         _secretsBusy = true;
         _secretsMessage = null;
         var err = await Api.PutSecretAsync(_secretName.Trim(), _secretValue, _secretScopes);
@@ -2282,6 +2292,11 @@
     /// <summary>Cria/atualiza secret global (admin; usuário pode fazer override).</summary>
     private async Task AddAdminSecretAsync()
     {
+        if (HasServerScope(_adminSecretScopes))
+        {
+            _adminSecretsMessage = L["settings.secret_server_scope_reserved"];
+            return;
+        }
         _adminSecretsBusy = true;
         _adminSecretsMessage = null;
         var err = await Api.PutGlobalSecretAsync(_adminSecretName.Trim(), _adminSecretValue, _adminSecretScopes);

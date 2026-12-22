@@ -154,7 +154,7 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
         }
         return lastError is null
             ? new GatewaySendResult(true, null)
-            : new GatewaySendResult(false, lastError);
+            : new GatewaySendResult(false, ScrubError(lastError, botToken));
     }
 
     /// <summary>
@@ -186,6 +186,9 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
             return (false, $"telegram send: {ex.Message}");
         }
     }
+
+    private static string ScrubError(string error, string secret) =>
+        SecretScrubber.Scrub(error, [secret]) ?? error;
 
     /// <summary>Divide o texto em blocos ≤ <paramref name="size"/> sem cortar palavras quando possível.</summary>
     internal static IReadOnlyList<string> Chunk(string text, int size)

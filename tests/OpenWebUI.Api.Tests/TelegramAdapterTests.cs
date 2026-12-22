@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Services.Gateway;
 
 namespace OpenWebUI.Api.Tests;
@@ -141,6 +142,29 @@ public class TelegramAdapterTests
         var res = await a.SendReplyAsync(Channel(), new GatewayReplyTarget(Peer().ExternalChatId), "oi", "tok", default);
         Assert.That(res.Ok, Is.False);
         Assert.That(res.Error, Does.Contain("401"));
+    }
+
+    [Test]
+    public async Task SendReply_ErroDaPlataforma_MascaraBotTokenServerOnly()
+    {
+        const string botToken = "123456:telegram-server-secret";
+        var factory = new StubFactory(_ => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent($"token revogado: {botToken}"),
+            }));
+        var adapter = new TelegramAdapter(factory);
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), new GatewayReplyTarget(Peer().ExternalChatId),
+            "oi", botToken, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Not.Contain(botToken));
+            Assert.That(result.Error, Does.Contain(SecretScrubber.Redacted));
+        });
     }
 
     [Test]

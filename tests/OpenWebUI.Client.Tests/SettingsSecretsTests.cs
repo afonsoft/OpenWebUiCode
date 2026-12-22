@@ -149,4 +149,22 @@ public sealed class SettingsSecretsTests
             Assert.That(secretValue, Is.EqualTo("write-only-value"));
         });
     }
+
+    [Test]
+    public void IntegrationsTab_AddSecret_ComServerScope_NaoChamaApi()
+    {
+        using var ctx = Setup(out var puts);
+        var cut = OpenIntegrationsTab(ctx);
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.Markup, Does.Contain("EVAL_ONLY")));
+
+        cut.Find("#secret-name").Change("NEW_TOKEN");
+        cut.Find("#secret-value").Change("write-only-value");
+        cut.Find("#secret-scopes").Change("server, shell");
+        cut.Find("#secret-add").Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.Markup, Does.Contain("settings.secret_server_scope_reserved")));
+        Assert.That(puts, Is.Empty);
+    }
 }

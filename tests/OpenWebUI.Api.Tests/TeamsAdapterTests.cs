@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Services.Gateway;
 
 namespace OpenWebUI.Api.Tests;
@@ -268,6 +269,29 @@ public class TeamsAdapterTests
         Assert.That(result.Ok, Is.False);
         Assert.That(result.Error, Does.Contain("teams token 500"));
         Assert.That(handler.Requests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task SendReplyAsync_ErroDaPlataforma_MascaraClientSecretServerOnly()
+    {
+        using var rsa = RSA.Create(2048);
+        var handler = new CaptureHandler
+        {
+            TokenStatus = HttpStatusCode.InternalServerError,
+            TokenBody = "client secret revogado: secret-test",
+        };
+        var adapter = new TeamsAdapter(new Factory(handler), Config(rsa));
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), GatewayConnectorTarget(), "ola", ValidCredentials(),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Not.Contain("secret-test"));
+            Assert.That(result.Error, Does.Contain(SecretScrubber.Redacted));
+        });
     }
 
     [Test]

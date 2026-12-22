@@ -249,6 +249,27 @@ public class GatewayInboundTests
     // ---------- auth surface ----------
 
     [Test]
+    public async Task CreateChannel_GravaCredenciaisComoServerOnly()
+    {
+        var channel = await CreateChannelAsync();
+
+        using var scope = _factory.Services.CreateScope();
+        var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
+        var entries = await secrets.GetUserSecretsAsync(
+            channel.OwnerUserId, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(entries[channel.SecretRef].Scopes,
+                Is.EqualTo(new[] { UserSecretsService.ServerScope }));
+            Assert.That(UserSecretsService.AllowsSurface(
+                entries[channel.SecretRef], UserSecretsService.ShellScope), Is.False);
+            Assert.That(UserSecretsService.AllowsSurface(
+                entries[channel.SecretRef], null), Is.False);
+        });
+    }
+
+    [Test]
     public async Task Channels_Unauthorized_Sem_Token()
     {
         _client.DefaultRequestHeaders.Authorization = null;

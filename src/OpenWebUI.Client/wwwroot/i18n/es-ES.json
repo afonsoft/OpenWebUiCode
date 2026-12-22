@@ -1488,6 +1488,7 @@
   "customize.wiki_refresh_failed": "No se pudo encolar la actualización de la wiki.",
   "settings.secret_scopes": "Ámbitos",
   "settings.secret_scopes_ph": "ámbitos: shell,terminal,eval,scm",
+  "settings.secret_server_scope_reserved": "El ámbito server está reservado para credenciales gestionadas por el servidor.",
   "settings.secret_scopes_hint": "Ámbitos opcionales separados por comas. Vacío conserva los actuales; los secrets nuevos usan todos por defecto.",
   "chat.cmd_slash_help": "Mostrar ayuda de los slash commands",
   "chat.cmd_slash_context": "Mostrar contexto local del chat y de la run",

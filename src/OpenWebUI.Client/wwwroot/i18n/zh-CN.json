@@ -1488,6 +1488,7 @@
   "customize.wiki_refresh_failed": "无法将 Wiki 刷新加入队列。",
   "settings.secret_scopes": "作用域",
   "settings.secret_scopes_ph": "作用域：shell,terminal,eval,scm",
+  "settings.secret_server_scope_reserved": "server 作用域保留用于由服务器管理的凭据。",
   "settings.secret_scopes_hint": "可选的逗号分隔作用域。留空则保留当前作用域；新机密默认使用全部作用域。",
   "chat.cmd_slash_help": "显示斜杠命令的帮助",
   "chat.cmd_slash_context": "显示本地聊天和运行上下文",

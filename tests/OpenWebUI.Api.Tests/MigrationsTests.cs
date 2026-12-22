@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using NUnit.Framework;
 using OpenWebUI.Infrastructure.Data;
 
@@ -61,18 +63,64 @@ public class MigrationsTests
     }
 
     [Test]
-    // Covers RF-002: base legada (schema atual sem histórico) é baselinada e dados preservados.
+    public async Task Migrate_BaseLegadaPreMigrations_AplicaMigracoesPosteriores()
+    {
+        const string initialMigration = "20261001211231_InitialSchema";
+        await using (var legacy = CreateContext())
+        {
+            await legacy.Database.GetService<IMigrator>()
+                .MigrateAsync(initialMigration);
+            await legacy.Database.ExecuteSqlRawAsync(
+                "DROP TABLE IF EXISTS \"__EFMigrationsHistory\"");
+        }
+
+        await using var db = CreateContext();
+        await DatabaseMigrator.MigrateAsync(db);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
+            Assert.That(await ColumnExistsAsync(db, "AutomationHooks", "SecretRef"), Is.True);
+            Assert.That(await ColumnExistsAsync(db, "SecretAccessAudits", "Consumer"), Is.True);
+        });
+    }
+
+    private static async Task<bool> ColumnExistsAsync(
+        AppDbContext db, string table, string column)
+    {
+        var connection = db.Database.GetDbConnection();
+        var wasOpen = connection.State == System.Data.ConnectionState.Open;
+        if (!wasOpen)
+        {
+            await connection.OpenAsync();
+        }
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name='{column}'";
+            return Convert.ToInt64(await command.ExecuteScalarAsync()) > 0;
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                await connection.CloseAsync();
+            }
+        }
+    }
+
+    [Test]
+    // Covers RF-002: base legada pré-migrations é baselinada em InitialSchema, migrada e preservada.
     public async Task Migrate_BancoLegado_FazBaselineSemRecriar()
     {
         await using (var legacy = CreateContext())
         {
-            await legacy.Database.EnsureCreatedAsync();
-            legacy.Users.Add(new Domain.User
-            {
-                Id = "u1", Name = "Legado", Email = "legado@test.local",
-                PasswordHash = "x", Role = "admin",
-            });
-            await legacy.SaveChangesAsync();
+            await legacy.Database.GetService<IMigrator>()
+                .MigrateAsync("20261001211231_InitialSchema");
+            await legacy.Database.ExecuteSqlRawAsync(
+                "DROP TABLE IF EXISTS \"__EFMigrationsHistory\"");
+            await legacy.Database.ExecuteSqlRawAsync(
+                "INSERT INTO \"Users\" (\"Id\",\"Name\",\"Email\",\"PasswordHash\",\"Role\",\"SettingsJson\",\"CreatedAt\",\"UpdatedAt\") VALUES ('u1','Legado','legado@test.local','x','admin','{{}}',1,1)");
         }
 
         await using var db = CreateContext();

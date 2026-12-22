@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-secrets-vault-server-only` |
 | Ticket | N/A |
-| Status | `Draft` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -126,11 +126,11 @@ Nenhum endpoint público novo é obrigatório. Se metadados de escopo forem expo
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um segredo marcado como server-only **when** uma tool shell/eval/terminal tenta usá-lo pelo nome **then** a variável não é injetada e a tentativa é auditada sem valor.
-- [ ] **Given** um gateway Slack/Teams/Telegram migrado **when** chega um evento válido **then** a validação/autenticação continua funcionando sem injetar a credencial em processo de usuário.
-- [ ] **Given** uma base anterior com segredos de gateway/hooks sem escopo explícito **when** a migration executa **then** as refs ficam server-only de forma idempotente e plaintext legado é removido apenas após verificação.
-- [ ] **Given** um caller não autorizado **when** tenta resolver uma ref server-only pelo broker **then** recebe denial genérico e o valor nunca é retornado.
-- [ ] **Given** logs/auditoria da operação **when** inspecionados **then** contêm apenas metadata e nunca o segredo.
+- [x] **Given** um segredo marcado como server-only **when** uma tool shell/eval/terminal tenta usá-lo pelo nome **then** a variável não é injetada e a tentativa é auditada sem valor.
+- [x] **Given** um gateway Slack/Teams/Telegram migrado **when** chega um evento válido **then** a validação/autenticação continua funcionando sem injetar a credencial em processo de usuário.
+- [x] **Given** uma base anterior com segredos de gateway/hooks sem escopo explícito **when** a migration executa **then** as refs ficam server-only de forma idempotente e plaintext legado é removido apenas após verificação.
+- [x] **Given** um caller não autorizado **when** tenta resolver uma ref server-only pelo broker **then** recebe denial genérico e o valor nunca é retornado.
+- [x] **Given** logs/auditoria da operação **when** inspecionados **then** contêm apenas metadata e nunca o segredo.
 
 **Edge cases:**
 
@@ -144,13 +144,13 @@ Nenhum endpoint público novo é obrigatório. Se metadados de escopo forem expo
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Discovery:** ler os arquivos da seção 3 e mapear todos os fluxos de gravação/resolução de segredos.
-- [ ] **T2 — Modelo e migration:** implementar o escopo server-only e backfill idempotente dos refs de gateway/hooks.
-- [ ] **T3 — Broker e enforcement:** implementar resolução server-side autorizada e bloqueio de injeção em processos.
-- [ ] **T4 — Gateway:** adaptar Slack/Teams/Telegram para usar a resolução server-side.
-- [ ] **T5 — Testes red→green:** adicionar testes de não-exfiltração, migração, compatibilidade e auditoria.
-- [ ] **T6 — Documentação bilíngue:** atualizar docs operacionais pt/en e `features.md`.
-- [ ] **T7 — Validation:** build Release, testes focados, suíte API, migration SQL/drift guards e PR.
+- [x] **T1 — Discovery:** ler os arquivos da seção 3 e mapear todos os fluxos de gravação/resolução de segredos.
+- [x] **T2 — Modelo e migration:** implementar o escopo server-only e backfill idempotente dos refs de gateway/hooks.
+- [x] **T3 — Broker e enforcement:** implementar resolução server-side autorizada e bloqueio de injeção em processos.
+- [x] **T4 — Gateway:** adaptar Slack/Teams/Telegram para usar a resolução server-side.
+- [x] **T5 — Testes red→green:** adicionar testes de não-exfiltração, migração, compatibilidade e auditoria.
+- [x] **T6 — Documentação bilíngue:** atualizar docs operacionais pt/en e `features.md`.
+- [x] **T7 — Validation:** build Release, testes focados, suíte API, migration SQL/drift guards e PR.
 
 **7.1 Validation strategy by type/stack**
 
@@ -168,17 +168,17 @@ Nenhum endpoint público novo é obrigatório. Se metadados de escopo forem expo
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os acceptance criteria cobertos por testes ou evidência equivalente.
-- [ ] Edge cases tratados.
-- [ ] Build e testes passam localmente; cobertura não regrediu.
-- [ ] Migration/backfill validada.
-- [ ] Logs/auditoria não contêm segredos.
-- [ ] Documentação pt-BR/en-US atualizada.
+- [x] Todos os requisitos implementados.
+- [x] Todos os acceptance criteria cobertos por testes ou evidência equivalente.
+- [x] Edge cases tratados.
+- [x] Build e testes passam localmente; cobertura não regrediu.
+- [x] Migration/backfill validada.
+- [x] Logs/auditoria não contêm segredos.
+- [x] Documentação pt-BR/en-US atualizada.
 
 **Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR.
 
 ## Open Questions / Pending Ambiguity
 
-- O escopo deve ser apenas mais um valor (`server`) ou uma propriedade estrutural separada (`IsServerOnly`) para evitar combinações inválidas? Recomendação: propriedade/semântica estrutural com validação, preservando compatibilidade dos escopos atuais.
-- A allowlist de consumers deve ser estática em código ou configurável por admin? Recomendação: estática na primeira fatia, com configuração futura somente se houver necessidade real.
+- Decisão implementada: `server` é um escopo persistido com validação estrutural que impede combinação com escopos de processo e impede conversão posterior de entradas server-only para processos.
+- Decisão implementada: a allowlist de consumers é estática em código (`gateway` e `automation-hook`) nesta fatia; configuração futura exigiria nova SPEC motivada por necessidade real.

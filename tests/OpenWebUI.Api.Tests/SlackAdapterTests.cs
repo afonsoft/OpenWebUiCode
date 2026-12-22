@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Services.Gateway;
 
 namespace OpenWebUI.Api.Tests;
@@ -204,6 +205,29 @@ public class SlackAdapterTests
         Assert.That(result.Ok, Is.False);
         Assert.That(result.Error, Does.Contain("channel_not_found"));
         Assert.That(result.Error, Does.Not.Contain("xoxb-secret"));
+    }
+
+    [Test]
+    public async Task SendReply_ErroDaPlataforma_MascaraBotTokenServerOnly()
+    {
+        const string botToken = "xoxb-slack-server-secret";
+        var factory = new StubFactory(_ => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent($"token revogado: {botToken}"),
+            }));
+        var adapter = new SlackAdapter(factory);
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), new GatewayReplyTarget("C1"), "oi", botToken,
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Not.Contain(botToken));
+            Assert.That(result.Error, Does.Contain(SecretScrubber.Redacted));
+        });
     }
 
     private sealed class StubFactory(

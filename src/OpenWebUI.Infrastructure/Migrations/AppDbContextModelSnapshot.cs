@@ -417,6 +417,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<string>("Secret")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SecretRef")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("SecurityReview")
                         .HasColumnType("INTEGER");
 
@@ -2992,6 +2995,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Consumer")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Count")
                         .HasColumnType("INTEGER");
 
@@ -3000,6 +3006,12 @@ namespace OpenWebUI.Infrastructure.Migrations
 
                     b.Property<string>("Level")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SecretRef")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Surface")
