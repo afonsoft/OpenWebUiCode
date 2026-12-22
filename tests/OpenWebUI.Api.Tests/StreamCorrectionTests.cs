@@ -141,6 +141,25 @@ public class StreamCorrectionTests
     }
 
     [Test]
+    public async Task StreamCorrection_OutputTruncatedJsonReparavel_VetaEmVezDeRewrite()
+    {
+        // Covers RF-003/AC-01: JSON cortado por length-stop não vira rewrite
+        // executável; o modelo recebe correção fail-closed para reemitir.
+        var guard = new CriticalToolCallGuard(new ConfigurationBuilder().Build());
+        var decision = await guard.OnToolCallAsync(
+            new ToolCallContext("r-trunc", "c1", "u1", "file_edit",
+                "{\"path\":\"a.cs\",\"old\":\"abc", OutputTruncated: true),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.Action, Is.EqualTo(ToolCallAction.Veto));
+            Assert.That(decision.Reason, Does.Contain("output_truncated_tool_call"));
+            Assert.That(decision.Reason, Does.Not.Contain("abc"));
+        });
+    }
+
+    [Test]
     public async Task StreamCorrection_RewriteRepetido_TerminaEmVetoFinal()
     {
         var guard = new CriticalToolCallGuard(new ConfigurationBuilder().Build());

@@ -3110,7 +3110,7 @@ public sealed class ChatRunExecutor(
             var outcome = await interceptors.RunToolCallAsync(
                 new ToolCallContext(
                     run.Id, run.ChatId, run.UserId,
-                    call.Name, call.ArgumentsJson), ct);
+                    call.Name, call.ArgumentsJson, call.OutputTruncated), ct);
             if (outcome.Vetoed)
             {
                 await runEvents.AppendAsync(run.Id,

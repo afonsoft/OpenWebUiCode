@@ -390,6 +390,10 @@ ou digitadas diretamente:
   `output_truncation_continued` ou `output_truncation_exhausted` com apenas
   metadata (`round`, `continuation`, `maxContinuations`, `finishReason`,
   `contentChars`) — nunca conteúdo do modelo, argumentos de tools ou secrets.
+  Se `finish_reason=length` cortar os `arguments` de uma tool call, o pipeline
+  não fecha nem executa esse JSON potencialmente parcial: o interceptor emite
+  veto corretivo bounded (`output_truncated_tool_call`) para o modelo reemitir
+  a chamada completa; arguments já válidos seguem o fluxo normal.
 - **Tool calls em paralelo** — tools marcadas `SafeInParallel` executam em
   concorrência numa mesma rodada do provider; tools inseguras seguem seriais.
 - **Passos por agente + uso/custo** — runs expõem feed de passos por agente,
