@@ -385,6 +385,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<string>("EventsJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("FiltersJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("LabelsJson")
                         .HasColumnType("TEXT");
 
@@ -422,6 +425,9 @@ namespace OpenWebUI.Infrastructure.Migrations
 
                     b.Property<bool>("SecurityReview")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("TemplateKey")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("UserId")
                         .IsRequired()

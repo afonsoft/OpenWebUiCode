@@ -40,7 +40,7 @@ Status detalhado de paridade com o upstream: ver `docs/pt/MIGRACAO-DOTNET.md`.
 - **PWA**: manifest + service worker dual-cache (shell network-first / framework cache-first fingerprinted), offline-safe.
 - **Voz**: STT/TTS/Call via Web Speech API no navegador, com fallback/engines server-side configuráveis (Whisper para STT; ElevenLabs/Azure para TTS).
 - **Geração de mídia**: imagens (OpenAI/ComfyUI) e vídeo (Sora).
-- **Automações**: execuções agendadas + calendário mensal; webhooks inbound (`/api/v1/hooks/{token}`).
+- **Automações**: execuções agendadas + calendário mensal; webhooks inbound (`/api/v1/hooks/{token}`) com triggers first-class assinados de Jira, Linear e PagerDuty, dedup por provider, filtros estruturados e templates seguros com proveniência.
 - **PR review automatizado**: hooks GitHub provider-aware para eventos `pull_request` opt-in, run read-only do `review-orchestrator`, artifact versionado, comentário-resumo idempotente no PR, security review dedicado opcional e dataset/harness de evals versionados.
 - **Messaging gateway**: canais Telegram, Slack e Microsoft Teams com validação de assinatura/JWT, pairing obrigatório, dedup, rate limit, replies em thread/conversa, comandos de controle (`status`, `stop`/`cancel`, `respond`) e notificações de atenção; aprovações de tools mutáveis continuam somente na web autenticada.
 - **Superfícies headless/API**: modo `--headless`, `POST /api/v1/rpc` (JSON-RPC 2.0), host ACP stdio para editores e servidor MCP para agentes externos.

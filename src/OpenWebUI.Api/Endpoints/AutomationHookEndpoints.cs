@@ -102,10 +102,20 @@ public static class AutomationHookEndpoints
         }
 
         var provider = (request?.Provider ?? "generic").Trim().ToLowerInvariant();
-        if (provider is not ("generic" or "github"))
+        if (!ExternalWebhookProviderService.IsKnownProvider(provider))
         {
-            return Results.BadRequest(
-                new { detail = "provider deve ser 'generic' ou 'github'." });
+            return Results.BadRequest(new
+            {
+                detail = "provider deve ser generic, github, jira, linear ou pagerduty.",
+            });
+        }
+        if (ExternalWebhookProviderService.IsExternalProvider(provider)
+            && request?.PromptTemplate is { Length: > MaxPromptChars })
+        {
+            return Results.BadRequest(new
+            {
+                detail = $"promptTemplate excede {MaxPromptChars} chars.",
+            });
         }
         if (request?.AgentMode is { Length: > 0 } am
             && PermissionRuleset.Normalize(am) is null)
@@ -116,6 +126,20 @@ public static class AutomationHookEndpoints
         if (ValidatePipelineRequest(request, provider) is { } pipelineError)
         {
             return pipelineError;
+        }
+        if (ExternalWebhookProviderService.RequiresSignature(provider)
+            && string.IsNullOrWhiteSpace(request?.Secret))
+        {
+            return Results.BadRequest(new
+            {
+                detail = $"provider '{provider}' exige secret de assinatura.",
+            });
+        }
+        if (ExternalWebhookProviderService.ValidateConfiguration(
+                provider, request?.TemplateKey, request?.PromptTemplate,
+                request?.Filters) is { } externalConfigError)
+        {
+            return Results.BadRequest(new { detail = externalConfigError });
         }
 
         var hook = BuildHook(request, user, chat!, name, provider);
@@ -215,7 +239,28 @@ public static class AutomationHookEndpoints
     private static AutomationHookResponse ToResponse(AutomationHook hook) =>
         new(hook.Id, hook.Name, hook.ChatId, hook.Enabled, hook.CreatedAt,
             hook.LastFiredAt, $"/api/v1/hooks/{hook.Id}",
-            hook.Pipeline, hook.ModelId, ParseLabels(hook.LabelsJson), hook.SecurityReview);
+            hook.Pipeline, hook.ModelId, ParseLabels(hook.LabelsJson),
+            hook.SecurityReview, hook.Provider, hook.TemplateKey,
+            ParseFiltersMetadata(hook.FiltersJson));
+
+    /// <summary>Interpreta filtros persistidos; metadata inválida é omitida da resposta.</summary>
+    private static Dictionary<string, AutomationHookFilterRule>? ParseFiltersMetadata(
+        string? filtersJson)
+    {
+        if (string.IsNullOrWhiteSpace(filtersJson))
+        {
+            return null;
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, AutomationHookFilterRule>>(
+                filtersJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Interpreta labels persistidas como JSON array.</summary>
     private static string[]? ParseLabels(string? labelsJson)
@@ -279,6 +324,11 @@ public static class AutomationHookEndpoints
                     : null,
             PromptTemplate = string.IsNullOrWhiteSpace(request?.PromptTemplate)
                 ? null : request.PromptTemplate,
+            TemplateKey = ExternalWebhookProviderService.EffectiveTemplateKey(
+                provider, request?.TemplateKey, request?.PromptTemplate),
+            FiltersJson = request?.Filters is { Count: > 0 } filters
+                ? JsonSerializer.Serialize(filters, JsonOptions)
+                : null,
             RepoSlug = string.IsNullOrWhiteSpace(request?.RepoSlug)
                 ? null : request.RepoSlug.Trim(),
             PersonaId = string.IsNullOrWhiteSpace(request?.PersonaId)
@@ -359,10 +409,11 @@ public static class AutomationHookEndpoints
     /// <summary>
     /// Disparo de webhook v2 (SPEC-20261021-harness-seams RF-D1/D2):
     /// verificação HMAC-SHA256 quando <c>Secret</c> configurado, filtro de
-    /// eventos por provider (github/generic), dedup por delivery id,
-    /// template <c>{{path}}</c> no payload, binding/persona/modo aplicados
-    /// à run e auditoria em <c>AutomationHookDeliveries</c>. Hooks sem
-    /// secret seguem aceitos (legado) com warning na delivery.
+    /// eventos por provider (generic/github/jira/linear/pagerduty), dedup por
+    /// delivery id, template <c>{{path}}</c> no payload, binding/persona/modo
+    /// aplicados à run e auditoria em <c>AutomationHookDeliveries</c>. Hooks
+    /// generic/github sem secret seguem aceitos (legado) com warning;
+    /// jira/linear/pagerduty são fail-closed sem assinatura válida.
     /// </summary>
     private static async Task<IResult> FireAsync(
         HttpContext http, [AsParameters] HookFireDeps deps,
@@ -382,6 +433,15 @@ public static class AutomationHookEndpoints
             return Results.NotFound(new { detail = "webhook não encontrado." });
         }
 
+        var provider = hook.Provider.Trim().ToLowerInvariant();
+        if (!ExternalWebhookProviderService.IsKnownProvider(provider))
+        {
+            const string providerError = "provider do hook desconhecido";
+            await RecordDeliveryAsync(db, new DeliveryInfo(
+                hook, null, null, "rejected", null, providerError, null), ct);
+            return Results.UnprocessableEntity(new { detail = providerError });
+        }
+
         // Corpo cru uma vez — a assinatura HMAC é sobre os bytes exatos.
         string raw;
         using (var reader = new StreamReader(http.Request.Body))
@@ -394,15 +454,25 @@ public static class AutomationHookEndpoints
                 new { detail = "payload excede 256KB." }, statusCode: 413);
         }
 
-        var isGithub = string.Equals(
-            hook.Provider, "github", StringComparison.OrdinalIgnoreCase);
+        var isGithub = provider is "github";
+        var isExternal = ExternalWebhookProviderService.IsExternalProvider(provider);
         var eventType = OrNull(isGithub
             ? http.Request.Headers["X-GitHub-Event"].ToString()
-            : http.Request.Headers["X-Event-Type"].ToString());
+            : provider switch
+            {
+                "linear" => http.Request.Headers["Linear-Event"].ToString(),
+                _ => http.Request.Headers["X-Event-Type"].ToString(),
+            });
         var deliveryKey = OrNull(isGithub
             ? http.Request.Headers["X-GitHub-Delivery"].ToString()
-            : http.Request.Headers["X-Delivery-Id"].ToString())
-            ?? OrNull(http.Request.Headers["X-GitHub-Delivery"].ToString());
+            : provider switch
+            {
+                "jira" => http.Request.Headers["X-Atlassian-Webhook-Identifier"].ToString(),
+                "linear" => http.Request.Headers["Linear-Delivery"].ToString(),
+                _ => http.Request.Headers["X-Delivery-Id"].ToString(),
+            })
+            ?? OrNull(http.Request.Headers["X-GitHub-Delivery"].ToString())
+            ?? OrNull(http.Request.Headers["X-Atlassian-WebhookIdentifier"].ToString());
 
         // Assinatura: hook com secret exige X-Hub-Signature-256 válida;
         // sem secret aceita (legado) com warning de auditoria. Toda dedup
@@ -413,6 +483,25 @@ public static class AutomationHookEndpoints
         if (sigError is not null)
         {
             return sigError;
+        }
+
+        ExternalWebhookMetadata? externalMetadata = null;
+        if (isExternal)
+        {
+            var parsedExternal = ExternalWebhookProviderService.ExtractMetadata(
+                provider, http.Request, raw);
+            if (!parsedExternal.Success || parsedExternal.Metadata is null)
+            {
+                var status = parsedExternal.AuthenticationFailure ? 401 : 422;
+                await RecordDeliveryAsync(db, new DeliveryInfo(
+                    hook, deliveryKey, eventType, "rejected", null,
+                    parsedExternal.Error, securityWarning), ct);
+                return Results.Json(
+                    new { detail = parsedExternal.Error }, statusCode: status);
+            }
+            externalMetadata = parsedExternal.Metadata;
+            eventType = externalMetadata.EventType;
+            deliveryKey = externalMetadata.DeliveryKey;
         }
 
         // Idempotência (RF-D2): delivery já aceita com a mesma chave →
@@ -440,6 +529,18 @@ public static class AutomationHookEndpoints
         {
             await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, "filtered", null, null, securityWarning, idempotencyKey), ct);
             return Results.Ok(new { status = "filtered", eventType });
+        }
+
+        if (externalMetadata is not null
+            && !ExternalWebhookProviderService.EvaluateFilters(
+                provider, hook.FiltersJson, externalMetadata.Payload))
+        {
+            const string filterError = "filtro estruturado não atendido";
+            await RecordDeliveryAsync(db, new DeliveryInfo(
+                hook, deliveryKey, eventType, "filtered", null, filterError,
+                securityWarning, idempotencyKey,
+                ExternalPayloadMetaJson(provider, externalMetadata, signingSecret)), ct);
+            return Results.Ok(new { status = "filtered", reason = filterError });
         }
 
         if (string.Equals(hook.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase))
@@ -486,7 +587,8 @@ public static class AutomationHookEndpoints
 
         // Prompt: template {{path}} sobre o payload, ou o parse legado.
         var (content, modelOverride, contentError) = await ResolveHookContentAsync(
-            db, hook, raw, deliveryKey, eventType, securityWarning, signingSecret, ct);
+            db, hook, raw, deliveryKey, eventType, securityWarning, signingSecret,
+            externalMetadata?.Payload, ct);
         if (contentError is not null)
         {
             return contentError;
@@ -517,8 +619,37 @@ public static class AutomationHookEndpoints
         return await EnqueueHookRunAsync(
             deps, db,
             new HookRunRequest(hook, content, model, deliveryKey, eventType,
-                securityWarning, idempotencyKey),
+                securityWarning, idempotencyKey,
+                ExternalPayloadMetaJson(provider, externalMetadata, signingSecret)),
             ct);
+    }
+
+    /// <summary>Metadata mínima de providers externos — somente chaves operacionais,
+    /// truncada e mascarada contra o signing secret; nunca payload bruto.</summary>
+    private static string? ExternalPayloadMetaJson(
+        string provider, ExternalWebhookMetadata? metadata, string? signingSecret)
+    {
+        if (metadata is null)
+        {
+            return null;
+        }
+        static string Cap(string value) =>
+            value.Length <= 200 ? value : value[..200];
+        string? action = null;
+        if (provider is "linear"
+            && metadata.Payload.ValueKind is JsonValueKind.Object
+            && metadata.Payload.TryGetProperty("action", out var actionElement)
+            && actionElement.ValueKind is JsonValueKind.String)
+        {
+            action = actionElement.GetString();
+        }
+        return JsonSerializer.Serialize(new
+        {
+            provider,
+            eventType = Cap(ScrubMetadataString(metadata.EventType, signingSecret)),
+            action = action is null ? null : Cap(ScrubMetadataString(action, signingSecret)),
+            deliveryKey = Cap(ScrubMetadataString(metadata.DeliveryKey, signingSecret)),
+        }, JsonOptions);
     }
 
     /// <summary>Metadata validada do evento GitHub <c>pull_request</c>.</summary>
@@ -996,21 +1127,42 @@ public static class AutomationHookEndpoints
                 return (Results.Json(new { detail = "assinatura inválida." }, statusCode: 401), null, null);
             }
         }
-        else if (hook.Secret is { Length: > 0 } legacySecret)
+        else if (hook.Secret is { Length: > 0 } legacySecret
+            && !ExternalWebhookProviderService.IsExternalProvider(hook.Provider))
         {
-            // Compatibilidade de rollout: plaintext legado só é usado quando ainda
-            // não existe SecretRef; hooks migrados/novos nunca passam por aqui.
+            // Compatibilidade de rollout apenas para generic/github: plaintext
+            // legado só é usado quando ainda não existe SecretRef. Providers
+            // first-class nasceram após o vault server-only e falham fechado.
             secret = legacySecret;
         }
         else
         {
+            if (ExternalWebhookProviderService.IsExternalProvider(hook.Provider))
+            {
+                await RecordDeliveryAsync(db, new DeliveryInfo(
+                    hook, deliveryKey, eventType, "rejected", null,
+                    "assinatura indisponível", null), ct);
+                return (Results.Json(
+                    new { detail = "assinatura inválida." }, statusCode: 401), null, null);
+            }
             return (null, "unsigned — hook legado sem secret", null);
         }
 
-        var sig = request.Headers["X-Hub-Signature-256"].ToString();
-        if (WebhookSignature.Verify(secret, raw, sig))
+        if (ExternalWebhookProviderService.IsExternalProvider(hook.Provider))
         {
-            return (null, null, secret);
+            if (ExternalWebhookProviderService.VerifySignature(
+                    hook.Provider, secret, raw, request))
+            {
+                return (null, null, secret);
+            }
+        }
+        else
+        {
+            var sig = request.Headers["X-Hub-Signature-256"].ToString();
+            if (WebhookSignature.Verify(secret, raw, sig))
+            {
+                return (null, null, secret);
+            }
         }
         await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, "rejected", null, "assinatura ausente/inválida", null), ct);
         return (Results.Json(new { detail = "assinatura inválida." }, statusCode: 401), null, null);
@@ -1022,16 +1174,27 @@ public static class AutomationHookEndpoints
         ResolveHookContentAsync(
             AppDbContext db, AutomationHook hook, string raw,
             string? deliveryKey, string? eventType, string? securityWarning,
-            string? signingSecret, CancellationToken ct)
+            string? signingSecret, JsonElement? externalPayload, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(hook.PromptTemplate))
         {
             try
             {
-                using var doc = JsonDocument.Parse(
-                    string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
+                using var doc = externalPayload.HasValue
+                    ? null
+                    : JsonDocument.Parse(string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
+                JsonElement templatePayload;
+                if (externalPayload is { } customProviderPayload)
+                {
+                    templatePayload = ScrubJsonElementForPrompt(
+                        customProviderPayload, signingSecret);
+                }
+                else
+                {
+                    templatePayload = doc!.RootElement;
+                }
                 var rendered = WebhookPromptTemplate.Render(
-                    hook.PromptTemplate, doc.RootElement,
+                    hook.PromptTemplate, templatePayload,
                     source: $"hook:{hook.Id}");
                 return (ScrubHookContent(rendered, signingSecret), null, null);
             }
@@ -1049,11 +1212,27 @@ public static class AutomationHookEndpoints
                     new { detail = $"template: {tex.Message}" }));
             }
         }
-        var (content, modelOverride) = ReadPrompt(raw, signingSecret);
+        string? content;
+        string? modelOverride;
+        bool builtInTemplate;
+        if (externalPayload is { } providerPayload
+            && hook.TemplateKey is { Length: > 0 })
+        {
+            builtInTemplate = true;
+            var promptPayload = ScrubJsonElementForPrompt(providerPayload, signingSecret);
+            content = ExternalWebhookProviderService.RenderDefaultTemplate(
+                hook.Provider, promptPayload, $"hook:{hook.Id}");
+            modelOverride = null;
+        }
+        else
+        {
+            builtInTemplate = false;
+            (content, modelOverride) = ReadPrompt(raw, signingSecret);
+        }
         // Ramo legado (sem template): o conteúdo cru do payload também
         // ganha proveniência explícita — doutrina <untrusted_input> do
         // SPEC-20261023 cap. D vale para QUALQUER conteúdo externo.
-        if (!string.IsNullOrWhiteSpace(content))
+        if (!string.IsNullOrWhiteSpace(content) && !builtInTemplate)
         {
             content = "<untrusted_input source=\"hook:" + hook.Id
                 + "\" field=\"payload\">"
@@ -1258,6 +1437,21 @@ public static class AutomationHookEndpoints
         {
             return ScrubHookContent(raw, signingSecret) ?? raw;
         }
+    }
+
+    /// <summary>Clone JSON mascarado antes de templates/caps, evitando vazamento
+    /// parcial de signing secret na borda de truncamento.</summary>
+    private static JsonElement ScrubJsonElementForPrompt(
+        JsonElement payload, string? signingSecret)
+    {
+        if (signingSecret is null)
+        {
+            return payload.Clone();
+        }
+        var node = JsonNode.Parse(payload.GetRawText());
+        var scrubbed = ScrubJsonNode(node, signingSecret);
+        using var doc = JsonDocument.Parse(scrubbed?.ToJsonString(JsonOptions) ?? "{}");
+        return doc.RootElement.Clone();
     }
 
     /// <summary>Reconstrói um nó JSON mascarando valores e nomes de propriedades textualmente.</summary>

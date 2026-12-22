@@ -17,7 +17,7 @@ Seed de conexões acontece apenas no primeiro boot (env → tabela de conexões)
 |---|---|
 | GitHub | repos, PRs, token da integração e hooks provider-aware |
 | Messaging gateway | Telegram, Slack e Microsoft Teams com pairing, dedup, comandos e replies |
-| Automation hooks | webhooks inbound assinados para runs agendadas/externas |
+| Automation hooks | webhooks inbound assinados para runs agendadas/externas, incluindo triggers first-class de Jira/Linear/PagerDuty |
 | n8n | listagem e disparo de workflows |
 | MCP | servidores MCP admin/usuário, OAuth de MCP e servidor MCP próprio em `src/OpenWebUI.Mcp` |
 | ACP | host stdio em `src/OpenWebUI.Acp` para editores |

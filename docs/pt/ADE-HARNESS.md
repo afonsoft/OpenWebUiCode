@@ -149,7 +149,68 @@ Extensão do `AutomationHook` existente:
   `GET /api/v1/hooks/{id}/deliveries`.
 
 
-### 5.1 Pipeline automatizada de PR review
+### 5.1 Triggers first-class de Jira, Linear e PagerDuty
+
+`provider` também pode ser `jira`, `linear` ou `pagerduty`. Esses providers
+exigem signing secret na criação; não há fallback unsigned. Novos secrets são
+write-only na API e ficam em entradas criptografadas server-only do vault,
+referenciadas por `SecretRef`.
+
+| Provider | Header de assinatura | Chaves de evento/delivery | Template padrão |
+|---|---|---|---|
+| `jira` | `X-Hub-Signature: sha256=<hex HMAC-SHA256>` | `webhookEvent` + `X-Atlassian-Webhook-Identifier` | `jira.issue.default` |
+| `linear` | `Linear-Signature: <hex HMAC-SHA256>` | `Linear-Event`/`action` + `Linear-Delivery` | `linear.issue.default` |
+| `pagerduty` | `X-PagerDuty-Signature: v1=<hex>, v1=<hex>` | `event.event_type` + `event.id` | `pagerduty.incident.default` |
+
+Todos os HMACs são calculados sobre o corpo UTF-8 bruto exato e comparados em
+tempo constante. Payloads Linear com `webhookTimestamp` são rejeitados quando
+o timestamp tem mais de cinco minutos de atraso ou está no futuro. PagerDuty
+aceita qualquer entrada `v1=` correspondente, permitindo rotação de secret.
+
+Setup operacional: gere um signing secret aleatório, crie o hook com o JSON
+abaixo, copie a URL retornada para a configuração de webhook do provider e cole
+o mesmo secret somente nesse provider. PagerDuty pode sobrepor múltiplas
+assinaturas `v1=` durante a rotação no provider. Como esta fatia não adiciona
+endpoint de update de hook, trocar o secret armazenado exige criar um hook
+substituto e atualizar a configuração do webhook no provider; operadores nunca
+leem de volta o valor armazenado no OpenWebUiCode.
+
+Exemplo de criação:
+
+```json
+{
+  "name": "linear issue triage",
+  "provider": "linear",
+  "secret": "<webhook-signing-secret>",
+  "events": ["Issue"],
+  "templateKey": "linear.issue.default",
+  "filters": {
+    "action": { "in": ["create", "update"] },
+    "data.team.key": { "eq": "ENG" },
+    "data.assignee.displayName": { "exists": true },
+    "data.title": { "contains": "bug" }
+  },
+  "chatId": null
+}
+```
+
+`templateKey` seleciona um template builtin versionado. As chaves `*.default`
+são aliases estáveis das implementações `*.v1` atuais; chaves v1 explícitas
+(`jira.issue.v1`, `linear.issue.v1`, `pagerduty.incident.v1`) também são
+aceitas. Os templates leem
+somente campos whitelisted, envolvem cada valor externo como
+`<untrusted_input>`, truncam strings longas e nunca incluem o payload inteiro.
+Um `promptTemplate` customizado pode substituí-los, mas é mutuamente exclusivo
+com `templateKey`, limitado a 4000 caracteres e continua sujeito a wrapping de
+proveniência, caps de renderização e redaction do signing secret.
+
+`filters` são caminhos pontilhados do payload, allowlisted por provider, e
+avaliados antes de criar a run. Operadores suportados: `eq`, `in`, `contains`
+(comparação ordinal de strings) e `exists`; todos os campos combinam com AND.
+Uma delivery fora do filtro vira auditoria `filtered` com razão genérica e não
+cria run. O payload completo nunca é persistido na auditoria.
+
+### 5.2 Pipeline automatizada de PR review
 
 Um `AutomationHook` pode optar por `pipeline: "pr-review"` com
 `provider: "github"`. Isso cria um chat dedicado e aceita apenas eventos

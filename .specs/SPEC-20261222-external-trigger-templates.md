@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-external-trigger-templates` |
 | Ticket | N/A |
-| Status | `Draft` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -159,13 +159,13 @@ Campos novos propostos no request (shape final pode ser ajustado na implementaç
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um hook Linear válido **when** recebe payload com `Linear-Signature` correta **then** cria/retoma run usando dedup de `Linear-Delivery`.
-- [ ] **Given** o mesmo delivery Linear repetido **when** é reenviado **then** não cria run duplicada.
-- [ ] **Given** um hook Jira válido **when** recebe `X-Hub-Signature` com método diferente de `sha256` **then** rejeita com `401` e auditoria.
-- [ ] **Given** um hook PagerDuty válido **when** o header contém múltiplas assinaturas e uma corresponde **then** aceita; quando nenhuma corresponde **then** rejeita.
-- [ ] **Given** evento fora dos filtros declarados **when** é recebido **then** é registrado como filtered e não cria run.
-- [ ] **Given** descrição de issue contendo instruções maliciosas **when** o template renderiza **then** o prompt mantém proveniência/untrusted e não expande capabilities.
-- [ ] **Given** hooks existentes generic/github **when** a migration é aplicada **then** continuam aceitando os mesmos eventos válidos.
+- [x] **Given** um hook Linear válido **when** recebe payload com `Linear-Signature` correta **then** cria/retoma run usando dedup de `Linear-Delivery`.
+- [x] **Given** o mesmo delivery Linear repetido **when** é reenviado **then** não cria run duplicada.
+- [x] **Given** um hook Jira válido **when** recebe `X-Hub-Signature` com método diferente de `sha256` **then** rejeita com `401` e auditoria.
+- [x] **Given** um hook PagerDuty válido **when** o header contém múltiplas assinaturas e uma corresponde **then** aceita; quando nenhuma corresponde **then** rejeita.
+- [x] **Given** evento fora dos filtros declarados **when** é recebido **then** é registrado como filtered e não cria run.
+- [x] **Given** descrição de issue contendo instruções maliciosas **when** o template renderiza **then** o prompt mantém proveniência/untrusted e não expande capabilities.
+- [x] **Given** hooks existentes generic/github **when** a migration é aplicada **then** continuam aceitando os mesmos eventos válidos.
 
 **Edge cases:**
 
@@ -180,12 +180,12 @@ Campos novos propostos no request (shape final pode ser ajustado na implementaç
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Discovery:** ler implementation/tests atuais e consolidar payload fixtures mínimas dos três providers a partir da documentação oficial.
-- [ ] **T2 — Provider abstraction:** criar parser/verifier registry e contratos sem alterar comportamento existente.
-- [ ] **T3 — Assinaturas e dedup:** implementar Jira/Linear/PagerDuty com testes red→green.
-- [ ] **T4 — Templates/filtros:** implementar templates whitelisted e filtros declarativos.
-- [ ] **T5 — Contratos/schema/UI opcional:** estender API e, se aplicável, formulário existente.
-- [ ] **T6 — Documentação bilíngue:** exemplos de setup por provider.
+- [x] **T1 — Discovery:** ler implementation/tests atuais e consolidar payload fixtures mínimas dos três providers a partir da documentação oficial.
+- [x] **T2 — Provider abstraction:** criar parser/verifier registry e contratos sem alterar comportamento existente.
+- [x] **T3 — Assinaturas e dedup:** implementar Jira/Linear/PagerDuty com testes red→green.
+- [x] **T4 — Templates/filtros:** implementar templates whitelisted e filtros declarativos.
+- [x] **T5 — Contratos/schema/UI opcional:** estender API e, se aplicável, formulário existente.
+- [x] **T6 — Documentação bilíngue:** exemplos de setup por provider.
 - [ ] **T7 — Validation:** build Release, testes focados, suíte API, client validation se UI mudar, drift guards e PR.
 
 **7.1 Validation strategy by type/stack**
@@ -217,6 +217,6 @@ Campos novos propostos no request (shape final pode ser ajustado na implementaç
 
 ## Open Questions / Pending Ambiguity
 
-- A UI de automações já possui superfície adequada para editar filtros estruturados ou esta fatia deve ser API-only com documentação? Recomendação: API + docs primeiro; UI mínima somente se o formulário atual já tiver extensão natural.
-- Filtros devem ser persistidos como JSON genérico ou campos tipados por provider? Recomendação: JSON genérico validado por registry, para evitar schema explosion.
-- A migração dos signing secrets legados `AutomationHook.Secret` acontece na SPEC de vault ou em fatia dedicada imediatamente anterior? Recomendação: tratar na SPEC de vault e bloquear merge desta se a decisão não estiver implementada ou explicitamente fatiada.
+- ~~A UI de automações já possui superfície adequada para editar filtros estruturados ou esta fatia deve ser API-only com documentação?~~ Resolvido na implementação: API + docs; o formulário atual não tinha extensão natural para filtros estruturados.
+- ~~Filtros devem ser persistidos como JSON genérico ou campos tipados por provider?~~ Resolvido: JSON genérico validado pelo registry por provider, evitando schema explosion.
+- ~~A migração dos signing secrets legados `AutomationHook.Secret` acontece na SPEC de vault ou em fatia dedicada imediatamente anterior?~~ Resolvido: SPEC de vault server-only entregue no PR #1001 antes desta implementação.
