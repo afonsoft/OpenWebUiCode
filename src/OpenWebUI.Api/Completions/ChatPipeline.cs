@@ -476,6 +476,12 @@ public static class ChatPipeline
     /// estruturado nem bloquear o conteúdo original. Não é chamada para
     /// resultados negados pelo gate.
     /// </param>
+    /// <param name="OnOutputTruncationAsync">
+    /// Decisão de continuação por output truncado
+    /// (SPEC-20261222-output-continuation-hardening RF-002): emitida
+    /// antes de injetar a continuação ou de falhar com output-limit;
+    /// o payload é apenas metadata, nunca conteúdo do modelo.
+    /// </param>
     public sealed record ToolLoopCallbacks(
         Func<string, string?, CancellationToken, Task>? OnPhaseAsync = null,
         Func<ProviderToolCall, CancellationToken, Task>? OnCallAsync = null,
@@ -582,12 +588,6 @@ public static class ChatPipeline
         /// </summary>
         Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null,
         Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null,
-        /// <summary>
-        /// Decisão de continuação por output truncado
-        /// (SPEC-20261222-output-continuation-hardening RF-002): emitida
-        /// antes de injetar a continuação ou de falhar com output-limit;
-        /// o payload é apenas metadata, nunca conteúdo do modelo.
-        /// </summary>
         Func<OutputTruncationNotice, CancellationToken, Task>? OnOutputTruncationAsync = null);
 
     /// <summary>
@@ -599,6 +599,9 @@ public static class ChatPipeline
     /// resultado (runs desacopladas emitem no SSE; o endpoint legado passa
     /// null — tools invisíveis lá).
     /// </summary>
+    /// <param name="MaxLengthContinuations">Cap opcional de continuações
+    /// por output truncado; null preserva o default operacional e valores
+    /// efetivos passam por clamp.</param>
     public sealed record ToolLoopOptions(
         ToolLoopCallbacks? Callbacks = null,
         BuiltinToolContext? BuiltinContext = null,
@@ -608,8 +611,6 @@ public static class ChatPipeline
         int MaxParallelTools = 4,
         RunLoopCheckpoint? Resume = null,
         TimeSpan? ToolProgressInterval = null,
-        /// <summary>Cap opcional de continuações por output truncado; null
-        /// preserva o default operacional e valores efetivos passam por clamp.</summary>
         int? MaxLengthContinuations = null);
 
     /// <summary>
@@ -1206,7 +1207,7 @@ public static class ChatPipeline
         }
 
         var round = state.Round + 1;
-        var content = step.Content ?? "";
+        var content = step.Content;
         var contentChars = content.Length;
         if (state.LengthContinuations >= maxLengthContinuations)
         {

@@ -46,7 +46,7 @@ public class AgentLoopAutoChainTests
     private volatile int _firstDelayMs = 0;
 
     /// <summary>Quantas respostas truncadas ainda serão emitidas no modo length_burst.</summary>
-    private volatile int _lengthResponsesLeft = 0;
+    private volatile int _lengthResponsesLeft;
 
     /// <summary>Bodies recebidos pelo mock em <c>/api/chat</c> (inspeção de notas).</summary>
     private readonly ConcurrentBag<string> _bodies = new();
@@ -365,13 +365,14 @@ public class AgentLoopAutoChainTests
                     || e.Type == RunEventWriter.Types.OutputTruncationExhausted))
             .OrderBy(e => e.Seq)
             .ToListAsync();
-        Assert.That(events.Select(e => e.Type).ToList(), Is.EqualTo(new[]
-        {
+        string[] expectedTypes =
+        [
             RunEventWriter.Types.OutputTruncationContinued,
             RunEventWriter.Types.OutputTruncationContinued,
             RunEventWriter.Types.OutputTruncationContinued,
             RunEventWriter.Types.OutputTruncationExhausted,
-        }));
+        ];
+        Assert.That(events.Select(e => e.Type).ToList(), Is.EqualTo(expectedTypes));
         using var firstPayload = JsonDocument.Parse(events[0].PayloadJson);
         using var exhaustedPayload = JsonDocument.Parse(events[3].PayloadJson);
         var first = firstPayload.RootElement;
@@ -952,7 +953,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "goal_flow";
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         var run = await EnfileirarAsync(chat.Id, "builtin:goal");
 
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
