@@ -1,6 +1,6 @@
 # SPEC-20261128-gh-tools-coverage — cobertura comportamental dos builtins gh_*
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (correção do gate de cobertura da `main`).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -35,3 +35,8 @@ os `ExecuteAsync` dos quatro builtins `gh_*` sem cobertura relevante.
   teste durante a cobertura.
 - Cobertura ampla de DevPipeline/ProviderService, que fica para trabalho
   futuro se o gate ainda não fechar.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #808 (`9971d8d2`): cobertura de testes dos caminhos de execução dos builtins GitHub.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

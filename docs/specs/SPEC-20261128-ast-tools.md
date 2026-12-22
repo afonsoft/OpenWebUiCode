@@ -1,6 +1,6 @@
 # SPEC-20261128-ast-tools — decisão sobre `ast_grep`/`ast_edit`
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano item P1.17, tools estruturais).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -38,3 +38,8 @@ Avaliar custo/benefício de busca/edição estrutural de código estilo
 Reavaliar quando houver (1) caso concreto de refatoração estrutural que as
 tools atuais não cubram e (2) pacote .NET estável com gramáticas opt-in por
 linguagem ou tamanho de payload significativamente menor.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #803 (`bba96f8c`): decisão documentada de não implementar `ast_grep`/`ast_edit` neste batch por custo/dependência, com critérios explícitos de reavaliação.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

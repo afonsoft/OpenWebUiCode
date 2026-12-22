@@ -1,6 +1,6 @@
 # SPEC-20261128-tool-output-preview-fix — regressões do preview de output
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (correção da validação E2E do item P2.25).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -20,3 +20,8 @@ placeholders literais no cabeçalho resumido e linhas de diff concatenadas.
 ## Não-escopo
 
 - Redesenhar o preview ou cobrir novos tipos de output.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #806 (`320d0f42`): interpolação de resumos de tool output e preservação de linhas de diff.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

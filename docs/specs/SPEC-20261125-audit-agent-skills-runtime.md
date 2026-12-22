@@ -1,6 +1,6 @@
 # SPEC-20261125 — Auditoria do agente e correções de runtime
 
-**Status**: In implementation — gate aprovado 2026-11-25; fixes F1–F6 implementados
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 - **Branch:** `feature/Devin-20261125-audit-agent-skills-runtime`
 - **Auditoria:** `AUDIT.md` (Fase A, evidências sanitizadas)
 
@@ -23,3 +23,8 @@
 ## Critérios de aceite
 
 Mapeados em CA-001..012 na SPEC original — ver `AUDIT.md` §8 para mapeamento fix→arquivo.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #788 (`c073ad66`): correções de runtime/agent skills: a11y labels, probe de tree 404, stream OCE, BFCache e catálogo de skills.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

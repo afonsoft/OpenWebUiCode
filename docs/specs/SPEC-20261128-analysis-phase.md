@@ -1,6 +1,6 @@
 # SPEC-20261128-analysis-phase — fase de análise visível
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -23,3 +23,8 @@ executar, como no Devin web.
 
 - Runs sem tools também exibem analyzing (é fase de provider, não de tool).
 - Build 0 warnings; teste de fases verde.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #794 (`6d76f910`): fase `analyzing` única antes do primeiro `generating`, alinhada ao comportamento Devin web.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

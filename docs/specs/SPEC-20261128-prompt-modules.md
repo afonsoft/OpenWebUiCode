@@ -1,6 +1,6 @@
 # SPEC-20261128-prompt-modules — system prompt em módulos .md
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano item P2.20, padrão omp `prompts/system/*.md`).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -23,3 +23,8 @@ dinâmicos).
 
 - Blocos dinâmicos dos contributors (já são módulos separados por design).
 - Carregamento condicional por feature flag (próximo passo do P2.20).
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #799 (`d8b5fbd2`): system prompt reorganizado em módulos `.md` embutidos.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

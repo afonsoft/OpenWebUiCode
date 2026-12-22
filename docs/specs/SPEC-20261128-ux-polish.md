@@ -1,6 +1,6 @@
 # SPEC-20261128-ux-polish — P2.24–P2.26
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (UX polish comparativo opencode/oh-my-pi → Devin web).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -31,3 +31,8 @@ run conectadas ao painel de insights.
 - Backend novo: usa os endpoints/contratos já entregues em
   SPEC-20261128-task-history e SPEC-20261104-session-insights-v2.
 - Redesign visual completo do painel.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #804 (`e56f5eb9`): polimento de atividade mobile, tool output e insights.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

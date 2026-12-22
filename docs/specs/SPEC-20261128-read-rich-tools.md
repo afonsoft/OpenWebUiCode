@@ -1,6 +1,6 @@
 # SPEC-20261128-read-rich-tools — `read_archive` + `read_sqlite`
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano item P1.17, tools de leitura ricas).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -27,3 +27,8 @@ extrair no workspace — paridade com oh-my-pi (`read_archive`,
 
 - `read_pdf`, `ast_grep`/`ast_edit`, `gh_*` (itens seguintes do P1.17).
 - Escrita em qualquer formato.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #797 (`93f97b27`): builtins `read_archive`/`read_sqlite` para leitura rica de zip e SQLite.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

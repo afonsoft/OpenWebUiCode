@@ -1,6 +1,6 @@
 # SPEC-20261128-memory-reflect — `builtin memory_reflect`
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano item P1.16, memory tools omp `memory_reflect`).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -24,3 +24,8 @@ reflete sobre o digest).
 
 - Consolidação/merge de memórias (ação do agente via `memory_save`
   upsert) e `retain` proativo — instrução já existe no TrackingPrompt.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #797 (`93f97b27`): `memory_reflect` com digest determinístico por escopo/repo e candidatas a staleness.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

@@ -8,7 +8,7 @@
 - **Repository**: `afonsoft/OpenWebUiCode`
 - **Branch de implementação**: `feature/Devin-20261201-chat-delete-cascade`
 - **Ticket**: `[A DEFINIR]`
-- **Status**: `In implementation`
+- **Status**: `Done`
 
 ## 1. User Story
 
@@ -94,8 +94,13 @@ Sem mudança de contrato: `DELETE /api/v1/chats/{id}` → `200 StatusResponse(tr
 
 ## 9. Definition of Done
 
-- [ ] Implementação em branch dedicada.
-- [ ] Testes NUnit verdes, incluindo cascade e idempotência do delete.
-- [ ] `dotnet build -c Release` verde.
-- [ ] Drift guards aplicáveis verdes.
-- [ ] PR aberto para `main`.
+- [x] Implementação em branch dedicada.
+- [x] Testes NUnit verdes, incluindo cascade e idempotência do delete.
+- [x] `dotnet build -c Release` verde.
+- [x] Drift guards aplicáveis verdes.
+- [x] PR aberto para `main`.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #820/#825 (`4a58b8b1/ed7f5c27`): delete em cascata de chats delegados, limpeza profunda de dados derivados e compartilhamento de workspace por subagentes.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.
