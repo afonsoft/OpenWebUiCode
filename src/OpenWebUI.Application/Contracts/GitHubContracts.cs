@@ -131,11 +131,9 @@ public sealed record WorkspacePullCommentResponse(
 
 /// <summary>Arquivo do PR retornado pela API de arquivos do GitHub.</summary>
 /// <param name="Path">Caminho relativo atual no repositório.</param>
-/// <param name="Status">Status do arquivo no diff (added/modified/removed/renamed).</param>
 /// <param name="Patch">Patch textual do arquivo; null em binário/arquivo grande omitido pelo GitHub.</param>
 public sealed record GitHubPullFile(
     string Path,
-    string Status,
     string? Patch);
 
 /// <summary>Comentário de issue/PR retornado pela API do GitHub.</summary>
@@ -159,19 +157,13 @@ public sealed record GitHubIssueCommentListResponse(
 /// <param name="NeedsToken">true quando falta (ou expirou) o PAT.</param>
 /// <param name="Success">true quando a mutação foi aceita.</param>
 /// <param name="Url">URL web do comentário atualizado.</param>
-/// <param name="StatusCode">Status HTTP observado quando disponível, para auditoria sem corpo sensível.</param>
-/// <param name="Id">Id numérico do recurso criado/atualizado quando retornado pela API.</param>
 public sealed record GitHubIssueCommentMutationResponse(
-    bool Github, bool NeedsToken, bool Success, string? Url, int? StatusCode = null,
-    long? Id = null);
+    bool Github, bool NeedsToken, bool Success, string? Url);
 
 /// <summary>Resultado da criação de uma Pull Request Review formal.</summary>
-/// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
 /// <param name="NeedsToken">true quando falta (ou expirou) o PAT.</param>
 /// <param name="Success">true quando a review foi aceita.</param>
-/// <param name="Url">URL web da review criada.</param>
 /// <param name="StatusCode">Status HTTP observado quando disponível, para auditoria sem corpo sensível.</param>
 /// <param name="Id">Id numérico da review quando retornado pela API.</param>
 public sealed record GitHubPullReviewMutationResponse(
-    bool Github, bool NeedsToken, bool Success, string? Url, int? StatusCode = null,
-    long? Id = null);
+    bool NeedsToken, bool Success, int? StatusCode = null, long? Id = null);

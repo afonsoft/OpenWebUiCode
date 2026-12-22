@@ -605,7 +605,7 @@ public class PrReviewRunNotifierIntegrationTests
             [new PrReviewInlineCandidate(
                 "high", "src/A.cs", 1, "RIGHT", "high", "inline finding",
                 "evidence", "impact", "recommendation", "fp-inline-1", "body")],
-            [new GitHubPullFile("src/A.cs", "modified", "@@ -1 +1 @@\n-a\n+b")],
+            [new GitHubPullFile("src/A.cs", "@@ -1 +1 @@\n-a\n+b")],
             "h1", "o/r#7").Comments.Single().Fingerprint;
         github.ExistingReviewCommentBodies.Add(
             $"<!-- openwebui-pr-review-inline hook:h1 fingerprint:{seededFingerprint} -->");
@@ -653,7 +653,7 @@ public class PrReviewRunNotifierIntegrationTests
             [new PrReviewInlineCandidate(
                 "high", "src/A.cs", 1, "RIGHT", "high", "inline finding",
                 "evidence", "impact", "recommendation", "fp-inline-1", "body")],
-            [new GitHubPullFile("src/A.cs", "modified", "@@ -1 +1,2 @@\n-a\n+b\n+c")],
+            [new GitHubPullFile("src/A.cs", "@@ -1 +1,2 @@\n-a\n+b\n+c")],
             "h1", "o/r#7").Comments.Single().Fingerprint;
         var github = new PrReviewGitHubStub { ExistingReviewCommentsOutdated = true };
         github.ExistingReviewCommentBodies.Add(

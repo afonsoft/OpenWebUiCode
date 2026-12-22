@@ -273,7 +273,7 @@ public class PrReviewInlineCommentServiceTests
     }
 
     private static IReadOnlyList<GitHubPullFile> Files(params (string Path, string? Patch)[] files) =>
-        files.Select(f => new GitHubPullFile(f.Path, "modified", f.Patch)).ToArray();
+        files.Select(f => new GitHubPullFile(f.Path, f.Patch)).ToArray();
 
     private static PrReviewInlineCandidate Candidate(
         string severity = "high", string path = "src/A.cs", int line = 11,

@@ -211,9 +211,10 @@ public class AutomationHookPrReviewTests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await ReadBoolColumnAsync(db, hookId, "InlineComments");
+        var inlineComments = response.RootElement.GetProperty("inlineComments").GetBoolean();
         Assert.Multiple(() =>
         {
-            Assert.That(response.RootElement.GetProperty("inlineComments").GetBoolean(), Is.True);
+            Assert.That(inlineComments, Is.True);
             Assert.That(stored, Is.True);
         });
     }
@@ -262,10 +263,12 @@ public class AutomationHookPrReviewTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
         using var response = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var inlineMaxPerReview = response.RootElement.GetProperty("inlineMaxPerReview").GetInt32();
+        var inlineMaxPerFile = response.RootElement.GetProperty("inlineMaxPerFile").GetInt32();
         Assert.Multiple(() =>
         {
-            Assert.That(response.RootElement.GetProperty("inlineMaxPerReview").GetInt32(), Is.EqualTo(20));
-            Assert.That(response.RootElement.GetProperty("inlineMaxPerFile").GetInt32(), Is.EqualTo(3));
+            Assert.That(inlineMaxPerReview, Is.EqualTo(20));
+            Assert.That(inlineMaxPerFile, Is.EqualTo(3));
         });
 
         foreach (var (reviewCap, fileCap) in new[] { (0, 1), (21, 1), (2, 0), (2, 4) })

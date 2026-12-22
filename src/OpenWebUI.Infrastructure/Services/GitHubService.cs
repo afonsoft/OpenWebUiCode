@@ -407,8 +407,7 @@ public sealed class GitHubService(
                 files++;
                 var name = GetString(file, "filename") ?? "arquivo-desconhecido";
                 var patch = GetString(file, "patch");
-                structuredFiles.Add(new GitHubPullFile(
-                    name, GetString(file, "status") ?? "modified", patch));
+                structuredFiles.Add(new GitHubPullFile(name, patch));
                 var chunk = $"diff --git a/{name} b/{name}\n"
                     + (patch is null
                         ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
@@ -512,11 +511,11 @@ public sealed class GitHubService(
         var token = await GetTokenAsync(userId, ct);
         if (token is null)
         {
-            return new GitHubPullReviewMutationResponse(false, true, false, null);
+            return new GitHubPullReviewMutationResponse(true, false);
         }
         if (comments.Count == 0)
         {
-            return new GitHubPullReviewMutationResponse(true, false, false, null);
+            return new GitHubPullReviewMutationResponse(false, false);
         }
         try
         {
@@ -538,19 +537,17 @@ public sealed class GitHubService(
             if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 return new GitHubPullReviewMutationResponse(
-                    false, true, false, null, (int)status);
+                    true, false, (int)status);
             }
             if (status is not HttpStatusCode.OK and not HttpStatusCode.Created)
             {
                 return new GitHubPullReviewMutationResponse(
-                    true, false, false, null, (int)status);
+                    false, false, (int)status);
             }
-            string? url = null;
             long? id = null;
             if (!string.IsNullOrWhiteSpace(text))
             {
                 using var doc = JsonDocument.Parse(text);
-                url = GetString(doc.RootElement, "html_url");
                 if (doc.RootElement.TryGetProperty("id", out var idEl)
                     && idEl.ValueKind == JsonValueKind.Number
                     && idEl.TryGetInt64(out var parsedId))
@@ -559,11 +556,11 @@ public sealed class GitHubService(
                 }
             }
             return new GitHubPullReviewMutationResponse(
-                true, false, true, url, (int)status, id);
+                false, true, (int)status, id);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new GitHubPullReviewMutationResponse(false, false, false, null);
+            return new GitHubPullReviewMutationResponse(false, false);
         }
     }
 
