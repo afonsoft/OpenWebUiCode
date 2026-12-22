@@ -4069,7 +4069,7 @@ public class ProviderServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result!.Content, Does.Not.Contain("<|"));
+            Assert.That(result.Content, Does.Not.Contain("<|"));
             Assert.That(result.Content, Does.Contain("oi"));
             Assert.That(result.Content, Does.Contain("lá"));
         });
