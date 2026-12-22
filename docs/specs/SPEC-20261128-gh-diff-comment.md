@@ -1,6 +1,6 @@
 # SPEC-20261128-gh-diff-comment — builtins `gh_diff` + `gh_comment`
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (item P1.17, restante das `gh_*` inspiradas no omp).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -33,3 +33,8 @@ do loop — paridade com as `gh_*` do oh-my-pi/Devin.
 - Review comments inline, reviews formais, edição/exclusão de comentários.
 - Paginação além da primeira página de 100 arquivos (a resposta marca o
   truncamento).
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #805 (`2b8cfa0a`): builtins `gh_diff` e `gh_comment` no loop de tools.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

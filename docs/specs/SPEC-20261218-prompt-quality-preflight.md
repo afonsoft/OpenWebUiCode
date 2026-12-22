@@ -10,7 +10,7 @@
 | Repository | afonsoft/OpenWebUiCode |
 | Branch | `devin/1797602400-prompt-quality-preflight` |
 | Ticket | não criado — implementação direta aprovada pelo usuário na sessão |
-| Status | Approved |
+| Status | Done |
 
 ## 1. User Story
 
@@ -87,12 +87,12 @@ Nenhum endpoint/contrato externo novo. Preferência apenas em localStorage do br
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `corrija o bug` no composer, **when** o usuário digita, **then** o hint aparece sem bloquear o textarea.
-- [ ] **Given** `corrija NullReferenceException em src/Auth.cs` ou texto multilinha/detalhado, **when** digitado, **then** o hint não aparece.
-- [ ] **Given** hint visível, **when** clicar em aplicar estrutura, **then** o composer recebe o template localizado com o texto original em “objetivo”.
-- [ ] **Given** hint visível, **when** clicar em dispensar sem editar, **then** ele não reaparece para o mesmo texto.
-- [ ] **Given** hint visível, **when** pressionar Enter, **then** a mensagem enviada é exatamente o texto digitado e o hint não altera o payload.
-- [ ] **Given** preferência local desligada, **when** digitar pedido vago, **then** nenhum hint aparece.
+- [x] **Given** `corrija o bug` no composer, **when** o usuário digita, **then** o hint aparece sem bloquear o textarea.
+- [x] **Given** `corrija NullReferenceException em src/Auth.cs` ou texto multilinha/detalhado, **when** digitado, **then** o hint não aparece.
+- [x] **Given** hint visível, **when** clicar em aplicar estrutura, **then** o composer recebe o template localizado com o texto original em “objetivo”.
+- [x] **Given** hint visível, **when** clicar em dispensar sem editar, **then** ele não reaparece para o mesmo texto.
+- [x] **Given** hint visível, **when** pressionar Enter, **then** a mensagem enviada é exatamente o texto digitado e o hint não altera o payload.
+- [x] **Given** preferência local desligada, **when** digitar pedido vago, **then** nenhum hint aparece.
 
 ## 7. Task Plan
 
@@ -100,8 +100,8 @@ Nenhum endpoint/contrato externo novo. Preferência apenas em localStorage do br
 - [x] **T2 — Heurística green:** implementar `PromptQualityPreflight`.
 - [x] **T3 — Componente red:** testes de hint, template, dismiss, preferência off e envio inalterado.
 - [x] **T4 — Componente/settings green:** integrar ChatView, toggle e i18n nos 8 locales.
-- [ ] **T5 — Docs/validação:** docs EN/PT, build/testes, Tailwind/drift guards e PR.
-- [ ] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
+- [x] **T5 — Docs/validação:** docs EN/PT, build/testes, Tailwind/drift guards e PR.
+- [x] **T6 — CI/review/pós-merge:** corrigir findings e verificar CI final.
 
 ## 8. Organization Guardrails
 
@@ -115,11 +115,16 @@ Nenhum endpoint/contrato externo novo. Preferência apenas em localStorage do br
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-005 implementados.
-- [ ] Testes novos/adaptados verdes localmente e no CI.
-- [ ] Build Release sem warnings.
-- [ ] Docs EN/PT atualizadas.
-- [ ] Drift guards aplicáveis verdes, incluindo CSS/a11y/i18n.
-- [ ] Qodana/security/Devin Review sem findings abertos ou com findings triados.
-- [ ] CI pós-merge da `main` verificado verde.
-- [ ] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+- [x] RF-001…RF-005 implementados.
+- [x] Testes novos/adaptados verdes localmente e no CI.
+- [x] Build Release sem warnings.
+- [x] Docs EN/PT atualizadas.
+- [x] Drift guards aplicáveis verdes, incluindo CSS/a11y/i18n.
+- [x] Qodana/security/Devin Review sem findings abertos ou com findings triados.
+- [x] CI pós-merge da `main` verificado verde.
+- [x] SPEC movida para `docs/specs/` com Status `Done` e seção `Delivered` em PR de bookkeeping posterior.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #926 (`f854d602`): preflight determinístico/client-side para prompts vagos, hint acessível, template localizado, toggle em Settings e documentação EN/PT.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

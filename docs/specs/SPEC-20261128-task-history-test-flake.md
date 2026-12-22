@@ -1,6 +1,6 @@
 # SPEC-20261128-task-history-test-flake — filtro robusto da request da run
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (correção de flake encontrada na suíte local).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -24,3 +24,8 @@ teste era uma request de extração de instincts (`messages` + `stream`, sem
 ## Não-escopo
 
 - Alterar a extração de instincts, advisor ou o conteúdo de `previous_tasks`.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #809 (`58134950`): flake do teste de histórico de tarefas corrigida filtrando requests reais de tools.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

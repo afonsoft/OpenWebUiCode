@@ -1,6 +1,6 @@
 # SPEC-20261128-task-history — histórico de listas de tarefas por run/chat/workdir
 
-**Status**: Approved — plano de melhorias opencode/oh-my-pi aprovado 2026-11-28
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Motivação
 
@@ -81,3 +81,8 @@ endpoints de chat.
    done/total e itens colapsáveis.
 3. Nova run no mesmo chat continua da lista anterior.
 4. `dotnet build` 0 warnings; drift guards verdes; i18n paridade.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #790 (`2d7a6433`): histórico persistente de listas de tarefas por run.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

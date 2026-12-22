@@ -1,6 +1,6 @@
 # SPEC-20261128-wait-tool — builtin `wait`
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano item P1.18, wait/yield).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -24,3 +24,8 @@ terminar a run (metade "yield") já é coberto por `ask_user`/`plan_exit`.
 
 - Yield ao usuário (coberto por `ask_user`).
 - Auto-parallel, memory_reflect, read_* tools (PRs seguintes).
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #796 (`9f61f1d8`): builtin `wait` para aguardar segundos ou job de background.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

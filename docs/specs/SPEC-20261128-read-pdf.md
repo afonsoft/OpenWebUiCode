@@ -1,6 +1,6 @@
 # SPEC-20261128-read-pdf — builtin `read_pdf`
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano item P1.17, tools de leitura ricas).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -34,3 +34,8 @@ e `page.Text`, API estável de leitura.
 - OCR de PDFs escaneados/imagens.
 - Escrita/edição de PDF.
 - `ast_grep`/`ast_edit` e demais `gh_*` (itens seguintes do P1.17).
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #802 (`e1a5df91`): builtin `read_pdf` para extração de texto de PDF no agent loop.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

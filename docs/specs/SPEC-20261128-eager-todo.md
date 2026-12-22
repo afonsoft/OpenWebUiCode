@@ -1,6 +1,6 @@
 # SPEC-20261128-eager-todo — eager todo + few-shots no system prompt
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (plano itens P2.21 few-shots de todo + P2.23 eager todo).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -27,3 +27,8 @@ hora, um in_progress por vez, plano antes de editar).
 
 - Auto-parallel (P1.15), memory_reflect (P1.16), prompt modular (P2.20),
   polimento de feed (P2.24–26).
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #797 (`93f97b27`): prompt de eager todo/few-shots integrado ao `ChatPipeline`, com cobertura em `EagerTodoPromptTests`.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

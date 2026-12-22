@@ -1,6 +1,6 @@
 # SPEC-20261128-persisted-tool-names — nomes reais de tools no histórico
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28 (correção da validação E2E do item P2.25).
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -25,3 +25,8 @@ preview de output (por exemplo, `file_write`/`file_edit` → diff).
 
 - Alterar o formato persistido no banco ou o protocolo enviado aos providers.
 - Reclassificar outputs que não dependem do nome da tool.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #807 (`0d562a25`): restauração dos nomes persistidos de tools no client.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

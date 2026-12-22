@@ -1,6 +1,6 @@
 # SPEC-20261128-chat-mobile-devin-parity — chat estilo Devin web (mobile-first)
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Motivação
 
@@ -82,3 +82,8 @@ Tool calls consecutivas do mesmo step vira um card colapsável único:
 4. Thinking colapsado por padrão no mobile.
 5. `dotnet build` 0 warnings; `check-css-classes`/`check-i18n-parity`
    verdes.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #792 (`9df8c7d9`): paridade mobile com Devin web: status line, collapse do feed e badge de tarefas.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

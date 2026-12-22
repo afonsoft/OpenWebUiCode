@@ -1,6 +1,6 @@
 # SPEC-20261203-gh-tool-terminal-output — bloco GitHub estilo terminal
 
-**Status**: Approved — pedido direto do usuário em 2026-12-03.
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -46,3 +46,8 @@ listas de PRs, metadados, diff truncado).
 - Saídas de lista/detalhe/diff/comentário continuam integralmente visíveis
   no painel expansível.
 - Build, testes do client e drift guards verdes.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #826 (`bac69ab9`): renderização de tools GitHub como comandos de terminal.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

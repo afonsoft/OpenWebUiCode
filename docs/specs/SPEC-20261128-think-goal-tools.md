@@ -1,6 +1,6 @@
 # SPEC-20261128-think-goal-tools — tools think/goal
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -23,3 +23,8 @@ rounds e aparecendo no feed de atividade.
 ## Aceite
 
 - Build 0 warnings; 6 testes novos verdes.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #795 (`07d094a0`): builtins `think`/`goal` para raciocínio privado e objetivo da run.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

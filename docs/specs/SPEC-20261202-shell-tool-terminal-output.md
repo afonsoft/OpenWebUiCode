@@ -1,6 +1,6 @@
 # SPEC-20261202-shell-tool-terminal-output — bloco shell estilo terminal
 
-**Status**: Approved — pedido direto do usuário em 2026-12-02.
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -49,3 +49,8 @@ Chat `94b4937f-0e2a-4494-a8b0-13ba358af70c`, run
   com `[exit 0]` destacado.
 - Saída comum continua com quebras de linha e conteúdo preservado.
 - Build e testes relevantes verdes.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #824 (`062c0240`): renderização de chamadas shell como saída de terminal.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

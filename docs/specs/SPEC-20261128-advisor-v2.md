@@ -1,6 +1,6 @@
 # SPEC-20261128-advisor-v2 — Severidades no revisor de run
 
-**Status**: Approved — plano de melhorias aprovado 2026-11-28
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Objetivo
 
@@ -28,3 +28,8 @@ calibrar a atenção: blocker = agir já, concern = atenção, nit = dica.
 - Conselho sem header → Severity null, comportamento atual preservado.
 - Severidade inválida → null; conselho mantido.
 - Build 0 warnings; testes novos verdes.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #793 (`5a6c427b`): advisor v2 com severidades `nit`/`concern`/`blocker` nos conselhos.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.

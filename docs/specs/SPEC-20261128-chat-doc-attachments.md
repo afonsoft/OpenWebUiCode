@@ -1,6 +1,6 @@
 # SPEC-20261128-chat-doc-attachments — card de documento em anexos de chat (estilo Devin web)
 
-**Status**: Approved — pedido do usuário 2026-11-28
+**Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 
 ## Motivação
 
@@ -60,3 +60,8 @@ hoje renderiza chip para tipos texto):
 2. Botões copiar e baixar funcionam.
 3. Clique abre visualização renderizada (markdown → HTML).
 4. Mobile: modal full-screen, ações acessíveis por toque.
+
+## Delivered
+
+- Entrega/decisão registrada na `main` pelo PR #791 (`d08140fc`): card de documento para anexos de texto/markdown no chat.
+- Bookkeeping reconciliado em 2026-12-21: SPEC movida de `.specs/` para `docs/specs/` e marcada como `Done`; nenhum código adicional foi alterado neste arquivamento.
