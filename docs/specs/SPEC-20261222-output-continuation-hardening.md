@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797965824-output-continuation-hardening` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -116,13 +116,13 @@ Eventos duráveis:
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** nenhuma configuração customizada **when** quatro respostas consecutivas terminam em `length` **then** o comportamento continua sendo 3 continuações e erro `output-limit` na quarta truncada.
-- [ ] **Given** cap efetivo `1` **when** duas respostas consecutivas terminam em `length` **then** somente uma continuação é injetada e a segunda encerra com `output-limit`.
-- [ ] **Given** cap efetivo `0` **when** a primeira resposta termina em `length` **then** nenhum prompt de continuação é enviado e o erro é `output-limit`.
-- [ ] **Given** uma continuação injetada **when** o callback é observado **then** o payload contém round/continuation/max/finishReason/contentChars e `WillContinue=true`, sem content.
-- [ ] **Given** cap atingido **when** o callback é observado **then** o payload tem `WillContinue=false` antes do erro.
-- [ ] **Given** uma run server-side **when** ocorre continuação ou exaustão **then** o executor grava o tipo durável correspondente via `RunEventWriter`.
-- [ ] **Given** documentação pt/en e `.env.exemplo` **when** inspecionadas **then** explicam default, zero, hard cap e eventos.
+- [x] **Given** nenhuma configuração customizada **when** quatro respostas consecutivas terminam em `length` **then** o comportamento continua sendo 3 continuações e erro `output-limit` na quarta truncada.
+- [x] **Given** cap efetivo `1` **when** duas respostas consecutivas terminam em `length` **then** somente uma continuação é injetada e a segunda encerra com `output-limit`.
+- [x] **Given** cap efetivo `0` **when** a primeira resposta termina em `length` **then** nenhum prompt de continuação é enviado e o erro é `output-limit`.
+- [x] **Given** uma continuação injetada **when** o callback é observado **then** o payload contém round/continuation/max/finishReason/contentChars e `WillContinue=true`, sem content.
+- [x] **Given** cap atingido **when** o callback é observado **then** o payload tem `WillContinue=false` antes do erro.
+- [x] **Given** uma run server-side **when** ocorre continuação ou exaustão **then** o executor grava o tipo durável correspondente via `RunEventWriter`.
+- [x] **Given** documentação pt/en e `.env.exemplo` **when** inspecionadas **then** explicam default, zero, hard cap e eventos.
 
 **Edge cases:**
 
@@ -136,11 +136,11 @@ Eventos duráveis:
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red tests:** adicionar fixtures de cap customizado/zero e payload de callback em `ProviderServiceTests`.
-- [ ] **T2 — Pipeline:** implementar opção/cap efetivo e callback `OnOutputTruncationAsync` preservando a semântica atual.
-- [ ] **T3 — Durable events:** adicionar tipos em `RunEventWriter` e wiring no `ChatRunExecutor` com leitura de configuração.
-- [ ] **T4 — Docs/env:** documentar variável, eventos e default em `.env.exemplo` + docs pt/en.
-- [ ] **T5 — Validation:** build Release, testes focados, suíte API conforme viabilidade, drift guards e PR verde.
+- [x] **T1 — Red tests:** adicionar fixtures de cap customizado/zero e payload de callback em `ProviderServiceTests`.
+- [x] **T2 — Pipeline:** implementar opção/cap efetivo e callback `OnOutputTruncationAsync` preservando a semântica atual.
+- [x] **T3 — Durable events:** adicionar tipos em `RunEventWriter` e wiring no `ChatRunExecutor` com leitura de configuração.
+- [x] **T4 — Docs/env:** documentar variável, eventos e default em `.env.exemplo` + docs pt/en.
+- [x] **T5 — Validation:** build Release, testes focados, suíte API conforme viabilidade, drift guards e PR verde.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green-refactor; build Release limpo.
@@ -158,14 +158,23 @@ Eventos duráveis:
 
 ## 9. Definition of Done
 
-- [ ] Cap configurável implementado e documentado.
-- [ ] Telemetria durável continuada/exaurida implementada.
-- [ ] Sem regressão na semântica default de continuação.
-- [ ] Testes novos/atualizados verdes.
-- [ ] Documentação pt-BR/en-US e `.env.exemplo` atualizados.
-- [ ] CI/review verdes antes do merge.
+- [x] Cap configurável implementado e documentado.
+- [x] Telemetria durável continuada/exaurida implementada.
+- [x] Sem regressão na semântica default de continuação.
+- [x] Testes novos/atualizados verdes.
+- [x] Documentação pt-BR/en-US e `.env.exemplo` atualizados.
+- [x] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural slice.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1012 (commit squash `080f9e92`): `AgentLoop:MaxLengthContinuations` / `AgentLoop__MaxLengthContinuations` controla o cap efetivo de continuações por `finish_reason=length`, preservando default `3`, permitindo `0` como desligamento e aplicando clamp `0..10` para valores numéricos.
+- `ChatPipeline` emite `OutputTruncationNotice` somente com metadata (`round`, `continuation`, `maxContinuations`, `finishReason`, `contentChars`, `willContinue`); o executor grava `output_truncation_continued` ou `output_truncation_exhausted` via `RunEventWriter` sem copiar conteúdo truncado do modelo.
+- Testes adicionados em `tests/OpenWebUI.Api.Tests/ProviderServiceTests.cs` cobrem default compatível, cap customizado, cap zero, clamp e payload do callback; `tests/OpenWebUI.Api.Tests/AgentLoopAutoChainTests.cs` cobre integração server-side com três eventos `continued`, um `exhausted` e ausência do texto truncado nos payloads duráveis.
+- Documentação operacional bilíngue atualizada em `docs/pt/RECURSOS-AGENTE.md`, `docs/en/AGENT-FEATURES.md`, `docs/pt/ADE-HARNESS.md` e `docs/en/ADE-HARNESS.md`; `.env.exemplo` documenta a variável.
+- Validação antes do merge: build Release não incremental limpo (0 warnings/0 errors), regressão focada verde, guards documentais/de ambiente verdes, CI do PR 26 verdes/0 falhas/2 skips, Qodana sem novos problemas e Devin Review sem achados no commit principal. Achados menores do Qodana foram corrigidos no commit `f0177c0a` antes do merge.
+- Permanecem fora por escopo: continuação/recuperação de tool calls parciais ou malformed JSON, capability registry, structured output, prompt budgeter, sandbox/outposts/remote execution e UI user-facing.
 
 ## Open Questions / Pending Ambiguity
 
