@@ -22,7 +22,7 @@ public class ExternalWebhookProviderServiceTests
           }
         }
         """);
-        var filters = System.Text.Json.JsonSerializer.Serialize(
+        var filters = JsonSerializer.Serialize(
             new Dictionary<string, AutomationHookFilterRule>
             {
                 ["action"] = new(In: ["create", "update"]),
@@ -38,7 +38,7 @@ public class ExternalWebhookProviderServiceTests
     public void EvaluateFilters_QualquerRegraNaoAtendida_Filtra()
     {
         using var doc = JsonDocument.Parse("""{"action":"update","data":{"title":"x","team":{"key":"ENG"}}}""");
-        var filters = System.Text.Json.JsonSerializer.Serialize(
+        var filters = JsonSerializer.Serialize(
             new Dictionary<string, AutomationHookFilterRule>
             {
                 ["action"] = new(In: ["create"]),
@@ -123,14 +123,18 @@ public class ExternalWebhookProviderServiceTests
     {
         using var doc = JsonDocument.Parse("""{"action":"create"}""");
 
+        var invalidJson = ExternalWebhookProviderService.EvaluateFilters(
+            "linear", "not-json", doc.RootElement);
+        var unknownProvider = ExternalWebhookProviderService.EvaluateFilters(
+            "unknown", null, doc.RootElement);
+        var withoutFilters = ExternalWebhookProviderService.EvaluateFilters(
+            "linear", null, doc.RootElement);
+
         Assert.Multiple(() =>
         {
-            Assert.That(ExternalWebhookProviderService.EvaluateFilters(
-                "linear", "not-json", doc.RootElement), Is.False);
-            Assert.That(ExternalWebhookProviderService.EvaluateFilters(
-                "unknown", null, doc.RootElement), Is.False);
-            Assert.That(ExternalWebhookProviderService.EvaluateFilters(
-                "linear", null, doc.RootElement), Is.True);
+            Assert.That(invalidJson, Is.False);
+            Assert.That(unknownProvider, Is.False);
+            Assert.That(withoutFilters, Is.True);
         });
     }
 
@@ -206,18 +210,21 @@ public class ExternalWebhookProviderServiceTests
     {
         using var doc = JsonDocument.Parse("""{"action":"update","data":{"title":"x","team":{"key":"ENG"}}}""");
         static string Filters(string path, AutomationHookFilterRule rule) =>
-            System.Text.Json.JsonSerializer.Serialize(
+            JsonSerializer.Serialize(
                 new Dictionary<string, AutomationHookFilterRule> { [path] = rule },
                 new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
+        var containsMiss = ExternalWebhookProviderService.EvaluateFilters(
+            "linear", Filters("data.title", new(Contains: "login")),
+            doc.RootElement);
+        var absentField = ExternalWebhookProviderService.EvaluateFilters(
+            "linear", Filters("data.assignee.displayName", new(Exists: false)),
+            doc.RootElement);
+
         Assert.Multiple(() =>
         {
-            Assert.That(ExternalWebhookProviderService.EvaluateFilters(
-                "linear", Filters("data.title", new(Contains: "login")),
-                doc.RootElement), Is.False);
-            Assert.That(ExternalWebhookProviderService.EvaluateFilters(
-                "linear", Filters("data.assignee.displayName", new(Exists: false)),
-                doc.RootElement), Is.True);
+            Assert.That(containsMiss, Is.False);
+            Assert.That(absentField, Is.True);
         });
     }
 
@@ -225,7 +232,7 @@ public class ExternalWebhookProviderServiceTests
     public void EvaluateFilters_CampoAusenteComComparador_FiltraSemErro()
     {
         using var doc = JsonDocument.Parse("""{"action":"create","data":{"team":{"key":"ENG"}}}""");
-        var filters = System.Text.Json.JsonSerializer.Serialize(
+        var filters = JsonSerializer.Serialize(
             new Dictionary<string, AutomationHookFilterRule>
             {
                 ["data.assignee.displayName"] = new(Eq: "Ada"),
