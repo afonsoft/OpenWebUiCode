@@ -3554,7 +3554,7 @@ public class ProviderServiceTests
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
             GateAsync: (_, _) => Task.FromResult(
                 new ToolGateDecision(true, Output: "reemitir", Result: marker)),
-            OnResultAsync: (_, output, result, _, _) =>
+            OnResultAsync: (_, _, result, _, _) =>
             {
                 observed = result;
                 return Task.CompletedTask;

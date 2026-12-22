@@ -403,7 +403,7 @@ public class AgentLoopAutoChainTests
         // passa pelo fluxo normal.
         _emit = "deferred_reissue";
         await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:file_list");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -440,7 +440,7 @@ public class AgentLoopAutoChainTests
         // interceptor existente, sem promover schema nem executar a tool.
         _emit = "deferred_malformed";
         await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:file_list");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -471,7 +471,7 @@ public class AgentLoopAutoChainTests
         // para o schema retornam validationError sem executar a tool.
         _emit = "deferred_invalid_args";
         await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:lsp_rename");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -508,7 +508,7 @@ public class AgentLoopAutoChainTests
         _emit = "length_burst";
         _lengthResponsesLeft = 4;
         await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:file_read");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -558,7 +558,7 @@ public class AgentLoopAutoChainTests
         _emit = "length_tool_truncated";
         _lengthResponsesLeft = 1;
         await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -592,7 +592,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 2);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 3);
@@ -627,7 +627,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 3);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:todo_write");
         await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -674,7 +674,7 @@ public class AgentLoopAutoChainTests
         // autônomo do SPEC RF-002).
         _emit = "file_read";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 1);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:file_read");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 2);
@@ -745,7 +745,7 @@ public class AgentLoopAutoChainTests
         _emit = "todo_then_read";
         _todoEmitsLeft = 1; // 1 todo pendente → ≤3 nudges → run termina
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         _firstDelayMs = 1500; // janela para inserir a steer antes da fronteira
         var run = await EnfileirarAsync(chat.Id, "builtin:todo_write", "builtin:file_read");
 
@@ -792,7 +792,7 @@ public class AgentLoopAutoChainTests
         _emit = "todo_then_read";
         _todoEmitsLeft = 1; // pendências → nudges → várias fronteiras
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -829,7 +829,7 @@ public class AgentLoopAutoChainTests
             await config.SetAsync("compaction:tail_messages", 0, default);
             await config.SetAsync("compaction:tail_chars", 0, default);
         }
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         // O histórico persistido precisa de ≥2 mensagens para o SplitIndex
         // cortar — semeia uma 2ª mensagem user ANTES da run (sem corrida).
@@ -874,7 +874,7 @@ public class AgentLoopAutoChainTests
         // maxRounds=1 → round único já é lastStep (tools removidas) →
         // HitStepCap com PendingTodos=-1 e ToolMessages vazio.
         await SetAgentLoopAsync(maxRounds: 1, autoChain: true, maxAutoChain: 3);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:file_read");
         await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -895,7 +895,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 1);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:todo_write");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 2);
@@ -920,7 +920,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 1);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         // Delay one-shot no 1º /api/chat: abre janela para gravar a chave
         // agent.steps ANTES de a run completar — a cópia p/ a filha ocorre
@@ -972,7 +972,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "ask_senha";
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         var approvals = _factory.Services.GetRequiredService<OpenWebUI.Api.Runs.ChatRunApprovals>();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:ask_user");
