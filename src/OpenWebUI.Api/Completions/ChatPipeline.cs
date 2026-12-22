@@ -674,6 +674,7 @@ public static class ChatPipeline
             var step = await CompleteResilientAsync(
                 state, makeRoundRequest, userId ?? builtinContext?.UserId,
                 providers, callbacks, log, ct);
+            step = MarkOutputTruncatedToolCalls(step);
             RecordStepUsage(state, step);
             // RF-001 run-recovery: o step_finished registra os ids das tool
             // calls — órfãs na retomada recebem resultado sintético.
@@ -1173,6 +1174,25 @@ public static class ChatPipeline
             + "~{Tail}% do tail ({Attempt}/3) e retentando.",
             (int)(OverflowTargets[state.OverflowRetries - 1] * 100),
             state.OverflowRetries);
+    }
+
+    /// <summary>Marca calls emitidas numa completion cortada por limite
+    /// de output. O sinal é interno: impede que JSON apenas reparável
+    /// estruturalmente seja executado como conteúdo semanticamente completo.</summary>
+    private static ProviderCompletion MarkOutputTruncatedToolCalls(
+        ProviderCompletion step)
+    {
+        if (!ProviderRetryPolicy.IsLengthFinish(step.FinishReason)
+            || step.ToolCalls.Count == 0
+            || step.ToolCalls.All(call => call.OutputTruncated))
+        {
+            return step;
+        }
+        return step with
+        {
+            ToolCalls = step.ToolCalls.Select(
+                call => call with { OutputTruncated = true }).ToArray(),
+        };
     }
 
     /// <summary>Registra usage do step (RF-004) — só steps com usage
@@ -1728,7 +1748,8 @@ public static class ChatPipeline
         foreach (var raw in calls)
         {
             var call = raw;
-            if (ToolArgRepair.TryRepair(call.ArgumentsJson, out var fixedJson))
+            if (!call.OutputTruncated
+                && ToolArgRepair.TryRepair(call.ArgumentsJson, out var fixedJson))
             {
                 call = call with { ArgumentsJson = fixedJson };
                 repairedIds.Add(call.Id);

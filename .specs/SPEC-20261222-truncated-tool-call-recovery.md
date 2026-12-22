@@ -117,11 +117,11 @@ O evento durável existente `interceptor_veto` permanece suficiente; o campo `re
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `finish_reason=length` com arguments JSON truncados mas reparáveis **when** a call chega ao guard **then** a decisão é veto com `output_truncated_tool_call`, não rewrite.
-- [ ] **Given** os mesmos arguments inválidos com finish reason não-length **when** a call chega ao guard **then** o comportamento atual de rewrite é preservado.
-- [ ] **Given** finish length com arguments JSON válidos **when** a call é processada **then** o fluxo atual permanece permitido/gateado normalmente.
-- [ ] **Given** pipeline com tool mutável e args truncados por length **when** o batch é processado **then** o executor não é chamado com o JSON reparado e os args brutos permanecem disponíveis para decisão.
-- [ ] **Given** documentação pt/en **when** inspecionada **then** explica que partial tool-call JSON em output truncado não executa e recebe correção bounded.
+- [x] **Given** `finish_reason=length` com arguments JSON truncados mas reparáveis **when** a call chega ao guard **then** a decisão é veto com `output_truncated_tool_call`, não rewrite.
+- [x] **Given** os mesmos arguments inválidos com finish reason não-length **when** a call chega ao guard **then** o comportamento atual de rewrite é preservado.
+- [x] **Given** finish length com arguments JSON válidos **when** a call é processada **then** o fluxo atual permanece permitido/gateado normalmente.
+- [x] **Given** pipeline com tool mutável e args truncados por length **when** o batch é processado **then** o executor não é chamado com o JSON reparado e os args brutos permanecem disponíveis para decisão.
+- [x] **Given** documentação pt/en **when** inspecionada **then** explica que partial tool-call JSON em output truncado não executa e recebe correção bounded.
 
 **Edge cases:**
 
@@ -135,10 +135,10 @@ O evento durável existente `interceptor_veto` permanece suficiente; o campo `re
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red tests:** adicionar testes de guard e pipeline para rewrite normal preservado × veto truncado/não execução.
-- [ ] **T2 — Contracts:** adicionar metadata aditiva em `ProviderToolCall` e `ToolCallContext` com default compatível.
-- [ ] **T3 — Pipeline/executor:** marcar calls de finish length, preservar args brutos e propagar o sinal.
-- [ ] **T4 — Guard:** converter rewrite de output truncado em veto corretivo bounded.
+- [x] **T1 — Red tests:** adicionar testes de guard e pipeline para rewrite normal preservado × veto truncado/não execução.
+- [x] **T2 — Contracts:** adicionar metadata aditiva em `ProviderToolCall` e `ToolCallContext` com default compatível.
+- [x] **T3 — Pipeline/executor:** marcar calls de finish length, preservar args brutos e propagar o sinal.
+- [x] **T4 — Guard:** converter rewrite de output truncado em veto corretivo bounded.
 - [ ] **T5 — Docs/validation:** documentar em pt/en; build Release, testes focados, guards e PR verde.
 
 **7.1 Validation strategy by type/stack**
@@ -157,12 +157,12 @@ O evento durável existente `interceptor_veto` permanece suficiente; o campo `re
 
 ## 9. Definition of Done
 
-- [ ] Output truncado propagado internamente até tool.call.
-- [ ] Pipeline não auto-repara calls truncadas inválidas.
-- [ ] Guard veta rewrite corretivamente e mantém anti-loop.
-- [ ] Comportamento fora de length permanece compatível.
-- [ ] Testes novos/atualizados verdes.
-- [ ] Documentação pt-BR/en-US atualizada.
+- [x] Output truncado propagado internamente até tool.call.
+- [x] Pipeline não auto-repara calls truncadas inválidas.
+- [x] Guard veta rewrite corretivamente e mantém anti-loop.
+- [x] Comportamento fora de length permanece compatível.
+- [x] Testes novos/atualizados verdes.
+- [x] Documentação pt-BR/en-US atualizada.
 - [ ] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural slice.

@@ -2909,6 +2909,59 @@ public class ProviderServiceTests
     }
 
     [Test]
+    public async Task RunToolLoop_LengthComArgsTruncados_NaoReparaNemExecuta()
+    {
+        // Covers RF-002/AC-04: em finish=length, JSON parcial reparável não
+        // pode ser fechado e executado como se estivesse semanticamente completo.
+        var tool = new FakeMutatingTool("mut_write");
+        var (executor, tools) = NewExecutorWith([tool]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCallArgsFinish("builtin_mut_write",
+                "{\"path\":\"a.cs\",\"content\":\"abc", "length"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(
+                new ChatPipeline.ToolLoopCallbacks(), TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tool.Calls, Is.EqualTo(0));
+            Assert.That(outcome!.FinalContent, Is.EqualTo("fim"));
+            Assert.That(outcome.ToolMessages.Any(m =>
+                m.Role == "tool" && m.Content!.Contains("Argumentos inválidos", StringComparison.Ordinal)), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_LengthComArgsValidos_PreservaFluxoNormal()
+    {
+        // Covers AC-03: o sinal de length não bloqueia uma call cujo JSON já
+        // chegou completo/parseável — só reparos estruturais são fail-closed.
+        var tool = new FakeMutatingTool("mut_valid");
+        var (executor, tools) = NewExecutorWith([tool]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCallArgsFinish("builtin_mut_valid", "{}", "length"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(
+                new ChatPipeline.ToolLoopCallbacks(), TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tool.Calls, Is.EqualTo(1));
+            Assert.That(outcome!.FinalContent, Is.EqualTo("fim"));
+        });
+    }
+
+    [Test]
     public async Task RunToolLoop_LengthCapCustomizado_UmaContinuacaoDepoisOutputLimit()
     {
         // Covers RF-001/RF-002: cap customizado limita a continuação existente
@@ -3211,9 +3264,13 @@ public class ProviderServiceTests
         public string Description => "fake write";
         public string ParametersJson => "{}";
         public ApprovalTier Tier => ApprovalTier.Write;
+        public int Calls { get; private set; }
         public Task<BuiltinToolResult> ExecuteAsync(
-            JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
-            Task.FromResult(new BuiltinToolResult($"mut-{name}"));
+            JsonElement args, BuiltinToolContext context, CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult(new BuiltinToolResult($"mut-{name}"));
+        }
     }
 
     private (ToolExecutor Executor, List<Tool> Tools) NewExecutorWith(
@@ -3502,6 +3559,15 @@ public class ProviderServiceTests
         + "\"index\":0,\"id\":\"c0\",\"type\":\"function\",\"function\":{\"name\":\""
         + name + "\",\"arguments\":" + JsonSerializer.Serialize(argsJson)
         + "}}]}}]}\n\ndata: [DONE]\n\n";
+
+    /// <summary>SSE de tool call seguida de finish reason explícito.</summary>
+    private static string SseCallArgsFinish(string name, string argsJson, string finishReason) =>
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{"
+        + "\"index\":0,\"id\":\"c0\",\"type\":\"function\",\"function\":{\"name\":\""
+        + name + "\",\"arguments\":" + JsonSerializer.Serialize(argsJson)
+        + "}}]}}]}\n\n"
+        + "data: {\"choices\":[{\"index\":0,\"finish_reason\":\"" + finishReason
+        + "\",\"delta\":{}}]}\n\ndata: [DONE]\n\n";
 
     [Test]
     public async Task RunToolLoop_ToolLancaExcecao_RetentaAte3()

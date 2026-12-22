@@ -387,6 +387,10 @@ or typed directly:
   `output_truncation_continued` or `output_truncation_exhausted` event with
   metadata only (`round`, `continuation`, `maxContinuations`, `finishReason`,
   `contentChars`) — never model content, tool arguments or secrets.
+  If `finish_reason=length` cuts a tool call's `arguments`, the pipeline does
+  not close or execute that potentially partial JSON: the interceptor emits a
+  bounded corrective veto (`output_truncated_tool_call`) so the model reissues
+  the complete call; already-valid arguments keep the normal flow.
 - **Parallel tool calls** — tools flagged `SafeInParallel` execute
   concurrently within one provider round; unsafe tools still run serially.
 - **Per-agent steps + usage/cost** — runs expose a per-agent step feed, a

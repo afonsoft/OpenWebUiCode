@@ -185,6 +185,15 @@ public class AgentLoopAutoChainTests
                         ? "{\"message\":{\"role\":\"assistant\",\"content\":\"parte truncada\"},\"done\":true,\"done_reason\":\"length\"}"
                         : "{\"message\":{\"role\":\"assistant\",\"content\":\" final\"},\"done\":true,\"done_reason\":\"stop\"}";
                 }
+                else if (_emit == "length_tool_truncated")
+                {
+                    // Primeira resposta termina em length no meio dos arguments;
+                    // a segunda encerra em texto depois da observação corretiva.
+                    var lengthLeft = Interlocked.Decrement(ref _lengthResponsesLeft);
+                    json = lengthLeft >= 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-trunc","function":{"name":"builtin:file_write","arguments":"{\"path\":\"a.txt\",\"content\":\"abc"}}]},"done":true,"done_reason":"length"}"""
+                        : """{"message":{"role":"assistant","content":"recuperado"},"done":true,"done_reason":"stop"}""";
+                }
                 else
                 {
                     // Emite tool_call enquanto houver tools anunciadas e a
@@ -388,6 +397,42 @@ public class AgentLoopAutoChainTests
             Assert.That(exhausted.GetProperty("continuation").GetInt32(), Is.EqualTo(3));
             Assert.That(events.Select(e => e.PayloadJson),
                 Has.None.Contains("parte truncada"));
+        });
+    }
+
+    [Test]
+    public async Task OutputTruncatedToolCall_ExecutorVetaSemVazarArgsECompleta()
+    {
+        // Covers RF-001/RF-003 integração: finish=length com arguments
+        // parciais chega ao interceptor, vira veto corretivo durável e a run
+        // continua sem executar a escrita potencialmente incompleta.
+        _emit = "length_tool_truncated";
+        _lengthResponsesLeft = 1;
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync("always-allow");
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var vetoes = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.InterceptorVeto)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+
+        Assert.That(vetoes, Has.Count.EqualTo(1));
+        using var payloadDoc = JsonDocument.Parse(vetoes[0].PayloadJson);
+        var reason = payloadDoc.RootElement.GetProperty("reason").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(reason, Does.Contain("output_truncated_tool_call"));
+            Assert.That(reason, Does.Not.Contain("abc"));
+            Assert.That(reason, Does.Not.Contain("a.txt"));
+            Assert.That(vetoes[0].PayloadJson, Does.Not.Contain("\"content\":\"abc"));
         });
     }
 

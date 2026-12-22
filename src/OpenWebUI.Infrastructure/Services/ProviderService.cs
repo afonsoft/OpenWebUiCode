@@ -5828,7 +5828,11 @@ public sealed record ProviderUsage(
 /// <param name="Id">Id da chamada (echo em tool_call_id).</param>
 /// <param name="Name">Nome da função.</param>
 /// <param name="ArgumentsJson">Argumentos em JSON.</param>
-public sealed record ProviderToolCall(string Id, string Name, string ArgumentsJson);
+/// <param name="OutputTruncated">True quando a completion terminou por
+/// length/max tokens; usado internamente para não tratar arguments
+/// estruturalmente reparáveis como semanticamente completos.</param>
+public sealed record ProviderToolCall(
+    string Id, string Name, string ArgumentsJson, bool OutputTruncated = false);
 
 /// <summary>Modelo com proveniência no catálogo efetivo do usuário
 /// (SPEC-20261104-model-visibility-gate RF-005).</summary>

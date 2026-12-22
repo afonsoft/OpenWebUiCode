@@ -48,20 +48,34 @@ public sealed class CriticalToolCallGuard(
 
         var signature = Signature(ctx);
         var count = await NextCountAsync(ctx.RunId, signature, ct);
-        if (decision.Action == StreamInterventionAction.Rewrite
-            && decision.RewriteArgsJson is not null
-            && count <= MaxRepeats)
+        var truncatedRewrite = ctx.OutputTruncated
+            && decision.Action == StreamInterventionAction.Rewrite;
+        if (!truncatedRewrite
+            && decision.Action == StreamInterventionAction.Rewrite)
         {
-            return ToolCallDecision.Rewrite(decision.RewriteArgsJson);
+            if (decision.RewriteArgsJson is { } rewriteJson
+                && count <= MaxRepeats)
+            {
+                return ToolCallDecision.Rewrite(rewriteJson);
+            }
         }
 
-        var corrective = $"stream_intervention.{decision.Code}: {decision.Reason} "
-            + "Corrija os arguments e tente uma nova chamada; não repita a chamada original.";
+        var corrective = truncatedRewrite
+            ? "stream_intervention.output_truncated_tool_call: os arguments foram "
+                + "cortados pelo limite de output do provider e a chamada não foi "
+                + "executada. Reemita a tool call completa, sem presumir que o "
+                + "conteúdo parcial foi aplicado."
+            : $"stream_intervention.{decision.Code}: {decision.Reason} "
+                + "Corrija os arguments e tente uma nova chamada; não repita a chamada original.";
         if (count > MaxRepeats)
         {
-            corrective = $"stream_intervention.final.{decision.Code}: a mesma intervenção "
-                + $"foi repetida {count} vezes. Pare de tentar essa tool call e explique "
-                + "o bloqueio ou mude de abordagem.";
+            corrective = truncatedRewrite
+                ? $"stream_intervention.final.output_truncated_tool_call: a mesma chamada "
+                    + $"truncada foi repetida {count} vezes. Pare de tentar essa tool call "
+                    + "e explique o bloqueio ou mude de abordagem."
+                : $"stream_intervention.final.{decision.Code}: a mesma intervenção "
+                    + $"foi repetida {count} vezes. Pare de tentar essa tool call e explique "
+                    + "o bloqueio ou mude de abordagem.";
         }
         return ToolCallDecision.Veto(corrective);
     }
