@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261222-pr-review-inline-comments` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -141,13 +141,13 @@ Uso planejado: `POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews` com `eve
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** hook existente sem opt-in **when** uma run de review termina **then** somente o comentário-resumo atual é publicado.
-- [ ] **Given** hook com inline habilitado e finding válido **when** a posição existe no diff **then** uma Pull Request Review `COMMENT` é criada com o comentário inline.
-- [ ] **Given** finding com linha fora do diff **when** a review é preparada **then** ele não é publicado inline e aparece apenas no resumo/artifact.
-- [ ] **Given** 30 findings elegíveis **when** a review é preparada **then** no máximo o cap configurado é publicado e o restante é contado como omitido.
-- [ ] **Given** a mesma run/delivery repetida **when** a publicação é reprocessada **then** não há inline comments duplicados.
-- [ ] **Given** body contendo token/secret detectável **when** sanitização executa **then** o comentário é redigido ou omitido, nunca publicado com o valor.
-- [ ] **Given** falha `422` da API por posição inválida **when** publicação ocorre **then** o sistema registra fallback/degradação sem falhar a run inteira.
+- [x] **Given** hook existente sem opt-in **when** uma run de review termina **then** somente o comentário-resumo atual é publicado.
+- [x] **Given** hook com inline habilitado e finding válido **when** a posição existe no diff **then** uma Pull Request Review `COMMENT` é criada com o comentário inline.
+- [x] **Given** finding com linha fora do diff **when** a review é preparada **then** ele não é publicado inline e aparece apenas no resumo/artifact.
+- [x] **Given** 30 findings elegíveis **when** a review é preparada **then** no máximo o cap configurado é publicado e o restante é contado como omitido.
+- [x] **Given** a mesma run/delivery repetida **when** a publicação é reprocessada **then** não há inline comments duplicados.
+- [x] **Given** body contendo token/secret detectável **when** sanitização executa **then** o comentário é redigido ou omitido, nunca publicado com o valor.
+- [x] **Given** falha `422` da API por posição inválida **when** publicação ocorre **then** o sistema registra fallback/degradação sem falhar a run inteira.
 
 **Edge cases:**
 
@@ -162,13 +162,13 @@ Uso planejado: `POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews` com `eve
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Discovery:** ler pipeline atual, artifact schema e GitHubService; confirmar contrato atual da API de reviews.
-- [ ] **T2 — Structured findings:** definir/extrair formato machine-readable com fingerprint.
-- [ ] **T3 — Diff validator:** implementar validação path/line/side com fixtures.
-- [ ] **T4 — Publisher:** implementar criação de review `COMMENT`, caps, redaction e fallback.
-- [ ] **T5 — Idempotency:** implementar fingerprint/dedup e testes de reexecução.
-- [ ] **T6 — Config/docs:** adicionar opt-in no hook e documentação bilíngue.
-- [ ] **T7 — Validation:** build Release, testes focados, suíte API, drift guards e PR.
+- [x] **T1 — Discovery:** ler pipeline atual, artifact schema e GitHubService; confirmar contrato atual da API de reviews.
+- [x] **T2 — Structured findings:** definir/extrair formato machine-readable com fingerprint.
+- [x] **T3 — Diff validator:** implementar validação path/line/side com fixtures.
+- [x] **T4 — Publisher:** implementar criação de review `COMMENT`, caps, redaction e fallback.
+- [x] **T5 — Idempotency:** implementar fingerprint/dedup e testes de reexecução.
+- [x] **T6 — Config/docs:** adicionar opt-in no hook e documentação bilíngue.
+- [x] **T7 — Validation:** build Release, testes focados, suíte API, drift guards e PR.
 
 **7.1 Validation strategy by type/stack**
 
@@ -186,16 +186,27 @@ Uso planejado: `POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews` com `eve
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Acceptance criteria cobertos por testes.
-- [ ] Edge cases tratados.
-- [ ] Build/testes verdes e cobertura sem regressão.
-- [ ] Documentação pt-BR/en-US atualizada.
-- [ ] Comentários publicados passam por redaction e validação de diff.
+- [x] Todos os requisitos implementados.
+- [x] Acceptance criteria cobertos por testes.
+- [x] Edge cases tratados.
+- [x] Build/testes verdes e cobertura sem regressão.
+- [x] Documentação pt-BR/en-US atualizada.
+- [x] Comentários publicados passam por redaction e validação de diff.
 
-**Next action after DoD is complete:** set `Status = Done` in section 0 and open the PR.
+**Next action after DoD is complete:** delivered and archived.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1006 (commit squash `3234051e`): opt-in `inlineComments` em hooks `pr-review`, caps configuráveis limitados por tetos seguros, validação estrutural de findings contra patches de arquivos do PR e publicação de uma única Pull Request Review formal restrita ao evento `COMMENT`.
+- O publisher aplica caps determinísticos default 10/review e 3/arquivo, fingerprint composto no servidor com escopo repo/PR/path/line/side/finding normalizado, dedupe de comentários existentes do mesmo hook/autor, renovação quando o comentário anterior está outdated e fallback auditado summary-only sem apagar run/artifact em posições inválidas ou falhas da API.
+- A validação de diff não inventa posições: path ausente, patch binário/indisponível, linha fora do hunk ou hunk truncado/inconsistente são omitidos do review inline e contados em metadata. Context lines são aceitas apenas no side `RIGHT`, conforme a semântica documentada da API GitHub.
+- Bodies passam por scrubbing de segredos, remoção de URLs HTTP(S), escape de markdown e truncamento determinístico com marcador estável; `APPROVE`/`REQUEST_CHANGES`, autofix, push, merge e mutations de branch permanecem fora do fluxo.
+- Migration EF aditiva `20261222115812_PrReviewInlineComments` adiciona `InlineComments`, `InlineMaxPerReview` e `InlineMaxPerFile`; hooks existentes permanecem summary-only porque o default persistido é `false` e não há endpoint de update nesta fatia.
+- Documentação operacional bilíngue atualizada em `docs/en/ADE-HARNESS.md`, `docs/pt/ADE-HARNESS.md`, `docs/en/features.md` e `docs/pt/features.md`.
+- Validação local antes do merge: build Release limpo sem warnings, suíte API 4363/4363 com 8 skips esperados, regressão focada 58/58, client 262/262, migration SQL inspecionada e drift guards verdes. Validação final do PR: CI 26 verdes, 0 falhas, 2 skips; Qodana/Qodana Community verdes; Devin Review concluído com 0 achados.
+- Permanecem fora desta entrega, por escopo: endpoint de update para habilitar inline em hooks existentes, inline em providers Git não-GitHub, checkout completo/worktree do PR, comentários multi-linha/file-level e qualquer decisão formal de aprovação/reprovação.
 
 ## Open Questions / Pending Ambiguity
 
-- O artifact atual já possui formato machine-readable suficientemente estável ou será necessário introduzir `inlineFindings` no contrato? Recomendação: introduzir/versionar campo estruturado, mantendo markdown humano como apresentação.
-- O cap default deve ser 10/review + 3/arquivo ou mais conservador na v1? Recomendação: 10 + 3, com hard cap absoluto de 20 para evitar spam em incidentes de configuração.
+- ~~O artifact atual já possui formato machine-readable suficientemente estável ou será necessário introduzir `inlineFindings` no contrato?~~ Resolvido: a saída machine-readable existente foi estendida de forma aditiva com `side`, `confidence`, `fingerprint` e `body`; o artifact permanece `schemaVersion=1` e guarda metadata auditável de inline comments.
+- ~~O cap default deve ser 10/review + 3/arquivo ou mais conservador na v1?~~ Resolvido: defaults 10/review + 3/arquivo, com hard cap absoluto de 20/review e 3/arquivo para configuração.
