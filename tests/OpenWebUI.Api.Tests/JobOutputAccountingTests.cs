@@ -229,6 +229,32 @@ public class JobOutputAccountingTests
         });
     }
 
+    [Test]
+    public async Task Watcher_JobReal_PersisteOutputParaContabilidade()
+    {
+        var jobs = NewJobService();
+        var job = await jobs.StartAsync("echo watcher-output", Ctx(), CancellationToken.None);
+
+        ChatJob? final = null;
+        for (var i = 0; i < 100; i++)
+        {
+            final = await jobs.GetAsync("u1", job.Id, CancellationToken.None);
+            if (final?.Status != ChatJobStatus.Running)
+            {
+                break;
+            }
+            await Task.Delay(100, CancellationToken.None);
+        }
+
+        var output = await jobs.GetOutputAsync("u1", job.Id, 8_000, CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(final?.Status, Is.EqualTo(ChatJobStatus.Completed));
+            Assert.That(output!.Value.Output, Does.Contain("watcher-output"));
+            Assert.That(output.Value.Truncated, Is.False);
+        });
+    }
+
     private sealed class StubHttpClientFactory : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new();
