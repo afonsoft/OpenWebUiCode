@@ -128,7 +128,7 @@ public sealed class ToolErrorTaxonomyTests
         Assert.Multiple(() =>
         {
             // RF-005/AC-07: nunca vaza texto/args/URL/output na metadata.
-            Assert.That(metadataNames, Is.EquivalentTo(new[] { "errorCode", "errorRetryable" }));
+            Assert.That(metadataNames, Is.EquivalentTo(["errorCode", "errorRetryable"]));
             Assert.That(meta.GetProperty("errorCode").GetString(), Is.EqualTo(code));
             Assert.That(meta.GetProperty("errorRetryable").GetBoolean(), Is.EqualTo(retryable));
         });
