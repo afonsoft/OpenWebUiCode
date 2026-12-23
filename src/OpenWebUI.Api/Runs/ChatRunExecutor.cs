@@ -1537,6 +1537,9 @@ public sealed class ChatRunExecutor(
             int.TryParse(cfg["AgentLoop:MaxLengthContinuations"], out var parsedMaxLength)
                 ? parsedMaxLength
                 : (int?)null;
+        var unifiedEnvelope = await config.GetAsync<bool?>(
+            $"u:{run.UserId}:agentRuntime.unifiedEnvelope", null, ct)
+            ?? await config.GetAsync("agentRuntime.unifiedEnvelope", true, ct);
         var callbacks = BuildToolLoopCallbacks(
             new CallbackDeps(run, commandMode, effective, loopTools,
                 budgetLimits, outletRules, builtinContext, state));
@@ -1548,7 +1551,7 @@ public sealed class ChatRunExecutor(
                 toolProgressSec > 0
                     ? TimeSpan.FromSeconds(toolProgressSec)
                     : null,
-                maxLengthContinuations));
+                maxLengthContinuations, unifiedEnvelope));
         if (outcome is not null)
         {
             await ApplyUsageMetaAsync(run, outcome, ct);

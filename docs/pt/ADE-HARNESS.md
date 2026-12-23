@@ -67,6 +67,30 @@ e sem ecoar raw arguments, comandos, conteúdo de arquivos ou secrets.
 Malformed JSON residual também falha fechado nessa fronteira, sem detalhes
 de parser que possam vazar fragmentos de input.
 
+## 2.2 Envelope aditivo de `tool_result`
+
+Runs desacopladas adicionam `runtime` ao payload estruturado de cada
+`tool_result` sem remover campos legados. O envelope inicial
+(`schemaVersion=1`) contém `invocationId` igual ao `callId`/`tool_call`
+correspondente, `tool`, `status` mínimo (`success`, `error` ou `denied`),
+`wallTimeMs` de execução (sem espera de gate/aprovação) e `output` com
+`chars`/`bytes` UTF-8 do texto final visível ao modelo. O envelope nunca
+copia output, arguments, comandos, conteúdo de arquivos ou secrets — apenas
+contadores, identificadores e metadata de truncamento já comprovada.
+
+`output.truncated` é tri-state: `true` quando o transporte/runtime comprova
+corte, `false` quando comprova que não houve corte e `null` com
+`truncationKnown=false` quando a implementação ainda não sabe (por exemplo,
+parte dos caminhos MCP/python nesta fase). Consumidores não devem tratar
+`null` como false. Quando presentes no metadata legado, `outputPath`,
+`totalLines` e `totalBytes` também são espelhados em `runtime.output`;
+`originalChars` aparece quando o tamanho original antes do corte é conhecido.
+Resultados primitivos/arrays são preservados em `value` porque o envelope
+exige um objeto. A flag `agentRuntime.unifiedEnvelope` (global ou
+`u:{userId}:agentRuntime.unifiedEnvelope`) vem habilitada por default e pode
+ser desligada para rollback sem deploy; eventos antigos sem `runtime`
+continuam válidos.
+
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`
 
 A montagem do system prompt saiu do método monolítico para contributors
@@ -430,6 +454,7 @@ Ao alterar o checker, rode
 |---|---|
 | Observer | `IAgentRunObserver` via DI (scoped) |
 | Interceptor | `IRunInterceptor` (`Order`, veto) |
+| Tool result | envelope aditivo `runtime` (`agentRuntime.unifiedEnvelope`) |
 | Prompt | `ISystemPromptContributor` (`Order`) |
 | Headless | `--headless --user-email --prompt` |
 | RPC | `POST /api/v1/rpc` |

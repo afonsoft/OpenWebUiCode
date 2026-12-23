@@ -9,7 +9,13 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <summary>Resultado detalhado de uma execução de tool.</summary>
 /// <param name="Text">Texto retornado ao modelo (já truncado/higienizado).</param>
 /// <param name="Result">Payload estruturado opcional para renderização no cliente.</param>
-public sealed record ToolExecutionOutcome(string Text, JsonElement? Result = null);
+/// <param name="OutputTruncated">Truncamento comprovado do output; null quando o transporte ainda não informa.</param>
+/// <param name="OriginalOutputChars">Tamanho original em chars quando um corte conhecido foi aplicado.</param>
+public sealed record ToolExecutionOutcome(
+    string Text,
+    JsonElement? Result = null,
+    bool? OutputTruncated = null,
+    int? OriginalOutputChars = null);
 
 /// <summary>
 /// Executa tools registradas via HTTP POST server-side (URL nunca exposta
@@ -164,7 +170,8 @@ public class ToolExecutor(
         var tool = FindTool(tools, functionName);
         if (tool is null)
         {
-            return new($"Erro: tool '{functionName}' não está habilitada neste chat.");
+            return new($"Erro: tool '{functionName}' não está habilitada neste chat.",
+                OutputTruncated: false);
         }
 
         if (!string.IsNullOrWhiteSpace(tool.Code))
@@ -177,7 +184,8 @@ public class ToolExecutor(
             var server = await mcp.GetServerAsync(mcpTarget.ServerId, ct);
             return new(server is null
                 ? $"Erro: servidor MCP da tool '{functionName}' não existe mais."
-                : await mcp.CallToolAsync(server, mcpTarget.ToolName, argumentsJson, ct));
+                : await mcp.CallToolAsync(server, mcpTarget.ToolName, argumentsJson, ct),
+                OutputTruncated: server is null ? false : null);
         }
 
         if (tool.Url?.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true)
@@ -199,13 +207,15 @@ public class ToolExecutor(
     {
         if (builtinContext is null)
         {
-            return new($"Erro: tool '{functionName}' requer contexto de execução built-in.");
+            return new($"Erro: tool '{functionName}' requer contexto de execução built-in.",
+                OutputTruncated: false);
         }
 
         var outcome = await builtins.ExecuteAsync(tool, argumentsJson, builtinContext, ct);
         if (outcome is null)
         {
-            return new($"Erro: tool '{functionName}' não é built-in registrada.");
+            return new($"Erro: tool '{functionName}' não é built-in registrada.",
+                OutputTruncated: false);
         }
 
         var text = outcome.Refused
@@ -215,12 +225,18 @@ public class ToolExecutor(
             ? null
             : JsonSerializer.SerializeToElement(outcome.Result);
 
-        if (!outcome.Refused
-            && toolOutputs is not null
-            && !AlreadyTruncated(result))
+        bool? outputTruncated = outcome.Refused ? false : null;
+        int? originalOutputChars = null;
+        if (!outcome.Refused && AlreadyTruncated(result))
         {
+            outputTruncated = true;
+        }
+        else if (!outcome.Refused && toolOutputs is not null)
+        {
+            originalOutputChars = text.Length;
             var bound = await toolOutputs.BoundAsync(
                 text, functionName, ct);
+            outputTruncated = bound.Truncated;
             if (bound.Truncated)
             {
                 result = WithBoundMetadata(result, bound);
@@ -238,7 +254,8 @@ public class ToolExecutor(
             }
         }
 
-        return new(text, result);
+        return new(text, result, outputTruncated,
+            outputTruncated == true ? originalOutputChars : null);
     }
 
     /// <summary>Extrai paths conhecidos dos argumentos e resolve instruções
@@ -279,13 +296,19 @@ public class ToolExecutor(
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
-                return new($"Erro: tool '{functionName}' respondeu {(int)response.StatusCode}.");
+                return new($"Erro: tool '{functionName}' respondeu {(int)response.StatusCode}.",
+                    OutputTruncated: false);
             }
-            return new(body.Length > MaxOutputChars ? body[..MaxOutputChars] : body);
+            var truncated = body.Length > MaxOutputChars;
+            return new(
+                truncated ? body[..MaxOutputChars] : body,
+                OutputTruncated: truncated,
+                OriginalOutputChars: truncated ? body.Length : null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return new($"Erro ao executar tool '{functionName}': {ex.Message}");
+            return new($"Erro ao executar tool '{functionName}': {ex.Message}",
+                OutputTruncated: false);
         }
     }
 

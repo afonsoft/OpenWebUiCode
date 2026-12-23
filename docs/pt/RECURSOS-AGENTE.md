@@ -38,6 +38,11 @@ O hardening recente focou o loop interno de codificação, e não apenas a adiç
   fail-closed no caminho de correção já existente.
 - **Edição ancorada por hashline** — edições de arquivo podem ancorar em hashes estáveis de linha
   e snapshots, reduzindo aplicação destrutiva quando o conteúdo ao redor sofreu drift.
+- **Envelope aditivo de tool results** — `tool_result.result` em runs desacopladas carrega
+  `runtime` versionado com `invocationId` correlacionado, status mínimo, tempo de execução e
+  contadores de output. `output.truncated` é tri-state (`null` significa desconhecido, nunca
+  false), e nenhum conteúdo de output/arguments é copiado para essa telemetria. A flag
+  `agentRuntime.unifiedEnvelope` permite rollback sem deploy.
 - **Otimização de tokens** — o RTK reescreve comandos `shell_exec` suportados depois do
   gate de aprovação/risco, e o Caveman comprime saídas grandes de shell em foreground/background
   com handle CCR recuperável. Admin → Configurações → Features tem toggles master, RTK e
