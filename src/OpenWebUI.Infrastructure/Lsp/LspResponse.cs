@@ -131,6 +131,19 @@ public static class LspResponse
         return list;
     }
 
+    /// <summary>documentSymbol com prova de excedente: consulta um item além do cap
+    /// para distinguir cap exato de truncamento real.</summary>
+    public static (List<LspSymbolItem> Items, bool Truncated) FlattenSymbolsWithAccounting(
+        JsonElement result, string path, int cap)
+    {
+        var probed = FlattenSymbols(result, path, ProbeCap(cap));
+        return (probed.Take(cap).ToList(), probed.Count > cap);
+    }
+
+    /// <summary>Cap de prova sem overflow quando o chamador usa <see cref="int.MaxValue"/>.</summary>
+    private static int ProbeCap(int cap) =>
+        cap == int.MaxValue ? cap : cap + 1;
+
     /// <summary>
     /// Normaliza um símbolo LSP em sua representação plana.
     /// </summary>
@@ -206,6 +219,15 @@ public static class LspResponse
             }
         }
         return list;
+    }
+
+    /// <summary>workspace/symbol com prova de excedente: consulta um item além do cap
+    /// para distinguir cap exato de truncamento real.</summary>
+    public static (List<LspSymbolItem> Items, bool Truncated) FlattenWorkspaceSymbolsWithAccounting(
+        JsonElement result, string workdir, int cap)
+    {
+        var probed = FlattenWorkspaceSymbols(result, workdir, ProbeCap(cap));
+        return (probed.Take(cap).ToList(), probed.Count > cap);
     }
 
     /// <summary>Parse de um SymbolInformation — null quando inválido.</summary>

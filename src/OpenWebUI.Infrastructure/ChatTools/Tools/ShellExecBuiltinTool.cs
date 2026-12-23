@@ -221,7 +221,10 @@ public sealed class ShellExecBuiltinTool(
             }
             var processOutcome = await OptimizeOutputAsync(new ProcessOutcome(
                 shellOutcome.ExitCode, shellOutcome.Output,
-                shellOutcome.Truncated, shellOutcome.TimedOut), executedCommand, ct);
+                shellOutcome.Truncated, shellOutcome.TimedOut)
+            {
+                OriginalOutputChars = shellOutcome.OriginalOutputChars,
+            }, executedCommand, ct);
             var persistentResult = BuildResult(processOutcome, timeout, assessment);
             if (shellOutcome.Warnings.Count > 0)
             {
@@ -230,20 +233,15 @@ public sealed class ShellExecBuiltinTool(
                     Text = persistentResult.Text + "\n" + string.Join("\n", shellOutcome.Warnings),
                 };
             }
+            var persistentMetadata = ResultMetadata(processOutcome, assessment);
+            persistentMetadata["persistent"] = true;
+            persistentMetadata["session"] = sessionName;
+            persistentMetadata["shellReused"] = shellOutcome.ShellReused;
+            persistentMetadata["shellReset"] = shellOutcome.ShellReset;
+            persistentMetadata["shellExited"] = shellOutcome.ShellExited;
             return persistentResult with
             {
-                Result = new
-                {
-                    exitCode = shellOutcome.ExitCode,
-                    timedOut = shellOutcome.TimedOut,
-                    truncated = shellOutcome.Truncated,
-                    risk = assessment.Level.ToString(),
-                    persistent = true,
-                    session = sessionName,
-                    shellReused = shellOutcome.ShellReused,
-                    shellReset = shellOutcome.ShellReset,
-                    shellExited = shellOutcome.ShellExited,
-                },
+                Result = persistentMetadata,
             };
         }
 
@@ -722,13 +720,25 @@ public sealed class ShellExecBuiltinTool(
             text += SudoPasswordHint;
         }
 
-        return new BuiltinToolResult(text, new
+        return new BuiltinToolResult(text, ResultMetadata(outcome, assessment));
+    }
+
+    /// <summary>Metadata estruturado do processo; contadores aditivos só entram quando comprovados.</summary>
+    private static Dictionary<string, object?> ResultMetadata(
+        ProcessOutcome outcome, CommandRiskAssessment assessment)
+    {
+        var metadata = new Dictionary<string, object?>
         {
-            exitCode = outcome.ExitCode,
-            timedOut = outcome.TimedOut,
-            truncated = outcome.Truncated,
-            risk = assessment.Level.ToString(),
-        });
+            ["exitCode"] = outcome.ExitCode,
+            ["timedOut"] = outcome.TimedOut,
+            ["truncated"] = outcome.Truncated,
+            ["risk"] = assessment.Level.ToString(),
+        };
+        if (outcome.OriginalOutputChars is { } originalOutputChars)
+        {
+            metadata["originalOutputChars"] = originalOutputChars;
+        }
+        return metadata;
     }
 
     // Ferramenta ausente: orienta o agente a instalar e retentar — a

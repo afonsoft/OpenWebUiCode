@@ -104,6 +104,15 @@ tamanho. O marcador aditivo `partialResult=true` identifica esse contrato
 internamente; ele não carrega conteúdo nem altera autorização ou o texto
 legado.
 
+`shell_exec` (persistente e one-shot), `code_interpreter` e `fetch_url`
+também propagam metadata aditivo `originalOutputChars` quando seus próprios
+caps cortam stdout/stderr ou o texto extraído. `lsp_symbols` e
+`lsp_workspace_symbols` sondam um item adicional internamente; assim,
+exatamente 50 símbolos reportam `truncated=false`, enquanto 51 ou mais
+reportam `truncated=true` retornando apenas 50. Esses contadores são apenas
+metadata numérica: não expõem output de comando, URLs, conteúdo de arquivos
+ou secrets, e não mudam o texto visível ao modelo nem nenhum cap existente.
+
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`
 
 A montagem do system prompt saiu do método monolítico para contributors

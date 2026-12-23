@@ -294,7 +294,8 @@ public sealed class LspSymbolsBuiltinTool(LspService lsp, WorkspaceRepoService r
         await client.DidOpenAsync(full, await File.ReadAllTextAsync(full, ct), ct);
         var result = await client.RequestAsync(
             "textDocument/documentSymbol", TextDoc(full), ct);
-        var items = LspResponse.FlattenSymbols(result, full, LspOptions.ResultCap);
+        var (items, truncated) = LspResponse.FlattenSymbolsWithAccounting(
+            result, full, LspOptions.ResultCap);
         if (items.Count == 0)
         {
             return new BuiltinToolResult("Sem símbolos.");
@@ -308,7 +309,7 @@ public sealed class LspSymbolsBuiltinTool(LspService lsp, WorkspaceRepoService r
                 .Append(' ').AppendLine(s.Name);
         }
         return new BuiltinToolResult(sb.ToString().TrimEnd(),
-            new { count = items.Count, truncated = items.Count >= LspOptions.ResultCap });
+            new { count = items.Count, truncated });
     }
 }
 
@@ -366,7 +367,7 @@ public sealed class LspWorkspaceSymbolsBuiltinTool(LspService lsp, WorkspaceRepo
         {
             return new BuiltinToolResult($"LSP indisponível: {ex.Message}");
         }
-        var items = LspResponse.FlattenWorkspaceSymbols(
+        var (items, truncated) = LspResponse.FlattenWorkspaceSymbolsWithAccounting(
             result, context.WorkspacePath, LspOptions.ResultCap);
         if (items.Count == 0)
         {
@@ -380,7 +381,7 @@ public sealed class LspWorkspaceSymbolsBuiltinTool(LspService lsp, WorkspaceRepo
                 .Append(' ').AppendLine(s.Name);
         }
         return new BuiltinToolResult(sb.ToString().TrimEnd(),
-            new { count = items.Count, truncated = items.Count >= LspOptions.ResultCap });
+            new { count = items.Count, truncated });
     }
 }
 

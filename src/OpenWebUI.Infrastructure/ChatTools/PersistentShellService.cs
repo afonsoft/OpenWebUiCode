@@ -14,7 +14,11 @@ internal sealed record PersistentShellOutcome(
     bool ShellReset,
     bool ShellExited,
     IReadOnlyList<string> Warnings,
-    string? CurrentDirectory);
+    string? CurrentDirectory)
+{
+    /// <summary>Tamanho do output antes do corte, quando conhecido.</summary>
+    internal int? OriginalOutputChars { get; init; }
+}
 
 /// <summary>Processo e recursos auxiliares de uma sessão shell recém-criada.</summary>
 internal sealed record PersistentShellLaunch(
@@ -164,7 +168,10 @@ public sealed class PersistentShellService : IAsyncDisposable
         output = SecretScrubber.Scrub(output, secretsToScrub) ?? string.Empty;
         return new PersistentShellOutcome(
             exitCode, output, truncated, timedOut,
-            shellReused, shellReset, shellExited, warnings, currentDirectory);
+            shellReused, shellReset, shellExited, warnings, currentDirectory)
+        {
+            OriginalOutputChars = truncated ? rawOutput.Length : null,
+        };
     }
 
     /// <summary>Invalida variantes antigas da mesma sessão lógica (ex.: env/secrets mudaram).</summary>

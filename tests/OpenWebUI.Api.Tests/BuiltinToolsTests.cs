@@ -236,6 +236,28 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task Runner_OutputTruncado_ContabilizaTamanhoOriginal()
+    {
+        var grande = await ChatProcessRunner.RunAsync(
+            "python3 -c \"import sys; sys.stdout.write('x' * 1500)\"",
+            _workspace, TimeSpan.FromSeconds(15),
+            new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
+        var exato = await ChatProcessRunner.RunAsync(
+            "python3 -c \"import sys; sys.stdout.write('x' * 1000)\"",
+            _workspace, TimeSpan.FromSeconds(15),
+            new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grande.Truncated, Is.True);
+            Assert.That(grande.Output, Has.Length.EqualTo(1000));
+            Assert.That(grande.OriginalOutputChars, Is.EqualTo(1500));
+            Assert.That(exato.Truncated, Is.False);
+            Assert.That(exato.OriginalOutputChars, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task Runner_Cancelamento_MataProcessoAntesDePropagar()
     {
         var started = $"cancel-started-{Guid.NewGuid():N}";
@@ -437,6 +459,29 @@ public class BuiltinToolsTests
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("oi-do-shell").And.Contain("exit 0"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_SaidaTruncada_ContabilizaTamanhoOriginal()
+    {
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var command = "python3 -c \"import sys; sys.stdout.write('x' * 17000)\"";
+        var persistente = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })),
+            Ctx(), default);
+        var oneShot = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command, persistent = false })),
+            Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var result in new[] { persistente, oneShot })
+            {
+                var meta = ResultMetadata(result);
+                Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+                Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
+            }
         });
     }
 
@@ -1380,6 +1425,22 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task CodeInterpreter_SaidaTruncada_ContabilizaTamanhoOriginal()
+    {
+        var tool = new CodeInterpreterBuiltinTool();
+        var r = await tool.ExecuteAsync(
+            Args("{\"language\":\"python3\",\"code\":\"import sys; sys.stdout.write('x' * 17000)\"}"),
+            Ctx(), default);
+
+        var meta = ResultMetadata(r);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
+        });
+    }
+
+    [Test]
     public async Task CodeInterpreter_LinguagemInvalidaEhErro()
     {
         var tool = new CodeInterpreterBuiltinTool();
@@ -1628,6 +1689,25 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("truncado"));
             Assert.That(r.Text.Length, Is.LessThan(800));
+            Assert.That(ResultMetadata(r).GetProperty("originalOutputChars").GetInt32(),
+                Is.EqualTo(20_000));
+        });
+    }
+
+    [Test]
+    public async Task FetchUrl_CapExato_NaoMarcaTruncamentoNemOriginalChars()
+    {
+        var body = new string('x', 600);
+        var tool = new FetchUrlBuiltinTool(
+            new StubHttpClientFactory(new FakeHandler(HttpStatusCode.OK, body, "text/plain")));
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/exato.txt\",\"max_chars\":600}"), Ctx(), default);
+
+        var meta = ResultMetadata(r);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
         });
     }
 
@@ -4026,7 +4106,31 @@ public class BuiltinToolsTests
         public Task<BuiltinToolResult> ExecuteAsync(
             JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
             Task.FromResult(new BuiltinToolResult(
-                new string('y', 60_000), new { truncated = true, path = "x.txt" }));
+                new string('y', 60_000), new
+                {
+                    truncated = true,
+                    path = "x.txt",
+                    originalOutputChars = 123_456,
+                }));
+    }
+
+
+    /// <summary>Tool truncada com contador inválido — o executor ignora sem falhar.</summary>
+    private sealed class InvalidOriginalCharsTool(object originalOutputChars) : IBuiltinChatTool
+    {
+        public string Name => "invalid_original_chars";
+        public string Description => "d";
+        public string ParametersJson => "{\"type\":\"object\"}";
+        public ApprovalTier Tier => ApprovalTier.Read;
+
+        public Task<BuiltinToolResult> ExecuteAsync(
+            JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
+            Task.FromResult(new BuiltinToolResult(
+                "saida", new
+                {
+                    truncated = true,
+                    originalOutputChars,
+                }));
     }
 
     [Test]
@@ -4091,9 +4195,43 @@ public class BuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(outcome.Text, Does.Not.Contain("output completo:"));
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.EqualTo(123_456));
             Assert.That(outcome.Result!.Value.GetProperty("path").GetString(),
                 Is.EqualTo("x.txt"));
         });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-self", "builtin_self_truncated", "success", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        Assert.That(envelope.GetProperty("runtime").GetProperty("output")
+            .GetProperty("originalChars").GetInt32(), Is.EqualTo(123_456));
+    }
+
+    [Test]
+    public async Task Executor_OriginalCharsInvalido_EhIgnoradoSemFalhar()
+    {
+        foreach (var invalid in new object[] { "123", -1 })
+        {
+            using var db = NewDb();
+            var registry = new BuiltinToolRegistry(
+                [new InvalidOriginalCharsTool(invalid)], new ConfigurationBuilder().Build());
+            var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+                new PythonToolExecutor(new ConfigurationBuilder().Build()),
+                new McpClientService(db, TestCache.Create()),
+                registry, new ConfigService(db, TestCache.Create()));
+
+            var tools = await executor.LoadEnabledAsync("u1", ["builtin:invalid_original_chars"]);
+            var outcome = await executor.ExecuteAsync(tools, "builtin_invalid_original_chars",
+                "{}", Ctx());
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.Text, Is.EqualTo("saida"));
+                Assert.That(outcome.OutputTruncated, Is.True);
+                Assert.That(outcome.OriginalOutputChars, Is.Null);
+            });
+        }
     }
 
     [Test]
@@ -4104,7 +4242,7 @@ public class BuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workspace, "lote-curto.txt"), "ok\n");
         var result = await NewFileRead().ExecuteAsync(
             Args("""{"paths":[{"path":"lote-longo.txt","limit":400},{"path":"lote-curto.txt"}]}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
 
         var meta = ResultMetadata(result);
         Assert.Multiple(() =>
@@ -4136,7 +4274,7 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:file_read"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_file_read",
-            "{\"path\":\"parcial-grande.txt\",\"limit\":400}", Ctx(), default);
+            "{\"path\":\"parcial-grande.txt\",\"limit\":400}", Ctx());
 
         Assert.Multiple(() =>
         {
@@ -4166,7 +4304,7 @@ public class BuiltinToolsTests
         }
         var tool = new MemoryReflectBuiltinTool(NewDb(), Repos());
         var r = await tool.ExecuteAsync(Args("""{"scope":"global"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r.Text, Does.Contain("2 entradas"));
@@ -4182,7 +4320,7 @@ public class BuiltinToolsTests
     {
         var tool = new MemoryReflectBuiltinTool(NewDb(), Repos());
         var r = await tool.ExecuteAsync(
-            Args("""{"scope":"repo"}"""), Ctx(), default);
+            Args("""{"scope":"repo"}"""), Ctx(), CancellationToken.None);
         Assert.That(r.Text, Does.Contain("nada a refletir"));
     }
 
@@ -4221,7 +4359,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"resuma","wait":false,"output_schema":{{StructuredSchemaJson}},"schema_mode":"strict"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
         using var db = NewDb();
@@ -4248,7 +4386,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"output_schema":{"type":"object","properties":{"x":{"const":1}}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         using var db = NewDb();
         Assert.Multiple(() =>
         {
@@ -4274,7 +4412,7 @@ public class BuiltinToolsTests
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-structured","output_schema":{{StructuredSchemaJson}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
         using var db = NewDb();
@@ -4298,7 +4436,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var pending = NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"resuma","wait":true,"output_schema":{{StructuredSchemaJson}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
         while (!_fakeDispatcher.Enqueued.Any() && DateTimeOffset.UtcNow < deadline)
         {
@@ -4334,7 +4472,7 @@ public class BuiltinToolsTests
             "rs-valid", """{"summary":"ok"}""", "strict");
         var res = await new RunResultBuiltinTool(
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
@@ -4364,7 +4502,7 @@ public class BuiltinToolsTests
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
         var first = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var firstPayload = JsonSerializer.SerializeToElement(first.Result);
         Assert.Multiple(() =>
         {
@@ -4402,7 +4540,7 @@ public class BuiltinToolsTests
         }
 
         var second = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(second.Result);
         Assert.Multiple(() =>
         {
@@ -4420,10 +4558,10 @@ public class BuiltinToolsTests
         var run = SeedStructuredRun("rs-race", "prosa inválida", "strict");
         var calls = Enumerable.Range(0, 2).Select(_ =>
             new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-                .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default));
+                .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None));
         await Task.WhenAll(calls);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.Multiple(() =>
         {
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
@@ -4439,9 +4577,9 @@ public class BuiltinToolsTests
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
         await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var retryId = _fakeDispatcher.Enqueued[0];
-        using (var db = NewDb())
+        await using (var db = NewDb())
         {
             var retry = db.ChatRuns.Single(r => r.Id == retryId);
             retry.Status = ChatRunStatus.Completed;
@@ -4450,7 +4588,7 @@ public class BuiltinToolsTests
         }
 
         var res = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
@@ -4468,7 +4606,7 @@ public class BuiltinToolsTests
         var run = await SeedRunAsync(ChatRunStatus.Completed, content: "texto legado");
         var res = await new RunResultBuiltinTool(
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {

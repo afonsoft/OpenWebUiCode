@@ -141,6 +141,7 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
             ? HtmlToText(body)
             : body;
 
+        var originalOutputChars = text.Length;
         var truncated = false;
         if (text.Length > maxChars)
         {
@@ -155,13 +156,18 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
             result += $"\n[truncado em {maxChars} chars]";
         }
 
-        return new BuiltinToolResult(result, new
+        var metadata = new Dictionary<string, object?>
         {
-            status,
-            contentType,
-            url = finalUri.ToString(),
-            truncated,
-        });
+            ["status"] = status,
+            ["contentType"] = contentType,
+            ["url"] = finalUri.ToString(),
+            ["truncated"] = truncated,
+        };
+        if (truncated)
+        {
+            metadata["originalOutputChars"] = originalOutputChars;
+        }
+        return new BuiltinToolResult(result, metadata);
     }
 
     /// <summary>Identifica respostas de redirect que exigem validação explícita do próximo hop.</summary>
