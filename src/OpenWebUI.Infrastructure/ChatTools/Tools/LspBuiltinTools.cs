@@ -111,22 +111,22 @@ public abstract class LspBuiltinToolBase(LspService lsp, WorkspaceRepoService re
     /// Request posicional (definition/references): valida guard+path+servidor
     /// e formata locations <c>path:line name</c>.
     /// </summary>
-    protected async Task<string> PositionRequestAsync(
+    protected async Task<BuiltinToolResult> PositionRequestAsync(
         BuiltinToolContext context, JsonElement args, string method, CancellationToken ct)
     {
         if (await GuardAsync(context, ct) is { } denied)
         {
-            return denied;
+            return new BuiltinToolResult(denied);
         }
         var full = ResolvePath(args, context, out var error);
         if (full is null)
         {
-            return error!;
+            return new BuiltinToolResult(error!);
         }
         var (client, clientErr) = await ClientForAsync(context, full, ct);
         if (client is null)
         {
-            return clientErr!;
+            return new BuiltinToolResult(clientErr!);
         }
 
         var result = await client.RequestAsync(method, new
@@ -141,14 +141,17 @@ public abstract class LspBuiltinToolBase(LspService lsp, WorkspaceRepoService re
                 ? new { includeDeclaration = true }
                 : null,
         }, ct);
-        return LspResponse.FormatLocations(result, context.WorkspacePath,
-            LspOptions.ResultCap);
+        var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(
+            result, LspOptions.ResultCap);
+        return new BuiltinToolResult(
+            LspResponse.FormatLocations(items, context.WorkspacePath),
+            new { count = items.Count, truncated });
     }
 
     /// <summary>
     /// Retorna os dados de severidade nome.
     /// </summary>
-    protected static string SeverityName(int severity) => severity switch
+    private static string SeverityName(int severity) => severity switch
     {
         1 => "error",
         2 => "warning",
@@ -165,7 +168,7 @@ public abstract class LspBuiltinToolBase(LspService lsp, WorkspaceRepoService re
             return "Sem diagnostics.";
         }
         var sb = new StringBuilder();
-        var shown = diags.OrderBy(d => d.Path).ThenBy(d => d.Line).Take(cap).ToList();
+        var shown = diags.OrderBy(d => d.Path, StringComparer.CurrentCulture).ThenBy(d => d.Line).Take(cap).ToList();
         foreach (var d in shown)
         {
             sb.Append(WorkspaceFiles.RelativeOf(workdir, d.Path))
@@ -241,8 +244,15 @@ public sealed class LspDiagnosticsBuiltinTool(LspService lsp, WorkspaceRepoServi
             return new BuiltinToolResult(
                 "Nenhum servidor LSP rodando — informe 'path' para analisar um arquivo.");
         }
+        var shown = Math.Min(diags.Count, LspOptions.ResultCap);
         return new BuiltinToolResult(
-            FormatDiagnostics(diags, context.WorkspacePath, LspOptions.ResultCap));
+            FormatDiagnostics(diags, context.WorkspacePath, LspOptions.ResultCap),
+            new
+            {
+                count = shown,
+                total = diags.Count,
+                truncated = diags.Count > shown,
+            });
     }
 }
 
@@ -416,7 +426,7 @@ public sealed class LspDefinitionBuiltinTool(LspService lsp, WorkspaceRepoServic
     /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
-        new(await PositionRequestAsync(context, args, "textDocument/definition", ct));
+        await PositionRequestAsync(context, args, "textDocument/definition", ct);
 }
 
 /// <summary>
@@ -450,7 +460,7 @@ public sealed class LspReferencesBuiltinTool(LspService lsp, WorkspaceRepoServic
     /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
-        new(await PositionRequestAsync(context, args, "textDocument/references", ct));
+        await PositionRequestAsync(context, args, "textDocument/references", ct);
 }
 
 /// <summary>

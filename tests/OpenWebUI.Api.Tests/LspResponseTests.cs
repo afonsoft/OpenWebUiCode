@@ -545,6 +545,85 @@ public class LspResponseEdgeTests
     }
 
     [Test]
+    public void LocationsAccounting_CapExato_NaoMarcaTruncamento()
+    {
+        // Covers AC-01: cap exato não é truncamento sem um item válido adicional.
+        var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(
+            Locations(50), 50);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(items, Has.Count.EqualTo(50));
+            Assert.That(truncated, Is.False);
+        });
+    }
+
+    [Test]
+    public void LocationsAccounting_ItemAdicionalValido_MarcaTruncamento()
+    {
+        // Covers AC-02: um item válido além do cap prova truncamento.
+        var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(
+            Locations(51), 50);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(items, Has.Count.EqualTo(50));
+            Assert.That(items[49].Path, Does.EndWith("f49.cs"));
+            Assert.That(truncated, Is.True);
+        });
+    }
+
+    [Test]
+    public void LocationsAccounting_EntradasInvalidas_NaoContamComoExcedente()
+    {
+        // Covers AC-03: apenas locations válidas provam o excedente.
+        var entries = Enumerable.Range(0, 2).Select(i => (object)new
+        {
+            uri = $"file:///w/f{i}.cs",
+            range = Range(i, 0, i, 1),
+        }).ToList();
+        entries.Insert(1, new { uri = "https://nao-file/x" });
+        entries.Add(new { semUri = true });
+        var result = JsonSerializer.SerializeToElement(entries.ToArray());
+
+        var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(result, 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(items, Has.Count.EqualTo(2));
+            Assert.That(truncated, Is.False);
+        });
+    }
+
+    [Test]
+    public void LocationsAccounting_CapMaximo_NaoEstouraOverflow()
+    {
+        // Covers edge case: int.MaxValue não pode virar negativo no probe cap+1.
+        var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(
+            Locations(1), int.MaxValue);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(items, Has.Count.EqualTo(1));
+            Assert.That(truncated, Is.False);
+        });
+    }
+
+    private static JsonElement Locations(int count) =>
+        JsonSerializer.SerializeToElement(
+            Enumerable.Range(0, count).Select(i => new
+            {
+                uri = $"file:///w/f{i}.cs",
+                range = Range(i, 0, i, 1),
+            }).ToArray());
+
+    private static object Range(int sl, int sc, int el, int ec) => new
+    {
+        start = new { line = sl, character = sc },
+        end = new { line = el, character = ec },
+    };
+
+    [Test]
     public void Hover_ContentsObjetoSemValue_Null()
     {
         using var doc = JsonDocument.Parse("{\"contents\":{\"kind\":\"markdown\"}}");

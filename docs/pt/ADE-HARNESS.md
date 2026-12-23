@@ -109,9 +109,14 @@ também propagam metadata aditivo `originalOutputChars` quando seus próprios
 caps cortam stdout/stderr ou o texto extraído. `lsp_symbols` e
 `lsp_workspace_symbols` sondam um item adicional internamente; assim,
 exatamente 50 símbolos reportam `truncated=false`, enquanto 51 ou mais
-reportam `truncated=true` retornando apenas 50. Esses contadores são apenas
-metadata numérica: não expõem output de comando, URLs, conteúdo de arquivos
-ou secrets, e não mudam o texto visível ao modelo nem nenhum cap existente.
+reportam `truncated=true` retornando apenas 50. As tools posicionais de LSP
+(`lsp_definition`, `lsp_references`, `lsp_implementation` e
+`lsp_type_definition`) expõem `count`/`truncated` com a mesma prova de item
+adicional; `lsp_diagnostics` expõe `count`, `total` e `truncated` a partir
+dos diagnostics conhecidos. Esses contadores são apenas metadata numérica:
+não expõem output de comando, URLs, conteúdo de arquivos, símbolos,
+diagnostics ou secrets, e não mudam o texto visível ao modelo nem nenhum
+cap existente.
 
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`
 
