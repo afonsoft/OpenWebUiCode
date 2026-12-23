@@ -52,7 +52,7 @@ public sealed class DelegateTaskOutputAccountingTests
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddScoped<NotificationService>();
         services.AddScoped<AutomationService>();
-        services.AddSingleton<System.Net.Http.IHttpClientFactory>(
+        services.AddSingleton<IHttpClientFactory>(
             new StubHttpClientFactory());
         services.AddScoped<GitHubService>();
         _dispatcher = new FakeDispatcher();
@@ -258,7 +258,7 @@ public sealed class DelegateTaskOutputAccountingTests
         }
     }
 
-    private sealed class StubHttpClientFactory : System.Net.Http.IHttpClientFactory
+    private sealed class StubHttpClientFactory : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new();
     }
