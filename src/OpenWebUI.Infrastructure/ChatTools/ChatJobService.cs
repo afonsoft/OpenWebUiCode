@@ -177,7 +177,7 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
     /// Lê o log do job (últimas <paramref name="tailChars"/> chars, segredos
     /// já mascarados na gravação). Null se o job não existe/não é do usuário.
     /// </summary>
-    public async Task<(ChatJob Job, string Output)?> GetOutputAsync(
+    public async Task<(ChatJob Job, string Output, bool Truncated, int? OriginalOutputChars)?> GetOutputAsync(
         string userId, string jobId, int tailChars, CancellationToken ct)
     {
         var job = await GetAsync(userId, jobId, ct);
@@ -187,15 +187,19 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
         }
 
         var output = string.Empty;
+        var truncated = false;
+        int? originalOutputChars = null;
         if (!string.IsNullOrEmpty(job.OutputPath) && File.Exists(job.OutputPath))
         {
             var all = await File.ReadAllTextAsync(job.OutputPath, ct);
-            output = all.Length > tailChars
+            truncated = all.Length > tailChars;
+            originalOutputChars = truncated ? all.Length : null;
+            output = truncated
                 ? "…" + all[^tailChars..]
                 : all;
         }
 
-        return (job, output);
+        return (job, output, truncated, originalOutputChars);
     }
 
     /// <summary>
@@ -330,7 +334,7 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
     private async Task WatchAsync(
         string jobId, Process process, IReadOnlyList<string> secretsToScrub)
     {
-        var outputPath = string.Empty;
+        string outputPath;
         try
         {
             if (JobProxies.TryRemove(jobId, out var jobProxy))

@@ -106,7 +106,8 @@ public static class WorkspaceTestRunEndpoints
             return Results.NotFound(new { detail = "Test run não encontrado." });
         }
 
-        var (job, output) = result.Value;
+        var job = result.Value.Job;
+        var output = result.Value.Output;
         TestRunSummary? summary = null;
         if (job.Status != ChatJobStatus.Running)
         {
