@@ -28,6 +28,14 @@ public class PythonToolExecutor(IConfiguration configuration)
     /// retorna o resultado serializado ou mensagem de erro para o modelo.
     /// </summary>
     public async Task<string> ExecuteAsync(
+        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default) =>
+        (await ExecuteDetailedAsync(tool, functionName, argumentsJson, ct)).Text;
+
+    /// <summary>
+    /// Executa a tool Python preservando a contabilidade do cap aplicado ao
+    /// texto final visível ao modelo.
+    /// </summary>
+    public async Task<ToolTextOutcome> ExecuteDetailedAsync(
         Tool tool, string functionName, string argumentsJson, CancellationToken ct = default)
     {
         var workDir = Path.Join(Path.GetTempPath(), "openwebui-tools");
@@ -78,7 +86,7 @@ __owui_main__()
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
-    private async Task<string> RunAsync(
+    private async Task<ToolTextOutcome> RunAsync(
         string scriptPath, string functionName, string argumentsJson,
         string workDir, CancellationToken ct)
     {
@@ -110,7 +118,8 @@ __owui_main__()
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
         {
-            return $"Erro: interpretador Python '{PythonPath()}' não encontrado.";
+            return ToolTextOutcome.Complete(
+                $"Erro: interpretador Python '{PythonPath()}' não encontrado.");
         }
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
@@ -136,7 +145,8 @@ __owui_main__()
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             KillTree(process);
-            return $"Erro: tool '{functionName}' excedeu o tempo limite de {Timeout.TotalSeconds}s.";
+            return ToolTextOutcome.Complete(
+                $"Erro: tool '{functionName}' excedeu o tempo limite de {Timeout.TotalSeconds}s.");
         }
         catch (OperationCanceledException)
         {
@@ -146,7 +156,8 @@ __owui_main__()
 
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
-        return ParseResult(functionName, stdout, stderr, process.ExitCode);
+        return ToolTextOutcome.Bounded(
+            ParseResult(functionName, stdout, stderr, process.ExitCode), MaxOutputChars);
     }
 
     /// <summary>Extrai a linha marcada do stdout e interpreta o resultado.</summary>
@@ -158,10 +169,6 @@ __owui_main__()
         if (marked is null)
         {
             var detail = stderr.Trim();
-            if (detail.Length > MaxOutputChars)
-            {
-                detail = detail[..MaxOutputChars];
-            }
             return string.IsNullOrEmpty(detail)
                 ? $"Erro: tool '{functionName}' terminou com código {exitCode} sem resultado."
                 : $"Erro na tool '{functionName}': {detail}";
@@ -179,7 +186,7 @@ __owui_main__()
             var text = result.ValueKind == JsonValueKind.String
                 ? result.GetString() ?? string.Empty
                 : result.GetRawText();
-            return text.Length > MaxOutputChars ? text[..MaxOutputChars] : text;
+            return text;
         }
         catch (JsonException)
         {

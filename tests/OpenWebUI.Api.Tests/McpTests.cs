@@ -284,16 +284,47 @@ public class McpTests
 
         var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
-        var result = (await executor.ExecuteAsync(tools, NomeFuncao(tools, "echo"), "{\"msg\":\"ola\"}")).Text;
-        Assert.That(result, Is.EqualTo("echo:ola"));
+        var result = await executor.ExecuteAsync(tools, NomeFuncao(tools, "echo"), "{\"msg\":\"ola\"}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Is.EqualTo("echo:ola"));
+            Assert.That(result.OutputTruncated, Is.False);
+            Assert.That(result.OriginalOutputChars, Is.Null);
+        });
 
         // Erro de protocolo vira mensagem para o modelo — nunca exceção.
         var boom = (await executor.ExecuteAsync(tools, NomeFuncao(tools, "boom"), "{}")).Text;
         Assert.That(boom, Does.Contain("Erro").And.Contain("kaboom"));
 
-        // Saída grande trunca em 4000 chars, igual às tools HTTP.
-        var longResult = (await executor.ExecuteAsync(tools, NomeFuncao(tools, "long"), "{}")).Text;
-        Assert.That(longResult, Has.Length.EqualTo(4000));
+        // Saída grande trunca em 4000 chars, igual às tools HTTP, mas agora
+        // com contabilidade explícita em vez de unknown.
+        var longResult = await executor.ExecuteAsync(tools, NomeFuncao(tools, "long"), "{}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(longResult.Text, Has.Length.EqualTo(4000));
+            Assert.That(longResult.OutputTruncated, Is.True);
+            Assert.That(longResult.OriginalOutputChars, Is.EqualTo(5000));
+        });
+
+        var resourceResult = await executor.ExecuteAsync(
+            tools, NomeFuncao(tools, "read_resource"), """{"uri":"memo://long"}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(resourceResult.Text, Has.Length.EqualTo(4000));
+            Assert.That(resourceResult.OutputTruncated, Is.True);
+            Assert.That(resourceResult.OriginalOutputChars, Is.EqualTo(4500));
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            null, "call-long", "mcp_long", "success", 1,
+            longResult.Text, longResult.OutputTruncated, longResult.OriginalOutputChars);
+        var outputInfo = envelope.GetProperty("runtime").GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(5000));
+        });
     }
 
     [Test]
@@ -589,15 +620,18 @@ internal sealed class FakeMcpServer : IDisposable
                         };
                         break;
                     case "resources/read":
+                        var resourceUri = root.GetProperty("params").GetProperty("uri").GetString();
                         response["result"] = new JsonObject
                         {
                             ["contents"] = new JsonArray
                             {
                                 new JsonObject
                                 {
-                                    ["uri"] = root.GetProperty("params").GetProperty("uri").GetString(),
+                                    ["uri"] = resourceUri,
                                     ["mimeType"] = "text/plain",
-                                    ["text"] = "conteudo-do-resource",
+                                    ["text"] = resourceUri == "memo://long"
+                                        ? new string('r', 4500)
+                                        : "conteudo-do-resource",
                                 },
                             },
                         };

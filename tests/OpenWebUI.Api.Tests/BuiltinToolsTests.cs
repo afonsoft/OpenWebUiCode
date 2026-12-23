@@ -1873,6 +1873,29 @@ public class BuiltinToolsTests
                 new StubEnvLocal(_root),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolOutputService>.Instance));
 
+    private static JsonElement ResultMetadata(BuiltinToolResult result) =>
+        JsonSerializer.SerializeToElement(result.Result);
+
+    [Test]
+    public async Task FileRead_PaginacaoMarcaTruncamentoEstruturalVerdadeiro()
+    {
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "grande.txt"),
+            Enumerable.Range(1, 401).Select(i => $"linha {i}"));
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "exato.txt"),
+            Enumerable.Range(1, 400).Select(i => $"linha {i}"));
+
+        var truncado = await NewFileRead().ExecuteAsync(
+            Args("{\"path\":\"grande.txt\",\"limit\":400}"), Ctx(), default);
+        var exato = await NewFileRead().ExecuteAsync(
+            Args("{\"path\":\"exato.txt\",\"limit\":400}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ResultMetadata(truncado).GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(ResultMetadata(exato).GetProperty("truncated").GetBoolean(), Is.False);
+        });
+    }
+
     /// <summary>Covers RF-001: paths[] lê N arquivos ordenados numa só chamada.</summary>
     [Test]
     public async Task FileRead_Batch_LeVariosNaOrdem()
@@ -1973,7 +1996,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task FileRead_SinglePath_BackCompat()
     {
-        File.WriteAllLines(Path.Join(_workspace, "s.txt"),
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "s.txt"),
             Enumerable.Range(1, 10).Select(i => $"l{i}"));
         var r = await NewFileRead().ExecuteAsync(
             Args("{\"path\":\"s.txt\",\"offset\":2,\"limit\":3}"),
@@ -2683,6 +2706,58 @@ public class BuiltinToolsTests
         Assert.That(l.Text, Does.Contain("sub/").And.Contain("um.cs").And.Contain("dois.md"));
     }
 
+    [Test]
+    public async Task FileGrep_CapDeMatchesMarcaTruncamentoReal()
+    {
+        File.WriteAllText(Path.Join(_workspace, "exato.txt"), "alvo\n");
+        File.WriteAllText(Path.Join(_workspace, "excedente.txt"), "alvo\nalvo\n");
+        var grep = new FileGrepBuiltinTool(new HistoryResourceService(NewDb()));
+
+        var exato = await grep.ExecuteAsync(
+            Args("{\"pattern\":\"alvo\",\"path\":\"exato.txt\",\"max_results\":1}"), Ctx(), default);
+        var excedente = await grep.ExecuteAsync(
+            Args("{\"pattern\":\"alvo\",\"path\":\"excedente.txt\",\"max_results\":1}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ResultMetadata(exato).GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(ResultMetadata(excedente).GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task FileGlobEFileList_CapDeEntradasMarcaTruncamentoReal()
+    {
+        foreach (var dir in new[] { "cap500", "cap501" })
+        {
+            Directory.CreateDirectory(Path.Join(_workspace, dir));
+            var total = dir == "cap500" ? 500 : 501;
+            for (var i = 0; i < total; i++)
+            {
+                File.WriteAllText(Path.Join(_workspace, dir, $"f{i:000}.txt"), "x");
+            }
+        }
+
+        var glob = new FileGlobBuiltinTool();
+        var globExato = await glob.ExecuteAsync(
+            Args("{\"pattern\":\"cap500/*.txt\",\"path\":\"cap500\"}"), Ctx(), default);
+        var globExcedente = await glob.ExecuteAsync(
+            Args("{\"pattern\":\"cap501/*.txt\",\"path\":\"cap501\"}"), Ctx(), default);
+        var list = new FileListBuiltinTool();
+        var listExato = await list.ExecuteAsync(
+            Args("{\"path\":\"cap500\"}"), Ctx(), default);
+        var listExcedente = await list.ExecuteAsync(
+            Args("{\"path\":\"cap501\"}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ResultMetadata(globExato).GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(ResultMetadata(globExcedente).GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(ResultMetadata(listExato).GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(ResultMetadata(listExcedente).GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
+
     // ---------------- task tracker (P10) ----------------
 
     [Test]
@@ -3384,7 +3459,7 @@ public class BuiltinToolsTests
     public async Task WorktreeMerge_Discard_RemoveSemAplicar()
     {
         var (repo, wtDir, wt) = await PrepararWorktreeDeRun("r-wt3");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "descartado\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "descartado\n");
 
         using var scope = _provider.CreateScope();
         var repos = scope.ServiceProvider
@@ -3406,7 +3481,7 @@ public class BuiltinToolsTests
     public async Task RunResult_RunComWorktreeDirty_SinalizaRevisaoPendente()
     {
         var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt4");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "pendente\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "pendente\n");
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
@@ -3422,7 +3497,7 @@ public class BuiltinToolsTests
     public async Task RunResult_RunComWorktreeCommitado_SinalizaRevisaoPendente()
     {
         var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt-commit-result");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "commitado\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "commitado\n");
         GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t", "add", "a.txt");
         GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t",
             "commit", "-m", "run changes");
@@ -4018,6 +4093,58 @@ public class BuiltinToolsTests
             Assert.That(outcome.Text, Does.Not.Contain("output completo:"));
             Assert.That(outcome.Result!.Value.GetProperty("path").GetString(),
                 Is.EqualTo("x.txt"));
+        });
+    }
+
+    [Test]
+    public async Task FileRead_LotePropagaTruncamentoDosItens()
+    {
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "lote-longo.txt"),
+            Enumerable.Range(1, 401).Select(i => $"L{i}"));
+        await File.WriteAllTextAsync(Path.Join(_workspace, "lote-curto.txt"), "ok\n");
+        var result = await NewFileRead().ExecuteAsync(
+            Args("""{"paths":[{"path":"lote-longo.txt","limit":400},{"path":"lote-curto.txt"}]}"""),
+            Ctx(), default);
+
+        var meta = ResultMetadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            var items = meta.GetProperty("results");
+            Assert.That(items[0].GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(items[1].GetProperty("truncated").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Executor_FileReadParcialGrande_AindaPassaPeloBoundCentral()
+    {
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "parcial-grande.txt"),
+            Enumerable.Range(1, 401).Select(i => $"L{i:D4} " + new string('x', 180)));
+        using var db = NewDb();
+        var registry = new BuiltinToolRegistry(
+            [NewFileRead()], new ConfigurationBuilder().Build());
+        var outputs = new ToolOutputService(
+            new ConfigService(db, TestCache.Create()),
+            new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()),
+            registry, new ConfigService(db, TestCache.Create()), outputs);
+
+        var tools = await executor.LoadEnabledAsync("u1", ["builtin:file_read"]);
+        var outcome = await executor.ExecuteAsync(tools, "builtin_file_read",
+            "{\"path\":\"parcial-grande.txt\",\"limit\":400}", Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("output completo:"));
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.Result!.Value.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(outcome.Result.Value.GetProperty("outputPath").GetString(),
+                Does.Contain("tool-output"));
         });
     }
 

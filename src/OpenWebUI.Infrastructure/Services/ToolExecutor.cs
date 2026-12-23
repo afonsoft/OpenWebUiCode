@@ -176,16 +176,26 @@ public class ToolExecutor(
 
         if (!string.IsNullOrWhiteSpace(tool.Code))
         {
-            return new(await pythonExecutor.ExecuteAsync(tool, functionName, argumentsJson, ct));
+            var python = await pythonExecutor.ExecuteDetailedAsync(
+                tool, functionName, argumentsJson, ct);
+            return new(python.Text,
+                OutputTruncated: python.OutputTruncated,
+                OriginalOutputChars: python.OriginalOutputChars);
         }
 
         if (McpClientService.ParseVirtualUrl(tool.Url) is { } mcpTarget)
         {
             var server = await mcp.GetServerAsync(mcpTarget.ServerId, ct);
-            return new(server is null
-                ? $"Erro: servidor MCP da tool '{functionName}' não existe mais."
-                : await mcp.CallToolAsync(server, mcpTarget.ToolName, argumentsJson, ct),
-                OutputTruncated: server is null ? false : null);
+            if (server is null)
+            {
+                return new($"Erro: servidor MCP da tool '{functionName}' não existe mais.",
+                    OutputTruncated: false);
+            }
+            var mcpOutcome = await mcp.CallToolDetailedAsync(
+                server, mcpTarget.ToolName, argumentsJson, ct);
+            return new(mcpOutcome.Text,
+                OutputTruncated: mcpOutcome.OutputTruncated,
+                OriginalOutputChars: mcpOutcome.OriginalOutputChars);
         }
 
         if (tool.Url?.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true)
@@ -225,23 +235,30 @@ public class ToolExecutor(
             ? null
             : JsonSerializer.SerializeToElement(outcome.Result);
 
+        var declaredTruncated = AlreadyTruncated(result);
+        var selfBounded = declaredTruncated && !IsPartialResult(result);
         bool? outputTruncated = outcome.Refused ? false : null;
         int? originalOutputChars = null;
-        if (!outcome.Refused && AlreadyTruncated(result))
+        if (!outcome.Refused && selfBounded)
         {
             outputTruncated = true;
         }
         else if (!outcome.Refused && toolOutputs is not null)
         {
-            originalOutputChars = text.Length;
+            var preBoundChars = text.Length;
             var bound = await toolOutputs.BoundAsync(
                 text, functionName, ct);
-            outputTruncated = bound.Truncated;
+            outputTruncated = bound.Truncated || declaredTruncated;
             if (bound.Truncated)
             {
+                originalOutputChars = preBoundChars;
                 result = WithBoundMetadata(result, bound);
                 text = bound.Text;
             }
+        }
+        else if (!outcome.Refused && declaredTruncated)
+        {
+            outputTruncated = true;
         }
 
         if (!outcome.Refused && hierarchicalContext is not null)
@@ -335,6 +352,18 @@ public class ToolExecutor(
 
         return el.TryGetProperty("truncated", out var t)
             && t.ValueKind == JsonValueKind.True;
+    }
+
+    /// <summary>Result paginado/limitado semanticamente que ainda precisa do bound central de bytes/linhas.</summary>
+    private static bool IsPartialResult(JsonElement? result)
+    {
+        if (result is not { } el || el.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        return el.TryGetProperty("partialResult", out var partial)
+            && partial.ValueKind == JsonValueKind.True;
     }
 
     /// <summary>

@@ -183,11 +183,26 @@ public partial class McpClientService(
     /// <param name="ct">Cancelamento.</param>
     /// <returns>Texto do resultado ou mensagem de erro para o modelo.</returns>
     public async Task<string> CallToolAsync(
+        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default) =>
+        (await CallToolDetailedAsync(server, toolName, argumentsJson, ct)).Text;
+
+    /// <summary>
+    /// Executa <c>tools/call</c> preservando a contabilidade do cap de output.
+    /// Erros anteriores à execução são marcados como não truncados; somente o
+    /// corte do texto final visível ao modelo gera <c>OutputTruncated=true</c>.
+    /// </summary>
+    /// <param name="server">Server dono da tool.</param>
+    /// <param name="toolName">Nome da tool no server.</param>
+    /// <param name="argumentsJson">Argumentos JSON do function call.</param>
+    /// <param name="ct">Cancelamento.</param>
+    /// <returns>Texto final e metadata de truncamento.</returns>
+    public async Task<ToolTextOutcome> CallToolDetailedAsync(
         McpServer server, string toolName, string argumentsJson, CancellationToken ct = default)
     {
         if (!server.Enabled)
         {
-            return $"Erro: servidor MCP '{server.Name}' está desabilitado.";
+            return ToolTextOutcome.Complete(
+                $"Erro: servidor MCP '{server.Name}' está desabilitado.");
         }
 
         // Policies admin (SPEC-20261018-policies-admin RF-004): hard-deny
@@ -196,7 +211,8 @@ public partial class McpClientService(
             && await policies.DenyAsync(PolicyService.ActionIntegrationUse,
                 new[] { $"mcp:{server.Id}", $"mcp:{server.Name}" }, server.UserId, ct) is { } denied)
         {
-            return "Erro: " + PolicyService.DeniedMessage(denied, $"mcp:{server.Name}");
+            return ToolTextOutcome.Complete(
+                "Erro: " + PolicyService.DeniedMessage(denied, $"mcp:{server.Name}"));
         }
 
         try
@@ -212,7 +228,7 @@ public partial class McpClientService(
             {
                 var uri = args.TryGetValue("uri", out var u) ? u?.ToString() : null;
                 return string.IsNullOrWhiteSpace(uri)
-                    ? "Erro: argumento 'uri' é obrigatório."
+                    ? ToolTextOutcome.Complete("Erro: argumento 'uri' é obrigatório.")
                     : await ReadResourceCoreAsync(client, uri, timeout.Token);
             }
 
@@ -220,17 +236,18 @@ public partial class McpClientService(
                 toolName, args, progress: null, cancellationToken: timeout.Token);
 
             var text = SerializeResult(result);
-            var truncated = text.Length > MaxOutputChars ? text[..MaxOutputChars] : text;
-            return result.IsError is true ? $"Erro: {truncated}" : truncated;
+            var finalText = result.IsError is true ? $"Erro: {text}" : text;
+            return ToolTextOutcome.Bounded(finalText, MaxOutputChars);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return $"Erro: timeout de {Timeout.TotalSeconds}s ao executar a tool no servidor MCP.";
+            return ToolTextOutcome.Complete(
+                $"Erro: timeout de {Timeout.TotalSeconds}s ao executar a tool no servidor MCP.");
         }
-        catch (HttpRequestException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
-        catch (JsonException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
-        catch (InvalidOperationException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
-        catch (ModelContextProtocol.McpException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
+        catch (HttpRequestException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
+        catch (JsonException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
+        catch (InvalidOperationException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
+        catch (ModelContextProtocol.McpException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
     }
 
     /// <summary>Nome da tool virtual de leitura de resources (RF-003).</summary>
@@ -283,7 +300,7 @@ public partial class McpClientService(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(Timeout);
             await using var client = await ConnectAsync(server, timeout.Token);
-            return await ReadResourceCoreAsync(client, uri, timeout.Token);
+            return (await ReadResourceCoreAsync(client, uri, timeout.Token)).Text;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -297,9 +314,9 @@ public partial class McpClientService(
     }
 
     /// <summary>
-    /// Lê os dados de resource core de forma assíncrona.
+    /// Lê um resource e aplica o cap sobre o texto final com contabilidade explícita.
     /// </summary>
-    private static async Task<string> ReadResourceCoreAsync(
+    private static async Task<ToolTextOutcome> ReadResourceCoreAsync(
         McpClient client, string uri, CancellationToken ct)
     {
         var result = await client.ReadResourceAsync(uri, cancellationToken: ct);
@@ -317,8 +334,9 @@ public partial class McpClientService(
             }
         }
         var text = string.Join("\n", parts);
-        var truncated = text.Length > MaxOutputChars ? text[..MaxOutputChars] : text;
-        return string.IsNullOrWhiteSpace(truncated) ? "(resource vazio)" : truncated;
+        return string.IsNullOrWhiteSpace(text)
+            ? ToolTextOutcome.Complete("(resource vazio)")
+            : ToolTextOutcome.Bounded(text, MaxOutputChars);
     }
 
     /// <summary>
