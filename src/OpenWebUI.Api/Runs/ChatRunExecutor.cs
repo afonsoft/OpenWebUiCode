@@ -3105,7 +3105,9 @@ public sealed class ChatRunExecutor(
         if (preHook.Decision is HookDecision.Block or HookDecision.Ask)
         {
             return new ToolGateDecision(true, Output:
-                $"Blocked by hook {preHook.DecidedBy}: {preHook.Reason}");
+                $"Blocked by hook {preHook.DecidedBy}: {preHook.Reason}",
+                Result: ApprovalErrorMetadata(
+                    "hook_denied", retryable: false));
         }
         var hookRewritten = preHook.UpdatedInput;
         if (interceptors.HasInterceptors)
@@ -3127,7 +3129,9 @@ public sealed class ChatRunExecutor(
                     }, ct);
                 return new ToolGateDecision(
                     false, DenyMessage: outcome.Reason
-                        ?? "execução vetada por interceptor.");
+                        ?? "execução vetada por interceptor.",
+                    Result: ApprovalErrorMetadata(
+                        "interceptor_denied", retryable: false));
             }
 
             var gate = await GateToolCallAsync(
@@ -3240,7 +3244,9 @@ public sealed class ChatRunExecutor(
                 + "(planejamento: leitura livre; execução via aprovação; "
                 + "escrita só em planos/SPECs — *.md, .openwebui/plans/, "
                 + ".specs/ ou docs/specs/). Ajuste o plano e chame "
-                + "builtin_plan_exit quando terminar.");
+                + "builtin_plan_exit quando terminar.",
+                Result: ApprovalErrorMetadata(
+                    "permission_mode_denied", retryable: false));
         }
 
         // Regras ordenadas do usuário + aprovações duráveis
@@ -3411,7 +3417,9 @@ public sealed class ChatRunExecutor(
                 run.UserId, ct) is { } denied)
         {
             return new ToolGateDecision(true, Output:
-                "Erro: " + PolicyService.DeniedMessage(denied, call.Name));
+                "Erro: " + PolicyService.DeniedMessage(denied, call.Name),
+                Result: ApprovalErrorMetadata(
+                    "admin_policy_denied", retryable: false));
         }
         return null;
     }
@@ -3451,7 +3459,9 @@ public sealed class ChatRunExecutor(
                 return (new ToolGateDecision(true, Output:
                     $"Erro: a call '{call.Name}' está bloqueada por regra de "
                     + $"permissão do usuário (deny {action}:{argPattern}). "
-                    + "Revogue ou ajuste a regra em Settings → Permissions."), false);
+                    + "Revogue ou ajuste a regra em Settings → Permissions.",
+                    Result: ApprovalErrorMetadata(
+                        "permission_rule_denied", retryable: false)), false);
             case "allow":
                 return suppressAllow ? (null, false) : (ToolGateDecision.Allow, false);
             case "ask":
@@ -3476,7 +3486,9 @@ public sealed class ChatRunExecutor(
             false => (new ToolGateDecision(true, Output:
                 $"Erro: a call '{call.Name}' foi rejeitada permanentemente "
                 + "pelo dono neste workdir (aprovação salva deny). "
-                + "Revogue em Settings → Permissions."), false),
+                + "Revogue em Settings → Permissions.",
+                Result: ApprovalErrorMetadata(
+                    "saved_approval_denied", retryable: false)), false),
             _ => (null, false),
         };
     }
@@ -3495,7 +3507,9 @@ public sealed class ChatRunExecutor(
         {
             return new ToolGateDecision(true, Output:
                 $"Erro: '{external}' está fora do workspace e a regra "
-                + "external_directory do usuário é deny.");
+                + "external_directory do usuário é deny.",
+                Result: ApprovalErrorMetadata(
+                    "external_directory_denied", retryable: false));
         }
         if (string.Equals(extEffect, "allow", StringComparison.OrdinalIgnoreCase))
         {
@@ -3687,7 +3701,9 @@ public sealed class ChatRunExecutor(
             ToolOverride.Deny => (new ToolGateDecision(true, Output:
                 $"Erro: a tool '{call.Name}' está bloqueada pelo dono "
                 + "(override deny nas aprovações por ferramenta). "
-                + "Escolha outra tool ou peça para o dono ajustar o override."), false),
+                + "Escolha outra tool ou peça para o dono ajustar o override.",
+                Result: ApprovalErrorMetadata(
+                    "tool_override_denied", retryable: false)), false),
             ToolOverride.Allow => (ToolGateDecision.Allow, false),
             ToolOverride.Prompt => (null, true),
             _ => (null, false),

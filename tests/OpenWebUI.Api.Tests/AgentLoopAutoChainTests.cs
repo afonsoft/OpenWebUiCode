@@ -345,6 +345,7 @@ public class AgentLoopAutoChainTests
                             "dev_pipeline_answer" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-gate\",\"function\":{\"name\":\"builtin:dev_pipeline\",\"arguments\":{\"op\":\"answer\",\"pipeline_id\":\"dp-security\",\"approved\":true}}}]}}",
                             "goal_set" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-set\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"set\",\"goal\":\"concluir a entrega\",\"maxContinuations\":2}}}]}}",
                             "goal_complete" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-complete\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"complete\",\"evidence\":\"entrega validada\"}}}]}}",
+                            "file_write_external" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-external\",\"function\":{\"name\":\"builtin:file_write\",\"arguments\":{\"path\":\"/tmp/owui-gate-external-denied.txt\",\"content\":\"x\"}}}]}}",
                             _ => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-todo\",\"function\":{\"name\":\"builtin:todo_write\",\"arguments\":{\"todos\":[{\"content\":\"tarefa pendente\",\"status\":\"pending\"}]}}}]}}",
                         }
                         : "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
@@ -396,6 +397,58 @@ public class AgentLoopAutoChainTests
         Assert.That(patched.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await patched.Content.ReadAsStringAsync());
         return (await patched.Content.ReadFromJsonAsync<ChatResponse>())!;
+    }
+
+    /// <summary>Chat em modo build sem binding — trabalha no scratch da conversa.</summary>
+    private async Task<ChatResponse> CriarChatBuildSemRepoAsync(string preset = "always-allow")
+    {
+        var created = await _client.PostAsJsonAsync(
+            "/api/v1/chats/", new ChatUpsertRequest("Chat gate taxonomy", ["fake:1"], []));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        var chat = (await created.Content.ReadFromJsonAsync<ChatResponse>())!;
+        var patched = await _client.PatchAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}", new ChatPatchRequest(preset, Mode: "build"));
+        Assert.That(patched.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await patched.Content.ReadAsStringAsync());
+        return (await patched.Content.ReadFromJsonAsync<ChatResponse>())!;
+    }
+
+    /// <summary>Payload durável do único tool_result da run.</summary>
+    private async Task<string> ToolResultPayloadAsync(string runId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == runId && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+    }
+
+    /// <summary>Asserção comum da taxonomia segura no envelope.</summary>
+    private static void AssertRuntimeError(
+        string payloadJson, string expectedCode, bool expectedRetryable = false)
+    {
+        using var doc = JsonDocument.Parse(payloadJson);
+        var error = doc.RootElement.GetProperty("result")
+            .GetProperty("runtime").GetProperty("error");
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                Is.EquivalentTo(["code", "retryable"]));
+            Assert.That(error.GetProperty("code").GetString(), Is.EqualTo(expectedCode));
+            Assert.That(error.GetProperty("retryable").GetBoolean(),
+                Is.EqualTo(expectedRetryable));
+        });
+    }
+
+    /// <summary>Resolve o workdir real da conversa sem materializar repo fake.</summary>
+    private async Task<string> WorkdirDoChatAsync(string chatId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+        return await repos.ResolveWorkdirAsync(_userId, chatId, CancellationToken.None);
     }
 
     /// <summary>Define os overrides do loop do agente do usuário autenticado.</summary>
@@ -966,12 +1019,27 @@ public class AgentLoopAutoChainTests
         Assert.That(vetoes, Has.Count.EqualTo(1));
         using var payloadDoc = JsonDocument.Parse(vetoes[0].PayloadJson);
         var reason = payloadDoc.RootElement.GetProperty("reason").GetString();
+        var results = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(results, Has.Count.EqualTo(1));
+        using var resultDoc = JsonDocument.Parse(results[0].PayloadJson);
+        var error = resultDoc.RootElement.GetProperty("result")
+            .GetProperty("runtime").GetProperty("error");
         Assert.Multiple(() =>
         {
             Assert.That(reason, Does.Contain("output_truncated_tool_call"));
             Assert.That(reason, Does.Not.Contain("abc"));
             Assert.That(reason, Does.Not.Contain("a.txt"));
             Assert.That(vetoes[0].PayloadJson, Does.Not.Contain("\"content\":\"abc"));
+            // Covers RF-002/AC-02: veto de interceptor ganha código seguro.
+            Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                Is.EquivalentTo(["code", "retryable"]));
+            Assert.That(error.GetProperty("code").GetString(),
+                Is.EqualTo("interceptor_denied"));
+            Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
         });
     }
 
@@ -1699,6 +1767,235 @@ public class AgentLoopAutoChainTests
                 new Dictionary<string, string?>
                     { ["todo_write"] = null },
                 CancellationToken.None);
+        }
+    }
+
+    [Test]
+    public async Task HookPreToolUse_BloqueiaCall_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-002/AC-01: hook PreToolUse com block vira código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildSemRepoAsync();
+        var workdir = await WorkdirDoChatAsync(chat.Id);
+        var hookDir = Path.Combine(workdir, ".openwebui");
+        var hookFile = Path.Combine(hookDir, "hooks.json");
+        Directory.CreateDirectory(hookDir);
+        await File.WriteAllTextAsync(hookFile,
+            "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"todo_write\",\"hooks\":[{\"type\":\"command\",\"command\":\"printf hook-block >&2; exit 2\",\"timeout\":5}]}]}}");
+        string? hash = null;
+        try
+        {
+            var hooksResponse = await _client.GetAsync(
+                $"/api/v1/workspace/repo/hooks?chatId={Uri.EscapeDataString(chat.Id)}");
+            var hooksBody = await hooksResponse.Content.ReadAsStringAsync();
+            Assert.That(hooksResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                hooksBody);
+            using var hooksDoc = JsonDocument.Parse(hooksBody);
+            hash = hooksDoc.RootElement.EnumerateArray().Single()
+                .GetProperty("trustHash").GetString();
+            var trust = await _client.PostAsJsonAsync(
+                $"/api/v1/workspace/repo/hooks/trust?chatId={Uri.EscapeDataString(chat.Id)}",
+                new { hashes = new[] { hash } });
+            Assert.That(trust.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                await trust.Content.ReadAsStringAsync());
+
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "hook_denied");
+        }
+        finally
+        {
+            if (hash is not null)
+            {
+                await _client.DeleteAsync(
+                    $"/api/v1/workspace/repo/hooks/trust/{hash}?chatId={Uri.EscapeDataString(chat.Id)}");
+            }
+            if (File.Exists(hookFile))
+            {
+                File.Delete(hookFile);
+            }
+        }
+    }
+
+    [Test]
+    public async Task AdminPolicy_TodoWriteDeny_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-03: hard deny admin tem código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        string policyId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var policy = new AdminPolicyStatement
+            {
+                Action = PolicyService.ActionToolUse,
+                Resource = "builtin:todo_write",
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.AdminPolicyStatements.Add(policy);
+            await db.SaveChangesAsync();
+            policyId = policy.Id;
+        }
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "admin_policy_denied");
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var policy = await db.AdminPolicyStatements.FindAsync(policyId);
+            if (policy is not null)
+            {
+                db.AdminPolicyStatements.Remove(policy);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task PermissionRule_TodoWriteDeny_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-05: regra ordenada deny tem código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        string ruleId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = new UserPermissionRule
+            {
+                UserId = _userId,
+                Action = "todo_write",
+                Resource = "builtin:todo_write",
+                Effect = "deny",
+                Position = 1,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.UserPermissionRules.Add(rule);
+            await db.SaveChangesAsync();
+            ruleId = rule.Id;
+        }
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "permission_rule_denied");
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = await db.UserPermissionRules.FindAsync(ruleId);
+            if (rule is not null)
+            {
+                db.UserPermissionRules.Remove(rule);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task ExternalDirectory_Deny_ExpoeTaxonomiaSemVazarPath()
+    {
+        // Covers RF-003/AC-06: boundary externo deny tem código seguro sem path.
+        _emit = "file_write_external";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        string ruleId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = new UserPermissionRule
+            {
+                UserId = _userId,
+                Action = "external_directory",
+                Resource = "/tmp/owui-gate-external-denied.txt",
+                Effect = "deny",
+                Position = 1,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.UserPermissionRules.Add(rule);
+            await db.SaveChangesAsync();
+            ruleId = rule.Id;
+        }
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            var payload = await ToolResultPayloadAsync(run.Id);
+            AssertRuntimeError(payload, "external_directory_denied");
+            using var doc = JsonDocument.Parse(payload);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
+            Assert.That(error.GetRawText(),
+                Does.Not.Contain("owui-gate-external-denied"));
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = await db.UserPermissionRules.FindAsync(ruleId);
+            if (rule is not null)
+            {
+                db.UserPermissionRules.Remove(rule);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task SavedApproval_Deny_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-07: rejeição durável salva tem código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildSemRepoAsync();
+        var workdir = await WorkdirDoChatAsync(chat.Id);
+        string approvalId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = new SavedApproval
+            {
+                UserId = _userId,
+                Workdir = workdir,
+                Tool = "builtin:todo_write",
+                ArgPattern = "*",
+                Decision = "deny",
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.SavedApprovals.Add(saved);
+            await db.SaveChangesAsync();
+            approvalId = saved.Id;
+        }
+        try
+        {
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "saved_approval_denied");
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = await db.SavedApprovals.FindAsync(approvalId);
+            if (saved is not null)
+            {
+                db.SavedApprovals.Remove(saved);
+                await db.SaveChangesAsync();
+            }
         }
     }
 }

@@ -445,13 +445,21 @@ public class AgentModeE2ETests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, false, cts.Token);
 
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result"
+                && e.Data.Contains("bloqueada")).Data;
+            Assert.That(payload, Is.Not.Null,
+                "esperava erro estruturado do ruleset no tool_result");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
             Assert.Multiple(() =>
             {
-                // Call não anunciada que escapa devolve erro estruturado
-                // (tool_result com ok=false, texto "Erro: ... bloqueada").
-                Assert.That(eventos.Any(e => e.Event == "tool_result"
-                    && e.Data.Contains("bloqueada")), Is.True,
-                    "esperava erro estruturado do ruleset no tool_result");
+                // Covers RF-003/AC-04: negação do modo tem taxonomia segura.
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("permission_mode_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 // Sem prompt de aprovação — a negação do modo é direta.
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
@@ -587,12 +595,21 @@ public class AgentModeE2ETests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, false, cts.Token);
 
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result"
+                && e.Data.Contains("bloqueada pelo dono")).Data;
+            Assert.That(payload, Is.Not.Null,
+                "esperava erro estruturado do override deny");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
             Assert.Multiple(() =>
             {
-                // O override deny vira tool_result estruturado, sem prompt.
-                Assert.That(eventos.Any(e => e.Event == "tool_result"
-                    && e.Data.Contains("bloqueada pelo dono")), Is.True,
-                    "esperava erro estruturado do override deny");
+                // Covers RF-003/AC-08: override deny tem taxonomia segura.
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("tool_override_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
             });
