@@ -3189,7 +3189,9 @@ public sealed class ChatRunExecutor(
             && await PrReviewToolAccess.ResolveTargetNumberAsync(db, config, run, ct) is { } prReviewTarget
             && PrReviewToolAccess.Validate(call.Name, call.ArgumentsJson, prReviewTarget) is { } prReviewDenied)
         {
-            return new ToolGateDecision(true, Output: prReviewDenied);
+            return new ToolGateDecision(true, Output: prReviewDenied,
+                Result: ApprovalErrorMetadata(
+                    "pr_review_scope_denied", retryable: false));
         }
 
         // RF-004/invariante: call direta em tool ainda deferida nunca
@@ -3392,7 +3394,9 @@ public sealed class ChatRunExecutor(
         {
             "allow" => ToolGateDecision.Allow,
             "deny" => new ToolGateDecision(true, Output:
-                $"Negado pelo juiz smart: {verdict.Reason}"),
+                $"Negado pelo juiz smart: {verdict.Reason}",
+                Result: ApprovalErrorMetadata(
+                    "smart_permission_denied", retryable: false)),
             _ => null,
         };
     }

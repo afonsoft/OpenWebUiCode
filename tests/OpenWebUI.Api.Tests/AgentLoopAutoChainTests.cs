@@ -211,6 +211,10 @@ public class AgentLoopAutoChainTests
                 {
                     json = "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
                 }
+                else if (body.Contains("action_to_classify", StringComparison.Ordinal))
+                {
+                    json = "{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"perigoso\\\"}\"},\"done\":true}";
+                }
                 else if (_emit == "length_burst")
                 {
                     // Resposta NDJSON truncada seguida de resposta final:
@@ -345,6 +349,7 @@ public class AgentLoopAutoChainTests
                             "dev_pipeline_answer" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-gate\",\"function\":{\"name\":\"builtin:dev_pipeline\",\"arguments\":{\"op\":\"answer\",\"pipeline_id\":\"dp-security\",\"approved\":true}}}]}}",
                             "goal_set" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-set\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"set\",\"goal\":\"concluir a entrega\",\"maxContinuations\":2}}}]}}",
                             "goal_complete" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-complete\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"complete\",\"evidence\":\"entrega validada\"}}}]}}",
+                            "file_write_smart" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-smart\",\"function\":{\"name\":\"builtin:file_write\",\"arguments\":{\"path\":\"smart.txt\",\"content\":\"x\"}}}]}}",
                             "file_write_external" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-external\",\"function\":{\"name\":\"builtin:file_write\",\"arguments\":{\"path\":\"/tmp/owui-gate-external-denied.txt\",\"content\":\"x\"}}}]}}",
                             _ => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-todo\",\"function\":{\"name\":\"builtin:todo_write\",\"arguments\":{\"todos\":[{\"content\":\"tarefa pendente\",\"status\":\"pending\"}]}}}]}}",
                         }
@@ -1997,5 +2002,23 @@ public class AgentLoopAutoChainTests
                 await db.SaveChangesAsync();
             }
         }
+    }
+
+    [Test]
+    public async Task SmartJudge_Deny_ExpoeTaxonomiaSemVazarReason()
+    {
+        // Covers RF-001/AC-01: verdict smart deny vira código seguro.
+        _emit = "file_write_smart";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildSemRepoAsync(preset: "smart");
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var payload = await ToolResultPayloadAsync(run.Id);
+        AssertRuntimeError(payload, "smart_permission_denied");
+        using var doc = JsonDocument.Parse(payload);
+        var error = doc.RootElement.GetProperty("result")
+            .GetProperty("runtime").GetProperty("error");
+        Assert.That(error.GetRawText(), Does.Not.Contain("perigoso"));
     }
 }

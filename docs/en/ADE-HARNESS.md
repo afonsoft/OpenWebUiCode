@@ -108,18 +108,19 @@ owner rejection or sibling rejection, non-retryable), `approval_timeout` (timeou
 waiting for a decision, retryable), `approval_cancelled` (run/approval
 cancellation, non-retryable), and `approval_conflict` (duplicate pending call,
 non-retryable). Deterministic denial by the `allow-readonly` preset classifies
-`permission_preset_denied`, non-retryable. Deterministic gates with a proven
-cause classify `hook_denied` (`PreToolUse` hook block/ask, non-retryable),
+`permission_preset_denied`, non-retryable. Gates with a proven cause classify `hook_denied` (`PreToolUse` hook block/ask, non-retryable),
 `interceptor_denied` (`tool.call` interceptor veto, non-retryable),
 `admin_policy_denied` (admin-policy hard deny, non-retryable),
 `permission_mode_denied` (agent-mode ruleset, non-retryable),
 `permission_rule_denied` (ordered user rule deny, non-retryable),
 `external_directory_denied` (external-boundary deny, non-retryable),
-`saved_approval_denied` (permanent saved-approval deny, non-retryable), and
-`tool_override_denied` (persistent per-tool override deny, non-retryable).
-Builtin refusals, smart-judge denials, PR-review confinement, and
-sandbox/autonomous denials that do not yet carry proven reason codes
-intentionally omit `runtime.error` rather than inventing a classification.
+`saved_approval_denied` (permanent saved-approval deny, non-retryable),
+`tool_override_denied` (persistent per-tool override deny, non-retryable),
+`smart_permission_denied` (proven smart-judge deny verdict, non-retryable), and
+`pr_review_scope_denied` (automated PR-review confinement, non-retryable).
+Builtin refusals and sandbox/autonomous denials that do not yet carry proven
+reason codes intentionally omit `runtime.error` rather than inventing a
+classification.
 
 MCP `tools/call`/`read_resource` and python tools compose the final
 model-visible text first and then apply their 4,000-character transport cap.
