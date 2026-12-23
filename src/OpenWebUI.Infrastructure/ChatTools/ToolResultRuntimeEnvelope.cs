@@ -12,7 +12,7 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 public static class ToolResultRuntimeEnvelope
 {
     /// <summary>Versão inicial do contrato aditivo <c>runtime</c>.</summary>
-    public const int SchemaVersion = 1;
+    private const int SchemaVersion = 1;
 
     /// <summary>
     /// Aplica o envelope versionado ao resultado legado. Objetos preservam
@@ -57,11 +57,11 @@ public static class ToolResultRuntimeEnvelope
         {
             ["chars"] = output.Length,
             ["bytes"] = Encoding.UTF8.GetByteCount(output),
+            ["truncated"] = effectiveTruncated.HasValue
+                ? JsonValue.Create(effectiveTruncated.Value)
+                : null,
             ["truncationKnown"] = effectiveTruncated.HasValue,
         };
-        outputInfo["truncated"] = effectiveTruncated.HasValue
-            ? JsonValue.Create(effectiveTruncated.Value)
-            : null;
         if (originalOutputChars is >= 0)
         {
             outputInfo["originalChars"] = originalOutputChars.Value;

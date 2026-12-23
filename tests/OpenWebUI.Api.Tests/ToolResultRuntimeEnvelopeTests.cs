@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using NUnit.Framework;
 using OpenWebUI.Infrastructure.ChatTools;
 
 namespace OpenWebUI.Api.Tests;
