@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797978289-deferred-tool-reissue` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -145,7 +145,7 @@ public sealed record ToolGateDecision(
 - [x] **T2 — Contracts/pipeline:** adicionar `Result` aditivo ao gate shortcut e propagá-lo a `ToolExecutionOutcome`.
 - [x] **T3 — Validator/reissue:** implementar extração/validação de schema e observação de reemissão sem execução.
 - [x] **T4 — Executor:** substituir a rejeição terminal pelo protocolo e cobrir compatibilidade.
-- [ ] **T5 — Docs/validation:** documentar em pt/en; build Release, testes focados, guards e PR verde.
+- [x] **T5 — Docs/validation:** documentar em pt/en; build Release, testes focados, guards e PR verde.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green-refactor; build Release limpo.
@@ -169,9 +169,19 @@ public sealed record ToolGateDecision(
 - [x] `tool_search` e comportamento fora de deferral permanecem compatíveis.
 - [x] Testes novos/atualizados verdes.
 - [x] Documentação pt-BR/en-US atualizada.
-- [ ] CI/review verdes antes do merge.
+- [x] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural slice.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1017 (commit squash `60d96cff`): blind calls de tools deferidas com JSON sintaticamente válido carregam o schema no escopo já permitido da run e retornam observação bounded de reemissão, sem executar a tool nem pedir aprovação na invocação original.
+- `ToolGateDecision.Result` e a propagação no pipeline/executor permitem metadata estruturada aditiva em `tool_result.result`: sucesso usa `retryToolCall=true`, `schemaLoaded=true` e `reason=deferred_tool_schema_loaded`; arguments inválidos contra o schema retornam `retryToolCall=false`, `validationError=true` e `reason=deferred_tool_arguments_invalid`, sem copiar arguments nem executar efeitos colaterais.
+- `ToolSchemaValidator` reusa o subset local de JSON Schema para validar `function.parameters`/`parameters` quando disponível; schema ausente/malformado não bloqueia o reissue, e malformed JSON permanece fail-closed pelo interceptor existente. A chamada reemitida segue interceptors, policy, permissions e aprovações normais, sem recursão de reissue.
+- Testes adicionados/atualizados em `tests/OpenWebUI.Api.Tests/ToolSearchTests.cs`, `tests/OpenWebUI.Api.Tests/ProviderServiceTests.cs` e `tests/OpenWebUI.Api.Tests/AgentLoopAutoChainTests.cs`; documentação operacional bilíngue atualizada em `docs/pt/RECURSOS-AGENTE.md` e `docs/en/AGENT-FEATURES.md`.
+- Validação antes do merge: build Release não incremental limpo, regressão focada 39/39 verde e guards CSS/a11y/i18n/SPEC/docs verdes. Devin Review reportou “No Issues Found”; Qodana ficou limpo após o cleanup test-only `c048ee43` no próprio PR.
+- Validação pós-merge da `main` `60d96cff`: 23 checks com sucesso, 0 falhas e 1 skip esperado (`PR test policy`), incluindo `Tests + Coverage Gate (NUnit)`, Qodana, CodeQL, SonarQube, Docker, segurança e validação Blazor.
+- Permanecem fora por escopo: unified `AgentToolResult` envelope, output accounting/invocation id/recovery handles, sandbox/outposts/remote execution e mudanças de MCP/UI/CI.
 
 ## Open Questions / Pending Ambiguity
 
