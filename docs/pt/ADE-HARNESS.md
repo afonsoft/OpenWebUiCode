@@ -113,10 +113,13 @@ reportam `truncated=true` retornando apenas 50. As tools posicionais de LSP
 (`lsp_definition`, `lsp_references`, `lsp_implementation` e
 `lsp_type_definition`) expõem `count`/`truncated` com a mesma prova de item
 adicional; `lsp_diagnostics` expõe `count`, `total` e `truncated` a partir
-dos diagnostics conhecidos. Esses contadores são apenas metadata numérica:
-não expõem output de comando, URLs, conteúdo de arquivos, símbolos,
-diagnostics ou secrets, e não mudam o texto visível ao modelo nem nenhum
-cap existente.
+dos diagnostics conhecidos. `job_output` usa o tamanho do log conhecido
+antes de aplicar `tail_chars`: uma cauda exata reporta `truncated=false`,
+um log maior reporta `truncated=true` com `originalOutputChars`, e a
+compressão do token optimizer não apaga essa contabilidade ao remover as
+reticências iniciais. Esses contadores são apenas metadata numérica: não
+expõem output de comando, URLs, conteúdo de arquivos, símbolos, diagnostics
+ou secrets, e não mudam o texto visível ao modelo nem nenhum cap existente.
 
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`
 

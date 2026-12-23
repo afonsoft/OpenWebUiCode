@@ -112,10 +112,14 @@ symbols report `truncated=false` and 51 or more report `truncated=true`
 while returning only 50. The positional LSP tools (`lsp_definition`,
 `lsp_references`, `lsp_implementation`, and `lsp_type_definition`) expose
 `count`/`truncated` with the same extra-item proof; `lsp_diagnostics`
-exposes `count`, `total`, and `truncated` from its known diagnostics. These
-counters are numeric metadata only; they do not expose command output,
-URLs, file contents, symbols, diagnostics, or secrets, and they do not
-change the model-visible text or any existing cap.
+exposes `count`, `total`, and `truncated` from its known diagnostics.
+`job_output` uses the log size known before applying `tail_chars`: an exact
+tail reports `truncated=false`, a longer log reports `truncated=true` with
+`originalOutputChars`, and token-optimizer compression cannot erase that
+accounting by removing the leading ellipsis. These counters are numeric
+metadata only; they do not expose command output, URLs, file contents,
+symbols, diagnostics, or secrets, and they do not change the model-visible
+text or any existing cap.
 
 ## 3. System prompt contributors — `ISystemPromptContributor`
 
