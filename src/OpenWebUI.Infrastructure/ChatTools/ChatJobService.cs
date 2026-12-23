@@ -334,7 +334,6 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
     private async Task WatchAsync(
         string jobId, Process process, IReadOnlyList<string> secretsToScrub)
     {
-        string outputPath;
         try
         {
             if (JobProxies.TryRemove(jobId, out var jobProxy))
@@ -345,6 +344,7 @@ public sealed class ChatJobService(IServiceScopeFactory scopeFactory, ILogger<Ch
         catch (ObjectDisposedException) { /* já encerrado */ }
         try
         {
+            string outputPath;
             await using (var scope = scopeFactory.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
