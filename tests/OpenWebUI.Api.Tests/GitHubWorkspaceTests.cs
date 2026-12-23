@@ -63,6 +63,13 @@ public class GitHubWorkspaceTests
         catch (UnauthorizedAccessException) { /* best effort */ }
     }
 
+    private static string PullFilesJson(int start, int count) =>
+        JsonSerializer.Serialize(Enumerable.Range(start, count).Select(i => new
+        {
+            filename = $"f{i}.txt",
+            patch = $"@@ -1 +1 @@\n-a\n+b{i}",
+        }));
+
     private BuiltinToolContext ToolContext() =>
         new("u1", "c1", "r1", _root, _root);
 
@@ -203,6 +210,101 @@ public class GitHubWorkspaceTests
             Assert.That(diff!.Diff, Does.Contain("truncado"));
             Assert.That(diff.Truncated, Is.True);
         });
+    }
+
+    [Test]
+    public async Task GetPullDiff_PaginaAtePaginaCurta_ColetaTodosArquivos()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        _github.PullFilesBodiesByPage[1] = PullFilesJson(1, 100);
+        _github.PullFilesBodiesByPage[2] = PullFilesJson(101, 1);
+
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+
+        Assert.That(diff, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(diff!.Files, Has.Count.EqualTo(101));
+            Assert.That(diff.Files?.LastOrDefault()?.Path, Is.EqualTo("f101.txt"));
+            Assert.That(diff.Truncated, Is.False);
+            Assert.That(diff.Diff, Does.Not.Contain("primeira página"));
+            Assert.That(_github.PullFileQueries, Has.Count.EqualTo(2));
+            Assert.That(_github.PullFileQueries[0], Does.Contain("page=1"));
+            Assert.That(_github.PullFileQueries[1], Does.Contain("page=2"));
+        });
+    }
+
+    [Test]
+    public async Task GetPullDiff_ExatamenteCem_ConsultaPaginaSeguinteAntesDeCompletar()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        _github.PullFilesBodiesByPage[1] = PullFilesJson(1, 100);
+        _github.PullFilesBodiesByPage[2] = "[]";
+
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+
+        Assert.That(diff, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(diff!.Files, Has.Count.EqualTo(100));
+            Assert.That(diff.Truncated, Is.False);
+            Assert.That(_github.PullFileQueries, Has.Count.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task GetPullDiff_TextoEstouraCap_ContinuaInventarioEstruturado()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        var files = new[]
+        {
+            new { filename = "big.txt", patch = new string('x', 20 * 1024) },
+            new { filename = "small.txt", patch = "@@ -1 +1 @@\n-a\n+b" },
+        };
+        _github.PullFilesBody = JsonSerializer.Serialize(files);
+
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+
+        Assert.That(diff, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(diff!.Truncated, Is.True);
+            Assert.That(diff.Files, Has.Count.EqualTo(2));
+            Assert.That(diff.Files?.Select(f => f.Path), Is.EqualTo(new[] { "big.txt", "small.txt" }));
+        });
+    }
+
+    [Test]
+    public async Task GetPullDiff_DezPaginasCheias_ParaNoTetoEMarcaTruncado()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        for (var page = 1; page <= 10; page++)
+        {
+            _github.PullFilesBodiesByPage[page] = PullFilesJson((page - 1) * 100 + 1, 100);
+        }
+
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+
+        Assert.That(diff, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(diff!.Files, Has.Count.EqualTo(1000));
+            Assert.That(diff.Truncated, Is.True);
+            Assert.That(_github.PullFileQueries, Has.Count.EqualTo(10));
+            Assert.That(_github.PullFileQueries.Any(q => q.Contains("page=11", StringComparison.Ordinal)), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task GetPullDiff_SegundaPaginaInvalida_FalhaFechado()
+    {
+        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        _github.PullFilesBodiesByPage[1] = PullFilesJson(1, 100);
+        _github.PullFilesBodiesByPage[2] = "not-json";
+
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+
+        Assert.That(diff, Is.Null);
     }
 
     [Test]
@@ -1391,6 +1493,8 @@ public class GitHubWorkspaceTests
         public string? PullsBody { get; set; }
         public string? PullDetailBody { get; set; }
         public string? PullFilesBody { get; set; }
+        public Dictionary<int, string> PullFilesBodiesByPage { get; } = [];
+        public List<string> PullFileQueries { get; } = [];
         public string? IssueCommentsBody { get; set; }
         public string? LastMethod { get; private set; }
         public string? LastPath { get; private set; }
@@ -1415,6 +1519,15 @@ public class GitHubWorkspaceTests
             LastRequestBody = request.Content is null
                 ? null
                 : await request.Content.ReadAsStringAsync(cancellationToken);
+            var isPullFiles = path.Contains("/pulls/", StringComparison.Ordinal)
+                && path.EndsWith("/files", StringComparison.Ordinal);
+            string? pagedPullFilesBody = null;
+            if (isPullFiles)
+            {
+                PullFileQueries.Add(request.RequestUri.Query);
+                var page = QueryPage(request.RequestUri.Query);
+                PullFilesBodiesByPage.TryGetValue(page, out pagedPullFilesBody);
+            }
             var body = Body
                 ?? (Status != HttpStatusCode.OK ? "{}"
                 : path == "/user" ? "{\"login\":\"afonso\"}"
@@ -1426,7 +1539,7 @@ public class GitHubWorkspaceTests
                       "default_branch":"dev","html_url":"https://github.com/afonsoft/outro",
                       "description":"repo 2","updated_at":null}]
                     """
-                : path.Contains("/pulls/") && path.EndsWith("/files") ? (PullFilesBody ?? """
+                : path.Contains("/pulls/") && path.EndsWith("/files") ? (pagedPullFilesBody ?? PullFilesBody ?? """
                     [{"filename":"src/a.cs","status":"modified","additions":1,"deletions":0,
                       "patch":"@@ -1 +1 @@\n-linha velha\n+linha nova"}]
                     """)
@@ -1470,6 +1583,19 @@ public class GitHubWorkspaceTests
             };
             _pending.Add(response);
             return response;
+        }
+
+        private static int QueryPage(string query)
+        {
+            foreach (var part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part.StartsWith("page=", StringComparison.Ordinal)
+                    && int.TryParse(part[5..], out var page))
+                {
+                    return page;
+                }
+            }
+            return 1;
         }
 
         private readonly List<HttpResponseMessage> _pending = [];

@@ -116,7 +116,7 @@ public sealed record WorkspacePullDetailResponse(
 /// <param name="NotFound">true quando o número não existe no repo.</param>
 /// <param name="Diff">Patch montado por arquivo, possivelmente truncado.</param>
 /// <param name="Truncated">true quando o cap local/paginação cortou conteúdo.</param>
-/// <param name="Files">Arquivos/patches estruturados da primeira página, quando disponíveis.</param>
+/// <param name="Files">Arquivos/patches estruturados coletados até o teto defensivo de paginação, quando disponíveis.</param>
 public sealed record WorkspacePullDiffResponse(
     bool Github, bool NeedsToken, bool NotFound, string? Diff, bool Truncated,
     IReadOnlyList<GitHubPullFile>? Files = null);

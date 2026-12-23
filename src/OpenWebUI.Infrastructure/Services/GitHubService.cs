@@ -368,9 +368,9 @@ public sealed class GitHubService(
     }
 
     /// <summary>
-    /// Diff de um PR (`builtin:gh_diff`): primeira página de arquivos do
-    /// endpoint <c>/pulls/{n}/files</c>, montada como patch unificado e
-    /// truncada em 16 KiB. null quando o GitHub está inacessível.
+    /// Diff de um PR (`builtin:gh_diff`): até dez páginas de 100 arquivos do
+    /// endpoint <c>/pulls/{n}/files</c>, montadas como patch unificado e
+    /// truncado em 16 KiB. null quando o GitHub está inacessível.
     /// </summary>
     public async Task<WorkspacePullDiffResponse?> GetPullDiffAsync(
         string userId, string owner, string repo, int number, CancellationToken ct)
@@ -382,52 +382,67 @@ public sealed class GitHubService(
         }
         try
         {
-            var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
-                $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/files?per_page=100", ct);
-            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            {
-                return new WorkspacePullDiffResponse(false, true, false, null, false);
-            }
-            if (status is HttpStatusCode.NotFound)
-            {
-                return new WorkspacePullDiffResponse(true, false, true, null, false);
-            }
-            if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                return null;
-            }
-
             const int maxChars = 16 * 1024;
             var sb = new StringBuilder();
-            var files = 0;
-            var truncated = false;
+            var textTruncated = false;
+            var complete = false;
             List<GitHubPullFile> structuredFiles = [];
-            foreach (var file in doc.RootElement.EnumerateArray())
+
+            for (var page = 1; page <= 10; page++)
             {
-                files++;
-                var name = GetString(file, "filename") ?? "arquivo-desconhecido";
-                var patch = GetString(file, "patch");
-                structuredFiles.Add(new GitHubPullFile(name, patch));
-                var chunk = $"diff --git a/{name} b/{name}\n"
-                    + (patch is null
-                        ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
-                        : patch + "\n");
-                if (sb.Length + chunk.Length > maxChars)
+                var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
+                    $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/files?per_page=100&page={page}", ct);
+                if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
-                    sb.Append("\n… (diff truncado em 16 KiB)\n");
-                    truncated = true;
+                    return new WorkspacePullDiffResponse(false, true, false, null, false);
+                }
+                if (status is HttpStatusCode.NotFound)
+                {
+                    return new WorkspacePullDiffResponse(true, false, true, null, false);
+                }
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array)
+                {
+                    return null;
+                }
+
+                using var pageDoc = doc;
+                var pageLength = pageDoc.RootElement.GetArrayLength();
+                foreach (var file in pageDoc.RootElement.EnumerateArray())
+                {
+                    var name = GetString(file, "filename") ?? "arquivo-desconhecido";
+                    var patch = GetString(file, "patch");
+                    structuredFiles.Add(new GitHubPullFile(name, patch));
+                    if (textTruncated)
+                    {
+                        continue;
+                    }
+
+                    var chunk = $"diff --git a/{name} b/{name}\n"
+                        + (patch is null
+                            ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
+                            : patch + "\n");
+                    if (sb.Length + chunk.Length > maxChars)
+                    {
+                        sb.Append("\n… (diff truncado em 16 KiB)\n");
+                        textTruncated = true;
+                        continue;
+                    }
+                    sb.Append(chunk);
+                }
+
+                if (pageLength < 100)
+                {
+                    complete = true;
                     break;
                 }
-                sb.Append(chunk);
             }
-            if (files == 100)
+
+            if (!complete)
             {
-                // 100 é o cap da página — pode haver mais arquivos no GitHub.
-                truncated = true;
-                sb.Append("\n… (primeira página de 100 arquivos; diff pode continuar)\n");
+                sb.Append("\n… (limite defensivo de 1000 arquivos; diff pode continuar)\n");
             }
             return new WorkspacePullDiffResponse(
-                true, false, false, sb.ToString(), truncated, structuredFiles);
+                true, false, false, sb.ToString(), textTruncated || !complete, structuredFiles);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {

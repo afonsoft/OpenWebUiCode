@@ -256,6 +256,12 @@ binary/truncated patches or GitHub API failures degrade to the auditable
 summary-only path without deleting the artifact. The summary comment remains
 in either mode.
 
+Pull-file reading is paginated through at most ten pages of 100 files
+(a defensive ceiling of 1000). The unified patch text remains limited to
+16 KiB, but that cutoff does not interrupt the structured inventory used for
+inline validation; when a ceiling may leave content out, the response marks
+the diff as truncated and coverage remains explicitly partial.
+
 Existing `pr-review` hooks can replace this configuration without recreating
 the webhook through `PUT /api/v1/hooks/{id}/inline-comments` (authenticated and
 owner-only). The body requires an explicit `inlineComments` value and may

@@ -254,6 +254,12 @@ publicados não são duplicados, e posições inválidas, patches binários/trun
 ou falhas da API do GitHub degradam para o caminho auditável de summary-only
 sem apagar o artifact. O comentário-resumo permanece nos dois modos.
 
+A leitura dos arquivos do PR é paginada em até dez páginas de 100 arquivos
+(teto defensivo de 1000). O patch textual unificado continua limitado a
+16 KiB, mas esse corte não interrompe o inventário estruturado usado na
+validação inline; quando um teto pode deixar conteúdo de fora, a resposta
+marca o diff como truncado e a cobertura permanece declarada como parcial.
+
 Hooks `pr-review` já existentes podem substituir essa configuração sem recriar
 o webhook por `PUT /api/v1/hooks/{id}/inline-comments` (autenticado e restrito
 ao dono). O body exige `inlineComments` explícito e pode informar

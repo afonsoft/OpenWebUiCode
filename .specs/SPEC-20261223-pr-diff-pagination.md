@@ -90,12 +90,12 @@ Sem endpoint público novo nem quebra de shape. `WorkspacePullDiffResponse.Files
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** PR com 101 arquivos **when** `GetPullDiffAsync` executa **then** retorna 101 `Files` e não emite aviso de primeira página.
-- [ ] **Given** PR com exatamente 100 arquivos e segunda página vazia **when** executado **then** `Truncated` é false se o texto couber no cap local.
-- [ ] **Given** texto acima de 16 KiB **when** executado **then** `Diff` é truncado mas `Files` inclui arquivos subsequentes da paginação bounded.
-- [ ] **Given** 10 páginas cheias **when** executado **then** não chama página 11 e marca `Truncated`.
-- [ ] **Given** JSON inválido na segunda página **when** executado **then** o resultado é indisponível em vez de inventário parcial apresentado como completo.
-- [ ] **Given** documentação pt/en **when** inspecionada **then** descreve o teto de 1000 arquivos e o cap textual de 16 KiB.
+- [x] **Given** PR com 101 arquivos **when** `GetPullDiffAsync` executa **then** retorna 101 `Files` e não emite aviso de primeira página.
+- [x] **Given** PR com exatamente 100 arquivos e segunda página vazia **when** executado **then** `Truncated` é false se o texto couber no cap local.
+- [x] **Given** texto acima de 16 KiB **when** executado **then** `Diff` é truncado mas `Files` inclui arquivos subsequentes da paginação bounded.
+- [x] **Given** 10 páginas cheias **when** executado **then** não chama página 11 e marca `Truncated`.
+- [x] **Given** JSON inválido na segunda página **when** executado **then** o resultado é indisponível em vez de inventário parcial apresentado como completo.
+- [x] **Given** documentação pt/en **when** inspecionada **then** descreve o teto de 1000 arquivos e o cap textual de 16 KiB.
 
 **Edge cases:**
 
@@ -108,9 +108,9 @@ Sem endpoint público novo nem quebra de shape. `WorkspacePullDiffResponse.Files
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red tests:** adicionar testes de paginação, cap textual vs inventário, teto e falha em página posterior.
-- [ ] **T2 — Implementação:** paginar em `GitHubService` com teto 10x100 e coleta estruturada contínua.
-- [ ] **T3 — Docs/contrato:** ajustar XML e documentação operacional pt/en.
+- [x] **T1 — Red tests:** adicionar testes de paginação, cap textual vs inventário, teto e falha em página posterior.
+- [x] **T2 — Implementação:** paginar em `GitHubService` com teto 10x100 e coleta estruturada contínua.
+- [x] **T3 — Docs/contrato:** ajustar XML e documentação operacional pt/en.
 - [ ] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
