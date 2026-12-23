@@ -123,7 +123,12 @@ reader sizes are bytes in the compressed archive member, not Unicode
 characters in the decoded text. `read_sqlite` reports
 `count`/`total`/`truncated` for table listings and, for SELECT queries,
 `rows`/`rowTruncated`, `columns`/`totalColumns`/`columnTruncated`, plus
-aggregate `truncated` when rows or columns were omitted. These counters are
+aggregate `truncated` when rows or columns were omitted. `gh_pulls` probes
+one extra pull request in the GitHub API and returns at most 30, reporting
+exact `count`/`truncated` for the first page; `gh_view` reports
+`truncated`/`originalBodyChars` when the pull request body exceeds 4,000
+characters; `gh_diff` preserves its existing `truncated`, and all three carry
+`partialResult=true` because they are semantically partial. These counters are
 numeric metadata only; they do not expose command output, URLs, file contents,
 symbols, diagnostics, or secrets, and they do not change the model-visible
 text or any existing cap.
