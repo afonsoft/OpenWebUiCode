@@ -123,7 +123,11 @@ reader sizes are bytes in the compressed archive member, not Unicode
 characters in the decoded text. `read_sqlite` reports
 `count`/`total`/`truncated` for table listings and, for SELECT queries,
 `rows`/`rowTruncated`, `columns`/`totalColumns`/`columnTruncated`, plus
-aggregate `truncated` when rows or columns were omitted. `gh_pulls` probes
+aggregate `truncated` when rows or columns were omitted. `read_pdf` reports
+`pageTruncated` when pages remain after the returned window, `charTruncated`
+when the 64 KiB text cap cuts extracted text, aggregate `truncated`, and
+`partialResult=true` because every successful call is explicitly partial.
+`gh_pulls` probes
 one extra pull request in the GitHub API and returns at most 30, reporting
 exact `count`/`truncated` for the first page; `gh_view` reports
 `truncated`/`originalBodyChars` when the pull request body exceeds 4,000
