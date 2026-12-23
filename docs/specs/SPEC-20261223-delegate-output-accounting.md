@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798050600-delegate-output-accounting` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -105,7 +105,7 @@ Não há endpoint novo, migration, mudança de SSE externo nem schema persistido
 - [x] **T1 — Red tests:** criar testes de boundary/caminhos estruturados e confirmar red.
 - [x] **T2 — Accounting:** implementar RF-001…RF-003 preservando texto/caps.
 - [x] **T3 — Negative paths:** cobrir RF-004 e regressões existentes.
-- [ ] **T4 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T4 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -130,11 +130,21 @@ Não há endpoint novo, migration, mudança de SSE externo nem schema persistido
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
 - [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
 - [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar taxonomia explícita de approvals/hooks/policies ou canonical execution context conforme o próximo menor incremento de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma nesta fatia. Recuperar conteúdo omitido permanece fora porque exige continuation handle/paginação própria.
+
+## Delivered
+
+Entregue em [PR #1047](https://github.com/afonsoft/OpenWebUiCode/pull/1047), mergeado como `22fb1cbb feat: account for delegate output truncation (#1047)`. O merge ocorreu externamente antes do gate final; o head `29973f78` terminou com 23 checks passando, 2 falhas de Qodana e 2 skipped. As falhas eram exatamente dois warnings novos de `RedundantNameQualifier` no teste recém-criado, sem falha funcional; Devin Review não encontrou achados.
+
+O fix-forward test-only [PR #1048](https://github.com/afonsoft/OpenWebUiCode/pull/1048) removeu as qualificações redundantes, foi validado completamente verde no branch (24 passando, 0 falhas, 2 skipped, Qodana limpo) e mergeado como `c0c87892 test: clean up delegate qodana warnings (#1048)`.
+
+Validação local registrada no PR: build Release `--no-incremental` limpo, 10/10 testes focados pós-rebase (`delegate_task` + `run_result`), regressão pré-rebase 249/249 com builtins e guards documentais/cliente verdes.
+
+Validação pós-merge da `main` em `c0c8789288231491838fb8dc9566e096dbb928ec`: 26 checks passando, 0 falhas, 1 skipped, incluindo Tests + Coverage Gate, Docker Image Build, CodeQL e Qodana limpos após o fix-forward.

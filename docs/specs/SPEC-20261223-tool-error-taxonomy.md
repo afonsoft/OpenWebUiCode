@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798043950-tool-error-taxonomy` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -117,7 +117,7 @@ Não há endpoint novo, migration, mudança de SSE externo nem remoção de camp
 - [x] **T1 — Red tests:** adicionar testes de envelope/executor para RF-001…RF-003 e confirmar red.
 - [x] **T2 — Adapter:** implementar extração segura de erro no envelope.
 - [x] **T3 — Executor:** anexar metadata aditiva nos erros locais classificados.
-- [ ] **T4 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T4 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -139,13 +139,21 @@ Não há endpoint novo, migration, mudança de SSE externo nem remoção de camp
 - [x] AC-01…AC-06 passando com cobertura NUnit.
 - [x] Nenhum texto visível ao modelo ou fluxo de aprovação alterado.
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar classificação explícita de approvals/hooks/policies e erros MCP/python ou `run_result`/`delegate_task` output accounting conforme o próximo menor incremento de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma nesta fatia. A taxonomia de denials de aprovação/policy/hook exige decision reason codes no gate e fica explicitamente adiada.
+
+## Delivered
+
+Entregue em [PR #1043](https://github.com/afonsoft/OpenWebUiCode/pull/1043), mergeado como `6e3d25f7 feat: classify structured tool errors (#1043)`. O merge ocorreu externamente enquanto o gate final de testes/cobertura ainda estava pendente; os checks do head `f33a1e94` continuaram e terminaram verdes (26 passando, 0 falhas, 2 skipped), com Qodana limpo e Devin Review sem achados.
+
+Validação local registrada no PR: build Release `--no-incremental` limpo com 0 warnings, 316/316 regressões focadas de ToolExecutor/builtins/MCP/edge cases, 58/58 regressões de agent-loop/tool-search/jobs/coverage e guards documentais/cliente verdes.
+
+Validação pós-merge da `main` integrada em `c0c8789288231491838fb8dc9566e096dbb928ec`: 26 checks passando, 0 falhas, 1 skipped, incluindo Tests + Coverage Gate, Docker Image Build, CodeQL e Qodana. Nenhum fix-forward foi necessário.
