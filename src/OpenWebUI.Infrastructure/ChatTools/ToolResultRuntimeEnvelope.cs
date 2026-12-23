@@ -70,7 +70,7 @@ public static class ToolResultRuntimeEnvelope
         CopyString(node, outputInfo, "outputPath");
         CopyInteger(node, outputInfo, "totalLines");
         CopyInteger(node, outputInfo, "totalBytes");
-        node["runtime"] = new JsonObject
+        var runtime = new JsonObject
         {
             ["schemaVersion"] = SchemaVersion,
             ["invocationId"] = invocationId,
@@ -79,7 +79,50 @@ public static class ToolResultRuntimeEnvelope
             ["wallTimeMs"] = Math.Max(0, wallTimeMs),
             ["output"] = outputInfo,
         };
+        if (ErrorInfo(node) is { } error)
+        {
+            runtime["error"] = error;
+        }
+
+        node["runtime"] = runtime;
         return JsonSerializer.SerializeToElement(node);
+    }
+
+    private static JsonObject? ErrorInfo(JsonObject node)
+    {
+        string? code;
+        bool retryable;
+        if (TryBool(node, "validationError") == true)
+        {
+            code = SafeErrorCode(node, "reason");
+            retryable = TryBool(node, "retryable") == true;
+        }
+        else
+        {
+            code = SafeErrorCode(node, "errorCode");
+            retryable = TryBool(node, "errorRetryable") == true;
+        }
+
+        return code is null
+            ? null
+            : new JsonObject
+            {
+                ["code"] = code,
+                ["retryable"] = retryable,
+            };
+    }
+
+    private static string? SafeErrorCode(JsonObject node, string name)
+    {
+        if (node[name] is not JsonValue value
+            || !value.TryGetValue<string>(out var code)
+            || code.Length is 0 or > 128
+            || code.Any(c => !(char.IsLower(c) || char.IsDigit(c) || c == '_')))
+        {
+            return null;
+        }
+
+        return code;
     }
 
     private static bool? TryBool(JsonObject node, string name)

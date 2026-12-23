@@ -118,7 +118,7 @@ public class ToolExecutor(
 
         var bare = PermissionRuleset.BuiltinName(functionName);
         return tools.FirstOrDefault(t =>
-            t.Url?.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true
+            t.Url.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase)
             && string.Equals(t.Url[BuiltinToolRegistry.UrlPrefix.Length..], bare,
                 StringComparison.OrdinalIgnoreCase));
     }
@@ -137,11 +137,22 @@ public class ToolExecutor(
     public bool IsSafeInParallel(IReadOnlyList<Tool> tools, string functionName)
     {
         var tool = FindTool(tools, functionName);
-        return tool?.Url?.StartsWith(
-            BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true
+        return tool is not null
+            && tool.Url.StartsWith(
+                BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase)
             && builtins.IsSafeInParallel(
                 tool.Url[BuiltinToolRegistry.UrlPrefix.Length..]);
     }
+
+    /// <summary>Atalho sem contexto built-in (tools do banco/HTTP/MCP apenas).</summary>
+    /// <param name="tools">Tools habilitadas no contexto.</param>
+    /// <param name="functionName">Nome da função pedida.</param>
+    /// <param name="argumentsJson">Argumentos em JSON.</param>
+    /// <param name="ct">Cancelamento.</param>
+    public Task<ToolExecutionOutcome> ExecuteAsync(
+        IReadOnlyList<Tool> tools, string functionName, string argumentsJson,
+        CancellationToken ct) =>
+        ExecuteAsync(tools, functionName, argumentsJson, null, ct);
 
     /// <summary>
     /// Executa a tool pelo nome da função chamada e retorna o texto do
@@ -153,15 +164,6 @@ public class ToolExecutor(
     /// <param name="argumentsJson">Argumentos em JSON.</param>
     /// <param name="builtinContext">Contexto das tools built-in (workspace/dono); null desabilita.</param>
     /// <param name="ct">Cancelamento.</param>
-    /// <summary>Atalho sem contexto built-in (tools do banco/HTTP/MCP apenas).</summary>
-    public Task<ToolExecutionOutcome> ExecuteAsync(
-        IReadOnlyList<Tool> tools, string functionName, string argumentsJson,
-        CancellationToken ct) =>
-        ExecuteAsync(tools, functionName, argumentsJson, null, ct);
-
-    /// <summary>
-    /// Executa a operação principal de forma assíncrona.
-    /// </summary>
     public async Task<ToolExecutionOutcome> ExecuteAsync(
         IReadOnlyList<Tool> tools, string functionName, string argumentsJson,
         BuiltinToolContext? builtinContext = null,
@@ -171,6 +173,7 @@ public class ToolExecutor(
         if (tool is null)
         {
             return new($"Erro: tool '{functionName}' não está habilitada neste chat.",
+                Result: ErrorMetadata("tool_not_found", retryable: false),
                 OutputTruncated: false);
         }
 
@@ -189,6 +192,7 @@ public class ToolExecutor(
             if (server is null)
             {
                 return new($"Erro: servidor MCP da tool '{functionName}' não existe mais.",
+                    Result: ErrorMetadata("mcp_server_missing", retryable: false),
                     OutputTruncated: false);
             }
             var mcpOutcome = await mcp.CallToolDetailedAsync(
@@ -198,7 +202,7 @@ public class ToolExecutor(
                 OriginalOutputChars: mcpOutcome.OriginalOutputChars);
         }
 
-        if (tool.Url?.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true)
+        if (tool.Url.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return await ExecuteBuiltinAsync(
                 tool, functionName, argumentsJson, builtinContext, ct);
@@ -218,6 +222,15 @@ public class ToolExecutor(
         if (builtinContext is null)
         {
             return new($"Erro: tool '{functionName}' requer contexto de execução built-in.",
+                Result: ErrorMetadata("missing_execution_context", retryable: false),
+                OutputTruncated: false);
+        }
+
+        if (!builtins.IsRegistered(tool))
+        {
+            var name = tool.Url[BuiltinToolRegistry.UrlPrefix.Length..];
+            return new($"Tool built-in '{name}' não existe ou está desabilitada.",
+                Result: ErrorMetadata("unknown_builtin_tool", retryable: false),
                 OutputTruncated: false);
         }
 
@@ -225,6 +238,7 @@ public class ToolExecutor(
         if (outcome is null)
         {
             return new($"Erro: tool '{functionName}' não é built-in registrada.",
+                Result: ErrorMetadata("unknown_builtin_tool", retryable: false),
                 OutputTruncated: false);
         }
 
@@ -265,7 +279,7 @@ public class ToolExecutor(
         }
 
         if (!outcome.Refused
-            && outputTruncated == true
+            && outputTruncated is true
             && originalOutputChars is null)
         {
             originalOutputChars = metadataOriginalOutputChars;
@@ -282,7 +296,7 @@ public class ToolExecutor(
         }
 
         return new(text, result, outputTruncated,
-            outputTruncated == true ? originalOutputChars : null);
+            outputTruncated is true ? originalOutputChars : null);
     }
 
     /// <summary>Extrai paths conhecidos dos argumentos e resolve instruções
@@ -323,7 +337,10 @@ public class ToolExecutor(
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
-                return new($"Erro: tool '{functionName}' respondeu {(int)response.StatusCode}.",
+                var statusCode = (int)response.StatusCode;
+                var retryable = statusCode == 429 || statusCode >= 500;
+                return new($"Erro: tool '{functionName}' respondeu {statusCode}.",
+                    Result: ErrorMetadata("tool_upstream_error", retryable),
                     OutputTruncated: false);
             }
             var truncated = body.Length > MaxOutputChars;
@@ -334,10 +351,32 @@ public class ToolExecutor(
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            string code;
+            if (ex is not TaskCanceledException)
+            {
+                code = "tool_upstream_error";
+            }
+            else if (ct.IsCancellationRequested)
+            {
+                code = "tool_cancelled";
+            }
+            else
+            {
+                code = "tool_timeout";
+            }
+            var retryable = code is "tool_timeout" or "tool_upstream_error";
             return new($"Erro ao executar tool '{functionName}': {ex.Message}",
+                Result: ErrorMetadata(code, retryable),
                 OutputTruncated: false);
         }
     }
+
+    private static JsonElement ErrorMetadata(string code, bool retryable) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            errorCode = code,
+            errorRetryable = retryable,
+        });
 
     /// <summary>
     /// Se a tool é mutável para o gate de aprovação

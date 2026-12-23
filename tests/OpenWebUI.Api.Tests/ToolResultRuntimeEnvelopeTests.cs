@@ -144,4 +144,81 @@ public class ToolResultRuntimeEnvelopeTests
             Assert.That(serialized, Does.Not.Contain("arguments"));
         });
     }
+
+    [Test]
+    public void Adapta_ValidationErrorLegado_ExpoeErroCanonicoSemMensagem()
+    {
+        // Covers SPEC-20261223-tool-error-taxonomy RF-001/RF-002.
+        var legacy = Objeto(new
+        {
+            validationError = true,
+            retryable = true,
+            reason = "tool_arguments_invalid",
+        });
+
+        var adapted = ToolResultRuntimeEnvelope.Apply(
+            legacy, "call-invalid", "builtin:shell_exec", "error", 2,
+            "Erro: arguments da tool não correspondem ao schema; path=/tmp/x token abc123");
+
+        var runtime = Runtime(adapted);
+        var error = runtime.GetProperty("error");
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.GetProperty("code").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+            Assert.That(error.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(error.GetRawText(), Does.Not.Contain("/tmp/x"));
+            Assert.That(error.GetRawText(), Does.Not.Contain("abc123"));
+            Assert.That(error.GetRawText(), Does.Not.Contain("arguments da tool"));
+        });
+    }
+
+    [Test]
+    public void Adapta_ErrorCodeLegado_ExpoeErroCanonico()
+    {
+        // Covers SPEC-20261223-tool-error-taxonomy RF-001/RF-003.
+        var legacy = Objeto(new
+        {
+            errorCode = "tool_timeout",
+            errorRetryable = true,
+        });
+
+        var adapted = ToolResultRuntimeEnvelope.Apply(
+            legacy, "call-timeout", "http_tool", "error", 30_000, "Erro de transporte");
+
+        var error = Runtime(adapted).GetProperty("error");
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.GetProperty("code").GetString(), Is.EqualTo("tool_timeout"));
+            Assert.That(error.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(error.GetRawText(), Does.Not.Contain("transporte"));
+        });
+    }
+
+    [Test]
+    public void Adapta_ValidationReasonMalformado_NaoInventaCodigo()
+    {
+        // Covers SPEC-20261223-tool-error-taxonomy RF-001/RF-004.
+        var legacy = Objeto(new
+        {
+            validationError = true,
+            retryable = true,
+            reason = "../segredo com espaços",
+        });
+
+        var adapted = ToolResultRuntimeEnvelope.Apply(
+            legacy, "call-invalid-reason", "tool", "error", 1, "Erro");
+
+        Assert.That(Runtime(adapted).TryGetProperty("error", out _), Is.False);
+    }
+
+    [Test]
+    public void Adapta_SuccessSemClassificacao_NaoFabricaErro()
+    {
+        // Covers SPEC-20261223-tool-error-taxonomy RF-001/RF-004.
+        var adapted = ToolResultRuntimeEnvelope.Apply(
+            null, "call-ok", "builtin:file_read", "success", 1, "ok");
+
+        Assert.That(Runtime(adapted).TryGetProperty("error", out _), Is.False);
+    }
 }
