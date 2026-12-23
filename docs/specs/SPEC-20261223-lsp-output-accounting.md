@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798024518-lsp-output-accounting` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -138,7 +138,7 @@ Não há endpoint HTTP novo nem mudança de schema persistido. O envelope runtim
 - [x] **T2 — Implementar accounting de locations:** adicionar API/probe e integrar à formatação posicional sem mudar texto.
 - [x] **T3 — Red/green tools posicionais:** cobrir metadata das quatro tools posicionais ou camada compartilhada equivalente.
 - [x] **T4 — Red/green diagnostics:** cobrir metadata `count/total/truncated` e cap exato; implementar.
-- [ ] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -162,12 +162,17 @@ Não há endpoint HTTP novo nem mudança de schema persistido. O envelope runtim
 - [x] AC-01…AC-09 passando com cobertura NUnit.
 - [x] Nenhum texto visível ao modelo alterado.
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar `job_output`/rich readers/gh ou avançar para canonical execution context/error taxonomy, conforme o próximo menor incremento de `spec-01`.
+
+
+## Delivered
+
+Entregue no PR #1032. Devin Review não encontrou achados. O PR foi mergeado externamente antes do término de todos os checks da branch; por isso a evidência final é a validação pós-merge da `main` `08da695c`: 25 checks verdes e 2 skips esperados, incluindo testes/cobertura, Qodana, build e gates de segurança. Validação local antes do PR: build Release `--no-incremental` limpo, 185/185 testes LSP verdes e guards documentais/client verdes.
 
 ## Open Questions / Pending Ambiguity
 
