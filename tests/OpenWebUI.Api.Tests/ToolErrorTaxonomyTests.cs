@@ -10,8 +10,9 @@ using OpenWebUI.Infrastructure.Services;
 namespace OpenWebUI.Api.Tests;
 
 /// <summary>
-/// SPEC-20261223-tool-error-taxonomy: erros locais do executor carregam
-/// classificação machine-readable sem depender do texto visível ao modelo.
+/// SPEC-20261223-tool-error-taxonomy e SPEC-20261223-mcp-python-error-taxonomy:
+/// erros do executor/MCP/Python carregam classificação machine-readable sem
+/// depender do texto visível ao modelo.
 /// </summary>
 [TestFixture]
 public sealed class ToolErrorTaxonomyTests
@@ -192,7 +193,7 @@ public sealed class ToolErrorTaxonomyTests
     [Test]
     public async Task Executor_ServidorMcpDesabilitado_ClassificaMcpServerDisabled()
     {
-        // Covers RF-003/AC-01: servidor MCP desabilitado vira erro canônico não retryable.
+        // Covers RF-003/AC-06: servidor MCP desabilitado vira erro canônico não retryable.
         var server = NewMcpServer(enabled: false);
         _db.McpServers.Add(server);
         await _db.SaveChangesAsync();
