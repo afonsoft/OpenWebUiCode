@@ -116,8 +116,15 @@ exposes `count`, `total`, and `truncated` from its known diagnostics.
 `job_output` uses the log size known before applying `tail_chars`: an exact
 tail reports `truncated=false`, a longer log reports `truncated=true` with
 `originalOutputChars`, and token-optimizer compression cannot erase that
-accounting by removing the leading ellipsis. These counters are numeric
-metadata only; they do not expose command output, URLs, file contents,
+accounting by removing the leading ellipsis. `read_archive` reports
+`count`/`total`/`truncated` for entry listings and
+`truncated`/`originalBytes`/`capBytes` when extracting a member; those
+reader sizes are bytes in the compressed archive member, not Unicode
+characters in the decoded text. `read_sqlite` reports
+`count`/`total`/`truncated` for table listings and, for SELECT queries,
+`rows`/`rowTruncated`, `columns`/`totalColumns`/`columnTruncated`, plus
+aggregate `truncated` when rows or columns were omitted. These counters are
+numeric metadata only; they do not expose command output, URLs, file contents,
 symbols, diagnostics, or secrets, and they do not change the model-visible
 text or any existing cap.
 

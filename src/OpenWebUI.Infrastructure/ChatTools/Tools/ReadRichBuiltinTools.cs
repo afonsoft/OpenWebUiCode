@@ -69,7 +69,7 @@ public sealed class ReadArchiveBuiltinTool : IBuiltinChatTool
         try
         {
             await using var stream = File.OpenRead(full);
-            using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+            await using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
             var member = args.TryGetProperty("member", out var m)
                 ? m.GetString()?.Trim()
                 : null;
@@ -80,7 +80,7 @@ public sealed class ReadArchiveBuiltinTool : IBuiltinChatTool
                 {
                     return new BuiltinToolResult($"Erro: membro '{member}' não existe no arquivo.");
                 }
-                await using var ms = entry.Open();
+                await using var ms = await entry.OpenAsync(ct);
                 var buf = new byte[Math.Min(entry.Length, MaxMemberChars)];
                 var read = 0;
                 while (read < buf.Length)
@@ -99,7 +99,15 @@ public sealed class ReadArchiveBuiltinTool : IBuiltinChatTool
                 {
                     text += $"\n… (truncado em {MaxMemberChars} de {entry.Length} bytes)";
                 }
-                return new BuiltinToolResult(text);
+                return new BuiltinToolResult(
+                    text,
+                    new
+                    {
+                        truncated = entry.Length > MaxMemberChars,
+                        originalBytes = entry.Length,
+                        capBytes = MaxMemberChars,
+                        partialResult = true,
+                    });
             }
 
             var sb = new StringBuilder();
@@ -114,7 +122,15 @@ public sealed class ReadArchiveBuiltinTool : IBuiltinChatTool
                 }
                 sb.AppendLine($"{entry.Length,10}  {entry.FullName}");
             }
-            return new BuiltinToolResult(sb.ToString());
+            return new BuiltinToolResult(
+                sb.ToString(),
+                new
+                {
+                    count = Math.Min(zip.Entries.Count, MaxEntries),
+                    total = zip.Entries.Count,
+                    truncated = zip.Entries.Count > MaxEntries,
+                    partialResult = true,
+                });
         }
         catch (InvalidDataException)
         {
@@ -204,6 +220,12 @@ public sealed class ReadSqliteBuiltinTool : IBuiltinChatTool
             var sb = new StringBuilder();
             if (query is null)
             {
+                await using var totalCmd = conn.CreateCommand();
+                totalCmd.CommandText =
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
+                        + "AND name NOT LIKE 'sqlite_%'";
+                var totalTables = Convert.ToInt32(await totalCmd.ExecuteScalarAsync(ct));
+
                 await using var cmd = conn.CreateCommand();
                 cmd.CommandText =
                     "SELECT name FROM sqlite_master WHERE type='table' "
@@ -226,13 +248,23 @@ public sealed class ReadSqliteBuiltinTool : IBuiltinChatTool
                     var n = await countCmd.ExecuteScalarAsync(ct);
                     sb.AppendLine($"{n,10}  {t}");
                 }
-                return new BuiltinToolResult(sb.ToString());
+                return new BuiltinToolResult(
+                    sb.ToString(),
+                    new
+                    {
+                        count = tables.Count,
+                        total = totalTables,
+                        truncated = totalTables > tables.Count,
+                        partialResult = true,
+                    });
             }
 
             await using var qcmd = conn.CreateCommand();
             qcmd.CommandText = query;
             await using var reader = await qcmd.ExecuteReaderAsync(ct);
-            var cols = Math.Min(reader.FieldCount, MaxCols);
+            var totalColumns = reader.FieldCount;
+            var cols = Math.Min(totalColumns, MaxCols);
+            var columnTruncated = totalColumns > cols;
             for (var i = 0; i < cols; i++)
             {
                 sb.Append(i == 0 ? "| " : " | ").Append(reader.GetName(i));
@@ -249,12 +281,23 @@ public sealed class ReadSqliteBuiltinTool : IBuiltinChatTool
                 sb.AppendLine(" |");
                 rows++;
             }
-            if (await reader.ReadAsync(ct))
+            var rowTruncated = await reader.ReadAsync(ct);
+            if (rowTruncated)
             {
                 sb.AppendLine($"… (mais de {MaxRows} linhas)");
             }
             return new BuiltinToolResult(
-                rows == 0 ? "Query retornou 0 linhas." : sb.ToString());
+                rows == 0 ? "Query retornou 0 linhas." : sb.ToString(),
+                new
+                {
+                    rows,
+                    rowTruncated,
+                    columns = cols,
+                    totalColumns,
+                    columnTruncated,
+                    truncated = rowTruncated || columnTruncated,
+                    partialResult = true,
+                });
         }
         catch (SqliteException ex)
         {
@@ -375,7 +418,7 @@ public sealed class ReadPdfBuiltinTool : IBuiltinChatTool
         var lastCompletePage = startPage - 1;
         for (var pageNumber = startPage; pageNumber <= endPage; pageNumber++)
         {
-            var text = document.GetPage(pageNumber).Text ?? string.Empty;
+            var text = document.GetPage(pageNumber).Text;
             var block = $"\n## Página {pageNumber}\n{text.Trim()}\n";
             if (chars + block.Length > MaxChars)
             {

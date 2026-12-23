@@ -117,7 +117,14 @@ dos diagnostics conhecidos. `job_output` usa o tamanho do log conhecido
 antes de aplicar `tail_chars`: uma cauda exata reporta `truncated=false`,
 um log maior reporta `truncated=true` com `originalOutputChars`, e a
 compressão do token optimizer não apaga essa contabilidade ao remover as
-reticências iniciais. Esses contadores são apenas metadata numérica: não
+reticências iniciais. `read_archive` informa `count`/`total`/`truncated`
+na listagem de entradas e `truncated`/`originalBytes`/`capBytes` ao extrair
+um membro; os tamanhos desse reader são bytes do arquivo compactado, não
+caracteres Unicode do texto decodificado. `read_sqlite` informa
+`count`/`total`/`truncated` na listagem de tabelas e, em SELECTs,
+`rows`/`rowTruncated`, `columns`/`totalColumns`/`columnTruncated` e o
+`truncated` agregado quando linhas ou colunas foram omitidas. Esses
+contadores são apenas metadata numérica: não
 expõem output de comando, URLs, conteúdo de arquivos, símbolos, diagnostics
 ou secrets, e não mudam o texto visível ao modelo nem nenhum cap existente.
 
