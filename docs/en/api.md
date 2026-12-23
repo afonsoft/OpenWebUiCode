@@ -27,7 +27,7 @@ Base: `/api/v1` — Minimal APIs in `src/OpenWebUI.Api/Endpoints/`. Auth: `Autho
 | `McpEndpoints` / `UserMcpEndpoints` | MCP servers (admin + per-user) |
 | `SecretEndpoints` | agent secrets (admin-global + per-user override) |
 | `AutomationEndpoints` | scheduled automations (prompt/skill/mcp/reminder/webhook) |
-| `AutomationHookEndpoints` | inbound webhooks bound to chats |
+| `AutomationHookEndpoints` | inbound webhooks bound to chats, including pr-review inline configuration |
 | `HookEndpoints` | workspace/repo lifecycle hooks: resolution, admin writes, trust and dry-run |
 | `CalendarEndpoints` | monthly execution calendar |
 | `NotificationEndpoints` | in-app notifications + Web Push (VAPID) |

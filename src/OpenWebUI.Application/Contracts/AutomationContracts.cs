@@ -191,6 +191,16 @@ public sealed record AutomationHookCreateRequest(
     int? InlineMaxPerReview = null,
     int? InlineMaxPerFile = null);
 
+/// <summary>
+/// Substituição completa da configuração de inline comments de um hook
+/// <c>pr-review</c> existente. <c>InlineComments</c> é obrigatório; caps nulos
+/// usam os defaults seguros e são limpos quando inline é desabilitado.
+/// </summary>
+public sealed record AutomationHookInlineCommentsUpdateRequest(
+    bool? InlineComments,
+    int? InlineMaxPerReview = null,
+    int? InlineMaxPerFile = null);
+
 /// <summary>Entrega registrada de um disparo de webhook (RF-D2).</summary>
 public sealed record AutomationHookDeliveryResponse(
     string Id,

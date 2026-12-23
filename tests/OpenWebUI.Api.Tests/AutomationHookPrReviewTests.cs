@@ -892,6 +892,184 @@ public class AutomationHookPrReviewTests
         return await _client.SendAsync(req);
     }
 
+
+    /// <summary>Covers RF-001/RF-003: dono habilita, ajusta caps, desabilita e persiste sem recriar o hook.</summary>
+    [Test]
+    public async Task PrReview_UpdateInlineComments_HabilitaDesabilitaEPersiste()
+    {
+        var auth = await SignUpAsync("U", $"u-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+
+        var enable = await _client.PutAsJsonAsync(
+            $"/api/v1/hooks/{hook.Id}/inline-comments",
+            new { inlineComments = true, inlineMaxPerReview = 5, inlineMaxPerFile = 2, ignored = "server" });
+
+        Assert.That(enable.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await enable.Content.ReadAsStringAsync());
+        var repeat = await _client.PutAsJsonAsync(
+            $"/api/v1/hooks/{hook.Id}/inline-comments",
+            new { inlineComments = true, inlineMaxPerReview = 5, inlineMaxPerFile = 2 });
+        Assert.That(repeat.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await repeat.Content.ReadAsStringAsync());
+        var enabled = await enable.Content.ReadFromJsonAsync<AutomationHookResponse>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(enabled?.InlineComments, Is.True);
+            Assert.That(enabled?.InlineMaxPerReview, Is.EqualTo(5));
+            Assert.That(enabled?.InlineMaxPerFile, Is.EqualTo(2));
+        });
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.AutomationHooks.AsNoTracking()
+            .Where(h => h.Id == hook.Id)
+            .Select(h => new { h.InlineComments, h.InlineMaxPerReview, h.InlineMaxPerFile, h.SecretRef })
+            .SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored.SecretRef, Is.EqualTo(ServerSecretRefs.AutomationHook(hook.Id)));
+            Assert.That(stored.InlineComments, Is.True);
+            Assert.That(stored.InlineMaxPerReview, Is.EqualTo(5));
+            Assert.That(stored.InlineMaxPerFile, Is.EqualTo(2));
+        });
+
+        var disable = await _client.PutAsJsonAsync(
+            $"/api/v1/hooks/{hook.Id}/inline-comments",
+            new { inlineComments = false });
+
+        Assert.That(disable.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await disable.Content.ReadAsStringAsync());
+        var disabled = await disable.Content.ReadFromJsonAsync<AutomationHookResponse>();
+        var storedDisabled = await db.AutomationHooks.AsNoTracking()
+            .Where(h => h.Id == hook.Id)
+            .Select(h => new { h.InlineComments, h.InlineMaxPerReview, h.InlineMaxPerFile, h.SecretRef })
+            .SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(storedDisabled.SecretRef, Is.EqualTo(ServerSecretRefs.AutomationHook(hook.Id)));
+            Assert.That(disabled?.InlineComments, Is.False);
+            Assert.That(disabled?.InlineMaxPerReview, Is.Null);
+            Assert.That(disabled?.InlineMaxPerFile, Is.Null);
+            Assert.That(storedDisabled.InlineComments, Is.False);
+            Assert.That(storedDisabled.InlineMaxPerReview, Is.Null);
+            Assert.That(storedDisabled.InlineMaxPerFile, Is.Null);
+        });
+
+        var defaults = await _client.PutAsJsonAsync(
+            $"/api/v1/hooks/{hook.Id}/inline-comments",
+            new { inlineComments = true });
+        Assert.That(defaults.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await defaults.Content.ReadAsStringAsync());
+        var defaultsResponse = await defaults.Content.ReadFromJsonAsync<AutomationHookResponse>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaultsResponse?.InlineComments, Is.True);
+            Assert.That(defaultsResponse?.InlineMaxPerReview, Is.Null);
+            Assert.That(defaultsResponse?.InlineMaxPerFile, Is.Null);
+        });
+    }
+
+    /// <summary>Covers RF-003/RF-004: configs inválidas ou incompletas falham sem escrita parcial.</summary>
+    [Test]
+    public async Task PrReview_UpdateInlineComments_Invalido_Retorna400SemEscrita()
+    {
+        var auth = await SignUpAsync("V", $"v-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+        string[] invalidos =
+        [
+            """{"inlineComments":true,"inlineMaxPerReview":0}""",
+            """{"inlineComments":true,"inlineMaxPerReview":21}""",
+            """{"inlineComments":true,"inlineMaxPerFile":0}""",
+            """{"inlineComments":true,"inlineMaxPerFile":4}""",
+            """{"inlineComments":false,"inlineMaxPerReview":5}""",
+            """{"inlineComments":false,"inlineMaxPerFile":2}""",
+            """{}""",
+            """{"inlineComments":null}""",
+            """{""",
+        ];
+
+        foreach (var body in invalidos)
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            var response = await _client.PutAsync(
+                $"/api/v1/hooks/{hook.Id}/inline-comments", content);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+                $"{body}: {await response.Content.ReadAsStringAsync()}");
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.AutomationHooks.AsNoTracking()
+            .Where(h => h.Id == hook.Id)
+            .Select(h => new { h.InlineComments, h.InlineMaxPerReview, h.InlineMaxPerFile })
+            .SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored.InlineComments, Is.False);
+            Assert.That(stored.InlineMaxPerReview, Is.Null);
+            Assert.That(stored.InlineMaxPerFile, Is.Null);
+        });
+    }
+
+    /// <summary>Covers RF-002: somente hooks GitHub pr-review são elegíveis.</summary>
+    [Test]
+    public async Task PrReview_UpdateInlineComments_HookInelegivel_Retorna400SemEscrita()
+    {
+        var auth = await SignUpAsync("W", $"w-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var created = await _client.PostAsJsonAsync("/api/v1/hooks",
+            new AutomationHookCreateRequest("generic hook", ChatId: null));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        var hook = (await created.Content.ReadFromJsonAsync<AutomationHookResponse>())!;
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/v1/hooks/{hook.Id}/inline-comments",
+            new { inlineComments = true });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            await response.Content.ReadAsStringAsync());
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var enabled = await db.AutomationHooks.AsNoTracking()
+            .Where(h => h.Id == hook.Id)
+            .Select(h => h.InlineComments)
+            .SingleAsync();
+        Assert.That(enabled, Is.False);
+    }
+
+    /// <summary>Covers RF-001: autenticação e ownership são obrigatórios sem vazar existência.</summary>
+    [Test]
+    public async Task PrReview_UpdateInlineComments_OwnerOnly_Retorna401Ou404SemEscrita()
+    {
+        var owner = await SignUpAsync("O", $"o-{Guid.NewGuid():N}@prreview.local");
+        UseToken(owner.Token);
+        var hook = await CriarHookPrReviewAsync();
+
+        _client.DefaultRequestHeaders.Authorization = null;
+        var anonymous = await _client.PutAsJsonAsync(
+            $"/api/v1/hooks/{hook.Id}/inline-comments",
+            new { inlineComments = true });
+        Assert.That(anonymous.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        var other = await SignUpAsync("X", $"x-{Guid.NewGuid():N}@prreview.local");
+        UseToken(other.Token);
+        var alien = await _client.PutAsJsonAsync(
+            $"/api/v1/hooks/{hook.Id}/inline-comments",
+            new { inlineComments = true });
+        Assert.That(alien.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var enabled = await db.AutomationHooks.AsNoTracking()
+            .Where(h => h.Id == hook.Id)
+            .Select(h => h.InlineComments)
+            .SingleAsync();
+        Assert.That(enabled, Is.False);
+    }
+
     private async Task<AutomationHookResponse> CriarHookPrReviewAsync(
         string[]? labels = null, bool securityReview = false, string secret = "segredo",
         bool inlineComments = false)
