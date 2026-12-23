@@ -518,6 +518,7 @@ public class AgentModeE2ETests
             using var doc = JsonDocument.Parse(payload!);
             var result = doc.RootElement.GetProperty("result");
             var error = result.GetProperty("runtime").GetProperty("error");
+            var preview = doc.RootElement.GetProperty("preview").GetString();
             Assert.Multiple(() =>
             {
                 Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
@@ -526,7 +527,7 @@ public class AgentModeE2ETests
                     Is.EqualTo("approval_denied"));
                 Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 Assert.That(error.GetRawText(), Does.Not.Contain("Executar o plano"));
-                Assert.That(doc.RootElement.GetProperty("preview").GetString(),
+                Assert.That(preview,
                     Does.Contain("execução negada pelo usuário"));
             });
         }

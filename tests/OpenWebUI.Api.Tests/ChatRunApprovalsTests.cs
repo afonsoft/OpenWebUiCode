@@ -171,7 +171,7 @@ public class ChatRunApprovalsTests
         var wait = approvals.WaitAsync("r1", "c1", "k1", "shell",
             cts.Token, askedPayload: Approval("k1"));
 
-        cts.Cancel();
+        await cts.CancelAsync();
         var result = await wait;
 
         Assert.Multiple(() =>
