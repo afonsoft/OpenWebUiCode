@@ -103,8 +103,14 @@ MCP/python failures classify `mcp_server_disabled`, `tool_arguments_invalid`,
 `mcp_tool_error`, `mcp_protocol_error`, `python_interpreter_missing`,
 `python_tool_error`, or `python_invalid_result`; `tool_upstream_error` and
 `tool_timeout` also cover MCP/Python transport failures and local timeouts.
-Builtin refusals and approval/policy denials that do not yet carry proven reason
-codes intentionally omit `runtime.error` rather than inventing a classification.
+Approval denials with proven provenance classify `approval_denied` (explicit
+owner rejection or sibling rejection, non-retryable), `approval_timeout` (timeout
+waiting for a decision, retryable), `approval_cancelled` (run/approval
+cancellation, non-retryable), and `approval_conflict` (duplicate pending call,
+non-retryable). Deterministic denial by the `allow-readonly` preset classifies
+`permission_preset_denied`, non-retryable. Builtin refusals and
+hook/interceptor/policy denials that do not yet carry proven reason codes
+intentionally omit `runtime.error` rather than inventing a classification.
 
 MCP `tools/call`/`read_resource` and python tools compose the final
 model-visible text first and then apply their 4,000-character transport cap.

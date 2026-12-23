@@ -221,7 +221,8 @@ public class AgentModeE2ETests
 
     /// <summary>Lê o stream da run; ao ver <c>question_asked</c> aprova.</summary>
     private async Task<List<(string Event, string Data)>> LerStreamAteFecharAsync(
-        string chatId, string runId, bool aprovarPergunta, CancellationToken ct)
+        string chatId, string runId, bool aprovarPergunta, CancellationToken ct,
+        string decision = "approve")
     {
         var eventos = new List<(string, string)>();
         using var request = new HttpRequestMessage(
@@ -249,7 +250,7 @@ public class AgentModeE2ETests
                         .GetProperty("callId").GetString()!;
                     var decide = await _client.PostAsJsonAsync(
                         $"/api/v1/chats/{chatId}/runs/{runId}/approvals/{callId}",
-                        new RunApprovalDecisionRequest("approve", false, "Executar o plano"), ct);
+                        new RunApprovalDecisionRequest(decision, false, "Executar o plano"), ct);
                     Assert.That(decide.StatusCode, Is.EqualTo(HttpStatusCode.OK),
                         await decide.Content.ReadAsStringAsync(ct));
                 }
@@ -495,6 +496,82 @@ public class AgentModeE2ETests
                 new Dictionary<string, string?> { [tool] = action }));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await response.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task ApprovalRejeitada_FileWriteCall_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-05: rejeição explícita vira runtime.error
+        // machine-readable no envelope, sem mudar o texto visível ao modelo.
+        _emit = "file_write";
+        try
+        {
+            var chat = await CriarChatBuildAsync("approve-mutations");
+            var run = await EnfileirarAsync(chat.Id, ["builtin:file_write"]);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var eventos = await LerStreamAteFecharAsync(
+                chat.Id, run.Id, true, cts.Token, decision: "deny");
+
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result").Data;
+            Assert.That(payload, Is.Not.Null, "faltou tool_result da negação");
+            using var doc = JsonDocument.Parse(payload!);
+            var result = doc.RootElement.GetProperty("result");
+            var error = result.GetProperty("runtime").GetProperty("error");
+            var preview = doc.RootElement.GetProperty("preview").GetString();
+            Assert.Multiple(() =>
+            {
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("approval_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+                Assert.That(error.GetRawText(), Does.Not.Contain("Executar o plano"));
+                Assert.That(preview,
+                    Does.Contain("execução negada pelo usuário"));
+            });
+        }
+        finally
+        {
+            _emit = "plan_exit";
+        }
+    }
+
+    [Test]
+    public async Task AllowReadonly_FileWriteCall_ExpoePresetNegadoNoEnvelope()
+    {
+        // Covers RF-003/AC-06: negação determinística do preset allow-readonly
+        // vira permission_preset_denied no runtime.error.
+        _emit = "file_write";
+        try
+        {
+            var chat = await CriarChatBuildAsync("allow-readonly");
+            var run = await EnfileirarAsync(chat.Id, ["builtin:file_write"]);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var eventos = await LerStreamAteFecharAsync(
+                chat.Id, run.Id, false, cts.Token);
+
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result").Data;
+            Assert.That(payload, Is.Not.Null, "faltou tool_result do preset");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
+            Assert.Multiple(() =>
+            {
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("permission_preset_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+                Assert.That(error.GetRawText(), Does.Not.Contain("x.txt"));
+                Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
+            });
+        }
+        finally
+        {
+            _emit = "plan_exit";
+        }
     }
 
     [Test]
