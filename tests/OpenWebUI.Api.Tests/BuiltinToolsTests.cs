@@ -236,6 +236,28 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task Runner_OutputTruncado_ContabilizaTamanhoOriginal()
+    {
+        var grande = await ChatProcessRunner.RunAsync(
+            "python3 -c \"import sys; sys.stdout.write('x' * 1500)\"",
+            _workspace, TimeSpan.FromSeconds(15),
+            new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
+        var exato = await ChatProcessRunner.RunAsync(
+            "python3 -c \"import sys; sys.stdout.write('x' * 1000)\"",
+            _workspace, TimeSpan.FromSeconds(15),
+            new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grande.Truncated, Is.True);
+            Assert.That(grande.Output, Has.Length.EqualTo(1000));
+            Assert.That(grande.OriginalOutputChars, Is.EqualTo(1500));
+            Assert.That(exato.Truncated, Is.False);
+            Assert.That(exato.OriginalOutputChars, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task Runner_Cancelamento_MataProcessoAntesDePropagar()
     {
         var started = $"cancel-started-{Guid.NewGuid():N}";
@@ -437,6 +459,29 @@ public class BuiltinToolsTests
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("oi-do-shell").And.Contain("exit 0"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_SaidaTruncada_ContabilizaTamanhoOriginal()
+    {
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var command = "python3 -c \"import sys; sys.stdout.write('x' * 17000)\"";
+        var persistente = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })),
+            Ctx(), default);
+        var oneShot = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command, persistent = false })),
+            Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var result in new[] { persistente, oneShot })
+            {
+                var meta = ResultMetadata(result);
+                Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+                Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
+            }
         });
     }
 
@@ -1380,6 +1425,22 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task CodeInterpreter_SaidaTruncada_ContabilizaTamanhoOriginal()
+    {
+        var tool = new CodeInterpreterBuiltinTool();
+        var r = await tool.ExecuteAsync(
+            Args("{\"language\":\"python3\",\"code\":\"import sys; sys.stdout.write('x' * 17000)\"}"),
+            Ctx(), default);
+
+        var meta = ResultMetadata(r);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
+        });
+    }
+
+    [Test]
     public async Task CodeInterpreter_LinguagemInvalidaEhErro()
     {
         var tool = new CodeInterpreterBuiltinTool();
@@ -1628,6 +1689,25 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("truncado"));
             Assert.That(r.Text.Length, Is.LessThan(800));
+            Assert.That(ResultMetadata(r).GetProperty("originalOutputChars").GetInt32(),
+                Is.EqualTo(20_000));
+        });
+    }
+
+    [Test]
+    public async Task FetchUrl_CapExato_NaoMarcaTruncamentoNemOriginalChars()
+    {
+        var body = new string('x', 600);
+        var tool = new FetchUrlBuiltinTool(
+            new StubHttpClientFactory(new FakeHandler(HttpStatusCode.OK, body, "text/plain")));
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/exato.txt\",\"max_chars\":600}"), Ctx(), default);
+
+        var meta = ResultMetadata(r);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
         });
     }
 
@@ -4026,7 +4106,31 @@ public class BuiltinToolsTests
         public Task<BuiltinToolResult> ExecuteAsync(
             JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
             Task.FromResult(new BuiltinToolResult(
-                new string('y', 60_000), new { truncated = true, path = "x.txt" }));
+                new string('y', 60_000), new
+                {
+                    truncated = true,
+                    path = "x.txt",
+                    originalOutputChars = 123_456,
+                }));
+    }
+
+
+    /// <summary>Tool truncada com contador inválido — o executor ignora sem falhar.</summary>
+    private sealed class InvalidOriginalCharsTool(object originalOutputChars) : IBuiltinChatTool
+    {
+        public string Name => "invalid_original_chars";
+        public string Description => "d";
+        public string ParametersJson => "{\"type\":\"object\"}";
+        public ApprovalTier Tier => ApprovalTier.Read;
+
+        public Task<BuiltinToolResult> ExecuteAsync(
+            JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
+            Task.FromResult(new BuiltinToolResult(
+                "saida", new
+                {
+                    truncated = true,
+                    originalOutputChars,
+                }));
     }
 
     [Test]
@@ -4091,9 +4195,43 @@ public class BuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(outcome.Text, Does.Not.Contain("output completo:"));
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.EqualTo(123_456));
             Assert.That(outcome.Result!.Value.GetProperty("path").GetString(),
                 Is.EqualTo("x.txt"));
         });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-self", "builtin_self_truncated", "success", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        Assert.That(envelope.GetProperty("runtime").GetProperty("output")
+            .GetProperty("originalChars").GetInt32(), Is.EqualTo(123_456));
+    }
+
+    [Test]
+    public async Task Executor_OriginalCharsInvalido_EhIgnoradoSemFalhar()
+    {
+        foreach (var invalid in new object[] { "123", -1 })
+        {
+            using var db = NewDb();
+            var registry = new BuiltinToolRegistry(
+                [new InvalidOriginalCharsTool(invalid)], new ConfigurationBuilder().Build());
+            var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+                new PythonToolExecutor(new ConfigurationBuilder().Build()),
+                new McpClientService(db, TestCache.Create()),
+                registry, new ConfigService(db, TestCache.Create()));
+
+            var tools = await executor.LoadEnabledAsync("u1", ["builtin:invalid_original_chars"]);
+            var outcome = await executor.ExecuteAsync(tools, "builtin_invalid_original_chars",
+                "{}", Ctx(), default);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.Text, Is.EqualTo("saida"));
+                Assert.That(outcome.OutputTruncated, Is.True);
+                Assert.That(outcome.OriginalOutputChars, Is.Null);
+            });
+        }
     }
 
     [Test]

@@ -104,6 +104,15 @@ returned text is already size-bounded. The additive `partialResult=true`
 marker identifies that contract internally; it carries no content and does
 not change authorization or legacy text.
 
+`shell_exec` (persistent and one-shot), `code_interpreter`, and `fetch_url`
+also propagate additive `originalOutputChars` metadata when their own output
+caps cut stdout/stderr or extracted text. `lsp_symbols` and
+`lsp_workspace_symbols` probe one extra item internally, so exactly 50
+symbols report `truncated=false` and 51 or more report `truncated=true`
+while returning only 50. These counters are numeric metadata only; they do
+not expose command output, URLs, file contents, or secrets, and they do not
+change the model-visible text or any existing cap.
+
 ## 3. System prompt contributors — `ISystemPromptContributor`
 
 System prompt assembly moved out of the monolithic method into DI-ordered

@@ -10,7 +10,11 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// <param name="Truncated">Se a saída foi cortada no limite.</param>
 /// <param name="TimedOut">Se morreu por timeout.</param>
 public sealed record ProcessOutcome(
-    int ExitCode, string Output, bool Truncated, bool TimedOut);
+    int ExitCode, string Output, bool Truncated, bool TimedOut)
+{
+    /// <summary>Tamanho combinado de stdout/stderr antes do corte, quando conhecido.</summary>
+    public int? OriginalOutputChars { get; init; }
+}
 
 /// <summary>
 /// Runner compartilhado das tools de execução do chat
@@ -113,12 +117,15 @@ public static class ChatProcessRunner
 
             await CollectOutputAsync(stdoutTask, stderrTask, stdout, stderr);
 
-            var (scrubbed, truncated) = CombineAndScrub(
+            var (scrubbed, truncated, originalOutputChars) = CombineAndScrub(
                 stdout, stderr,
                 options?.MaxOutputChars ?? DefaultMaxOutputChars,
                 options?.SecretsToScrub);
             var exitCode = !timedOut && process.HasExited ? process.ExitCode : -1;
-            return new ProcessOutcome(exitCode, scrubbed, truncated, timedOut);
+            return new ProcessOutcome(exitCode, scrubbed, truncated, timedOut)
+            {
+                OriginalOutputChars = originalOutputChars,
+            };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -187,7 +194,7 @@ public static class ChatProcessRunner
 
     /// <summary>Combina stdout+stderr, trunca no teto e mascara
     /// segredos literais na saída.</summary>
-    private static (string Scrubbed, bool Truncated) CombineAndScrub(
+    private static (string Scrubbed, bool Truncated, int? OriginalOutputChars) CombineAndScrub(
         StringBuilder stdout, StringBuilder stderr,
         int maxOutputChars, IReadOnlyCollection<string>? secretsToScrub)
     {
@@ -197,13 +204,14 @@ public static class ChatProcessRunner
             combined += (combined.Length > 0 ? "\n" : string.Empty) + stderr;
         }
 
-        var truncated = combined.Length > maxOutputChars;
+        var originalOutputChars = combined.Length;
+        var truncated = originalOutputChars > maxOutputChars;
         if (truncated)
         {
             combined = combined[..maxOutputChars];
         }
 
         var scrubbed = SecretScrubber.Scrub(combined, secretsToScrub) ?? string.Empty;
-        return (scrubbed, truncated);
+        return (scrubbed, truncated, truncated ? originalOutputChars : null);
     }
 }

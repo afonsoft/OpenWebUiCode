@@ -166,6 +166,27 @@ public class LspResponseEdgeTests
         });
     }
 
+    [Test]
+    public void Symbols_ComContabilidade_CapExatoEhFalsoEExcedenteVerdadeiro()
+    {
+        static string Symbols(int count) =>
+            "[" + string.Join(',', Enumerable.Range(0, count).Select(i =>
+                $"{{\"name\":\"S{i}\",\"kind\":5}}")) + "]";
+
+        var exato = LspResponse.FlattenSymbolsWithAccounting(
+            Parse(Symbols(50)), "/w/a.cs", 50);
+        var excedente = LspResponse.FlattenSymbolsWithAccounting(
+            Parse(Symbols(51)), "/w/a.cs", 50);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exato.Items, Has.Count.EqualTo(50));
+            Assert.That(exato.Truncated, Is.False);
+            Assert.That(excedente.Items, Has.Count.EqualTo(50));
+            Assert.That(excedente.Truncated, Is.True);
+        });
+    }
+
     // ---------- FlattenWorkspaceSymbols ----------
 
     [Test]
@@ -195,6 +216,27 @@ public class LspResponseEdgeTests
         var result = Parse(
             "[{\"name\":\"X\",\"kind\":5,\"location\":{\"uri\":\"https://h/x\",\"range\":{}}}]");
         Assert.That(LspResponse.FlattenWorkspaceSymbols(result, "/w", 10), Is.Empty);
+    }
+
+    [Test]
+    public void WorkspaceSymbols_ComContabilidade_CapExatoEhFalsoEExcedenteVerdadeiro()
+    {
+        static string Symbols(int count) =>
+            "[" + string.Join(',', Enumerable.Range(0, count).Select(i =>
+                $"{{\"name\":\"S{i}\",\"kind\":6,\"location\":{{\"uri\":\"file:///tmp/w/f{i}.cs\",\"range\":{{\"start\":{{\"line\":{i},\"character\":0}}}}}}}}")) + "]";
+
+        var exato = LspResponse.FlattenWorkspaceSymbolsWithAccounting(
+            Parse(Symbols(50)), "/tmp/w", 50);
+        var excedente = LspResponse.FlattenWorkspaceSymbolsWithAccounting(
+            Parse(Symbols(51)), "/tmp/w", 50);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exato.Items, Has.Count.EqualTo(50));
+            Assert.That(exato.Truncated, Is.False);
+            Assert.That(excedente.Items, Has.Count.EqualTo(50));
+            Assert.That(excedente.Truncated, Is.True);
+        });
     }
 
     // ---------- HoverText ----------

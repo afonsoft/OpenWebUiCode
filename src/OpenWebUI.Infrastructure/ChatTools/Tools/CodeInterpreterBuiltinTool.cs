@@ -104,13 +104,18 @@ public sealed class CodeInterpreterBuiltinTool(ConfigService? config = null) : I
                 text += "\n[saída truncada em 16KB]";
             }
 
-            return new BuiltinToolResult(text, new
+            var metadata = new Dictionary<string, object?>
             {
-                language,
-                exitCode = outcome.ExitCode,
-                timedOut = outcome.TimedOut,
-                truncated = outcome.Truncated,
-            });
+                ["language"] = language,
+                ["exitCode"] = outcome.ExitCode,
+                ["timedOut"] = outcome.TimedOut,
+                ["truncated"] = outcome.Truncated,
+            };
+            if (outcome.OriginalOutputChars is { } originalOutputChars)
+            {
+                metadata["originalOutputChars"] = originalOutputChars;
+            }
+            return new BuiltinToolResult(text, metadata);
         }
         finally
         {

@@ -237,11 +237,13 @@ public class ToolExecutor(
 
         var declaredTruncated = AlreadyTruncated(result);
         var selfBounded = declaredTruncated && !IsPartialResult(result);
+        var metadataOriginalOutputChars = OriginalOutputChars(result);
         bool? outputTruncated = outcome.Refused ? false : null;
         int? originalOutputChars = null;
         if (!outcome.Refused && selfBounded)
         {
             outputTruncated = true;
+            originalOutputChars = metadataOriginalOutputChars;
         }
         else if (!outcome.Refused && toolOutputs is not null)
         {
@@ -259,6 +261,14 @@ public class ToolExecutor(
         else if (!outcome.Refused && declaredTruncated)
         {
             outputTruncated = true;
+            originalOutputChars = metadataOriginalOutputChars;
+        }
+
+        if (!outcome.Refused
+            && outputTruncated == true
+            && originalOutputChars is null)
+        {
+            originalOutputChars = metadataOriginalOutputChars;
         }
 
         if (!outcome.Refused && hierarchicalContext is not null)
@@ -352,6 +362,22 @@ public class ToolExecutor(
 
         return el.TryGetProperty("truncated", out var t)
             && t.ValueKind == JsonValueKind.True;
+    }
+
+    /// <summary>Extrai o tamanho original estruturado somente quando inteiro não negativo.</summary>
+    private static int? OriginalOutputChars(JsonElement? result)
+    {
+        if (result is not { } el || el.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        return el.TryGetProperty("originalOutputChars", out var original)
+            && original.ValueKind == JsonValueKind.Number
+            && original.TryGetInt32(out var chars)
+            && chars >= 0
+                ? chars
+                : null;
     }
 
     /// <summary>Result paginado/limitado semanticamente que ainda precisa do bound central de bytes/linhas.</summary>
