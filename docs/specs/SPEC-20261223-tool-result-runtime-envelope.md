@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798011200-tool-result-envelope` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -178,7 +178,7 @@ Sem endpoint público novo e sem remoção de campos. Payload estruturado `resul
 - [x] **T2 — Adapter puro:** implementar `ToolResultRuntimeEnvelope` sem dependência de transporte.
 - [x] **T3 — Propagação mínima:** estender `ToolExecutionOutcome` e propagar truncamento conhecido builtin/HTTP.
 - [x] **T4 — Integração pipeline/executor:** corrigir cronômetro sequencial, aplicar envelope sob flag e passar configuração da run.
-- [ ] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -198,16 +198,20 @@ Sem endpoint público novo e sem remoção de campos. Payload estruturado `resul
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-007 implementados.
-- [ ] AC-01…AC-10 passando com cobertura NUnit.
-- [ ] Nenhum conteúdo de output, raw arguments, comando, arquivo ou secret copiado para `runtime`.
-- [ ] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] RF-001…RF-007 implementados.
+- [x] AC-01…AC-10 passando com cobertura NUnit.
+- [x] Nenhum conteúdo de output, raw arguments, comando, arquivo ou secret copiado para `runtime`.
+- [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with output-accounting migration for MCP/python/file/search paths.
+
+## Delivered
+
+Entregue no PR #1027 e validado na `main` `ef6a18c1` com 26 checks verdes no PR, Qodana limpo, cobertura aprovada e Devin Review sem achados. A validação local cobriu build Release `--no-incremental`, integração executor 32/32, regressões focadas 245/245, `ProviderServiceTests` 160/160, guards documentais/client e drift de env var. A suíte completa foi validada pelo gate de testes/cobertura em CI.
 
 ## Open Questions / Pending Ambiguity
 
