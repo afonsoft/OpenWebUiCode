@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -287,7 +288,7 @@ public class PtySessionBackfillTests
         await File.WriteAllTextAsync(fake, "#!/bin/sh\necho FAKE_READY\ncat\n");
         File.SetUnixFileMode(fake, UnixFileMode.UserExecute | UnixFileMode.UserRead);
 
-        var output = new StringBuilder();
+        var output = new ConcurrentQueue<string>();
         var exited = new TaskCompletionSource<int>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var session = new PtySession(
@@ -296,19 +297,19 @@ public class PtySessionBackfillTests
 
         try
         {
-            session.OutputReceived += chunk => output.Append(chunk);
+            session.OutputReceived += output.Enqueue;
             session.Exited += code => exited.TrySetResult(code);
             session.Start();
             session.Start(); // idempotente: segundo Start é no-op
 
             Assert.That(session.IsRunning, Is.True);
-            await SpinWaitAsync(() => output.ToString().Contains("FAKE_READY"), 5_000);
+            await SpinWaitAsync(() => string.Concat(output).Contains("FAKE_READY"), 5_000);
 
             var before = session.LastActivityUtc;
             var marker = $"mk{Guid.NewGuid():N}"[..12];
             await session.WriteAsync($"{marker}\n");
             Assert.That(session.LastActivityUtc, Is.GreaterThanOrEqualTo(before));
-            await SpinWaitAsync(() => output.ToString().Contains(marker), 5_000);
+            await SpinWaitAsync(() => string.Concat(output).Contains(marker), 5_000);
 
             // Resize válido → tenta ioctl; sem pts slave é no-op silencioso.
             await session.ResizeAsync(100, 40);
