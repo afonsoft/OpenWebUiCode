@@ -325,6 +325,98 @@ public class ToolSearchTests
     }
 
     [Test]
+    public void SchemaGate_MalformedJson_FalhaFechadoSemVazarFragmento()
+    {
+        // Covers RF-006: JSON malformado residual vira o outcome genérico da
+        // fronteira central, sem parser position nem fragmento de input.
+        var tool = new Tool
+        {
+            Name = "schema custom",
+            Url = "http://localhost/tool",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}""",
+        };
+
+        var rejection = ToolArgumentSchemaGate.Evaluate(
+            tool, "schema_custom", "{\"query\":\"secret-fragment\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejection, Is.Not.Null);
+            Assert.That(rejection!.Output, Does.Contain("não foi executada"));
+            Assert.That(rejection.Output, Does.Not.Contain("secret-fragment"));
+            Assert.That(rejection.Output, Does.Not.Contain("LineNumber"));
+            Assert.That(rejection.Result.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+        });
+    }
+
+    [Test]
+    public void SchemaGate_EmptyArguments_SeguemConvencaoObjetoVazio()
+    {
+        // Covers RF-002 edge case: zero-arg tools continuam compatíveis com
+        // providers que emitem arguments vazios/whitespace.
+        var tool = BuiltinTool("file_list", parameters:
+            """{"type":"object","properties":{"path":{"type":"string"}}}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                tool, "builtin_file_list", string.Empty), Is.Null);
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                tool, "builtin_file_list", "   "), Is.Null);
+        });
+    }
+
+    [Test]
+    public void SchemaGate_ErroDeTipo_NaoEcoaValorDosArguments()
+    {
+        // Covers RF-003/AC-07: erro traz path/tipo esperado, nunca o valor
+        // sensível ou o JSON completo enviado pelo modelo.
+        var tool = new Tool
+        {
+            Name = "schema custom",
+            Url = "http://localhost/tool",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}""",
+        };
+
+        var rejection = ToolArgumentSchemaGate.Evaluate(
+            tool, "schema_custom", """{"query":123,"token":"secret-value"}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejection, Is.Not.Null);
+            Assert.That(rejection!.Output, Does.Contain("$.query"));
+            Assert.That(rejection.Output, Does.Not.Contain("123"));
+            Assert.That(rejection.Output, Does.Not.Contain("secret-value"));
+            Assert.That(rejection.Result.GetRawText(), Does.Not.Contain("secret-value"));
+        });
+    }
+
+    [Test]
+    public void SchemaGate_BuiltinDoubleEncoded_NormalizaSoParaBuiltin()
+    {
+        // Covers RF-002: builtin usa a normalização de execução; transporte
+        // externo valida o JSON bruto porque não faz unwrap double-encoded.
+        var schema = """{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}""";
+        var builtin = BuiltinTool("file_read", parameters: schema);
+        var external = new Tool
+        {
+            Name = "schema custom",
+            Url = "http://localhost/tool",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}""",
+        };
+        var encoded = JsonSerializer.Serialize("""{"path":"a.txt"}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                builtin, "builtin_file_read", encoded), Is.Null);
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                external, "schema_custom", encoded), Is.Not.Null);
+        });
+    }
+
+    [Test]
     public void State_GateDeferida_LoadEclearPorRun()
     {
         var state = new DeferredToolState();

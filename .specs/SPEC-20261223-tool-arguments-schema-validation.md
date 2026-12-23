@@ -142,9 +142,9 @@ O texto da tool result é corretivo e não contém raw arguments. Campos desconh
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red integration tests:** adicionar testes para shell mutável schema-inválido, builtin double-encoded válido, não-builtin com schema e compatibilidade deferred; confirmar red na fronteira ausente.
-- [ ] **T2 — Central gate:** implementar validação em `ChatRunExecutor` na ordem documentada, com normalização validation-only e metadata estruturada.
-- [ ] **T3 — Regression/docs:** rodar regressão executor/deferred/truncation/tool-loop e atualizar documentação pt/en se aplicável.
+- [x] **T1 — Red integration tests:** adicionar testes para shell mutável schema-inválido, builtin double-encoded válido, não-builtin com schema e compatibilidade deferred; confirmar red na fronteira ausente.
+- [x] **T2 — Central gate:** implementar validação em `ChatRunExecutor` na ordem documentada, com normalização validation-only e metadata estruturada.
+- [x] **T3 — Regression/docs:** rodar regressão executor/deferred/truncation/tool-loop e atualizar documentação pt/en se aplicável.
 - [ ] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
