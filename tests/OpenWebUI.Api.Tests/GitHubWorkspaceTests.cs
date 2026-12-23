@@ -215,11 +215,11 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task GetPullDiff_PaginaAtePaginaCurta_ColetaTodosArquivos()
     {
-        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        await _config.SetAsync("u:u1:github.token", "pat-1");
         _github.PullFilesBodiesByPage[1] = PullFilesJson(1, 100);
         _github.PullFilesBodiesByPage[2] = PullFilesJson(101, 1);
 
-        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
         Assert.Multiple(() =>
@@ -237,11 +237,11 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task GetPullDiff_ExatamenteCem_ConsultaPaginaSeguinteAntesDeCompletar()
     {
-        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        await _config.SetAsync("u:u1:github.token", "pat-1");
         _github.PullFilesBodiesByPage[1] = PullFilesJson(1, 100);
         _github.PullFilesBodiesByPage[2] = "[]";
 
-        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
         Assert.Multiple(() =>
@@ -255,15 +255,15 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task GetPullDiff_TextoEstouraCap_ContinuaInventarioEstruturado()
     {
-        await _config.SetAsync("u:u1:github.token", "pat-1", default);
-        var files = new[]
-        {
+        await _config.SetAsync("u:u1:github.token", "pat-1");
+        object[] files =
+        [
             new { filename = "big.txt", patch = new string('x', 20 * 1024) },
             new { filename = "small.txt", patch = "@@ -1 +1 @@\n-a\n+b" },
-        };
+        ];
         _github.PullFilesBody = JsonSerializer.Serialize(files);
 
-        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
         Assert.Multiple(() =>
@@ -277,13 +277,13 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task GetPullDiff_DezPaginasCheias_ParaNoTetoEMarcaTruncado()
     {
-        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        await _config.SetAsync("u:u1:github.token", "pat-1");
         for (var page = 1; page <= 10; page++)
         {
             _github.PullFilesBodiesByPage[page] = PullFilesJson((page - 1) * 100 + 1, 100);
         }
 
-        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
         Assert.Multiple(() =>
@@ -298,11 +298,11 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task GetPullDiff_SegundaPaginaInvalida_FalhaFechado()
     {
-        await _config.SetAsync("u:u1:github.token", "pat-1", default);
+        await _config.SetAsync("u:u1:github.token", "pat-1");
         _github.PullFilesBodiesByPage[1] = PullFilesJson(1, 100);
         _github.PullFilesBodiesByPage[2] = "not-json";
 
-        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
+        var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Null);
     }
@@ -1176,7 +1176,7 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task Pulls_TokenInvalido401_NeedsToken()
     {
-        await _config.SetAsync("u:u1:github.token", "bad-token", default);
+        await _config.SetAsync("u:u1:github.token", "bad-token");
         _github.Status = HttpStatusCode.Unauthorized;
         var result = await _svc.ListPullRequestsAsync("u1", "a", "b", default);
         Assert.Multiple(() =>
@@ -1480,7 +1480,7 @@ public class GitHubWorkspaceTests
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite($"Data Source={dbPath}").Options);
         var cache = TestCache.Create();
-        await new ConfigService(db, cache).SetAsync(key, value, default);
+        await new ConfigService(db, cache).SetAsync(key, value);
     }
 
     /// <summary>Stub da API do GitHub: /user, /user/repos, /repos/{o}/{r}*.</summary>
@@ -1880,7 +1880,7 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task Workdir_ChatIdNull_SemBinding_CaiNoDefault()
     {
-        var wd = await _repos.ResolveWorkdirAsync("u7", null, default);
+        var wd = await _repos.ResolveWorkdirAsync("u7", null, CancellationToken.None);
         Assert.That(wd, Does.EndWith("workspaces/u7"));
     }
 
@@ -1889,8 +1889,8 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task ScratchParent_FilhoSemBinding_ResolveScratchDaRaiz()
     {
-        await _repos.SetScratchParentAsync("filho", "pai", default);
-        var wd = await _repos.ResolveWorkdirAsync("u1", "filho", default);
+        await _repos.SetScratchParentAsync("filho", "pai", CancellationToken.None);
+        var wd = await _repos.ResolveWorkdirAsync("u1", "filho", CancellationToken.None);
         // Filho delegado trabalha na MESMA pasta scratch do pai — não numa própria.
         Assert.That(wd, Does.EndWith(
             "workspaces/u1/scratch/pai".Replace('/', Path.DirectorySeparatorChar)));
@@ -1899,10 +1899,10 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task ScratchParent_Neto_SobeAteARaiz()
     {
-        await _repos.SetScratchParentAsync("neto", "filho", default);
-        await _repos.SetScratchParentAsync("filho", "pai", default);
-        var wdNeto = await _repos.ResolveWorkdirAsync("u1", "neto", default);
-        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        await _repos.SetScratchParentAsync("neto", "filho", CancellationToken.None);
+        await _repos.SetScratchParentAsync("filho", "pai", CancellationToken.None);
+        var wdNeto = await _repos.ResolveWorkdirAsync("u1", "neto", CancellationToken.None);
+        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", CancellationToken.None);
         Assert.That(wdNeto, Is.EqualTo(wdPai));
     }
 
@@ -1910,11 +1910,11 @@ public class GitHubWorkspaceTests
     public async Task ScratchParent_PaiComBinding_FilhoResolveOMesmoWorktree()
     {
         var origin = CriarOrigem("main");
-        await _repos.OpenChatAsync("u1", "pai", "a/ra", "main", origin, null, default);
-        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        await _repos.OpenChatAsync("u1", "pai", "a/ra", "main", origin, null, CancellationToken.None);
+        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", CancellationToken.None);
 
-        await _repos.SetScratchParentAsync("filho", "pai", default);
-        var wdFilho = await _repos.ResolveWorkdirAsync("u1", "filho", default);
+        await _repos.SetScratchParentAsync("filho", "pai", CancellationToken.None);
+        var wdFilho = await _repos.ResolveWorkdirAsync("u1", "filho", CancellationToken.None);
 
         // Mesmo worktree do pai — a subtarefa escreve onde o pai escreve.
         Assert.That(wdFilho, Is.EqualTo(wdPai));
@@ -1926,12 +1926,12 @@ public class GitHubWorkspaceTests
     {
         var originA = CriarOrigem("main");
         var originB = CriarOrigem("main");
-        await _repos.OpenChatAsync("u1", "pai", "a/ra", "main", originA, null, default);
-        await _repos.OpenChatAsync("u1", "filho", "b/rb", "main", originB, null, default);
-        await _repos.SetScratchParentAsync("filho", "pai", default);
+        await _repos.OpenChatAsync("u1", "pai", "a/ra", "main", originA, null, CancellationToken.None);
+        await _repos.OpenChatAsync("u1", "filho", "b/rb", "main", originB, null, CancellationToken.None);
+        await _repos.SetScratchParentAsync("filho", "pai", CancellationToken.None);
 
-        var wdFilho = await _repos.ResolveWorkdirAsync("u1", "filho", default);
-        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        var wdFilho = await _repos.ResolveWorkdirAsync("u1", "filho", CancellationToken.None);
+        var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", CancellationToken.None);
 
         // repo: explícito do delegate_task vence — worktree próprio do filho.
         Assert.Multiple(() =>
@@ -1948,18 +1948,18 @@ public class GitHubWorkspaceTests
     public async Task LightBinding_Archivado_RecriaScratchConfinado()
     {
         var (binding, error) = await _repos.EnsureLightChatBindingAsync(
-            "u1", "pai", "a/ra", "main", default);
+            "u1", "pai", "a/ra", "main", CancellationToken.None);
         Assert.That(error, Is.Null);
-        var confined = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        var confined = await _repos.ResolveWorkdirAsync("u1", "pai", CancellationToken.None);
         Assert.That(confined, Does.Contain($"{Path.DirectorySeparatorChar}scratch{Path.DirectorySeparatorChar}"));
 
         await _repos.ReleaseChatWorkspaceAsync(
             "u1", "pai", keepBinding: true, CancellationToken.None);
         Assert.That(Directory.Exists(confined), Is.False);
 
-        var resolved = await _repos.ResolveWorkdirAsync("u1", "pai", default);
+        var resolved = await _repos.ResolveWorkdirAsync("u1", "pai", CancellationToken.None);
         var (again, againError) = await _repos.EnsureLightChatBindingAsync(
-            "u1", "pai", "a/ra", "main", default);
+            "u1", "pai", "a/ra", "main", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(resolved, Is.EqualTo(confined));
@@ -1975,13 +1975,13 @@ public class GitHubWorkspaceTests
     [Test]
     public async Task GhView_FilhoDelegado_ResolveBindingDoPai()
     {
-        await _svc.SetTokenAsync("u1", "pat-1", default);
-        await _repos.EnsureLightChatBindingAsync("u1", "pai", "a/ra", "main", default);
-        await _repos.SetScratchParentAsync("filho", "pai", default);
+        await _svc.SetTokenAsync("u1", "pat-1", CancellationToken.None);
+        await _repos.EnsureLightChatBindingAsync("u1", "pai", "a/ra", "main", CancellationToken.None);
+        await _repos.SetScratchParentAsync("filho", "pai", CancellationToken.None);
         var tool = new GhViewBuiltinTool(_svc, _repos);
         using var args = JsonDocument.Parse("""{"number":7}""");
         var result = await tool.ExecuteAsync(args.RootElement,
-            new BuiltinToolContext("u1", "filho", null, "/tmp", "/tmp"), default);
+            new BuiltinToolContext("u1", "filho", null, "/tmp", "/tmp"), CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("# a/ra PR #7"));
     }
