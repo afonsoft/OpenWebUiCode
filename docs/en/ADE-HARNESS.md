@@ -150,8 +150,11 @@ caps at 6,000 characters: exactly 6,000 characters is non-truncated, while a
 longer legacy completion, valid canonical structured JSON, or permissive
 invalid original output reports `originalOutputChars`. Strict validation
 failures, running/pending runs, and failed runs do not invent positive
-truncation; a valid `structured_output` payload remains complete. These counters are
-numeric metadata only; they do not expose command output, URLs, file contents,
+truncation; a valid `structured_output` payload remains complete. `delegate_task`
+with `wait=true` applies the same accounting to child-run content it returns
+synchronously under the same cap; strict validation failures, failed runs, and
+timeout/running responses likewise omit invented positive truncation.
+These counters are numeric metadata only; they do not expose command output, URLs, file contents,
 symbols, diagnostics, or secrets, and they do not change the model-visible
 text or any existing cap.
 
