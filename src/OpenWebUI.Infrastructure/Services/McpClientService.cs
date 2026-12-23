@@ -40,7 +40,17 @@ public partial class McpClientService(
 
     private const string FunctionType = "function";
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
+    private readonly TimeSpan? _operationTimeout;
+
+    private TimeSpan Timeout => _operationTimeout ?? DefaultTimeout;
+
+    /// <summary>Construtor com timeout curto para testes internos do comportamento local.</summary>
+    internal McpClientService(AppDbContext db, HybridCache cache, TimeSpan operationTimeout)
+        : this(db, cache)
+    {
+        _operationTimeout = operationTimeout;
+    }
     private static readonly TimeSpan ToolsCacheTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan EnvSyncTtl = TimeSpan.FromSeconds(120);
 
@@ -202,7 +212,8 @@ public partial class McpClientService(
         if (!server.Enabled)
         {
             return ToolTextOutcome.Complete(
-                $"Erro: servidor MCP '{server.Name}' está desabilitado.");
+                $"Erro: servidor MCP '{server.Name}' está desabilitado.",
+                "mcp_server_disabled");
         }
 
         // Policies admin (SPEC-20261018-policies-admin RF-004): hard-deny
@@ -228,7 +239,9 @@ public partial class McpClientService(
             {
                 var uri = args.TryGetValue("uri", out var u) ? u?.ToString() : null;
                 return string.IsNullOrWhiteSpace(uri)
-                    ? ToolTextOutcome.Complete("Erro: argumento 'uri' é obrigatório.")
+                    ? ToolTextOutcome.Complete(
+                        "Erro: argumento 'uri' é obrigatório.",
+                        "tool_arguments_invalid", errorRetryable: true)
                     : await ReadResourceCoreAsync(client, uri, timeout.Token);
             }
 
@@ -236,18 +249,31 @@ public partial class McpClientService(
                 toolName, args, progress: null, cancellationToken: timeout.Token);
 
             var text = SerializeResult(result);
-            var finalText = result.IsError is true ? $"Erro: {text}" : text;
-            return ToolTextOutcome.Bounded(finalText, MaxOutputChars);
+            var isError = result.IsError is true;
+            var finalText = isError ? $"Erro: {text}" : text;
+            return ToolTextOutcome.Bounded(
+                finalText, MaxOutputChars, isError ? "mcp_tool_error" : null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return ToolTextOutcome.Complete(
-                $"Erro: timeout de {Timeout.TotalSeconds}s ao executar a tool no servidor MCP.");
+                $"Erro: timeout de {Timeout.TotalSeconds}s ao executar a tool no servidor MCP.",
+                "tool_timeout", errorRetryable: true);
         }
-        catch (HttpRequestException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
-        catch (JsonException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
-        catch (InvalidOperationException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
-        catch (ModelContextProtocol.McpException ex) { return ToolTextOutcome.Complete($"Erro ao executar a tool MCP '{toolName}': {ex.Message}"); }
+        catch (HttpRequestException ex)
+        {
+            return ToolTextOutcome.Complete(
+                $"Erro ao executar a tool MCP '{toolName}': {ex.Message}",
+                "tool_upstream_error", errorRetryable: true);
+        }
+        catch (Exception ex) when (ex is JsonException
+            or InvalidOperationException
+            or ModelContextProtocol.McpException)
+        {
+            return ToolTextOutcome.Complete(
+                $"Erro ao executar a tool MCP '{toolName}': {ex.Message}",
+                "mcp_protocol_error");
+        }
     }
 
     /// <summary>Nome da tool virtual de leitura de resources (RF-003).</summary>

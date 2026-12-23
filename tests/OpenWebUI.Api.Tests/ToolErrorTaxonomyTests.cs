@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using OpenWebUI.Domain;
@@ -9,8 +10,9 @@ using OpenWebUI.Infrastructure.Services;
 namespace OpenWebUI.Api.Tests;
 
 /// <summary>
-/// SPEC-20261223-tool-error-taxonomy: erros locais do executor carregam
-/// classificação machine-readable sem depender do texto visível ao modelo.
+/// SPEC-20261223-tool-error-taxonomy e SPEC-20261223-mcp-python-error-taxonomy:
+/// erros do executor/MCP/Python carregam classificação machine-readable sem
+/// depender do texto visível ao modelo.
 /// </summary>
 [TestFixture]
 public sealed class ToolErrorTaxonomyTests
@@ -46,7 +48,11 @@ public sealed class ToolErrorTaxonomyTests
         }
     }
 
-    private ToolExecutor NewExecutor(HttpMessageHandler? handler = null)
+    private ToolExecutor NewExecutor(
+        HttpMessageHandler? handler = null,
+        IConfiguration? pythonConfiguration = null,
+        TimeSpan? mcpTimeout = null,
+        TimeSpan? pythonTimeout = null)
     {
         return new ToolExecutor(
             _db,
@@ -55,8 +61,14 @@ public sealed class ToolErrorTaxonomyTests
                 {
                     Content = new StringContent("ok"),
                 })),
-            new PythonToolExecutor(new ConfigurationBuilder().Build()),
-            new McpClientService(_db, TestCache.Create()),
+            pythonTimeout is { } pyTimeout
+                ? new PythonToolExecutor(
+                    pythonConfiguration ?? new ConfigurationBuilder().Build(), pyTimeout)
+                : new PythonToolExecutor(
+                    pythonConfiguration ?? new ConfigurationBuilder().Build()),
+            mcpTimeout is { } timeout
+                ? new McpClientService(_db, TestCache.Create(), timeout)
+                : new McpClientService(_db, TestCache.Create()),
             new BuiltinToolRegistry([], new ConfigurationBuilder().Build()),
             new ConfigService(_db, TestCache.Create()));
     }
@@ -72,13 +84,51 @@ public sealed class ToolErrorTaxonomyTests
         Enabled = true,
     };
 
+    private static McpServer NewMcpServer(bool enabled = true) => new()
+    {
+        Id = "s1",
+        UserId = "u1",
+        Name = "alpha",
+        Transport = "http",
+        Url = "http://localhost:9/mcp",
+        Enabled = enabled,
+    };
+
+    private async Task<Tool> SeedFakeMcpToolAsync(
+        FakeMcpServer fake, string toolName, bool includeToken = true)
+    {
+        var server = NewMcpServer();
+        server.Url = fake.Url;
+        if (includeToken)
+        {
+            server.HeadersJson = "{\"X-Token\":\"segredo\"}";
+        }
+        _db.McpServers.Add(server);
+        await _db.SaveChangesAsync();
+        var tool = HttpTool(toolName);
+        tool.Url = $"mcp://s1/{toolName}";
+        return tool;
+    }
+
+    private static IConfiguration PythonConfig(string pythonPath) =>
+        new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["PYTHON_PATH"] = pythonPath }).Build();
+
+    private static bool HasPython() =>
+        Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator)
+            .Any(dir => File.Exists(Path.Join(dir, "python3"))
+                || File.Exists(Path.Join(dir, "python3.exe")));
+
     private static void AssertError(
         ToolExecutionOutcome outcome, string code, bool retryable)
     {
         Assert.That(outcome.Result, Is.Not.Null);
         var meta = outcome.Result!.Value;
+        var metadataNames = meta.EnumerateObject().Select(p => p.Name).ToArray();
         Assert.Multiple(() =>
         {
+            // RF-005/AC-07: nunca vaza texto/args/URL/output na metadata.
+            Assert.That(metadataNames, Is.EquivalentTo(["errorCode", "errorRetryable"]));
             Assert.That(meta.GetProperty("errorCode").GetString(), Is.EqualTo(code));
             Assert.That(meta.GetProperty("errorRetryable").GetBoolean(), Is.EqualTo(retryable));
         });
@@ -141,6 +191,231 @@ public sealed class ToolErrorTaxonomyTests
     }
 
     [Test]
+    public async Task Executor_ServidorMcpDesabilitado_ClassificaMcpServerDisabled()
+    {
+        // Covers RF-003/AC-06: servidor MCP desabilitado vira erro canônico não retryable.
+        var server = NewMcpServer(enabled: false);
+        _db.McpServers.Add(server);
+        await _db.SaveChangesAsync();
+        var tool = HttpTool("run");
+        tool.Url = "mcp://s1/run";
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "run", "{}", CancellationToken.None);
+
+        AssertError(outcome, "mcp_server_disabled", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_McpFalhaHttp_ClassificaToolUpstreamError()
+    {
+        // Covers RF-003: falha de transporte/rede MCP é retryable.
+        _db.McpServers.Add(NewMcpServer());
+        await _db.SaveChangesAsync();
+        var tool = HttpTool("echo");
+        tool.Url = "mcp://s1/echo";
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "echo", "{}", CancellationToken.None);
+
+        AssertError(outcome, "tool_upstream_error", retryable: true);
+    }
+
+    [Test]
+    public async Task Executor_McpErroProtocolo_ClassificaMcpProtocolError()
+    {
+        // Covers RF-003: erro JSON-RPC/cliente MCP não é retryable.
+        using var fake = new FakeMcpServer();
+        fake.Start();
+        var tool = await SeedFakeMcpToolAsync(fake, "echo", includeToken: false);
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "echo", "{}", CancellationToken.None);
+
+        AssertError(outcome, "mcp_protocol_error", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_McpTimeoutLocal_ClassificaToolTimeout()
+    {
+        // Covers RF-003: timeout local sem cancelamento externo é retryable.
+        using var silent = new SilentTcpServer();
+        var server = NewMcpServer();
+        server.Url = $"http://127.0.0.1:{silent.Port}/mcp";
+        _db.McpServers.Add(server);
+        await _db.SaveChangesAsync();
+        var tool = HttpTool("echo");
+        tool.Url = "mcp://s1/echo";
+        var outcome = await NewExecutor(
+            mcpTimeout: TimeSpan.FromMilliseconds(100)).ExecuteAsync(
+            [tool], "echo", "{}", CancellationToken.None);
+
+        AssertError(outcome, "tool_timeout", retryable: true);
+    }
+
+    [Test]
+    public async Task Executor_McpSucesso_NaoInventaErro()
+    {
+        // Covers RF-001/RF-005: resultado MCP normal não ganha runtime.error.
+        using var fake = new FakeMcpServer();
+        fake.Start();
+        var tool = await SeedFakeMcpToolAsync(fake, "echo");
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "echo", "{\"msg\":\"ok\"}", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Result, Is.Null);
+            Assert.That(outcome.Text, Is.EqualTo("echo:ok"));
+        });
+    }
+
+    [Test]
+    public async Task Executor_ReadResourceSemUri_ClassificaToolArgumentsInvalid()
+    {
+        // Covers RF-003/AC-05: argumento obrigatório ausente é retryable.
+        using var fake = new FakeMcpServer();
+        fake.Start();
+        var tool = await SeedFakeMcpToolAsync(fake, "read_resource");
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "read_resource", "{}", CancellationToken.None);
+
+        AssertError(outcome, "tool_arguments_invalid", retryable: true);
+    }
+
+    [Test]
+    public async Task Executor_McpIsError_ClassificaMcpToolError()
+    {
+        // Covers RF-003/AC-04: IsError da tool remota é erro não retryable.
+        using var fake = new FakeMcpServer();
+        fake.Start();
+        var tool = await SeedFakeMcpToolAsync(fake, "boom");
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "boom", "{}", CancellationToken.None);
+
+        AssertError(outcome, "mcp_tool_error", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_PythonException_ClassificaPythonToolError()
+    {
+        // Covers RF-004/AC-01: exceção da tool Python vira erro canônico não retryable.
+        if (!HasPython())
+        {
+            Assert.Ignore("python3 não disponível no ambiente.");
+        }
+        var tool = HttpTool("python_tool");
+        tool.Code = """
+            class Tools:
+                def python_tool(self):
+                    raise ValueError("falhou de propósito")
+            """;
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "python_tool", "{}", CancellationToken.None);
+
+        AssertError(outcome, "python_tool_error", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_PythonInterpretadorAusente_ClassificaInterpreterMissing()
+    {
+        // Covers RF-004/AC-02: executável inexistente não é retryable.
+        var missing = Path.Join(_root, "python-inexistente");
+        var tool = HttpTool("python_tool");
+        tool.Code = "class Tools:\n    def python_tool(self): return \"ok\"";
+        var outcome = await NewExecutor(
+            pythonConfiguration: PythonConfig(missing)).ExecuteAsync(
+            [tool], "python_tool", "{}", CancellationToken.None);
+
+        AssertError(outcome, "python_interpreter_missing", retryable: false);
+        Assert.That(outcome.Text, Is.EqualTo(
+            $"Erro: interpretador Python '{missing}' não encontrado."));
+    }
+
+    [Test]
+    public async Task Executor_PythonSemResultado_ClassificaPythonToolError()
+    {
+        // Covers RF-004/AC-03: processo sem resultado marcado é erro da tool.
+        if (!File.Exists("/bin/true"))
+        {
+            Assert.Ignore("/bin/true não disponível no ambiente.");
+        }
+        var tool = HttpTool("python_tool");
+        tool.Code = "class Tools:\n    def python_tool(self): return \"ok\"";
+        var outcome = await NewExecutor(
+            pythonConfiguration: PythonConfig("/bin/true")).ExecuteAsync(
+            [tool], "python_tool", "{}", CancellationToken.None);
+
+        AssertError(outcome, "python_tool_error", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_PythonTimeoutLocal_ClassificaToolTimeout()
+    {
+        // Covers RF-004: timeout local sem cancelamento externo é retryable.
+        if (!HasPython())
+        {
+            Assert.Ignore("python3 não disponível no ambiente.");
+        }
+        var tool = HttpTool("python_tool");
+        tool.Code = """
+            import time
+            class Tools:
+                def python_tool(self):
+                    time.sleep(2)
+                    return "ok"
+            """;
+        var outcome = await NewExecutor(
+            pythonTimeout: TimeSpan.FromMilliseconds(100)).ExecuteAsync(
+            [tool], "python_tool", "{}", CancellationToken.None);
+
+        AssertError(outcome, "tool_timeout", retryable: true);
+    }
+
+    [Test]
+    public async Task Executor_PythonResultadoInvalido_ClassificaPythonInvalidResult()
+    {
+        // Covers RF-004: JSON inválido no resultado marcado não é retryable.
+        if (!HasPython())
+        {
+            Assert.Ignore("python3 não disponível no ambiente.");
+        }
+        var tool = HttpTool("python_tool");
+        tool.Code = """
+            import json
+            json.dumps = lambda *args, **kwargs: "json-invalido"
+            class Tools:
+                def python_tool(self):
+                    return "ok"
+            """;
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "python_tool", "{}", CancellationToken.None);
+
+        AssertError(outcome, "python_invalid_result", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_PythonSucessoComecandoComErro_NaoInventaErro()
+    {
+        // Covers RF-004 edge: texto normal iniciado por "Erro" continua sucesso.
+        if (!HasPython())
+        {
+            Assert.Ignore("python3 não disponível no ambiente.");
+        }
+        var tool = HttpTool("python_tool");
+        tool.Code = """
+            class Tools:
+                def python_tool(self):
+                    return "Erro aparente, mas sucesso"
+            """;
+        var outcome = await NewExecutor().ExecuteAsync(
+            [tool], "python_tool", "{}", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Result, Is.Null);
+            Assert.That(outcome.Text, Is.EqualTo("Erro aparente, mas sucesso"));
+        });
+    }
+
+    [Test]
     public async Task Executor_ServidorMcpAusente_ClassificaMcpServerMissing()
     {
         // Covers RF-003: servidor MCP removido não é retryable.
@@ -172,6 +447,64 @@ public sealed class ToolErrorTaxonomyTests
             new BuiltinToolContext("u1", "c1", "r1", _root, _root), CancellationToken.None);
 
         AssertError(outcome, "unknown_builtin_tool", retryable: false);
+    }
+
+    private sealed class SilentTcpServer : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _stop = new();
+        private readonly List<TcpClient> _clients = [];
+
+        public SilentTcpServer()
+        {
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _ = Task.Run(AcceptAsync);
+        }
+
+        public int Port { get; }
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                    lock (_clients)
+                    {
+                        _clients.Add(client);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Encerramento esperado do fixture.
+            }
+            catch (SocketException)
+            {
+                // Listener parado durante o Dispose.
+            }
+            catch (ObjectDisposedException)
+            {
+                // Listener parado durante o Dispose.
+            }
+        }
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _listener.Stop();
+            lock (_clients)
+            {
+                foreach (var client in _clients)
+                {
+                    client.Dispose();
+                }
+                _clients.Clear();
+            }
+            _stop.Dispose();
+        }
     }
 
     private sealed class StaticHandler(

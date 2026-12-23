@@ -182,6 +182,7 @@ public class ToolExecutor(
             var python = await pythonExecutor.ExecuteDetailedAsync(
                 tool, functionName, argumentsJson, ct);
             return new(python.Text,
+                Result: OutcomeErrorMetadata(python),
                 OutputTruncated: python.OutputTruncated,
                 OriginalOutputChars: python.OriginalOutputChars);
         }
@@ -198,6 +199,7 @@ public class ToolExecutor(
             var mcpOutcome = await mcp.CallToolDetailedAsync(
                 server, mcpTarget.ToolName, argumentsJson, ct);
             return new(mcpOutcome.Text,
+                Result: OutcomeErrorMetadata(mcpOutcome),
                 OutputTruncated: mcpOutcome.OutputTruncated,
                 OriginalOutputChars: mcpOutcome.OriginalOutputChars);
         }
@@ -370,6 +372,11 @@ public class ToolExecutor(
                 OutputTruncated: false);
         }
     }
+
+    private static JsonElement? OutcomeErrorMetadata(ToolTextOutcome outcome) =>
+        outcome.ErrorCode is null
+            ? null
+            : ErrorMetadata(outcome.ErrorCode, outcome.ErrorRetryable);
 
     private static JsonElement ErrorMetadata(string code, bool retryable) =>
         JsonSerializer.SerializeToElement(new
