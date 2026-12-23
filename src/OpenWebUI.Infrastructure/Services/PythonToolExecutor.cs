@@ -19,7 +19,17 @@ namespace OpenWebUI.Infrastructure.Services;
 /// </summary>
 public class PythonToolExecutor(IConfiguration configuration)
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
+    private readonly TimeSpan? _operationTimeout;
+
+    private TimeSpan Timeout => _operationTimeout ?? DefaultTimeout;
+
+    /// <summary>Construtor com timeout curto para testes internos do comportamento local.</summary>
+    internal PythonToolExecutor(IConfiguration configuration, TimeSpan operationTimeout)
+        : this(configuration)
+    {
+        _operationTimeout = operationTimeout;
+    }
     private const int MaxOutputChars = 4000;
     private const string Marker = "__OWUI_RESULT__";
 
@@ -119,7 +129,8 @@ __owui_main__()
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
         {
             return ToolTextOutcome.Complete(
-                $"Erro: interpretador Python '{PythonPath()}' não encontrado.");
+                $"Erro: interpretador Python '{PythonPath()}' não encontrado.",
+                "python_interpreter_missing");
         }
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
@@ -146,7 +157,8 @@ __owui_main__()
         {
             KillTree(process);
             return ToolTextOutcome.Complete(
-                $"Erro: tool '{functionName}' excedeu o tempo limite de {Timeout.TotalSeconds}s.");
+                $"Erro: tool '{functionName}' excedeu o tempo limite de {Timeout.TotalSeconds}s.",
+                "tool_timeout", errorRetryable: true);
         }
         catch (OperationCanceledException)
         {
@@ -156,12 +168,13 @@ __owui_main__()
 
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
+        var parsed = ParseResult(functionName, stdout, stderr, process.ExitCode);
         return ToolTextOutcome.Bounded(
-            ParseResult(functionName, stdout, stderr, process.ExitCode), MaxOutputChars);
+            parsed.Text, MaxOutputChars, parsed.ErrorCode);
     }
 
     /// <summary>Extrai a linha marcada do stdout e interpreta o resultado.</summary>
-    private static string ParseResult(string functionName, string stdout, string stderr, int exitCode)
+    private static ParsedResult ParseResult(string functionName, string stdout, string stderr, int exitCode)
     {
         var marked = stdout.Split('\n')
             .Select(l => l.TrimEnd('\r'))
@@ -169,9 +182,10 @@ __owui_main__()
         if (marked is null)
         {
             var detail = stderr.Trim();
-            return string.IsNullOrEmpty(detail)
+            var text = string.IsNullOrEmpty(detail)
                 ? $"Erro: tool '{functionName}' terminou com código {exitCode} sem resultado."
                 : $"Erro na tool '{functionName}': {detail}";
+            return new ParsedResult(text, "python_tool_error");
         }
 
         try
@@ -180,19 +194,25 @@ __owui_main__()
             var root = doc.RootElement;
             if (root.TryGetProperty("error", out var error))
             {
-                return $"Erro na tool '{functionName}': {error.GetString()}";
+                return new ParsedResult(
+                    $"Erro na tool '{functionName}': {error.GetString()}",
+                    "python_tool_error");
             }
             var result = root.GetProperty("result");
             var text = result.ValueKind == JsonValueKind.String
                 ? result.GetString() ?? string.Empty
                 : result.GetRawText();
-            return text;
+            return new ParsedResult(text);
         }
         catch (JsonException)
         {
-            return $"Erro: resultado inválido da tool '{functionName}'.";
+            return new ParsedResult(
+                $"Erro: resultado inválido da tool '{functionName}'.",
+                "python_invalid_result");
         }
     }
+
+    private sealed record ParsedResult(string Text, string? ErrorCode = null);
 
     /// <summary>
     /// Interrompe tree.

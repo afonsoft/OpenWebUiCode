@@ -98,10 +98,13 @@ Central argument validation maps `validationError`/`reason` to
 `runtime.error.code`, including `tool_arguments_invalid`. Local executor
 failures also classify `tool_not_found`, `missing_execution_context`,
 `unknown_builtin_tool`, `mcp_server_missing`, `tool_upstream_error`,
-`tool_timeout`, or `tool_cancelled` when that exact cause is proven. MCP/python
-failures, builtin refusals, and approval/policy denials that do not yet carry
-proven reason codes intentionally omit `runtime.error` rather than inventing a
-classification.
+`tool_timeout`, or `tool_cancelled` when that exact cause is proven. Proven
+MCP/python failures classify `mcp_server_disabled`, `tool_arguments_invalid`,
+`mcp_tool_error`, `mcp_protocol_error`, `python_interpreter_missing`,
+`python_tool_error`, or `python_invalid_result`; `tool_upstream_error` and
+`tool_timeout` also cover MCP/Python transport failures and local timeouts.
+Builtin refusals and approval/policy denials that do not yet carry proven reason
+codes intentionally omit `runtime.error` rather than inventing a classification.
 
 MCP `tools/call`/`read_resource` and python tools compose the final
 model-visible text first and then apply their 4,000-character transport cap.
