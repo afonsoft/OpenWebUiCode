@@ -144,7 +144,13 @@ one extra pull request in the GitHub API and returns at most 30, reporting
 exact `count`/`truncated` for the first page; `gh_view` reports
 `truncated`/`originalBodyChars` when the pull request body exceeds 4,000
 characters; `gh_diff` preserves its existing `truncated`, and all three carry
-`partialResult=true` because they are semantically partial. These counters are
+`partialResult=true` because they are semantically partial. `run_result` reports
+`partialResult=true` plus exact `truncated` accounting for the child-run text it
+caps at 6,000 characters: exactly 6,000 characters is non-truncated, while a
+longer legacy completion, valid canonical structured JSON, or permissive
+invalid original output reports `originalOutputChars`. Strict validation
+failures, running/pending runs, and failed runs do not invent positive
+truncation; a valid `structured_output` payload remains complete. These counters are
 numeric metadata only; they do not expose command output, URLs, file contents,
 symbols, diagnostics, or secrets, and they do not change the model-visible
 text or any existing cap.
