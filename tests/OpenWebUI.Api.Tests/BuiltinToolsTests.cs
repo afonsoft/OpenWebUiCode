@@ -4223,7 +4223,7 @@ public class BuiltinToolsTests
 
             var tools = await executor.LoadEnabledAsync("u1", ["builtin:invalid_original_chars"]);
             var outcome = await executor.ExecuteAsync(tools, "builtin_invalid_original_chars",
-                "{}", Ctx(), default);
+                "{}", Ctx());
 
             Assert.Multiple(() =>
             {
@@ -4242,7 +4242,7 @@ public class BuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workspace, "lote-curto.txt"), "ok\n");
         var result = await NewFileRead().ExecuteAsync(
             Args("""{"paths":[{"path":"lote-longo.txt","limit":400},{"path":"lote-curto.txt"}]}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
 
         var meta = ResultMetadata(result);
         Assert.Multiple(() =>
@@ -4274,7 +4274,7 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:file_read"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_file_read",
-            "{\"path\":\"parcial-grande.txt\",\"limit\":400}", Ctx(), default);
+            "{\"path\":\"parcial-grande.txt\",\"limit\":400}", Ctx());
 
         Assert.Multiple(() =>
         {
@@ -4304,7 +4304,7 @@ public class BuiltinToolsTests
         }
         var tool = new MemoryReflectBuiltinTool(NewDb(), Repos());
         var r = await tool.ExecuteAsync(Args("""{"scope":"global"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r.Text, Does.Contain("2 entradas"));
@@ -4320,7 +4320,7 @@ public class BuiltinToolsTests
     {
         var tool = new MemoryReflectBuiltinTool(NewDb(), Repos());
         var r = await tool.ExecuteAsync(
-            Args("""{"scope":"repo"}"""), Ctx(), default);
+            Args("""{"scope":"repo"}"""), Ctx(), CancellationToken.None);
         Assert.That(r.Text, Does.Contain("nada a refletir"));
     }
 
@@ -4359,7 +4359,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"resuma","wait":false,"output_schema":{{StructuredSchemaJson}},"schema_mode":"strict"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
         using var db = NewDb();
@@ -4386,7 +4386,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"output_schema":{"type":"object","properties":{"x":{"const":1}}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         using var db = NewDb();
         Assert.Multiple(() =>
         {
@@ -4412,7 +4412,7 @@ public class BuiltinToolsTests
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-structured","output_schema":{{StructuredSchemaJson}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
         using var db = NewDb();
@@ -4436,7 +4436,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var pending = NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"resuma","wait":true,"output_schema":{{StructuredSchemaJson}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
         while (!_fakeDispatcher.Enqueued.Any() && DateTimeOffset.UtcNow < deadline)
         {
@@ -4472,7 +4472,7 @@ public class BuiltinToolsTests
             "rs-valid", """{"summary":"ok"}""", "strict");
         var res = await new RunResultBuiltinTool(
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
@@ -4502,7 +4502,7 @@ public class BuiltinToolsTests
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
         var first = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var firstPayload = JsonSerializer.SerializeToElement(first.Result);
         Assert.Multiple(() =>
         {
@@ -4540,7 +4540,7 @@ public class BuiltinToolsTests
         }
 
         var second = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(second.Result);
         Assert.Multiple(() =>
         {
@@ -4558,10 +4558,10 @@ public class BuiltinToolsTests
         var run = SeedStructuredRun("rs-race", "prosa inválida", "strict");
         var calls = Enumerable.Range(0, 2).Select(_ =>
             new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-                .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default));
+                .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None));
         await Task.WhenAll(calls);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.Multiple(() =>
         {
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
@@ -4577,9 +4577,9 @@ public class BuiltinToolsTests
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
         await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var retryId = _fakeDispatcher.Enqueued[0];
-        using (var db = NewDb())
+        await using (var db = NewDb())
         {
             var retry = db.ChatRuns.Single(r => r.Id == retryId);
             retry.Status = ChatRunStatus.Completed;
@@ -4588,7 +4588,7 @@ public class BuiltinToolsTests
         }
 
         var res = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
@@ -4606,7 +4606,7 @@ public class BuiltinToolsTests
         var run = await SeedRunAsync(ChatRunStatus.Completed, content: "texto legado");
         var res = await new RunResultBuiltinTool(
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
