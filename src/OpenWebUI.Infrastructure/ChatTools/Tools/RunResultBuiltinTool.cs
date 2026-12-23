@@ -116,11 +116,18 @@ public sealed class RunResultBuiltinTool(
     private static BuiltinToolResult LegacyResult(
         RunSnapshot run, bool hasChanges, string reviewHint)
     {
-        var payload = new
+        var payload = new Dictionary<string, object?>
         {
-            runId = run.Id, chatId = run.ChatId, status = run.Status,
-            hasWorktreeChanges = hasChanges,
+            ["runId"] = run.Id,
+            ["chatId"] = run.ChatId,
+            ["status"] = run.Status,
+            ["hasWorktreeChanges"] = hasChanges,
         };
+        if (run.Status == ChatRunStatus.Completed)
+        {
+            AddOutputAccounting(payload, run.PartialContent ?? "(sem conteúdo)");
+        }
+
         return run.Status switch
         {
             ChatRunStatus.Completed => new BuiltinToolResult(
@@ -178,8 +185,10 @@ public sealed class RunResultBuiltinTool(
             {
                 var validPayload = Payload(initial, current, hasChanges,
                     validation.Output, "valid", null, contract.Mode);
+                var canonicalJson = validation.CanonicalJson ?? "{}";
+                AddOutputAccounting(validPayload, canonicalJson);
                 return new BuiltinToolResult(
-                    Truncate(validation.CanonicalJson ?? "{}", MaxResultChars)
+                    Truncate(canonicalJson, MaxResultChars)
                         + reviewHint,
                     validPayload);
             }
@@ -201,10 +210,18 @@ public sealed class RunResultBuiltinTool(
 
             var invalidPayload = Payload(initial, current, hasChanges,
                 null, "invalid", validation.Error, contract.Mode);
-            var invalidText = contract.Mode == StructuredOutput.Strict
-                ? $"Structured output validation failed: {validation.Error}"
-                : $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
+            string invalidText;
+            if (contract.Mode == StructuredOutput.Strict)
+            {
+                invalidText = $"Structured output validation failed: {validation.Error}";
+            }
+            else
+            {
+                AddOutputAccounting(invalidPayload, firstInvalidOutput);
+                invalidText = $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
                     + $"⚠️ structured output validation failed: {validation.Error}";
+            }
+
             return new BuiltinToolResult(invalidText + reviewHint, invalidPayload);
         }
 
@@ -216,23 +233,39 @@ public sealed class RunResultBuiltinTool(
     }
 
     /// <summary>
-    /// Retorna carga de o item.
+    /// Retorna o payload estruturado da colheita.
     /// </summary>
-    private static object Payload(
+    private static Dictionary<string, object?> Payload(
         RunSnapshot original, RunSnapshot outputRun, bool hasChanges,
         object? structuredOutput, string validationStatus,
-        string? validationError, string schemaMode) => new
+        string? validationError, string schemaMode) => new()
         {
-            runId = original.Id,
-            chatId = original.ChatId,
-            status = outputRun.Status,
-            outputRunId = outputRun.Id,
-            hasWorktreeChanges = hasChanges,
-            structured_output = structuredOutput,
-            validation_status = validationStatus,
-            validation_error = validationError,
-            schema_mode = schemaMode,
+            ["runId"] = original.Id,
+            ["chatId"] = original.ChatId,
+            ["status"] = outputRun.Status,
+            ["outputRunId"] = outputRun.Id,
+            ["hasWorktreeChanges"] = hasChanges,
+            ["structured_output"] = structuredOutput,
+            ["validation_status"] = validationStatus,
+            ["validation_error"] = validationError,
+            ["schema_mode"] = schemaMode,
         };
+
+    /// <summary>
+    /// Registra contabilidade do cap interno sem copiar o conteúdo.
+    /// </summary>
+    private static void AddOutputAccounting(
+        IDictionary<string, object?> payload, string output)
+    {
+        var truncated = output.Length > MaxResultChars;
+        payload["truncated"] = truncated;
+        if (truncated)
+        {
+            payload["originalOutputChars"] = output.Length;
+        }
+
+        payload["partialResult"] = true;
+    }
 
     private sealed record RunSnapshot(
         string Id, string ChatId, string Status,

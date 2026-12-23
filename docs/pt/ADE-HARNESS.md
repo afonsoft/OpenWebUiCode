@@ -144,8 +144,14 @@ sonda um PR adicional na API do GitHub e retorna no máximo 30, reportando
 `count`/`truncated` exatos para a primeira página; `gh_view` reporta
 `truncated`/`originalBodyChars` quando o corpo do PR excede 4.000 caracteres;
 `gh_diff` preserva seu `truncated` existente e todos os três carregam
-`partialResult=true` por serem semanticamente parciais. Esses
-contadores são apenas metadata numérica: não
+`partialResult=true` por serem semanticamente parciais. `run_result` informa
+`partialResult=true` e contabilidade exata de `truncated` para o texto da run
+filha limitado em 6.000 caracteres: exatamente 6.000 caracteres não é
+truncamento, enquanto uma conclusão legada maior, JSON estruturado canônico
+válido ou output original inválido permissivo reporta `originalOutputChars`.
+Falhas strict de validação, runs running/pendentes e runs failed não inventam
+truncamento positivo; um payload `structured_output` válido permanece completo.
+Esses contadores são apenas metadata numérica: não
 expõem output de comando, URLs, conteúdo de arquivos, símbolos, diagnostics
 ou secrets, e não mudam o texto visível ao modelo nem nenhum cap existente.
 
