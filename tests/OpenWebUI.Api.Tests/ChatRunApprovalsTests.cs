@@ -29,6 +29,28 @@ public class ChatRunApprovalsTests
         return await wait;
     }
 
+    /// <summary>AC RF-002: a task devolvida já sai com a pendência registrada, permitindo publicar antes de aguardar.</summary>
+    [Test]
+    public async Task WaitAsync_TaskDevolvida_JaTemPendenciaRegistrada()
+    {
+        var approvals = new ChatRunApprovals();
+
+        var wait = approvals.WaitAsync("r1", "c1", "k1", "shell",
+            CancellationToken.None, askedPayload: Approval("k1"));
+
+        Assert.That(approvals.IsPending("r1", "k1"), Is.True,
+            "o evento só pode ser publicado depois deste registro síncrono");
+        Assert.That(approvals.Resolve("r1", "c1", "k1",
+            approved: true, remember: false), Is.True);
+        var result = await wait;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Approved, Is.True);
+            Assert.That(approvals.IsPending("r1", "k1"), Is.False);
+        });
+    }
+
     [Test]
     public async Task Resolve_Reject_NegaIrmasDaMesmaChat()
     {

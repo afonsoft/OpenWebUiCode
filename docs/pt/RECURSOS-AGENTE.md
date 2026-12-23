@@ -643,6 +643,11 @@ texto do usuário, conteúdo de arquivos ou secrets. Falhas de validação, call
 expiradas/inexistentes, runs finalizadas e chamadas auto-aprovadas não geram
 essa auditoria.
 
+A pendência é registrada no servidor antes de `approval_asked`/`question_asked`
+ser publicado. Assim, uma decisão clicada imediatamente após o evento já
+encontra a call registrada e não cai num 404 falso por corrida de registro;
+timeout, cancelamento e remember seguem as mesmas regras.
+
 O endpoint de análise é read-only e escopado ao usuário:
 `GET /api/v1/permissions/prompt-suggestions?days=30&limit=10` (`days` 1–90,
 `limit` 1–20, no máximo 5.000 eventos recentes). Ele inspeciona apenas
