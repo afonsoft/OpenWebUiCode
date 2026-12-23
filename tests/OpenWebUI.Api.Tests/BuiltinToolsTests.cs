@@ -1879,9 +1879,9 @@ public class BuiltinToolsTests
     [Test]
     public async Task FileRead_PaginacaoMarcaTruncamentoEstruturalVerdadeiro()
     {
-        File.WriteAllLines(Path.Join(_workspace, "grande.txt"),
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "grande.txt"),
             Enumerable.Range(1, 401).Select(i => $"linha {i}"));
-        File.WriteAllLines(Path.Join(_workspace, "exato.txt"),
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "exato.txt"),
             Enumerable.Range(1, 400).Select(i => $"linha {i}"));
 
         var truncado = await NewFileRead().ExecuteAsync(
@@ -1996,7 +1996,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task FileRead_SinglePath_BackCompat()
     {
-        File.WriteAllLines(Path.Join(_workspace, "s.txt"),
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "s.txt"),
             Enumerable.Range(1, 10).Select(i => $"l{i}"));
         var r = await NewFileRead().ExecuteAsync(
             Args("{\"path\":\"s.txt\",\"offset\":2,\"limit\":3}"),
@@ -3459,7 +3459,7 @@ public class BuiltinToolsTests
     public async Task WorktreeMerge_Discard_RemoveSemAplicar()
     {
         var (repo, wtDir, wt) = await PrepararWorktreeDeRun("r-wt3");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "descartado\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "descartado\n");
 
         using var scope = _provider.CreateScope();
         var repos = scope.ServiceProvider
@@ -3481,7 +3481,7 @@ public class BuiltinToolsTests
     public async Task RunResult_RunComWorktreeDirty_SinalizaRevisaoPendente()
     {
         var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt4");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "pendente\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "pendente\n");
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
@@ -3497,7 +3497,7 @@ public class BuiltinToolsTests
     public async Task RunResult_RunComWorktreeCommitado_SinalizaRevisaoPendente()
     {
         var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt-commit-result");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "commitado\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "commitado\n");
         GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t", "add", "a.txt");
         GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t",
             "commit", "-m", "run changes");
@@ -4099,9 +4099,9 @@ public class BuiltinToolsTests
     [Test]
     public async Task FileRead_LotePropagaTruncamentoDosItens()
     {
-        File.WriteAllLines(Path.Join(_workspace, "lote-longo.txt"),
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "lote-longo.txt"),
             Enumerable.Range(1, 401).Select(i => $"L{i}"));
-        File.WriteAllText(Path.Join(_workspace, "lote-curto.txt"), "ok\n");
+        await File.WriteAllTextAsync(Path.Join(_workspace, "lote-curto.txt"), "ok\n");
         var result = await NewFileRead().ExecuteAsync(
             Args("""{"paths":[{"path":"lote-longo.txt","limit":400},{"path":"lote-curto.txt"}]}"""),
             Ctx(), default);
@@ -4119,7 +4119,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task Executor_FileReadParcialGrande_AindaPassaPeloBoundCentral()
     {
-        File.WriteAllLines(Path.Join(_workspace, "parcial-grande.txt"),
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "parcial-grande.txt"),
             Enumerable.Range(1, 401).Select(i => $"L{i:D4} " + new string('x', 180)));
         using var db = NewDb();
         var registry = new BuiltinToolRegistry(
