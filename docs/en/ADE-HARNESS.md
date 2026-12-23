@@ -256,6 +256,13 @@ binary/truncated patches or GitHub API failures degrade to the auditable
 summary-only path without deleting the artifact. The summary comment remains
 in either mode.
 
+Existing `pr-review` hooks can replace this configuration without recreating
+the webhook through `PUT /api/v1/hooks/{id}/inline-comments` (authenticated and
+owner-only). The body requires an explicit `inlineComments` value and may
+include `inlineMaxPerReview`/`inlineMaxPerFile`; hooks outside GitHub
+pr-review, caps outside the safe ceilings, or incomplete configuration return
+400 without a partial write, and disabling clears the persisted caps.
+
 When `securityReview` is enabled, the same root review run delegates the
 embedded canonical `security-review-orchestrator` for one additional
 standard-depth pass and merges verified findings into the same strict JSON

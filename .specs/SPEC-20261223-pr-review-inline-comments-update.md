@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797985000-pr-review-inline-comments-update` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -109,13 +109,13 @@ Responses:
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** hook `pr-review` existente sem opt-in **when** o dono envia PUT com `inlineComments=true` e caps válidos **then** retorna 200 e os três campos ficam persistidos.
-- [ ] **Given** hook com inline habilitado **when** o dono envia `inlineComments=false` sem caps **then** retorna 200, desabilita e limpa caps.
-- [ ] **Given** caps fora dos tetos ou caps com disabled **when** PUT é enviado **then** retorna 400 e o estado anterior permanece.
-- [ ] **Given** hook de outro usuário ou inexistente **when** PUT é enviado **then** retorna 404 sem vazar existência.
-- [ ] **Given** hook não `pr-review`/GitHub **when** PUT é enviado **then** retorna 400 sem escrita.
-- [ ] **Given** JSON malformado ou `inlineComments` ausente **when** PUT é enviado **then** retorna 400 sem escrita.
-- [ ] **Given** documentação pt/en **when** inspecionada **then** descreve o endpoint e seus erros.
+- [x] **Given** hook `pr-review` existente sem opt-in **when** o dono envia PUT com `inlineComments=true` e caps válidos **then** retorna 200 e os três campos ficam persistidos.
+- [x] **Given** hook com inline habilitado **when** o dono envia `inlineComments=false` sem caps **then** retorna 200, desabilita e limpa caps.
+- [x] **Given** caps fora dos tetos ou caps com disabled **when** PUT é enviado **then** retorna 400 e o estado anterior permanece.
+- [x] **Given** hook de outro usuário ou inexistente **when** PUT é enviado **then** retorna 404 sem vazar existência.
+- [x] **Given** hook não `pr-review`/GitHub **when** PUT é enviado **then** retorna 400 sem escrita.
+- [x] **Given** JSON malformado ou `inlineComments` ausente **when** PUT é enviado **then** retorna 400 sem escrita.
+- [x] **Given** documentação pt/en **when** inspecionada **then** descreve o endpoint e seus erros.
 
 **Edge cases:**
 
@@ -128,9 +128,9 @@ Responses:
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red tests:** adicionar testes de integração cobrindo RF-001…RF-004 e confirmar falha por endpoint ausente.
-- [ ] **T2 — Contract/endpoint:** adicionar request compartilhado e implementar PUT owner-only com validações.
-- [ ] **T3 — Docs:** documentar contrato/operação em pt-BR e en-US.
+- [x] **T1 — Red tests:** adicionar testes de integração cobrindo RF-001…RF-004 e confirmar falha por endpoint ausente.
+- [x] **T2 — Contract/endpoint:** adicionar request compartilhado e implementar PUT owner-only com validações.
+- [x] **T3 — Docs:** documentar contrato/operação em pt-BR e en-US.
 - [ ] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
@@ -150,10 +150,10 @@ Responses:
 
 ## 9. Definition of Done
 
-- [ ] Hook `pr-review` existente pode habilitar/desabilitar inline comments sem recriação.
-- [ ] Apenas o dono altera; hooks inelegíveis e configs inválidas falham sem escrita parcial.
-- [ ] Testes novos/atualizados verdes.
-- [ ] Documentação pt-BR/en-US atualizada.
+- [x] Hook `pr-review` existente pode habilitar/desabilitar inline comments sem recriação.
+- [x] Apenas o dono altera; hooks inelegíveis e configs inválidas falham sem escrita parcial.
+- [x] Testes novos/atualizados verdes.
+- [x] Documentação pt-BR/en-US atualizada.
 - [ ] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural/residual slice.

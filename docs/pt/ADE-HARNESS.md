@@ -254,6 +254,13 @@ publicados não são duplicados, e posições inválidas, patches binários/trun
 ou falhas da API do GitHub degradam para o caminho auditável de summary-only
 sem apagar o artifact. O comentário-resumo permanece nos dois modos.
 
+Hooks `pr-review` já existentes podem substituir essa configuração sem recriar
+o webhook por `PUT /api/v1/hooks/{id}/inline-comments` (autenticado e restrito
+ao dono). O body exige `inlineComments` explícito e pode informar
+`inlineMaxPerReview`/`inlineMaxPerFile`; hooks fora de GitHub/pr-review, caps
+fora dos tetos ou config incompleta retornam 400 sem escrita parcial, e
+desabilitar limpa os caps persistidos.
+
 Quando `securityReview` está habilitado, a mesma run raiz de review delega o
 `security-review-orchestrator` embedded canônico para uma passagem adicional
 em depth `standard` e integra os achados verificados ao mesmo objeto JSON

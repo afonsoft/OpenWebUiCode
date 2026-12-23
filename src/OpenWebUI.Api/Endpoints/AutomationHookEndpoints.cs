@@ -37,6 +37,7 @@ public static class AutomationHookEndpoints
 
         group.MapGet("/", ListAsync);
         group.MapPost("/", CreateAsync);
+        group.MapPut("/{id}/inline-comments", UpdateInlineCommentsAsync);
         group.MapDelete("/{id}", DeleteAsync);
         group.MapGet("/{id}/deliveries", ListDeliveriesAsync);
 
@@ -161,6 +162,80 @@ public static class AutomationHookEndpoints
         return Results.Ok(ToResponse(hook));
     }
 
+    /// <summary>
+    /// Substitui a configuração de inline comments de um hook pr-review do dono,
+    /// sem tocar no signing secret nem nos demais campos do hook.
+    /// </summary>
+    private static async Task<IResult> UpdateInlineCommentsAsync(
+        HttpContext http, AppDbContext db, string id, CancellationToken ct)
+    {
+        var user = await CurrentUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        AutomationHookInlineCommentsUpdateRequest? request;
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<AutomationHookInlineCommentsUpdateRequest>(
+                http.Request.Body, JsonOptions, ct);
+        }
+        catch (JsonException)
+        {
+            return Results.BadRequest(new { detail = "JSON da configuração inline inválido." });
+        }
+        if (request?.InlineComments is not { } inlineComments)
+        {
+            return Results.BadRequest(new { detail = "inlineComments é obrigatório." });
+        }
+
+        var hook = await db.AutomationHooks.FirstOrDefaultAsync(
+            h => h.Id == id && h.UserId == user.Id, ct);
+        if (hook is null)
+        {
+            return Results.NotFound();
+        }
+        if (!string.Equals(hook.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(hook.Provider, "github", StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "inlineComments pode ser alterado apenas em hooks github com pipeline 'pr-review'.",
+            });
+        }
+        if (!inlineComments
+            && (request.InlineMaxPerReview is not null || request.InlineMaxPerFile is not null))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "caps inline exigem inlineComments=true em pipeline 'pr-review'.",
+            });
+        }
+        if (IsInvalidInlineReviewCap(request.InlineMaxPerReview)
+            || IsInvalidInlineFileCap(request.InlineMaxPerFile))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "caps inline devem estar dentro dos tetos seguros "
+                    + $"({PrReviewInlineCommentService.HardMaxPerReview}/review, "
+                    + $"{PrReviewInlineCommentService.MaxPerFile}/arquivo).",
+            });
+        }
+
+        hook.InlineComments = inlineComments;
+        hook.InlineMaxPerReview = inlineComments ? request.InlineMaxPerReview : null;
+        hook.InlineMaxPerFile = inlineComments ? request.InlineMaxPerFile : null;
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ToResponse(hook));
+    }
+
+    private static bool IsInvalidInlineReviewCap(int? value) =>
+        value is < 1 or > PrReviewInlineCommentService.HardMaxPerReview;
+
+    private static bool IsInvalidInlineFileCap(int? value) =>
+        value is < 1 or > PrReviewInlineCommentService.MaxPerFile;
+
     /// <summary>Valida o contrato explícito da pipeline <c>pr-review</c> sem persistir dados.</summary>
     private static IResult? ValidatePipelineRequest(
         AutomationHookCreateRequest? request, string provider)
@@ -192,8 +267,8 @@ public static class AutomationHookEndpoints
                 detail = "caps inline exigem inlineComments=true em pipeline 'pr-review'.",
             });
         }
-        if (request.InlineMaxPerReview is < 1 or > PrReviewInlineCommentService.HardMaxPerReview
-            || request.InlineMaxPerFile is < 1 or > PrReviewInlineCommentService.MaxPerFile)
+        if (IsInvalidInlineReviewCap(request.InlineMaxPerReview)
+            || IsInvalidInlineFileCap(request.InlineMaxPerFile))
         {
             return Results.BadRequest(new
             {
