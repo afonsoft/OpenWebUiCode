@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797985000-pr-review-inline-comments-update` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -131,7 +131,7 @@ Responses:
 - [x] **T1 — Red tests:** adicionar testes de integração cobrindo RF-001…RF-004 e confirmar falha por endpoint ausente.
 - [x] **T2 — Contract/endpoint:** adicionar request compartilhado e implementar PUT owner-only com validações.
 - [x] **T3 — Docs:** documentar contrato/operação em pt-BR e en-US.
-- [ ] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
+- [x] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -154,9 +154,18 @@ Responses:
 - [x] Apenas o dono altera; hooks inelegíveis e configs inválidas falham sem escrita parcial.
 - [x] Testes novos/atualizados verdes.
 - [x] Documentação pt-BR/en-US atualizada.
-- [ ] CI/review verdes antes do merge.
+- [x] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural/residual slice.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1020 (commit squash `3e94ad62`): `PUT /api/v1/hooks/{id}/inline-comments` permite ao dono substituir a configuração inline completa de um hook GitHub `pr-review` existente, sem recriar o hook, rotacionar signing secret nem expor campos sensíveis.
+- O endpoint valida owner-only/404 opaco, exige `inlineComments` booleano no body, rejeita hooks inelegíveis e aplica os mesmos tetos de caps do create; desabilitar limpa os caps persistidos, e entradas inválidas retornam 400 sem escrita parcial.
+- Testes de integração adicionados em `tests/OpenWebUI.Api.Tests/AutomationHookPrReviewTests.cs`; documentação operacional/API bilíngue atualizada em `docs/pt/ADE-HARNESS.md`, `docs/en/ADE-HARNESS.md`, `docs/pt/api.md` e `docs/en/api.md`.
+- Validação antes do merge: build Release não incremental limpo, regressão focada do fixture 25/25 verde e guards CSS/a11y/i18n/SPEC/docs verdes. Devin Review reportou “No Issues Found” e Qodana ficou verde no PR.
+- Validação pós-merge da `main` `3e94ad62`: 26 checks com sucesso, 0 falhas e 1 skip esperado (`PR test policy`), incluindo `Tests + Coverage Gate (NUnit)`, Qodana, CodeQL, SonarQube, Docker, segurança e validação Blazor.
+- Permanecem fora por escopo: update genérico de hooks, UI de edição, migration/rotação de secret, mudança na publicação inline já entregue, eventos `APPROVE`/`REQUEST_CHANGES`, inline comments fora de GitHub `pr-review`, sandbox/outposts/remote execution e workflows/CI.
 
 ## Open Questions / Pending Ambiguity
 

@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797982885-approval-registration-race` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -105,7 +105,7 @@ Sem mudança de API externa. A alteração é interna: o contrato interno de esp
 - [x] **T2 — Registro síncrono:** ajustar `ChatRunApprovals.WaitAsync` para registrar a pendência antes de devolver a task, com limpeza em falha/cancelamento.
 - [x] **T3 — Executor:** iniciar a espera antes das publicações dos três gates sem mudar payloads.
 - [x] **T4 — Regression/docs:** rodar testes focados/existentes e atualizar documentação operacional pt/en.
-- [ ] **T5 — Validation/PR:** build Release, regressão focada, guards, PR e CI verdes.
+- [x] **T5 — Validation/PR:** build Release, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green-refactor; build Release limpo.
@@ -128,9 +128,18 @@ Sem mudança de API externa. A alteração é interna: o contrato interno de esp
 - [x] Timeout/cancelamento/reject-siblings/remember continuam compatíveis.
 - [x] Testes novos/atualizados verdes.
 - [x] Documentação pt-BR/en-US atualizada.
-- [ ] CI/review verdes antes do merge.
+- [x] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural slice.
+
+## Delivered
+
+- Implementação entregue na `main` pelo PR #1019 (commit squash `a3a26ac1`): `ChatRunApprovals.WaitAsync` registra a pendência sincronamente antes de devolver a task, e o executor inicia essa espera antes de publicar `approval_asked`/`question_asked` nos gates de tool, `plan_exit` e `ask_user`.
+- Uma decisão imediata agora encontra a pendência registrada e resolve a espera sem 404 falso; calls duplicadas continuam fail-closed, cancelamento/timeout limpa a pendência no caminho de saída, e reject-siblings/remember/polling preservam o comportamento existente.
+- Testes adicionados/atualizados em `tests/OpenWebUI.Api.Tests/ChatRunApprovalsTests.cs` e regressão integrada existente; documentação operacional bilíngue atualizada em `docs/pt/RECURSOS-AGENTE.md` e `docs/en/AGENT-FEATURES.md`.
+- Validação antes do merge: build Release não incremental limpo, regressão focada 26/26 verde e guards CSS/a11y/i18n/SPEC/docs verdes. Devin Review reportou “No Issues Found” e Qodana ficou verde no PR.
+- Validação pós-merge da `main` integrada `3e94ad62` (que contém `a3a26ac1`): 26 checks com sucesso, 0 falhas e 1 skip esperado (`PR test policy`), incluindo `Tests + Coverage Gate (NUnit)`, Qodana, CodeQL, SonarQube, Docker, segurança e validação Blazor.
+- Permanecem fora por escopo: mudança de endpoint/UX/payloads, persistência de pendências para restart, canonical event taxonomy/envelope, sandbox/outposts/remote execution e mudanças de workflows/CI.
 
 ## Open Questions / Pending Ambiguity
 
