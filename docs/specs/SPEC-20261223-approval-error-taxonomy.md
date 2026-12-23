@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/<timestamp>-approval-error-taxonomy` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -126,13 +126,13 @@ Não há endpoint novo nem mudança de contrato REST. A mudança é aditiva no p
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** um gate `Approved=false` com metadata estruturada **when** o pipeline publica o tool result **then** o resultado estruturado preserva somente os campos seguros e o envelope unificado emite `runtime.error` correspondente.
-- [ ] **Given** uma approval rejeitada explicitamente pelo dono **when** a espera resolve **then** a proveniência é `Rejected` e o gate produz `approval_denied` não retryable.
-- [ ] **Given** uma approval que expira sem decisão **when** o timeout interno curto de teste dispara **then** a proveniência é `Timeout` e o gate produz `approval_timeout` retryable.
-- [ ] **Given** uma approval cancelada pela run **when** a espera resolve **then** a proveniência é `Cancelled` e o gate produz `approval_cancelled` não retryable.
-- [ ] **Given** o preset `allow-readonly` bloqueando uma tool mutável **when** o gate decide **then** o resultado estruturado usa `permission_preset_denied` sem alterar o texto visível.
-- [ ] **Given** uma approval aprovada ou uma denial sem proveniência **when** o resultado é publicado **then** nenhum `runtime.error` é fabricado.
-- [ ] **Given** um caminho de integração de approval/preset coberto **when** o SSE emite `tool_result` **then** o código seguro aparece no payload estruturado e nenhum texto/motivo/args vazam na metadata.
+- [x] **Given** um gate `Approved=false` com metadata estruturada **when** o pipeline publica o tool result **then** o resultado estruturado preserva somente os campos seguros e o envelope unificado emite `runtime.error` correspondente.
+- [x] **Given** uma approval rejeitada explicitamente pelo dono **when** a espera resolve **then** a proveniência é `Rejected` e o gate produz `approval_denied` não retryable.
+- [x] **Given** uma approval que expira sem decisão **when** o timeout interno curto de teste dispara **then** a proveniência é `Timeout` e o gate produz `approval_timeout` retryable.
+- [x] **Given** uma approval cancelada pela run **when** a espera resolve **then** a proveniência é `Cancelled` e o gate produz `approval_cancelled` não retryable.
+- [x] **Given** o preset `allow-readonly` bloqueando uma tool mutável **when** o gate decide **then** o resultado estruturado usa `permission_preset_denied` sem alterar o texto visível.
+- [x] **Given** uma approval aprovada ou uma denial sem proveniência **when** o resultado é publicado **then** nenhum `runtime.error` é fabricado.
+- [x] **Given** um caminho de integração de approval/preset coberto **when** o SSE emite `tool_result` **then** o código seguro aparece no payload estruturado e nenhum texto/motivo/args vazam na metadata.
 
 **Edge cases:**
 
@@ -146,11 +146,11 @@ Não há endpoint novo nem mudança de contrato REST. A mudança é aditiva no p
 
 ## 7. Task Plan
 
-- [ ] **T1 — Discovery:** reler arquivos da seção 3 e mapear todos os construtores/usos de `ApprovalResult` e `ToolGateDecision.Deny`.
-- [ ] **T2 — Red unit/pipeline:** adicionar testes de proveniência e de propagação de metadata antes da implementação.
-- [ ] **T3 — Implementação:** adicionar proveniência, propagação e classificação de approval/preset sem alterar texto visível.
-- [ ] **T4 — Integração/documentação:** cobrir pelo menos um caminho SSE real ou integração equivalente; atualizar docs pt/en.
-- [ ] **T5 — Validation:** build Release `--no-incremental`, testes focados e regressões de approvals/pipeline, guards documentais/SPEC; abrir PR somente com validação local verde.
+- [x] **T1 — Discovery:** reler arquivos da seção 3 e mapear todos os construtores/usos de `ApprovalResult` e `ToolGateDecision.Deny`.
+- [x] **T2 — Red unit/pipeline:** adicionar testes de proveniência e de propagação de metadata antes da implementação.
+- [x] **T3 — Implementação:** adicionar proveniência, propagação e classificação de approval/preset sem alterar texto visível.
+- [x] **T4 — Integração/documentação:** cobrir pelo menos um caminho SSE real ou integração equivalente; atualizar docs pt/en.
+- [x] **T5 — Validation:** build Release `--no-incremental`, testes focados e regressões de approvals/pipeline, guards documentais/SPEC; abrir PR somente com validação local verde.
 
 **7.1 Validation strategy (.NET):**
 
@@ -170,15 +170,20 @@ Não há endpoint novo nem mudança de contrato REST. A mudança é aditiva no p
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os acceptance criteria cobertos por testes/validação.
-- [ ] Edge cases tratados.
-- [ ] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
-- [ ] Guards `check-spec-status` e `check-docs-parity` verdes.
-- [ ] Nenhum texto visível, timeout, retry behavior, UI, workflow, env var ou migration alterado fora do escopo.
-- [ ] Metadata não contém mensagem do dono, motivo, args, paths, comandos, output ou secrets.
+- [x] Todos os requisitos implementados.
+- [x] Todos os acceptance criteria cobertos por testes/validação.
+- [x] Edge cases tratados.
+- [x] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
+- [x] Guards `check-spec-status` e `check-docs-parity` verdes.
+- [x] Nenhum texto visível, timeout, retry behavior, UI, workflow, env var ou migration alterado fora do escopo.
+- [x] Metadata não contém mensagem do dono, motivo, args, paths, comandos, output ou secrets.
 
 **Next action after DoD is complete:** abrir PR verde, aguardar CI/Qodana/Devin Review, mergear somente se verde, validar a `main` pós-merge e arquivar a SPEC.
+
+## Delivered
+
+Entregue em [PR #1052](https://github.com/afonsoft/OpenWebUiCode/pull/1052) (`feat: classify approval tool errors`, mergeado com CI verde). Validação local antes do PR: build Release `--no-incremental` limpo e regressão focada 183/183 verde (`ProviderServiceTests`, `AgentModeE2ETests`, `ChatRunApprovalsTests`); após a correção test-only dos achados Qodana em `1f382707`, os 2 testes afetados permaneceram verdes. O branch terminou com 26 checks passando, 0 falhas e 2 skips, incluindo Qodana limpo; Devin Review reportou ausência de achados no commit revisado. A validação pós-merge da `main` integrada no commit `7dc914dcd07c42359b8ff757e4142bd6a3e851ed` terminou verde com 26 checks passando, 0 falhas e 1 skip, incluindo `Tests + Coverage Gate (NUnit)` e `Qodana Community for .NET`.
+
 
 ## Open Questions / Pending Ambiguity
 
