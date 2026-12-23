@@ -151,8 +151,11 @@ truncamento, enquanto uma conclusão legada maior, JSON estruturado canônico
 válido ou output original inválido permissivo reporta `originalOutputChars`.
 Falhas strict de validação, runs running/pendentes e runs failed não inventam
 truncamento positivo; um payload `structured_output` válido permanece completo.
-Esses contadores são apenas metadata numérica: não
-expõem output de comando, URLs, conteúdo de arquivos, símbolos, diagnostics
+`delegate_task` com `wait=true` aplica a mesma contabilidade ao conteúdo da run
+filha retornado sincronamente sob o mesmo cap; falhas strict de validação, runs
+failed e respostas de timeout/running igualmente omitem truncamento positivo
+inventado.
+Esses contadores são apenas metadata numérica: não expõem output de comando, URLs, conteúdo de arquivos, símbolos, diagnostics
 ou secrets, e não mudam o texto visível ao modelo nem nenhum cap existente.
 
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`

@@ -1160,7 +1160,7 @@ public sealed class DelegateTaskBuiltinTool(
     /// <summary>
     /// RF-E1 <c>resume_chat_id</c>: nova run num chat filho existente —
     /// subagente continuável que vê o próprio histórico. Alvo tem que ser
-    /// do mesmo usuário e (quando <paramref name="joinTeam"/>) entra no
+    /// do mesmo usuário e (quando <c>JoinTeam</c>) entra no
     /// team do chamador.
     /// </summary>
     private sealed record ResumeRequest(
@@ -1192,10 +1192,10 @@ public sealed class DelegateTaskBuiltinTool(
                 $"resume_chat_id '{resumeChatId}' não encontrado.");
         }
         var hasLiveRun = await db.ChatRuns.AnyAsync(
-            r => r.ChatId == target.Id
-                && (r.Status == ChatRunStatus.Queued
-                    || r.Status == ChatRunStatus.Running
-                    || r.Status == ChatRunStatus.Paused), ct);
+            candidate => candidate.ChatId == target.Id
+                && (candidate.Status == ChatRunStatus.Queued
+                    || candidate.Status == ChatRunStatus.Running
+                    || candidate.Status == ChatRunStatus.Paused), ct);
         if (hasLiveRun)
         {
             return new BuiltinToolResult(
@@ -1320,8 +1320,9 @@ public sealed class DelegateTaskBuiltinTool(
         while (DateTimeOffset.UtcNow < deadline)
         {
             await Task.Delay(PollMs, ct);
+            var currentRunId = currentRun.Id;
             var status = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == currentRun.Id)
+                .Where(r => r.Id == currentRunId)
                 .Select(r => new { r.Status, r.PartialContent, r.Error, r.MetaJson })
                 .FirstOrDefaultAsync(ct);
             if (status is null || status.Status
@@ -1337,19 +1338,21 @@ public sealed class DelegateTaskBuiltinTool(
                     status.PartialContent, contract.SchemaJson);
                 if (validation.IsValid)
                 {
-                    var validResult = new
+                    var validResult = new Dictionary<string, object?>
                     {
-                        childChatId = childChat.Id,
-                        childRunId = initialRun.Id,
-                        outputRunId = currentRun.Id,
-                        status = status.Status,
-                        structured_output = validation.Output,
-                        validation_status = "valid",
-                        validation_error = (string?)null,
-                        schema_mode = contract.Mode,
+                        ["childChatId"] = childChat.Id,
+                        ["childRunId"] = initialRun.Id,
+                        ["outputRunId"] = currentRun.Id,
+                        ["status"] = status.Status,
+                        ["structured_output"] = validation.Output,
+                        ["validation_status"] = "valid",
+                        ["validation_error"] = null,
+                        ["schema_mode"] = contract.Mode,
                     };
+                    var canonicalJson = validation.CanonicalJson ?? "{}";
+                    AddOutputAccounting(validResult, canonicalJson);
                     return new BuiltinToolResult(
-                        $"{Truncate(validation.CanonicalJson ?? "{}", MaxResultChars)}\n\n"
+                        $"{Truncate(canonicalJson, MaxResultChars)}\n\n"
                             + $"(subtarefa concluída com structured output validado — chat filho: {link})"
                             + await AutoMergeNoteAsync(
                                 autoMerge, scope, context, childChat, initialRun, ct),
@@ -1368,35 +1371,47 @@ public sealed class DelegateTaskBuiltinTool(
                     }
                 }
 
-                var invalidResult = new
+                var invalidResult = new Dictionary<string, object?>
                 {
-                    childChatId = childChat.Id,
-                    childRunId = initialRun.Id,
-                    outputRunId = currentRun.Id,
-                    status = status.Status,
-                    structured_output = (object?)null,
-                    validation_status = "invalid",
-                    validation_error = validation.Error,
-                    schema_mode = contract.Mode,
+                    ["childChatId"] = childChat.Id,
+                    ["childRunId"] = initialRun.Id,
+                    ["outputRunId"] = currentRun.Id,
+                    ["status"] = status.Status,
+                    ["structured_output"] = null,
+                    ["validation_status"] = "invalid",
+                    ["validation_error"] = validation.Error,
+                    ["schema_mode"] = contract.Mode,
                 };
-                var invalidText = contract.Mode == StructuredOutput.Strict
-                    ? $"Structured output validation failed: {validation.Error}"
-                        + $" — chat filho: {link}"
-                    : $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
+                string invalidText;
+                if (contract.Mode == StructuredOutput.Strict)
+                {
+                    invalidText = $"Structured output validation failed: {validation.Error}"
+                        + $" — chat filho: {link}";
+                }
+                else
+                {
+                    AddOutputAccounting(invalidResult, firstInvalidOutput);
+                    invalidText = $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
                         + $"⚠️ structured output validation failed: {validation.Error}"
                         + $" — chat filho: {link}";
+                }
                 return new BuiltinToolResult(
                     invalidText + await AutoMergeNoteAsync(
                         autoMerge, scope, context, childChat, initialRun, ct),
                     invalidResult);
             }
 
-            var result = new
+            var result = new Dictionary<string, object?>
             {
-                childChatId = childChat.Id,
-                childRunId = initialRun.Id,
-                status = status.Status,
+                ["childChatId"] = childChat.Id,
+                ["childRunId"] = initialRun.Id,
+                ["status"] = status.Status,
             };
+            if (status.Status == ChatRunStatus.Completed)
+            {
+                AddOutputAccounting(result, status.PartialContent ?? "(sem conteúdo)");
+            }
+
             return status.Status switch
             {
                 ChatRunStatus.Completed => new BuiltinToolResult(
@@ -1432,8 +1447,9 @@ public sealed class DelegateTaskBuiltinTool(
         while (cursor is not null && depth < MaxDepth)
         {
             depth++;
+            var parentRunId = cursor;
             cursor = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == cursor)
+                .Where(r => r.Id == parentRunId)
                 .Select(r => r.ParentRunId)
                 .FirstOrDefaultAsync(ct);
         }
@@ -1550,6 +1566,22 @@ public sealed class DelegateTaskBuiltinTool(
     /// </summary>
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
+
+    /// <summary>
+    /// Registra contabilidade do cap interno sem copiar o conteúdo.
+    /// </summary>
+    private static void AddOutputAccounting(
+        IDictionary<string, object?> payload, string output)
+    {
+        var truncated = output.Length > MaxResultChars;
+        payload["truncated"] = truncated;
+        if (truncated)
+        {
+            payload["originalOutputChars"] = output.Length;
+        }
+
+        payload["partialResult"] = true;
+    }
 
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
