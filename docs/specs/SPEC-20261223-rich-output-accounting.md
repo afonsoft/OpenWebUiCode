@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798029632-rich-output-accounting` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -138,7 +138,7 @@ Não há endpoint novo nem mudança de schema persistido. O envelope runtime exi
 - [x] **T2 — Archive metadata:** implementar RF-001/RF-002 preservando texto.
 - [x] **T3 — SQLite metadata:** implementar RF-003/RF-004 preservando texto.
 - [x] **T4 — Executor/envelope:** validar composição quando prático usando fluxo genérico existente.
-- [ ] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -161,13 +161,18 @@ Não há endpoint novo nem mudança de schema persistido. O envelope runtime exi
 - [x] AC-01…AC-08 passando com cobertura NUnit.
 - [x] Nenhum texto visível ao modelo alterado.
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar `gh_*` output accounting ou avançar para canonical execution context/error taxonomy, conforme o próximo menor incremento de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma nesta fatia. Recuperar entradas/linhas/colunas omitidas permanece fora porque exige continuation handles/paginação própria.
+
+
+## Delivered
+
+Entregue em [PR #1038](https://github.com/afonsoft/OpenWebUiCode/pull/1038) (`feat: account for rich reader output truncation`, mergeado externamente antes de todos os checks de branch terminarem). Validação local antes do PR: build Release `--no-incremental` limpo, regressão focada 27/27 verde, regressão ampliada `BuiltinToolsTests` 244/244 verde e guards documentais/SPEC/client verdes. Devin Review não reportou achados. A análise Qodana do branch falhou por um achado stale de escopo de `outputPath` já corrigido na `main` pelo [PR #1036](https://github.com/afonsoft/OpenWebUiCode/pull/1036) antes do merge; a validação pós-merge da `main` no commit `7963e783` terminou integralmente verde com 26 checks passando, 0 falhas e 1 skip, incluindo `Qodana Community for .NET` e `Tests + Coverage Gate (NUnit)`.
