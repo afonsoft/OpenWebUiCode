@@ -55,6 +55,19 @@ public interface IRunInterceptor
   (persisted inbox), `RepeatToolGuard` (vetoes the 3rd identical
   consecutive tool call — loop protection).
 
+## 2.1 Central tool-argument validation
+
+After deterministic JSON repair and the deferred-tool schema-load protocol,
+the executor validates effective tool arguments against the schema announced
+for the tool before policy, permissions, approvals, or execution. Validation
+covers builtins, MCP, HTTP, and python tools with a usable schema; builtins
+use the same bounded double-encoded-argument normalization as execution. A
+violation becomes a retryable structured `tool_result` (`validationError`,
+`reason=tool_arguments_invalid`) without executing the tool, consuming an
+approval, or echoing raw arguments, commands, file contents, or secrets.
+Residual malformed JSON also fails closed at this boundary without parser
+details that could leak input fragments.
+
 ## 3. System prompt contributors — `ISystemPromptContributor`
 
 System prompt assembly moved out of the monolithic method into DI-ordered

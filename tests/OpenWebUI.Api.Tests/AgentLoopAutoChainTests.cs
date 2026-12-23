@@ -48,6 +48,9 @@ public class AgentLoopAutoChainTests
     /// <summary>Quantas respostas truncadas ainda serão emitidas no modo length_burst.</summary>
     private volatile int _lengthResponsesLeft;
 
+    /// <summary>Hits recebidos pelo endpoint fake de tool HTTP customizada.</summary>
+    private int _customToolHits;
+
     /// <summary>Bodies recebidos pelo mock em <c>/api/chat</c> (inspeção de notas).</summary>
     private readonly ConcurrentBag<string> _bodies = new();
 
@@ -177,7 +180,12 @@ public class AgentLoopAutoChainTests
 
             var path = ctx.Request.Url!.AbsolutePath;
             string json;
-            if (path == "/api/tags")
+            if (path == "/tool-hit")
+            {
+                Interlocked.Increment(ref _customToolHits);
+                json = "{\"ok\":true}";
+            }
+            else if (path == "/api/tags")
             {
                 json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"}]}";
             }
@@ -238,6 +246,37 @@ public class AgentLoopAutoChainTests
                     json = CountRoleToolMessages(body) == 0
                         ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-invalid","function":{"name":"builtin:lsp_rename","arguments":{}}}]}}"""
                         : """{"message":{"role":"assistant","content":"validação observada"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "deferred_reissue_invalid")
+                {
+                    // Primeira blind call válida carrega file_list; a reemissão
+                    // propositalmente viola o schema já carregado e deve bater
+                    // na validação central antes de executar.
+                    var toolResults = CountRoleToolMessages(body);
+                    json = toolResults switch
+                    {
+                        0 => """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-load-list","function":{"name":"builtin:file_list","arguments":{}}}]}}""",
+                        1 => """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-invalid-list","function":{"name":"builtin:file_list","arguments":{"path":42}}}]}}""",
+                        _ => """{"message":{"role":"assistant","content":"validação central observada"},"done":true,"done_reason":"stop"}""",
+                    };
+                }
+                else if (_emit == "schema_invalid_shell")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-shell","function":{"name":"builtin:shell_exec","arguments":{"command":"printf schema-invalid > schema-invalid.txt","background":"true"}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"schema shell observado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "schema_double_encoded_write")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-encoded","function":{"name":"builtin:file_write","arguments":"{\"path\":\"double-encoded-valid.txt\",\"content\":\"ok\"}"}}]}}"""
+                        : """{"message":{"role":"assistant","content":"double-encoded observado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "schema_invalid_custom")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-custom","function":{"name":"schema_custom","arguments":{}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"schema custom observado"},"done":true,"done_reason":"stop"}""";
                 }
                 else
                 {
@@ -365,6 +404,30 @@ public class AgentLoopAutoChainTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
+    }
+
+    private string WorkspaceRootPath() =>
+        Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
+            "..", "src", "OpenWebUI.Api", "data", "workspaces", _userId);
+
+    private async Task<string> SeedCustomSchemaToolAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var tool = new Tool
+        {
+            UserId = _userId,
+            Name = "schema custom",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}""",
+            Url = $"{_mockBase}/tool-hit",
+            Enabled = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.Tools.Add(tool);
+        await db.SaveChangesAsync();
+        return tool.Id;
     }
 
     /// <summary>Aguarda a run e toda a prole encadeada chegarem a estado terminal.</summary>
@@ -498,6 +561,148 @@ public class AgentLoopAutoChainTests
             Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
             Assert.That(result.GetProperty("reason").GetString(),
                 Is.EqualTo("deferred_tool_arguments_invalid"));
+        });
+    }
+
+    [Test]
+    public async Task DeferredReemitida_ArgumentsViolamSchema_NaoExecuta()
+    {
+        // Covers RF-005/AC-05: a primeira blind call carrega o schema; a
+        // reemissão inválida passa pela validação central e não executa.
+        _emit = "deferred_reissue_invalid";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_list");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events, Has.Count.EqualTo(2));
+        using var firstDoc = JsonDocument.Parse(events[0].PayloadJson);
+        using var secondDoc = JsonDocument.Parse(events[1].PayloadJson);
+        var firstResult = firstDoc.RootElement.GetProperty("result");
+        var second = secondDoc.RootElement;
+        var secondResult = second.GetProperty("result");
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResult.GetProperty("reason").GetString(),
+                Is.EqualTo("deferred_tool_schema_loaded"));
+            Assert.That(second.GetProperty("output").GetString(),
+                Does.Contain("não foi executada"));
+            Assert.That(secondResult.GetProperty("validationError").GetBoolean(), Is.True);
+            Assert.That(secondResult.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(secondResult.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+            Assert.That(events[1].PayloadJson, Does.Not.Contain("42"));
+        });
+    }
+
+    [Test]
+    public async Task SchemaValidation_ShellInvalido_NaoExecutaNemPedeAprovacao()
+    {
+        // Covers RF-001/RF-003/RF-004/AC-01: background string viola o schema
+        // boolean; a chamada mutável não pode executar nem virar approval.
+        _emit = "schema_invalid_shell";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync("approve-mutations");
+        var target = Path.Join(WorkspaceRootPath(), "schema-invalid.txt");
+        if (File.Exists(target))
+        {
+            File.Delete(target);
+        }
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:shell_exec");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+        Assert.That(File.Exists(target), Is.False,
+            "schema inválido não pode alcançar o processo/shell");
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events, Has.Count.EqualTo(1));
+        using var payloadDoc = JsonDocument.Parse(events[0].PayloadJson);
+        var payload = payloadDoc.RootElement;
+        var result = payload.GetProperty("result");
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("output").GetString(),
+                Does.Contain("não foi executada"));
+            Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+            Assert.That(events[0].PayloadJson, Does.Not.Contain("printf"));
+            Assert.That(events[0].PayloadJson, Does.Not.Contain("schema-invalid.txt"));
+        });
+    }
+
+    [Test]
+    public async Task SchemaValidation_BuiltinDoubleEncodedValido_ExecutaComoAntes()
+    {
+        // Covers RF-002/AC-03: a validação usa a mesma normalização bounded
+        // da execução para arguments builtin double-encoded.
+        _emit = "schema_double_encoded_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+        var target = Path.Join(WorkspaceRootPath(), "double-encoded-valid.txt");
+        if (File.Exists(target))
+        {
+            File.Delete(target);
+        }
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+        Assert.That(File.Exists(target), Is.True);
+        Assert.That(await File.ReadAllTextAsync(target), Is.EqualTo("ok"));
+    }
+
+    [Test]
+    public async Task SchemaValidation_ToolHttpInvalida_NaoDespachaTransporte()
+    {
+        // Covers RF-001/RF-004/AC-04: schema de tool HTTP customizada é
+        // enforced antes de qualquer dispatch de rede.
+        _emit = "schema_invalid_custom";
+        Interlocked.Exchange(ref _customToolHits, 0);
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var toolId = await SeedCustomSchemaToolAsync();
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, toolId);
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+        Assert.That(_customToolHits, Is.EqualTo(0),
+            "schema inválido não pode chegar ao endpoint HTTP da tool");
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var result = payloadDoc.RootElement.GetProperty("result");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
         });
     }
 

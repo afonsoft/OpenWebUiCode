@@ -3128,14 +3128,14 @@ public sealed class ChatRunExecutor(
             }
 
             var gate = await GateToolCallAsync(
-                run, tools, call, builtinContext, ct);
+                run, tools, call, builtinContext, ct, outcome.ArgumentsJson);
             return outcome.ArgumentsJson is { } rewritten && gate.Approved
                 ? gate with { RewriteArgsJson = rewritten }
                 : gate;
         }
 
         var gated = await GateToolCallAsync(
-            run, tools, call, builtinContext, ct);
+            run, tools, call, builtinContext, ct, hookRewritten);
         return hookRewritten is not null && gated.Approved
             ? gated with { RewriteArgsJson = hookRewritten }
             : gated;
@@ -3146,7 +3146,8 @@ public sealed class ChatRunExecutor(
     /// </summary>
     private async Task<ToolGateDecision> GateToolCallAsync(
         ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
-        BuiltinToolContext builtinContext, CancellationToken ct)
+        BuiltinToolContext builtinContext, CancellationToken ct,
+        string? validationArgumentsJson)
     {
         // Checkpoint de pausa antes do gate (RF-013) — a call pendente
         // só resolve depois do resume.
@@ -3169,14 +3170,6 @@ public sealed class ChatRunExecutor(
                 $"event: mode\ndata: {JsonSerializer.Serialize(new RunModeEvent(mode), JsonOptions)}");
         }
         _lastGateMode = mode;
-
-        // ask_user/plan_exit têm gates próprios (RF-005/RF-003).
-        if (await ChatToolGateAsync(
-                run, tools, call, builtinContext, mode,
-                gateInfo?.ApprovalPreset, ct) is { } chatTool)
-        {
-            return chatTool;
-        }
 
         var tool = ToolExecutor.FindTool(tools, call.Name);
 
@@ -3203,6 +3196,28 @@ public sealed class ChatRunExecutor(
         {
             return new ToolGateDecision(
                 true, Output: reissue.Output, Result: reissue.Result);
+        }
+
+        // SPEC-20261223-tool-arguments-schema-validation: depois do
+        // confinamento de segurança e do schema-load deferred, antes de
+        // gates conversacionais/policy/permissão/aprovação. O JSON validado
+        // é o effective args do hook/interceptor aplicável; para builtins a
+        // normalização double-encoded é somente validation-only.
+        if (tool is not null
+            && ToolArgumentSchemaGate.Evaluate(
+                tool, call.Name, validationArgumentsJson ?? call.ArgumentsJson)
+                is { } schemaInvalid)
+        {
+            return new ToolGateDecision(
+                true, Output: schemaInvalid.Output, Result: schemaInvalid.Result);
+        }
+
+        // ask_user/plan_exit têm gates próprios (RF-005/RF-003).
+        if (await ChatToolGateAsync(
+                run, tools, call, builtinContext, mode,
+                gateInfo?.ApprovalPreset, ct) is { } chatTool)
+        {
+            return chatTool;
         }
 
         if (await PolicyDeniedAsync(run, call, ct) is { } policyDenied)
