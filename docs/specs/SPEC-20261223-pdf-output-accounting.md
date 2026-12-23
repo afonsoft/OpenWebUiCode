@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798041002-pdf-output-accounting` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -98,7 +98,7 @@ Não há endpoint novo, contrato HTTP novo, migration nem schema persistido.
 
 - [x] **T1 — Red tests:** adicionar assertions de metadata aos cenários existentes e um caso exato; confirmar red antes da implementação.
 - [x] **T2 — Metadata:** implementar RF-001/RF-002 preservando texto/caps.
-- [ ] **T3 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T3 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -121,13 +121,21 @@ Não há endpoint novo, contrato HTTP novo, migration nem schema persistido.
 - [x] AC-01…AC-04 passando com cobertura NUnit.
 - [x] Nenhum texto visível ao modelo alterado.
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar `run_result`/`delegate_task` output accounting ou canonical execution context/error taxonomy conforme o próximo menor incremento de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma nesta fatia. Recuperar texto/páginas omitidas permanece fora porque já existe paginação explícita por `startPage` e continuation handles opacos são um incremento separado.
+
+## Delivered
+
+Entregue em [PR #1041](https://github.com/afonsoft/OpenWebUiCode/pull/1041), mergeado como `e742ce34 feat: account for pdf output truncation (#1041)` após CI do branch verde (26 checks passando, 0 falhas, 2 skipped) e Devin Review sem achados.
+
+Validação local registrada no PR: build Release `--no-incremental` limpo, 12/12 testes focados de `read_pdf`, 256/256 regressões focadas de builtins/readers e guards documentais/cliente verdes. Os casos cobriram PDF completo, cap exato de 20 páginas, overflow de páginas, corte de texto e erros sem truncamento fabricado.
+
+Validação pós-merge da `main` integrada em `69359b1a`: 26 checks passando, 0 falhas, 1 skipped, incluindo Tests + Coverage Gate, Docker Image Build, CodeQL e Qodana. Os checks do commit imediato `e742ce34` foram substituídos/cancelados quando `69359b1a` avançou a `main`; a validação operacional final usou o commit integrado mais recente e não exigiu fix-forward.
