@@ -108,18 +108,20 @@ retryable), `approval_timeout` (timeout aguardando decisão, retryable),
 `approval_cancelled` (cancelamento da run/approval, não retryable) e
 `approval_conflict` (pendência duplicada, não retryable). A negação
 determinística do preset `allow-readonly` classifica `permission_preset_denied`,
-não retryable. Gates determinísticos com causa comprovada classificam
+não retryable. Gates com causa comprovada classificam
 `hook_denied` (bloqueio/ask de hook `PreToolUse`, não retryable),
 `interceptor_denied` (veto de interceptor `tool.call`, não retryable),
 `admin_policy_denied` (hard deny de admin policy, não retryable),
 `permission_mode_denied` (ruleset do modo agente, não retryable),
 `permission_rule_denied` (regra ordenada deny do usuário, não retryable),
 `external_directory_denied` (boundary externo deny, não retryable),
-`saved_approval_denied` (aprovação salva permanente deny, não retryable) e
-`tool_override_denied` (override persistente por ferramenta deny, não retryable).
-Recusas de builtins, denials do juiz smart, confinamento de PR review e denials
-de sandbox/autonomous que ainda não carregam reason codes comprovados omitem
-`runtime.error` intencionalmente, em vez de inventar uma classificação.
+`saved_approval_denied` (aprovação salva permanente deny, não retryable),
+`tool_override_denied` (override persistente por ferramenta deny, não retryable),
+`smart_permission_denied` (verdict comprovado deny do juiz smart, não retryable)
+e `pr_review_scope_denied` (confinamento automatizado de PR review, não
+retryable). Recusas de builtins e denials de sandbox/autonomous que ainda não
+carregam reason codes comprovados omitem `runtime.error` intencionalmente, em
+vez de inventar uma classificação.
 
 `tools/call`/`read_resource` MCP e tools python compõem primeiro o texto
 final visível ao modelo e só então aplicam o cap de transporte de 4.000

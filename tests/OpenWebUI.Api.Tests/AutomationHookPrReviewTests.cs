@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
+using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -24,6 +25,9 @@ public class AutomationHookPrReviewTests
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
+    private string _adminToken = null!;
+    private HttpListener? _scopeProviderMock;
+    private CancellationTokenSource? _scopeProviderMockCts;
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -35,12 +39,20 @@ public class AutomationHookPrReviewTests
         _factory = new WebApplicationFactory<Program>();
         _client = _factory.CreateClient();
         var admin = await SignUpAsync("Admin", "admin@prreview.local");
+        _adminToken = admin.Token;
         UseToken(admin.Token);
         var updated = await _client.PostAsJsonAsync(
             "/api/v1/auths/admin/config", AdminConfig.Default with { DefaultUserRole = "user" });
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await updated.Content.ReadAsStringAsync());
         _client.DefaultRequestHeaders.Authorization = null;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        _scopeProviderMockCts?.Dispose();
+        _scopeProviderMock?.Close();
     }
 
     [OneTimeTearDown]
@@ -1070,15 +1082,170 @@ public class AutomationHookPrReviewTests
         Assert.That(enabled, Is.False);
     }
 
+    /// <summary>Covers RF-002/AC-03: gh_view fora do PR alvo expõe taxonomia no envelope.</summary>
+    [Test]
+    public async Task PrReview_GhViewForaDoEscopo_ExpoeTaxonomiaNoEnvelope()
+    {
+        var auth = await SignUpAsync("Tx", $"tx-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var ct = TestContext.CurrentContext.CancellationToken;
+        var port = Random.Shared.Next(40000, 60000);
+        _scopeProviderMock = new HttpListener();
+        _scopeProviderMock.Prefixes.Add($"http://localhost:{port}/");
+        _scopeProviderMock.Start();
+        _scopeProviderMockCts = new CancellationTokenSource();
+        var mockTask = Task.Run(ScopeProviderMockLoopAsync, _scopeProviderMockCts.Token);
+        var mockBase = $"http://localhost:{port}";
+
+        try
+        {
+            UseToken(_adminToken);
+            var connections = await _client.PostAsJsonAsync(
+                "/api/v1/configs/connections", new ConnectionsConfig([mockBase], [], []),
+                ct);
+            Assert.That(connections.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                await connections.Content.ReadAsStringAsync(ct));
+            UseToken(auth.Token);
+            var hook = await CriarHookPrReviewAsync(modelId: "fake:1");
+            var payload = PullRequestPayload(number: 7);
+            var response = await FireRawAsync(hook.Url, payload,
+                [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", $"pr-scope-{Guid.NewGuid():N}"),
+                 ("X-Hub-Signature-256", Sign("segredo", payload))]);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+                await response.Content.ReadAsStringAsync(ct));
+            var fired = (await response.Content
+                .ReadFromJsonAsync<AutomationHookFireResponse>(ct))!;
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            string? toolPayload = null;
+            for (var attempt = 0; attempt < 100 && toolPayload is null; attempt++)
+            {
+                await Task.Delay(200, ct);
+                toolPayload = await db.ChatRunEvents.AsNoTracking()
+                    .Where(e => e.RunId == fired.RunId
+                        && e.Type == RunEventWriter.Types.ToolResult)
+                    .OrderBy(e => e.Seq)
+                    .Select(e => e.PayloadJson)
+                    .FirstOrDefaultAsync(ct);
+            }
+            Assert.That(toolPayload, Is.Not.Null,
+                "run da review deveria publicar o tool_result do confinamento");
+            string? status = null;
+            for (var attempt = 0; attempt < 100
+                && status is not (ChatRunStatus.Completed or ChatRunStatus.Failed
+                    or ChatRunStatus.Stopped or ChatRunStatus.Interrupted); attempt++)
+            {
+                await Task.Delay(200, ct);
+                status = await db.ChatRuns.AsNoTracking()
+                    .Where(r => r.Id == fired.RunId)
+                    .Select(r => r.Status)
+                    .SingleAsync(ct);
+            }
+            Assert.That(status, Is.EqualTo(ChatRunStatus.Completed),
+                "o mock responde texto final depois do tool_result confinado");
+            using var doc = JsonDocument.Parse(toolPayload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
+            Assert.Multiple(() =>
+            {
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("pr_review_scope_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+                Assert.That(error.GetRawText(), Does.Not.Contain("owner/repo"));
+                Assert.That(error.GetRawText(), Does.Not.Contain("\"number\""));
+            });
+        }
+        finally
+        {
+            UseToken(_adminToken);
+            await _client.PostAsJsonAsync(
+                "/api/v1/configs/connections", new ConnectionsConfig([], [], []),
+                ct);
+            if (_scopeProviderMockCts is not null)
+            {
+                await _scopeProviderMockCts.CancelAsync();
+            }
+            _scopeProviderMock?.Stop();
+            try
+            {
+                await mockTask;
+            }
+            catch (OperationCanceledException)
+            {
+                // encerramento esperado do mock local
+            }
+        }
+    }
+
+    /// <summary>Mock Ollama da integração de escopo: emite gh_view fora do PR alvo
+    /// até observar role=tool, depois encerra em texto.</summary>
+    private async Task ScopeProviderMockLoopAsync()
+    {
+        var mock = _scopeProviderMock!;
+        var cts = _scopeProviderMockCts!;
+        while (!cts.IsCancellationRequested)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await mock.GetContextAsync();
+            }
+            catch (HttpListenerException)
+            {
+                return;
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+
+            string body = string.Empty;
+            if (ctx.Request.HasEntityBody)
+            {
+                using var reader = new StreamReader(ctx.Request.InputStream);
+                body = await reader.ReadToEndAsync(cts.Token);
+            }
+            var path = ctx.Request.Url!.AbsolutePath;
+            string json;
+            if (path == "/api/tags")
+            {
+                json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"}]}";
+            }
+            else if (path == "/api/chat")
+            {
+                var hasTools = body.Contains("\"tools\"", StringComparison.Ordinal);
+                var lastRole = body.LastIndexOf("\"role\":\"", StringComparison.Ordinal);
+                var lastIsTool = lastRole >= 0
+                    && body.AsSpan(lastRole).StartsWith(
+                        "\"role\":\"tool\"", StringComparison.Ordinal);
+                json = hasTools && !lastIsTool
+                    ? "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-outside-pr\",\"function\":{\"name\":\"builtin:gh_view\",\"arguments\":{\"number\":8}}}]}}"
+                    : "{\"message\":{\"role\":\"assistant\",\"content\":\"escopo observado\"},\"done\":true,\"done_reason\":\"stop\"}";
+            }
+            else
+            {
+                json = "{}";
+            }
+            var bytes = Encoding.UTF8.GetBytes(json);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            await ctx.Response.OutputStream.WriteAsync(bytes, cts.Token);
+            ctx.Response.Close();
+        }
+    }
+
     private async Task<AutomationHookResponse> CriarHookPrReviewAsync(
         string[]? labels = null, bool securityReview = false, string secret = "segredo",
-        bool inlineComments = false)
+        bool inlineComments = false, string modelId = "openai:gpt-test")
     {
         var created = await _client.PostAsJsonAsync("/api/v1/hooks",
             new AutomationHookCreateRequest(
                 "pr review", ChatId: null, Secret: secret, Provider: "github",
                 RepoSlug: "owner/repo", Pipeline: "pr-review",
-                ModelId: "openai:gpt-test", Labels: labels,
+                ModelId: modelId, Labels: labels,
                 SecurityReview: securityReview, InlineComments: inlineComments));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
