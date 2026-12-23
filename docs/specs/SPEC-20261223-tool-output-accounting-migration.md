@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798011672-tool-output-accounting` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -142,16 +142,16 @@ existente passa a observar esses valores:
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** MCP tool com output acima de 4000 chars **when** executada via `ToolExecutor` **then** outcome e envelope marcam truncamento conhecido com `originalChars` correto.
-- [ ] **Given** MCP tool com output curto **when** executada **then** outcome marca `OutputTruncated=false` e envelope não reporta unknown.
-- [ ] **Given** `read_resource` MCP acima do cap **when** executado **then** a mesma contabilidade é propagada.
-- [ ] **Given** Python tool retornando string acima de 4000 chars **when** executada **then** o wrapper string retorna 4000 chars e o outcome detalhado informa tamanho original.
-- [ ] **Given** stderr Python longo **when** a tool falha antes do marcador **then** o texto final continua bounded e o truncamento é conhecido.
-- [ ] **Given** `file_read` paginado com linhas restantes **when** executado **then** metadata contém `truncated=true`; sem linhas restantes contém `false`.
-- [ ] **Given** `file_grep`/`file_glob` no cap exato sem item adicional **when** executado **then** metadata não fabrica truncamento; com item adicional marca `true`.
-- [ ] **Given** `file_list` atingindo cap com entradas adicionais **when** executado **then** metadata marca `true`.
-- [ ] **Given** envelope final de MCP/python **when** inspecionado **then** `truncated` não é `null` para execuções concluídas.
-- [ ] **Given** consumidores antigos de MCP/Python **when** compilam/usam APIs string existentes **then** não exigem mudança de chamada.
+- [x] **Given** MCP tool com output acima de 4000 chars **when** executada via `ToolExecutor` **then** outcome e envelope marcam truncamento conhecido com `originalChars` correto.
+- [x] **Given** MCP tool com output curto **when** executada **then** outcome marca `OutputTruncated=false` e envelope não reporta unknown.
+- [x] **Given** `read_resource` MCP acima do cap **when** executado **then** a mesma contabilidade é propagada.
+- [x] **Given** Python tool retornando string acima de 4000 chars **when** executada **then** o wrapper string retorna 4000 chars e o outcome detalhado informa tamanho original.
+- [x] **Given** stderr Python longo **when** a tool falha antes do marcador **then** o texto final continua bounded e o truncamento é conhecido.
+- [x] **Given** `file_read` paginado com linhas restantes **when** executado **then** metadata contém `truncated=true`; sem linhas restantes contém `false`.
+- [x] **Given** `file_grep`/`file_glob` no cap exato sem item adicional **when** executado **then** metadata não fabrica truncamento; com item adicional marca `true`.
+- [x] **Given** `file_list` atingindo cap com entradas adicionais **when** executado **then** metadata marca `true`.
+- [x] **Given** envelope final de MCP/python **when** inspecionado **then** `truncated` não é `null` para execuções concluídas.
+- [x] **Given** consumidores antigos de MCP/Python **when** compilam/usam APIs string existentes **then** não exigem mudança de chamada.
 
 **Edge cases:**
 
@@ -171,7 +171,7 @@ existente passa a observar esses valores:
 - [x] **T2 — Contrato compartilhado:** implementar `ToolTextOutcome` e helper de cap sem quebrar APIs string.
 - [x] **T3 — MCP/Python:** migrar internals para outcomes detalhados e integrar `ToolExecutor`.
 - [x] **T4 — File/search:** tornar caps/paginação estruturalmente verdadeiros nos quatro builtins cobertos.
-- [ ] **T5 — Docs/validation:** documentar pt/en, build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T5 — Docs/validation:** documentar pt/en, build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -191,16 +191,20 @@ existente passa a observar esses valores:
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-006 implementados.
-- [ ] AC-01…AC-10 passando com cobertura NUnit.
-- [ ] Nenhum conteúdo de output, raw arguments, comando, arquivo ou secret copiado para `runtime`.
-- [ ] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] RF-001…RF-006 implementados.
+- [x] AC-01…AC-10 passando com cobertura NUnit.
+- [x] Nenhum conteúdo de output, raw arguments, comando, arquivo ou secret copiado para `runtime`.
+- [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with canonical execution context/error taxonomy or the next executable vertical of `spec-01`/`spec-05`.
+
+## Delivered
+
+Entregue no PR #1029. Validação do PR: 26 checks verdes, Qodana limpo, cobertura aprovada e Devin Review sem achados no commit de implementação; o commit seguinte foi test-only e validado pelo CI completo. Validação local: build Release `--no-incremental` limpo, regressão focada 15/15, regressão ampliada MCP/Python/builtin 315/315 e guards documentais/client verdes. A suíte completa foi validada pelo gate de testes/cobertura em CI. Validação pós-merge da `main` `a2e40134`: 26 checks verdes, incluindo testes/cobertura e Qodana.
 
 ## Open Questions / Pending Ambiguity
 
