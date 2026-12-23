@@ -241,12 +241,7 @@ public sealed class RunResultOutputAccountingTests
 
     private sealed class FakeDispatcher : IChatRunDispatcher
     {
-        public List<string> Enqueued { get; } = [];
-        public bool Enqueue(string runId)
-        {
-            Enqueued.Add(runId);
-            return true;
-        }
+        public bool Enqueue(string runId) => true;
     }
 
     private sealed class StubEnv(string contentRoot) : IHostEnvironment
