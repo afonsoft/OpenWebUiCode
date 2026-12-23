@@ -3780,7 +3780,7 @@ public sealed class ChatRunExecutor(
         int interval, CancellationToken ct)
     {
         var delay = TimeSpan.FromSeconds(interval);
-        var model = w.RunId is null ? null : ModelOfRun(w.RunId);
+        var model = ModelOfRun(w.RunId);
         while (!wait.IsCompleted)
         {
             var done = await Task.WhenAny(wait, Task.Delay(delay, CancellationToken.None));
