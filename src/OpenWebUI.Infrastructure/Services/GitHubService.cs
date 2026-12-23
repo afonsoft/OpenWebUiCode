@@ -288,7 +288,7 @@ public sealed class GitHubService(
         try
         {
             var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
-                $"{ApiBase}/repos/{owner}/{repo}/pulls?state=open&per_page=30", cancel);
+                $"{ApiBase}/repos/{owner}/{repo}/pulls?state=open&per_page=31", cancel);
             if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 return new WorkspacePullsResponse(false, true, []);
@@ -298,7 +298,9 @@ public sealed class GitHubService(
                 return null;
             }
 
-            var tasks = doc.RootElement.EnumerateArray()
+            var items = doc.RootElement.EnumerateArray().ToList();
+            var truncated = items.Count > 30;
+            var tasks = items.Take(30)
                 .Select(pr => MapPullAsync(token, owner, repo, pr, cancel))
                 .ToList();
             var mapped = await Task.WhenAll(tasks);
@@ -309,7 +311,7 @@ public sealed class GitHubService(
             }
 
             return new WorkspacePullsResponse(
-                true, false, mapped.Select(p => p!).ToList());
+                true, false, mapped.Select(p => p!).ToList(), truncated);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {

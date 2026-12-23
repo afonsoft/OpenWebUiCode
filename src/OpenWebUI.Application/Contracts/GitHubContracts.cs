@@ -97,9 +97,10 @@ public sealed record WorkspacePullResponse(
 /// <summary>Resposta de <c>GET /api/v1/workspace/repo/pulls</c>.</summary>
 /// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
 /// <param name="NeedsToken">true quando falta (ou expirou) o PAT do usuário.</param>
-/// <param name="Pulls">PRs abertos do repo vinculado.</param>
+/// <param name="Pulls">PRs abertos do repo vinculado, limitados à primeira página visível.</param>
+/// <param name="Truncated">true quando a sonda de página provou que há PRs além do cap retornado.</param>
 public sealed record WorkspacePullsResponse(
-    bool Github, bool NeedsToken, IReadOnlyList<WorkspacePullResponse> Pulls);
+    bool Github, bool NeedsToken, IReadOnlyList<WorkspacePullResponse> Pulls, bool Truncated = false);
 
 /// <summary>Detalhe de um PR (SPEC-20261128-gh-tools, `builtin:gh_view`).</summary>
 /// <param name="Github">false quando o GitHub está inacessível/sem auth.</param>
