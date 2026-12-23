@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798038256-gh-output-accounting` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -134,7 +134,7 @@ Exemplos aditivos de payloads estruturados:
 - [x] **T1 — Red tests:** adicionar testes de cap exato/overflow e metadata; confirmar red antes da implementação.
 - [x] **T2 — Pull accounting:** implementar RF-001/RF-002 no service/tool.
 - [x] **T3 — View/diff metadata:** implementar RF-003/RF-004 preservando texto.
-- [ ] **T4 — Docs/validation:** documentar pt/en quando aplicável, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T4 — Docs/validation:** documentar pt/en quando aplicável, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -158,12 +158,20 @@ Exemplos aditivos de payloads estruturados:
 - [x] Nenhum texto visível ao modelo alterado.
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
 - [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar canonical execution context/error taxonomy ou outra tool self-bounded residual conforme o próximo menor incremento de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma nesta fatia. Recuperar PRs/corpo/diff omitidos permanece fora porque exige continuation handles/paginação própria.
+
+## Delivered
+
+Entregue em [PR #1040](https://github.com/afonsoft/OpenWebUiCode/pull/1040), mergeado como `5303d40b feat: account for gh output truncation (#1040)` após CI do branch verde (26 checks passando, 0 falhas, 2 skipped) e Devin Review sem achados.
+
+Validação local registrada no PR: build Release `--no-incremental` limpo, 6/6 testes novos, 103/103 regressões focadas de GitHub/tools e guards documentais/cliente verdes. A sonda `cap + 1` foi coberta nos casos exato/overflow sem expor o item extra; erros continuam sem fabricar truncamento.
+
+Validação pós-merge da `main` em `5303d40b`: 26 checks passando, 0 falhas, 1 skipped, incluindo Tests + Coverage Gate, Docker Image Build, CodeQL e Qodana. Nenhum fix-forward foi necessário.
