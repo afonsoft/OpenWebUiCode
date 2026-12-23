@@ -1,0 +1,110 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace OpenWebUI.Infrastructure.ChatTools;
+
+/// <summary>
+/// Adaptador legado do envelope aditivo de tool_result. Preserva o payload
+/// estruturado existente e adiciona apenas identidade, status, tempo e
+/// contadores — nunca copia output, arguments ou conteúdo sensível.
+/// </summary>
+public static class ToolResultRuntimeEnvelope
+{
+    /// <summary>Versão inicial do contrato aditivo <c>runtime</c>.</summary>
+    public const int SchemaVersion = 1;
+
+    /// <summary>
+    /// Aplica o envelope versionado ao resultado legado. Objetos preservam
+    /// suas propriedades no nível raiz; primitivos/arrays são preservados em
+    /// <c>value</c> porque o contrato exige um objeto estruturado.
+    /// </summary>
+    /// <param name="result">Payload estruturado legado opcional.</param>
+    /// <param name="invocationId">Id exato da tool call emitida pelo provider.</param>
+    /// <param name="tool">Nome exato da function chamada pelo modelo.</param>
+    /// <param name="status">Status normalizado mínimo da execução.</param>
+    /// <param name="wallTimeMs">Tempo de execução da tool em milissegundos.</param>
+    /// <param name="output">Texto final visível ao modelo, usado só para contagem.</param>
+    /// <param name="outputTruncated">Truncamento comprovado pelo transporte; null quando desconhecido.</param>
+    /// <param name="originalOutputChars">Tamanho original conhecido antes do corte.</param>
+    public static JsonElement Apply(
+        JsonElement? result,
+        string invocationId,
+        string tool,
+        string status,
+        long wallTimeMs,
+        string output,
+        bool? outputTruncated = null,
+        int? originalOutputChars = null)
+    {
+        JsonObject node;
+        if (result is { ValueKind: JsonValueKind.Object } objectResult)
+        {
+            node = JsonObject.Create(objectResult)!;
+        }
+        else
+        {
+            node = new JsonObject();
+            if (result is { } legacy)
+            {
+                node["value"] = JsonNode.Parse(legacy.GetRawText());
+            }
+        }
+
+        var declaredTruncated = TryBool(node, "truncated");
+        var effectiveTruncated = outputTruncated ?? declaredTruncated;
+        var outputInfo = new JsonObject
+        {
+            ["chars"] = output.Length,
+            ["bytes"] = Encoding.UTF8.GetByteCount(output),
+            ["truncationKnown"] = effectiveTruncated.HasValue,
+        };
+        outputInfo["truncated"] = effectiveTruncated.HasValue
+            ? JsonValue.Create(effectiveTruncated.Value)
+            : null;
+        if (originalOutputChars is >= 0)
+        {
+            outputInfo["originalChars"] = originalOutputChars.Value;
+        }
+
+        CopyString(node, outputInfo, "outputPath");
+        CopyInteger(node, outputInfo, "totalLines");
+        CopyInteger(node, outputInfo, "totalBytes");
+        node["runtime"] = new JsonObject
+        {
+            ["schemaVersion"] = SchemaVersion,
+            ["invocationId"] = invocationId,
+            ["tool"] = tool,
+            ["status"] = status,
+            ["wallTimeMs"] = Math.Max(0, wallTimeMs),
+            ["output"] = outputInfo,
+        };
+        return JsonSerializer.SerializeToElement(node);
+    }
+
+    private static bool? TryBool(JsonObject node, string name)
+    {
+        return node[name] is JsonValue value
+            && value.TryGetValue<bool>(out var boolean)
+            ? boolean
+            : null;
+    }
+
+    private static void CopyString(JsonObject source, JsonObject target, string name)
+    {
+        if (source[name] is JsonValue value
+            && value.TryGetValue<string>(out var text))
+        {
+            target[name] = text;
+        }
+    }
+
+    private static void CopyInteger(JsonObject source, JsonObject target, string name)
+    {
+        if (source[name] is JsonValue value
+            && value.TryGetValue<long>(out var number))
+        {
+            target[name] = number;
+        }
+    }
+}

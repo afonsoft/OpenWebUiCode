@@ -39,6 +39,11 @@ Recent hardening focused on the inner coding loop rather than adding more tools:
   JSON remains fail-closed through the existing correction path.
 - **Hashline-anchored editing** — file edits can anchor against stable line hashes and
   snapshots, reducing destructive patch application when surrounding content drifted.
+- **Additive tool-result envelope** — `tool_result.result` in detached runs carries a
+  versioned `runtime` object with correlated `invocationId`, minimal status, execution
+  time and output counters. `output.truncated` is tri-state (`null` means unknown, never
+  false), and no output/argument content is copied into this telemetry. The
+  `agentRuntime.unifiedEnvelope` flag allows rollback without a deploy.
 - **Token optimization** — RTK rewrites supported `shell_exec` commands after the
   approval/risk gate, and Caveman compresses large foreground/background shell output
   with a recoverable CCR handle. Admin → Configurações → Features has master, RTK and

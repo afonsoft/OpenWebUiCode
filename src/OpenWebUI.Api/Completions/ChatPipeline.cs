@@ -611,7 +611,8 @@ public static class ChatPipeline
         int MaxParallelTools = 4,
         RunLoopCheckpoint? Resume = null,
         TimeSpan? ToolProgressInterval = null,
-        int? MaxLengthContinuations = null);
+        int? MaxLengthContinuations = null,
+        bool UnifiedToolResultEnvelope = false);
 
     /// <summary>
     /// Executa a operação de ferramenta loop de forma assíncrona.
@@ -717,7 +718,8 @@ public static class ChatPipeline
             await RunToolCallsAsync(
                 new ToolCallLoopCtx(state, tools, toolExecutor,
                     builtinContext, maxParallelTools, callbacks, log,
-                    options?.ToolProgressInterval),
+                    options?.ToolProgressInterval,
+                    options?.UnifiedToolResultEnvelope == true),
                 step.ToolCalls, ct);
             // SPEC-20261123-lint-diagnostics-feedback (Devin
             // DiagnosticsHandler): passo que editou código dispara um
@@ -1544,19 +1546,21 @@ public static class ChatPipeline
         ProviderToolCall call, ToolGateDecision gate, SemaphoreSlim? cap,
         ToolCallLoopCtx ctx, CancellationToken ct)
     {
-        var (_, tools, toolExecutor, builtinContext, _, _, log, _) = ctx;
+        var (_, tools, toolExecutor, builtinContext, _, _, log, _, _) = ctx;
         if (!gate.Approved)
         {
             return new ToolExecutionOutcome(
                 string.IsNullOrWhiteSpace(gate.DenyMessage)
                     ? "Erro: execução negada pelo usuário."
-                    : $"Erro: execução negada pelo usuário: {gate.DenyMessage}");
+                    : $"Erro: execução negada pelo usuário: {gate.DenyMessage}",
+                OutputTruncated: false);
         }
         // ask_user e gates parecidos podem devolver o resultado
         // direto via ToolGateDecision.Output (RF-005).
         if (gate.Output is { Length: > 0 } gateOutput)
         {
-            return new ToolExecutionOutcome(gateOutput, gate.Result);
+            return new ToolExecutionOutcome(gateOutput, gate.Result,
+                OutputTruncated: false);
         }
         if (cap is not null)
         {
@@ -1601,7 +1605,8 @@ public static class ChatPipeline
                 }
             }
             return new ToolExecutionOutcome(
-                $"Erro: execução falhou após {maxAttempts} tentativas: {lastError!.Message}");
+                $"Erro: execução falhou após {maxAttempts} tentativas: {lastError!.Message}",
+                OutputTruncated: false);
         }
         finally
         {
@@ -1648,7 +1653,7 @@ public static class ChatPipeline
         TimeSpan elapsed, IReadOnlySet<string> repairedIds,
         CancellationToken ct)
     {
-        var (state, _, _, builtinContext, _, callbacks, log, _) = ctx;
+        var (state, _, _, builtinContext, _, callbacks, log, _, unifiedEnvelope) = ctx;
         var denied = !gate.Approved;
         var output = outcome.Text;
         if (!denied && callbacks?.TransformToolResultAsync is { } transform)
@@ -1687,7 +1692,20 @@ public static class ChatPipeline
         log?.LogInformation(
             "Tool {Name}: {Elapsed}ms, denied={Denied}, output={Chars} chars.",
             call.Name, (int)elapsed.TotalMilliseconds, denied, output.Length);
-        if (outcome.Result is { } tasksEl
+        var publishedResult = outcome.Result;
+        if (unifiedEnvelope)
+        {
+            var status = denied
+                ? "denied"
+                : output.StartsWith("Erro", StringComparison.OrdinalIgnoreCase)
+                    ? "error"
+                    : "success";
+            publishedResult = ToolResultRuntimeEnvelope.Apply(
+                outcome.Result, call.Id, call.Name, status,
+                (long)Math.Max(0, elapsed.TotalMilliseconds), output,
+                outcome.OutputTruncated, outcome.OriginalOutputChars);
+        }
+        if (publishedResult is { } tasksEl
             && tasksEl.ValueKind == JsonValueKind.Object
             && tasksEl.TryGetProperty("tasks", out var tasks)
             && tasks.ValueKind == JsonValueKind.Array)
@@ -1705,7 +1723,7 @@ public static class ChatPipeline
         }
         if (callbacks?.OnResultAsync is not null)
         {
-            await callbacks.OnResultAsync(call, output, outcome.Result, denied, ct);
+            await callbacks.OnResultAsync(call, output, publishedResult, denied, ct);
         }
         var toolText = callbacks?.ToolResultFooter is { Length: > 0 } footer
             ? output + "\n\n" + footer
@@ -1728,7 +1746,8 @@ public static class ChatPipeline
         ToolExecutor ToolExecutor, BuiltinToolContext? BuiltinContext,
         int MaxParallelTools, ToolLoopCallbacks? Callbacks,
         Microsoft.Extensions.Logging.ILogger? Log,
-        TimeSpan? ToolProgressInterval);
+        TimeSpan? ToolProgressInterval,
+        bool UnifiedToolResultEnvelope = false);
 
     /// <summary>
     /// Executa as chamadas de ferramenta de forma assíncrona.
@@ -1737,7 +1756,7 @@ public static class ChatPipeline
         ToolCallLoopCtx ctx, IReadOnlyList<ProviderToolCall> calls,
         CancellationToken ct)
     {
-        var (_, tools, toolExecutor, _, _, callbacks, log, _) = ctx;
+        var (_, tools, toolExecutor, _, _, callbacks, log, _, _) = ctx;
         // SPEC-20261123-tool-arg-repair: args malformados são reparados
         // antes do gate — permissão (ArgPattern), preview de aprovação e
         // execução passam a ver o mesmo JSON canônico. Campo required
@@ -1787,8 +1806,8 @@ public static class ChatPipeline
             }
             // Call sequencial (mutável ou paralelizável sozinha).
             var call = calls[k];
-            var callSw = Stopwatch.StartNew();
             var gate = await PrepareCallAsync(call, callbacks, ct);
+            var callSw = Stopwatch.StartNew();
             var outcome = await ExecuteCallAsync(
                 call, gate, null, ctx, ct);
             callSw.Stop();
@@ -1806,7 +1825,7 @@ public static class ChatPipeline
         int start, int count, IReadOnlySet<string> repairedIds,
         CancellationToken ct)
     {
-        var (_, _, _, _, maxParallelTools, callbacks, log, _) = ctx;
+        var (_, _, _, _, maxParallelTools, callbacks, log, _, _) = ctx;
         var gates = new ToolGateDecision[count];
         for (var g = 0; g < count; g++)
         {
@@ -1828,7 +1847,8 @@ public static class ChatPipeline
                 catch (Exception ex)
                 {
                     outcomes[g] = new ToolExecutionOutcome(
-                        $"Erro: execução falhou: {ex.Message}");
+                        $"Erro: execução falhou: {ex.Message}",
+                        OutputTruncated: false);
                 }
                 elapsed[g] = callSw.Elapsed;
             }));

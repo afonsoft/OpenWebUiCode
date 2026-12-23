@@ -68,6 +68,30 @@ approval, or echoing raw arguments, commands, file contents, or secrets.
 Residual malformed JSON also fails closed at this boundary without parser
 details that could leak input fragments.
 
+## 2.2 Additive `tool_result` envelope
+
+Detached runs add `runtime` to every structured `tool_result` payload without
+removing legacy fields. The initial envelope (`schemaVersion=1`) contains the
+`invocationId` matching the corresponding `callId`/`tool_call`, `tool`, a
+minimal `status` (`success`, `error`, or `denied`), execution `wallTimeMs`
+(excluding gate/approval wait), and `output` with `chars`/`bytes` UTF-8 for
+the final model-visible text. The envelope never copies output, arguments,
+commands, file contents, or secrets — only counters, identifiers, and
+truncation metadata already proven by the runtime.
+
+`output.truncated` is tri-state: `true` when the transport/runtime proves
+truncation, `false` when it proves no truncation happened, and `null` with
+`truncationKnown=false` when the implementation does not know yet (for
+example, parts of the MCP/python paths in this phase). Consumers must not
+treat `null` as false. When present in legacy metadata, `outputPath`,
+`totalLines`, and `totalBytes` are also mirrored under `runtime.output`;
+`originalChars` appears when the pre-truncation size is known. Primitive/array
+results are preserved under `value` because the envelope requires an object.
+The `agentRuntime.unifiedEnvelope` flag (global or
+`u:{userId}:agentRuntime.unifiedEnvelope`) is enabled by default and can be
+turned off for rollback without a deploy; old events without `runtime`
+remain valid.
+
 ## 3. System prompt contributors — `ISystemPromptContributor`
 
 System prompt assembly moved out of the monolithic method into DI-ordered
@@ -432,6 +456,7 @@ Index: [architecture/README.md](architecture/README.md) ·
 |---|---|
 | Observer | `IAgentRunObserver` via DI (scoped) |
 | Interceptor | `IRunInterceptor` (`Order`, veto) |
+| Tool result | additive `runtime` envelope (`agentRuntime.unifiedEnvelope`) |
 | Prompt | `ISystemPromptContributor` (`Order`) |
 | Headless | `--headless --user-email --prompt` |
 | RPC | `POST /api/v1/rpc` |

@@ -185,6 +185,11 @@ public class AgentLoopAutoChainTests
                 Interlocked.Increment(ref _customToolHits);
                 json = "{\"ok\":true}";
             }
+            else if (path == "/tool-hit-big")
+            {
+                Interlocked.Increment(ref _customToolHits);
+                json = new string('x', 4500);
+            }
             else if (path == "/api/tags")
             {
                 json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"}]}";
@@ -277,6 +282,12 @@ public class AgentLoopAutoChainTests
                     json = CountRoleToolMessages(body) == 0
                         ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-custom","function":{"name":"schema_custom","arguments":{}}}]}}"""
                         : """{"message":{"role":"assistant","content":"schema custom observado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "schema_valid_custom_big")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-custom-big","function":{"name":"schema_custom","arguments":{"query":"grande"}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"schema custom grande observado"},"done":true,"done_reason":"stop"}""";
                 }
                 else
                 {
@@ -410,7 +421,7 @@ public class AgentLoopAutoChainTests
         Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
             "..", "src", "OpenWebUI.Api", "data", "workspaces", _userId);
 
-    private async Task<string> SeedCustomSchemaToolAsync()
+    private async Task<string> SeedCustomSchemaToolAsync(string path = "/tool-hit")
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -420,7 +431,7 @@ public class AgentLoopAutoChainTests
             UserId = _userId,
             Name = "schema custom",
             SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}""",
-            Url = $"{_mockBase}/tool-hit",
+            Url = $"{_mockBase}{path}",
             Enabled = true,
             CreatedAt = now,
             UpdatedAt = now,
@@ -457,6 +468,176 @@ public class AgentLoopAutoChainTests
         }
         Assert.Fail($"Runs do chat {chatId} não estabilizaram em 90s.");
         return null!;
+    }
+
+    [Test]
+    public async Task Envelope_TodoWrite_AdicionaRuntimeSemPerderTasks()
+    {
+        // Covers RF-001/RF-002/RF-003/AC-01: resultado builtin preserva
+        // tasks e ganha runtime correlacionado ao callId da tool_call.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .FirstAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var payload = payloadDoc.RootElement;
+        var result = payload.GetProperty("result");
+        var runtime = result.GetProperty("runtime");
+        var output = payload.GetProperty("output").GetString()!;
+        var outputInfo = runtime.GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("callId").GetString(), Is.EqualTo("call-todo"));
+            Assert.That(result.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(runtime.GetProperty("schemaVersion").GetInt32(), Is.EqualTo(1));
+            Assert.That(runtime.GetProperty("invocationId").GetString(), Is.EqualTo("call-todo"));
+            Assert.That(runtime.GetProperty("tool").GetString(), Is.EqualTo("builtin:todo_write"));
+            Assert.That(runtime.GetProperty("status").GetString(), Is.EqualTo("success"));
+            Assert.That(runtime.GetProperty("wallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(outputInfo.GetProperty("chars").GetInt32(), Is.EqualTo(output.Length));
+            Assert.That(outputInfo.GetProperty("bytes").GetInt32(),
+                Is.EqualTo(Encoding.UTF8.GetByteCount(output)));
+            Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Envelope_ToolHttpGrande_RegistraTruncamentoSemCopiarConteudo()
+    {
+        // Covers RF-004/RF-005/RF-007/AC-05/AC-09: HTTP com body acima do
+        // cap reporta truncamento conhecido/originalChars sem copiar output.
+        _emit = "schema_valid_custom_big";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+        var toolId = await SeedCustomSchemaToolAsync("/tool-hit-big");
+
+        var run = await EnfileirarAsync(chat.Id, toolId);
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var payload = payloadDoc.RootElement;
+        var output = payload.GetProperty("output").GetString()!;
+        var result = payload.GetProperty("result");
+        var outputInfo = result.GetProperty("runtime").GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.StartWith("xxxx"));
+            Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(4500));
+            Assert.That(outputInfo.GetProperty("chars").GetInt32(), Is.EqualTo(output.Length));
+            Assert.That(result.GetRawText(), Does.Not.Contain("xxxx"));
+            Assert.That(result.GetRawText(), Does.Not.Contain("grande"));
+        });
+    }
+
+    [Test]
+    public async Task Envelope_FlagDesligada_PreservaFormatoLegado()
+    {
+        // Covers RF-006/AC-07: rollback por usuário remove apenas o envelope
+        // aditivo; campos legados continuam disponíveis.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+        using (var configScope = _factory.Services.CreateScope())
+        {
+            var config = configScope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync($"u:{_userId}:agentRuntime.unifiedEnvelope", false, default);
+        }
+
+        try
+        {
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+            Assert.That(runs.Single(r => r.Id == run.Id).Status,
+                Is.EqualTo(ChatRunStatus.Completed));
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var payloadJson = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .FirstAsync();
+            using var payloadDoc = JsonDocument.Parse(payloadJson);
+            var result = payloadDoc.RootElement.GetProperty("result");
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
+                Assert.That(result.TryGetProperty("runtime", out _), Is.False);
+            });
+        }
+        finally
+        {
+            using var configScope = _factory.Services.CreateScope();
+            var config = configScope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync($"u:{_userId}:agentRuntime.unifiedEnvelope", true, default);
+        }
+    }
+
+    [Test]
+    public async Task Envelope_WallTime_NaoIncluiEsperaDeAprovacao()
+    {
+        // Covers RF-003/AC-04: o cronômetro sequencial começa depois do
+        // gate; uma espera longa de aprovação não entra em wallTimeMs.
+        _emit = "schema_double_encoded_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync("approve-mutations");
+        var approvals = _factory.Services.GetRequiredService<Runs.ChatRunApprovals>();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        var limite = DateTime.UtcNow.AddSeconds(15);
+        while (!approvals.PendingChatIds().Contains(chat.Id))
+        {
+            Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                "file_write mutável deve aguardar aprovação em approve-mutations.");
+            await Task.Delay(150);
+        }
+        await Task.Delay(2200);
+        var decision = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-schema-encoded",
+            new RunApprovalDecisionRequest("approve", Remember: false));
+        Assert.That(decision.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await decision.Content.ReadAsStringAsync());
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .FirstAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var wallTime = payloadDoc.RootElement
+            .GetProperty("result").GetProperty("runtime")
+            .GetProperty("wallTimeMs").GetInt64();
+        Assert.That(wallTime, Is.LessThan(2000),
+            "o elapsed do resultado não pode incluir a espera de aprovação.");
     }
 
     [Test]
@@ -524,7 +705,11 @@ public class AgentLoopAutoChainTests
         {
             Assert.That(payload.GetProperty("output").GetString(),
                 Does.Contain("arguments JSON inválidos"));
-            Assert.That(payload.TryGetProperty("result", out _), Is.False);
+            var result = payload.GetProperty("result");
+            Assert.That(result.TryGetProperty("retryToolCall", out _), Is.False,
+                "malformed JSON não pode promover schema nem reemissão.");
+            Assert.That(result.GetProperty("runtime").GetProperty("status").GetString(),
+                Is.EqualTo("denied"));
         });
     }
 
