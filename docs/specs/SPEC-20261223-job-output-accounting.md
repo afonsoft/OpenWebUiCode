@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798027892-job-output-accounting` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -120,7 +120,7 @@ Não há endpoint HTTP novo nem mudança de schema persistido. O envelope runtim
 - [x] **T2 — Contabilidade no service:** medir tamanho completo e expor resultado detalhado sem quebrar consumidores existentes.
 - [x] **T3 — Metadata na tool:** propagar `truncated`/`originalOutputChars` preservando compressão/texto.
 - [x] **T4 — Executor/envelope:** validar composição final quando prático usando o fluxo genérico existente.
-- [ ] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T5 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -143,12 +143,17 @@ Não há endpoint HTTP novo nem mudança de schema persistido. O envelope runtim
 - [x] AC-01…AC-07 passando com cobertura NUnit.
 - [x] Nenhum texto visível ao modelo alterado.
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar rich readers/`gh_*` ou avançar para canonical execution context/error taxonomy, conforme o próximo menor incremento de `spec-01`.
+
+
+## Delivered
+
+Entregue no PR #1034, com fix-forward de Qodana/teste no PR #1036. O PR #1034 foi mergeado externamente antes do término de todos os checks da branch; a validação pós-merge encontrou 1 achado novo do Qodana em `ChatJobService`, corrigido pelo PR #1036 com CI 26/26 verde e Devin Review sem achados. Validação final da `main` no commit `2e82bde7`: 26 checks verdes e 1 skip esperado, incluindo testes/cobertura, Qodana, build e gates de segurança. Validação local antes do PR #1034: build Release `--no-incremental` limpo, 7/7 testes novos, 32/32 regressões de jobs, 21/21 testes de workspace test-run e guards documentais/client verdes.
 
 ## Open Questions / Pending Ambiguity
 
