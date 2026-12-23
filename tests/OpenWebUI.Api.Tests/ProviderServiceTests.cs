@@ -3370,6 +3370,50 @@ public class ProviderServiceTests
     }
 
     [Test]
+    public async Task RunToolLoop_ResultadoNegado_PropagaMetadataParaEnvelope()
+    {
+        // Covers RF-001/AC-01: denial do gate com metadata preserva somente
+        // os campos seguros no runtime.error do envelope unificado.
+        var (executor, tools) = NewExecutorWith(
+            [new FakeReadTool("t1", 1)]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var metadata = JsonSerializer.SerializeToElement(new
+        {
+            errorCode = "approval_denied",
+            errorRetryable = false,
+        });
+        JsonElement? published = null;
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            GateAsync: (_, _) => Task.FromResult(
+                new ToolGateDecision(false, Result: metadata)),
+            OnResultAsync: (_, _, result, _, _) =>
+            {
+                published = result;
+                return Task.CompletedTask;
+            });
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(callbacks,
+                BuiltinContext: TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance,
+                UnifiedToolResultEnvelope: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(published, Is.Not.Null);
+            var error = published!.Value.GetProperty("runtime").GetProperty("error");
+            Assert.That(error.GetProperty("code").GetString(), Is.EqualTo("approval_denied"));
+            Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
     public async Task RunToolLoop_BatchParalelo_ConcorrenciaEOrdem()
     {
         // 3 leituras num único round: executam concorrentes (max ≥2) e as

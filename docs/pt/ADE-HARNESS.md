@@ -102,9 +102,15 @@ Falhas MCP/python comprovadas classificam `mcp_server_disabled`,
 `tool_arguments_invalid`, `mcp_tool_error`, `mcp_protocol_error`,
 `python_interpreter_missing`, `python_tool_error` ou `python_invalid_result`;
 `tool_upstream_error` e `tool_timeout` também cobrem transporte/timeout MCP ou
-Python. Recusas de builtins e denials de aprovação/policy que ainda não carregam
-reason codes comprovados omitem `runtime.error` intencionalmente, em vez de
-inventar uma classificação.
+Python. Negações de aprovação com proveniência comprovada classificam
+`approval_denied` (rejeição explícita do dono ou sibling rejection, não
+retryable), `approval_timeout` (timeout aguardando decisão, retryable),
+`approval_cancelled` (cancelamento da run/approval, não retryable) e
+`approval_conflict` (pendência duplicada, não retryable). A negação
+determinística do preset `allow-readonly` classifica `permission_preset_denied`,
+não retryable. Recusas de builtins e denials de hook/interceptor/policy que ainda
+não carregam reason codes comprovados omitem `runtime.error` intencionalmente, em
+vez de inventar uma classificação.
 
 `tools/call`/`read_resource` MCP e tools python compõem primeiro o texto
 final visível ao modelo e só então aplicam o cap de transporte de 4.000

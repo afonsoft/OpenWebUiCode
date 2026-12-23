@@ -3737,7 +3737,9 @@ public sealed class ChatRunExecutor(
             case "always-allow":
                 return ToolGateDecision.Allow;
             case "allow-readonly":
-                return ToolGateDecision.Deny;
+                return new ToolGateDecision(false,
+                    Result: ApprovalErrorMetadata(
+                        "permission_preset_denied", retryable: false));
             case "auto":
             case SmartPreset:
                 var workspace = Path.Join(
@@ -3951,8 +3953,40 @@ public sealed class ChatRunExecutor(
         var message = string.IsNullOrWhiteSpace(result.Message)
             ? null
             : Scrub(Truncate(result.Message, PreviewChars));
-        return new ToolGateDecision(result.Approved, message);
+        return new ToolGateDecision(result.Approved, message,
+            Result: ApprovalErrorMetadata(result));
     }
+
+    internal static JsonElement? ApprovalErrorMetadata(
+        ChatRunApprovals.ApprovalResult result)
+    {
+        if (result.Approved)
+        {
+            return null;
+        }
+        var (code, retryable) = result.DenialReason switch
+        {
+            ChatRunApprovals.ApprovalDenialReason.Rejected =>
+                ("approval_denied", false),
+            ChatRunApprovals.ApprovalDenialReason.Timeout =>
+                ("approval_timeout", true),
+            ChatRunApprovals.ApprovalDenialReason.Cancelled =>
+                ("approval_cancelled", false),
+            ChatRunApprovals.ApprovalDenialReason.Conflict =>
+                ("approval_conflict", false),
+            _ => (null, false),
+        };
+        return code is null
+            ? null
+            : ApprovalErrorMetadata(code, retryable);
+    }
+
+    private static JsonElement ApprovalErrorMetadata(string code, bool retryable) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            errorCode = code,
+            errorRetryable = retryable,
+        });
 
     /// <summary>
     /// SPEC-20261123-approval-grant-memory: a call liberada por grant

@@ -20,8 +20,43 @@ public sealed class ChatRunApprovals
     /// <summary>Tempo máximo esperando uma decisão antes de negar.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
 
-    /// <summary>Resultado da espera: aprovado, ou negado com mensagem.</summary>
-    public sealed record ApprovalResult(bool Approved, string? Message);
+    private readonly TimeSpan _timeout;
+
+    /// <summary>Cria o registro com o timeout operacional padrão.</summary>
+    public ChatRunApprovals()
+    {
+        _timeout = Timeout;
+    }
+
+    /// <summary>Cria o registro com timeout curto para testes internos.</summary>
+    internal ChatRunApprovals(TimeSpan approvalTimeout)
+    {
+        _timeout = approvalTimeout;
+    }
+
+    /// <summary>Proveniência machine-readable de uma negação de approval.</summary>
+    public enum ApprovalDenialReason
+    {
+        /// <summary>Sem negação ou proveniência indisponível.</summary>
+        None = 0,
+
+        /// <summary>O dono rejeitou explicitamente a call ou uma irmã pendente.</summary>
+        Rejected = 1,
+
+        /// <summary>A espera expirou sem decisão do dono.</summary>
+        Timeout = 2,
+
+        /// <summary>A run/approval foi cancelada antes da decisão.</summary>
+        Cancelled = 3,
+
+        /// <summary>Já existia pendência para a mesma run/call.</summary>
+        Conflict = 4,
+    }
+
+    /// <summary>Resultado da espera: aprovado, ou negado com mensagem e proveniência.</summary>
+    public sealed record ApprovalResult(
+        bool Approved, string? Message,
+        ApprovalDenialReason DenialReason = ApprovalDenialReason.None);
 
     private sealed record Pending(
         string ChatId,
@@ -119,7 +154,8 @@ public sealed class ChatRunApprovals
                 TaskCreationOptions.RunContinuationsAsynchronously),
             askedPayload);
         return !_pending.TryAdd(Key(runId, callId), pending)
-            ? Task.FromResult(new ApprovalResult(false, null))
+            ? Task.FromResult(new ApprovalResult(
+                false, null, ApprovalDenialReason.Conflict))
             : WaitPendingAsync(runId, callId, pending, ct);
     }
 
@@ -129,16 +165,22 @@ public sealed class ChatRunApprovals
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
+            timeout.CancelAfter(_timeout);
             await Task.WhenAny(pending.Completion.Task,
                 Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, timeout.Token));
-            return pending.Completion.Task is { IsCompletedSuccessfully: true } task
-                ? task.Result
-                : new ApprovalResult(false, null);
+            if (pending.Completion.Task is { IsCompletedSuccessfully: true } task)
+            {
+                return task.Result;
+            }
+            return new ApprovalResult(false, null,
+                ct.IsCancellationRequested
+                    ? ApprovalDenialReason.Cancelled
+                    : ApprovalDenialReason.Timeout);
         }
         catch (OperationCanceledException)
         {
-            return new ApprovalResult(false, null);
+            return new ApprovalResult(
+                false, null, ApprovalDenialReason.Cancelled);
         }
         finally
         {
@@ -170,7 +212,8 @@ public sealed class ChatRunApprovals
         }
 
         var resolved = pending.Completion.TrySetResult(
-            new ApprovalResult(approved, message));
+            new ApprovalResult(approved, message,
+                approved ? ApprovalDenialReason.None : ApprovalDenialReason.Rejected));
         if (resolved && !approved)
         {
             // SPEC-20261124-reject-siblings (portado do opencode dev):
@@ -195,7 +238,8 @@ public sealed class ChatRunApprovals
             if (pending.ChatId == chatId
                 && pending.AskedPayload is Application.Contracts.RunApprovalAskedEvent)
             {
-                pending.Completion.TrySetResult(new ApprovalResult(false, null));
+                pending.Completion.TrySetResult(new ApprovalResult(
+                    false, null, ApprovalDenialReason.Rejected));
             }
         }
     }
@@ -207,7 +251,8 @@ public sealed class ChatRunApprovals
         {
             if (key.StartsWith($"{runId}:", StringComparison.Ordinal))
             {
-                pending.Completion.TrySetResult(new ApprovalResult(false, null));
+                pending.Completion.TrySetResult(new ApprovalResult(
+                    false, null, ApprovalDenialReason.Cancelled));
             }
         }
     }

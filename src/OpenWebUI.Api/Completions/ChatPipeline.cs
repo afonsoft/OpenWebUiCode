@@ -1553,6 +1553,7 @@ public static class ChatPipeline
                 string.IsNullOrWhiteSpace(gate.DenyMessage)
                     ? "Erro: execução negada pelo usuário."
                     : $"Erro: execução negada pelo usuário: {gate.DenyMessage}",
+                gate.Result,
                 OutputTruncated: false);
         }
         // ask_user e gates parecidos podem devolver o resultado
