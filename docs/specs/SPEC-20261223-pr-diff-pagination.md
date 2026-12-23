@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797987000-pr-diff-pagination` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -111,7 +111,7 @@ Sem endpoint público novo nem quebra de shape. `WorkspacePullDiffResponse.Files
 - [x] **T1 — Red tests:** adicionar testes de paginação, cap textual vs inventário, teto e falha em página posterior.
 - [x] **T2 — Implementação:** paginar em `GitHubService` com teto 10x100 e coleta estruturada contínua.
 - [x] **T3 — Docs/contrato:** ajustar XML e documentação operacional pt/en.
-- [ ] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
+- [x] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -130,12 +130,12 @@ Sem endpoint público novo nem quebra de shape. `WorkspacePullDiffResponse.Files
 
 ## 9. Definition of Done
 
-- [ ] `gh_diff`/PR review não fica limitado silenciosamente aos primeiros 100 arquivos.
-- [ ] Inventário estruturado continua correto quando o texto atinge 16 KiB.
-- [ ] Teto defensivo e truncamento são explícitos.
-- [ ] Testes novos/atualizados verdes.
-- [ ] Documentação pt-BR/en-US atualizada.
-- [ ] CI/review verdes antes do merge.
+- [x] `gh_diff`/PR review não fica limitado silenciosamente aos primeiros 100 arquivos.
+- [x] Inventário estruturado continua correto quando o texto atinge 16 KiB.
+- [x] Teto defensivo e truncamento são explícitos.
+- [x] Testes novos/atualizados verdes.
+- [x] Documentação pt-BR/en-US atualizada.
+- [x] CI/review verdes antes do merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural/residual slice.
 
