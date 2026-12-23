@@ -123,7 +123,11 @@ um membro; os tamanhos desse reader são bytes do arquivo compactado, não
 caracteres Unicode do texto decodificado. `read_sqlite` informa
 `count`/`total`/`truncated` na listagem de tabelas e, em SELECTs,
 `rows`/`rowTruncated`, `columns`/`totalColumns`/`columnTruncated` e o
-`truncated` agregado quando linhas ou colunas foram omitidas. `gh_pulls`
+`truncated` agregado quando linhas ou colunas foram omitidas. `read_pdf`
+informa `pageTruncated` quando há páginas após a janela retornada,
+`charTruncated` quando o cap de 64 KiB corta o texto extraído, o `truncated`
+agregado e `partialResult=true` porque toda chamada bem-sucedida é
+explicitamente parcial. `gh_pulls`
 sonda um PR adicional na API do GitHub e retorna no máximo 30, reportando
 `count`/`truncated` exatos para a primeira página; `gh_view` reporta
 `truncated`/`originalBodyChars` quando o corpo do PR excede 4.000 caracteres;

@@ -456,6 +456,9 @@ public sealed class ReadPdfBuiltinTool : IBuiltinChatTool
             startPage,
             endPage = truncatedChars ? lastCompletePage : endPage,
             truncated = truncatedChars || endPage < totalPages,
+            pageTruncated = endPage < totalPages,
+            charTruncated = truncatedChars,
+            partialResult = true,
         });
     }
 }
