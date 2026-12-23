@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798062000-transport-error-taxonomy` |
 | Ticket | N/A |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -132,7 +132,7 @@ Não há endpoint novo, migration, mudança de SSE externo nem remoção de camp
 - [x] **T1 — Red tests:** adicionar testes MCP/Python/executor para RF-002…RF-005 e confirmar red.
 - [x] **T2 — Outcome/metadata:** estender `ToolTextOutcome` e propagar no `ToolExecutor`.
 - [x] **T3 — MCP/Python:** classificar os caminhos comprovados sem mudar texto/caps.
-- [ ] **T4 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
+- [x] **T4 — Docs/validation:** documentar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -155,13 +155,18 @@ Não há endpoint novo, migration, mudança de SSE externo nem remoção de camp
 - [x] AC-01…AC-07 passando com cobertura NUnit.
 - [x] Nenhum texto visível ao modelo, cap ou fluxo de aprovação/policy/hook alterado.
 - [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** avaliar taxonomia explícita de approvals/hooks/policies, canonical execution context ou recovery handles conforme o próximo menor incremento de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - `retryable` para erros de protocolo MCP e exceções Python permanece conservadoramente `false` porque não há evidência de que repetir a mesma call seja seguro ou útil.
+
+
+## Delivered
+
+Entregue em [PR #1050](https://github.com/afonsoft/OpenWebUiCode/pull/1050) (`feat: classify mcp python tool errors`, mergeado com CI verde). Validação local antes do PR: build Release `--no-incremental` limpo, regressão focada MCP/Python/executor 42/42 verde; após a correção do achado Qodana em `e4c4977d`, os 21/21 testes da taxonomia permaneceram verdes. O branch terminou com 26 checks passando, 0 falhas, 0 pendentes e 2 skips, incluindo Qodana limpo; Devin Review não reportou achados no commit revisado. A validação pós-merge da `main` integrada no commit `026840b6b75548244988ec7f74e02b42dfbce6a2` terminou verde com 26 checks passando, 0 falhas e 1 skip, incluindo `Tests + Coverage Gate (NUnit)` e `Qodana Community for .NET`.
