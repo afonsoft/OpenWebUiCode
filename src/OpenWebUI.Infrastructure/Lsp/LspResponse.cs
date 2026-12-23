@@ -40,6 +40,15 @@ public static class LspResponse
         return list;
     }
 
+    /// <summary>Location/LocationLink com prova de excedente: consulta um item além
+    /// do cap para distinguir cap exato de truncamento real.</summary>
+    public static (List<LspLocation> Items, bool Truncated) FlattenLocationsWithAccounting(
+        JsonElement result, int cap)
+    {
+        var probed = FlattenLocations(result, ProbeCap(cap));
+        return (probed.Take(cap).ToList(), probed.Count > cap);
+    }
+
     /// <summary>
     /// Adiciona localização.
     /// </summary>
@@ -91,9 +100,12 @@ public static class LspResponse
     }
 
     /// <summary>Locations como texto <c>relpath:line</c> (cap aplicado).</summary>
-    public static string FormatLocations(JsonElement result, string workdir, int cap)
+    public static string FormatLocations(JsonElement result, string workdir, int cap) =>
+        FormatLocations(FlattenLocations(result, cap), workdir);
+
+    /// <summary>Locations já achatadas como texto <c>relpath:line</c>.</summary>
+    public static string FormatLocations(IReadOnlyList<LspLocation> locations, string workdir)
     {
-        var locations = FlattenLocations(result, cap);
         if (locations.Count == 0)
         {
             return "Nenhuma localização.";
