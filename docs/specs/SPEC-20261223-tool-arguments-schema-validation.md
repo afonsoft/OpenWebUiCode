@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1797990800-tool-schema-validation` |
 | Ticket | N/A |
-| Status | `Approved` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -120,14 +120,14 @@ O texto da tool result é corretivo e não contém raw arguments. Campos desconh
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** `shell_exec` com `background` string sob `approve-mutations` **when** a run executa **then** termina com tool result estruturado de validação, não cria o arquivo alvo e não emite prompt de aprovação.
-- [ ] **Given** uma chamada builtin válida **when** sob a mesma configuração de permissão **then** mantém comportamento existente de aprovação/execução.
-- [ ] **Given** arguments builtin válidos double-encoded como string JSON **when** validados **then** passam e executam como antes.
-- [ ] **Given** tool não-builtin com schema **when** arguments violam o schema **then** a chamada é rejeitada antes do dispatch de transporte.
-- [ ] **Given** blind call deferred-only **when** ainda não carregada **then** recebe primeiro a observação de schema-load; reemissão inválida após load recebe validação central.
-- [ ] **Given** testes existentes de malformed/truncated JSON **when** executados **then** permanecem verdes sem mudar o comportamento de interception esperado.
-- [ ] **Given** output/metadata de validação **when** inspecionados **then** não contêm raw command strings, file contents, secrets ou JSON completo de arguments.
-- [ ] **Given** documentação pt/en **when** inspecionada **then** informa que arguments de tools emitidos pelo modelo são validados antes de permissões/aprovações/execução.
+- [x] **Given** `shell_exec` com `background` string sob `approve-mutations` **when** a run executa **then** termina com tool result estruturado de validação, não cria o arquivo alvo e não emite prompt de aprovação.
+- [x] **Given** uma chamada builtin válida **when** sob a mesma configuração de permissão **then** mantém comportamento existente de aprovação/execução.
+- [x] **Given** arguments builtin válidos double-encoded como string JSON **when** validados **then** passam e executam como antes.
+- [x] **Given** tool não-builtin com schema **when** arguments violam o schema **then** a chamada é rejeitada antes do dispatch de transporte.
+- [x] **Given** blind call deferred-only **when** ainda não carregada **then** recebe primeiro a observação de schema-load; reemissão inválida após load recebe validação central.
+- [x] **Given** testes existentes de malformed/truncated JSON **when** executados **then** permanecem verdes sem mudar o comportamento de interception esperado.
+- [x] **Given** output/metadata de validação **when** inspecionados **then** não contêm raw command strings, file contents, secrets ou JSON completo de arguments.
+- [x] **Given** documentação pt/en **when** inspecionada **then** informa que arguments de tools emitidos pelo modelo são validados antes de permissões/aprovações/execução.
 
 **Edge cases:**
 
@@ -145,7 +145,7 @@ O texto da tool result é corretivo e não contém raw arguments. Campos desconh
 - [x] **T1 — Red integration tests:** adicionar testes para shell mutável schema-inválido, builtin double-encoded válido, não-builtin com schema e compatibilidade deferred; confirmar red na fronteira ausente.
 - [x] **T2 — Central gate:** implementar validação em `ChatRunExecutor` na ordem documentada, com normalização validation-only e metadata estruturada.
 - [x] **T3 — Regression/docs:** rodar regressão executor/deferred/truncation/tool-loop e atualizar documentação pt/en se aplicável.
-- [ ] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
+- [x] **T4 — Validation/PR:** build Release `--no-incremental`, regressão focada, guards, PR e CI verdes.
 
 **7.1 Validation strategy by type/stack**
 - .NET: NUnit red-green; build Release limpo.
@@ -164,16 +164,20 @@ O texto da tool result é corretivo e não contém raw arguments. Campos desconh
 
 ## 9. Definition of Done
 
-- [ ] RF-001…RF-006 implementados.
-- [ ] AC-01…AC-08 passando com cobertura NUnit.
-- [ ] Nenhum secret, payload bruto de arguments, comando, conteúdo de arquivo ou JSON completo exposto por output/metadata.
-- [ ] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
-- [ ] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
-- [ ] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
-- [ ] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
-- [ ] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
+- [x] RF-001…RF-006 implementados.
+- [x] AC-01…AC-08 passando com cobertura NUnit.
+- [x] Nenhum secret, payload bruto de arguments, comando, conteúdo de arquivo ou JSON completo exposto por output/metadata.
+- [x] Nenhuma mudança de workflow/CI, sandbox/outposts/remote execution, eval pago ou issue automática.
+- [x] `dotnet build OpenWebUI.slnx --configuration Release --no-incremental` limpo.
+- [x] Regressões focadas verdes localmente; suíte completa verde em CI ou localmente quando prático.
+- [x] PR mergeado somente com CI/review verdes; validação pós-merge da `main` verde.
+- [x] SPEC arquivada em `docs/specs/` com seção `Delivered` precisa após validação pós-merge.
 
 **Next action after DoD is complete:** archive this SPEC and continue with the next architectural/residual slice.
+
+## Delivered
+
+Entregue no PR #1025 e validado na `main` `50209b41` com 26 checks verdes, Qodana limpo, cobertura aprovada e Devin Review sem achados. A validação local cobriu build Release `--no-incremental`, regressão focada/ampliada de 278 testes, guards documentais/client e drift de env var.
 
 ## Open Questions / Pending Ambiguity
 
