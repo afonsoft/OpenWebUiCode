@@ -93,8 +93,10 @@ public class ScmLoopBuiltinToolTests
         Assert.Multiple(() =>
         {
             Assert.That(missing.Refused, Is.True);
+            Assert.That(missing.ErrorCode, Is.EqualTo("delivery_action_denied"));
             Assert.That(missing.Text, Does.Contain("não está disponível"));
             Assert.That(numeric.Refused, Is.True);
+            Assert.That(numeric.ErrorCode, Is.EqualTo("delivery_action_denied"));
             Assert.That(numeric.Text, Does.Contain("não está disponível"));
         });
     }
@@ -131,6 +133,7 @@ public class ScmLoopBuiltinToolTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Refused, Is.True);
+            Assert.That(result.ErrorCode, Is.EqualTo("delivery_action_denied"));
             Assert.That(result.Text, Does.Contain("não está disponível"));
             Assert.That(wrapper.ParametersJson, Does.Not.Contain("merge_pr"));
         });

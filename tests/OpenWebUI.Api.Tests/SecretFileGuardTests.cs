@@ -153,7 +153,8 @@ public sealed class SecretFileGuardTests
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.Not.Null);
-            Assert.That(result!.Text, Does.Contain("staged"));
+            Assert.That(result!.ErrorCode, Is.EqualTo("secret_path_denied"));
+            Assert.That(result.Text, Does.Contain("staged"));
         });
     }
 
@@ -163,7 +164,11 @@ public sealed class SecretFileGuardTests
         Git(_workdir, "init");
         var result = await ShellExecBuiltinTool.GitSecretStagingCheckAsync(
             "git add .env", _workdir, CancellationToken.None);
-        Assert.That(result, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result!.ErrorCode, Is.EqualTo("secret_path_denied"));
+        });
     }
 
     [Test]

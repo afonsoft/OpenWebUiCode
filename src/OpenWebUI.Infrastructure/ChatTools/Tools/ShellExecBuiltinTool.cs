@@ -400,8 +400,8 @@ public sealed class ShellExecBuiltinTool(
     /// (<c>git diff --cached --name-only</c>). Não roda git quando o
     /// workdir não é repo — o comando segue e falha normalmente.
     /// </summary>
-    private static BuiltinToolResult PolicyRefusal(string message) =>
-        new(message, Refused: true, RefuseReason: message);
+    private static BuiltinToolResult PolicyRefusal(string message, string errorCode) =>
+        new(message, Refused: true, RefuseReason: message, ErrorCode: errorCode);
 
     /// <summary>
     /// Executa a operação Git de segredo staging check de forma assíncrona.
@@ -431,7 +431,8 @@ public sealed class ShellExecBuiltinTool(
         {
             var message = SecretPathGuard.BlockMessage(secretToken)
                 + " Comando git recusado pelo secret-file-guard.";
-            return new BuiltinToolResult(message, Refused: true, RefuseReason: message);
+            return new BuiltinToolResult(message, Refused: true, RefuseReason: message,
+                ErrorCode: "secret_path_denied");
         }
         // Arquivo de credenciais já staged pega carona no commit.
         var staged = await GitStagedNamesAsync(workdir, ct);
@@ -441,7 +442,7 @@ public sealed class ShellExecBuiltinTool(
             : PolicyRefusal(
                 SecretPathGuard.BlockMessage(secretStaged)
                 + " O arquivo está staged — remova com 'git restore --staged' "
-                + "antes de commitar.");
+                + "antes de commitar.", "secret_path_denied");
     }
 
     /// <summary>
@@ -479,7 +480,7 @@ public sealed class ShellExecBuiltinTool(
 
         var violation = ProtectedBranchGuard.Check(
             command, branch, ProtectedBranchGuard.ParseSet(protectedCsv));
-        return violation is null ? null : PolicyRefusal(violation);
+        return violation is null ? null : PolicyRefusal(violation, "protected_branch_denied");
     }
 
     /// <summary>Branch corrente (<c>HEAD</c> detached → "HEAD"; fora de repo → null).</summary>
@@ -558,7 +559,8 @@ public sealed class ShellExecBuiltinTool(
             refuseText,
             new { risk = assessment.Level.ToString(), reason = assessment.Reason },
             Refused: true,
-            RefuseReason: assessment.Reason);
+            RefuseReason: assessment.Reason,
+            ErrorCode: "shell_command_denied");
     }
 
     /// <summary>Execução detached como job durável (poll job_output, kill job_kill).</summary>

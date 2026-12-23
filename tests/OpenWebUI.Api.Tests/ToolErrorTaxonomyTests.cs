@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.ChatTools.Tools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -52,7 +53,8 @@ public sealed class ToolErrorTaxonomyTests
         HttpMessageHandler? handler = null,
         IConfiguration? pythonConfiguration = null,
         TimeSpan? mcpTimeout = null,
-        TimeSpan? pythonTimeout = null)
+        TimeSpan? pythonTimeout = null,
+        IReadOnlyList<IBuiltinChatTool>? builtinTools = null)
     {
         return new ToolExecutor(
             _db,
@@ -69,7 +71,7 @@ public sealed class ToolErrorTaxonomyTests
             mcpTimeout is { } timeout
                 ? new McpClientService(_db, TestCache.Create(), timeout)
                 : new McpClientService(_db, TestCache.Create()),
-            new BuiltinToolRegistry([], new ConfigurationBuilder().Build()),
+            new BuiltinToolRegistry(builtinTools ?? [], new ConfigurationBuilder().Build()),
             new ConfigService(_db, TestCache.Create()));
     }
 
@@ -424,6 +426,59 @@ public sealed class ToolErrorTaxonomyTests
             [tool], "mcp_tool", "{}", CancellationToken.None);
 
         AssertError(outcome, "mcp_server_missing", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_FetchUrlSsrfGuard_PropagaCodigoSeguro()
+    {
+        // Covers RF-001/RF-002/AC-01: recusa builtin comprovada chega ao envelope base.
+        var fetch = new FetchUrlBuiltinTool(new StubFactory(new StaticHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK))));
+        var executor = NewExecutor(builtinTools: [fetch]);
+        var registry = new BuiltinToolRegistry([fetch], new ConfigurationBuilder().Build());
+        var tool = registry.ResolveIds(["builtin:fetch_url"], [])[0];
+        var outcome = await executor.ExecuteAsync(
+            [tool], "fetch_url", "{\"url\":\"http://127.0.0.1/admin\"}",
+            new BuiltinToolContext("u1", "c1", "r1", _root, _root), CancellationToken.None);
+
+        AssertError(outcome, "ssrf_guard_denied", retryable: false);
+    }
+
+    [Test]
+    public async Task Executor_DeliveryValidateRecusa_PreservaPayloadLegadoEClassifica()
+    {
+        // Covers RF-001/RF-004/AC-09: metadata entra sem apagar campos legados.
+        var validate = new DeliveryValidateBuiltinTool();
+        var executor = NewExecutor(builtinTools: [validate]);
+        var registry = new BuiltinToolRegistry([validate], new ConfigurationBuilder().Build());
+        var tool = registry.ResolveIds(["builtin:delivery_validate"], [])[0];
+        var outcome = await executor.ExecuteAsync(
+            [tool], "delivery_validate", "{\"command\":\"echo ok\"}",
+            new BuiltinToolContext("u1", "c1", "r1", _root, _root), CancellationToken.None);
+
+        Assert.That(outcome.Result, Is.Not.Null);
+        var meta = outcome.Result!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("validated").GetBoolean(), Is.False);
+            Assert.That(meta.GetProperty("refused").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("errorCode").GetString(),
+                Is.EqualTo("custom_validation_command_denied"));
+            Assert.That(meta.GetProperty("errorRetryable").GetBoolean(), Is.False);
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-delivery", "delivery_validate", "error", 3,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        var error = envelope.GetProperty("runtime").GetProperty("error");
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                Is.EquivalentTo(["code", "retryable"]));
+            Assert.That(error.GetProperty("code").GetString(),
+                Is.EqualTo("custom_validation_command_denied"));
+            Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+        });
     }
 
     [Test]

@@ -81,7 +81,8 @@ public sealed class DeliveryScmBuiltinTool(ScmLoopBuiltinTool inner)
                 $"Ação scm '{shown}' não está disponível em delivery_scm — merge e operações fora do ciclo de entrega ficam fora desta façade.",
                 new { action, success = false },
                 Refused: true,
-                RefuseReason: "delivery_scm action unavailable");
+                RefuseReason: "delivery_scm action unavailable",
+                ErrorCode: "delivery_action_denied");
         }
 
         return await inner.ExecuteAsync(args, context, ct);

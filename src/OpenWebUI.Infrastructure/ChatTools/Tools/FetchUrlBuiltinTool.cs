@@ -64,7 +64,7 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
             return new BuiltinToolResult(
                 $"Host '{uri.Host}' resolve para endereço privado/loopback — bloqueado.",
                 Refused: true,
-                RefuseReason: "ssrf-guard");
+                RefuseReason: "ssrf-guard", ErrorCode: "ssrf_guard_denied");
         }
 
         var maxChars = args.TryGetProperty("max_chars", out var m) && m.TryGetInt32(out var mc)
@@ -93,7 +93,7 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
                         return new BuiltinToolResult(
                             $"Limite de {MaxRedirects} redirects excedido.",
                             Refused: true,
-                            RefuseReason: "redirect-limit");
+                            RefuseReason: "redirect-limit", ErrorCode: "redirect_limit_denied");
                     }
                     var nextUri = ResolveRedirect(currentUri, location);
                     if (nextUri is null || nextUri.Scheme is not ("http" or "https"))
@@ -101,21 +101,21 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
                         return new BuiltinToolResult(
                             "Redirect inválido — destino não é uma URL http(s) absoluta.",
                             Refused: true,
-                            RefuseReason: "invalid-redirect");
+                            RefuseReason: "invalid-redirect", ErrorCode: "invalid_redirect_denied");
                     }
                     if (currentUri.Scheme == "https" && nextUri.Scheme == "http")
                     {
                         return new BuiltinToolResult(
                             "Redirect HTTPS para HTTP bloqueado — downgrade de TLS não é permitido.",
                             Refused: true,
-                            RefuseReason: "tls-downgrade");
+                            RefuseReason: "tls-downgrade", ErrorCode: "tls_downgrade_denied");
                     }
                     if (await SsrfGuard.IsBlockedAsync(nextUri.Host, allowLoopback: false, ct))
                     {
                         return new BuiltinToolResult(
                             $"Host '{nextUri.Host}' resolve para endereço privado/loopback — bloqueado.",
                             Refused: true,
-                            RefuseReason: "ssrf-guard");
+                            RefuseReason: "ssrf-guard", ErrorCode: "ssrf_guard_denied");
                     }
                     currentUri = nextUri;
                     redirects++;

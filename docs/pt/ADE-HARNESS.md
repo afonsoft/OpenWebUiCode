@@ -119,10 +119,18 @@ não retryable. Gates com causa comprovada classificam
 `tool_override_denied` (override persistente por ferramenta deny, não retryable),
 `smart_permission_denied` (verdict comprovado deny do juiz smart, não retryable)
 e `pr_review_scope_denied` (confinamento automatizado de PR review, não
-retryable). Recusas de builtins e denials de sandbox/autonomous que ainda não
-carregam reason codes comprovados omitem `runtime.error` intencionalmente, em
-vez de inventar uma classificação.
-
+retryable). Recusas de política/segurança de builtins com causa comprovada
+classificam `ssrf_guard_denied` (host privado/loopback no SSRF guard),
+`redirect_limit_denied` (limite de redirects), `invalid_redirect_denied`
+(destino de redirect inválido), `tls_downgrade_denied` (redirect HTTPS para
+HTTP), `shell_command_denied` (verdict proibido do classifier de comandos),
+`secret_path_denied` (git secret-staging guard), `protected_branch_denied`
+(branch protegida), `delivery_action_denied` (ação fora da façade de entrega)
+ou `custom_validation_command_denied` (override de validação desabilitado),
+todas não retryable para a mesma invocation. Recusas de builtins sem causa
+comprovada e denials de sandbox/autonomous que ainda não carregam reason codes
+comprovados omitem `runtime.error` intencionalmente, em vez de inventar uma
+classificação.
 `tools/call`/`read_resource` MCP e tools python compõem primeiro o texto
 final visível ao modelo e só então aplicam o cap de transporte de 4.000
 caracteres. O executor recebe contabilidade comprovada `true`/`false` e
