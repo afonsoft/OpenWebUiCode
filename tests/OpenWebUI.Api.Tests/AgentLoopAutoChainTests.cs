@@ -209,10 +209,11 @@ public class AgentLoopAutoChainTests
                 }
                 else if (_emit == "length_tool_truncated")
                 {
-                    // Primeira resposta termina em length no meio dos arguments;
-                    // a segunda encerra em texto depois da observação corretiva.
-                    var lengthLeft = Interlocked.Decrement(ref _lengthResponsesLeft);
-                    json = lengthLeft >= 0
+                    // A resposta truncada não é um crédito consumível: requests
+                    // concorrentes do harness/advisor não podem esgotar o modo
+                    // antes da run alvo. Depois da observação corretiva (role=tool),
+                    // o mock encerra em texto.
+                    json = CountRoleToolMessages(body) == 0
                         ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-trunc","function":{"name":"builtin:file_write","arguments":"{\"path\":\"a.txt\",\"content\":\"abc"}}]},"done":true,"done_reason":"length"}"""
                         : """{"message":{"role":"assistant","content":"recuperado"},"done":true,"done_reason":"stop"}""";
                 }
@@ -556,7 +557,6 @@ public class AgentLoopAutoChainTests
         // parciais chega ao interceptor, vira veto corretivo durável e a run
         // continua sem executar a escrita potencialmente incompleta.
         _emit = "length_tool_truncated";
-        _lengthResponsesLeft = 1;
         await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
         var chat = await CriarChatBuildAsync();
 
