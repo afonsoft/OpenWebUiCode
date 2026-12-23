@@ -409,8 +409,42 @@ public class PythonToolExecutorBackfillTests
                 def big(self) -> str:
                     return "x" * 9000
             """);
+        var detailed = await Executor().ExecuteDetailedAsync(tool, "big", "{}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(detailed.Text, Has.Length.EqualTo(4000));
+            Assert.That(detailed.OutputTruncated, Is.True);
+            Assert.That(detailed.OriginalOutputChars, Is.EqualTo(9000));
+        });
+
         var result = await Executor().ExecuteAsync(tool, "big", "{}");
-        Assert.That(result, Has.Length.EqualTo(4000));
+        Assert.That(result, Is.EqualTo(detailed.Text));
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            null, "call-python", "python_big", "success", 1,
+            detailed.Text, detailed.OutputTruncated, detailed.OriginalOutputChars);
+        var outputInfo = envelope.GetProperty("runtime").GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(9000));
+        });
+    }
+
+    [Test]
+    public async Task StderrLongo_ContabilizaCorteDoTextoFinal()
+    {
+        if (!HasPython()) Assert.Ignore("python3 não disponível no ambiente.");
+        var noisy = "import sys\nsys.stderr.write('e' * 5000)\nsys.exit(1)\n";
+        var detailed = await Executor().ExecuteDetailedAsync(
+            CodeTool(noisy), "f", "{}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(detailed.Text, Has.Length.EqualTo(4000));
+            Assert.That(detailed.OutputTruncated, Is.True);
+            Assert.That(detailed.OriginalOutputChars, Is.GreaterThan(5000));
+        });
     }
 
     [Test]

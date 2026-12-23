@@ -80,16 +80,29 @@ contadores, identificadores e metadata de truncamento já comprovada.
 
 `output.truncated` é tri-state: `true` quando o transporte/runtime comprova
 corte, `false` quando comprova que não houve corte e `null` com
-`truncationKnown=false` quando a implementação ainda não sabe (por exemplo,
-parte dos caminhos MCP/python nesta fase). Consumidores não devem tratar
-`null` como false. Quando presentes no metadata legado, `outputPath`,
-`totalLines` e `totalBytes` também são espelhados em `runtime.output`;
-`originalChars` aparece quando o tamanho original antes do corte é conhecido.
-Resultados primitivos/arrays são preservados em `value` porque o envelope
-exige um objeto. A flag `agentRuntime.unifiedEnvelope` (global ou
-`u:{userId}:agentRuntime.unifiedEnvelope`) vem habilitada por default e pode
-ser desligada para rollback sem deploy; eventos antigos sem `runtime`
-continuam válidos.
+`truncationKnown=false` quando a implementação ainda não sabe. Consumidores
+não devem tratar `null` como false. Quando presentes no metadata legado,
+`outputPath`, `totalLines` e `totalBytes` também são espelhados em
+`runtime.output`; `originalChars` aparece quando o tamanho original antes do
+corte é conhecido. Resultados primitivos/arrays são preservados em `value`
+porque o envelope exige um objeto. A flag `agentRuntime.unifiedEnvelope`
+(global ou `u:{userId}:agentRuntime.unifiedEnvelope`) vem habilitada por
+default e pode ser desligada para rollback sem deploy; eventos antigos sem
+`runtime` continuam válidos.
+
+`tools/call`/`read_resource` MCP e tools python compõem primeiro o texto
+final visível ao modelo e só então aplicam o cap de transporte de 4.000
+caracteres. O executor recebe contabilidade comprovada `true`/`false` e
+`originalChars` quando houve corte; erros de policy, transporte, timeout ou
+anteriores à execução são explicitamente não truncados. `file_read`,
+`file_grep`, `file_glob` e `file_list` expõem `truncated` estrutural para
+paginação ou caps de entradas/matches; leituras em lote agregam o truncamento
+dos itens na raiz. Esses outputs semanticamente parciais ainda passam pelo
+orçamento central de linhas/bytes, porque truncamento estrutural significa
+dados omitidos — não prova de que o texto retornado já está limitado por
+tamanho. O marcador aditivo `partialResult=true` identifica esse contrato
+internamente; ele não carrega conteúdo nem altera autorização ou o texto
+legado.
 
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`
 

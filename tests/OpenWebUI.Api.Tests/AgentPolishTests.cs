@@ -1167,6 +1167,27 @@ public class AgentPolishTests
     }
 
     [Test]
+    public async Task Mcp_ReadResourceLongo_OutcomeDetalhadoContabilizaCorte()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var mcp = NewMcpDb(db);
+
+        var outcome = await mcp.CallToolDetailedAsync(
+            HttpServer(), "read_resource", """{"uri":"memo://long"}""", default);
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Has.Length.EqualTo(4000));
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.EqualTo(4500));
+        });
+
+        var wrapper = await mcp.CallToolAsync(
+            HttpServer(), "read_resource", """{"uri":"memo://long"}""", default);
+        Assert.That(wrapper, Is.EqualTo(outcome.Text));
+    }
+
+    [Test]
     public async Task Mcp_GetPrompt_ServidorMorto_RetornaNull()
     {
         await using var db = Db();

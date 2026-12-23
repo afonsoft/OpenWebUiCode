@@ -81,9 +81,8 @@ truncation metadata already proven by the runtime.
 
 `output.truncated` is tri-state: `true` when the transport/runtime proves
 truncation, `false` when it proves no truncation happened, and `null` with
-`truncationKnown=false` when the implementation does not know yet (for
-example, parts of the MCP/python paths in this phase). Consumers must not
-treat `null` as false. When present in legacy metadata, `outputPath`,
+`truncationKnown=false` when the implementation does not know yet. Consumers
+must not treat `null` as false. When present in legacy metadata, `outputPath`,
 `totalLines`, and `totalBytes` are also mirrored under `runtime.output`;
 `originalChars` appears when the pre-truncation size is known. Primitive/array
 results are preserved under `value` because the envelope requires an object.
@@ -91,6 +90,19 @@ The `agentRuntime.unifiedEnvelope` flag (global or
 `u:{userId}:agentRuntime.unifiedEnvelope`) is enabled by default and can be
 turned off for rollback without a deploy; old events without `runtime`
 remain valid.
+
+MCP `tools/call`/`read_resource` and python tools compose the final
+model-visible text first and then apply their 4,000-character transport cap.
+The executor receives proven `true`/`false` accounting and `originalChars`
+when text was cut; policy, transport, timeout, and pre-execution errors are
+explicitly non-truncated. `file_read`, `file_grep`, `file_glob`, and
+`file_list` expose structural `truncated` metadata for pagination or entry /
+match caps; batched reads aggregate per-item truncation at the root. These
+semantically partial outputs still pass through the central line/byte budget,
+because structural truncation means omitted data rather than proof that the
+returned text is already size-bounded. The additive `partialResult=true`
+marker identifies that contract internally; it carries no content and does
+not change authorization or legacy text.
 
 ## 3. System prompt contributors — `ISystemPromptContributor`
 
