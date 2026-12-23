@@ -90,6 +90,18 @@ porque o envelope exige um objeto. A flag `agentRuntime.unifiedEnvelope`
 default e pode ser desligada para rollback sem deploy; eventos antigos sem
 `runtime` continuam válidos.
 
+Quando uma classificação de erro já foi comprovada por metadata estruturada
+legada, `runtime.error` contém somente `code` e `retryable`; ele nunca copia a
+mensagem legível, arguments, comandos, URLs, output ou secrets. A validação
+central de arguments mapeia `validationError`/`reason` para
+`runtime.error.code`, incluindo `tool_arguments_invalid`. Falhas locais do
+executor também classificam `tool_not_found`, `missing_execution_context`,
+`unknown_builtin_tool`, `mcp_server_missing`, `tool_upstream_error`,
+`tool_timeout` ou `tool_cancelled` quando essa causa exata foi comprovada.
+Falhas MCP/python, recusas de builtins e denials de aprovação/policy que ainda
+não carregam reason codes comprovados omitem `runtime.error` intencionalmente,
+em vez de inventar uma classificação.
+
 `tools/call`/`read_resource` MCP e tools python compõem primeiro o texto
 final visível ao modelo e só então aplicam o cap de transporte de 4.000
 caracteres. O executor recebe contabilidade comprovada `true`/`false` e
