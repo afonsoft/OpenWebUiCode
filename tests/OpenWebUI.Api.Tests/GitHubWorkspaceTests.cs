@@ -270,7 +270,8 @@ public class GitHubWorkspaceTests
         {
             Assert.That(diff!.Truncated, Is.True);
             Assert.That(diff.Files, Has.Count.EqualTo(2));
-            Assert.That(diff.Files?.Select(f => f.Path), Is.EqualTo(new[] { "big.txt", "small.txt" }));
+            string[] expectedPaths = ["big.txt", "small.txt"];
+            Assert.That(diff.Files?.Select(f => f.Path), Is.EqualTo(expectedPaths));
         });
     }
 
