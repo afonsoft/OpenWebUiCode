@@ -98,9 +98,13 @@ central de arguments mapeia `validationError`/`reason` para
 executor também classificam `tool_not_found`, `missing_execution_context`,
 `unknown_builtin_tool`, `mcp_server_missing`, `tool_upstream_error`,
 `tool_timeout` ou `tool_cancelled` quando essa causa exata foi comprovada.
-Falhas MCP/python, recusas de builtins e denials de aprovação/policy que ainda
-não carregam reason codes comprovados omitem `runtime.error` intencionalmente,
-em vez de inventar uma classificação.
+Falhas MCP/python comprovadas classificam `mcp_server_disabled`,
+`tool_arguments_invalid`, `mcp_tool_error`, `mcp_protocol_error`,
+`python_interpreter_missing`, `python_tool_error` ou `python_invalid_result`;
+`tool_upstream_error` e `tool_timeout` também cobrem transporte/timeout MCP ou
+Python. Recusas de builtins e denials de aprovação/policy que ainda não carregam
+reason codes comprovados omitem `runtime.error` intencionalmente, em vez de
+inventar uma classificação.
 
 `tools/call`/`read_resource` MCP e tools python compõem primeiro o texto
 final visível ao modelo e só então aplicam o cap de transporte de 4.000
