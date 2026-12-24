@@ -924,16 +924,16 @@ public class BuiltinToolsTests
             TimeSpan.FromSeconds(20), null, null, Launch, false, cts.Token);
         for (var i = 0; i < 80 && !File.Exists(started); i++)
         {
-            await Task.Delay(25);
+            await Task.Delay(25, CancellationToken.None);
         }
         Assert.That(File.Exists(started), Is.True, "processo deveria ter iniciado");
-        cts.Cancel();
+        await cts.CancelAsync();
 
         var cancelled = Assert.CatchAsync<OperationCanceledException>(async () => await run);
         Assert.That(cancelled, Is.Not.Null);
         for (var i = 0; i < 100; i++)
         {
-            await Task.Delay(25);
+            await Task.Delay(25, CancellationToken.None);
             if (File.Exists(survived))
             {
                 break;
@@ -4404,7 +4404,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         await tool.ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"interval","interval_minutes":5,"model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         string id;
         await using (var db = NewDb())
         {
@@ -4412,7 +4412,7 @@ public class BuiltinToolsTests
         }
 
         var disable = await tool.ExecuteAsync(
-            Args($$"""{"action":"disable","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"disable","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(disable.Text, Does.Contain("desabilitada"));
         await using (var db = NewDb())
         {
@@ -4425,7 +4425,7 @@ public class BuiltinToolsTests
         }
 
         var enable = await tool.ExecuteAsync(
-            Args($$"""{"action":"enable","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"enable","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(enable.Text, Does.Contain("habilitada"));
         await using (var db = NewDb())
         {
@@ -4440,7 +4440,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         await tool.ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"daily","time_of_day":"10:00","model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         string id;
         await using (var db = NewDb())
         {
@@ -4448,7 +4448,7 @@ public class BuiltinToolsTests
         }
 
         var del = await tool.ExecuteAsync(
-            Args($$"""{"action":"delete","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"delete","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(del.Text, Does.Contain("removida"));
         await using var db2 = NewDb();
         Assert.That(await db2.Automations.CountAsync(a => a.UserId == "u1"), Is.Zero);
@@ -4459,7 +4459,7 @@ public class BuiltinToolsTests
     {
         var result = await NovaRoutine().ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"interval"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("model"));
     }
 
@@ -4477,7 +4477,7 @@ public class BuiltinToolsTests
         }
 
         var result = await new ReminderBuiltinTool(NewDb()).ExecuteAsync(
-            Args("""{"message":"revisar o PR","in_minutes":5}"""), Ctx(), default);
+            Args("""{"message":"revisar o PR","in_minutes":5}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("Lembrete"));
 
         await using var check = NewDb();
@@ -4564,7 +4564,7 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:big_output"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_big_output",
-            "{}", Ctx(), default);
+            "{}", Ctx());
 
         Assert.Multiple(() =>
         {
@@ -4616,7 +4616,7 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:self_truncated"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_self_truncated",
-            "{}", Ctx(), default);
+            "{}", Ctx());
 
         // Result marcado truncated:true passa intacto (60KB ficam como estão).
         Assert.That(outcome.Text, Has.Length.EqualTo(60_000));
