@@ -816,6 +816,35 @@ public class AgentDefinitionsTests
     }
 
     [Test]
+    public async Task Delegate_AgentToolsComFusionDireto_MarcaStrictTools()
+    {
+        // Regressão de segurança: um override direto para fusion não pode
+        // reabrir tools de orquestração excluídas pela allowlist do agente.
+        WriteAgent(Path.Join(DataRoot, "users", "u1", "agents"), "r.agent.md", """
+            ---
+            name: revisor
+            description: revê código
+            tools: [file_read]
+            ---
+            corpo
+            """);
+        var (parentRun, tool) = await SeedParentRunAsync(
+            toolIds: ["builtin:file_read", "builtin:delegate_task"]);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"agent":"revisor","model":"fusion:m/a>m/b","prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        Assert.That(await Config().GetAsync<bool?>(
+            $"r:{childRun.Id}:agent.stricttools", null, default), Is.True);
+    }
+
+    [Test]
     public async Task Delegate_AgentTools_NuncaAmpliaConjuntoDoPai()
     {
         // Agente pede tools que o pai não tem → ficam fora do filho.

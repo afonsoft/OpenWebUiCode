@@ -1154,6 +1154,14 @@ public sealed class DelegateTaskBuiltinTool(
             await config.SetAsync($"r:{childRun.Id}:agent.depth", 0, ct);
         }
 
+        // Todo agente com conjunto restringido de tools (explícito ou o
+        // default filtrado a Read) é strict: fusion não pode reabrir
+        // orquestração excluída só porque o override trocou o modelo.
+        if (agent is not null && agent.Tools?.Contains("*") != true)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
+        }
+
         // Contrato strict do pai atravessa a delegação: sem isso um modelo
         // fusion herdado reabriria tools de orquestração fora da allowlist
         // explícita da run original.
@@ -1353,6 +1361,15 @@ public sealed class DelegateTaskBuiltinTool(
             CreatedAt = now,
         };
         AttachDelegationOverrides(childRun, directModel, requestedEffort, model);
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        // Continuações são runs filhas da delegação: constraints restritivas
+        // do pai atravessam o resume para que trocar o modelo não reabra
+        // tools em refs fusion.
+        if (await config.GetAsync<bool?>(
+                $"r:{parentRun.Id}:agent.stricttools", null, ct) == true)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
+        }
         if (r.OutputContract is not null)
         {
             StructuredOutput.AttachContract(childRun, r.OutputContract);
