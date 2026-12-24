@@ -4467,11 +4467,449 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public void Delegate_Schema_AnunciaModelEEffortSemEnumRestritivo()
+    {
+        // Covers RF-001/RF-002: o schema expõe os controles ao modelo, mas
+        // effort inválido chega à validação da tool para o erro específico
+        // delegate_effort_invalid em vez de virar tool_arguments_invalid.
+        var spec = NovaDelegateTool().ParametersJson;
+        Assert.Multiple(() =>
+        {
+            Assert.That(spec, Does.Contain("model"));
+            Assert.That(spec, Does.Contain("effort"));
+            Assert.That(spec, Does.Contain("low, medium, high, xhigh or max"));
+        });
+        using var doc = JsonDocument.Parse(spec);
+        var effort = doc.RootElement.GetProperty("properties").GetProperty("effort");
+        Assert.That(effort.TryGetProperty("enum", out _), Is.False);
+    }
+
+    [Test]
+    public async Task Delegate_ModelDireto_SubstituiModeloHerdadoEGravaMetadata()
+    {
+        // Covers RF-001/RF-004/AC-01: override direto vale só para a run
+        // filha criada e fica auditável no MetaJson sem alterar o pai.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+            });
+            seedDb.SaveChanges();
+        }
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/strong"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
+            filha.RequestJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(filha.Model, Is.EqualTo("m/strong"));
+            Assert.That(req.Model, Is.EqualTo("m/strong"));
+        });
+        using var meta = JsonDocument.Parse(filha.MetaJson!);
+        var overrides = meta.RootElement.GetProperty("delegationOverrides");
+        Assert.Multiple(() =>
+        {
+            Assert.That(overrides.GetProperty("requestedModel").GetString(),
+                Is.EqualTo("m/strong"));
+            Assert.That(overrides.GetProperty("effectiveModel").GetString(),
+                Is.EqualTo("m/strong"));
+            Assert.That(overrides.TryGetProperty("requestedEffort", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortDireto_NormalizaEAplicaVarianteAuditada()
+    {
+        // Covers RF-002/RF-004/AC-03: effort normaliza para lowercase,
+        // vira #variant somente quando a capability existe e é auditada.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong",
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["low","medium","high","xhigh","max"]}}}""",
+                IsActive = true,
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/strong","effort":"HIGH"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        Assert.That(filha.Model, Is.EqualTo("m/strong#high"));
+        using var meta = JsonDocument.Parse(filha.MetaJson!);
+        var overrides = meta.RootElement.GetProperty("delegationOverrides");
+        Assert.Multiple(() =>
+        {
+            Assert.That(overrides.GetProperty("requestedModel").GetString(),
+                Is.EqualTo("m/strong"));
+            Assert.That(overrides.GetProperty("requestedEffort").GetString(),
+                Is.EqualTo("high"));
+            Assert.That(overrides.GetProperty("effectiveModel").GetString(),
+                Is.EqualTo("m/strong#high"));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortInvalido_NaoCriaRunFilha()
+    {
+        // Covers RF-002/AC-05: valores fora da taxonomia falham antes de
+        // qualquer side effect, mesmo quando o modelo existe.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/strong","effort":"turbo"}"""),
+            Ctx(), CancellationToken.None);
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_invalid"));
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_ModelInvalido_NaoCriaRunFilha()
+    {
+        // Covers RF-001/AC-05: refs com whitespace/control, role: ou
+        // comprimento excessivo falham antes de criar chat/run filho.
+        SeedParentChatRun();
+        foreach (var model in new[] { "role:tasks", "modelo com espaco", " m/strong", new string('m', 257) })
+        {
+            var res = await NovaDelegateTool().ExecuteAsync(
+                Args($$"""{"prompt":"resuma","wait":false,"model":"{{model}}"}"""),
+                Ctx(), CancellationToken.None);
+            Assert.That(res.Text, Does.Contain("delegate_model_invalid"), model);
+        }
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_OverrideEmAgenteExterno_ERejeitado()
+    {
+        // Covers RF-006/AC-05: ext:* não aceita model/effort porque não há
+        // run filha nem roteamento interno onde aplicá-los.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"agent":"ext:claude","model":"m/strong"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_override_ext_unsupported"));
+    }
+
+    [Test]
+    public async Task Delegate_ModelSimplesSemEntryLocal_EAceitoParaFalhaDownstream()
+    {
+        // Covers RF-001: refs diretas sintaticamente válidas não exigem
+        // entry local ativa; provider/budget downstream mantém a falha
+        // de modelos indisponíveis sem bloquear refs plain legadas.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/inexistente"}"""),
+            Ctx(), CancellationToken.None);
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Refused, Is.False, res.Text);
+            Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+                Is.EqualTo("m/inexistente"));
+            Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortSemCapability_NaoCriaRunFilha()
+    {
+        // Covers RF-002/AC-05: model sem effort declarado falha antes de
+        // chat/run/enqueue com erro model-correctable.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/plain", UserId = "u1", Name = "Plain", IsActive = true,
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/plain","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(db.Chats.Count(c => c.ParentChatId == "c1"), Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_Effort_NaoUsaMetadataDeModeloInacessivel()
+    {
+        // Covers RF-002/RF-005: a capability precisa vir da entry ativa e
+        // acessível — duplicata privada de outro usuário não habilita effort.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.AddRange(
+                new ModelEntry
+                {
+                    Id = "m/shared", UserId = "u1", Name = "Shared", IsActive = true,
+                },
+                new ModelEntry
+                {
+                    Id = "m/private-copy", UserId = "u2", Name = "m/shared", IsActive = true,
+                    MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+                });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/shared","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+        using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Delegate_EffortHerdado_AplicaVarianteSemRequestedModel()
+    {
+        // Covers RF-002/RF-003/AC-03: effort também vale para roteamento
+        // herdado; requestedModel fica ausente porque só effort foi pedido.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/x", UserId = "u1", Name = "X", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["low","high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"effort":"Low"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        Assert.That(filha.Model, Is.EqualTo("m/x#low"));
+        using var meta = JsonDocument.Parse(filha.MetaJson!);
+        var overrides = meta.RootElement.GetProperty("delegationOverrides");
+        Assert.Multiple(() =>
+        {
+            Assert.That(overrides.TryGetProperty("requestedModel", out _), Is.False);
+            Assert.That(overrides.GetProperty("requestedEffort").GetString(), Is.EqualTo("low"));
+            Assert.That(overrides.GetProperty("effectiveModel").GetString(), Is.EqualTo("m/x#low"));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortCompostoOuConflitante_NaoCriaRunFilha()
+    {
+        // Covers RF-002/RF-005/AC-05: composites não recebem effort parcial,
+        // variant existente conflitante falha e composite malformado é inválido.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.AddRange(
+                new ModelEntry { Id = "m/a", UserId = "u1", Name = "A", IsActive = true },
+                new ModelEntry { Id = "m/b", UserId = "u1", Name = "B", IsActive = true },
+                new ModelEntry
+                {
+                    Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                    MetaJson = """{"capabilities":{"reasoning":{"effort":["low","high"]}}}""",
+                });
+            seedDb.SaveChanges();
+        }
+
+        var casos = new[]
+        {
+            ("""{"prompt":"x","wait":false,"model":"fusion:m/a>m/b","effort":"high"}""", "delegate_effort_composite_unsupported"),
+            ("""{"prompt":"x","wait":false,"model":"m/strong#low","effort":"high"}""", "delegate_model_effort_conflict"),
+            ("""{"prompt":"x","wait":false,"model":"fusion:m/a"}""", "delegate_model_invalid"),
+        };
+        foreach (var (json, code) in casos)
+        {
+            var res = await NovaDelegateTool().ExecuteAsync(Args(json), Ctx(), CancellationToken.None);
+            Assert.That(res.Text, Does.Contain(code), json);
+        }
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortIdempotente_NaoDuplicaVariantExistente()
+    {
+        // Covers AC-03: model#high + effort high é idempotente, não vira
+        // m/model#high#high nem conflito.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"x","wait":false,"model":"m/strong#high","effort":"HIGH"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+        using var db = NewDb();
+        Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+            Is.EqualTo("m/strong#high"));
+    }
+
+    [Test]
+    public async Task Delegate_ResumeChatId_AplicaOverridesNaNovaRun()
+    {
+        // Covers RF-001/RF-002/AC-04: resume cria uma nova run no chat alvo;
+        // os overrides valem para essa run sem reescrever runs antigas.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-model", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-model","model":"m/strong","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var run = db.ChatRuns.Single(r => r.ChatId == "alvo-model");
+        Assert.That(run.Model, Is.EqualTo("m/strong#high"));
+        using var meta = JsonDocument.Parse(run.MetaJson!);
+        Assert.That(meta.RootElement.GetProperty("delegationOverrides")
+            .GetProperty("effectiveModel").GetString(), Is.EqualTo("m/strong#high"));
+    }
+
+    [Test]
+    public async Task Delegate_Persistente_ContinuacaoAplicaOverridesNaNovaRun()
+    {
+        // Covers RF-003/AC-08: sidekick persistente reusa o chat, mas cada
+        // dispatch cria uma nova run que recebe os overrides daquele dispatch.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var first = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"um","wait":false,"persistent":true,"sidekick_id":"sk-model"}"""),
+            Ctx(), CancellationToken.None);
+        using (var finishDb = NewDb())
+        {
+            var firstRun = finishDb.ChatRuns.Single(r => r.ParentRunId == "r1");
+            firstRun.Status = ChatRunStatus.Completed;
+            finishDb.SaveChanges();
+        }
+        var second = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"dois","wait":false,"persistent":true,"sidekick_id":"sk-model","model":"m/strong","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Refused, Is.False, first.Text);
+            Assert.That(second.Refused, Is.False, second.Text);
+        });
+
+        using var db = NewDb();
+        var runs = db.ChatRuns.Where(r => r.ParentRunId == "r1")
+            .OrderBy(r => r.CreatedAt).ToList();
+        Assert.That(runs, Has.Count.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(runs[0].ChatId, Is.EqualTo(runs[1].ChatId));
+            Assert.That(runs[1].Model, Is.EqualTo("m/strong#high"));
+        });
+        using var meta = JsonDocument.Parse(runs[1].MetaJson!);
+        Assert.That(meta.RootElement.GetProperty("delegationOverrides")
+            .GetProperty("requestedEffort").GetString(), Is.EqualTo("high"));
+    }
+
+    [Test]
+    public async Task Delegate_ResumeComPaiFusion_EffortFalhaComoComposite()
+    {
+        // Covers RF-002/RF-003: resume não re-resolve a herança fusion para
+        // uma folha; a ref efetiva legacy continua composta e effort falha.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ChatRuns.Find("r1")!.Model = "fusion:m/a>m/b";
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-fusion", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/a", UserId = "u1", Name = "A", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-fusion","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_composite_unsupported"));
+        using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ChatId == "alvo-fusion"), Is.Zero);
+    }
+
+    [Test]
     public async Task Delegate_OutputSchemaValido_InjetaContratoNoPromptEMetadata()
     {
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
-            Args($$"""{"prompt":"resuma","wait":false,"output_schema":{{StructuredSchemaJson}},"schema_mode":"strict"}"""),
+            Args($$"""{"prompt":"resuma","wait":false,"model":"m/structured","output_schema":{{StructuredSchemaJson}},"schema_mode":"strict"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
@@ -4490,6 +4928,10 @@ public class BuiltinToolsTests
             Assert.That(contract, Is.Not.Null);
             Assert.That(contract!.Mode, Is.EqualTo("strict"));
             Assert.That(contract.SchemaJson, Does.Contain("summary"));
+            Assert.That(JsonDocument.Parse(filha.MetaJson!).RootElement
+                .GetProperty("delegationOverrides")
+                .GetProperty("effectiveModel").GetString(),
+                Is.EqualTo("m/structured"));
         });
     }
 

@@ -1,0 +1,206 @@
+# SPEC-20261224-delegate-model-effort-overrides
+
+## 0. Metadata
+
+| Field | Value |
+| --- | --- |
+| Feature | `delegate-model-effort-overrides` |
+| Type | `Feature` |
+| Stack | `.NET 10 / ASP.NET Core / NUnit / Docs` |
+| Repository | `afonsoft/OpenWebUiCode` |
+| Branch | `devin/1798105000-delegate-model-effort-overrides` |
+| Ticket | `spec-03-agent-loop-and-orchestrator` RF-011 |
+| Status | `In implementation` |
+
+## 1. User Story
+
+**As a** OpenWebUiCode user orchestrating delegated work
+**I want** `delegate_task` to accept explicit per-dispatch `model` and `effort` controls
+**So that** I can route individual child runs to cheaper or stronger models without creating a permanent agent definition, while existing budget, access and variant behavior remains enforced.
+
+**Problem context:**
+`spec-03-agent-loop-and-orchestrator` RF-011 requires per-dispatch model/effort overrides. Today `delegate_task` only inherits the parent model or uses a declarative agent's `model`/`role:` configuration. The model variant subsystem already knows how to map `model#effort` through custom-model capability metadata, but there is no direct dispatch-time control and no auditable record of the requested override in child-run metadata.
+
+## 2. Scope
+
+**In scope:**
+
+- Add optional `model` and `effort` arguments to the `delegate_task` JSON schema.
+- Validate and normalize direct overrides before creating or enqueueing any child run.
+- Apply direct overrides to newly created child runs and to runs created through `resume_chat_id` or persistent-sidekick continuation.
+- Preserve existing behavior when neither argument is present.
+- Make direct `model` win over inherited parent routing and non-locked declarative agent model selection for that dispatch. No pinned/locked agent-model field exists today; adding one is out of scope.
+- Normalize `effort` case-insensitively to `low|medium|high|xhigh|max` and map it through the existing `model#effort` variant mechanism only when capability metadata proves support.
+- Record requested/effective overrides in additive child-run `MetaJson` metadata without changing model-visible output.
+- Reject overrides for `agent:"ext:*"` instead of silently ignoring them.
+- Focused NUnit coverage and bilingual operational documentation.
+
+**Out of scope:**
+
+- Changing provider capability discovery, model-variant resolution, fusion/chain/adaptive execution semantics, cost ledger aggregation, model access control, admin budget policy or the UI model selector.
+- Adding or changing REST endpoints, migrations, workflows/CI, environment variables, sandbox/outposts/remote execution or ACP behavior.
+- Supporting `effort` on composite `fusion:`, `chain:` or `adaptive:` references in this slice.
+- Adding agent frontmatter pinning/locking semantics.
+- Rewriting existing runs/chats or changing the model of a child chat outside the new run being dispatched.
+- Implementing the full agent-loop blueprint or the remaining lifecycle/state-machine work.
+
+## 3. Technical Context
+
+**Where the change happens:**
+
+- `src/OpenWebUI.Infrastructure/ChatTools/Tools/DelegateTaskBuiltinTool.cs` — schema, argument validation, child-model resolution, resume dispatch and child-run metadata.
+- `src/OpenWebUI.Infrastructure/Services/ModelVariantService.cs` — existing variant/capability logic reused without modification unless a small testable helper gap is found.
+- `src/OpenWebUI.Application/Contracts/FusionModelRef.cs` and `AdaptiveModelRef.cs` — composite-reference detection reused for validation.
+- `src/OpenWebUI.Api/Runs/ChatRunExecutor.cs` — existing budget/tier gate; no edit expected.
+- `tests/OpenWebUI.Api.Tests/BuiltinToolsTests.cs` or a focused new test file.
+- `docs/pt/RECURSOS-AGENTE.md` and `docs/en/AGENT-FEATURES.md`.
+
+**Files to read before implementing:**
+
+- `CLAUDE.md` and `.claude/rules/global-rules.md`
+- `docs/sdd/specs/spec-03-agent-loop-and-orchestrator.md` RF-011
+- `src/OpenWebUI.Infrastructure/ChatTools/Tools/DelegateTaskBuiltinTool.cs`
+- `src/OpenWebUI.Infrastructure/Services/ModelVariantService.cs`
+- `src/OpenWebUI.Application/Contracts/FusionModelRef.cs`
+- `src/OpenWebUI.Application/Contracts/AdaptiveModelRef.cs`
+- `src/OpenWebUI.Infrastructure/Services/BudgetPolicyService.cs`
+- Existing delegate, structured-output and model-variant tests
+
+**Files to create or modify:**
+
+```text
+.specs/SPEC-20261224-delegate-model-effort-overrides.md
+src/OpenWebUI.Infrastructure/ChatTools/Tools/DelegateTaskBuiltinTool.cs
+tests/OpenWebUI.Api.Tests/<focused delegate override tests>
+docs/pt/RECURSOS-AGENTE.md
+docs/en/AGENT-FEATURES.md
+```
+
+## 4. Requirements
+
+### RF-001 — Direct model override
+
+- **Description:** `delegate_task` accepts an optional `model` string for one dispatch.
+- **Rules:**
+  - Empty, whitespace/control-containing, overlong (`>256` chars) or `role:` direct references are validation errors before side effects.
+  - Plain model references and syntactically valid `fusion:`, `chain:` and `adaptive:` references are accepted; existing downstream provider/budget failure behavior handles unavailable models.
+  - Direct `model` wins over the parent inherited model and the declarative agent model for that dispatch.
+  - Absence of `model` preserves the current inheritance/agent resolution exactly.
+- **Input → Output:** `delegate_task` args → effective child-run model ref or validation error.
+
+### RF-002 — Effort override through capability-backed variants
+
+- **Description:** `delegate_task` accepts an optional `effort` string.
+- **Rules:**
+  - Values normalize case-insensitively to `low`, `medium`, `high`, `xhigh` or `max`; anything else is a validation error.
+  - `effort` applies to the effective plain model ref by producing `model#effort`.
+  - The target model must expose the effort id through `ModelVariantService.ListVariantIds` metadata visible to the child-run owner; otherwise validation fails before side effects with a concise unsupported-effort error.
+  - Composite refs with `effort` are rejected in this slice rather than partially applying effort to some leaves.
+  - If the effective model already has the same `#effort`, the ref remains unchanged; a conflicting explicit variant plus `effort` is a validation error.
+  - Without `effort`, an explicit `model#variant` passes through unchanged and uses existing variant resolution behavior.
+- **Input → Output:** model ref + effort → capability-backed `model#effort` or validation error.
+
+### RF-003 — Dispatch coverage and no silent no-op
+
+- **Description:** Overrides apply consistently wherever this slice creates a child run.
+- **Rules:**
+  - New one-shot/fork child runs use the effective override.
+  - `resume_chat_id` and persistent-sidekick continuation runs use the effective override when supplied; omitting overrides preserves current behavior.
+  - `agent:"ext:*"` with `model` or `effort` returns a validation error before invoking the external agent because there is no child OpenWebUiCode run to route.
+  - Validation failures create no chat, no run, no repo binding, no external process and no enqueue.
+- **Input → Output:** dispatch route + overrides → child run using effective model or fail-before-side-effect error.
+
+### RF-004 — Metadata and policy preservation
+
+- **Description:** Overrides are auditable and cannot bypass existing cost/model restrictions.
+- **Rules:**
+  - Child-run `MetaJson` additively records `delegationOverrides.requestedModel`, `delegationOverrides.requestedEffort` and `delegationOverrides.effectiveModel` when either override was supplied.
+  - Metadata contains only model/effort refs, never prompts, secrets, provider keys or user content.
+  - Existing child-run budget/tier gate remains the enforcement point and is not weakened.
+  - Existing structured-output metadata in `MetaJson` is preserved when both features are used together.
+  - Model-visible text may mention the effective model but does not need a format change; no metadata is blindly concatenated into the prompt.
+- **Input → Output:** successful dispatch → auditable child run metadata + unchanged policy enforcement.
+
+### RF-005 — Documentation
+
+- **Description:** bilingual docs explain direct model/effort overrides and their limits.
+- **Rules:** document valid effort values, capability-backed validation, composite-ref limitation, ext-agent rejection and budget enforcement; pt-BR/en-US content stays in parity.
+- **Input → Output:** operator reading docs → accurate usage and failure expectations.
+
+## 5. API Contract
+
+No REST endpoint changes. `delegate_task` gains two optional JSON schema properties:
+
+```json
+{
+  "model": "optional effective model ref",
+  "effort": "low|medium|high|xhigh|max"
+}
+```
+
+Additive child-run metadata shape:
+
+```json
+{
+  "delegationOverrides": {
+    "requestedModel": "custom-fast",
+    "requestedEffort": "high",
+    "effectiveModel": "custom-fast#high"
+  }
+}
+```
+
+Expected validation failures are concise tool errors such as `delegate_model_invalid`, `delegate_effort_invalid`, `delegate_effort_unsupported`, `delegate_effort_composite_unsupported`, `delegate_model_effort_conflict` and `delegate_override_ext_unsupported`. They are model-correctable and produce no side effects.
+
+## 6. Acceptance Criteria
+
+- [x] **Given** `model:"other-model"` and no agent override **when** a child is delegated **then** the child run/request uses `other-model` instead of the parent model and metadata records the override.
+- [x] **Given** a declarative agent with a configured non-locked model and direct `model` **when** delegated **then** the direct model wins for that child dispatch.
+- [x] **Given** a custom model whose metadata lists `high` effort **when** `model` + `effort:"HIGH"` are supplied **then** the child run uses `model#high` and metadata records normalized `high`.
+- [x] **Given** only `effort:"low"` and an inherited parent model whose metadata supports it **when** delegated **then** the child uses the inherited model with `#low` without changing the parent.
+- [x] **Given** a model without the requested effort capability **when** validation runs **then** no chat/run/enqueue is created and the error is concise.
+- [x] **Given** `effort` with `fusion:`, `chain:` or `adaptive:` **when** validation runs **then** the dispatch fails before side effects with the composite limitation.
+- [x] **Given** `model:"custom#medium"` plus `effort:"high"` **when** validation runs **then** the conflict fails before side effects; `effort:"medium"` is accepted idempotently.
+- [x] **Given** `resume_chat_id` with valid overrides **when** the continuation run is created **then** that run uses and records the effective override while prior runs/chats remain unchanged.
+- [x] **Given** `agent:"ext:x"` with either override **when** validation runs **then** the external process is not started.
+- [x] **Given** overrides plus `output_schema` **when** a child is created **then** both metadata objects coexist in `MetaJson`.
+
+## 7. Task Plan
+
+- [x] **T1 — SPEC/test baseline:** add focused failing tests for schema, validation, precedence, metadata, resume and no-side-effect behavior.
+- [x] **T2 — Argument/schema validation:** add `model`/`effort` schema properties and strict parsing/normalization.
+- [x] **T3 — Resolution:** implement direct model precedence and capability-backed effort mapping in new and resume dispatch paths.
+- [x] **T4 — Metadata:** attach additive delegation override metadata while preserving structured-output metadata.
+- [x] **T5 — Documentation:** update `docs/pt/RECURSOS-AGENTE.md` and `docs/en/AGENT-FEATURES.md`.
+- [ ] **T6 — Validation/PR:** Release `--no-incremental` build, focused and regression tests, guards, independent review, PR, CI/Qodana/Devin Review green; post-merge main validation before archival.
+
+### Validation strategy
+
+| Type | Required evidence |
+| --- | --- |
+| Unit/integration | Focused NUnit tests for every acceptance criterion and no-side-effect validation failures. |
+| Regression | Existing delegate, structured-output, model-variant and budget tests remain green. |
+| Docs | `check-docs-parity` and `check-spec-status` green. |
+| Quality | Release build, Qodana and Devin Review green; no suppressions. |
+
+## 8. Organization Guardrails
+
+- Do not commit directly to `main`; use a branch and PR.
+- Do not modify `.github/workflows/` without explicit human review.
+- Do not commit secrets, `.env`, SQLite databases or credentials.
+- Do not weaken budget, permission, approval, external-agent confinement or existing variant access behavior.
+- XML documentation is required for public APIs; comments/test names in pt-BR.
+- No suppressions/NOSONAR/pragmas/coverage exclusions.
+
+## 9. Definition of Done
+
+- [ ] RF-001 through RF-005 implemented.
+- [ ] Acceptance criteria covered by passing tests.
+- [ ] Existing delegate/model-variant/structured-output regressions green.
+- [ ] Release build and docs/spec guards green.
+- [ ] Independent review and Devin Review have no unresolved findings.
+- [ ] PR merged only after CI/Qodana green; post-merge main validation recorded before archival.
+
+## Open Questions / Pending Ambiguity
+
+- None for this slice.
