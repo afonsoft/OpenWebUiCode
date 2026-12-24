@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798081007-transport-output-recovery` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -112,15 +112,15 @@ Não há endpoint novo nem mudança REST/SSE. O contrato estruturado interno de 
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** MCP output maior que o budget central **when** executado com owner scope e `ToolOutputService` **then** o texto final é bounded, contém handle opaco e o resultado estruturado preserva `mcp` além dos campos centrais.
-- [ ] **Given** MCP output maior que 4000 mas menor que o budget central **when** executado no caminho central **then** o modelo recebe o texto completo sem marcar truncamento.
-- [ ] **Given** Python output maior que o budget central **when** executado no caminho central **then** `OutputTruncated=true`, `OriginalOutputChars` é o tamanho pré-bound e `outputHandle` resolve no escopo user/chat correto.
-- [ ] **Given** HTTP response body maior que o budget central **when** executado no caminho central **then** o body completo é spillado após scrub e o modelo recebe head/tail com handle opaco.
-- [ ] **Given** qualquer transporte sem `ToolOutputService` ou sem owner scope **when** output excede 4000 chars **then** o fallback legacy trunca em 4000 com accounting exato e sem handle fabricado.
-- [ ] **Given** MCP `isError=true` com payload estruturado **when** central truncation ocorre **then** `errorCode`, `errorRetryable`, `mcp` e bounded metadata coexistem no resultado estruturado.
-- [ ] **Given** outputs pequenos de MCP/Python/HTTP **when** executados **then** texto e metadata permanecem compatíveis com o comportamento anterior.
-- [ ] **Given** envelope runtime **when** um handle é emitido **then** `runtime.output` contém somente metadata segura e nunca output content, base64, URI de resource, argumentos, comando, URL ou secret.
-- [ ] **Given** `read_resource` MCP com texto grande **when** executado no caminho central **then** ele segue o mesmo contrato de recovery handle.
+- [x] **Given** MCP output maior que o budget central **when** executado com owner scope e `ToolOutputService` **then** o texto final é bounded, contém handle opaco e o resultado estruturado preserva `mcp` além dos campos centrais.
+- [x] **Given** MCP output maior que 4000 mas menor que o budget central **when** executado no caminho central **then** o modelo recebe o texto completo sem marcar truncamento.
+- [x] **Given** Python output maior que o budget central **when** executado no caminho central **then** `OutputTruncated=true`, `OriginalOutputChars` é o tamanho pré-bound e `outputHandle` resolve no escopo user/chat correto.
+- [x] **Given** HTTP response body maior que o budget central **when** executado no caminho central **then** o body completo é spillado após scrub e o modelo recebe head/tail com handle opaco.
+- [x] **Given** qualquer transporte sem `ToolOutputService` ou sem owner scope **when** output excede 4000 chars **then** o fallback legacy trunca em 4000 com accounting exato e sem handle fabricado.
+- [x] **Given** MCP `isError=true` com payload estruturado **when** central truncation ocorre **then** `errorCode`, `errorRetryable`, `mcp` e bounded metadata coexistem no resultado estruturado.
+- [x] **Given** outputs pequenos de MCP/Python/HTTP **when** executados **then** texto e metadata permanecem compatíveis com o comportamento anterior.
+- [x] **Given** envelope runtime **when** um handle é emitido **then** `runtime.output` contém somente metadata segura e nunca output content, base64, URI de resource, argumentos, comando, URL ou secret.
+- [x] **Given** `read_resource` MCP com texto grande **when** executado no caminho central **then** ele segue o mesmo contrato de recovery handle.
 
 **Edge cases:**
 
@@ -139,7 +139,7 @@ Não há endpoint novo nem mudança REST/SSE. O contrato estruturado interno de 
 - [x] **T2 — Implementação:** introduce a shared executor post-transport output-policy path and switch MCP/Python/HTTP detailed outcomes to full text on the central path.
 - [x] **T3 — Integração:** verify structured MCP/error metadata merging, runtime envelope safety and legacy fallback accounting.
 - [x] **T4 — Docs:** update pt-BR/en-US operational documentation and run documentation guards.
-- [ ] **T5 — Validation:** build Release `--no-incremental`, focused regressions, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
+- [x] **T5 — Validation:** build Release `--no-incremental`, focused regressions, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
 
 **7.1 Validation strategy (.NET):**
 
@@ -158,16 +158,24 @@ Não há endpoint novo nem mudança REST/SSE. O contrato estruturado interno de 
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os acceptance criteria cobertos por testes/validação.
-- [ ] Edge cases tratados.
-- [ ] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
-- [ ] Guards `check-spec-status` e `check-docs-parity` verdes.
-- [ ] Nenhum cap central, scrub, retenção, UI, workflow, env var ou migration alterado fora do escopo.
-- [ ] Handles/metadata não contêm output, comandos, args, URLs, resource URIs/names, base64/data bytes, paths absolutos ou secrets.
+- [x] Todos os requisitos implementados.
+- [x] Todos os acceptance criteria cobertos por testes/validação.
+- [x] Edge cases tratados.
+- [x] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
+- [x] Guards `check-spec-status` e `check-docs-parity` verdes.
+- [x] Nenhum cap central, scrub, retenção, UI, workflow, env var ou migration alterado fora do escopo.
+- [x] Handles/metadata não contêm output, comandos, args, URLs, resource URIs/names, base64/data bytes, paths absolutos ou secrets.
 
 **Next action after DoD is complete:** avaliar canonical execution context ou outra lacuna pequena de `spec-01`/`spec-03`, preservando a exclusão de sandbox/outposts.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma.
+
+## Delivered
+
+- Implementation PR: [afonsoft/OpenWebUiCode#1064](https://github.com/afonsoft/OpenWebUiCode/pull/1064), squash merge `653c6279` (`feat: recover transport tool outputs`).
+- Quality/review iterations: the end-to-end HTTP regression was corrected in `52183918` for the central recovery contract; final independent re-review reported no Critical/Important/Minor findings, and final Devin Review had zero findings.
+- Local validation before PR: Release `--no-incremental` build clean; focused regression 71/71 green; expanded regression 335/335 green; spec/docs/client guards green.
+- Final PR validation before merge: 26 checks passing, 0 failures, 2 skipped.
+- Post-merge validation: integrated main `653c627963345669de58b125c5acefbf3630b3b7` completed green — 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)` started at `2026-12-24T04:54:46Z` and completed successfully at `2026-12-24T05:27:09Z`.
