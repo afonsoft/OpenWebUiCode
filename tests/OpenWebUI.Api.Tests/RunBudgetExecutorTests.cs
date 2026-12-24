@@ -69,13 +69,19 @@ public class RunBudgetExecutorTests
             await tool.Content.ReadAsStringAsync());
         _toolId = (await tool.Content.ReadFromJsonAsync<ToolResponse>())!.Id;
 
-        // Modelo com custo alto: 15 tokens/round → ownUsd ≈ 0.015.
+        // fake:1 custa ≈ 0.015 por round; fake:2 é a folha cara dos composites.
         await using var db = CreateDb();
-        db.ModelEntries.Add(new ModelEntry
-        {
-            Id = "fake:1", Name = "fake:1", UserId = "public",
-            MetaJson = """{"cost":{"input":1000,"output":1000}}""",
-        });
+        db.ModelEntries.AddRange(
+            new ModelEntry
+            {
+                Id = "fake:1", Name = "fake:1", UserId = "public",
+                MetaJson = """{"cost":{"input":1000,"output":1000}}""",
+            },
+            new ModelEntry
+            {
+                Id = "fake:2", Name = "fake:2", UserId = "public",
+                MetaJson = """{"cost":{"input":3000,"output":3000}}""",
+            });
         await db.SaveChangesAsync();
     }
 
@@ -142,7 +148,8 @@ public class RunBudgetExecutorTests
             string json;
             if (path == "/api/tags")
             {
-                json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"}]}";
+                json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"},"
+                    + "{\"model\":\"fake:2\",\"name\":\"fake:2\"}]}";
             }
             else if (path == "/tool/eco")
             {
@@ -209,11 +216,11 @@ public class RunBudgetExecutorTests
     }
 
     private async Task<(ChatRunResponse run, string chatId)> RunChatAsync(
-        bool withTool)
+        bool withTool, string model = "fake:1")
     {
         UseToken(_user.Token);
         var chat = await _client.PostAsJsonAsync("/api/v1/chats/",
-            new ChatUpsertRequest("c", ["fake:1"], []));
+            new ChatUpsertRequest("c", [model], []));
         var chatId = (await chat.Content
             .ReadFromJsonAsync<ChatResponse>())!.Id;
         if (withTool)
@@ -236,7 +243,7 @@ public class RunBudgetExecutorTests
         }
         var enq = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chatId}/messages",
-            new EnqueueChatRunRequest("oi", "fake:1",
+            new EnqueueChatRunRequest("oi", model,
                 ToolIds: withTool ? [_toolId] : null));
         Assert.That(enq.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await enq.Content.ReadAsStringAsync());
@@ -264,6 +271,19 @@ public class RunBudgetExecutorTests
         // encerramento normal (CompleteRunAsync → completed).
         await SetPolicyAsync(usdPerRun: 1e-9);
         var (run, _) = await RunChatAsync(withTool: true);
+        Assert.That(run.Status, Is.EqualTo("failed"));
+        Assert.That(run.Error, Does.Contain("budget_exceeded"));
+    }
+
+    // Covers RF-003/SPEC-20261224: chain executa a primeira folha barata,
+    // mas o veto conservador usa a folha mais cara enquanto o usage não
+    // carrega o leaf efetivo por step — a ref composta não zera o custo.
+    [Test]
+    public async Task CompositeRef_PerRunCap_UsaCustoConservadorDaFolha()
+    {
+        await SetPolicyAsync(usdPerRun: 0.02);
+        var (run, _) = await RunChatAsync(
+            withTool: true, model: "chain:fake:1,fake:2");
         Assert.That(run.Status, Is.EqualTo("failed"));
         Assert.That(run.Error, Does.Contain("budget_exceeded"));
     }

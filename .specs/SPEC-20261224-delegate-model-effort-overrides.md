@@ -33,7 +33,7 @@
 - Normalize `effort` case-insensitively to `low|medium|high|xhigh|max` and map it through the existing `model#effort` variant mechanism only when capability metadata proves support.
 - Record requested/effective overrides in additive child-run `MetaJson` metadata without changing model-visible output.
 - Reject overrides for `agent:"ext:*"` instead of silently ignoring them.
-- Preserve policy truthfully for the newly routable refs: variant/alias cost lookup uses the base model metadata and every composite leaf remains subject to the inherited budget tier gate.
+- Preserve policy truthfully for the newly routable refs: variant/alias cost lookup uses the base model metadata, composite refs use the conservative highest complete leaf cost until per-step leaf attribution exists, and every composite leaf remains subject to the inherited budget tier gate.
 - Focused NUnit coverage and bilingual operational documentation.
 
 **Out of scope:**
@@ -52,9 +52,10 @@
 - `src/OpenWebUI.Infrastructure/ChatTools/Tools/DelegateTaskBuiltinTool.cs` — schema, argument validation, child-model resolution, resume dispatch and child-run metadata.
 - `src/OpenWebUI.Infrastructure/Services/ModelVariantService.cs` — existing variant/capability logic reused without modification.
 - `src/OpenWebUI.Application/Contracts/FusionModelRef.cs` and `AdaptiveModelRef.cs` — composite-reference detection reused for validation.
-- `src/OpenWebUI.Infrastructure/Services/BudgetPolicyService.cs` — existing tier/cost lookup extended so variant/alias refs resolve the base model metadata instead of becoming unknown-cost.
+- `src/OpenWebUI.Infrastructure/Services/BudgetPolicyService.cs` — existing tier/cost lookup extended so variant/alias refs resolve the base model metadata instead of becoming unknown-cost; valid composite refs use the conservative highest complete leaf cost, and ambiguous duplicate matches never select the cheaper row by database-order accident.
 - `src/OpenWebUI.Infrastructure/Services/ModelAccessControl.cs` — shared model-access rule used by model selection/variant resolution paths, including compatibility with persisted snake_case/camelCase grant spellings.
 - `src/OpenWebUI.Api/Runs/ChatRunExecutor.cs` — existing enforcement point, corrected only so composite leaves inherit the same budget gate.
+- `src/OpenWebUI.Api/Completions/Contributors/SystemPromptContributors.cs` — existing custom-model resolution corrected only so inaccessible duplicates do not shadow the first accessible executable entry.
 - `tests/OpenWebUI.Api.Tests/BuiltinToolsTests.cs`, `RunBudgetTests.cs` and `RunCoverageTests.cs`.
 - `docs/pt/RECURSOS-AGENTE.md` and `docs/en/AGENT-FEATURES.md`.
 
@@ -83,6 +84,8 @@ tests/OpenWebUI.Api.Tests/RunBudgetTests.cs
 tests/OpenWebUI.Api.Tests/RunCoverageTests.cs
 tests/OpenWebUI.Api.Tests/AccessGrantsTests.cs
 tests/OpenWebUI.Api.Tests/ToolStreamingTests.cs
+tests/OpenWebUI.Api.Tests/ModelVariantTests.cs
+tests/OpenWebUI.Api.Tests/RunBudgetExecutorTests.cs
 docs/pt/RECURSOS-AGENTE.md
 docs/en/AGENT-FEATURES.md
 ```
@@ -127,7 +130,7 @@ docs/en/AGENT-FEATURES.md
 - **Rules:**
   - Child-run `MetaJson` additively records `delegationOverrides.requestedModel`, `delegationOverrides.requestedEffort` and `delegationOverrides.effectiveModel` when either override was supplied.
   - Metadata contains only model/effort refs, never prompts, secrets, provider keys or user content.
-  - Existing child-run budget/tier gate remains the enforcement point and is not weakened. Variant refs resolve cost/tier through their base model metadata, including active aliases, and every composite leaf is checked with the inherited maximum tier before provider execution.
+  - Existing child-run budget/tier gate remains the enforcement point and is not weakened. Variant refs resolve cost/tier through their base model metadata, including active aliases. Until usage records carry the effective leaf per step, valid composite refs use the conservative highest complete cost among their leaves for tier/run/monthly USD accounting, and every composite leaf is checked with the inherited maximum tier before provider execution. Inaccessible duplicate model entries do not shadow an accessible executable entry; inactive entries do not shadow active executable aliases, and ambiguous plausible cost rows use the highest complete cost rather than a database-order cheap row.
   - Existing structured-output metadata in `MetaJson` is preserved when both features are used together.
   - Model-visible text may mention the effective model but does not need a format change; no metadata is blindly concatenated into the prompt.
 - **Input → Output:** successful dispatch → auditable child run metadata + unchanged policy enforcement.
@@ -180,6 +183,9 @@ Expected validation failures are concise tool errors such as `delegate_model_inv
 - [x] **Given** a public custom model whose restrictive grants do not include the child-run owner **when** effort validation runs **then** the unsupported-effort validation fails before side effects.
 - [x] **Given** a public custom model shared through the canonical camelCase grant writer **when** the chat model selector is read **then** the authorized user sees the model.
 - [x] **Given** an overlong effort string whose first characters look valid **when** validation runs **then** the original value is rejected rather than truncated into an accepted effort.
+- [x] **Given** a priced composite ref whose expensive leaf is not the first executed leaf **when** run/monthly USD accounting runs **then** the conservative highest leaf cost is used instead of treating the composite ref as unknown-cost.
+- [x] **Given** duplicate public model entries where an earlier restrictive entry is inaccessible **when** variant resolution runs **then** resolution continues to the accessible executable entry instead of silently stripping the variant.
+- [x] **Given** an inactive cheap entry shadowing an active expensive alias, or duplicate active cost rows **when** cost/tier lookup runs **then** the active/conservative highest complete cost is used.
 
 ## 7. Task Plan
 
@@ -188,7 +194,7 @@ Expected validation failures are concise tool errors such as `delegate_model_inv
 - [x] **T3 — Resolution:** implement direct model precedence and capability-backed effort mapping in new and resume dispatch paths.
 - [x] **T4 — Metadata:** attach additive delegation override metadata while preserving structured-output metadata.
 - [x] **T5 — Documentation:** update `docs/pt/RECURSOS-AGENTE.md` and `docs/en/AGENT-FEATURES.md`.
-- [x] **T5.1 — Policy-preservation hardening:** mirror model access in capability validation, prevent effort truncation, resolve variant/alias cost metadata and enforce inherited tier on composite leaves.
+- [x] **T5.1 — Policy-preservation hardening:** mirror model access in capability validation and executable resolution, prevent effort truncation, resolve variant/alias/composite cost metadata conservatively and enforce inherited tier on composite leaves before provider execution.
 - [ ] **T6 — Validation/PR:** Release `--no-incremental` build, focused and regression tests, guards, independent review, PR, CI/Qodana/Devin Review green; post-merge main validation before archival.
 
 ### Validation strategy

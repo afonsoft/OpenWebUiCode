@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
 
@@ -170,9 +171,74 @@ public sealed class BudgetPolicyService(
     /// retorna null (custo desconhecido).
     /// </summary>
     public async Task<(double Input, double Output)?> ModelCostRatesAsync(
-        string modelId, string? userId, CancellationToken ct)
+        string modelId, string? userId, CancellationToken ct) =>
+        await ModelCostRatesCoreAsync(modelId, userId, ct, depth: 0);
+
+    /// <summary>Resolve o custo com limite de profundidade para refs
+    /// compostas aninhadas forjadas. Enquanto o usage não carrega o leaf
+    /// efetivo por step, refs compostas usam o maior custo completo entre
+    /// as folhas — enforcement conservador, nunca custo desconhecido.</summary>
+    private async Task<(double Input, double Output)?> ModelCostRatesCoreAsync(
+        string modelId, string? userId, CancellationToken ct, int depth)
     {
-        var metaJson = await FindCostMetaJsonAsync(modelId, userId, ct);
+        if (depth < 8 && CompositeLeaves(modelId) is { } leaves)
+        {
+            (double Input, double Output)? compositeBest = null;
+            foreach (var leaf in leaves)
+            {
+                if (await ModelCostRatesCoreAsync(leaf, userId, ct, depth + 1)
+                    is not { } leafRates)
+                {
+                    continue;
+                }
+                var leafBlended = leafRates.Input + leafRates.Output;
+                if (compositeBest is null
+                    || leafBlended > compositeBest.Value.Input
+                        + compositeBest.Value.Output)
+                {
+                    compositeBest = leafRates;
+                }
+            }
+            return compositeBest;
+        }
+
+        var metaJsons = await FindCostMetaJsonsAsync(modelId, userId, ct);
+        (double Input, double Output)? best = null;
+        foreach (var metaJson in metaJsons)
+        {
+            if (TryParseCostRates(metaJson) is not { } rates)
+            {
+                continue;
+            }
+            var blended = rates.Input + rates.Output;
+            if (best is null
+                || blended > best.Value.Input + best.Value.Output)
+            {
+                best = rates;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Folhas concretas de uma ref composta válida; null quando
+    /// o modelo não é composite ou a ref está malformada.</summary>
+    private static IReadOnlyList<string>? CompositeLeaves(string modelId)
+    {
+        if (ChainModelRef.TryParse(modelId, out var chain))
+        {
+            return chain;
+        }
+        if (FusionModelRef.TryParseChain(modelId, out var leaders, out var sidekicks))
+        {
+            return FusionModelRef.EffectiveChain(leaders, sidekicks);
+        }
+        return AdaptiveModelRef.TryParse(modelId, out var pool) ? pool : null;
+    }
+
+    /// <summary>Extrai o par input/output completo; metadata malformada
+    /// permanece desconhecida, nunca virando custo zero inventado.</summary>
+    private static (double Input, double Output)? TryParseCostRates(string? metaJson)
+    {
         if (metaJson is null)
         {
             return null;
@@ -196,10 +262,10 @@ public sealed class BudgetPolicyService(
     }
 
     /// <summary>Lookup de metadata de custo por id/nome/alias/base, com
-    /// variant stripping antes da resolução. Id/nome preservam o pricing
-    /// legado; aliases executáveis têm precedência sobre o fallback fraco
-    /// por <c>BaseModelId</c>.</summary>
-    private async Task<string?> FindCostMetaJsonAsync(
+    /// variant stripping antes da resolução. Matches executáveis ativos
+    /// vencem o pricing legado; entre duplicatas plausíveis o chamador usa
+    /// conservadoramente o maior custo completo.</summary>
+    private async Task<IReadOnlyList<string?>> FindCostMetaJsonsAsync(
         string modelId, string? userId, CancellationToken ct)
     {
         var (baseRef, variantId) = ModelVariantService.Split(modelId);
@@ -211,24 +277,34 @@ public sealed class BudgetPolicyService(
                 || m.BaseModelId == lookupRef)
             .Select(m => new
             {
-                m.Id, m.Name, m.BaseModelId, m.MetaJson,
+                m.Id, m.Name, m.BaseModelId, m.MetaJson, m.IsActive,
             })
             .ToListAsync(ct);
-        var identityRow = rows.FirstOrDefault(m =>
-            m.Id == lookupRef || m.Name == lookupRef);
-        if (identityRow is not null)
-        {
-            return identityRow.MetaJson;
-        }
-
+        var executable = rows
+            .Where(m => m.IsActive
+                && (m.Id == lookupRef || m.Name == lookupRef))
+            .Select(m => m.MetaJson)
+            .ToList();
         var aliases = await visible
             .Where(m => m.IsActive && m.MetaJson != null)
             .Select(m => m.MetaJson)
             .ToListAsync(ct);
-        var aliasMeta = aliases.FirstOrDefault(meta =>
-            ModelVariantService.MatchesAlias(meta, lookupRef));
-        return aliasMeta ?? rows.FirstOrDefault(m =>
-            m.BaseModelId == lookupRef)?.MetaJson;
+        executable.AddRange(aliases.Where(meta =>
+            ModelVariantService.MatchesAlias(meta, lookupRef)));
+        if (executable.Count > 0)
+        {
+            return executable;
+        }
+
+        var legacyIdentity = rows
+            .Where(m => m.Id == lookupRef || m.Name == lookupRef)
+            .Select(m => m.MetaJson)
+            .ToList();
+        return legacyIdentity.Count > 0
+            ? legacyIdentity
+            : rows.Where(m => m.BaseModelId == lookupRef)
+                .Select(m => m.MetaJson)
+                .ToList();
     }
 
     /// <summary>
