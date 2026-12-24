@@ -276,15 +276,13 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
     private async Task<ModelEntry?> ResolveCustomModelAsync(
         PromptContext ctx, string baseRef, string? variantId)
     {
-        var customModel = await FindModelAsync(ctx, baseRef)
-            ?? (variantId is null ? null : await FindModelAsync(ctx, ctx.Model));
-        customModel ??= await FindByAliasAsync(ctx, baseRef);
-        if (customModel is not null
-            && !await ModelEndpoints.HasModelAccessAsync(
-                ctx.User, customModel, db, ctx.Ct))
-        {
-            customModel = null;
-        }
+        var groupIds = (await db.GroupMembers.AsNoTracking()
+            .Where(g => g.UserId == ctx.User.Id)
+            .Select(g => g.GroupId)
+            .ToListAsync(ctx.Ct)).ToHashSet();
+        var customModel = await FindModelAsync(ctx, baseRef, groupIds)
+            ?? (variantId is null ? null : await FindModelAsync(ctx, ctx.Model, groupIds));
+        customModel ??= await FindByAliasAsync(ctx, baseRef, groupIds);
         return customModel;
     }
 
@@ -342,21 +340,31 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
         }
     }
 
-    /// <summary>Lookup direto por id/nome visível ao usuário.</summary>
-    private async Task<ModelEntry?> FindModelAsync(PromptContext ctx, string modelRef) =>
-        await db.ModelEntries.AsNoTracking().FirstOrDefaultAsync(
-            m => m.IsActive && (m.Id == modelRef || m.Name == modelRef)
-                && (m.UserId == ctx.User.Id || m.UserId == "public"), ctx.Ct);
+    /// <summary>Lookup direto por id/nome visível ao usuário; duplicatas
+    /// sem acesso são puladas em vez de anular a resolução executável.</summary>
+    private async Task<ModelEntry?> FindModelAsync(
+        PromptContext ctx, string modelRef, HashSet<string> groupIds)
+    {
+        var candidates = await db.ModelEntries.AsNoTracking()
+            .Where(m => m.IsActive && (m.Id == modelRef || m.Name == modelRef)
+                && (m.UserId == ctx.User.Id || m.UserId == "public"))
+            .ToListAsync(ctx.Ct);
+        return candidates.FirstOrDefault(m => ModelAccessControl.HasAccess(
+            ctx.User, m.UserId, m.AccessGrantsJson, groupIds));
+    }
 
-    /// <summary>RF-004: alias em MetaJson.aliases[] → entry real.</summary>
-    private async Task<ModelEntry?> FindByAliasAsync(PromptContext ctx, string modelRef)
+    /// <summary>RF-004: alias em MetaJson.aliases[] → entry real acessível.</summary>
+    private async Task<ModelEntry?> FindByAliasAsync(
+        PromptContext ctx, string modelRef, HashSet<string> groupIds)
     {
         var candidates = await db.ModelEntries.AsNoTracking()
             .Where(m => m.IsActive && m.MetaJson != null
                 && (m.UserId == ctx.User.Id || m.UserId == "public"))
             .ToListAsync(ctx.Ct);
-        return candidates.FirstOrDefault(
-            m => ModelVariantService.MatchesAlias(m.MetaJson, modelRef));
+        return candidates.FirstOrDefault(m =>
+            ModelVariantService.MatchesAlias(m.MetaJson, modelRef)
+            && ModelAccessControl.HasAccess(
+                ctx.User, m.UserId, m.AccessGrantsJson, groupIds));
     }
 
     /// <summary>Settings da variant vencem params do modelo (merge profundo).</summary>

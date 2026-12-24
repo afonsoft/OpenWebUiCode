@@ -355,6 +355,47 @@ public class ModelVariantTests
         });
     }
 
+    // Covers RF-004/policy preservation: uma duplicata pública restritiva
+    // não pode sombrear a entry acessível e transformar a variant em no-op.
+    [Test]
+    public async Task Contributor_DuplicataRestritiva_ContinuaParaEntryAcessivel()
+    {
+        await using var db = NewDb();
+        db.Users.Add(new User { Id = "u1", Name = "U", Email = "u@c.local" });
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "restricted", UserId = "public", Name = "dup",
+            AccessGrantsJson = """[{"principal_type":"user","principal_id":"other","permission":"read"}]""",
+            MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+        });
+        await db.SaveChangesAsync();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "capable", UserId = "public", Name = "dup",
+            BaseModelId = "base-real",
+            MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+        });
+        await db.SaveChangesAsync();
+        var ctx = new PromptContext
+        {
+            Request = new ChatCompletionRequest(
+                "dup#high", [new ChatCompletionMessage("user", "oi")], Stream: true),
+            User = db.Users.Local.First(),
+            LastUserText = "oi",
+            Model = "dup#high",
+            Ct = CancellationToken.None,
+        };
+
+        await new CustomModelContributor(db).ContributeAsync(ctx);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.CustomModel?.Id, Is.EqualTo("capable"));
+            Assert.That(ctx.Model, Is.EqualTo("base-real"));
+            Assert.That(ctx.Parameters!["reasoning_effort"].ToString(), Is.EqualTo("high"));
+        });
+    }
+
     [Test]
     public async Task Contributor_VariantHeadersBody_ChegamAoContexto()
     {
