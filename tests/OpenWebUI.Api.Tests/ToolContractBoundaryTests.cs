@@ -18,6 +18,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public sealed class ToolContractBoundaryTests
 {
+    private static readonly string[] ErrorMetadataNames = ["errorCode", "errorRetryable"];
+
     private string _root = null!;
     private AppDbContext _db = null!;
 
@@ -157,7 +159,7 @@ public sealed class ToolContractBoundaryTests
         var names = metadata.EnumerateObject().Select(p => p.Name).ToArray();
         Assert.Multiple(() =>
         {
-            Assert.That(names, Is.EquivalentTo(new[] { "errorCode", "errorRetryable" }));
+            Assert.That(names, Is.EquivalentTo(ErrorMetadataNames));
             Assert.That(metadata.GetProperty("errorCode").GetString(),
                 Is.EqualTo("contract_probe_failed"));
             Assert.That(metadata.GetProperty("errorRetryable").GetBoolean(), Is.True);

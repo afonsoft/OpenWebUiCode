@@ -89,7 +89,7 @@ public sealed class ToolContractInventoryTests
                 falhas.Add($"{tool.Name}: descrição ausente ou acima de 1024 chars");
             }
 
-            string? parametersCanonical = null;
+            string parametersCanonical;
             try
             {
                 using var parameters = JsonDocument.Parse(tool.ParametersJson);
@@ -154,8 +154,7 @@ public sealed class ToolContractInventoryTests
                 {
                     falhas.Add($"{tool.Name}: synthetic description diverge");
                 }
-                if (parametersCanonical is not null
-                    && JsonSerializer.Serialize(function.GetProperty("parameters")) != parametersCanonical)
+                if (JsonSerializer.Serialize(function.GetProperty("parameters")) != parametersCanonical)
                 {
                     falhas.Add($"{tool.Name}: synthetic parameters divergem");
                 }
