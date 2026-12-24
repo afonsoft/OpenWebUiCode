@@ -67,6 +67,15 @@ e sem ecoar raw arguments, comandos, conteúdo de arquivos ou secrets.
 Malformed JSON residual também falha fechado nessa fronteira, sem detalhes
 de parser que possam vazar fragmentos de input.
 
+O inventário de builtins de produção é coberto por testes executáveis de
+contrato: nomes registrados devem ser únicos, provider-safe e snake_case,
+descrições são não vazias e bounded, schemas de parâmetros são objetos
+parseáveis, tiers de aprovação declarados devem concordar com a política
+efetiva e schemas tipados devem rejeitar probes locais de tipo incompatível.
+Boundaries controlados com tools fake também cobrem bounding central de
+output e metadata segura de erro sem executar tools de produção nem efeitos
+externos.
+
 ## 2.2 Envelope aditivo de `tool_result`
 
 Runs desacopladas adicionam `runtime` ao payload estruturado de cada

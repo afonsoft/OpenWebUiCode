@@ -68,6 +68,14 @@ approval, or echoing raw arguments, commands, file contents, or secrets.
 Residual malformed JSON also fails closed at this boundary without parser
 details that could leak input fragments.
 
+The production builtin inventory is covered by executable contract tests:
+registered names must be unique provider-safe snake_case, descriptions are
+nonempty and bounded, parameter schemas are parseable objects, declared
+approval tiers must agree with the effective policy, and typed schemas must
+reject local type-mismatch probes. Controlled fake-tool boundaries also cover
+central output bounding and safe error metadata without executing production
+tools or external side effects.
+
 ## 2.2 Additive `tool_result` envelope
 
 Detached runs add `runtime` to every structured `tool_result` payload without
