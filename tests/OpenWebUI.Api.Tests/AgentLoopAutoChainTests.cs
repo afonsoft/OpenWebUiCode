@@ -36,6 +36,8 @@ public class AgentLoopAutoChainTests
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
 
+    private const int LargeHttpOutputChars = 60_000;
+
     /// <summary>Tool call emitido enquanto a última mensagem não é role=tool.</summary>
     private volatile string _emit = "todo_write";
 
@@ -188,7 +190,7 @@ public class AgentLoopAutoChainTests
             else if (path == "/tool-hit-big")
             {
                 Interlocked.Increment(ref _customToolHits);
-                json = new string('x', 4500);
+                json = new string('x', LargeHttpOutputChars);
             }
             else if (path == "/api/tags")
             {
@@ -573,10 +575,11 @@ public class AgentLoopAutoChainTests
     }
 
     [Test]
-    public async Task Envelope_ToolHttpGrande_RegistraTruncamentoSemCopiarConteudo()
+    public async Task Envelope_ToolHttpGrande_RegistraRecoveryCentralSemCopiarConteudo()
     {
-        // Covers RF-004/RF-005/RF-007/AC-05/AC-09: HTTP com body acima do
-        // cap reporta truncamento conhecido/originalChars sem copiar output.
+        // Covers RF-004/RF-005/RF-007/AC-05/AC-09 e a recovery central:
+        // HTTP acima do budget central reporta truncamento conhecido,
+        // originalChars e handle opaco sem copiar output no metadata.
         _emit = "schema_valid_custom_big";
         await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
         var chat = await CriarChatBuildAsync();
@@ -604,7 +607,11 @@ public class AgentLoopAutoChainTests
             Assert.That(output, Does.StartWith("xxxx"));
             Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
-            Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(4500));
+            Assert.That(outputInfo.GetProperty("originalChars").GetInt32(),
+                Is.EqualTo(LargeHttpOutputChars));
+            Assert.That(outputInfo.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(output, Does.Contain("output completo: tool-output://"));
             Assert.That(outputInfo.GetProperty("chars").GetInt32(), Is.EqualTo(output.Length));
             Assert.That(result.GetRawText(), Does.Not.Contain("xxxx"));
             Assert.That(result.GetRawText(), Does.Not.Contain("grande"));
