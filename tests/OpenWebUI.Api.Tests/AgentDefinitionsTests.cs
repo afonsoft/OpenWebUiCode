@@ -1006,7 +1006,7 @@ public class AgentDefinitionsTests
     public async Task Delegate_DepthZero_BloqueiaQualquerDelegacao()
     {
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.depth", 0, default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.depth", 0);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = System.Text.Json.JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
@@ -1074,7 +1074,7 @@ public class AgentDefinitionsTests
         var args = System.Text.Json.JsonDocument.Parse(
             """{"agent":"delimitado","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
