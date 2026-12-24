@@ -184,7 +184,15 @@ handle com escopo do dono. O cap legado de 16 KiB do shell permanece apenas
 quando esse serviço central de recovery está indisponível. O artefato durável representa o output
 bruto do shell após o scrub de secrets; a compressão do token-optimizer pode
 encurtar o texto visível ao modelo, mas não pode apagar o handle de recovery
-nem a contabilidade do tamanho original. `shell_exec`, `code_interpreter` e
+nem a contabilidade do tamanho original. Resultados de shell também expõem
+telemetria aditiva de auditoria/correlação: `shellMode` (`persistent` ou
+`one-shot`), `shellWallTimeMs` não negativo no nível do comando e, somente
+em sessões persistentes, `sessionId` opaco estável, `chunkId` único e
+`chunkSequence` monotônica dentro da geração viva do shell. Esses
+identificadores nunca embutem user/chat/run/workspace ou nome da sessão em
+claro. A projeção aditiva `runtime.shell` copia apenas esses escalares
+seguros; ela é metadata de replay/auditoria, não uma API interativa de PTY
+ou de continuação de output. `shell_exec`, `code_interpreter` e
 `fetch_url` também propagam metadata aditivo `originalOutputChars` quando seu
 output é cortado. `lsp_symbols` e
 `lsp_workspace_symbols` sondam um item adicional internamente; assim,

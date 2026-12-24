@@ -222,7 +222,10 @@ public sealed class ShellExecBuiltinTool(
             }
             var processOutcome = new ProcessOutcome(
                 shellOutcome.ExitCode, shellOutcome.Output,
-                shellOutcome.Truncated, shellOutcome.TimedOut);
+                shellOutcome.Truncated, shellOutcome.TimedOut)
+            {
+                WallTimeMs = shellOutcome.ShellWallTimeMs,
+            };
             if (toolOutputs is null)
             {
                 processOutcome = ApplyLegacyOutputCap(processOutcome);
@@ -243,7 +246,17 @@ public sealed class ShellExecBuiltinTool(
             }
             var persistentMetadata = ResultMetadata(processOutcome, assessment);
             persistentMetadata["persistent"] = true;
+            persistentMetadata["shellMode"] = "persistent";
             persistentMetadata["session"] = sessionName;
+            persistentMetadata["sessionId"] = SessionIdFor(shellBaseKey);
+            if (shellOutcome.ChunkId is not null)
+            {
+                persistentMetadata["chunkId"] = shellOutcome.ChunkId;
+            }
+            if (shellOutcome.ChunkSequence is not null)
+            {
+                persistentMetadata["chunkSequence"] = shellOutcome.ChunkSequence;
+            }
             persistentMetadata["shellReused"] = shellOutcome.ShellReused;
             persistentMetadata["shellReset"] = shellOutcome.ShellReset;
             persistentMetadata["shellExited"] = shellOutcome.ShellExited;
@@ -282,12 +295,10 @@ public sealed class ShellExecBuiltinTool(
 
         var result = BuildResult(
             outcome, timeout, assessment, centralBounded: oneShotBound is not null);
-        if (oneShotBound is not null)
-        {
-            var metadata = ResultMetadata(outcome, assessment);
-            MergeCentralOutputMetadata(metadata, oneShotBound);
-            result = result with { Result = metadata };
-        }
+        var oneShotMetadata = ResultMetadata(outcome, assessment);
+        oneShotMetadata["shellMode"] = "one-shot";
+        MergeCentralOutputMetadata(oneShotMetadata, oneShotBound);
+        result = result with { Result = oneShotMetadata };
         if (footer.Length > 0)
         {
             result = result with { Text = result.Text + "\n" + footer };
@@ -390,6 +401,14 @@ public sealed class ShellExecBuiltinTool(
             return output;
         }
         return await tokenOptimizer.CompressShellOutputAsync(output, ct);
+    }
+
+    /// <summary>Hash opaco e estável da sessão lógica, sem expor dono/run/workspace/nome.</summary>
+    private static string SessionIdFor(string baseKey)
+    {
+        var hex = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(baseKey))).ToLowerInvariant();
+        return "sh-" + hex[..16];
     }
 
     /// <summary>Hash curto e irreversível da env efetiva — mudança de secret nunca reutiliza shell vivo.</summary>
@@ -841,6 +860,10 @@ public sealed class ShellExecBuiltinTool(
         if (outcome.OriginalOutputChars is { } originalOutputChars)
         {
             metadata["originalOutputChars"] = originalOutputChars;
+        }
+        if (outcome.WallTimeMs is { } wallTimeMs)
+        {
+            metadata["shellWallTimeMs"] = wallTimeMs;
         }
         return metadata;
     }

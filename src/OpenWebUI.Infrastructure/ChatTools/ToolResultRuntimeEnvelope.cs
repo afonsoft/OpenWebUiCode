@@ -84,9 +84,65 @@ public static class ToolResultRuntimeEnvelope
         {
             runtime["error"] = error;
         }
+        if (ShellInfo(node) is { } shell)
+        {
+            runtime["shell"] = shell;
+        }
 
         node["runtime"] = runtime;
         return JsonSerializer.SerializeToElement(node);
+    }
+
+    private static JsonObject? ShellInfo(JsonObject node)
+    {
+        if (SafeTelemetryString(node, "shellMode") is not { } mode
+            || mode is not ("persistent" or "one-shot"))
+        {
+            return null;
+        }
+
+        var shell = new JsonObject
+        {
+            ["mode"] = mode,
+        };
+        CopyTelemetryString(node, shell, "sessionId", "sessionId");
+        CopyTelemetryString(node, shell, "chunkId", "chunkId");
+        CopyTelemetryNumber(node, shell, "chunkSequence", "chunkSequence");
+        CopyTelemetryNumber(node, shell, "shellWallTimeMs", "wallTimeMs");
+        return shell;
+    }
+
+    private static void CopyTelemetryString(
+        JsonObject source, JsonObject target, string sourceName, string targetName)
+    {
+        if (SafeTelemetryString(source, sourceName) is { } value)
+        {
+            target[targetName] = value;
+        }
+    }
+
+    private static string? SafeTelemetryString(JsonObject source, string name)
+    {
+        if (source[name] is not JsonValue value
+            || !value.TryGetValue<string>(out var text)
+            || text.Length is 0 or > 128
+            || text.Any(c => !(char.IsLower(c) || char.IsDigit(c) || c is '-' or '_')))
+        {
+            return null;
+        }
+
+        return text;
+    }
+
+    private static void CopyTelemetryNumber(
+        JsonObject source, JsonObject target, string sourceName, string targetName)
+    {
+        if (source[sourceName] is JsonValue value
+            && value.TryGetValue<long>(out var number)
+            && number >= 0)
+        {
+            target[targetName] = number;
+        }
     }
 
     private static JsonObject? ErrorInfo(JsonObject node)
