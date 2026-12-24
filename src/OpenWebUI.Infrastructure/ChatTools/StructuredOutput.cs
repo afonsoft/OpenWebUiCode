@@ -222,7 +222,8 @@ internal static class StructuredOutput
     /// </summary>
     public static async Task<ChatRun?> GetOrCreateRetryAsync(
         AppDbContext db, IChatRunDispatcher dispatcher, string runId,
-        string validationError, CancellationToken ct)
+        string validationError, CancellationToken ct,
+        RunEventWriter? events = null)
     {
         // Max-one-retry também sob colheitas concorrentes; a criação é rara
         // e curta, então um gate global simples evita corrida sem reter mapas.
@@ -230,7 +231,7 @@ internal static class StructuredOutput
         try
         {
             return await GetOrCreateRetryCoreAsync(
-                db, dispatcher, runId, validationError, ct);
+                db, dispatcher, runId, validationError, ct, events);
         }
         finally
         {
@@ -243,7 +244,8 @@ internal static class StructuredOutput
     /// </summary>
     private static async Task<ChatRun?> GetOrCreateRetryCoreAsync(
         AppDbContext db, IChatRunDispatcher dispatcher, string runId,
-        string validationError, CancellationToken ct)
+        string validationError, CancellationToken ct,
+        RunEventWriter? events)
     {
         var run = await db.ChatRuns
             .FirstOrDefaultAsync(r => r.Id == runId, ct);
@@ -346,9 +348,16 @@ internal static class StructuredOutput
 
         if (!dispatcher.Enqueue(retry.Id))
         {
+            var fromStatus = retry.Status;
             retry.Status = ChatRunStatus.Failed;
             retry.Error = "fila de runs cheia";
             await db.SaveChangesAsync(ct);
+            if (events is not null)
+            {
+                await events.AppendRunStateAsync(
+                    retry.Id, fromStatus, ChatRunStatus.Failed,
+                    "system", "structured_retry_queue_full", CancellationToken.None);
+            }
             return null;
         }
         return retry;

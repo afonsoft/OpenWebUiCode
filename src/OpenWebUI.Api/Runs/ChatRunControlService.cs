@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Runs;
 
@@ -24,7 +25,8 @@ public enum ChatRunStopResult
 /// </summary>
 public sealed class ChatRunControlService(
     AppDbContext db,
-    ChatRunDispatcher dispatcher)
+    ChatRunDispatcher dispatcher,
+    RunEventWriter events)
 {
     /// <summary>Aplica o stop canônico à run informada.</summary>
     public async Task<ChatRunStopResult> StopAsync(
@@ -46,6 +48,10 @@ public sealed class ChatRunControlService(
                     .SetProperty(r => r.CompletedAt, now), ct);
             if (stopped == 1)
             {
+                var fromStatus = run.Status;
+                await events.AppendRunStateAsync(
+                    run.Id, fromStatus, ChatRunStatus.Stopped,
+                    "user", "user_stop", CancellationToken.None);
                 run.Status = ChatRunStatus.Stopped;
                 run.CompletedAt = now;
                 return ChatRunStopResult.Stopped;

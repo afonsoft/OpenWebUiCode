@@ -786,10 +786,14 @@ public sealed class ChatRunExecutor(
         {
             return (resumePlan, false);
         }
+        var fromStatus = run.Status;
         run.Status = ChatRunStatus.Interrupted;
         run.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         run.Error ??= "Estado de retomada corrompido (snapshot ilegível).";
         await db.SaveChangesAsync(CancellationToken.None);
+        await runEvents.AppendRunStateAsync(
+            run.Id, fromStatus, ChatRunStatus.Interrupted,
+            "system", "resume_snapshot_corrupted", CancellationToken.None);
         broadcaster.Publish(run.Id,
             $"data: {JsonSerializer.Serialize(new { error = run.Error })}");
         broadcaster.Publish(run.Id, SseDoneLine);
@@ -4722,7 +4726,12 @@ public sealed class ChatRunExecutor(
         }
         catch (Exception) { /* hook de saída nunca derruba a run */ }
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        run.Status = status ?? ChatRunStatus.Completed;
+        var terminalStatus = status ?? ChatRunStatus.Completed;
+        var fromStatus = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.Status)
+            .FirstOrDefaultAsync(CancellationToken.None) ?? run.Status;
+        run.Status = terminalStatus;
         run.CompletedAt = now;
         // Run falha: o motivo antes ficava só em run.Error — a run morria
         // sem mensagem no chat e a UI recarregada não mostrava nada
@@ -4761,6 +4770,27 @@ public sealed class ChatRunExecutor(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
+        const string actor = "system";
+        var reason = terminalStatus switch
+        {
+            ChatRunStatus.Stopped => "executor_stopped",
+            ChatRunStatus.Failed => "executor_failure",
+            _ => "executor_completed",
+        };
+        await runEvents.AppendRunStateAsync(
+            run.Id, fromStatus, terminalStatus,
+            actor, reason, CancellationToken.None);
+        var terminalSeq = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id)
+            .Select(e => (long?)e.Seq)
+            .MaxAsync(CancellationToken.None);
+        if (terminalSeq is { } finalSeq && finalSeq != lastSeq)
+        {
+            var meta = ReadMetaDict(run.MetaJson);
+            meta["lastSeq"] = finalSeq;
+            run.MetaJson = JsonSerializer.Serialize(meta, JsonOptions);
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
         // Steers mode=queue ainda pendentes: o caminho "ficaria ociosa" do
         // tool loop nem sempre roda (teto de steps, veto de budget, falha)
         // — sem o drain elas morriam órfãs e eram expurgadas em silêncio.
@@ -4942,6 +4972,10 @@ public sealed class ChatRunExecutor(
     private async Task FailAsync(ChatRun run, string error)
     {
         logger.LogWarning("Run {RunId} falhou antes de executar: {Error}", run.Id, error);
+        var fromStatus = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.Status)
+            .FirstOrDefaultAsync(CancellationToken.None) ?? run.Status;
         run.Status = ChatRunStatus.Failed;
         run.Error = error;
         run.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -4955,6 +4989,9 @@ public sealed class ChatRunExecutor(
                 run, failChat, $"> ⚠️ {error}", null, run.CompletedAt.Value);
         }
         await db.SaveChangesAsync(CancellationToken.None);
+        await runEvents.AppendRunStateAsync(
+            run.Id, fromStatus, ChatRunStatus.Failed,
+            "system", "executor_preflight_failure", CancellationToken.None);
         // Falha pré-execução também drena steers queue órfãos — sem isso a
         // mensagem enfileirada sumia com a run (mesmo guard do FinishAsync).
         await DrainQueuedSteersAsync(run);

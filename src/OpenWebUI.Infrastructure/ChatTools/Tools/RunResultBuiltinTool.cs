@@ -18,7 +18,8 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// (SPEC-20261204), inclusive a única tentativa corretiva interna.
 /// </summary>
 public sealed class RunResultBuiltinTool(
-    AppDbContext db, WorktreeService worktrees, IChatRunDispatcher dispatcher)
+    AppDbContext db, WorktreeService worktrees, IChatRunDispatcher dispatcher,
+    RunEventWriter? events = null)
     : IBuiltinChatTool
 {
     /// <summary>Cap de caracteres do conteúdo devolvido.</summary>
@@ -198,7 +199,8 @@ public sealed class RunResultBuiltinTool(
             if (contract.Attempt == 0)
             {
                 var retry = await StructuredOutput.GetOrCreateRetryAsync(
-                    db, dispatcher, current.Id, validation.Error!, ct);
+                    db, dispatcher, current.Id, validation.Error!, ct,
+                    events);
                 if (retry is not null)
                 {
                     current = new RunSnapshot(
