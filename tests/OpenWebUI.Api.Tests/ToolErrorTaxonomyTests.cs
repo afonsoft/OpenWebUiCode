@@ -193,6 +193,8 @@ public sealed class ToolErrorTaxonomyTests
             [HttpTool()], "http_tool", "{}", cts.Token);
 
         AssertError(outcome, "tool_cancelled", retryable: false);
+        Assert.That(outcome.CancellationRequested, Is.True,
+            "cancelamento externo comprovado deve preservar o status terminal");
     }
 
     [Test]

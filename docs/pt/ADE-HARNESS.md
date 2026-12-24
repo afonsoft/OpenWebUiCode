@@ -153,6 +153,19 @@ todas não retryable para a mesma invocation. Recusas de builtins sem causa
 comprovada e denials de sandbox/autonomous que ainda não carregam reason codes
 comprovados omitem `runtime.error` intencionalmente, em vez de inventar uma
 classificação.
+
+Quando o token da run cancela invocações já em voo, o loop drena apenas o grupo
+corrente antes de propagar o cancelamento: cada invocação escalonada recebe seu
+próprio outcome terminal, inclusive uma invocation que ainda aguardava o cap de
+paralelismo; calls de grupos posteriores nunca recebem outcomes fabricados. O
+outcome de cancelamento é não retryable, usa `errorCode=tool_cancelled` e, com o
+envelope unificado ativo, `runtime.status=cancelled`; a publicação desse outcome
+terminal usa uma fronteira tolerante ao token já cancelado e depois a run
+continua encerrando por cancelamento. A telemetria OTel preserva outcome
+`cancelled` no span da tool (as métricas normalizam para o bucket controlado
+`stopped`). Essa metadata permanece estrutural: não copia mensagem de exceção,
+arguments, comando, URL, output, path bruto ou secrets.
+
 Blocos MCP de `tools/call` são normalizados antes de virar texto visível ao
 modelo: texto permanece texto; imagem/áudio e blobs embutidos viram
 placeholders compactos com tipo/MIME/contagem de bytes decodificados; resources

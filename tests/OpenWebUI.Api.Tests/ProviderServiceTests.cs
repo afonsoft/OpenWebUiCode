@@ -3253,7 +3253,9 @@ public class ProviderServiceTests
     private sealed class FakeReadTool(
         string name, int delayMs, ConcurrencyProbe? probe = null,
         bool throws = false,
-        ConcurrentQueue<BuiltinToolContext>? contexts = null) : IBuiltinChatTool
+        ConcurrentQueue<BuiltinToolContext>? contexts = null,
+        Action? entered = null,
+        Action? failing = null) : IBuiltinChatTool
     {
         public string Name => name;
         public string Description => "fake read";
@@ -3265,12 +3267,16 @@ public class ProviderServiceTests
         {
             contexts?.Enqueue(context);
             probe?.Enter();
+            entered?.Invoke();
             try
             {
                 await Task.Delay(delayMs, ct);
-                return throws
-                    ? throw new InvalidOperationException($"falhou-{name}")
-                    : new BuiltinToolResult($"ok-{name}");
+                if (throws)
+                {
+                    failing?.Invoke();
+                    throw new InvalidOperationException($"falhou-{name}");
+                }
+                return new BuiltinToolResult($"ok-{name}");
             }
             finally
             {
@@ -3797,6 +3803,238 @@ public class ProviderServiceTests
     }
 
     [Test]
+    public async Task RunToolLoop_CancelamentoParalelo_PublicaOutcomesTerminaisIndependentes()
+    {
+        // SPEC-20261224-tool-cancellation-terminal RF-002/RF-003/RF-004: cada
+        // invocação em voo vira outcome terminal próprio antes do cancelamento sair.
+        var startedCount = 2;
+        var allStarted = new TaskCompletionSource<object?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        void Entered()
+        {
+            if (Interlocked.Decrement(ref startedCount) == 0)
+            {
+                allStarted.TrySetResult(null);
+            }
+        }
+
+        IBuiltinChatTool[] builtins =
+        [
+            new FakeReadTool("t1", 10_000, entered: Entered),
+            new FakeReadTool("t2", 10_000, entered: Entered),
+        ];
+        var (executor, tools) = NewExecutorWith(builtins);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1", "builtin_t2"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var sync = new object();
+        var published = new List<JsonElement?>();
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, _, result, _, publicationCt) =>
+            {
+                publicationCt.ThrowIfCancellationRequested();
+                lock (sync)
+                {
+                    published.Add(result);
+                }
+                return Task.CompletedTask;
+            });
+
+        using var cts = new CancellationTokenSource();
+        var runTask = ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), cts.Token,
+            new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
+                Log: NullLogger.Instance, MaxSteps: 5,
+                UnifiedToolResultEnvelope: true));
+        await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
+
+        var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
+            async () => await runTask);
+        Assert.That(cancelamento, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(published, Has.Count.EqualTo(2));
+            var results = published.Select(p => p!.Value).ToArray();
+            Assert.That(results.Select(r =>
+                r.GetProperty("runtime").GetProperty("tool").GetString()),
+                Is.EqualTo(new[] { "builtin_t1", "builtin_t2" }));
+            foreach (var result in results)
+            {
+                Assert.That(result.GetProperty("errorCode").GetString(),
+                    Is.EqualTo("tool_cancelled"));
+                Assert.That(result.GetProperty("errorRetryable").GetBoolean(), Is.False);
+                var runtime = result.GetProperty("runtime");
+                Assert.That(runtime.GetProperty("status").GetString(),
+                    Is.EqualTo("cancelled"));
+                Assert.That(runtime.GetProperty("error").GetProperty("code").GetString(),
+                    Is.EqualTo("tool_cancelled"));
+                Assert.That(runtime.GetProperty("error").GetProperty("retryable").GetBoolean(),
+                    Is.False);
+            }
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_CancelamentoComCap_NaoFabricaCallsPosteriores()
+    {
+        // SPEC-20261224-tool-cancellation-terminal AC: quem esperava o cap
+        // recebe outcome cancelado; grupos posteriores não são fabricados.
+        var startedCount = 2;
+        var allStarted = new TaskCompletionSource<object?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        void Entered()
+        {
+            if (Interlocked.Decrement(ref startedCount) == 0)
+            {
+                allStarted.TrySetResult(null);
+            }
+        }
+
+        var mutating = new FakeMutatingTool("m1");
+        IBuiltinChatTool[] builtins =
+        [
+            new FakeReadTool("t1", 10_000, entered: Entered),
+            new FakeReadTool("t2", 10_000, entered: Entered),
+            new FakeReadTool("t3", 10_000),
+            mutating,
+            new FakeReadTool("t4", 10_000),
+        ];
+        var (executor, tools) = NewExecutorWith(builtins);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1", "builtin_t2", "builtin_t3",
+                "builtin_m1", "builtin_t4"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var published = new List<JsonElement?>();
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, _, result, _, publicationCt) =>
+            {
+                publicationCt.ThrowIfCancellationRequested();
+                published.Add(result);
+                return Task.CompletedTask;
+            });
+
+        using var cts = new CancellationTokenSource();
+        var runTask = ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), cts.Token,
+            new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
+                Log: NullLogger.Instance, MaxSteps: 5, MaxParallelTools: 2,
+                UnifiedToolResultEnvelope: true));
+        await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
+
+        var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
+            async () => await runTask);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cancelamento, Is.Not.Null);
+            Assert.That(published, Has.Count.EqualTo(3));
+            Assert.That(published.Select(p =>
+                p!.Value.GetProperty("runtime").GetProperty("tool").GetString()),
+                Is.EqualTo(new[] { "builtin_t1", "builtin_t2", "builtin_t3" }));
+            Assert.That(published.Select(p =>
+                p!.Value.GetProperty("errorCode").GetString()),
+                Is.All.EqualTo("tool_cancelled"));
+            Assert.That(mutating.Calls, Is.EqualTo(0),
+                "a call mutável do grupo posterior não pode iniciar");
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_CancelamentoDuranteBackoff_PublicaOutcomeTerminal()
+    {
+        // SPEC-20261224-tool-cancellation-terminal RF-001: cancelamento no
+        // backoff de retry ainda pertence à invocation em voo — não vira erro genérico.
+        var failed = new TaskCompletionSource<object?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var (executor, tools) = NewExecutorWith(
+            [new FakeReadTool("t1", 1, throws: true,
+                failing: () => failed.TrySetResult(null))]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var published = new List<JsonElement?>();
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, _, result, _, publicationCt) =>
+            {
+                publicationCt.ThrowIfCancellationRequested();
+                published.Add(result);
+                return Task.CompletedTask;
+            });
+
+        using var cts = new CancellationTokenSource();
+        var runTask = ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), cts.Token,
+            new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
+                Log: NullLogger.Instance, MaxSteps: 5));
+        await failed.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
+
+        var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
+            async () => await runTask);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cancelamento, Is.Not.Null);
+            Assert.That(published, Has.Count.EqualTo(1));
+            Assert.That(published[0]!.Value.GetProperty("errorCode").GetString(),
+                Is.EqualTo("tool_cancelled"));
+            Assert.That(published[0]!.Value.GetProperty("errorRetryable").GetBoolean(),
+                Is.False);
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_CancelamentoSequencial_PublicaOutcomeAntesDePropagar()
+    {
+        // SPEC-20261224-tool-cancellation-terminal RF-001/RF-003: o caminho
+        // sequencial também publica o outcome terminal antes de relançar OCE.
+        var started = new TaskCompletionSource<object?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var (executor, tools) = NewExecutorWith(
+            [new FakeReadTool("t1", 10_000, entered: () => started.TrySetResult(null))]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var published = new List<JsonElement?>();
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, _, result, _, publicationCt) =>
+            {
+                publicationCt.ThrowIfCancellationRequested();
+                published.Add(result);
+                return Task.CompletedTask;
+            });
+
+        using var cts = new CancellationTokenSource();
+        var runTask = ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), cts.Token,
+            new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
+                Log: NullLogger.Instance, MaxSteps: 5));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
+
+        var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
+            async () => await runTask);
+        Assert.That(cancelamento, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(published, Has.Count.EqualTo(1));
+            var result = published[0]!.Value;
+            Assert.That(result.GetProperty("errorCode").GetString(),
+                Is.EqualTo("tool_cancelled"));
+            Assert.That(result.GetProperty("errorRetryable").GetBoolean(), Is.False);
+            string[] expectedKeys = ["errorCode", "errorRetryable"];
+            Assert.That(result.EnumerateObject().Select(p => p.Name),
+                Is.EquivalentTo(expectedKeys),
+                "metadata de cancelamento não pode carregar output/args/exceção/paths");
+            Assert.That(result.GetRawText(), Does.Not.Contain("operation was canceled"));
+        });
+    }
+
+    [Test]
     public async Task RunToolLoop_GateOutputResult_PropagaMetadataEstruturada()
     {
         // Covers RF-002/AC-01: metadata estruturada emitida por um shortcut
@@ -3891,8 +4129,9 @@ public class ProviderServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(flaky.Calls, Is.EqualTo(3), "2 falhas + sucesso na 3ª");
+            string[] expectedToolOutputs = ["recuperou"];
             Assert.That(outcome!.ToolMessages.Where(m => m.Role == "tool")
-                .Select(m => m.Content), Is.EqualTo(new[] { "recuperou" }));
+                .Select(m => m.Content), Is.EqualTo(expectedToolOutputs));
             Assert.That(outcome.FinalContent, Is.EqualTo("fim"));
         });
     }
@@ -4331,7 +4570,8 @@ public class ProviderServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result!.ToolCalls.Select(c => c.Name), Is.EqualTo(new[] { "f" }));
+            string[] expectedToolNames = ["f"];
+            Assert.That(result!.ToolCalls.Select(c => c.Name), Is.EqualTo(expectedToolNames));
             Assert.That(result.Content, Is.EqualTo("ab"));
         });
     }
