@@ -280,7 +280,7 @@ public class McpTests
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, mc2), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
 
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var result = await executor.ExecuteAsync(tools, NomeFuncao(tools, "echo"), "{\"msg\":\"ola\"}");
         Assert.Multiple(() =>
@@ -337,7 +337,7 @@ public class McpTests
         var executor = new ToolExecutor(db, new StubHttpClientFactory(),
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), "{}");
@@ -405,7 +405,7 @@ public class McpTests
         var executor = new ToolExecutor(db, new StubHttpClientFactory(),
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"structured_only"}""");
@@ -437,7 +437,7 @@ public class McpTests
         var executor = new ToolExecutor(db, new StubHttpClientFactory(),
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"future"}""");
@@ -462,7 +462,7 @@ public class McpTests
         var executor = new ToolExecutor(db, new StubHttpClientFactory(),
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"invalid_base64"}""");
@@ -497,7 +497,7 @@ public class McpTests
         var executor = new ToolExecutor(db, new StubHttpClientFactory(),
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"large_many"}""");
@@ -525,7 +525,7 @@ public class McpTests
         var executor = new ToolExecutor(db, new StubHttpClientFactory(),
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"error"}""");
@@ -561,7 +561,7 @@ public class McpTests
         await using var db = CreateContext();
         var mc1 = TestCache.Create();
         var mcp = new McpClientService(db, mc1);
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         // Server desabilitado → mensagem de erro (não exceção).
         var disabled = await mcp.CallToolAsync(

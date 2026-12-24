@@ -57,7 +57,7 @@ internal sealed class FakeMcpServer : IDisposable
             {
                 return;
             }
-            _ = Task.Run(() => HandleAsync(ctx));
+            _ = Task.Run(() => HandleAsync(ctx), ct);
         }
     }
 
