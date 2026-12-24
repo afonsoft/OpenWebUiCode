@@ -40,7 +40,7 @@ public sealed class ToolContractInventoryTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite(connectionString)
             .Options;
-        using (var bootstrap = new AppDbContext(options))
+        await using (var bootstrap = new AppDbContext(options))
         {
             await DatabaseMigrator.MigrateAsync(bootstrap);
         }
