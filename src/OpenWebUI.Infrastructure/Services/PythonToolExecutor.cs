@@ -45,10 +45,17 @@ public class PythonToolExecutor(IConfiguration configuration)
     /// Executa a tool Python preservando a contabilidade do cap aplicado ao
     /// texto final visível ao modelo.
     /// </summary>
-    /// <param name="applyLegacyOutputCap">Se true, aplica o cap legado de 4000 chars; false devolve o texto completo para a política central.</param>
-    public async Task<ToolTextOutcome> ExecuteDetailedAsync(
-        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default,
-        bool applyLegacyOutputCap = true)
+    public Task<ToolTextOutcome> ExecuteDetailedAsync(
+        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default) =>
+        ExecuteDetailedCoreAsync(tool, functionName, argumentsJson, true, ct);
+
+    /// <summary>
+    /// Executa a tool permitindo que o executor central desligue o cap legado
+    /// somente quando ele próprio aplicará o bound owner-scoped.
+    /// </summary>
+    internal async Task<ToolTextOutcome> ExecuteDetailedCoreAsync(
+        Tool tool, string functionName, string argumentsJson,
+        bool applyLegacyOutputCap, CancellationToken ct)
     {
         var workDir = Path.Join(Path.GetTempPath(), "openwebui-tools");
         Directory.CreateDirectory(workDir);

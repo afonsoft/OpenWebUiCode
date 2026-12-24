@@ -181,9 +181,9 @@ public class ToolExecutor(
         var useCentralOutputPolicy = toolOutputs is not null && builtinContext is not null;
         if (!string.IsNullOrWhiteSpace(tool.Code))
         {
-            var python = await pythonExecutor.ExecuteDetailedAsync(
-                tool, functionName, argumentsJson, ct,
-                applyLegacyOutputCap: !useCentralOutputPolicy);
+            var python = await pythonExecutor.ExecuteDetailedCoreAsync(
+                tool, functionName, argumentsJson,
+                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct);
             return await ApplyTransportOutputPolicyAsync(
                 python.Text, OutcomeErrorMetadata(python), python.OutputTruncated,
                 python.OriginalOutputChars, functionName, builtinContext, ct);
@@ -198,9 +198,9 @@ public class ToolExecutor(
                     Result: ErrorMetadata("mcp_server_missing", retryable: false),
                     OutputTruncated: false);
             }
-            var mcpOutcome = await mcp.CallToolDetailedAsync(
-                server, mcpTarget.ToolName, argumentsJson, ct,
-                applyLegacyOutputCap: !useCentralOutputPolicy);
+            var mcpOutcome = await mcp.CallToolDetailedCoreAsync(
+                server, mcpTarget.ToolName, argumentsJson,
+                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct);
             return await ApplyTransportOutputPolicyAsync(
                 mcpOutcome.Text, OutcomeErrorMetadata(mcpOutcome), mcpOutcome.OutputTruncated,
                 mcpOutcome.OriginalOutputChars, functionName, builtinContext, ct);

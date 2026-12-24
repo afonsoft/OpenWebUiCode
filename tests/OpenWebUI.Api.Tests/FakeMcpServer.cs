@@ -321,6 +321,23 @@ internal sealed class FakeMcpServer : IDisposable
                 };
             }
 
+            if (mode == "large_structured")
+            {
+                return new JsonObject
+                {
+                    ["content"] = new JsonArray
+                    {
+                        new JsonObject { ["type"] = "text", ["text"] = new string('s', 5000) },
+                    },
+                    ["structuredContent"] = new JsonObject
+                    {
+                        ["answer"] = "estruturado",
+                        ["count"] = 1,
+                    },
+                    ["isError"] = false,
+                };
+            }
+
             if (mode == "invalid_base64")
             {
                 return new JsonObject

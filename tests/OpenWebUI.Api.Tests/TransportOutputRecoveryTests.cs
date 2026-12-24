@@ -1,5 +1,5 @@
 using System.Net;
-using System.Text.Json;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
@@ -134,6 +134,30 @@ public sealed class TransportOutputRecoveryTests
     }
 
     [Test]
+    public async Task Http_OutputMultibyte_ContaBytesUtf8SemConfundirComChars()
+    {
+        // RF-001: OriginalOutputChars conta chars .NET, enquanto totalBytes
+        // permanece em UTF-8; a distinção importa para budgets centrais.
+        var large = new string('é', LargeOutputChars);
+        var executor = NewExecutor(
+            new StaticHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(large),
+            }), NewOutputService());
+
+        var outcome = await executor.ExecuteAsync(
+            [HttpTool()], "http_tool", "{}", Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
+            Assert.That(outcome.Result!.Value.GetProperty("totalBytes").GetInt32(),
+                Is.EqualTo(Encoding.UTF8.GetByteCount(large)));
+        });
+    }
+
+    [Test]
     public async Task Http_OutputGrande_SemEscopo_MantemFallbackLegado()
     {
         // Regressão da RF-002: sem contexto de execução não se inventa owner nem
@@ -179,6 +203,69 @@ public sealed class TransportOutputRecoveryTests
             Assert.That(outcome.Text, Has.Length.EqualTo(4000));
             Assert.That(outcome.Result, Is.Null);
         });
+    }
+
+    [Test]
+    public async Task Mcp_OutputGrande_SemEscopoOuSemServico_MantemFallbackLegado()
+    {
+        // RF-002: o fallback executor-level precisa valer também para MCP,
+        // tanto sem owner scope quanto sem o serviço central.
+        using var fake = new FakeMcpServer();
+        fake.Start();
+        await SeedMcpServerAsync(fake);
+        var tool = HttpTool("long");
+        tool.Url = "mcp://s1/long";
+
+        var semEscopo = await NewExecutor(outputs: NewOutputService()).ExecuteAsync(
+            [tool], "long", "{}", CancellationToken.None);
+        var semServico = await NewExecutor().ExecuteAsync(
+            [tool], "long", "{}", Ctx(), CancellationToken.None);
+
+        foreach (var outcome in new[] { semEscopo, semServico })
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.OutputTruncated, Is.True);
+                Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
+                Assert.That(outcome.Text, Has.Length.EqualTo(4000));
+                Assert.That(outcome.Result, Is.Not.Null);
+                Assert.That(outcome.Result!.Value.TryGetProperty("outputHandle", out _), Is.False);
+                Assert.That(outcome.Result!.Value.TryGetProperty("totalBytes", out _), Is.False);
+            });
+        }
+    }
+
+    [Test]
+    public async Task Python_OutputGrande_SemEscopoOuSemServico_MantemFallbackLegado()
+    {
+        // RF-002: Python segue a mesma matriz de fallback executor-level sem
+        // inventar handle fora do caminho central.
+        if (!HasPython())
+        {
+            Assert.Ignore("python3 não disponível no ambiente.");
+        }
+        var tool = HttpTool("python_tool");
+        tool.Code = """
+            class Tools:
+                def python_tool(self):
+                    return "p" * 5000
+            """;
+
+        var semEscopo = await NewExecutor(outputs: NewOutputService()).ExecuteAsync(
+            [tool], "python_tool", "{}", CancellationToken.None);
+        var semServico = await NewExecutor().ExecuteAsync(
+            [tool], "python_tool", "{}", Ctx(), CancellationToken.None);
+
+        foreach (var outcome in new[] { semEscopo, semServico })
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.OutputTruncated, Is.True);
+                Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
+                Assert.That(outcome.Text, Has.Length.EqualTo(4000));
+                Assert.That(outcome.Result, Is.Null);
+            });
+        }
     }
 
     [Test]
@@ -343,6 +430,58 @@ public sealed class TransportOutputRecoveryTests
             Assert.That(outcome.OutputTruncated, Is.False);
             Assert.That(outcome.OriginalOutputChars, Is.Null);
             Assert.That(outcome.Result, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task Mcp_OutputMaiorQueLegadoMenorQueBudgetCentral_NaoTrunca()
+    {
+        // AC-02/RF-001: especificamente no transporte MCP, o cap de 4000 é
+        // apenas fallback; dentro do budget central o texto chega completo.
+        await _config.SetAsync("builtinTools.outputMaxBytes", 8192);
+        using var fake = new FakeMcpServer();
+        fake.Start();
+        await SeedMcpServerAsync(fake);
+        var tool = HttpTool("mixed");
+        tool.Url = "mcp://s1/mixed";
+        var executor = NewExecutor(outputs: NewOutputService());
+
+        var outcome = await executor.ExecuteAsync(
+            [tool], "mixed", "{\"mode\":\"large_structured\"}", Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Has.Length.EqualTo(LargeOutputChars));
+            Assert.That(outcome.OutputTruncated, Is.False);
+            Assert.That(outcome.OriginalOutputChars, Is.Null);
+            Assert.That(outcome.Result, Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public async Task McpStructuredContent_OutputGrande_ComEscopo_SobreviveAoMergeCentral()
+    {
+        // RF-003/AC-01: structuredContent permanece dentro do inventário MCP
+        // quando o merge central adiciona truncated/outputHandle/total*.
+        using var fake = new FakeMcpServer();
+        fake.Start();
+        await SeedMcpServerAsync(fake);
+        var tool = HttpTool("mixed");
+        tool.Url = "mcp://s1/mixed";
+        var executor = NewExecutor(outputs: NewOutputService());
+
+        var outcome = await executor.ExecuteAsync(
+            [tool], "mixed", "{\"mode\":\"large_structured\"}", Ctx(), CancellationToken.None);
+
+        AssertCentralRecovery(outcome, LargeOutputChars);
+        var mcp = outcome.Result!.Value.GetProperty("mcp");
+        Assert.Multiple(() =>
+        {
+            Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);
+            Assert.That(mcp.GetProperty("structuredContent")
+                .GetProperty("answer").GetString(), Is.EqualTo("estruturado"));
+            Assert.That(mcp.GetProperty("contentBlocks")[0]
+                .GetProperty("textChars").GetInt32(), Is.EqualTo(LargeOutputChars));
         });
     }
 

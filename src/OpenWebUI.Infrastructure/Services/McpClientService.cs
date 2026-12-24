@@ -204,11 +204,18 @@ public partial class McpClientService(
     /// <param name="toolName">Nome da tool no server.</param>
     /// <param name="argumentsJson">Argumentos JSON do function call.</param>
     /// <param name="ct">Cancelamento.</param>
-    /// <param name="applyLegacyOutputCap">Se true, aplica o cap legado de 4000 chars; false devolve o texto completo para a política central.</param>
     /// <returns>Texto final e metadata de truncamento.</returns>
-    public async Task<ToolTextOutcome> CallToolDetailedAsync(
-        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default,
-        bool applyLegacyOutputCap = true)
+    public Task<ToolTextOutcome> CallToolDetailedAsync(
+        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default) =>
+        CallToolDetailedCoreAsync(server, toolName, argumentsJson, true, ct);
+
+    /// <summary>
+    /// Executa <c>tools/call</c> permitindo que o executor central desligue o
+    /// cap legado somente quando ele próprio aplicará o bound owner-scoped.
+    /// </summary>
+    internal async Task<ToolTextOutcome> CallToolDetailedCoreAsync(
+        McpServer server, string toolName, string argumentsJson,
+        bool applyLegacyOutputCap, CancellationToken ct)
     {
         if (!server.Enabled)
         {
