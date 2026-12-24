@@ -761,6 +761,34 @@ public class AgentDefinitionsTests
 
 
     [Test]
+    public async Task Delegate_ModelDireto_VenceModeloDoAgenteNaoTravado()
+    {
+        // Covers SPEC-20261224-delegate-model-effort-overrides AC-02:
+        // override direto vale só para este dispatch e vence o model
+        // declarativo não travado do agente.
+        WriteAgent(Path.Join(DataRoot, "users", "u1", "agents"), "r.agent.md", """
+            ---
+            name: revisor
+            description: revê código
+            model: fake:agent
+            ---
+            sistema
+            """);
+        var (parentRun, tool) = await SeedParentRunAsync();
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"agent":"revisor","model":"m/direct","prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        Assert.That(childRun.Model, Is.EqualTo("m/direct"));
+    }
+
+    [Test]
     public async Task Delegate_ParentStrictTools_PropagaConstraintParaFilho()
     {
         WriteAgent(Path.Join(DataRoot, "users", "u1", "agents"), "r.agent.md", """
@@ -780,6 +808,35 @@ public class AgentDefinitionsTests
 
         await tool.ExecuteAsync(args, ctx, default);
 
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        Assert.That(await Config().GetAsync<bool?>(
+            $"r:{childRun.Id}:agent.stricttools", null, default), Is.True);
+    }
+
+    [Test]
+    public async Task Delegate_AgentToolsComFusionDireto_MarcaStrictTools()
+    {
+        // Regressão de segurança: um override direto para fusion não pode
+        // reabrir tools de orquestração excluídas pela allowlist do agente.
+        WriteAgent(Path.Join(DataRoot, "users", "u1", "agents"), "r.agent.md", """
+            ---
+            name: revisor
+            description: revê código
+            tools: [file_read]
+            ---
+            corpo
+            """);
+        var (parentRun, tool) = await SeedParentRunAsync(
+            toolIds: ["builtin:file_read", "builtin:delegate_task"]);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = System.Text.Json.JsonDocument.Parse(
+            """{"agent":"revisor","model":"fusion:m/a>m/b","prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
@@ -949,7 +1006,7 @@ public class AgentDefinitionsTests
     public async Task Delegate_DepthZero_BloqueiaQualquerDelegacao()
     {
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.depth", 0, default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.depth", 0);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = System.Text.Json.JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
@@ -1017,7 +1074,7 @@ public class AgentDefinitionsTests
         var args = System.Text.Json.JsonDocument.Parse(
             """{"agent":"delimitado","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()

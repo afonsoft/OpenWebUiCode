@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -454,42 +453,13 @@ public static class ModelEndpoints
             return true;
         }
 
-        List<AccessGrantEntry> grants;
-        try
-        {
-            grants = JsonSerializer.Deserialize<List<AccessGrantEntry>>(model.AccessGrantsJson) ?? [];
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-        if (grants.Count == 0)
-        {
-            return true;
-        }
-
         var groupIds = (await db.GroupMembers.AsNoTracking()
             .Where(m => m.UserId == user.Id)
             .Select(m => m.GroupId)
             .ToListAsync(ct)).ToHashSet();
-
-        return grants.Any(g =>
-        {
-            if (g.Permission is not ("read" or "write"))
-            {
-                return false;
-            }
-            return g.PrincipalType == "*"
-                || (g.PrincipalType == "user" && g.PrincipalId == user.Id)
-                || (g.PrincipalType == "group"
-                    && g.PrincipalId is { } gid && groupIds.Contains(gid));
-        });
+        return ModelAccessControl.HasAccess(
+            user, model.UserId, model.AccessGrantsJson, groupIds);
     }
-
-    internal sealed record AccessGrantEntry(
-        [property: JsonPropertyName("principal_type")] string PrincipalType,
-        [property: JsonPropertyName("principal_id")] string? PrincipalId,
-        string Permission);
 
     /// <summary>Referência a um modelo por id (toggle/delete).</summary>
     public sealed record ToggleRequest(string Id);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
@@ -105,6 +106,14 @@ public sealed class DelegateTaskBuiltinTool(
               "enum": ["permissive", "strict"],
               "description": "permissive (default): after one failed corrective retry, return the original text with a structured warning. strict: return an objective validation error instead."
             },
+            "model": {
+              "type": "string",
+              "description": "Optional per-dispatch model ref overriding inheritance for this child run. fusion:/chain:/adaptive: refs are accepted."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Optional per-dispatch reasoning effort: low, medium, high, xhigh or max. Applies only when the effective plain model exposes that effort through model-variant capability metadata."
+            },
             "wait": {
               "type": "boolean",
               "description": "true (default): block until the child finishes. false: return childRunId immediately — collect later with builtin_run_result."
@@ -174,6 +183,27 @@ public sealed class DelegateTaskBuiltinTool(
             return new BuiltinToolResult("Parâmetro 'prompt' é obrigatório.");
         }
 
+        var modelArg = ReadString(args, "model", MaxModelRefChars + 1);
+        if (modelArg is not null && !IsValidDirectModelRef(modelArg))
+        {
+            return new BuiltinToolResult(
+                "delegate_model_invalid: model deve ser uma ref sem "
+                    + "whitespace/control, sem prefixo role: e com até 256 chars.");
+        }
+
+        var rawEffort = ReadString(args, "effort", int.MaxValue);
+        string? effortArg = null;
+        if (rawEffort is not null)
+        {
+            effortArg = rawEffort.Trim().ToLowerInvariant();
+            if (!ValidEfforts.Contains(effortArg))
+            {
+                return new BuiltinToolResult(
+                    "delegate_effort_invalid: effort inválido — use "
+                        + "low, medium, high, xhigh ou max.");
+            }
+        }
+
         var fullPrompt = BuildFullPrompt(args, prompt);
 
         // SPEC-20261204-structured-subagent-output RF-001/RF-002: schema
@@ -202,7 +232,6 @@ public sealed class DelegateTaskBuiltinTool(
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
         // SPEC-20261010-delegate-persona: persona = slug (Name ou Id) de uma
         // Skill ativa do usuário — o conteúdo vira system prompt do filho.
         var (personaSkill, personaError) = await ResolvePersonaAsync(db, context, args, ct);
@@ -223,6 +252,12 @@ public sealed class DelegateTaskBuiltinTool(
         // coberto pelo gate da tool) — sem run filha.
         if (agentName?.StartsWith("ext:", StringComparison.OrdinalIgnoreCase) == true)
         {
+            if (modelArg is not null || effortArg is not null)
+            {
+                return new BuiltinToolResult(
+                    "delegate_override_ext_unsupported: model/effort não se "
+                        + "aplicam a agentes ext:* porque não há run filha.");
+            }
             if (subagentType != SubagentFresh)
             {
                 return new BuiltinToolResult(
@@ -321,7 +356,7 @@ public sealed class DelegateTaskBuiltinTool(
         if (flags.ResumeChatId is not null)
         {
             return await ResumeInExistingChatAsync(
-                new ResumeRequest(r.Scope, r.Db, r.Context, parentRun,
+                new ResumeRequest(r.Args, r.Scope, r.Db, r.Context, parentRun,
                     flags.ResumeChatId, r.FullPrompt, flags.WaitExplicit ?? true,
                     flags.JoinTeam, r.OutputContract), ct);
         }
@@ -443,7 +478,7 @@ public sealed class DelegateTaskBuiltinTool(
             {
                 StructuredOutput.TryReadContract(args, out var outputContract, out _);
                 return await ResumeInExistingChatAsync(
-                    new ResumeRequest(scope, db, context, parentRun,
+                    new ResumeRequest(args, scope, db, context, parentRun,
                         existingChat, fullPrompt, waitExplicit ?? true,
                         joinTeam, outputContract), ct);
             }
@@ -491,8 +526,11 @@ public sealed class DelegateTaskBuiltinTool(
         // upgrade silencioso.
         var parentMaxTier = await config.GetAsync<int?>(
             $"r:{parentRun.Id}:agent.maxtier", null, ct);
+        var directModel = ReadString(args, "model", MaxModelRefChars + 1)?.Trim();
+        var requestedEffort = ReadString(args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
         var (childModel, modelError) = await ResolveChildModelAsync(
-            scope, agent, parentRun, context, parentMaxTier, ct);
+            scope, agent, parentRun, context, parentMaxTier,
+            directModel, requestedEffort, ct);
         if (modelError is not null)
         {
             return (modelError, null);
@@ -548,6 +586,7 @@ public sealed class DelegateTaskBuiltinTool(
             ParentRunId = parentRun.Id,
             CreatedAt = now,
         };
+        AttachDelegationOverrides(childRun, directModel, requestedEffort, childModel!);
         if (StructuredOutput.TryReadContract(args, out var outputContract, out _)
             && outputContract is not null)
         {
@@ -915,8 +954,13 @@ public sealed class DelegateTaskBuiltinTool(
         ResolveChildModelAsync(
             IServiceScope scope, AgentDefinition? agent, ChatRun parentRun,
             BuiltinToolContext context, int? parentMaxTier,
-            CancellationToken ct)
+            string? directModel, string? requestedEffort, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(directModel))
+        {
+            return await ApplyEffortOverrideAsync(
+                scope, directModel, requestedEffort, context.UserId, ct);
+        }
         if (agent?.Model is not { Length: > 0 } agentModel)
         {
             // SPEC-20261106 adaptive-fusion: sub-agentes de uma run fusion
@@ -929,17 +973,21 @@ public sealed class DelegateTaskBuiltinTool(
             // reputação/sticky próprios no pool.
             if (AdaptiveModelRef.IsAdaptive(parentRun.Model))
             {
-                return (parentRun.Model, null);
+                return await ApplyEffortOverrideAsync(
+                    scope, parentRun.Model, requestedEffort, context.UserId, ct);
             }
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
             var sidekick = await config.GetAsync<string?>(
                 $"r:{parentRun.Id}:fusion.sidekick", null, ct);
-            return (sidekick
-                ?? FusionModelRef.LeaderOrSelf(parentRun.Model), null);
+            return await ApplyEffortOverrideAsync(
+                scope,
+                sidekick ?? FusionModelRef.LeaderOrSelf(parentRun.Model),
+                requestedEffort, context.UserId, ct);
         }
         if (!agentModel.StartsWith("role:", StringComparison.OrdinalIgnoreCase))
         {
-            return (agentModel, null);
+            return await ApplyEffortOverrideAsync(
+                scope, agentModel, requestedEffort, context.UserId, ct);
         }
         var resolved = await scope.ServiceProvider
             .GetRequiredService<ModelRoleResolver>()
@@ -951,7 +999,72 @@ public sealed class DelegateTaskBuiltinTool(
                 $"no_model_in_tier: nenhum modelo do papel "
                 + $"'{agentModel["role:".Length..]}' cabe no tier "
                 + $"máximo {parentMaxTier} herdado da run pai."))
-            : (resolved, null);
+            : await ApplyEffortOverrideAsync(
+                scope, resolved, requestedEffort, context.UserId, ct);
+    }
+
+    /// <summary>
+    /// Aplica o override de effort como <c>model#effort</c> somente quando a
+    /// variante é suportada pela metadata do modelo; refs compostas ficam
+    /// fora desta fatia em vez de receber aplicação parcial por folha.
+    /// </summary>
+    private static async Task<(string? Model, BuiltinToolResult? Error)>
+        ApplyEffortOverrideAsync(
+            IServiceScope scope, string model, string? effort,
+            string userId, CancellationToken ct)
+    {
+        if (effort is null)
+        {
+            return (model, null);
+        }
+        if (FusionModelRef.IsFusion(model) || ChainModelRef.IsChain(model)
+            || AdaptiveModelRef.IsAdaptive(model))
+        {
+            return (null, new BuiltinToolResult(
+                "delegate_effort_composite_unsupported: effort não se aplica "
+                    + "a refs fusion/chain/adaptive nesta fatia."));
+        }
+
+        var (baseRef, existingVariant) = ModelVariantService.Split(model);
+        if (existingVariant is not null)
+        {
+            if (string.Equals(existingVariant, effort, StringComparison.Ordinal))
+            {
+                return (model, null);
+            }
+            return (null, new BuiltinToolResult(
+                $"delegate_model_effort_conflict: '{model}' já usa "
+                    + $"variant '{existingVariant}', conflitando com effort '{effort}'."));
+        }
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // A resolução existente de variants considera entries ativas
+        // owner/public e depois aplica AccessGrantsJson da entry. Seguir
+        // outra regra habilitaria uma variant que a pipeline descartaria.
+        var user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+        {
+            return (null, new BuiltinToolResult(
+                $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
+                    + $"suporte a effort '{effort}'."));
+        }
+        // Validar o ref efetivo completo pelo resolver compartilhado impede
+        // tanto direct-shadows-alias quanto uma entry literal "foo#high"
+        // que sombrearia o alias "foo" na execução.
+        var effectiveModel = $"{baseRef}#{effort}";
+        var executable = await ExecutableModelResolver.ResolveAsync(
+            db, user, effectiveModel, ct);
+        var supported = executable is not null
+            && ModelVariantService.ListVariantIds(executable.MetaJson)
+                .Any(id => string.Equals(id, effort, StringComparison.Ordinal));
+        if (!supported)
+        {
+            return (null, new BuiltinToolResult(
+                $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
+                    + $"suporte a effort '{effort}'."));
+        }
+        return (effectiveModel, null);
     }
 
     /// <summary>
@@ -1039,6 +1152,14 @@ public sealed class DelegateTaskBuiltinTool(
             // delegate_task vazar para ele (toolIds explicitamente pedidos),
             // o enforcement bloqueia.
             await config.SetAsync($"r:{childRun.Id}:agent.depth", 0, ct);
+        }
+
+        // Todo agente com conjunto restringido de tools (explícito ou o
+        // default filtrado a Read) é strict: fusion não pode reabrir
+        // orquestração excluída só porque o override trocou o modelo.
+        if (agent is not null && agent.Tools?.Contains("*") != true)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
         }
 
         // Contrato strict do pai atravessa a delegação: sem isso um modelo
@@ -1164,9 +1285,10 @@ public sealed class DelegateTaskBuiltinTool(
     /// team do chamador.
     /// </summary>
     private sealed record ResumeRequest(
-        IServiceScope Scope, AppDbContext Db, BuiltinToolContext Context,
-        ChatRun ParentRun, string ResumeChatId, string FullPrompt,
-        bool Wait, bool JoinTeam, StructuredOutputContract? OutputContract);
+        JsonElement Args, IServiceScope Scope, AppDbContext Db,
+        BuiltinToolContext Context, ChatRun ParentRun, string ResumeChatId,
+        string FullPrompt, bool Wait, bool JoinTeam,
+        StructuredOutputContract? OutputContract);
 
     /// <summary>
     /// Retoma in existing conversa de forma assíncrona.
@@ -1203,11 +1325,25 @@ public sealed class DelegateTaskBuiltinTool(
                     + "mensagem via builtin_team_message em vez de resumir.");
         }
 
+        var directModel = ReadString(r.Args, "model", MaxModelRefChars + 1)?.Trim();
+        var requestedEffort = ReadString(r.Args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
+        var model = parentRun.Model;
+        if (directModel is not null || requestedEffort is not null)
+        {
+            var (resolvedModel, modelError) = await ApplyEffortOverrideAsync(
+                scope, directModel ?? parentRun.Model, requestedEffort,
+                context.UserId, ct);
+            if (modelError is not null)
+            {
+                return modelError;
+            }
+            model = resolvedModel!;
+        }
+
         await JoinResumeTeamAsync(db, context, target, joinTeam, ct);
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         AppendResumeMessage(target, fullPrompt, now);
 
-        var model = parentRun.Model;
         var toolIds = JsonSerializer.Deserialize<List<string>>(
             target.ToolIdsJson, JsonOptions);
         var childRun = new ChatRun
@@ -1224,6 +1360,21 @@ public sealed class DelegateTaskBuiltinTool(
             ParentRunId = parentRun.Id,
             CreatedAt = now,
         };
+        AttachDelegationOverrides(childRun, directModel, requestedEffort, model);
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        // Continuações são runs filhas da delegação: constraints restritivas
+        // do pai atravessam o resume para que trocar o modelo não alargue
+        // tier nem reabra tools em refs fusion.
+        if (await config.GetAsync<bool?>(
+                $"r:{parentRun.Id}:agent.stricttools", null, ct) == true)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
+        }
+        if (await config.GetAsync<int?>(
+                $"r:{parentRun.Id}:agent.maxtier", null, ct) is { } inheritedTier)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.maxtier", inheritedTier, ct);
+        }
         if (r.OutputContract is not null)
         {
             StructuredOutput.AttachContract(childRun, r.OutputContract);
@@ -1533,6 +1684,78 @@ public sealed class DelegateTaskBuiltinTool(
     private static string StripPrefix(string toolId)
     {
         return PermissionRuleset.BuiltinName(toolId);
+    }
+
+    private const int MaxModelRefChars = 256;
+
+    private static readonly HashSet<string> ValidEfforts =
+        new(StringComparer.Ordinal) { "low", "medium", "high", "xhigh", "max" };
+
+    /// <summary>Valida a sintaxe de refs simples/compostas sem resolver folhas.</summary>
+    private static bool HasValidModelRefSyntax(string model)
+    {
+        if (FusionModelRef.IsFusion(model))
+        {
+            return FusionModelRef.TryParseChain(model, out _, out _);
+        }
+        if (ChainModelRef.IsChain(model))
+        {
+            return ChainModelRef.TryParse(model, out _);
+        }
+        if (AdaptiveModelRef.IsAdaptive(model))
+        {
+            return AdaptiveModelRef.TryParse(model, out _);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Valida refs passadas diretamente pelo modelo chamador sem restringir
+    /// refs legadas herdadas, que podem conter nomes históricos com espaços.
+    /// </summary>
+    private static bool IsValidDirectModelRef(string model)
+        => model.Length is > 0 and <= MaxModelRefChars
+            && !model.StartsWith("role:", StringComparison.OrdinalIgnoreCase)
+            && model.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c))
+            && HasValidModelRefSyntax(model);
+
+    /// <summary>
+    /// Anexa metadata auditável de overrides de delegação preservando as
+    /// demais chaves de <see cref="ChatRun.MetaJson"/>.
+    /// </summary>
+    private static void AttachDelegationOverrides(
+        ChatRun run, string? requestedModel, string? requestedEffort,
+        string effectiveModel)
+    {
+        if (requestedModel is null && requestedEffort is null)
+        {
+            return;
+        }
+        JsonObject meta;
+        try
+        {
+            meta = string.IsNullOrWhiteSpace(run.MetaJson)
+                ? []
+                : JsonNode.Parse(run.MetaJson) as JsonObject ?? [];
+        }
+        catch (JsonException)
+        {
+            meta = [];
+        }
+        var overrides = new JsonObject
+        {
+            ["effectiveModel"] = effectiveModel,
+        };
+        if (requestedModel is not null)
+        {
+            overrides["requestedModel"] = requestedModel;
+        }
+        if (requestedEffort is not null)
+        {
+            overrides["requestedEffort"] = requestedEffort;
+        }
+        meta["delegationOverrides"] = overrides;
+        run.MetaJson = meta.ToJsonString();
     }
 
     /// <summary>

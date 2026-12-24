@@ -701,6 +701,39 @@ public class ToolStreamingTests
     }
 
     [Test]
+    public async Task Run_UsageComVariant_UsaCustoDoModeloBase()
+    {
+        // Covers RF-004/SPEC-20261224: model#effort mantém o custo do base —
+        // o sufixo da variant não pode tornar o gasto "desconhecido".
+        var auth = await SignUpAsync("UsageV", "usagev@tools.local");
+        UseToken(auth.Token);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ModelEntries.Add(new ModelEntry
+            {
+                UserId = "public",
+                Name = "fakev:1",
+                BaseModelId = "fakev:1",
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}},"cost":{"input":1.0,"output":2.0}}""",
+            });
+            await db.SaveChangesAsync();
+        }
+        var toolId = await CriarToolAsync();
+        var chat = await CriarChatAsync();
+
+        var run = await EnfileirarAsync(
+            chat.Id, "executa com variant", [toolId], model: "fakev:1#high");
+        var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+
+        Assert.That(final.Meta, Is.Not.Null);
+        var usage = final.Meta!.Value.GetProperty("usage");
+        Assert.That(usage.GetProperty("costUsd").GetDouble(),
+            Is.EqualTo(0.00002).Within(1e-9));
+    }
+
+    [Test]
     public async Task Run_SemModelCost_MetaSemCostUsd()
     {
         // Sem ModelEntry para o modelo da run: usage agregado presente,

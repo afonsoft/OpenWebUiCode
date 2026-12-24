@@ -71,11 +71,31 @@ Spawns a child **chat** plus a server-side **run**.
   "wait": false,              // false → returns { childRunId, childChatId } now
   "repo": "owner/other-repo", // optional — bind the child to another repo
   "persona": "reviewer",      // optional — a workspace Skill used as system prompt
-  "auto_merge": false         // optional — merge the child worktree when done
+  "model": "m/fast",           // optional — model for this dispatch only
+  "effort": "high",            // optional — low|medium|high|xhigh|max
+  "merge": false               // optional — merge the child worktree when done
 }
 ```
 
 - `wait:false` → async: the child run is collected later with `builtin:run_result`.
+- Direct `model` wins over parent inheritance and a declarative agent's
+  non-locked `model` only for the new run. Plain refs and syntactically
+  valid composite refs (`fusion:`, `chain:`, `adaptive:`) are accepted;
+  whitespace/control, `role:` and refs longer than 256 chars fail before
+  any chat/run is created.
+- `effort` is case-normalized and becomes `model#effort` only when model
+  metadata of an active owner/public entry accessible to the user —
+  including aliases — declares that capability. It is rejected on composite
+  refs, conflicts with a different existing `#variant`, and does not apply to
+  `agent:"ext:*"`.
+- Overrides also apply to `resume_chat_id` and persistent-sidekick
+  continuation. The child run records `delegationOverrides` additively in
+  `MetaJson`; budget/tier, access and variant resolution remain enforced
+  by the existing executor. Cost/tier for `model#variant` or alias refs
+  resolves the base model metadata. Composite refs conservatively use the
+  highest input rate and highest output rate found among their leaves,
+  independently, until usage records the effective leaf per step, and every
+  leaf passes the inherited tier limit before provider execution.
 - Depth is capped at **3** (`MaxDepth`), walked up the `ParentRunId` chain.
 - The child inherits the parent's repo/branch but gets its **own chat-scoped
   worktree** (`workspaces/{user}/worktrees/{owner}__{repo}/{childChatId}`,

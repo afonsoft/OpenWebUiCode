@@ -71,11 +71,30 @@ Cria um **chat** filho mais uma **run** server-side.
   "wait": false,              // false → retorna { childRunId, childChatId } na hora
   "repo": "owner/outro-repo", // opcional — vincula o filho a outro repo
   "persona": "reviewer",      // opcional — Skill do workspace como system prompt
-  "auto_merge": false         // opcional — merge da worktree ao terminar
+  "model": "m/fast",           // opcional — modelo só deste dispatch
+  "effort": "high",            // opcional — low|medium|high|xhigh|max
+  "merge": false               // opcional — merge da worktree ao terminar
 }
 ```
 
 - `wait:false` → assíncrono: o resultado é colhido depois via `builtin:run_result`.
+- `model` direto vence a herança do pai e o `model` não travado de um agente
+  declarativo apenas na nova run. Refs simples e refs compostas válidas
+  (`fusion:`, `chain:`, `adaptive:`) são aceitas; whitespace/control,
+  `role:` e refs com mais de 256 chars falham antes de criar chat/run.
+- `effort` normaliza maiúsculas/minúsculas e vira `model#effort` somente
+  quando a metadata de uma entry ativa owner/public acessível pelo usuário —
+  incluindo aliases — declara a capability. O valor é rejeitado em refs
+  compostas, conflita com um `#variant` diferente já presente e não se aplica
+  a `agent:"ext:*"`.
+- Overrides também valem para `resume_chat_id` e continuação de sidekick
+  persistente. A run filha registra `delegationOverrides` de forma aditiva
+  no `MetaJson`; budget/tier, acesso e resolução de variant continuam sendo
+  aplicados pelo executor existente. Custos/tiers de refs `model#variant` ou
+  alias resolvem a metadata do modelo base. Refs compostas usam
+  conservadoramente o maior rate de input e o maior rate de output entre as
+  folhas, independentemente, enquanto o usage não registra a folha efetiva
+  por step, e cada folha passa pelo limite de tier herdado antes do provider.
 - Profundidade limitada a **3** (`MaxDepth`), medida pela cadeia `ParentRunId`.
 - O filho herda repo/branch do pai mas ganha a **própria worktree de chat**
   (`workspaces/{user}/worktrees/{owner}__{repo}/{childChatId}`, materializada

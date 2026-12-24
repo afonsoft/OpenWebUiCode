@@ -447,4 +447,237 @@ public class RunBudgetTests
                 "bad3", null, CancellationToken.None), Is.Null);
         });
     }
+
+    // Covers RF-004/SPEC-20261224-delegate-model-effort-overrides: variant
+    // e alias resolvem a metadata de custo do modelo base — sufixo #effort
+    // não pode tornar tier/custo "desconhecidos".
+    [Test]
+    public async Task ModelCostRates_VariantEAlias_UsamMetadataDoBase()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "custom", UserId = "u1", Name = "Custom",
+            MetaJson = """{"aliases":["flagship"],"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var budgets = Budgets(db);
+        var variant = await budgets.ModelCostRatesAsync(
+            "custom#high", "u1", CancellationToken.None);
+        var alias = await budgets.ModelCostRatesAsync(
+            "flagship#high", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(variant, Is.Not.Null);
+            Assert.That(variant!.Value.Input, Is.EqualTo(30));
+            Assert.That(variant.Value.Output, Is.EqualTo(60));
+            Assert.That(alias, Is.Not.Null);
+            Assert.That(alias!.Value.Input, Is.EqualTo(30));
+        });
+    }
+
+    // Covers RF-004: alias resolvível tem precedência sobre metadata de
+    // pricing por BaseModelId — senão a folha executada e o custo cobrado
+    // poderiam ser de modelos diferentes.
+    [Test]
+    public async Task ModelCostRates_AliasTemPrecedenciaSobreBaseModelId()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "pricing", UserId = "u1", BaseModelId = "flagship",
+            MetaJson = """{"cost":{"input":1,"output":1}}""",
+        });
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "custom-alias", UserId = "u1",
+            MetaJson = """{"aliases":["flagship"],"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "flagship#high", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rates, Is.Not.Null);
+            Assert.That(rates!.Value.Input, Is.EqualTo(30));
+            Assert.That(rates.Value.Output, Is.EqualTo(60));
+        });
+    }
+
+    // Covers RF-004: uma entry inativa não executável não pode sombrear
+    // o alias ativo que realmente resolve o ref; em ambiguidade o custo
+    // conservador é o maior completo entre os matches plausíveis.
+    [Test]
+    public async Task ModelCostRates_InativaNaoSombreiaAliasAtivo()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "flagship", UserId = "public", IsActive = false,
+            MetaJson = """{"cost":{"input":1,"output":1}}""",
+        });
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "active-alias", UserId = "public", IsActive = true,
+            MetaJson = """{"aliases":["flagship"],"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "flagship#high", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rates, Is.Not.Null);
+            Assert.That(rates!.Value.Input, Is.EqualTo(30));
+            Assert.That(rates.Value.Output, Is.EqualTo(60));
+        });
+    }
+
+    // Covers RF-004: duplicatas ativas com preços divergentes não podem
+    // escolher a linha barata por acidente de ordenação do banco.
+    [Test]
+    public async Task ModelCostRates_DuplicatasUsamMaiorCustoCompleto()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "cheap-entry", Name = "dup-cost", UserId = "public",
+            MetaJson = """{"cost":{"input":1,"output":1}}""",
+        });
+        await db.SaveChangesAsync();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "pricey-entry", Name = "dup-cost", UserId = "public",
+            MetaJson = """{"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "dup-cost", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rates, Is.Not.Null);
+            Assert.That(rates!.Value.Input, Is.EqualTo(30));
+            Assert.That(rates.Value.Output, Is.EqualTo(60));
+        });
+    }
+
+    // Covers RF-004: enquanto o usage não carrega o leaf efetivo por
+    // step, refs compostas usam conservadoramente o maior custo completo
+    // entre as folhas — nunca tratam a ref inteira como desconhecida.
+    [Test]
+    public async Task ModelCostRates_CompositeRefs_UsamMaiorCustoDasFolhas()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.AddRange(
+            new ModelEntry
+            {
+                Id = "leaf-cheap", UserId = "public",
+                MetaJson = """{"cost":{"input":1,"output":1}}""",
+            },
+            new ModelEntry
+            {
+                Id = "leaf-pricey", UserId = "public",
+                MetaJson = """{"cost":{"input":30,"output":60}}""",
+            });
+        await db.SaveChangesAsync();
+
+        var budgets = Budgets(db);
+        foreach (var model in new[]
+        {
+            "chain:leaf-cheap,leaf-pricey",
+            "fusion:leaf-cheap>leaf-pricey",
+            "adaptive:leaf-cheap,leaf-pricey",
+        })
+        {
+            var rates = await budgets.ModelCostRatesAsync(
+                model, "u1", CancellationToken.None);
+            Assert.Multiple(() =>
+            {
+                Assert.That(rates, Is.Not.Null, model);
+                Assert.That(rates!.Value.Input, Is.EqualTo(30), model);
+                Assert.That(rates.Value.Output, Is.EqualTo(60), model);
+            });
+        }
+    }
+
+    // Covers RF-004: accounting conservador é componente a componente —
+    // input alto de uma folha e output alto de outra formam o upper bound,
+    // independentemente da soma blended ou da proporção de tokens da run.
+    [Test]
+    public async Task ModelCostRates_CompositeComRatiosDivergentes_UsaMaximoPorComponente()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.AddRange(
+            new ModelEntry
+            {
+                Id = "input-heavy", UserId = "public",
+                MetaJson = """{"cost":{"input":101,"output":1}}""",
+            },
+            new ModelEntry
+            {
+                Id = "output-heavy", UserId = "public",
+                MetaJson = """{"cost":{"input":1,"output":100}}""",
+            });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "chain:input-heavy,output-heavy", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rates, Is.Not.Null);
+            Assert.That(rates!.Value.Input, Is.EqualTo(101));
+            Assert.That(rates.Value.Output, Is.EqualTo(100));
+        });
+    }
+
+    // Covers RF-004: custo negativo não é preço válido nem desconto —
+    // metadata assim é desconhecida em vez de reduzir enforcement.
+    [Test]
+    public async Task ModelCostRates_CostNegativo_EIgnorado()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "negative-cost", UserId = "public",
+            MetaJson = """{"cost":{"input":-1,"output":1}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "negative-cost", "u1", CancellationToken.None);
+
+        Assert.That(rates, Is.Null);
+    }
+
+    // Covers RF-004: o gate com tier herdado enxerga o custo do base de
+    // model#effort — override não pode atravessar o teto como desconhecido.
+    [Test]
+    public async Task CheckStart_VariantAcimaDoTierHerdado_Nega()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "custom", UserId = "u1",
+            MetaJson = """{"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var gate = await Budgets(db).CheckStartAsync(
+            "u1", "custom#high", CancellationToken.None, inheritedMaxTier: 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gate.Allowed, Is.False);
+            Assert.That(gate.Code, Is.EqualTo("no_model_in_tier"));
+        });
+    }
+
 }
