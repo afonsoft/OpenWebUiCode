@@ -4588,11 +4588,17 @@ public class BuiltinToolsTests
         // Covers RF-001/AC-05: refs com whitespace/control, role: ou
         // comprimento excessivo falham antes de criar chat/run filho.
         SeedParentChatRun();
-        foreach (var model in new[] { "role:tasks", "modelo com espaco", " m/strong", new string('m', 257) })
+        var invalidModels = new[]
         {
+            "", "role:tasks", "modelo com espaco", " m/strong",
+            "modelo\ncom", new string('m', 257),
+        };
+        foreach (var model in invalidModels)
+        {
+            var json = JsonSerializer.Serialize(
+                new { prompt = "resuma", wait = false, model });
             var res = await NovaDelegateTool().ExecuteAsync(
-                Args($$"""{"prompt":"resuma","wait":false,"model":"{{model}}"}"""),
-                Ctx(), CancellationToken.None);
+                Args(json), Ctx(), CancellationToken.None);
             Assert.That(res.Text, Does.Contain("delegate_model_invalid"), model);
         }
 
@@ -4607,7 +4613,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task Delegate_OverrideEmAgenteExterno_ERejeitado()
     {
-        // Covers RF-006/AC-05: ext:* não aceita model/effort porque não há
+        // Covers RF-003/AC-05: ext:* não aceita model/effort porque não há
         // run filha nem roteamento interno onde aplicá-los.
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
@@ -4746,7 +4752,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task Delegate_Effort_NaoUsaMetadataDeModeloInacessivel()
     {
-        // Covers RF-002/RF-005: a capability precisa vir da entry ativa e
+        // Covers RF-002/RF-004: a capability precisa vir da entry ativa e
         // acessível — duplicata privada de outro usuário não habilita effort.
         SeedParentChatRun();
         using (var seedDb = NewDb())
@@ -4809,7 +4815,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task Delegate_EffortCompostoOuConflitante_NaoCriaRunFilha()
     {
-        // Covers RF-002/RF-005/AC-05: composites não recebem effort parcial,
+        // Covers RF-002/RF-003/AC-05: composites não recebem effort parcial,
         // variant existente conflitante falha e composite malformado é inválido.
         SeedParentChatRun();
         using (var seedDb = NewDb())
