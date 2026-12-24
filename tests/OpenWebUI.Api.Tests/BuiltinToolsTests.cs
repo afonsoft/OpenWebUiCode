@@ -4202,6 +4202,8 @@ public class BuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("totalLines").GetInt32(), Is.EqualTo(5000));
+            Assert.That(meta.GetProperty("totalBytes").GetInt32(), Is.GreaterThan(0));
             Assert.That(meta.GetProperty("outputPath").GetString(), Does.Contain("tool-output"));
             Assert.That(File.Exists(meta.GetProperty("outputPath").GetString()), Is.True);
         });
