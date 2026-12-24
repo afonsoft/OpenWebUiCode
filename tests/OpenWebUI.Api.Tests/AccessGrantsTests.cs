@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using OpenWebUI.Application.Contracts;
 
 namespace OpenWebUI.Api.Tests;
@@ -191,6 +192,38 @@ public class AccessGrantsTests
         var post = await _client.PostAsJsonAsync($"/api/v1/channels/{channel.Id}/messages",
             new CreateChannelMessageRequest("oi", null));
         Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    [Test]
+    public async Task Modelo_GrantLeituraCamelCase_ApareceNoSeletorDoChat()
+    {
+        // Covers RF-004: grants gravados pelo endpoint canônico de modelos
+        // precisam valer na superfície real do seletor/resolução de variants.
+        UseToken(_admin.Token);
+        var created = await _client.PostAsJsonAsync("/api/v1/models/create",
+            new ModelEntryUpsertRequest("Modelo compartilhado", "m1", null, null, null));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        var model = await created.Content.ReadFromJsonAsync<ModelEntryResponse>();
+        Assert.That(model, Is.Not.Null);
+        await using (var connection = new SqliteConnection(
+            $"Data Source={_dbPath}"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE ModelEntries SET UserId = 'public' WHERE Id = $id";
+            command.Parameters.AddWithValue("$id", model!.Id);
+            Assert.That(await command.ExecuteNonQueryAsync(), Is.EqualTo(1));
+        }
+
+        var update = await _client.PostAsJsonAsync(
+            $"/api/v1/models/model/access/update?id={model!.Id}",
+            new AccessUpdateRequest([new AccessGrant("user", _user.User.Id, "read")]));
+        Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        UseToken(_user.Token);
+        var list = await _client.GetFromJsonAsync<ModelListResponse>("/api/models");
+        Assert.That(list!.Data.Any(m => m.Id == model.Id), Is.True);
     }
 
     [Test]

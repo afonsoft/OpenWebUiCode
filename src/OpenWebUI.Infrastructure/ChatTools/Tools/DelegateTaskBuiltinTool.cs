@@ -191,12 +191,17 @@ public sealed class DelegateTaskBuiltinTool(
                     + "whitespace/control, sem prefixo role: e com até 256 chars.");
         }
 
-        var effortArg = ReadString(args, "effort", 20)?.Trim().ToLowerInvariant();
-        if (effortArg is not null && !ValidEfforts.Contains(effortArg))
+        var rawEffort = ReadString(args, "effort", int.MaxValue);
+        string? effortArg = null;
+        if (rawEffort is not null)
         {
-            return new BuiltinToolResult(
-                $"delegate_effort_invalid: effort '{effortArg}' inválido — use "
-                    + "low, medium, high, xhigh ou max.");
+            effortArg = rawEffort.Trim().ToLowerInvariant();
+            if (!ValidEfforts.Contains(effortArg))
+            {
+                return new BuiltinToolResult(
+                    "delegate_effort_invalid: effort inválido — use "
+                        + "low, medium, high, xhigh ou max.");
+            }
         }
 
         var fullPrompt = BuildFullPrompt(args, prompt);
@@ -1033,18 +1038,34 @@ public sealed class DelegateTaskBuiltinTool(
         }
 
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        // A resolução existente de variants considera apenas entries
-        // ativas visíveis no seletor (owner/public). Grants de leitura não
-        // ampliam esse conjunto; seguir outra regra habilitaria uma variant
-        // que a pipeline depois não conseguiria resolver.
+        // A resolução existente de variants considera entries ativas
+        // owner/public e depois aplica AccessGrantsJson da entry. Seguir
+        // outra regra habilitaria uma variant que a pipeline descartaria.
+        var user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+        {
+            return (null, new BuiltinToolResult(
+                $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
+                    + $"suporte a effort '{effort}'."));
+        }
+        var groupIds = (await db.GroupMembers.AsNoTracking()
+            .Where(g => g.UserId == userId)
+            .Select(g => g.GroupId)
+            .ToListAsync(ct)).ToHashSet();
         var entries = await db.ModelEntries.AsNoTracking()
             .Where(m => m.IsActive
                 && (m.UserId == userId || m.UserId == "public"))
-            .Select(m => new { m.Id, m.Name, m.MetaJson })
+            .Select(m => new
+            {
+                m.Id, m.Name, m.UserId, m.AccessGrantsJson, m.MetaJson,
+            })
             .ToListAsync(ct);
         var supported = entries
             .Where(m => m.Id == baseRef || m.Name == baseRef
                 || ModelVariantService.MatchesAlias(m.MetaJson, baseRef))
+            .Where(m => ModelAccessControl.HasAccess(
+                user, m.UserId, m.AccessGrantsJson, groupIds))
             .Select(m => m.MetaJson)
             .Any(meta => ModelVariantService.ListVariantIds(meta)
                 .Any(id => string.Equals(id, effort, StringComparison.Ordinal)));

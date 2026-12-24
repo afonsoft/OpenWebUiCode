@@ -33,11 +33,12 @@
 - Normalize `effort` case-insensitively to `low|medium|high|xhigh|max` and map it through the existing `model#effort` variant mechanism only when capability metadata proves support.
 - Record requested/effective overrides in additive child-run `MetaJson` metadata without changing model-visible output.
 - Reject overrides for `agent:"ext:*"` instead of silently ignoring them.
+- Preserve policy truthfully for the newly routable refs: variant/alias cost lookup uses the base model metadata and every composite leaf remains subject to the inherited budget tier gate.
 - Focused NUnit coverage and bilingual operational documentation.
 
 **Out of scope:**
 
-- Changing provider capability discovery, model-variant resolution, fusion/chain/adaptive execution semantics, cost ledger aggregation, model access control, admin budget policy or the UI model selector.
+- Changing provider capability discovery, model-variant resolution semantics, fusion/chain/adaptive execution semantics, cost ledger aggregation, access-grant policy/format migrations, admin budget policy or the UI model selector. Tightly scoped corrections to how existing budget/access rules are applied — including tolerant reading of already persisted snake_case/camelCase grant spellings — are in scope only where needed to prevent these overrides from weakening enforcement.
 - Adding or changing REST endpoints, migrations, workflows/CI, environment variables, sandbox/outposts/remote execution or ACP behavior.
 - Supporting `effort` on composite `fusion:`, `chain:` or `adaptive:` references in this slice.
 - Adding agent frontmatter pinning/locking semantics.
@@ -49,10 +50,12 @@
 **Where the change happens:**
 
 - `src/OpenWebUI.Infrastructure/ChatTools/Tools/DelegateTaskBuiltinTool.cs` — schema, argument validation, child-model resolution, resume dispatch and child-run metadata.
-- `src/OpenWebUI.Infrastructure/Services/ModelVariantService.cs` — existing variant/capability logic reused without modification unless a small testable helper gap is found.
+- `src/OpenWebUI.Infrastructure/Services/ModelVariantService.cs` — existing variant/capability logic reused without modification.
 - `src/OpenWebUI.Application/Contracts/FusionModelRef.cs` and `AdaptiveModelRef.cs` — composite-reference detection reused for validation.
-- `src/OpenWebUI.Api/Runs/ChatRunExecutor.cs` — existing budget/tier gate; no edit expected.
-- `tests/OpenWebUI.Api.Tests/BuiltinToolsTests.cs` or a focused new test file.
+- `src/OpenWebUI.Infrastructure/Services/BudgetPolicyService.cs` — existing tier/cost lookup extended so variant/alias refs resolve the base model metadata instead of becoming unknown-cost.
+- `src/OpenWebUI.Infrastructure/Services/ModelAccessControl.cs` — shared model-access rule used by model selection/variant resolution paths, including compatibility with persisted snake_case/camelCase grant spellings.
+- `src/OpenWebUI.Api/Runs/ChatRunExecutor.cs` — existing enforcement point, corrected only so composite leaves inherit the same budget gate.
+- `tests/OpenWebUI.Api.Tests/BuiltinToolsTests.cs`, `RunBudgetTests.cs` and `RunCoverageTests.cs`.
 - `docs/pt/RECURSOS-AGENTE.md` and `docs/en/AGENT-FEATURES.md`.
 
 **Files to read before implementing:**
@@ -71,7 +74,15 @@
 ```text
 .specs/SPEC-20261224-delegate-model-effort-overrides.md
 src/OpenWebUI.Infrastructure/ChatTools/Tools/DelegateTaskBuiltinTool.cs
-tests/OpenWebUI.Api.Tests/<focused delegate override tests>
+src/OpenWebUI.Infrastructure/Services/BudgetPolicyService.cs
+src/OpenWebUI.Infrastructure/Services/ModelAccessControl.cs
+src/OpenWebUI.Api/Runs/ChatRunExecutor.cs
+src/OpenWebUI.Api/Endpoints/ModelEndpoints.cs
+tests/OpenWebUI.Api.Tests/BuiltinToolsTests.cs
+tests/OpenWebUI.Api.Tests/RunBudgetTests.cs
+tests/OpenWebUI.Api.Tests/RunCoverageTests.cs
+tests/OpenWebUI.Api.Tests/AccessGrantsTests.cs
+tests/OpenWebUI.Api.Tests/ToolStreamingTests.cs
 docs/pt/RECURSOS-AGENTE.md
 docs/en/AGENT-FEATURES.md
 ```
@@ -94,7 +105,7 @@ docs/en/AGENT-FEATURES.md
 - **Rules:**
   - Values normalize case-insensitively to `low`, `medium`, `high`, `xhigh` or `max`; anything else is a validation error.
   - `effort` applies to the effective plain model ref by producing `model#effort`.
-  - The target model must expose the effort id through `ModelVariantService.ListVariantIds` metadata on an active owner/public entry resolvable by id, name or alias for the child-run owner; read grants and `BaseModelId` alone do not widen that variant-resolution surface. Otherwise validation fails before side effects with a concise unsupported-effort error.
+  - The target model must expose the effort id through `ModelVariantService.ListVariantIds` metadata on an active owner/public entry resolvable by id, name or alias for the child-run owner, after applying the same access-grant rule used by the model/variant path (including persisted snake_case/camelCase grant spellings); read grants on non-owner/non-public entries and `BaseModelId` alone do not widen that variant-resolution surface. Otherwise validation fails before side effects with a concise unsupported-effort error.
   - Composite refs with `effort` are rejected in this slice rather than partially applying effort to some leaves.
   - If the effective model already has the same `#effort`, the ref remains unchanged; a conflicting explicit variant plus `effort` is a validation error.
   - Without `effort`, an explicit `model#variant` passes through unchanged and uses existing variant resolution behavior.
@@ -116,7 +127,7 @@ docs/en/AGENT-FEATURES.md
 - **Rules:**
   - Child-run `MetaJson` additively records `delegationOverrides.requestedModel`, `delegationOverrides.requestedEffort` and `delegationOverrides.effectiveModel` when either override was supplied.
   - Metadata contains only model/effort refs, never prompts, secrets, provider keys or user content.
-  - Existing child-run budget/tier gate remains the enforcement point and is not weakened.
+  - Existing child-run budget/tier gate remains the enforcement point and is not weakened. Variant refs resolve cost/tier through their base model metadata, including active aliases, and every composite leaf is checked with the inherited maximum tier before provider execution.
   - Existing structured-output metadata in `MetaJson` is preserved when both features are used together.
   - Model-visible text may mention the effective model but does not need a format change; no metadata is blindly concatenated into the prompt.
 - **Input → Output:** successful dispatch → auditable child run metadata + unchanged policy enforcement.
@@ -164,6 +175,11 @@ Expected validation failures are concise tool errors such as `delegate_model_inv
 - [x] **Given** `resume_chat_id` with valid overrides **when** the continuation run is created **then** that run uses and records the effective override while prior runs/chats remain unchanged.
 - [x] **Given** `agent:"ext:x"` with either override **when** validation runs **then** the external process is not started.
 - [x] **Given** overrides plus `output_schema` **when** a child is created **then** both metadata objects coexist in `MetaJson`.
+- [x] **Given** a variant/alias override on a priced custom model **when** budget tier or cost accounting runs **then** the base model cost metadata is used instead of treating the ref as unknown-cost.
+- [x] **Given** `fusion:`, `chain:` or `adaptive:` with a leaf above the inherited maximum tier **when** the child run starts **then** it fails before provider execution with `no_model_in_tier`.
+- [x] **Given** a public custom model whose restrictive grants do not include the child-run owner **when** effort validation runs **then** the unsupported-effort validation fails before side effects.
+- [x] **Given** a public custom model shared through the canonical camelCase grant writer **when** the chat model selector is read **then** the authorized user sees the model.
+- [x] **Given** an overlong effort string whose first characters look valid **when** validation runs **then** the original value is rejected rather than truncated into an accepted effort.
 
 ## 7. Task Plan
 
@@ -172,6 +188,7 @@ Expected validation failures are concise tool errors such as `delegate_model_inv
 - [x] **T3 — Resolution:** implement direct model precedence and capability-backed effort mapping in new and resume dispatch paths.
 - [x] **T4 — Metadata:** attach additive delegation override metadata while preserving structured-output metadata.
 - [x] **T5 — Documentation:** update `docs/pt/RECURSOS-AGENTE.md` and `docs/en/AGENT-FEATURES.md`.
+- [x] **T5.1 — Policy-preservation hardening:** mirror model access in capability validation, prevent effort truncation, resolve variant/alias cost metadata and enforce inherited tier on composite leaves.
 - [ ] **T6 — Validation/PR:** Release `--no-incremental` build, focused and regression tests, guards, independent review, PR, CI/Qodana/Devin Review green; post-merge main validation before archival.
 
 ### Validation strategy
@@ -179,7 +196,7 @@ Expected validation failures are concise tool errors such as `delegate_model_inv
 | Type | Required evidence |
 | --- | --- |
 | Unit/integration | Focused NUnit tests for every acceptance criterion and no-side-effect validation failures. |
-| Regression | Existing delegate, structured-output, model-variant and budget tests remain green. |
+| Regression | Existing delegate, structured-output, model-variant, budget and composite-execution tests remain green. |
 | Docs | `check-docs-parity` and `check-spec-status` green. |
 | Quality | Release build, Qodana and Devin Review green; no suppressions. |
 

@@ -257,6 +257,12 @@ public sealed class ChatRunExecutor(
         // de cadeia só o trecho NOVO vira contexto (evita duplicar a parte
         // que a tentativa anterior já escreveu no histórico).
         var injectedContentLen = 0;
+        if (plan.PlainChain is not null
+            && !await CheckModelChainBudgetAsync(
+                run, prelude.User.Id, plan.PlainChain, ct))
+        {
+            return;
+        }
         while (true)
         {
             if (plan.ComboRef is not null)
@@ -711,6 +717,28 @@ public sealed class ChatRunExecutor(
         return new RunPrelude(request, user, budgetLimits, resumePlan, commandMode);
     }
 
+    /// <summary>Aplica o gate de budget a todas as folhas de uma ref
+    /// composta, propagando o tier herdado já normalizado no kv da run.
+    /// </summary>
+    private async Task<bool> CheckModelChainBudgetAsync(
+        ChatRun run, string userId, IReadOnlyList<string> candidates,
+        CancellationToken ct)
+    {
+        var inheritedTier = await config.GetAsync<int?>(
+            $"r:{run.Id}:agent.maxtier", null, ct);
+        foreach (var candidate in candidates)
+        {
+            var gate = await budgets.CheckStartAsync(
+                userId, candidate, ct, inheritedTier);
+            if (!gate.Allowed)
+            {
+                await FailAsync(run, $"{gate.Code}: {gate.Detail}");
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>Gate de budget pré-run (RF-002/004) + normalização do tier
     /// efetivo no kv da run — delegate_task copia aos filhos e a cadeia só
     /// afunila (min(inherited, policy)).</summary>
@@ -922,14 +950,9 @@ public sealed class ChatRunExecutor(
 
         // Gate de budget em TODOS os candidatos — run.Model composto tem
         // tier desconhecido e atravessaria o gate do prelúdio sem checagem.
-        foreach (var paired in chain)
+        if (!await CheckModelChainBudgetAsync(run, user.Id, chain, ct))
         {
-            var gate = await budgets.CheckStartAsync(user.Id, paired, ct);
-            if (!gate.Allowed)
-            {
-                await FailAsync(run, $"{gate.Code}: {gate.Detail}");
-                return null;
-            }
+            return null;
         }
 
         var leader = leaders[0];
@@ -1117,14 +1140,9 @@ public sealed class ChatRunExecutor(
 
         // Gate de budget em TODOS os candidatos — o ref composto não tem
         // tier próprio e atravessaria o gate do prelúdio sem checagem.
-        foreach (var candidate in pool)
+        if (!await CheckModelChainBudgetAsync(run, user.Id, pool, ct))
         {
-            var gate = await budgets.CheckStartAsync(user.Id, candidate, ct);
-            if (!gate.Allowed)
-            {
-                await FailAsync(run, $"{gate.Code}: {gate.Detail}");
-                return null;
-            }
+            return null;
         }
 
         var pos = Math.Clamp(chainPos, 0, pool.Count - 1);
@@ -4671,33 +4689,12 @@ public sealed class ChatRunExecutor(
         string model, string userId,
         int promptTokens, int completionTokens, CancellationToken ct)
     {
-        var metaJson = await db.ModelEntries.AsNoTracking()
-            .Where(m => (m.Id == model || m.Name == model || m.BaseModelId == model)
-                && (m.UserId == userId || m.UserId == "public"))
-            .Select(m => m.MetaJson)
-            .FirstOrDefaultAsync(ct);
-        if (metaJson is null)
+        if (await budgets.ModelCostRatesAsync(model, userId, ct) is not { } rates)
         {
             return null;
         }
-        try
-        {
-            var meta = JsonSerializer.Deserialize<JsonElement>(metaJson);
-            if (meta.TryGetProperty("cost", out var cost)
-                && cost.TryGetProperty("input", out var input)
-                && cost.TryGetProperty("output", out var output)
-                && input.TryGetDouble(out var inRate)
-                && output.TryGetDouble(out var outRate))
-            {
-                return promptTokens * inRate / 1_000_000d
-                    + completionTokens * outRate / 1_000_000d;
-            }
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-        return null;
+        return promptTokens * rates.Input / 1_000_000d
+            + completionTokens * rates.Output / 1_000_000d;
     }
 
     /// <summary>

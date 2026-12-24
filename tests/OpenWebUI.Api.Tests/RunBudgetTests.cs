@@ -447,4 +447,58 @@ public class RunBudgetTests
                 "bad3", null, CancellationToken.None), Is.Null);
         });
     }
+
+    // Covers RF-004/SPEC-20261224-delegate-model-effort-overrides: variant
+    // e alias resolvem a metadata de custo do modelo base — sufixo #effort
+    // não pode tornar tier/custo "desconhecidos".
+    [Test]
+    public async Task ModelCostRates_VariantEAlias_UsamMetadataDoBase()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "custom", UserId = "u1", Name = "Custom",
+            MetaJson = """{"aliases":["flagship"],"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var budgets = Budgets(db);
+        var variant = await budgets.ModelCostRatesAsync(
+            "custom#high", "u1", CancellationToken.None);
+        var alias = await budgets.ModelCostRatesAsync(
+            "flagship#high", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(variant, Is.Not.Null);
+            Assert.That(variant!.Value.Input, Is.EqualTo(30));
+            Assert.That(variant.Value.Output, Is.EqualTo(60));
+            Assert.That(alias, Is.Not.Null);
+            Assert.That(alias!.Value.Input, Is.EqualTo(30));
+        });
+    }
+
+    // Covers RF-004: o gate com tier herdado enxerga o custo do base de
+    // model#effort — override não pode atravessar o teto como desconhecido.
+    [Test]
+    public async Task CheckStart_VariantAcimaDoTierHerdado_Nega()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "custom", UserId = "u1",
+            MetaJson = """{"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var gate = await Budgets(db).CheckStartAsync(
+            "u1", "custom#high", CancellationToken.None, inheritedMaxTier: 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gate.Allowed, Is.False);
+            Assert.That(gate.Code, Is.EqualTo("no_model_in_tier"));
+        });
+    }
+
 }

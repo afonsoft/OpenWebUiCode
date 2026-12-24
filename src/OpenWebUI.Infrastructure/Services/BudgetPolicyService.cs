@@ -164,6 +164,70 @@ public sealed class BudgetPolicyService(
     }
 
     /// <summary>
+    /// Taxas de custo do modelo em USD/1M tokens. Refs <c>model#variant</c>
+    /// resolvem o base antes do lookup; aliases ativos seguem a mesma
+    /// superfície de resolução das variants. Sem par input/output completo,
+    /// retorna null (custo desconhecido).
+    /// </summary>
+    public async Task<(double Input, double Output)?> ModelCostRatesAsync(
+        string modelId, string? userId, CancellationToken ct)
+    {
+        var metaJson = await FindCostMetaJsonAsync(modelId, userId, ct);
+        if (metaJson is null)
+        {
+            return null;
+        }
+        try
+        {
+            var meta = JsonSerializer.Deserialize<JsonElement>(metaJson);
+            return meta.TryGetProperty("cost", out var cost)
+                && cost.TryGetProperty("input", out var input)
+                && cost.TryGetProperty("output", out var output)
+                && input.TryGetDouble(out var inRate)
+                && output.TryGetDouble(out var outRate)
+                    ? (inRate, outRate)
+                    : null;
+        }
+        catch (Exception ex) when (ex is JsonException
+            or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Lookup de metadata de custo por id/nome/base/alias, com
+    /// variant stripping antes da resolução.</summary>
+    private async Task<string?> FindCostMetaJsonAsync(
+        string modelId, string? userId, CancellationToken ct)
+    {
+        var (baseRef, _) = ModelVariantService.Split(modelId);
+        var visible = db.ModelEntries.AsNoTracking()
+            .Where(m => userId == null || m.UserId == userId || m.UserId == "public");
+        var direct = await visible
+            .Where(m => m.Id == modelId || m.Name == modelId || m.BaseModelId == modelId
+                || m.Id == baseRef || m.Name == baseRef || m.BaseModelId == baseRef)
+            .Select(m => new
+            {
+                m.Id, m.Name, m.BaseModelId, m.MetaJson,
+            })
+            .ToListAsync(ct);
+        var directRow = direct
+            .OrderBy(m => m.Id == modelId || m.Name == modelId || m.BaseModelId == modelId ? 0 : 1)
+            .FirstOrDefault();
+        if (directRow is not null)
+        {
+            return directRow.MetaJson;
+        }
+
+        var aliases = await visible
+            .Where(m => m.IsActive && m.MetaJson != null)
+            .Select(m => m.MetaJson)
+            .ToListAsync(ct);
+        return aliases.FirstOrDefault(meta =>
+            ModelVariantService.MatchesAlias(meta, baseRef));
+    }
+
+    /// <summary>
     /// Tier de preço do modelo (RF-004): blended (input+output)/2 USD por
     /// 1M tokens, classificado pelos limites de
     /// <see cref="TierBoundsKey"/> (default <c>1,5,20</c> → tiers
@@ -173,27 +237,13 @@ public sealed class BudgetPolicyService(
     public async Task<int?> ModelTierAsync(
         string modelId, string? userId, CancellationToken ct)
     {
-        var metaJson = await db.ModelEntries.AsNoTracking()
-            .Where(m => (m.Id == modelId || m.Name == modelId || m.BaseModelId == modelId)
-                && (userId == null || m.UserId == userId || m.UserId == "public"))
-            .Select(m => m.MetaJson)
-            .FirstOrDefaultAsync(ct);
-        if (metaJson is null)
+        if (await ModelCostRatesAsync(modelId, userId, ct) is not { } rates)
         {
             return null;
         }
         try
         {
-            var meta = JsonSerializer.Deserialize<JsonElement>(metaJson);
-            if (!meta.TryGetProperty("cost", out var cost)
-                || !cost.TryGetProperty("input", out var input)
-                || !cost.TryGetProperty("output", out var output)
-                || !input.TryGetDouble(out var inRate)
-                || !output.TryGetDouble(out var outRate))
-            {
-                return null;
-            }
-            var blended = (inRate + outRate) / 2d;
+            var blended = (rates.Input + rates.Output) / 2d;
             var bounds = (await config.GetAsync(
                     TierBoundsKey, "1,5,20", ct))
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

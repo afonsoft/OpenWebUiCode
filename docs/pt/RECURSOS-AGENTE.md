@@ -83,13 +83,16 @@ Cria um **chat** filho mais uma **run** server-side.
   (`fusion:`, `chain:`, `adaptive:`) são aceitas; whitespace/control,
   `role:` e refs com mais de 256 chars falham antes de criar chat/run.
 - `effort` normaliza maiúsculas/minúsculas e vira `model#effort` somente
-  quando a metadata de uma entry ativa owner/public — incluindo aliases —
-  declara a capability. O valor é rejeitado em refs compostas, conflita com um `#variant` diferente já
-  presente e não se aplica a `agent:"ext:*"`.
+  quando a metadata de uma entry ativa owner/public acessível pelo usuário —
+  incluindo aliases — declara a capability. O valor é rejeitado em refs
+  compostas, conflita com um `#variant` diferente já presente e não se aplica
+  a `agent:"ext:*"`.
 - Overrides também valem para `resume_chat_id` e continuação de sidekick
   persistente. A run filha registra `delegationOverrides` de forma aditiva
   no `MetaJson`; budget/tier, acesso e resolução de variant continuam sendo
-  aplicados pelo executor existente.
+  aplicados pelo executor existente. Custos/tiers de refs `model#variant` ou
+  alias resolvem a metadata do modelo base, e cada folha de refs compostas
+  passa pelo limite de tier herdado antes do provider.
 - Profundidade limitada a **3** (`MaxDepth`), medida pela cadeia `ParentRunId`.
 - O filho herda repo/branch do pai mas ganha a **própria worktree de chat**
   (`workspaces/{user}/worktrees/{owner}__{repo}/{childChatId}`, materializada

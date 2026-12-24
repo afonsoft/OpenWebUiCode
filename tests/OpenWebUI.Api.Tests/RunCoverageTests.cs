@@ -1147,6 +1147,48 @@ public class RunCoverageTests
         Assert.That(final.Error, Does.Contain("model_not_in_catalog"));
     }
 
+    // SPEC-20261224-delegate-model-effort-overrides RF-004: refs compostas
+    // não podem atravessar o tier herdado — todas as folhas são verificadas
+    // antes do provider, inclusive chain: que reescreve candidatos por tentativa.
+    [Test]
+    public async Task CompositeRefs_FolhaAcimaDoTierHerdado_FalhamAntesDoProvider()
+    {
+        await ConfigurarOpenAiMockAsync();
+        var auth = await SignUpAsync("CompBudget", $"compbudget-{Guid.NewGuid():N}@cov.local");
+        UseToken(auth.Token);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ModelEntries.Add(new ModelEntry
+            {
+                Id = "gpt-mock-2", Name = "gpt-mock-2", UserId = "public",
+                IsActive = true,
+                MetaJson = """{"cost":{"input":30,"output":60}}""",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var model in new[]
+        {
+            "chain:gpt-mock,gpt-mock-2",
+            "fusion:gpt-mock>gpt-mock-2",
+            "adaptive:gpt-mock,gpt-mock-2",
+        })
+        {
+            var chat = await CriarChatAsync();
+            var requestJson = $$"""{"model":"{{model}}","messages":[{"role":"user","content":"oi"}]}""";
+            var run = await ExecutarDiretoAsync(
+                chat.Id, auth.User.Id, requestJson,
+                runModel: model, inheritedMaxTier: 0);
+            Assert.Multiple(() =>
+            {
+                Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed), model);
+                Assert.That(run.Error, Does.Contain("no_model_in_tier"), model);
+                Assert.That(run.Error, Does.Contain("gpt-mock-2"), model);
+            });
+        }
+    }
+
     // chain:{m1,m2} sem orquestração: avança por falha de provedor e
     // completa na segunda posição.
     [Test]
@@ -1280,7 +1322,8 @@ public class RunCoverageTests
     // ---- Executor direto: falhas antes do provider ----
 
     private async Task<ChatRun> ExecutarDiretoAsync(
-        string chatId, string userId, string requestJson)
+        string chatId, string userId, string requestJson,
+        string? runModel = null, int? inheritedMaxTier = null)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -1288,7 +1331,7 @@ public class RunCoverageTests
         {
             ChatId = chatId,
             UserId = userId,
-            Model = "llama3",
+            Model = runModel ?? "llama3",
             Status = ChatRunStatus.Running,
             RequestJson = requestJson,
             CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
@@ -1296,6 +1339,13 @@ public class RunCoverageTests
         };
         db.ChatRuns.Add(run);
         await db.SaveChangesAsync();
+        if (inheritedMaxTier is not null)
+        {
+            var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync(
+                $"r:{run.Id}:agent.maxtier", inheritedMaxTier.Value,
+                CancellationToken.None);
+        }
 
         var executor = scope.ServiceProvider
             .GetRequiredService<OpenWebUI.Api.Runs.ChatRunExecutor>();
