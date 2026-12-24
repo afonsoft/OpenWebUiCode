@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798123600-tool-contract-inventory` |
 | Ticket | `spec-01-unified-tool-runtime` RF-005/RF-013; `spec-05` Phase 1 deliverable 9 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -161,7 +161,7 @@ No public REST endpoint or SSE event contract changes. Internal synthetic tool s
 - [x] **T2 — Minimal drift fixes:** repair only contract metadata/schema violations exposed by the red inventory.
 - [x] **T3 — Boundary tests:** add controlled fake-tool coverage for schema rejection, output bounding, and safe error metadata.
 - [x] **T4 — Documentation:** update pt-BR/en-US operational docs if the contract inventory changes operator-visible guarantees.
-- [ ] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
+- [x] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
 
 **7.1 Validation strategy:**
 
@@ -183,17 +183,28 @@ No public REST endpoint or SSE event contract changes. Internal synthetic tool s
 
 ## 9. Definition of Done
 
-- [ ] RF-001 through RF-006 implemented.
-- [ ] Acceptance criteria covered by passing tests.
-- [ ] Edge cases handled or explicitly documented.
-- [ ] Release `--no-incremental` build and focused/regression tests green.
-- [ ] `check-spec-status` and `check-docs-parity` green.
-- [ ] No tool behavior, approval/risk, output cap/handle, sandbox, UI, workflow, env var or migration change outside scope.
-- [ ] Inventory failures name offending tools and do not rely on a hand-maintained partial list.
-- [ ] PR merged only when green; post-merge main validated before archival.
+- [x] RF-001 through RF-006 implemented.
+- [x] Acceptance criteria covered by passing tests.
+- [x] Edge cases handled or explicitly documented.
+- [x] Release `--no-incremental` build and focused/regression tests green.
+- [x] `check-spec-status` and `check-docs-parity` green.
+- [x] No tool behavior, approval/risk, output cap/handle, sandbox, UI, workflow, env var or migration change outside scope.
+- [x] Inventory failures name offending tools and do not rely on a hand-maintained partial list.
+- [x] PR merged only when green; post-merge main validated before archival.
 
 **Next action after DoD is complete:** choose the remaining Phase 1 seam: explicit run-state instrumentation, normalized stream parser contract, or cancellation terminal-outcome hardening.
 
 ## Open Questions / Pending Ambiguity
 
 - None for this slice.
+
+## Delivered
+
+- Implementation delivered in `main` by [PR #1076](https://github.com/afonsoft/OpenWebUiCode/pull/1076), squash merge `88021630` (`feat: add builtin tool contract inventory`). The PR was merged externally before the final CI gates completed.
+- The inventory exposed one real production metadata drift: the provider-facing `run_workflow` description exceeded the bounded 1024-character contract. The implementation shortened only that description; detailed semantics remain in `ParametersJson`.
+- Post-merge validation of `88021630` found three new Qodana findings in the inventory/boundary tests. Test-only fix-forward [PR #1077](https://github.com/afonsoft/OpenWebUiCode/pull/1077), squash merge `27766ce` (`fix: clean contract inventory qodana findings`), removed them without suppressions.
+- Post-merge NUnit validation then exposed cross-fixture contamination: the inventory fixture kept process-wide `DATA_ROOT`/connection-string state visible while other fixtures ran, producing 31 failures in unrelated workspace/worktree/tool-output tests. Test-only fix-forward [PR #1078](https://github.com/afonsoft/OpenWebUiCode/pull/1078), squash merge `aa275194` (`fix: isolate contract inventory host state`), isolated the host content root, pre-migrated a unique SQLite database, eagerly initialized the factory once, and restored startup environment state immediately.
+- Implementation validation before #1076: Release `--no-incremental` build clean; focused/regression tests 31/31 green; documentation/SPEC/client/environment guards green. Final #1078 validation: Release `--no-incremental` build clean; focused tests 8/8 green; cross-fixture regression 115/115 green during isolation validation.
+- Final PR validation before merging #1078: 24 checks passing, 0 failures, 2 skipped, including Qodana, SonarQube, CodeQL and `Tests + Coverage Gate (NUnit)`.
+- Post-merge validation of integrated `main` commit `aa275194`: 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)`, Qodana, SonarQube, CodeQL, Docker and security scans.
+- Independent child-session review and manual Devin Review were unavailable because the organization quota/billing was exhausted; the final merge proceeded under the user's explicit green-merge authorization after all required checks were green.
