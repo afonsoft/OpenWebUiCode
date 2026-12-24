@@ -288,6 +288,18 @@ public class RunBudgetExecutorTests
         Assert.That(run.Error, Does.Contain("budget_exceeded"));
     }
 
+    // Covers RF-002/RF-003: o mesmo custo conservador alimenta o cap
+    // mensal em USD — a ref composta não fica invisível ao ledger em voo.
+    [Test]
+    public async Task CompositeRef_MonthCap_UsaCustoConservadorDaFolha()
+    {
+        await SetPolicyAsync(usdPerMonth: 0.02);
+        var (run, _) = await RunChatAsync(
+            withTool: true, model: "chain:fake:1,fake:2");
+        Assert.That(run.Status, Is.EqualTo("failed"));
+        Assert.That(run.Error, Does.Contain("budget_exceeded"));
+    }
+
     [Test]
     public async Task MonthTokensCap_VetoesSecondRound()
     {
