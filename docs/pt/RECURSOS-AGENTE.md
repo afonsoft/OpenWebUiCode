@@ -73,7 +73,7 @@ Cria um **chat** filho mais uma **run** server-side.
   "persona": "reviewer",      // opcional — Skill do workspace como system prompt
   "model": "m/fast",           // opcional — modelo só deste dispatch
   "effort": "high",            // opcional — low|medium|high|xhigh|max
-  "auto_merge": false          // opcional — merge da worktree ao terminar
+  "merge": false               // opcional — merge da worktree ao terminar
 }
 ```
 

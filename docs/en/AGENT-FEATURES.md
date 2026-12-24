@@ -73,7 +73,7 @@ Spawns a child **chat** plus a server-side **run**.
   "persona": "reviewer",      // optional — a workspace Skill used as system prompt
   "model": "m/fast",           // optional — model for this dispatch only
   "effort": "high",            // optional — low|medium|high|xhigh|max
-  "auto_merge": false          // optional — merge the child worktree when done
+  "merge": false               // optional — merge the child worktree when done
 }
 ```
 
