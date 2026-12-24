@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798182000-shell-output-recovery` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -140,7 +140,7 @@ Não há endpoint novo nem mudança REST/SSE. O resultado estruturado de `shell_
 - [x] **T2 — Implementação:** add faithful per-command capture and cleanup in `PersistentShellService`.
 - [x] **T3 — Integração:** route shell output through central recovery when available and preserve legacy fallback otherwise.
 - [x] **T4 — Docs:** update pt-BR/en-US operational documentation and run documentation guards.
-- [ ] **T5 — Validation:** build Release `--no-incremental`, focused regressions, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
+- [x] **T5 — Validation:** build Release `--no-incremental`, focused regressions, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
 
 **7.1 Validation strategy (.NET):**
 
@@ -159,16 +159,25 @@ Não há endpoint novo nem mudança REST/SSE. O resultado estruturado de `shell_
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os acceptance criteria cobertos por testes/validação.
-- [ ] Edge cases tratados.
-- [ ] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
-- [ ] Guards `check-spec-status` e `check-docs-parity` verdes.
-- [ ] Nenhum cap central, scrub, retenção, schema de comando, UI, workflow, env var ou migration alterado fora do escopo.
-- [ ] Handles/metadata não contêm output, comandos, args, URLs, paths absolutos/temporários ou secrets.
+- [x] Todos os requisitos implementados.
+- [x] Todos os acceptance criteria cobertos por testes/validação.
+- [x] Edge cases tratados.
+- [x] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
+- [x] Guards `check-spec-status` e `check-docs-parity` verdes.
+- [x] Nenhum cap central, scrub, retenção, schema de comando, UI, workflow, env var ou migration alterado fora do escopo.
+- [x] Handles/metadata não contêm output, comandos, args, URLs, paths absolutos/temporários ou secrets.
 
 **Next action after DoD is complete:** avaliar canonical execution context ou telemetria unificada shell/PTY como próxima fatia pequena de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma.
+
+## Delivered
+
+- Implementation PR: [afonsoft/OpenWebUiCode#1069](https://github.com/afonsoft/OpenWebUiCode/pull/1069), squash merge `20eef4e9` (`feat: recover shell tool outputs`).
+- Qodana initially reported 13 new test hygiene warnings; they were fixed without suppressions in `0ed8e961`, and the final Qodana checks were green.
+- Local validation: Release `--no-incremental` build clean; `BuiltinToolsTests` regression 285/285 green; spec/docs/client guards green.
+- Final PR validation before merge: 26 checks passing, 0 failures, 2 skipped, including Qodana and `Tests + Coverage Gate (NUnit)`.
+- Post-merge validation: integrated main commit `20eef4e96e3f7595829283312ab042b714fb84f0` completed green — 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)`.
+- Independent child-session review and manual Devin Review were unavailable because the organization quota/billing was exhausted; the merge proceeded under the user's explicit green-merge authorization after CI, Qodana, SonarQube, CodeQL and security scans were green.
