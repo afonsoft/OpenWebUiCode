@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -250,6 +251,10 @@ public class ToolExecutor(
         JsonElement? result = outcome.Result is null
             ? null
             : JsonSerializer.SerializeToElement(outcome.Result);
+        if (outcome.ErrorCode is not null)
+        {
+            result = WithErrorMetadata(result, outcome.ErrorCode, outcome.ErrorRetryable);
+        }
 
         var declaredTruncated = AlreadyTruncated(result);
         var selfBounded = declaredTruncated && !IsPartialResult(result);
@@ -384,6 +389,27 @@ public class ToolExecutor(
             errorCode = code,
             errorRetryable = retryable,
         });
+
+    private static JsonElement WithErrorMetadata(
+        JsonElement? result, string code, bool retryable)
+    {
+        JsonObject node;
+        if (result is { ValueKind: JsonValueKind.Object } objectResult)
+        {
+            node = JsonObject.Create(objectResult)!;
+        }
+        else
+        {
+            node = new JsonObject();
+            if (result is { } legacy)
+            {
+                node["value"] = JsonNode.Parse(legacy.GetRawText());
+            }
+        }
+        node["errorCode"] = code;
+        node["errorRetryable"] = retryable;
+        return JsonSerializer.SerializeToElement(node);
+    }
 
     /// <summary>
     /// Se a tool é mutável para o gate de aprovação

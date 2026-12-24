@@ -191,6 +191,7 @@ public class DevPipelineUnitTests
             Args("""{"command":"rm -rf /"}"""), Ctx(_dir),
             CancellationToken.None);
         Assert.That(result.Refused, Is.True);
+        Assert.That(result.ErrorCode, Is.EqualTo("shell_command_denied"));
         Assert.That(result.Text, Does.Contain("negado"));
     }
 
@@ -215,6 +216,7 @@ public class DevPipelineUnitTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Refused, Is.True);
+            Assert.That(result.ErrorCode, Is.EqualTo("custom_validation_command_denied"));
             Assert.That(result.Text, Does.Contain("não aceita comando customizado"));
         });
     }

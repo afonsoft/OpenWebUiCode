@@ -428,6 +428,7 @@ public class BuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(r.Refused, Is.True);
+            Assert.That(r.ErrorCode, Is.EqualTo("shell_command_denied"));
             Assert.That(r.RefuseReason, Is.Not.Null.And.Not.Empty);
             Assert.That(r.Text, Does.Contain("negado"));
         });
@@ -1733,6 +1734,7 @@ public class BuiltinToolsTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(r.ErrorCode, Is.EqualTo("ssrf_guard_denied"));
             Assert.That(r.Text, Does.Contain("privado").Or.Contain("loopback"));
             Assert.That(handler.PrivateRequests, Is.EqualTo(0));
         });
@@ -1768,8 +1770,43 @@ public class BuiltinToolsTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(r.ErrorCode, Is.EqualTo("tls_downgrade_denied"));
             Assert.That(r.Text, Does.Contain("HTTPS").And.Contain("HTTP"));
             Assert.That(handler.FinalRequests, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Covers RF-002/AC-02: destino não http(s) é recusado com código seguro.</summary>
+    [Test]
+    public async Task FetchUrl_RedirectInvalido_ExpoeCodigoSeguro()
+    {
+        var handler = new RedirectHandler("ftp://93.184.216.34/arquivo", "não deve baixar");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Refused, Is.True);
+            Assert.That(r.ErrorCode, Is.EqualTo("invalid_redirect_denied"));
+        });
+    }
+
+    /// <summary>Covers RF-002/AC-02: excesso de redirects é recusado com código seguro.</summary>
+    [Test]
+    public async Task FetchUrl_LimiteDeRedirects_ExpoeCodigoSeguro()
+    {
+        var handler = new RedirectHandler("http://93.184.216.34/redir", "não deve baixar");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Refused, Is.True);
+            Assert.That(r.ErrorCode, Is.EqualTo("redirect_limit_denied"));
         });
     }
 

@@ -13,11 +13,15 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// <param name="Result">Payload estruturado (null = só texto).</param>
 /// <param name="Refused">Se a tool se recusou a executar por política.</param>
 /// <param name="RefuseReason">Motivo da recusa.</param>
+/// <param name="ErrorCode">Código seguro opcional da recusa/erro, sem texto livre.</param>
+/// <param name="ErrorRetryable">Se a mesma invocation pode ser repetida com chance de sucesso.</param>
 public sealed record BuiltinToolResult(
     string Text,
     object? Result = null,
     bool Refused = false,
-    string? RefuseReason = null);
+    string? RefuseReason = null,
+    string? ErrorCode = null,
+    bool ErrorRetryable = false);
 
 /// <summary>
 /// Tier de aprovação declarado por tool (SPEC-20261013-approval-tiers

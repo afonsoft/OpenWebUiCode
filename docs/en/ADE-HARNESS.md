@@ -118,10 +118,18 @@ non-retryable). Deterministic denial by the `allow-readonly` preset classifies
 `tool_override_denied` (persistent per-tool override deny, non-retryable),
 `smart_permission_denied` (proven smart-judge deny verdict, non-retryable), and
 `pr_review_scope_denied` (automated PR-review confinement, non-retryable).
-Builtin refusals and sandbox/autonomous denials that do not yet carry proven
-reason codes intentionally omit `runtime.error` rather than inventing a
+Builtin security/policy refusals with a proven cause classify
+`ssrf_guard_denied` (private/loopback host in the SSRF guard),
+`redirect_limit_denied` (redirect limit), `invalid_redirect_denied` (invalid
+redirect target), `tls_downgrade_denied` (HTTPS-to-HTTP redirect),
+`shell_command_denied` (forbidden command-classifier verdict),
+`secret_path_denied` (git secret-staging guard), `protected_branch_denied`
+(protected branch), `delivery_action_denied` (action outside the delivery
+facade), or `custom_validation_command_denied` (disabled validation-command
+override), all non-retryable for the same invocation. Builtin refusals
+without a proven cause and sandbox/autonomous denials that do not yet carry
+proven reason codes intentionally omit `runtime.error` rather than inventing a
 classification.
-
 MCP `tools/call`/`read_resource` and python tools compose the final
 model-visible text first and then apply their 4,000-character transport cap.
 The executor receives proven `true`/`false` accounting and `originalChars`
