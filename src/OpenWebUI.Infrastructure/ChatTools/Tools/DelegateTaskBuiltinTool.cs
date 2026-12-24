@@ -1370,6 +1370,11 @@ public sealed class DelegateTaskBuiltinTool(
         {
             await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
         }
+        if (await config.GetAsync<int?>(
+                $"r:{parentRun.Id}:agent.maxtier", null, ct) is { } inheritedTier)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.maxtier", inheritedTier, ct);
+        }
         if (r.OutputContract is not null)
         {
             StructuredOutput.AttachContract(childRun, r.OutputContract);

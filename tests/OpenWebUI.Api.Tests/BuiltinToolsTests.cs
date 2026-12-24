@@ -5138,6 +5138,40 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task Delegate_ResumeChatId_PreservaTierMaximoHerdado()
+    {
+        // Regressão de segurança: override de modelo na continuação não
+        // pode abandonar o teto de custo herdado da cadeia delegada.
+        SeedParentChatRun();
+        using (var scope = _provider.CreateScope())
+        {
+            var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await cfg.SetAsync("r:r1:agent.maxtier", 1);
+        }
+        await using (var seedDb = NewDb())
+        {
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-tier", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-tier","model":"m/direct"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        await using var db = NewDb();
+        var run = db.ChatRuns.Single(r => r.ChatId == "alvo-tier");
+        using var scope2 = _provider.CreateScope();
+        var cfg2 = scope2.ServiceProvider.GetRequiredService<ConfigService>();
+        Assert.That(await cfg2.GetAsync<int?>(
+            $"r:{run.Id}:agent.maxtier", null, CancellationToken.None), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task Delegate_ResumeChatIdComFusionDireto_PreservaStrictTools()
     {
         // Regressão de segurança: trocar a continuação para fusion também
