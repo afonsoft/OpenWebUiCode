@@ -20,6 +20,14 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// (SPEC-20261018-references RF-003) — tools <c>ref://</c> só resolvem
 /// aliases presentes aqui; subagent herda o conjunto do chat pai.
 /// </param>
+/// <param name="EditWatcher">Watcher de edições externas no workdir
+/// (SPEC-20261124-devin-parity-batch2 RF-002) — criado por run pelo
+/// executor; o pipeline marca escritas das tools e drena o resto
+/// como nota <c>&lt;user_edits&gt;</c>.</param>
+/// <param name="InvocationId">Identidade canônica da invocação lógica,
+/// presente apenas no snapshot imutável por call — nunca no contexto base da run.</param>
+/// <param name="ProviderCallId">Id original da chamada emitido pelo provider,
+/// preservado só para correlação; não é a identidade canônica da invocação.</param>
 public sealed record BuiltinToolContext(
     string UserId,
     string? ChatId,
@@ -28,14 +36,6 @@ public sealed record BuiltinToolContext(
     string UploadDir,
     string? Model = null,
     IReadOnlyList<string>? AttachedRefs = null,
-    /// <summary>Watcher de edições externas no workdir
-    /// (SPEC-20261124-devin-parity-batch2 RF-002) — criado por run pelo
-    /// executor; o pipeline marca escritas das tools e drena o resto
-    /// como nota <c>&lt;user_edits&gt;</c>.</summary>
     WorkspaceEditWatcher? EditWatcher = null,
-    /// <summary>Identidade canônica da invocação lógica, presente apenas no
-    /// snapshot imutável por call — nunca no contexto base da run.</summary>
     string? InvocationId = null,
-    /// <summary>Id original da chamada emitido pelo provider, preservado só
-    /// para correlação; não é a identidade canônica da invocação.</summary>
     string? ProviderCallId = null);

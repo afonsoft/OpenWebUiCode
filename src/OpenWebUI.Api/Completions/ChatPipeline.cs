@@ -1318,8 +1318,8 @@ public static class ChatPipeline
                 callbacks, log, ct);
             return null;
         }
-        if (state.PendingTodos > 0
-            && state.AutoContinues < MaxAutoContinues && !lastStep)
+        if (state is { PendingTodos: > 0, AutoContinues: < MaxAutoContinues }
+            && !lastStep)
         {
             await InjectTodoNudgeAsync(state, step, callbacks, log, ct);
             return null;
@@ -1727,8 +1727,8 @@ public static class ChatPipeline
                 (long)Math.Max(0, elapsed.TotalMilliseconds), output,
                 outcome.OutputTruncated, outcome.OriginalOutputChars, call.Id);
         }
-        if (publishedResult is { } tasksEl
-            && tasksEl.ValueKind == JsonValueKind.Object
+        if (publishedResult is
+                { ValueKind: JsonValueKind.Object } tasksEl
             && tasksEl.TryGetProperty("tasks", out var tasks)
             && tasks.ValueKind == JsonValueKind.Array)
         {
