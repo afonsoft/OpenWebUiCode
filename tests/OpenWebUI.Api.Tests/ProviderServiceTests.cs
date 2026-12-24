@@ -3422,7 +3422,7 @@ public class ProviderServiceTests
             });
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks,
                 BuiltinContext: TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance,
@@ -3464,7 +3464,7 @@ public class ProviderServiceTests
             });
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks,
                 BuiltinContext: TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance,
@@ -3504,7 +3504,7 @@ public class ProviderServiceTests
         var baseContext = TestCtx();
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks,
                 BuiltinContext: baseContext,
                 UserId: "u1", Log: NullLogger.Instance,
@@ -3548,7 +3548,7 @@ public class ProviderServiceTests
             });
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks,
                 BuiltinContext: TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance,
@@ -3580,7 +3580,7 @@ public class ProviderServiceTests
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(),
                 BuiltinContext: TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance,
@@ -3615,7 +3615,7 @@ public class ProviderServiceTests
             });
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks,
                 BuiltinContext: TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance,
@@ -3650,7 +3650,7 @@ public class ProviderServiceTests
              (200, Sse("fim"), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
         Assert.Multiple(() =>
         {
@@ -3686,7 +3686,7 @@ public class ProviderServiceTests
              (200, Sse("fim"), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
         Assert.Multiple(() =>
         {
@@ -3723,7 +3723,7 @@ public class ProviderServiceTests
                 call.Name == "builtin_t2"
                     ? ToolGateDecision.Deny : ToolGateDecision.Allow));
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
         var results = outcome!.ToolMessages.Where(m => m.Role == "tool")
             .Select(m => m.Content).ToArray();
@@ -3749,7 +3749,7 @@ public class ProviderServiceTests
              (200, Sse("fim"), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5, MaxParallelTools: 2));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5, MaxParallelTools: 2));
 
         Assert.Multiple(() =>
         {
@@ -3784,7 +3784,7 @@ public class ProviderServiceTests
              (200, Sse("fim"), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
         var results = outcome!.ToolMessages.Where(m => m.Role == "tool")
             .Select(m => m.Content).ToArray();
@@ -3824,7 +3824,7 @@ public class ProviderServiceTests
             });
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(
                 callbacks, TestCtx(), UserId: "u1",
                 Log: NullLogger.Instance, MaxSteps: 5));
@@ -3886,7 +3886,7 @@ public class ProviderServiceTests
             [(200, SseCalls("builtin_flaky"), 0), (200, Sse("fim"), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
         Assert.Multiple(() =>
         {
@@ -3908,7 +3908,7 @@ public class ProviderServiceTests
             [(200, SseCalls("builtin_flaky"), 0), (200, Sse("fim"), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
         var toolText = outcome!.ToolMessages.Single(m => m.Role == "tool").Content;
         Assert.Multiple(() =>
@@ -3946,7 +3946,7 @@ public class ProviderServiceTests
              (200, Sse("Tudo feito."), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
 
         Assert.Multiple(() =>
         {
@@ -3981,7 +3981,7 @@ public class ProviderServiceTests
              (200, Sse("final"), 0)]);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
+        var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
 
         Assert.Multiple(() =>
         {
@@ -4022,7 +4022,7 @@ public class ProviderServiceTests
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
 
@@ -4059,7 +4059,7 @@ public class ProviderServiceTests
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
         var outcome = await ChatPipeline.RunToolLoopAsync(
-            ToolReq(), tools, executor, NewService(), default,
+            ToolReq(), tools, executor, NewService(), CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
