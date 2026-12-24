@@ -165,29 +165,39 @@ public class ToolOutputService(
 
             var output = files[0];
             var sidecar = Path.ChangeExtension(output, ".json");
-            if (!File.Exists(sidecar) || new FileInfo(sidecar).Length > MaxSidecarBytes)
-            {
-                return null;
-            }
-
-            var json = await File.ReadAllTextAsync(sidecar, ct);
-            var metadata = JsonSerializer.Deserialize<OwnershipMetadata>(json);
-            if (metadata is null
-                || metadata.ExpiresAtUtc <= DateTimeOffset.UtcNow
-                || !string.Equals(metadata.UserId, scope.UserId, StringComparison.Ordinal)
-                || (metadata.ChatId is not null
-                    && !string.Equals(metadata.ChatId, scope.ChatId, StringComparison.Ordinal)))
-            {
-                return null;
-            }
-
-            return output;
+            return await OwnershipMatchesAsync(sidecar, scope, ct) ? output : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException or JsonException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Resolve um path absoluto gerenciado preservando compatibilidade legacy:
+    /// arquivos antigos sem sidecar seguem apenas a allowlist estrita; arquivos
+    /// com sidecar de ownership exigem o mesmo escopo user/chat do handle.
+    /// </summary>
+    /// <param name="path">Path absoluto candidato dentro do diretório gerenciado.</param>
+    /// <param name="scope">Escopo da invocation atual.</param>
+    /// <param name="ct">Cancelamento.</param>
+    public async Task<string?> TryResolveOwnedManagedAsync(
+        string? path, ToolOutputOwnerScope scope, CancellationToken ct = default)
+    {
+        var managed = TryResolveManaged(path);
+        if (managed is null)
+        {
+            return null;
+        }
+
+        var sidecar = Path.ChangeExtension(managed, ".json");
+        if (!File.Exists(sidecar))
+        {
+            return managed;
+        }
+
+        return await OwnershipMatchesAsync(sidecar, scope, ct) ? managed : null;
     }
 
     /// <summary>
@@ -320,14 +330,14 @@ public class ToolOutputService(
                 owner.UserId, owner.ChatId, owner.RunId, toolName, now, now + Retention);
             await File.WriteAllTextAsync(
                 sidecarTmp, JsonSerializer.Serialize(metadata), ct);
-            File.Move(tmp, file, overwrite: true);
+            File.Move(sidecarTmp, sidecar, overwrite: true);
             try
             {
-                File.Move(sidecarTmp, sidecar, overwrite: true);
+                File.Move(tmp, file, overwrite: true);
             }
             catch
             {
-                TryDelete(file);
+                TryDelete(sidecar);
                 throw;
             }
             return new ManagedWrite(file, HandlePrefix + id);
@@ -339,6 +349,31 @@ public class ToolOutputService(
             TryDelete(file);
             TryDelete(sidecar);
             throw;
+        }
+    }
+
+    private static async Task<bool> OwnershipMatchesAsync(
+        string sidecar, ToolOutputOwnerScope scope, CancellationToken ct)
+    {
+        try
+        {
+            if (!File.Exists(sidecar) || new FileInfo(sidecar).Length > MaxSidecarBytes)
+            {
+                return false;
+            }
+
+            var json = await File.ReadAllTextAsync(sidecar, ct);
+            var metadata = JsonSerializer.Deserialize<OwnershipMetadata>(json);
+            return metadata is not null
+                && metadata.ExpiresAtUtc > DateTimeOffset.UtcNow
+                && string.Equals(metadata.UserId, scope.UserId, StringComparison.Ordinal)
+                && (metadata.ChatId is null
+                    || string.Equals(metadata.ChatId, scope.ChatId, StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or JsonException)
+        {
+            return false;
         }
     }
 

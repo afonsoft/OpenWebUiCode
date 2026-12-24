@@ -357,9 +357,15 @@ public sealed class FileReadBuiltinTool(
         // Allowlist legacy (RF-005 SPEC-20261016-tool-output-bounding): path
         // absoluto antigo sob {data}/tool-output/tool_*.txt continua lido só
         // durante a retenção. Outputs novos não expõem mais esse path.
-        if (Path.IsPathRooted(path) && toolOutputs.TryResolveManaged(path) is { } managed)
+        if (Path.IsPathRooted(path) && toolOutputs.TryResolveManaged(path) is not null)
         {
-            return await ReadFileAsync(managed, managed, args, ct, inheritedHashline);
+            var scoped = await toolOutputs.TryResolveOwnedManagedAsync(
+                path, new ToolOutputOwnerScope(
+                    context.UserId, context.ChatId, context.RunId), ct);
+            return scoped is null
+                ? (new BuiltinToolResult(
+                    "Handle de output inválido, expirado ou fora do escopo."), false)
+                : await ReadFileAsync(scoped, scoped, args, ct, inheritedHashline);
         }
 
         // ref://alias/path — referência anexada (somente-leitura; RF-003).

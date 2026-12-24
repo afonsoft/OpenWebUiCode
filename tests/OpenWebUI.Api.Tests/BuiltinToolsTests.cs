@@ -4317,12 +4317,23 @@ public class BuiltinToolsTests
         var malformed = await NewFileRead().ExecuteAsync(
             Args("""{"path":"tool-output://nao-e-guid"}"""),
             Ctx(), CancellationToken.None);
+        var internalPath = await outputs.TryResolveHandleAsync(
+            bound.OutputHandle, new ToolOutputOwnerScope("u1", "c1", "r-origem"));
+        Assert.That(internalPath, Is.Not.Null);
+        var absoluteArgs = Args($"{{\"path\":\"{internalPath}\",\"limit\":2}}");
+        var ownerAbsolute = await NewFileRead().ExecuteAsync(
+            absoluteArgs, Ctx(), CancellationToken.None);
+        var otherUserAbsolute = await NewFileRead().ExecuteAsync(
+            absoluteArgs, Ctx() with { UserId = "u2" }, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(owner.Text, Does.Contain("linha-00001"));
             Assert.That(laterRun.Text, Does.Contain("linha-00001"));
             Assert.That(batch.Text, Does.Contain("linha-00001"));
+            Assert.That(ownerAbsolute.Text, Does.Contain("linha-00001"));
+            Assert.That(otherUserAbsolute.Text, Does.Not.Contain("linha-00001"));
+            Assert.That(otherUserAbsolute.Text, Does.Not.Contain(_root));
             Assert.That(malformed.Text, Does.Contain("Handle de output inválido"));
             Assert.That(malformed.Text, Does.Not.Contain(_root));
             Assert.That(otherUser.Text, Does.Contain("Handle de output inválido"));
