@@ -270,7 +270,10 @@ public class ToolExecutor(
         {
             var preBoundChars = text.Length;
             var bound = await toolOutputs.BoundAsync(
-                text, functionName, ct);
+                text, functionName,
+                new ToolOutputOwnerScope(
+                    builtinContext.UserId, builtinContext.ChatId, builtinContext.RunId),
+                ct);
             outputTruncated = bound.Truncated || declaredTruncated;
             if (bound.Truncated)
             {
@@ -465,7 +468,7 @@ public class ToolExecutor(
     }
 
     /// <summary>
-    /// Mescla os metadados do bound (<c>truncated</c>, <c>outputPath</c>,
+    /// Mescla os metadados do bound (<c>truncated</c>, <c>outputHandle</c>,
     /// <c>totalLines</c>, <c>totalBytes</c>) no Result existente.
     /// </summary>
     private static JsonElement WithBoundMetadata(
@@ -475,9 +478,9 @@ public class ToolExecutor(
             ? JsonObject.Create(el)
             : new JsonObject();
         node!["truncated"] = true;
-        if (bound.OutputPath is { } p)
+        if (bound.OutputHandle is { } handle)
         {
-            node["outputPath"] = p;
+            node["outputHandle"] = handle;
         }
 
         node["totalLines"] = bound.TotalLines;

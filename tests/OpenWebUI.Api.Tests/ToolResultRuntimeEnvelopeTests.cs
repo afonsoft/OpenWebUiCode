@@ -26,6 +26,7 @@ public class ToolResultRuntimeEnvelopeTests
             tasks = new[] { new { content = "tarefa", status = "pending" } },
             truncated = true,
             outputPath = "tool-output/tool_x.txt",
+            outputHandle = "tool-output://0123456789abcdef0123456789abcdef",
             totalLines = 120,
             totalBytes = 8192,
         });
@@ -56,6 +57,8 @@ public class ToolResultRuntimeEnvelopeTests
             Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(500));
             Assert.That(outputInfo.GetProperty("outputPath").GetString(),
                 Is.EqualTo("tool-output/tool_x.txt"));
+            Assert.That(outputInfo.GetProperty("outputHandle").GetString(),
+                Is.EqualTo("tool-output://0123456789abcdef0123456789abcdef"));
             Assert.That(outputInfo.GetProperty("totalLines").GetInt32(), Is.EqualTo(120));
             Assert.That(outputInfo.GetProperty("totalBytes").GetInt32(), Is.EqualTo(8192));
         });

@@ -82,8 +82,9 @@ contadores, identificadores e metadata de truncamento já comprovada.
 corte, `false` quando comprova que não houve corte e `null` com
 `truncationKnown=false` quando a implementação ainda não sabe. Consumidores
 não devem tratar `null` como false. Quando presentes no metadata legado,
-`outputPath`, `totalLines` e `totalBytes` também são espelhados em
-`runtime.output`; `originalChars` aparece quando o tamanho original antes do
+`outputHandle`, `totalLines` e `totalBytes` também são espelhados em
+`runtime.output`; valores legados `outputPath` continuam espelhados apenas
+em payloads históricos preexistentes; `originalChars` aparece quando o tamanho original antes do
 corte é conhecido. Resultados primitivos/arrays são preservados em `value`
 porque o envelope exige um objeto. A flag `agentRuntime.unifiedEnvelope`
 (global ou `u:{userId}:agentRuntime.unifiedEnvelope`) vem habilitada por
@@ -144,6 +145,17 @@ dados omitidos — não prova de que o texto retornado já está limitado por
 tamanho. O marcador aditivo `partialResult=true` identifica esse contrato
 internamente; ele não carrega conteúdo nem altera autorização ou o texto
 legado.
+
+Quando o orçamento central de linhas/bytes corta output, o marcador e o
+metadata estruturado expõem um `outputHandle` opaco (`tool-output://` seguido
+de 32 caracteres hexadecimais minúsculos), nunca um path absoluto. Um sidecar
+mínimo de ownership vincula o artefato ao usuário dono, chat quando conhecido,
+run, tool, criação e expiração; ele nunca armazena conteúdo do output,
+arguments, comandos, URLs ou secrets. `file_read` resolve o handle somente
+para o usuário dono e, quando há escopo de chat, no mesmo chat; uma run
+posterior no mesmo chat pode continuar o output. Paths absolutos históricos
+sob o diretório gerenciado continuam legíveis durante a retenção de sete dias,
+e a limpeza remove cada artefato junto com seu sidecar de ownership.
 
 `shell_exec` (persistente e one-shot), `code_interpreter` e `fetch_url`
 também propagam metadata aditivo `originalOutputChars` quando seus próprios

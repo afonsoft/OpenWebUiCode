@@ -184,14 +184,15 @@ public sealed class FileReadBuiltinTool(
         "Read a file (numbered, paged) — call to inspect code/text. "
         + "Also accepts history://{chatId|current}[/tail:{n}|/msg:{id}|/call:{id}] "
         + "to read the persisted chat transcript (including messages compacted "
-        + "out of the context window).";
+        + "out of the context window), or a scoped tool-output:// handle returned "
+        + "when a large tool output is truncated.";
 
     /// <inheritdoc />
     public string ParametersJson => """
         {
           "type": "object",
           "properties": {
-            "path": { "type": "string", "description": "Path relative to the workspace, or a history:// URI." },
+            "path": { "type": "string", "description": "Path relative to the workspace, a history:// URI, or a scoped tool-output:// handle." },
             "paths": {
               "type": "array",
               "maxItems": 20,
@@ -339,12 +340,32 @@ public sealed class FileReadBuiltinTool(
             return await ReadHistoryAsync(path!, args, context, ct);
         }
 
-        // Allowlist (RF-005 SPEC-20261016-tool-output-bounding): path
-        // absoluto sob {data}/tool-output/tool_*.txt é lido direto — é o
-        // arquivo gerenciado devolvido pelo marcador de truncamento.
-        if (Path.IsPathRooted(path) && toolOutputs.TryResolveManaged(path) is { } managed)
+        // Handles novos (SPEC-20261224-output-handle-ownership): resolvem
+        // somente quando o sidecar de ownership confere com user/chat atuais;
+        // o texto de erro não revela path, owner ou existência do artifact.
+        if (ToolOutputService.IsHandleUri(path))
         {
-            return await ReadFileAsync(managed, managed, args, ct, inheritedHashline);
+            var scoped = await toolOutputs.TryResolveHandleAsync(
+                path, new ToolOutputOwnerScope(
+                    context.UserId, context.ChatId, context.RunId), ct);
+            return scoped is null
+                ? (new BuiltinToolResult(
+                    "Handle de output inválido, expirado ou fora do escopo."), false)
+                : await ReadFileAsync(scoped, path!, args, ct, inheritedHashline);
+        }
+
+        // Allowlist legacy (RF-005 SPEC-20261016-tool-output-bounding): path
+        // absoluto antigo sob {data}/tool-output/tool_*.txt continua lido só
+        // durante a retenção. Outputs novos não expõem mais esse path.
+        if (Path.IsPathRooted(path) && toolOutputs.TryResolveManaged(path) is not null)
+        {
+            var scoped = await toolOutputs.TryResolveOwnedManagedAsync(
+                path, new ToolOutputOwnerScope(
+                    context.UserId, context.ChatId, context.RunId), ct);
+            return scoped is null
+                ? (new BuiltinToolResult(
+                    "Handle de output inválido, expirado ou fora do escopo."), false)
+                : await ReadFileAsync(scoped, scoped, args, ct, inheritedHashline);
         }
 
         // ref://alias/path — referência anexada (somente-leitura; RF-003).
