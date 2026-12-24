@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/<timestamp>-gate-error-taxonomy` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -158,7 +158,7 @@ Exemplo:
 - [x] **T2 — Red unit/pipeline:** adicionar testes da metadata/envelope para pelo menos um caminho representativo antes da implementação.
 - [x] **T3 — Implementação:** anexar metadata segura aos gates comprovados sem alterar texto/ordem/semantics.
 - [x] **T4 — Integração/docs:** ampliar integração mode/override existente e documentar pt/en.
-- [ ] **T5 — Validation:** build Release `--no-incremental`, testes focados/regressões, guards documentais/SPEC, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
+- [x] **T5 — Validation:** build Release `--no-incremental`, testes focados/regressões, guards documentais/SPEC, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
 
 **7.1 Validation strategy (.NET):**
 
@@ -178,15 +178,19 @@ Exemplo:
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os acceptance criteria cobertos por testes/validação.
-- [ ] Edge cases tratados.
-- [ ] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
-- [ ] Guards `check-spec-status` e `check-docs-parity` verdes.
-- [ ] Nenhum texto visível, ordem de policy/rule, hook/interceptor semantics, UI, workflow, env var ou migration alterado fora do escopo.
-- [ ] Metadata não contém reason, policy/rule id, args, paths, comandos, output ou secrets.
+- [x] Todos os requisitos implementados.
+- [x] Todos os acceptance criteria cobertos por testes/validação.
+- [x] Edge cases tratados.
+- [x] Build Release `--no-incremental` limpo e testes focados/regressões verdes.
+- [x] Guards `check-spec-status` e `check-docs-parity` verdes.
+- [x] Nenhum texto visível, ordem de policy/rule, hook/interceptor semantics, UI, workflow, env var ou migration alterado fora do escopo.
+- [x] Metadata não contém reason, policy/rule id, args, paths, comandos, output ou secrets.
 
 **Next action after DoD is complete:** avaliar smart-judge/PR-review-scope taxonomy, canonical execution context ou recovery handles conforme o próximo menor incremento de `spec-01`.
+
+## Delivered
+
+Entregue em [PR #1054](https://github.com/afonsoft/OpenWebUiCode/pull/1054) (`feat: classify deterministic gate denials`, squash merge `ab8c82c2`). Validação local antes do PR: build Release `--no-incremental` limpo e regressão focada 209/209 verde (`AgentLoopAutoChainTests`, `AgentModeE2ETests`, `ProviderServiceTests`). O branch terminou com 26 checks passando, 0 falhas e 2 skips, incluindo `Tests + Coverage Gate (NUnit)` e Qodana limpo; Devin Review reportou ausência de achados. A validação pós-merge final da `main` integrada em `1ddc970ac1dd904fe6f116e0c6e43bd7ba6ec2e3` terminou verde com 26 checks passando, 0 falhas e 1 skip, incluindo testes/cobertura e `Qodana Community for .NET`.
 
 ## Open Questions / Pending Ambiguity
 
