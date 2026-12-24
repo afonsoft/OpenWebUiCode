@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798126000-builtin-policy-error-taxonomy` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -146,7 +146,7 @@ Não há endpoint novo nem mudança REST/SSE. A mudança é aditiva no payload e
 - [x] **T2 — Implementação:** estender `BuiltinToolResult`, propagar metadata no executor e classificar os pontos comprovados.
 - [x] **T3 — Integração/regressão:** cobrir envelope final e rodar regressões focadas existentes.
 - [x] **T4 — Docs:** atualizar pt/en e guards.
-- [ ] **T5 — Validation:** build Release `--no-incremental`, testes focados/regressões, guards, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
+- [x] **T5 — Validation:** build Release `--no-incremental`, testes focados/regressões, guards, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
 
 **7.1 Validation strategy (.NET):**
 
@@ -174,6 +174,10 @@ Não há endpoint novo nem mudança REST/SSE. A mudança é aditiva no payload e
 - [x] Metadata não contém comando, motivo, URL, hostname, redirect target, path, branch, action, args, output ou secrets.
 
 **Next action after DoD is complete:** avaliar canonical execution context ou recovery-handle ownership conforme o próximo menor incremento de `spec-01`.
+
+## Delivered
+
+Entregue em [PR #1058](https://github.com/afonsoft/OpenWebUiCode/pull/1058) (`feat: classify builtin policy refusals`, squash merge `db68eb74`). Validação local antes do PR: build Release `--no-incremental` limpo e regressão focada 431/431 verde (`ToolErrorTaxonomyTests`, `BuiltinToolsTests`, `SecretFileGuardTests`, `AutonomousDeliveryTests`, `ScmLoopBuiltinToolTests`, `DevPipelineUnitTests`, `WritePlanTests`). Devin Review reportou ausência de achados; o merge ocorreu com testes/cobertura verdes, mas antes da conclusão do Qodana, que então falhou por 2 warnings em código alterado. O fix-forward [PR #1059](https://github.com/afonsoft/OpenWebUiCode/pull/1059) (`fix: clean up tool executor qodana warnings`, squash merge `1ddc970a`) corrigiu esses 2 warnings e terminou com 26 checks passando, 0 falhas e 2 skips. A validação pós-merge final da `main` integrada em `1ddc970ac1dd904fe6f116e0c6e43bd7ba6ec2e3` terminou verde com 26 checks passando, 0 falhas e 1 skip, incluindo testes/cobertura e `Qodana Community for .NET`.
 
 ## Open Questions / Pending Ambiguity
 
