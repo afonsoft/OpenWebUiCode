@@ -472,8 +472,8 @@ public class ToolExecutor(
         JsonElement? result, ToolOutputService.BoundResult bound)
     {
         var node = result is { } el && el.ValueKind == JsonValueKind.Object
-            ? System.Text.Json.Nodes.JsonObject.Create(el)
-            : new System.Text.Json.Nodes.JsonObject();
+            ? JsonObject.Create(el)
+            : new JsonObject();
         node!["truncated"] = true;
         if (bound.OutputPath is { } p)
         {
