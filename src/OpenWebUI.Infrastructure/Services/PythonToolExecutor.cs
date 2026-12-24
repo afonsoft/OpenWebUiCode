@@ -45,8 +45,10 @@ public class PythonToolExecutor(IConfiguration configuration)
     /// Executa a tool Python preservando a contabilidade do cap aplicado ao
     /// texto final visível ao modelo.
     /// </summary>
+    /// <param name="applyLegacyOutputCap">Se true, aplica o cap legado de 4000 chars; false devolve o texto completo para a política central.</param>
     public async Task<ToolTextOutcome> ExecuteDetailedAsync(
-        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default)
+        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default,
+        bool applyLegacyOutputCap = true)
     {
         var workDir = Path.Join(Path.GetTempPath(), "openwebui-tools");
         Directory.CreateDirectory(workDir);
@@ -54,7 +56,8 @@ public class PythonToolExecutor(IConfiguration configuration)
         try
         {
             await File.WriteAllTextAsync(scriptPath, BuildScript(tool.Code ?? string.Empty), ct);
-            return await RunAsync(scriptPath, functionName, argumentsJson, workDir, ct);
+            return await RunAsync(
+                scriptPath, functionName, argumentsJson, workDir, ct, applyLegacyOutputCap);
         }
         finally
         {
@@ -98,7 +101,7 @@ __owui_main__()
     /// </summary>
     private async Task<ToolTextOutcome> RunAsync(
         string scriptPath, string functionName, string argumentsJson,
-        string workDir, CancellationToken ct)
+        string workDir, CancellationToken ct, bool applyLegacyOutputCap)
     {
         JsonElement arguments;
         try
@@ -169,8 +172,9 @@ __owui_main__()
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
         var parsed = ParseResult(functionName, stdout, stderr, process.ExitCode);
-        return ToolTextOutcome.Bounded(
-            parsed.Text, MaxOutputChars, parsed.ErrorCode);
+        return applyLegacyOutputCap
+            ? ToolTextOutcome.Bounded(parsed.Text, MaxOutputChars, parsed.ErrorCode)
+            : ToolTextOutcome.Complete(parsed.Text, parsed.ErrorCode);
     }
 
     /// <summary>Extrai a linha marcada do stdout e interpreta o resultado.</summary>

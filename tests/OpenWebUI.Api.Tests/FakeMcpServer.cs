@@ -413,7 +413,7 @@ internal sealed class FakeMcpServer : IDisposable
         var text = name switch
         {
             "echo" => $"echo:{msg}",
-            "boom" => "kaboom",
+            "boom" => msg == "long" ? new string('e', 5000) : "kaboom",
             "long" => new string('x', 5000),
             _ => "unknown tool",
         };

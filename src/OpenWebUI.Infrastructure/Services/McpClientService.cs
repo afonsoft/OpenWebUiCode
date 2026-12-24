@@ -204,9 +204,11 @@ public partial class McpClientService(
     /// <param name="toolName">Nome da tool no server.</param>
     /// <param name="argumentsJson">Argumentos JSON do function call.</param>
     /// <param name="ct">Cancelamento.</param>
+    /// <param name="applyLegacyOutputCap">Se true, aplica o cap legado de 4000 chars; false devolve o texto completo para a política central.</param>
     /// <returns>Texto final e metadata de truncamento.</returns>
     public async Task<ToolTextOutcome> CallToolDetailedAsync(
-        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default)
+        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default,
+        bool applyLegacyOutputCap = true)
     {
         if (!server.Enabled)
         {
@@ -241,7 +243,8 @@ public partial class McpClientService(
                     ? ToolTextOutcome.Complete(
                         "Erro: argumento 'uri' é obrigatório.",
                         "tool_arguments_invalid", errorRetryable: true)
-                    : await ReadResourceCoreAsync(client, uri, timeout.Token);
+                    : await ReadResourceCoreAsync(
+                        client, uri, timeout.Token, applyLegacyOutputCap);
             }
 
             // Lê o resultado como JSON leniente: blocos de versões futuras do
@@ -264,9 +267,13 @@ public partial class McpClientService(
             var text = McpToolResultNormalizer.SerializeResult(result);
             var isError = result.IsError;
             var finalText = isError ? $"Erro: {text}" : text;
-            return ToolTextOutcome.Bounded(
-                finalText, MaxOutputChars, isError ? "mcp_tool_error" : null,
-                result: McpToolResultNormalizer.StructuredPayload(result));
+            var payload = McpToolResultNormalizer.StructuredPayload(result);
+            return applyLegacyOutputCap
+                ? ToolTextOutcome.Bounded(
+                    finalText, MaxOutputChars, isError ? "mcp_tool_error" : null,
+                    result: payload)
+                : ToolTextOutcome.Complete(
+                    finalText, isError ? "mcp_tool_error" : null, result: payload);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -357,7 +364,8 @@ public partial class McpClientService(
     /// Lê um resource e aplica o cap sobre o texto final com contabilidade explícita.
     /// </summary>
     private static async Task<ToolTextOutcome> ReadResourceCoreAsync(
-        McpClient client, string uri, CancellationToken ct)
+        McpClient client, string uri, CancellationToken ct,
+        bool applyLegacyOutputCap = true)
     {
         var result = await client.ReadResourceAsync(uri, cancellationToken: ct);
         var parts = new List<string>();
@@ -374,9 +382,14 @@ public partial class McpClientService(
             }
         }
         var text = string.Join("\n", parts);
-        return string.IsNullOrWhiteSpace(text)
-            ? ToolTextOutcome.Complete("(resource vazio)")
-            : ToolTextOutcome.Bounded(text, MaxOutputChars);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return ToolTextOutcome.Complete("(resource vazio)");
+        }
+
+        return applyLegacyOutputCap
+            ? ToolTextOutcome.Bounded(text, MaxOutputChars)
+            : ToolTextOutcome.Complete(text);
     }
 
     /// <summary>

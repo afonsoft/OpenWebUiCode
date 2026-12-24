@@ -144,12 +144,17 @@ sizes/counts), plus `contentBlocksOmitted` for the remainder.
 above that only `structuredContentChars` and `structuredContentOmitted=true`
 are present. This inventory never copies text, base64/data bytes, resource
 URIs, resource names/descriptions, arguments, or secrets.
-MCP `tools/call`/`read_resource` and python tools compose the final
-model-visible text first and then apply their 4,000-character transport cap.
-The executor receives proven `true`/`false` accounting and `originalChars`
-when text was cut; policy, transport, timeout, and pre-execution errors are
-explicitly non-truncated. `file_read`, `file_grep`, `file_glob`, and
-`file_list` expose structural `truncated` metadata for pagination or entry /
+MCP `tools/call`/`read_resource`, python tools, and generic HTTP responses
+compose the complete final text first. When the executor has
+`ToolOutputService` and the execution owner scope, that text passes through
+the central line/byte budget before becoming model-visible; as a result,
+outputs above 4,000 characters but within the central budget arrive complete,
+and overflows can be recovered through the central handle. The legacy
+4,000-character cap remains only as a compatibility fallback when the central
+service or owner scope is absent; that fallback accounts for the cut exactly
+and never fabricates a handle. Policy, transport, timeout, and pre-execution
+errors remain explicitly non-truncated. `file_read`, `file_grep`,
+`file_glob`, and `file_list` expose structural `truncated` metadata for pagination or entry /
 match caps; batched reads aggregate per-item truncation at the root. These
 semantically partial outputs still pass through the central line/byte budget,
 because structural truncation means omitted data rather than proof that the
