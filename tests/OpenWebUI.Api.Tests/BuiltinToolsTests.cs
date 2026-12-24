@@ -482,7 +482,28 @@ public class BuiltinToolsTests
                 var meta = ResultMetadata(result);
                 Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
                 Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
+                Assert.That(meta.TryGetProperty("outputHandle", out _), Is.False);
             }
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_OutputExatamenteNoCapLegacy_NaoTrunca()
+    {
+        // Covers SPEC-20261224-shell-output-recovery edge de boundary:
+        // 16.000 chars exatos permanecem sem corte nem handle fabricado.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        const string command = "python3 -c \"import sys; sys.stdout.write('x' * 16000)\"";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
+            Assert.That(meta.TryGetProperty("outputHandle", out _), Is.False);
         });
     }
 
@@ -852,6 +873,361 @@ public class BuiltinToolsTests
             Assert.That(blocked.Text, Does.Contain("protegida"));
             Assert.That(count.Text, Does.Contain("exit 0"));
             Assert.That(count.Text, Does.Contain("\n1\n"));
+        });
+    }
+
+    [Test]
+    public async Task PersistentShell_OutputMaiorQueBuffer_PreservaInicioMeioEFim()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-001/AC-01:
+        // a captura persistente não pode perder o miolo quando passa de 64 KiB.
+        await using var shells = new PersistentShellService();
+        Task<PersistentShellLaunch> Launch(CancellationToken ct) => Task.FromResult(
+            new PersistentShellLaunch(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                WorkingDirectory = _workspace,
+            }));
+        const string command = "i=0; while [ $i -lt 5000 ]; do printf 'line-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var outcome = await shells.ExecuteAsync("capture-full", command, null,
+            TimeSpan.FromSeconds(20), null, null, Launch, false, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.ExitCode, Is.EqualTo(0));
+            Assert.That(outcome.Output, Does.Contain("line-0000-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(outcome.Output, Does.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(outcome.Output, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
+        });
+    }
+
+    [Test]
+    public async Task PersistentShell_Cancelamento_MataArvoreSemArtefatoNoWorkspace()
+    {
+        // Covers SPEC-20261224-shell-output-recovery edge de cancelamento:
+        // a árvore morre e nenhum artefato de captura aparece no workspace.
+        await using var shells = new PersistentShellService();
+        Task<PersistentShellLaunch> Launch(CancellationToken ct) => Task.FromResult(
+            new PersistentShellLaunch(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                WorkingDirectory = _workspace,
+            }));
+        var started = Path.Join(_workspace, $"cancel-started-{Guid.NewGuid():N}");
+        var survived = Path.Join(_workspace, $"cancel-survived-{Guid.NewGuid():N}");
+        var command = "echo started > " + started
+            + "; /bin/sh -c 'sleep 2; echo survived > " + survived + "' & wait";
+        using var cts = new CancellationTokenSource();
+
+        var run = shells.ExecuteAsync("cancel-full", command, null,
+            TimeSpan.FromSeconds(20), null, null, Launch, false, cts.Token);
+        for (var i = 0; i < 80 && !File.Exists(started); i++)
+        {
+            await Task.Delay(25, CancellationToken.None);
+        }
+        Assert.That(File.Exists(started), Is.True, "processo deveria ter iniciado");
+        await cts.CancelAsync();
+
+        var cancelled = Assert.CatchAsync<OperationCanceledException>(async () => await run);
+        Assert.That(cancelled, Is.Not.Null);
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(25, CancellationToken.None);
+            if (File.Exists(survived))
+            {
+                break;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.Exists(survived), Is.False);
+            Assert.That(Directory.GetFiles(_workspace, ".owui-shell-*.out"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_OutputGrandeComRecoveryCentral_EmiteHandleSemArtefatoNoWorkspace()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-001/RF-002/AC-02/AC-07.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(
+            NewJobService(), shells: shells, toolOutputs: outputs);
+        const string command = "i=0; while [ $i -lt 5000 ]; do printf 'line-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(),
+                Is.GreaterThan(64_000));
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(result.Text, Does.Contain("line-0000-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(result.Text, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(result.Text, Does.Not.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(result.Text, Does.Not.Contain(_workspace));
+        });
+
+        var handle = meta.GetProperty("outputHandle").GetString();
+        var wrongOwnerPath = await outputs.TryResolveHandleAsync(
+            handle, new ToolOutputOwnerScope("u2", "c2", "r2"));
+        var internalPath = await outputs.TryResolveHandleAsync(
+            handle, new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(wrongOwnerPath, Is.Null);
+            Assert.That(internalPath, Is.Not.Null);
+        });
+        var full = await File.ReadAllTextAsync(internalPath!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(full, Does.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(full, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(Directory.GetFiles(_workspace, ".owui-shell-*.out"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_OneShotOutputGrandeComRecoveryCentral_TambemEmiteHandle()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-002/AC-03.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var tool = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        const string command = "python3 -c \"import sys; sys.stdout.write('x' * 17000)\"";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command, persistent = false })),
+            Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17_000));
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(result.Text, Does.Not.Contain("saída truncada em 16KB"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TimeoutComOutputGrande_PreservaParcialNoRecovery()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-001/RF-002/AC-04.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(
+            NewJobService(), shells: shells, toolOutputs: outputs);
+        const string command = "i=0; while [ $i -lt 3000 ]; do printf 'partial-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done; sleep 10";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command, timeout_seconds = 1 })),
+            Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("timeout"));
+            Assert.That(meta.GetProperty("timedOut").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+        });
+
+        var internalPath = await outputs.TryResolveHandleAsync(
+            meta.GetProperty("outputHandle").GetString(),
+            new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.That(internalPath, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(internalPath!);
+        Assert.That(full, Does.Contain("partial-2999-abcdefghijklmnopqrstuvwxyz"));
+    }
+
+    [Test]
+    public async Task ShellExec_RecoveryCentral_MascaraSegredoAntesDoArtifact()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-004/AC-06.
+        const string secret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var tool = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        var command = "i=0; while [ $i -lt 1000 ]; do printf 'secret-%04d-" + secret
+            + "\\n' $i; i=$((i+1)); done";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+        var internalPath = await outputs.TryResolveHandleAsync(
+            meta.GetProperty("outputHandle").GetString(),
+            new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.That(internalPath, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(internalPath!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Not.Contain(secret));
+            Assert.That(full, Does.Not.Contain(secret));
+            Assert.That(full, Does.Contain(SecretScrubber.Redacted));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ExecutorRecoveryCentral_MantemEnvelopeSeguro()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-002/RF-004/AC-09.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var shell = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        var registry = new BuiltinToolRegistry(
+            [shell], new ConfigurationBuilder().Build());
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()),
+            registry, config, outputs);
+        const string command = "i=0; while [ $i -lt 1000 ]; do printf 'envelope-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var tools = await executor.LoadEnabledAsync("u1", ["builtin:shell_exec"]);
+        var outcome = await executor.ExecuteAsync(tools, "builtin_shell_exec",
+            JsonSerializer.Serialize(new { command }), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.GreaterThan(30_000));
+            Assert.That(outcome.Result!.Value.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-shell", "builtin_shell_exec", "success", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        var runtimeOutput = envelope.GetProperty("runtime").GetProperty("output");
+        var serialized = envelope.GetRawText();
+        var resultMetadata = outcome.Result!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtimeOutput.GetProperty("outputHandle").GetString(),
+                Is.EqualTo(resultMetadata.GetProperty("outputHandle").GetString()));
+            Assert.That(runtimeOutput.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(serialized, Does.Not.Contain(command));
+            Assert.That(serialized, Does.Not.Contain("envelope-0500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(serialized, Does.Not.Contain(_workspace));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_RecoveryCentral_ComCompressao_PreservaHandleDoOutputBruto()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-002/RF-004:
+        // compressão para o modelo não pode apagar o recovery do output bruto.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var optimizerConfig = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["TokenOptimization:Rtk"] = "false" }).Build();
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(
+            configuration: optimizerConfig, runner: runner);
+        var tool = new ShellExecBuiltinTool(
+            NewJobService(), tokenOptimizer: optimizer, toolOutputs: outputs);
+        const string command = "i=0; while [ $i -lt 1000 ]; do printf 'raw-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("compressed-output"));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(result.Text, Does.Contain(
+                meta.GetProperty("outputHandle").GetString()!));
+        });
+        var internalPath = await outputs.TryResolveHandleAsync(
+            meta.GetProperty("outputHandle").GetString(),
+            new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.That(internalPath, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(internalPath!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(full, Does.Contain("raw-0500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(full, Does.Not.Contain("compressed-output"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_RecoveryCentralUnicode_ContabilizaCharsEBytesDistintos()
+    {
+        // Covers SPEC-20261224-shell-output-recovery edge multibyte:
+        // originalOutputChars usa chars .NET e totalBytes usa UTF-8.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 1024);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var tool = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        const string command = "python3 -c \"import sys; sys.stdout.write('😀' * 1000)\"";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(2_000));
+            Assert.That(meta.GetProperty("totalBytes").GetInt32(), Is.EqualTo(4_000));
         });
     }
 
@@ -4028,7 +4404,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         await tool.ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"interval","interval_minutes":5,"model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         string id;
         await using (var db = NewDb())
         {
@@ -4036,7 +4412,7 @@ public class BuiltinToolsTests
         }
 
         var disable = await tool.ExecuteAsync(
-            Args($$"""{"action":"disable","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"disable","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(disable.Text, Does.Contain("desabilitada"));
         await using (var db = NewDb())
         {
@@ -4049,7 +4425,7 @@ public class BuiltinToolsTests
         }
 
         var enable = await tool.ExecuteAsync(
-            Args($$"""{"action":"enable","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"enable","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(enable.Text, Does.Contain("habilitada"));
         await using (var db = NewDb())
         {
@@ -4064,7 +4440,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         await tool.ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"daily","time_of_day":"10:00","model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         string id;
         await using (var db = NewDb())
         {
@@ -4072,7 +4448,7 @@ public class BuiltinToolsTests
         }
 
         var del = await tool.ExecuteAsync(
-            Args($$"""{"action":"delete","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"delete","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(del.Text, Does.Contain("removida"));
         await using var db2 = NewDb();
         Assert.That(await db2.Automations.CountAsync(a => a.UserId == "u1"), Is.Zero);
@@ -4083,7 +4459,7 @@ public class BuiltinToolsTests
     {
         var result = await NovaRoutine().ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"interval"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("model"));
     }
 
@@ -4101,7 +4477,7 @@ public class BuiltinToolsTests
         }
 
         var result = await new ReminderBuiltinTool(NewDb()).ExecuteAsync(
-            Args("""{"message":"revisar o PR","in_minutes":5}"""), Ctx(), default);
+            Args("""{"message":"revisar o PR","in_minutes":5}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("Lembrete"));
 
         await using var check = NewDb();
@@ -4188,7 +4564,7 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:big_output"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_big_output",
-            "{}", Ctx(), default);
+            "{}", Ctx());
 
         Assert.Multiple(() =>
         {
@@ -4240,7 +4616,7 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:self_truncated"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_self_truncated",
-            "{}", Ctx(), default);
+            "{}", Ctx());
 
         // Result marcado truncated:true passa intacto (60KB ficam como estão).
         Assert.That(outcome.Text, Has.Length.EqualTo(60_000));

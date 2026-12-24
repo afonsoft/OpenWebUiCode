@@ -14,11 +14,7 @@ internal sealed record PersistentShellOutcome(
     bool ShellReset,
     bool ShellExited,
     IReadOnlyList<string> Warnings,
-    string? CurrentDirectory)
-{
-    /// <summary>Tamanho do output antes do corte, quando conhecido.</summary>
-    internal int? OriginalOutputChars { get; init; }
-}
+    string? CurrentDirectory);
 
 /// <summary>Processo e recursos auxiliares de uma sessão shell recém-criada.</summary>
 internal sealed record PersistentShellLaunch(
@@ -36,8 +32,6 @@ internal sealed record PersistentShellLaunch(
 /// </summary>
 public sealed class PersistentShellService : IAsyncDisposable
 {
-    private const int MaxOutputChars = 16_000;
-    private const int MaxBufferedChars = 64_000;
     private const int MaxSessions = 64;
     private static readonly TimeSpan IdleTtl = TimeSpan.FromMinutes(30);
 
@@ -163,15 +157,10 @@ public sealed class PersistentShellService : IAsyncDisposable
         IReadOnlyCollection<string>? secretsToScrub,
         string? currentDirectory)
     {
-        var truncated = rawOutput.Length > MaxOutputChars;
-        var output = truncated ? rawOutput[..MaxOutputChars] : rawOutput;
-        output = SecretScrubber.Scrub(output, secretsToScrub) ?? string.Empty;
+        var output = SecretScrubber.Scrub(rawOutput, secretsToScrub) ?? string.Empty;
         return new PersistentShellOutcome(
-            exitCode, output, truncated, timedOut,
-            shellReused, shellReset, shellExited, warnings, currentDirectory)
-        {
-            OriginalOutputChars = truncated ? rawOutput.Length : null,
-        };
+            exitCode, output, false, timedOut,
+            shellReused, shellReset, shellExited, warnings, currentDirectory);
     }
 
     /// <summary>Invalida variantes antigas da mesma sessão lógica (ex.: env/secrets mudaram).</summary>
@@ -320,6 +309,7 @@ public sealed class PersistentShellService : IAsyncDisposable
 
     private sealed class ShellSession : IAsyncDisposable
     {
+        private const int MarkerScanTailChars = 8_192;
         private readonly object _outputSync = new();
         private readonly StringBuilder _output = new();
         private Process? _process;
@@ -530,11 +520,6 @@ public sealed class PersistentShellService : IAsyncDisposable
                     lock (_outputSync)
                     {
                         _output.Append(chars, 0, read);
-                        if (_output.Length > MaxBufferedChars)
-                        {
-                            var excess = _output.Length - MaxBufferedChars;
-                            _output.Remove(MaxBufferedChars / 2, excess);
-                        }
                     }
                 }
             }
@@ -551,20 +536,24 @@ public sealed class PersistentShellService : IAsyncDisposable
         {
             lock (_outputSync)
             {
-                var text = _output.ToString();
-                var idx = text.IndexOf(marker, StringComparison.Ordinal);
-                if (idx < 0)
+                var scanLength = Math.Min(_output.Length, MarkerScanTailChars);
+                var scanStart = _output.Length - scanLength;
+                var tail = _output.ToString(scanStart, scanLength);
+                var tailIndex = tail.IndexOf(marker, StringComparison.Ordinal);
+                if (tailIndex < 0)
                 {
                     outcome = default!;
                     return false;
                 }
-                var lineEnd = text.IndexOf('\n', idx);
-                if (lineEnd < 0)
+                var tailLineEnd = tail.IndexOf('\n', tailIndex);
+                if (tailLineEnd < 0)
                 {
                     outcome = default!;
                     return false;
                 }
-                var digitsAndCwd = text[(idx + marker.Length)..lineEnd];
+                var digitsAndCwd = tail[(tailIndex + marker.Length)..tailLineEnd];
+                var markerIndex = scanStart + tailIndex;
+                var lineEnd = scanStart + tailLineEnd;
                 var separator = digitsAndCwd.IndexOf('|');
                 var digits = separator >= 0 ? digitsAndCwd[..separator] : digitsAndCwd;
                 if (!int.TryParse(digits, out var exitCode))
@@ -577,7 +566,7 @@ public sealed class PersistentShellService : IAsyncDisposable
                     CurrentDirectory = digitsAndCwd[(separator + 1)..];
                 }
 
-                var output = text[..idx];
+                var output = _output.ToString(0, markerIndex);
                 if (output.EndsWith('\n'))
                 {
                     output = output[..^1];
