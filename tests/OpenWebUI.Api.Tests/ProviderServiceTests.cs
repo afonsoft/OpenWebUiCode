@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -3029,6 +3030,24 @@ public class ProviderServiceTests
     }
 
     [Test]
+    public void ChatPipeline_CanonicalizeToolInvocationId_PreservaValidoESubstituiInvalido()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity edge cases.
+        const string valid = "inv-0123456789abcdef0123456789abcdef";
+
+        var invalid = ChatPipeline.CanonicalizeToolInvocationId("inv-XYZ");
+        var empty = ChatPipeline.CanonicalizeToolInvocationId(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChatPipeline.CanonicalizeToolInvocationId(valid), Is.EqualTo(valid));
+            Assert.That(invalid, Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(empty, Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(invalid, Is.Not.EqualTo(empty));
+        });
+    }
+
+    [Test]
     public void ChatPipeline_NormalizeMaxLengthContinuations_ClampaFaixa()
     {
         // Covers RF-001: ausente preserva default 3; zero desliga; hard cap 10.
@@ -3233,7 +3252,8 @@ public class ProviderServiceTests
 
     private sealed class FakeReadTool(
         string name, int delayMs, ConcurrencyProbe? probe = null,
-        bool throws = false) : IBuiltinChatTool
+        bool throws = false,
+        ConcurrentQueue<BuiltinToolContext>? contexts = null) : IBuiltinChatTool
     {
         public string Name => name;
         public string Description => "fake read";
@@ -3243,6 +3263,7 @@ public class ProviderServiceTests
         public async Task<BuiltinToolResult> ExecuteAsync(
             JsonElement args, BuiltinToolContext context, CancellationToken ct)
         {
+            contexts?.Enqueue(context);
             probe?.Enter();
             try
             {
@@ -3288,11 +3309,15 @@ public class ProviderServiceTests
         new("u1", null, null, Path.GetTempPath(), Path.GetTempPath());
 
     private static string SseCalls(params string[] names) =>
+        SseCallsWithIds(names.Select((n, i) => ("c" + i, n)).ToArray());
+
+    private static string SseCallsWithIds(params (string Id, string Name)[] calls) =>
         "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":["
-        + string.Join(",", names.Select((n, i) =>
-            "{\"index\":" + i + ",\"id\":\"c" + i
-            + "\",\"type\":\"function\",\"function\":{\"name\":\"" + n
-            + "\",\"arguments\":\"{}\"}}"))
+        + string.Join(",", calls.Select((call, i) =>
+            "{\"index\":" + i + ",\"id\":" + JsonSerializer.Serialize(call.Id)
+            + ",\"type\":\"function\",\"function\":{\"name\":"
+            + JsonSerializer.Serialize(call.Name)
+            + ",\"arguments\":\"{}\"}}"))
         + "]}}]}\n\ndata: [DONE]\n\n";
 
     [Test]
@@ -3407,9 +3432,203 @@ public class ProviderServiceTests
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(published, Is.Not.Null);
-            var error = published!.Value.GetProperty("runtime").GetProperty("error");
+            var runtime = published!.Value.GetProperty("runtime");
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(runtime.GetProperty("providerCallId").GetString(), Is.EqualTo("c0"));
+            var error = runtime.GetProperty("error");
             Assert.That(error.GetProperty("code").GetString(), Is.EqualTo("approval_denied"));
             Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_InvocacaoCanonica_ProjetaIdsSemTrocarCallId()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity RF-001/RF-003/AC-02.
+        var (executor, tools) = NewExecutorWith(
+            [new FakeReadTool("t1", 1)]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        JsonElement? published = null;
+        string? outerCallId = null;
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (call, _, result, _, _) =>
+            {
+                outerCallId = call.Id;
+                published = result;
+                return Task.CompletedTask;
+            });
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(callbacks,
+                BuiltinContext: TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance,
+                UnifiedToolResultEnvelope: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(published, Is.Not.Null);
+            Assert.That(outerCallId, Is.EqualTo("c0"));
+            var runtime = published!.Value.GetProperty("runtime");
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(runtime.GetProperty("providerCallId").GetString(), Is.EqualTo("c0"));
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_InvocacaoCanonica_ParaleloComIdsDuplicados_ContextosDistintos()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity RF-001/RF-002/AC-01/AC-04.
+        var contexts = new ConcurrentQueue<BuiltinToolContext>();
+        var fake = new FakeReadTool("t1", 1, contexts: contexts);
+        var (executor, tools) = NewExecutorWith([fake]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCallsWithIds(("dup", "builtin_t1"), ("dup", "builtin_t1")), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var published = new List<JsonElement?>();
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, _, result, _, _) =>
+            {
+                published.Add(result);
+                return Task.CompletedTask;
+            });
+        var baseContext = TestCtx();
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(callbacks,
+                BuiltinContext: baseContext,
+                UserId: "u1", Log: NullLogger.Instance,
+                UnifiedToolResultEnvelope: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(contexts, Has.Count.EqualTo(2));
+            Assert.That(baseContext.InvocationId, Is.Null);
+            Assert.That(baseContext.ProviderCallId, Is.Null);
+            var contextIds = contexts.Select(c => c.InvocationId).ToArray();
+            Assert.That(contextIds.All(id =>
+                id is not null && Regex.IsMatch(id, "^inv-[0-9a-f]{32}$")), Is.True);
+            Assert.That(contextIds[0], Is.Not.EqualTo(contextIds[1]));
+            Assert.That(contexts.Select(c => c.ProviderCallId), Is.All.EqualTo("dup"));
+            var runtimeIds = published.Select(p =>
+                p!.Value.GetProperty("runtime").GetProperty("invocationId").GetString()).ToArray();
+            Assert.That(runtimeIds, Is.EquivalentTo(contextIds));
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_InvocacaoCanonica_RepairDeArgs_PreservaIdentidadeAtePublicacao()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity RF-001/AC-03.
+        var contexts = new ConcurrentQueue<BuiltinToolContext>();
+        var fake = new FakeReadTool("t1", 1, contexts: contexts);
+        var (executor, tools) = NewExecutorWith([fake]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCallArgs("builtin_t1", "{"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        JsonElement? published = null;
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, _, result, _, _) =>
+            {
+                published = result;
+                return Task.CompletedTask;
+            });
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(callbacks,
+                BuiltinContext: TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance,
+                UnifiedToolResultEnvelope: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(contexts, Has.Count.EqualTo(1));
+            Assert.That(published, Is.Not.Null);
+            var invocationId = published!.Value.GetProperty("runtime")
+                .GetProperty("invocationId").GetString();
+            Assert.That(invocationId, Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(contexts.Single().InvocationId, Is.EqualTo(invocationId));
+            Assert.That(contexts.Single().ProviderCallId, Is.EqualTo("c0"));
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_InvocacaoCanonica_RetriesInternos_MantemMesmaIdentidade()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity RF-001/RF-002/AC-03.
+        var contexts = new ConcurrentQueue<BuiltinToolContext>();
+        var fake = new FakeReadTool("t1", 1, throws: true, contexts: contexts);
+        var (executor, tools) = NewExecutorWith([fake]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("builtin_t1"), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(),
+                BuiltinContext: TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance,
+                UnifiedToolResultEnvelope: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(contexts, Has.Count.EqualTo(3));
+            Assert.That(contexts.Select(c => c.InvocationId).Distinct().Count(), Is.EqualTo(1));
+            Assert.That(contexts.Select(c => c.ProviderCallId), Is.All.EqualTo("c0"));
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_InvocacaoCanonica_ProviderIdInseguro_OmiteCorrelacao()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity RF-003/AC-05.
+        var (executor, tools) = NewExecutorWith(
+            [new FakeReadTool("t1", 1)]);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCallsWithIds(("CALL-UPPER", "builtin_t1")), 0),
+             (200, Sse("fim"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        JsonElement? published = null;
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnResultAsync: (_, _, result, _, _) =>
+            {
+                published = result;
+                return Task.CompletedTask;
+            });
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(callbacks,
+                BuiltinContext: TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance,
+                UnifiedToolResultEnvelope: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(published, Is.Not.Null);
+            var runtime = published!.Value.GetProperty("runtime");
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(runtime.TryGetProperty("providerCallId", out _), Is.False);
         });
     }
 

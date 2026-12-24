@@ -71,12 +71,24 @@ de parser que possam vazar fragmentos de input.
 
 Runs desacopladas adicionam `runtime` ao payload estruturado de cada
 `tool_result` sem remover campos legados. O envelope inicial
-(`schemaVersion=1`) contém `invocationId` igual ao `callId`/`tool_call`
-correspondente, `tool`, `status` mínimo (`success`, `error` ou `denied`),
-`wallTimeMs` de execução (sem espera de gate/aprovação) e `output` com
-`chars`/`bytes` UTF-8 do texto final visível ao modelo. O envelope nunca
-copia output, arguments, comandos, conteúdo de arquivos ou secrets — apenas
-contadores, identificadores e metadata de truncamento já comprovada.
+(`schemaVersion=1`) contém `invocationId` canônico no formato `inv-` seguido
+de 32 caracteres hexadecimais minúsculos, `tool`, `status` mínimo
+(`success`, `error` ou `denied`), `wallTimeMs` de execução (sem espera de
+gate/aprovação) e `output` com `chars`/`bytes` UTF-8 do texto final visível
+ao modelo. A identidade canônica é atribuída pelo pipeline antes de gate,
+repair e execução, permanece estável em retries internos e é única mesmo
+quando provider id, nome e arguments se repetem em chamadas paralelas. O
+`callId` externo do SSE e o id bruto da `tool_call` continuam inalterados;
+quando o id do provider é seguro (não vazio, no máximo 128 caracteres e
+somente minúsculas/dígitos/hífen/underscore), ele aparece apenas como
+`runtime.providerCallId` aditivo. Tools builtins recebem esses dois campos
+somente num snapshot imutável por invocation de `BuiltinToolContext`; o
+contexto base da run permanece sem identidade de invocation e não é mutado.
+Eventos históricos anteriores a essa fatia podem ter `runtime.invocationId`
+igual ao id do provider; para replay/correlação legada, o `callId` externo
+continua sendo a chave compatível. O envelope nunca copia output, arguments,
+comandos, conteúdo de arquivos ou secrets — apenas contadores,
+identificadores e metadata de truncamento já comprovada.
 
 `output.truncated` é tri-state: `true` quando o transporte/runtime comprova
 corte, `false` quando comprova que não houve corte e `null` com

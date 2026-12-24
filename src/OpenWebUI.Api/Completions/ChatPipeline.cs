@@ -871,6 +871,20 @@ public static class ChatPipeline
         Math.Clamp(maxContinuations ?? DefaultMaxLengthContinuations,
             0, HardMaxLengthContinuations);
 
+    /// <summary>Gera identidade canônica opaca de uma invocação lógica de tool.</summary>
+    private static string NewToolInvocationId() =>
+        "inv-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>Preserva identidade canônica válida ou substitui entrada inválida/ausente.</summary>
+    internal static string CanonicalizeToolInvocationId(string? value) =>
+        IsCanonicalToolInvocationId(value) ? value! : NewToolInvocationId();
+
+    /// <summary>Valida o formato canônico antes de preservar identidade existente.</summary>
+    private static bool IsCanonicalToolInvocationId(string? value) =>
+        value is { Length: 36 }
+        && value.StartsWith("inv-", StringComparison.Ordinal)
+        && value[4..].All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
+
     /// <summary>Estado mutável compartilhado do tool loop — janela,
     /// tail de tools, contadores de continuação e o request (reescrito
     /// pelo bump de max_tokens) trafegam juntos entre os helpers.</summary>
@@ -1579,6 +1593,13 @@ public static class ChatPipeline
                 is { } executedTool && ToolExecutor.IsMutable(executedTool);
             var maxAttempts = mutable ? 1 : 3;
             Exception? lastError = null;
+            var invocationContext = builtinContext is null
+                ? null
+                : builtinContext with
+                {
+                    InvocationId = call.InvocationId,
+                    ProviderCallId = call.Id,
+                };
             for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 try
@@ -1589,7 +1610,7 @@ public static class ChatPipeline
                         toolExecutor.ExecuteAsync(
                             tools, call.Name,
                             gate.RewriteArgsJson ?? call.ArgumentsJson,
-                            builtinContext, ct),
+                            invocationContext, ct),
                         call.Name, ctx, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1702,9 +1723,9 @@ public static class ChatPipeline
                     ? "error"
                     : "success";
             publishedResult = ToolResultRuntimeEnvelope.Apply(
-                outcome.Result, call.Id, call.Name, status,
+                outcome.Result, CanonicalizeToolInvocationId(call.InvocationId), call.Name, status,
                 (long)Math.Max(0, elapsed.TotalMilliseconds), output,
-                outcome.OutputTruncated, outcome.OriginalOutputChars);
+                outcome.OutputTruncated, outcome.OriginalOutputChars, call.Id);
         }
         if (publishedResult is { } tasksEl
             && tasksEl.ValueKind == JsonValueKind.Object
@@ -1768,6 +1789,10 @@ public static class ChatPipeline
         foreach (var raw in calls)
         {
             var call = raw;
+            call = call with
+            {
+                InvocationId = CanonicalizeToolInvocationId(call.InvocationId),
+            };
             if (!call.OutputTruncated
                 && ToolArgRepair.TryRepair(call.ArgumentsJson, out var fixedJson))
             {

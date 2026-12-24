@@ -562,7 +562,9 @@ public class AgentLoopAutoChainTests
             Assert.That(payload.GetProperty("callId").GetString(), Is.EqualTo("call-todo"));
             Assert.That(result.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
             Assert.That(runtime.GetProperty("schemaVersion").GetInt32(), Is.EqualTo(1));
-            Assert.That(runtime.GetProperty("invocationId").GetString(), Is.EqualTo("call-todo"));
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(runtime.GetProperty("providerCallId").GetString(), Is.EqualTo("call-todo"));
             Assert.That(runtime.GetProperty("tool").GetString(), Is.EqualTo("builtin:todo_write"));
             Assert.That(runtime.GetProperty("status").GetString(), Is.EqualTo("success"));
             Assert.That(runtime.GetProperty("wallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));

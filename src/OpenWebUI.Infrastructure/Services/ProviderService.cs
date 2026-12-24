@@ -5831,8 +5831,11 @@ public sealed record ProviderUsage(
 /// <param name="OutputTruncated">True quando a completion terminou por
 /// length/max tokens; usado internamente para não tratar arguments
 /// estruturalmente reparáveis como semanticamente completos.</param>
+/// <param name="InvocationId">Identidade canônica interna da invocação lógica,
+/// atribuída pelo pipeline antes de gate/execução; nunca vem do provider.</param>
 public sealed record ProviderToolCall(
-    string Id, string Name, string ArgumentsJson, bool OutputTruncated = false);
+    string Id, string Name, string ArgumentsJson, bool OutputTruncated = false,
+    string? InvocationId = null);
 
 /// <summary>Modelo com proveniência no catálogo efetivo do usuário
 /// (SPEC-20261104-model-visibility-gate RF-005).</summary>

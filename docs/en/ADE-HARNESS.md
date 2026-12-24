@@ -71,13 +71,25 @@ details that could leak input fragments.
 ## 2.2 Additive `tool_result` envelope
 
 Detached runs add `runtime` to every structured `tool_result` payload without
-removing legacy fields. The initial envelope (`schemaVersion=1`) contains the
-`invocationId` matching the corresponding `callId`/`tool_call`, `tool`, a
-minimal `status` (`success`, `error`, or `denied`), execution `wallTimeMs`
-(excluding gate/approval wait), and `output` with `chars`/`bytes` UTF-8 for
-the final model-visible text. The envelope never copies output, arguments,
-commands, file contents, or secrets — only counters, identifiers, and
-truncation metadata already proven by the runtime.
+removing legacy fields. The initial envelope (`schemaVersion=1`) contains a
+canonical `invocationId` in the format `inv-` followed by 32 lowercase
+hexadecimal characters, `tool`, a minimal `status` (`success`, `error`, or
+`denied`), execution `wallTimeMs` (excluding gate/approval wait), and
+`output` with `chars`/`bytes` UTF-8 for the final model-visible text. The
+canonical identity is assigned by the pipeline before gate, repair, and
+execution, stays stable across internal retries, and is unique even when
+provider id, name, and arguments repeat across parallel calls. The outer SSE
+`callId` and the raw provider `tool_call` id remain unchanged; when the
+provider id is safe (nonempty, at most 128 characters, and only lowercase
+letters/digits/hyphen/underscore), it appears only as the additive
+`runtime.providerCallId`. Builtin tools receive these two fields only in an
+immutable per-invocation `BuiltinToolContext` snapshot; the run-level base
+context remains invocation-identity-free and is never mutated. Historical
+events emitted before this slice may have `runtime.invocationId` equal to
+the provider id; for legacy replay/correlation, the outer `callId` remains
+the compatible key. The envelope never copies output, arguments, commands,
+file contents, or secrets — only counters, identifiers, and truncation
+metadata already proven by the runtime.
 
 `output.truncated` is tri-state: `true` when the transport/runtime proves
 truncation, `false` when it proves no truncation happened, and `null` with
