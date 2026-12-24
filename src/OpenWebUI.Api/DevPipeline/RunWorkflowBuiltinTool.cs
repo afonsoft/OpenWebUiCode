@@ -23,35 +23,14 @@ public sealed class RunWorkflowBuiltinTool(
 
     /// <inheritdoc />
     public string Description =>
-        "Run a declarative workflow on this repo — you write the steps, "
-            + "the server executes them deterministically in a child chat "
-            + "(isolated worktrees for parallel steps, real test runs for "
-            + "validate, real git for commit — nothing depends on the "
-            + "model remembering). Kinds: 'llm' {key, prompt}, 'parallel' "
-            + "{key, items:[{id, prompt, files?}]} (one worker chat + "
-            + "worktree per item, merged after each wave), 'tool' "
-            + "{key, tool, args} (any builtin, e.g. agent_validate), "
-            + "'validate' {key} (deterministic ProjectValidation), "
-            + "'commit' {key, push?} (deterministic git commit), 'gate' "
-            + "{key, prompt} (parks for human approval — resolved via "
-            + "dev_pipeline op=answer). Steps run in order; each result "
-            + "is stored under its key and prompts may interpolate "
-            + "{task}, {plan}, {results:key} (verdict-first) and "
-            + "{summary:key} (summary-first). Optional per step: "
-            + "'when': 'passed:key'/'failed:key' runs the step only if "
-            + "an earlier step's verdict matches (skipped steps cascade "
-            + "as unmet), and 'optional':true records a failing verdict "
-            + "as 'issues' and continues instead of killing the "
-            + "workflow — e.g. validate {optional:true} then an llm fix "
-            + "step {when:'failed:lint'}. 'sub' {key, workflow:'name'} "
-            + "inlines a saved workflow's steps under prefixed keys "
-            + "{key}.{subKey} (max 2 levels, cycles rejected). "
-            + "Track/resume/answer with "
-            + "dev_pipeline op=status|resume|answer on the returned "
-            + "pipeline_id. op='run' (default) executes; 'list'/'delete' "
-            + "manage named workflows — save with save_as='name', re-run "
-            + "later with workflow='name' (steps then optional; inline "
-            + "steps and other args override the stored defaults).";
+        "Run a declarative workflow on this repo: steps execute deterministically "
+            + "in a child chat with isolated worktrees, real validation, deterministic "
+            + "git and parent-chat reporting. Kinds: llm, parallel, tool, validate, "
+            + "commit, gate and sub; prompts may interpolate {task}, {plan}, "
+            + "{results:key} and {summary:key}. Steps support conditional 'when', "
+            + "'optional', timeouts and named workflows. Track/resume/answer with "
+            + "dev_pipeline op=status|resume|answer on the returned pipeline_id. "
+            + "op='run' executes; 'list'/'delete' manage named workflows.";
 
     /// <inheritdoc />
     public string ParametersJson => """
