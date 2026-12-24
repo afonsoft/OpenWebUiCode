@@ -683,6 +683,138 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task ShellExec_TelemetriaPersistente_SessaoEChunksSaoEstaveis()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-001/RF-002/RF-003/AC-01.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        var first = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo um\",\"session\":\"alpha\"}"), Ctx(), default);
+        var second = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo dois\",\"session\":\"alpha\"}"), Ctx(), default);
+        var meta1 = JsonSerializer.SerializeToElement(first.Result!);
+        var meta2 = JsonSerializer.SerializeToElement(second.Result!);
+        var sessionId = meta1.GetProperty("sessionId").GetString();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta1.GetProperty("shellMode").GetString(), Is.EqualTo("persistent"));
+            Assert.That(sessionId, Does.Match("^sh-[0-9a-f]{16}$"));
+            Assert.That(meta2.GetProperty("sessionId").GetString(), Is.EqualTo(sessionId));
+            Assert.That(meta1.GetProperty("chunkSequence").GetInt32(), Is.EqualTo(1));
+            Assert.That(meta2.GetProperty("chunkSequence").GetInt32(), Is.EqualTo(2));
+            Assert.That(meta1.GetProperty("chunkId").GetString(),
+                Does.Match("^chk-[0-9a-f]{12}-[0-9]{4}$"));
+            Assert.That(meta2.GetProperty("chunkId").GetString(),
+                Is.Not.EqualTo(meta1.GetProperty("chunkId").GetString()));
+            Assert.That(meta1.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(meta2.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TelemetriaPersistente_SessoesNomeadasTemIdsDistintos()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-001/AC-02.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        var alpha = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo a\",\"session\":\"alpha\"}"), Ctx(), default);
+        var beta = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo b\",\"session\":\"beta\"}"), Ctx(), default);
+        var metaAlpha = JsonSerializer.SerializeToElement(alpha.Result!);
+        var metaBeta = JsonSerializer.SerializeToElement(beta.Result!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metaAlpha.GetProperty("sessionId").GetString(),
+                Is.Not.EqualTo(metaBeta.GetProperty("sessionId").GetString()));
+            Assert.That(metaAlpha.GetProperty("sessionId").GetString(), Does.Not.Contain(_workspace));
+            Assert.That(metaBeta.GetProperty("sessionId").GetString(), Does.Not.Contain(_workspace));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TelemetriaOneShot_TemModoETempoSemSessaoFabricada()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-001/RF-003/AC-04.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var result = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo one\",\"persistent\":false}"), Ctx(), default);
+        var meta = JsonSerializer.SerializeToElement(result.Result!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("shellMode").GetString(), Is.EqualTo("one-shot"));
+            Assert.That(meta.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(meta.TryGetProperty("sessionId", out _), Is.False);
+            Assert.That(meta.TryGetProperty("chunkId", out _), Is.False);
+            Assert.That(meta.TryGetProperty("chunkSequence", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TelemetriaReset_MantemChunkIdentityUnica()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-002/AC-03.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        var first = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo antes\"}"), Ctx(), default);
+        var reset = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo depois\",\"reset\":true}"), Ctx(), default);
+        var meta1 = JsonSerializer.SerializeToElement(first.Result!);
+        var meta2 = JsonSerializer.SerializeToElement(reset.Result!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta2.GetProperty("shellReset").GetBoolean(), Is.True);
+            Assert.That(meta2.GetProperty("chunkId").GetString(),
+                Is.Not.EqualTo(meta1.GetProperty("chunkId").GetString()));
+            Assert.That(meta2.GetProperty("chunkSequence").GetInt32(),
+                Is.GreaterThanOrEqualTo(1));
+        });
+    }
+
+    [Test]
+    public void RuntimeEnvelope_TelemetriaShell_ProjetaSomenteCamposSeguros()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-004/AC-06/AC-07.
+        var result = JsonSerializer.SerializeToElement(new
+        {
+            shellMode = "persistent",
+            sessionId = "sh-0123456789abcdef",
+            chunkId = "chk-0123456789ab-0001",
+            chunkSequence = 1,
+            shellWallTimeMs = 42,
+            command = "echo segredo",
+            warning = "/tmp/workspace/output",
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            result, "call-shell", "builtin_shell_exec", "success", 50,
+            "echo segredo", false, null);
+        var shell = envelope.GetProperty("runtime").GetProperty("shell");
+        var serialized = shell.GetRawText();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(shell.GetProperty("mode").GetString(), Is.EqualTo("persistent"));
+            Assert.That(shell.GetProperty("sessionId").GetString(), Is.EqualTo("sh-0123456789abcdef"));
+            Assert.That(shell.GetProperty("chunkId").GetString(), Is.EqualTo("chk-0123456789ab-0001"));
+            Assert.That(shell.GetProperty("chunkSequence").GetInt32(), Is.EqualTo(1));
+            Assert.That(shell.GetProperty("wallTimeMs").GetInt64(), Is.EqualTo(42));
+            Assert.That(serialized, Does.Not.Contain("echo segredo"));
+            Assert.That(serialized, Does.Not.Contain("/tmp/workspace"));
+        });
+
+        var nonShell = ToolResultRuntimeEnvelope.Apply(
+            JsonSerializer.SerializeToElement(new { exitCode = 0 }),
+            "call-other", "builtin_file_read", "success", 1, "ok", false, null);
+        Assert.That(nonShell.GetProperty("runtime").TryGetProperty("shell", out _), Is.False);
+    }
+
+    [Test]
     public async Task ShellExec_ComandoInvalidoDepoisComandoValido_SessaoSobrevive()
     {
         // Covers RF-004/AC-07: erro de sintaxe/exit não contamina a próxima chamada.
@@ -1141,6 +1273,7 @@ public class BuiltinToolsTests
             outcome.Result, "call-shell", "builtin_shell_exec", "success", 1,
             outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
         var runtimeOutput = envelope.GetProperty("runtime").GetProperty("output");
+        var runtimeShell = envelope.GetProperty("runtime").GetProperty("shell");
         var serialized = envelope.GetRawText();
         var resultMetadata = outcome.Result!.Value;
         Assert.Multiple(() =>
@@ -1148,6 +1281,13 @@ public class BuiltinToolsTests
             Assert.That(runtimeOutput.GetProperty("outputHandle").GetString(),
                 Is.EqualTo(resultMetadata.GetProperty("outputHandle").GetString()));
             Assert.That(runtimeOutput.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(runtimeShell.GetProperty("mode").GetString(), Is.EqualTo("persistent"));
+            Assert.That(runtimeShell.GetProperty("sessionId").GetString(),
+                Is.EqualTo(resultMetadata.GetProperty("sessionId").GetString()));
+            Assert.That(runtimeShell.GetProperty("chunkId").GetString(),
+                Is.EqualTo(resultMetadata.GetProperty("chunkId").GetString()));
+            Assert.That(runtimeShell.GetProperty("wallTimeMs").GetInt64(),
+                Is.GreaterThanOrEqualTo(0));
             Assert.That(serialized, Does.Not.Contain(command));
             Assert.That(serialized, Does.Not.Contain("envelope-0500-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(serialized, Does.Not.Contain(_workspace));
@@ -1872,7 +2012,14 @@ public class BuiltinToolsTests
         var tool = new ShellExecBuiltinTool(NewJobService());
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"tail -f j.log\",\"timeout_seconds\":1}"), Ctx(), default);
-        Assert.That(r.Text, Does.Contain("timeout"));
+        var meta = JsonSerializer.SerializeToElement(r.Result!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("timeout"));
+            Assert.That(meta.GetProperty("shellWallTimeMs").GetInt64(),
+                Is.GreaterThanOrEqualTo(500));
+            Assert.That(meta.GetProperty("chunkId").GetString(), Does.StartWith("chk-"));
+        });
     }
 
     // ---------------- GenerateImage / WebSearch ----------------

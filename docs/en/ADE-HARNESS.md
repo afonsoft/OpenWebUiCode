@@ -180,7 +180,15 @@ to an owner-scoped handle. The legacy 16 KiB shell cap remains only when that
 central recovery service is unavailable. The durable artifact represents the raw
 shell output after secret scrubbing; token-optimizer compression may shorten the model-visible
 text, but cannot erase the recovery handle or the original-size accounting.
-`shell_exec`, `code_interpreter`, and `fetch_url` also propagate additive
+Shell results also expose additive audit/correlation telemetry: `shellMode`
+(`persistent` or `one-shot`), non-negative command-level `shellWallTimeMs`,
+and, for persistent sessions only, an opaque stable `sessionId`, unique
+`chunkId`, and monotonically increasing `chunkSequence` within the live shell
+generation. These identifiers never embed the raw user/chat/run/workspace or
+session name. The additive `runtime.shell` projection copies only these safe
+scalar fields; it is replay/audit metadata, not an interactive PTY or output
+continuation API. `shell_exec`, `code_interpreter`, and `fetch_url` also
+propagate additive
 `originalOutputChars` metadata when their output is cut. `lsp_symbols` and
 `lsp_workspace_symbols` probe one extra item internally, so exactly 50
 symbols report `truncated=false` and 51 or more report `truncated=true`

@@ -14,6 +14,9 @@ public sealed record ProcessOutcome(
 {
     /// <summary>Tamanho combinado de stdout/stderr antes do corte, quando conhecido.</summary>
     public int? OriginalOutputChars { get; init; }
+
+    /// <summary>Tempo de wall-clock do processo em milissegundos, quando medido.</summary>
+    public long? WallTimeMs { get; init; }
 }
 
 /// <summary>
@@ -74,6 +77,7 @@ public static class ChatProcessRunner
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
+        var startedAt = Stopwatch.GetTimestamp();
 
         try
         {
@@ -83,7 +87,10 @@ public static class ChatProcessRunner
             or ObjectDisposedException or InvalidOperationException
             or PlatformNotSupportedException)
         {
-            return new ProcessOutcome(-1, $"Falha ao iniciar processo: {ex.Message}", false, false);
+            return new ProcessOutcome(-1, $"Falha ao iniciar processo: {ex.Message}", false, false)
+            {
+                WallTimeMs = ElapsedMs(startedAt),
+            };
         }
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
@@ -125,6 +132,7 @@ public static class ChatProcessRunner
             return new ProcessOutcome(exitCode, scrubbed, truncated, timedOut)
             {
                 OriginalOutputChars = originalOutputChars,
+                WallTimeMs = ElapsedMs(startedAt),
             };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -136,6 +144,10 @@ public static class ChatProcessRunner
             throw;
         }
     }
+
+    /// <summary>Tempo decorrido em ms, sem permitir valor negativo por arredondamento.</summary>
+    private static long ElapsedMs(long startedAt) =>
+        Math.Max(0, (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
 
     /// <summary><c>ProcessStartInfo</c> de <c>/bin/sh -c</c> com env
     /// injetado (secrets do usuário ∪ global ∪ managed GitHub).</summary>
