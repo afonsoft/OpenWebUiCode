@@ -720,7 +720,8 @@ public class EndpointEdgeTests
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
         var cancelled = (await executor.ExecuteAsync(tools, "minha_tool", "{}", cts.Token)).Text;
-        Assert.That(cancelled, Does.Contain("Erro ao executar tool 'minha_tool'"));
+        Assert.That(cancelled, Is.EqualTo("Erro: execução cancelada."),
+            "cancelamento externo usa o outcome terminal seguro sem mensagem de exceção");
     }
 
     [Test]
