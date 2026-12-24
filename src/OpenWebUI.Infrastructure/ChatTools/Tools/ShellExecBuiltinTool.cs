@@ -404,7 +404,7 @@ public sealed class ShellExecBuiltinTool(
     }
 
     /// <summary>Hash opaco e estável da sessão lógica, sem expor dono/run/workspace/nome.</summary>
-    internal static string SessionIdFor(string baseKey)
+    private static string SessionIdFor(string baseKey)
     {
         var hex = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(baseKey))).ToLowerInvariant();

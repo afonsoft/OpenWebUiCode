@@ -793,7 +793,7 @@ public class BuiltinToolsTests
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
             result, "call-shell", "builtin_shell_exec", "success", 50,
-            "echo segredo", false, null);
+            "echo segredo", false);
         var shell = envelope.GetProperty("runtime").GetProperty("shell");
         var serialized = shell.GetRawText();
 
@@ -810,7 +810,7 @@ public class BuiltinToolsTests
 
         var nonShell = ToolResultRuntimeEnvelope.Apply(
             JsonSerializer.SerializeToElement(new { exitCode = 0 }),
-            "call-other", "builtin_file_read", "success", 1, "ok", false, null);
+            "call-other", "builtin_file_read", "success", 1, "ok", false);
         Assert.That(nonShell.GetProperty("runtime").TryGetProperty("shell", out _), Is.False);
     }
 
@@ -4466,7 +4466,7 @@ public class BuiltinToolsTests
     {
         var run = await SeedRunAsync(ChatRunStatus.Completed, content: "resposta do filho");
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("resposta do filho"));
     }
 
@@ -4475,7 +4475,7 @@ public class BuiltinToolsTests
     {
         var run = await SeedRunAsync(ChatRunStatus.Completed, userId: "u2");
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("não encontrada"));
     }
 
@@ -4484,7 +4484,7 @@ public class BuiltinToolsTests
     {
         var run = await SeedRunAsync(ChatRunStatus.Running);
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("running"));
     }
 
@@ -4492,7 +4492,7 @@ public class BuiltinToolsTests
     public async Task RunResult_SemRunId_PedeParametro()
     {
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args("{}"), Ctx(), default);
+            .ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("run_id"));
     }
 
@@ -4507,7 +4507,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         var create = await tool.ExecuteAsync(
             Args("""{"action":"create","name":"job diário","prompt":"resuma","schedule_kind":"interval","interval_minutes":30,"model":"m1"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(create.Text, Does.Contain("Rotina"));
 
         await using var db = NewDb();
@@ -4521,7 +4521,7 @@ public class BuiltinToolsTests
                 Is.GreaterThan(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
         });
 
-        var list = await tool.ExecuteAsync(Args("""{"action":"list"}"""), Ctx(), default);
+        var list = await tool.ExecuteAsync(Args("""{"action":"list"}"""), Ctx(), CancellationToken.None);
         Assert.That(list.Text, Does.Contain("job diário"));
     }
 
@@ -4531,7 +4531,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         var create = await tool.ExecuteAsync(
             Args("""{"action":"create","name":"lem","prompt":"x","schedule_kind":"once","in_minutes":10,"model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(create.Text, Does.Contain("Rotina"));
 
         await using var db = NewDb();
