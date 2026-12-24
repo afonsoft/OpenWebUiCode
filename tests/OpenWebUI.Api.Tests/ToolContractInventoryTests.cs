@@ -5,10 +5,12 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
@@ -29,19 +31,32 @@ public sealed class ToolContractInventoryTests
     private string _dbPath = null!;
 
     [OneTimeSetUp]
-    public void OneTimeSetUp()
+    public async Task OneTimeSetUp()
     {
         _contentRoot = Path.Join(Path.GetTempPath(), $"owui-contract-host-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_contentRoot);
         _dbPath = TestInfra.NewDbPath("tool-contract-inventory");
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder => builder
-                .UseContentRoot(_contentRoot)
-                .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                    new Dictionary<string, string?>
-                    {
-                        ["ConnectionStrings:Default"] = $"Data Source={_dbPath}",
-                    })));
+        var connectionString = $"Data Source={_dbPath}";
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(connectionString)
+            .Options;
+        using (var bootstrap = new AppDbContext(options))
+        {
+            await DatabaseMigrator.MigrateAsync(bootstrap);
+        }
+
+        var previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Default");
+        try
+        {
+            Environment.SetEnvironmentVariable("ConnectionStrings__Default", connectionString);
+            _factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder => builder.UseContentRoot(_contentRoot));
+            _ = _factory.Services;
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ConnectionStrings__Default", previousConnectionString);
+        }
     }
 
     [OneTimeTearDown]
@@ -73,7 +88,11 @@ public sealed class ToolContractInventoryTests
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var registry = scope.ServiceProvider.GetRequiredService<BuiltinToolRegistry>();
+        var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
 
+        Assert.That(configuration.GetConnectionString("Default"),
+            Is.EqualTo($"Data Source={_dbPath}"),
+            "o fixture deve isolar o banco sem variáveis de ambiente process-wide");
         Assert.That(tools.Length, Is.GreaterThan(50),
             "o inventário deve vir da composição completa de produção, não de uma lista parcial");
         Assert.That(registry.All.Select(t => t.Name),
