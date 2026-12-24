@@ -32,4 +32,10 @@ public sealed record BuiltinToolContext(
     /// (SPEC-20261124-devin-parity-batch2 RF-002) — criado por run pelo
     /// executor; o pipeline marca escritas das tools e drena o resto
     /// como nota <c>&lt;user_edits&gt;</c>.</summary>
-    WorkspaceEditWatcher? EditWatcher = null);
+    WorkspaceEditWatcher? EditWatcher = null,
+    /// <summary>Identidade canônica da invocação lógica, presente apenas no
+    /// snapshot imutável por call — nunca no contexto base da run.</summary>
+    string? InvocationId = null,
+    /// <summary>Id original da chamada emitido pelo provider, preservado só
+    /// para correlação; não é a identidade canônica da invocação.</summary>
+    string? ProviderCallId = null);

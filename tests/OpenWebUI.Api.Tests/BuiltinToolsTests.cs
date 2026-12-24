@@ -792,13 +792,18 @@ public class BuiltinToolsTests
         });
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
-            result, "call-shell", "builtin_shell_exec", "success", 50,
-            "echo segredo", false);
-        var shell = envelope.GetProperty("runtime").GetProperty("shell");
+            result, "inv-0123456789abcdef0123456789abcdef", "builtin_shell_exec",
+            "success", 50, "echo segredo", false, providerCallId: "call-shell");
+        var runtime = envelope.GetProperty("runtime");
+        var shell = runtime.GetProperty("shell");
         var serialized = shell.GetRawText();
 
         Assert.Multiple(() =>
         {
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Is.EqualTo("inv-0123456789abcdef0123456789abcdef"));
+            Assert.That(runtime.GetProperty("providerCallId").GetString(),
+                Is.EqualTo("call-shell"));
             Assert.That(shell.GetProperty("mode").GetString(), Is.EqualTo("persistent"));
             Assert.That(shell.GetProperty("sessionId").GetString(), Is.EqualTo("sh-0123456789abcdef"));
             Assert.That(shell.GetProperty("chunkId").GetString(), Is.EqualTo("chk-0123456789ab-0001"));

@@ -27,6 +27,7 @@ public static class ToolResultRuntimeEnvelope
     /// <param name="output">Texto final visível ao modelo, usado só para contagem.</param>
     /// <param name="outputTruncated">Truncamento comprovado pelo transporte; null quando desconhecido.</param>
     /// <param name="originalOutputChars">Tamanho original conhecido antes do corte.</param>
+    /// <param name="providerCallId">Id opcional emitido pelo provider, projetado só quando seguro.</param>
     public static JsonElement Apply(
         JsonElement? result,
         string invocationId,
@@ -35,7 +36,8 @@ public static class ToolResultRuntimeEnvelope
         long wallTimeMs,
         string output,
         bool? outputTruncated = null,
-        int? originalOutputChars = null)
+        int? originalOutputChars = null,
+        string? providerCallId = null)
     {
         JsonObject node;
         if (result is { ValueKind: JsonValueKind.Object } objectResult)
@@ -80,6 +82,10 @@ public static class ToolResultRuntimeEnvelope
             ["wallTimeMs"] = Math.Max(0, wallTimeMs),
             ["output"] = outputInfo,
         };
+        if (SafeTelemetryValue(providerCallId) is { } safeProviderCallId)
+        {
+            runtime["providerCallId"] = safeProviderCallId;
+        }
         if (ErrorInfo(node) is { } error)
         {
             runtime["error"] = error;
@@ -123,15 +129,18 @@ public static class ToolResultRuntimeEnvelope
 
     private static string? SafeTelemetryString(JsonObject source, string name)
     {
-        if (source[name] is not JsonValue value
-            || !value.TryGetValue<string>(out var text)
-            || text.Length is 0 or > 128
-            || text.Any(c => !(char.IsLower(c) || char.IsDigit(c) || c is '-' or '_')))
-        {
-            return null;
-        }
+        return source[name] is JsonValue value
+            && value.TryGetValue<string>(out var text)
+                ? SafeTelemetryValue(text)
+                : null;
+    }
 
-        return text;
+    private static string? SafeTelemetryValue(string? text)
+    {
+        return text is { Length: > 0 and <= 128 }
+            && text.All(c => char.IsLower(c) || char.IsDigit(c) || c is '-' or '_')
+                ? text
+                : null;
     }
 
     private static void CopyTelemetryNumber(

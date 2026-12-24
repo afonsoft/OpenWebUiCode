@@ -65,6 +65,41 @@ public class ToolResultRuntimeEnvelopeTests
     }
 
     [Test]
+    public void Adapta_ProviderCallIdSeguro_ProjetaCorrelacaoSemSubstituirInvocation()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity RF-003/RF-004/AC-02.
+        var adapted = ToolResultRuntimeEnvelope.Apply(
+            null, "inv-0123456789abcdef0123456789abcdef", "tool", "success", 1,
+            "ok", providerCallId: "call-provider_1");
+
+        var runtime = Runtime(adapted);
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Is.EqualTo("inv-0123456789abcdef0123456789abcdef"));
+            Assert.That(runtime.GetProperty("providerCallId").GetString(),
+                Is.EqualTo("call-provider_1"));
+        });
+    }
+
+    [Test]
+    public void Adapta_ProviderCallIdInseguro_OmiteSomenteCorrelacao()
+    {
+        // Covers SPEC-20261224-tool-invocation-identity RF-003/AC-05.
+        var adapted = ToolResultRuntimeEnvelope.Apply(
+            null, "inv-0123456789abcdef0123456789abcdef", "tool", "success", 1,
+            "ok", providerCallId: "CALL com espaços");
+
+        var runtime = Runtime(adapted);
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Is.EqualTo("inv-0123456789abcdef0123456789abcdef"));
+            Assert.That(runtime.TryGetProperty("providerCallId", out _), Is.False);
+        });
+    }
+
+    [Test]
     public void Adapta_ResultadoNulo_CriaObjetoComTruncamentoDesconhecido()
     {
         var adapted = ToolResultRuntimeEnvelope.Apply(
