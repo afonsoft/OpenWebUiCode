@@ -158,6 +158,30 @@ public sealed class TransportOutputRecoveryTests
     }
 
     [Test]
+    public async Task Http_OutputGrande_ComEscopoSemServico_MantemFallbackLegado()
+    {
+        // RF-002: owner scope sozinho não habilita recovery; sem o serviço
+        // central o transporte precisa conservar o cap legado sem handle.
+        var large = new string('h', LargeOutputChars);
+        var executor = NewExecutor(
+            new StaticHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(large),
+            }));
+
+        var outcome = await executor.ExecuteAsync(
+            [HttpTool()], "http_tool", "{}", Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
+            Assert.That(outcome.Text, Has.Length.EqualTo(4000));
+            Assert.That(outcome.Result, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task Python_OutputGrande_ComEscopo_UsaHandleCentral()
     {
         // RF-001: o subprocess já materializa stdout completo; descartar a
