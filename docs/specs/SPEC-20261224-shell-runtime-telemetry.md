@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798111043-shell-runtime-telemetry` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -129,7 +129,7 @@ Todos os campos são opcionais/additivos. `sessionId`, `chunkId` e `chunkSequenc
 - [x] **T2 — Implementação:** medir wall time e gerar session/chunk metadata segura.
 - [x] **T3 — Envelope:** projetar somente campos seguros no runtime.
 - [x] **T4 — Docs:** atualizar pt-BR/en-US.
-- [ ] **T5 — Validation:** build Release `--no-incremental`, regressões focadas, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
+- [x] **T5 — Validation:** build Release `--no-incremental`, regressões focadas, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
 
 **7.1 Validation strategy (.NET):**
 
@@ -148,15 +148,24 @@ Todos os campos são opcionais/additivos. `sessionId`, `chunkId` e `chunkSequenc
 
 ## 9. Definition of Done
 
-- [ ] Todos os requisitos implementados.
-- [ ] Todos os acceptance criteria cobertos por testes/validação.
-- [ ] Build Release `--no-incremental` limpo e regressões focadas verdes.
-- [ ] Guards documentais/SPEC verdes.
-- [ ] Nenhum schema de comando, política de output, approval/risk/sandbox, UI, workflow, env var ou migration alterado fora do escopo.
-- [ ] Telemetria não contém output, comandos, args, URLs, paths absolutos, ids crus de usuário/chat/run/workspace ou secrets.
+- [x] Todos os requisitos implementados.
+- [x] Todos os acceptance criteria cobertos por testes/validação.
+- [x] Build Release `--no-incremental` limpo e regressões focadas verdes.
+- [x] Guards documentais/SPEC verdes.
+- [x] Nenhum schema de comando, política de output, approval/risk/sandbox, UI, workflow, env var ou migration alterado fora do escopo.
+- [x] Telemetria não contém output, comandos, args, URLs, paths absolutos, ids crus de usuário/chat/run/workspace ou secrets.
 
 **Next action after DoD is complete:** avaliar canonical execution context/invocation identity como próxima fatia de `spec-01`.
 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma.
+
+## Delivered
+
+- Implementation PR: [afonsoft/OpenWebUiCode#1070](https://github.com/afonsoft/OpenWebUiCode/pull/1070), squash merge `fca7d36a` (`feat: add shell runtime telemetry`).
+- Qodana initially reported 10 new warnings/notices; they were fixed without suppressions in `78a08b2d`, and the final Qodana checks were green.
+- Local validation: Release `--no-incremental` build clean; `BuiltinToolsTests` regression 239/239 green before the PR; after the Qodana cleanup, the 7 directly affected tests were green and the final clean build passed with 0 warnings.
+- Final PR validation before merge: 26 checks passing, 0 failures, 2 skipped, including Qodana, SonarQube, CodeQL and `Tests + Coverage Gate (NUnit)`.
+- Post-merge validation: integrated main commit `fca7d36a` completed green — 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)`.
+- Independent child-session review and manual Devin Review were unavailable because the organization quota/billing was exhausted; the merge proceeded under the user's explicit green-merge authorization after CI, Qodana, SonarQube, CodeQL and security scans were green.
