@@ -4205,7 +4205,7 @@ public class BuiltinToolsTests
             Assert.That(meta.GetProperty("totalLines").GetInt32(), Is.EqualTo(5000));
             Assert.That(meta.GetProperty("totalBytes").GetInt32(), Is.GreaterThan(0));
             Assert.That(meta.GetProperty("outputHandle").GetString(),
-                Does.Match(@"^tool-output://[0-9a-f]{32}$"));
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
             Assert.That(meta.TryGetProperty("outputPath", out _), Is.False);
             Assert.That(outcome.Text, Does.Not.Contain(_root));
         });
@@ -4394,7 +4394,7 @@ public class BuiltinToolsTests
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.Result!.Value.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(outcome.Result.Value.GetProperty("outputHandle").GetString(),
-                Does.Match(@"^tool-output://"));
+                Does.Match("^tool-output://"));
             Assert.That(outcome.Result.Value.TryGetProperty("outputPath", out _), Is.False);
         });
     }
@@ -4600,7 +4600,7 @@ public class BuiltinToolsTests
     public async Task RunResult_OutputInvalidoStrict_RetryFalhaObjetivamente()
     {
         var run = SeedStructuredRun("rs-invalid", "```json\n{}\n```", "strict");
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ConfigEntries.Add(new ConfigEntry
             {

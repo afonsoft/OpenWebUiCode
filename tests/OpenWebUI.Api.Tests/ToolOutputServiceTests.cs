@@ -83,7 +83,7 @@ public class ToolOutputServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(bound.Truncated, Is.True);
-            Assert.That(bound.OutputHandle, Does.Match(@"^tool-output://[0-9a-f]{32}$"));
+            Assert.That(bound.OutputHandle, Does.Match("^tool-output://[0-9a-f]{32}$"));
             Assert.That(bound.TotalLines, Is.EqualTo(5000));
             Assert.That(bound.Text, Does.Contain("linha-00001"));          // head
             Assert.That(bound.Text, Does.Contain("linha-05000"));          // tail
@@ -180,7 +180,7 @@ public class ToolOutputServiceTests
             Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
         var bound = await service.BoundAsync(text, "shell_exec", Owner(run: "r-origem"));
 
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(run: "r-depois")), Is.Not.Null);
             Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(user: "u2")), Is.Null);
@@ -193,7 +193,7 @@ public class ToolOutputServiceTests
 
         var semChat = await service.BoundAsync(
             text, "shell_exec", Owner(chat: null, run: null));
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await service.TryResolveHandleAsync(
                 semChat.OutputHandle, Owner(chat: null, run: null)), Is.Not.Null);

@@ -40,7 +40,7 @@ public class ToolOutputService(
     public const int DefaultMaxBytes = 50 * 1024;
 
     /// <summary>Prefixo opaco de handles novos.</summary>
-    public const string HandlePrefix = "tool-output://";
+    private const string HandlePrefix = "tool-output://";
 
     /// <summary>Retenção dos arquivos gerenciados (RF-004).</summary>
     public static readonly TimeSpan Retention = TimeSpan.FromDays(7);
@@ -61,7 +61,7 @@ public class ToolOutputService(
         int TotalLines = 0,
         int TotalBytes = 0);
 
-    private sealed record ManagedWrite(string Path, string Handle);
+    private sealed record ManagedWrite(string Handle);
 
     private sealed record OwnershipMetadata(
         string UserId,
@@ -340,7 +340,7 @@ public class ToolOutputService(
                 TryDelete(sidecar);
                 throw;
             }
-            return new ManagedWrite(file, HandlePrefix + id);
+            return new ManagedWrite(HandlePrefix + id);
         }
         catch
         {
