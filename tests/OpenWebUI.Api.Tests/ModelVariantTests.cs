@@ -396,6 +396,44 @@ public class ModelVariantTests
         });
     }
 
+    // Covers RF-002/policy preservation: a precedência executável é
+    // id/nome direto antes de alias; alias capaz não desvia a resolução.
+    [Test]
+    public async Task Contributor_EntryDireta_SombreiaAliasCapaz()
+    {
+        await using var db = NewDb();
+        db.Users.Add(new User { Id = "u1", Name = "U", Email = "u@c.local" });
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "direct", UserId = "u1", Name = "shadowed", IsActive = true,
+        });
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "alias-capable", UserId = "u1", Name = "AliasCapable",
+            IsActive = true,
+            MetaJson = """{"aliases":["shadowed"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
+        });
+        await db.SaveChangesAsync();
+        var ctx = new PromptContext
+        {
+            Request = new ChatCompletionRequest(
+                "shadowed#high", [new ChatCompletionMessage("user", "oi")], Stream: true),
+            User = db.Users.Local.First(),
+            LastUserText = "oi",
+            Model = "shadowed#high",
+            Ct = CancellationToken.None,
+        };
+
+        var ex = await Assert.ThrowsAsync<ModelVariantException>(
+            () => new CustomModelContributor(db).ContributeAsync(ctx));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.CustomModel?.Id, Is.EqualTo("direct"));
+            Assert.That(ex!.Message, Does.Contain("unknown variant"));
+        });
+    }
+
     [Test]
     public async Task Contributor_VariantHeadersBody_ChegamAoContexto()
     {

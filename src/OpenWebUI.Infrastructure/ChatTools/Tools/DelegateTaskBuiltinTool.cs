@@ -527,7 +527,7 @@ public sealed class DelegateTaskBuiltinTool(
         var parentMaxTier = await config.GetAsync<int?>(
             $"r:{parentRun.Id}:agent.maxtier", null, ct);
         var directModel = ReadString(args, "model", MaxModelRefChars + 1)?.Trim();
-        var requestedEffort = ReadString(args, "effort", 20)?.Trim().ToLowerInvariant();
+        var requestedEffort = ReadString(args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
         var (childModel, modelError) = await ResolveChildModelAsync(
             scope, agent, parentRun, context, parentMaxTier,
             directModel, requestedEffort, ct);
@@ -1049,26 +1049,14 @@ public sealed class DelegateTaskBuiltinTool(
                 $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
                     + $"suporte a effort '{effort}'."));
         }
-        var groupIds = (await db.GroupMembers.AsNoTracking()
-            .Where(g => g.UserId == userId)
-            .Select(g => g.GroupId)
-            .ToListAsync(ct)).ToHashSet();
-        var entries = await db.ModelEntries.AsNoTracking()
-            .Where(m => m.IsActive
-                && (m.UserId == userId || m.UserId == "public"))
-            .Select(m => new
-            {
-                m.Id, m.Name, m.UserId, m.AccessGrantsJson, m.MetaJson,
-            })
-            .ToListAsync(ct);
-        var supported = entries
-            .Where(m => m.Id == baseRef || m.Name == baseRef
-                || ModelVariantService.MatchesAlias(m.MetaJson, baseRef))
-            .Where(m => ModelAccessControl.HasAccess(
-                user, m.UserId, m.AccessGrantsJson, groupIds))
-            .Select(m => m.MetaJson)
-            .Any(meta => ModelVariantService.ListVariantIds(meta)
-                .Any(id => string.Equals(id, effort, StringComparison.Ordinal)));
+        // Validar a entry executável pelo resolver compartilhado impede
+        // que um alias capaz habilite effort quando uma entry direta sem
+        // capability é quem a pipeline realmente escolheria.
+        var executable = await ExecutableModelResolver.ResolveAsync(
+            db, user, model, ct);
+        var supported = executable is not null
+            && ModelVariantService.ListVariantIds(executable.MetaJson)
+                .Any(id => string.Equals(id, effort, StringComparison.Ordinal));
         if (!supported)
         {
             return (null, new BuiltinToolResult(
@@ -1329,7 +1317,7 @@ public sealed class DelegateTaskBuiltinTool(
         }
 
         var directModel = ReadString(r.Args, "model", MaxModelRefChars + 1)?.Trim();
-        var requestedEffort = ReadString(r.Args, "effort", 20)?.Trim().ToLowerInvariant();
+        var requestedEffort = ReadString(r.Args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
         var model = parentRun.Model;
         if (directModel is not null || requestedEffort is not null)
         {

@@ -607,6 +607,56 @@ public class RunBudgetTests
         }
     }
 
+    // Covers RF-004: accounting conservador é componente a componente —
+    // input alto de uma folha e output alto de outra formam o upper bound,
+    // independentemente da soma blended ou da proporção de tokens da run.
+    [Test]
+    public async Task ModelCostRates_CompositeComRatiosDivergentes_UsaMaximoPorComponente()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.AddRange(
+            new ModelEntry
+            {
+                Id = "input-heavy", UserId = "public",
+                MetaJson = """{"cost":{"input":101,"output":1}}""",
+            },
+            new ModelEntry
+            {
+                Id = "output-heavy", UserId = "public",
+                MetaJson = """{"cost":{"input":1,"output":100}}""",
+            });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "chain:input-heavy,output-heavy", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rates, Is.Not.Null);
+            Assert.That(rates!.Value.Input, Is.EqualTo(101));
+            Assert.That(rates.Value.Output, Is.EqualTo(100));
+        });
+    }
+
+    // Covers RF-004: custo negativo não é preço válido nem desconto —
+    // metadata assim é desconhecida em vez de reduzir enforcement.
+    [Test]
+    public async Task ModelCostRates_CostNegativo_EIgnorado()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "negative-cost", UserId = "public",
+            MetaJson = """{"cost":{"input":-1,"output":1}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "negative-cost", "u1", CancellationToken.None);
+
+        Assert.That(rates, Is.Null);
+    }
+
     // Covers RF-004: o gate com tier herdado enxerga o custo do base de
     // model#effort — override não pode atravessar o teto como desconhecido.
     [Test]

@@ -176,8 +176,9 @@ public sealed class BudgetPolicyService(
 
     /// <summary>Resolve o custo com limite de profundidade para refs
     /// compostas aninhadas forjadas. Enquanto o usage não carrega o leaf
-    /// efetivo por step, refs compostas usam o maior custo completo entre
-    /// as folhas — enforcement conservador, nunca custo desconhecido.</summary>
+    /// efetivo por step, refs compostas usam o maior input e o maior output
+    /// entre as folhas independentemente — enforcement conservador para
+    /// qualquer proporção de tokens, nunca custo desconhecido.</summary>
     private async Task<(double Input, double Output)?> ModelCostRatesCoreAsync(
         string modelId, string? userId, CancellationToken ct, int depth)
     {
@@ -191,13 +192,7 @@ public sealed class BudgetPolicyService(
                 {
                     continue;
                 }
-                var leafBlended = leafRates.Input + leafRates.Output;
-                if (compositeBest is null
-                    || leafBlended > compositeBest.Value.Input
-                        + compositeBest.Value.Output)
-                {
-                    compositeBest = leafRates;
-                }
+                compositeBest = MaxRates(compositeBest, leafRates);
             }
             return compositeBest;
         }
@@ -210,15 +205,21 @@ public sealed class BudgetPolicyService(
             {
                 continue;
             }
-            var blended = rates.Input + rates.Output;
-            if (best is null
-                || blended > best.Value.Input + best.Value.Output)
-            {
-                best = rates;
-            }
+            best = MaxRates(best, rates);
         }
         return best;
     }
+
+    /// <summary>Upper bound componentwise entre pares plausíveis — seguro
+    /// para qualquer distribuição prompt/completion, ao contrário de escolher
+    /// uma única linha pelo maior input+output.</summary>
+    private static (double Input, double Output) MaxRates(
+        (double Input, double Output)? current,
+        (double Input, double Output) rates) =>
+        current is null
+            ? rates
+            : (Math.Max(current.Value.Input, rates.Input),
+                Math.Max(current.Value.Output, rates.Output));
 
     /// <summary>Folhas concretas de uma ref composta válida; null quando
     /// o modelo não é composite ou a ref está malformada.</summary>
@@ -236,7 +237,8 @@ public sealed class BudgetPolicyService(
     }
 
     /// <summary>Extrai o par input/output completo; metadata malformada
-    /// permanece desconhecida, nunca virando custo zero inventado.</summary>
+    /// permanece desconhecida, nunca virando custo zero inventado. Rates
+    /// negativas são inválidas — não existe desconto no enforcement.</summary>
     private static (double Input, double Output)? TryParseCostRates(string? metaJson)
     {
         if (metaJson is null)
@@ -251,6 +253,7 @@ public sealed class BudgetPolicyService(
                 && cost.TryGetProperty("output", out var output)
                 && input.TryGetDouble(out var inRate)
                 && output.TryGetDouble(out var outRate)
+                && inRate >= 0 && outRate >= 0
                     ? (inRate, outRate)
                     : null;
         }

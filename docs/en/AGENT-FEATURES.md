@@ -93,8 +93,9 @@ Spawns a child **chat** plus a server-side **run**.
   `MetaJson`; budget/tier, access and variant resolution remain enforced
   by the existing executor. Cost/tier for `model#variant` or alias refs
   resolves the base model metadata. Composite refs conservatively use the
-  highest complete leaf cost until usage records the effective leaf per
-  step, and every leaf passes the inherited tier limit before provider execution.
+  highest input rate and highest output rate found among their leaves,
+  independently, until usage records the effective leaf per step, and every
+  leaf passes the inherited tier limit before provider execution.
 - Depth is capped at **3** (`MaxDepth`), walked up the `ParentRunId` chain.
 - The child inherits the parent's repo/branch but gets its **own chat-scoped
   worktree** (`workspaces/{user}/worktrees/{owner}__{repo}/{childChatId}`,

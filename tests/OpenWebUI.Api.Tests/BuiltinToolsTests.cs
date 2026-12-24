@@ -4803,6 +4803,74 @@ public class BuiltinToolsTests
             Is.EqualTo("m/granted#high"));
     }
 
+    // Covers RF-002: a capability precisa vir da entry executável com
+    // precedência direta; um alias capaz não pode habilitar effort quando
+    // uma entry direta acessível sem a capability é quem resolve o ref.
+    [Test]
+    public async Task Delegate_EffortDiretoSombreiaAlias_ValidaEntryExecutavel()
+    {
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/direct", UserId = "u1", Name = "shadowed", IsActive = true,
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/alias-capable", UserId = "u1", Name = "AliasCapable",
+                IsActive = true,
+                MetaJson = """{"aliases":["shadowed"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"shadowed","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    // Covers RF-002: o valor já validado sem truncamento é o valor usado
+    // no dispatch; padding longo válido não pode virar string vazia/erro.
+    [Test]
+    public async Task Delegate_EffortComPaddingLongoValido_MantemValorNormalizado()
+    {
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+        var effort = new string(' ', 32) + "high";
+        var json = JsonSerializer.Serialize(new
+        {
+            prompt = "resuma", wait = false, model = "m/strong", effort,
+        });
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args(json), Ctx(), CancellationToken.None);
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Refused, Is.False, res.Text);
+            Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+                Is.EqualTo("m/strong#high"));
+        });
+    }
+
     [Test]
     public async Task Delegate_EffortLongo_NaoTruncaParaValorValido()
     {

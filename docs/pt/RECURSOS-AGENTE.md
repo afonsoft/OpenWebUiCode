@@ -92,9 +92,9 @@ Cria um **chat** filho mais uma **run** server-side.
   no `MetaJson`; budget/tier, acesso e resolução de variant continuam sendo
   aplicados pelo executor existente. Custos/tiers de refs `model#variant` ou
   alias resolvem a metadata do modelo base. Refs compostas usam
-  conservadoramente o maior custo completo entre as folhas enquanto o usage
-  não registra a folha efetiva por step, e cada folha passa pelo limite de
-  tier herdado antes do provider.
+  conservadoramente o maior rate de input e o maior rate de output entre as
+  folhas, independentemente, enquanto o usage não registra a folha efetiva
+  por step, e cada folha passa pelo limite de tier herdado antes do provider.
 - Profundidade limitada a **3** (`MaxDepth`), medida pela cadeia `ParentRunId`.
 - O filho herda repo/branch do pai mas ganha a **própria worktree de chat**
   (`workspaces/{user}/worktrees/{owner}__{repo}/{childChatId}`, materializada

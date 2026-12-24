@@ -250,7 +250,8 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
         // SPEC-20261018-model-variants RF-001: "model#variant" → resolve
         // o modelo base e aplica a variant (settings > params do modelo).
         var (baseRef, variantId) = ModelVariantService.Split(ctx.Model);
-        var customModel = await ResolveCustomModelAsync(ctx, baseRef, variantId);
+        var customModel = await ExecutableModelResolver.ResolveAsync(
+            db, ctx.User, ctx.Model, ctx.Ct);
 
         ctx.CustomModel = customModel;
         if (customModel is null)
@@ -270,20 +271,6 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
         return string.IsNullOrWhiteSpace(customModel.SystemPrompt)
             ? []
             : [customModel.SystemPrompt];
-    }
-
-    /// <summary>Resolve a entry custom por id/nome/alias com ACL do dono.</summary>
-    private async Task<ModelEntry?> ResolveCustomModelAsync(
-        PromptContext ctx, string baseRef, string? variantId)
-    {
-        var groupIds = (await db.GroupMembers.AsNoTracking()
-            .Where(g => g.UserId == ctx.User.Id)
-            .Select(g => g.GroupId)
-            .ToListAsync(ctx.Ct)).ToHashSet();
-        var customModel = await FindModelAsync(ctx, baseRef, groupIds)
-            ?? (variantId is null ? null : await FindModelAsync(ctx, ctx.Model, groupIds));
-        customModel ??= await FindByAliasAsync(ctx, baseRef, groupIds);
-        return customModel;
     }
 
     /// <summary>Model id servido + variant (RF-001).</summary>
@@ -338,33 +325,6 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
         {
             // Payload auxiliar malformado — segue sem ele.
         }
-    }
-
-    /// <summary>Lookup direto por id/nome visível ao usuário; duplicatas
-    /// sem acesso são puladas em vez de anular a resolução executável.</summary>
-    private async Task<ModelEntry?> FindModelAsync(
-        PromptContext ctx, string modelRef, HashSet<string> groupIds)
-    {
-        var candidates = await db.ModelEntries.AsNoTracking()
-            .Where(m => m.IsActive && (m.Id == modelRef || m.Name == modelRef)
-                && (m.UserId == ctx.User.Id || m.UserId == "public"))
-            .ToListAsync(ctx.Ct);
-        return candidates.FirstOrDefault(m => ModelAccessControl.HasAccess(
-            ctx.User, m.UserId, m.AccessGrantsJson, groupIds));
-    }
-
-    /// <summary>RF-004: alias em MetaJson.aliases[] → entry real acessível.</summary>
-    private async Task<ModelEntry?> FindByAliasAsync(
-        PromptContext ctx, string modelRef, HashSet<string> groupIds)
-    {
-        var candidates = await db.ModelEntries.AsNoTracking()
-            .Where(m => m.IsActive && m.MetaJson != null
-                && (m.UserId == ctx.User.Id || m.UserId == "public"))
-            .ToListAsync(ctx.Ct);
-        return candidates.FirstOrDefault(m =>
-            ModelVariantService.MatchesAlias(m.MetaJson, modelRef)
-            && ModelAccessControl.HasAccess(
-                ctx.User, m.UserId, m.AccessGrantsJson, groupIds));
     }
 
     /// <summary>Settings da variant vencem params do modelo (merge profundo).</summary>
