@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798105000-delegate-model-effort-overrides` |
 | Ticket | `spec-03-agent-loop-and-orchestrator` RF-011 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -199,7 +199,7 @@ Expected validation failures are concise tool errors such as `delegate_model_inv
 - [x] **T4 — Metadata:** attach additive delegation override metadata while preserving structured-output metadata.
 - [x] **T5 — Documentation:** update `docs/pt/RECURSOS-AGENTE.md` and `docs/en/AGENT-FEATURES.md`.
 - [x] **T5.1 — Policy-preservation hardening:** mirror model access in capability validation and executable resolution, prevent effort truncation, resolve variant/alias/composite cost metadata conservatively and enforce inherited tier on composite leaves before provider execution.
-- [ ] **T6 — Validation/PR:** Release `--no-incremental` build, focused and regression tests, guards, independent review, PR, CI/Qodana/Devin Review green; post-merge main validation before archival.
+- [x] **T6 — Validation/PR:** Release `--no-incremental` build, focused and regression tests, guards, independent review, PR, CI/Qodana/Devin Review green; post-merge main validation before archival.
 
 ### Validation strategy
 
@@ -221,13 +221,22 @@ Expected validation failures are concise tool errors such as `delegate_model_inv
 
 ## 9. Definition of Done
 
-- [ ] RF-001 through RF-005 implemented.
-- [ ] Acceptance criteria covered by passing tests.
-- [ ] Existing delegate/model-variant/structured-output regressions green.
-- [ ] Release build and docs/spec guards green.
-- [ ] Independent review and Devin Review have no unresolved findings.
-- [ ] PR merged only after CI/Qodana green; post-merge main validation recorded before archival.
+- [x] RF-001 through RF-005 implemented.
+- [x] Acceptance criteria covered by passing tests.
+- [x] Existing delegate/model-variant/structured-output regressions green.
+- [x] Release build and docs/spec guards green.
+- [x] Independent review and Devin Review have no unresolved findings.
+- [x] PR merged only after CI/Qodana green; post-merge main validation recorded before archival.
 
 ## Open Questions / Pending Ambiguity
 
 - None for this slice.
+
+## Delivered
+
+- Implementation PR: [afonsoft/OpenWebUiCode#1067](https://github.com/afonsoft/OpenWebUiCode/pull/1067), squash merge `0090439a` (`feat: add delegate model effort overrides`).
+- Independent pre-PR review was ready with no unresolved findings. The two security findings raised by Devin Review were fixed before merge: restrictive child-agent tool contracts now remain strict when a direct fusion override is used (`9b269961`), and continuation runs inherit the parent cost tier (`93247c26`); both verdicts were recorded as resolved.
+- Qodana findings were fixed without suppressions in test-only cleanup commits `49a3146d` and `748b07fa`.
+- Local validation: Release `--no-incremental` build clean; focused pre-PR regression 442/442 green; post-review focused/expanded regression 368/368 green; spec/docs/client/env guards green.
+- Final PR validation before merge: 26 checks passing, 0 failures, 2 skipped, including Qodana and `Tests + Coverage Gate (NUnit)`.
+- Post-merge validation: integrated main commit `0090439a06d8859cce52a4fbaa101734f3e796e7` completed green — 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)`.
