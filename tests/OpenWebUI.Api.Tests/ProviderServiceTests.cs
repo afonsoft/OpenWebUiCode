@@ -3847,8 +3847,8 @@ public class ProviderServiceTests
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
                 Log: NullLogger.Instance, MaxSteps: 5,
                 UnifiedToolResultEnvelope: true));
-        await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        cts.Cancel();
+        await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
 
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
@@ -3922,8 +3922,8 @@ public class ProviderServiceTests
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
                 Log: NullLogger.Instance, MaxSteps: 5, MaxParallelTools: 2,
                 UnifiedToolResultEnvelope: true));
-        await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        cts.Cancel();
+        await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
 
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
@@ -3970,8 +3970,8 @@ public class ProviderServiceTests
             ToolReq(), tools, executor, NewService(), cts.Token,
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
                 Log: NullLogger.Instance, MaxSteps: 5));
-        await failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        cts.Cancel();
+        await failed.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
 
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
@@ -4013,8 +4013,8 @@ public class ProviderServiceTests
             ToolReq(), tools, executor, NewService(), cts.Token,
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1",
                 Log: NullLogger.Instance, MaxSteps: 5));
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        cts.Cancel();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
 
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
@@ -4026,8 +4026,9 @@ public class ProviderServiceTests
             Assert.That(result.GetProperty("errorCode").GetString(),
                 Is.EqualTo("tool_cancelled"));
             Assert.That(result.GetProperty("errorRetryable").GetBoolean(), Is.False);
+            string[] expectedKeys = ["errorCode", "errorRetryable"];
             Assert.That(result.EnumerateObject().Select(p => p.Name),
-                Is.EquivalentTo(new[] { "errorCode", "errorRetryable" }),
+                Is.EquivalentTo(expectedKeys),
                 "metadata de cancelamento não pode carregar output/args/exceção/paths");
             Assert.That(result.GetRawText(), Does.Not.Contain("operation was canceled"));
         });
@@ -4128,8 +4129,9 @@ public class ProviderServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(flaky.Calls, Is.EqualTo(3), "2 falhas + sucesso na 3ª");
+            string[] expectedToolOutputs = ["recuperou"];
             Assert.That(outcome!.ToolMessages.Where(m => m.Role == "tool")
-                .Select(m => m.Content), Is.EqualTo(new[] { "recuperou" }));
+                .Select(m => m.Content), Is.EqualTo(expectedToolOutputs));
             Assert.That(outcome.FinalContent, Is.EqualTo("fim"));
         });
     }
@@ -4568,7 +4570,8 @@ public class ProviderServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result!.ToolCalls.Select(c => c.Name), Is.EqualTo(new[] { "f" }));
+            string[] expectedToolNames = ["f"];
+            Assert.That(result!.ToolCalls.Select(c => c.Name), Is.EqualTo(expectedToolNames));
             Assert.That(result.Content, Is.EqualTo("ab"));
         });
     }
