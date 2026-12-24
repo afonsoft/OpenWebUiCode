@@ -138,7 +138,7 @@ No REST endpoint or SSE event name changes. When the unified envelope is enabled
   "schemaVersion": 1,
   "invocationId": "inv-0123456789abcdef0123456789abcdef",
   "providerCallId": "call-1",
-  "tool": "builtin_file_read",
+  "tool": "builtin:file_read",
   "status": "success",
   "wallTimeMs": 3
 }

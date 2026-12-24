@@ -84,9 +84,11 @@ somente minúsculas/dígitos/hífen/underscore), ele aparece apenas como
 `runtime.providerCallId` aditivo. Tools builtins recebem esses dois campos
 somente num snapshot imutável por invocation de `BuiltinToolContext`; o
 contexto base da run permanece sem identidade de invocation e não é mutado.
-O envelope nunca copia output, arguments, comandos, conteúdo de arquivos ou
-secrets — apenas contadores, identificadores e metadata de truncamento já
-comprovada.
+Eventos históricos anteriores a essa fatia podem ter `runtime.invocationId`
+igual ao id do provider; para replay/correlação legada, o `callId` externo
+continua sendo a chave compatível. O envelope nunca copia output, arguments,
+comandos, conteúdo de arquivos ou secrets — apenas contadores,
+identificadores e metadata de truncamento já comprovada.
 
 `output.truncated` é tri-state: `true` quando o transporte/runtime comprova
 corte, `false` quando comprova que não houve corte e `null` com

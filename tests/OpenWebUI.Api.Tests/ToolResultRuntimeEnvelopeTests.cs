@@ -82,13 +82,15 @@ public class ToolResultRuntimeEnvelopeTests
         });
     }
 
-    [Test]
-    public void Adapta_ProviderCallIdInseguro_OmiteSomenteCorrelacao()
+    [TestCase("CALL com espaços")]
+    [TestCase("CALL\nCOM-CONTROLE")]
+    [TestCase("")]
+    public void Adapta_ProviderCallIdInseguro_OmiteSomenteCorrelacao(string providerCallId)
     {
         // Covers SPEC-20261224-tool-invocation-identity RF-003/AC-05.
         var adapted = ToolResultRuntimeEnvelope.Apply(
             null, "inv-0123456789abcdef0123456789abcdef", "tool", "success", 1,
-            "ok", providerCallId: "CALL com espaços");
+            "ok", providerCallId: providerCallId);
 
         var runtime = Runtime(adapted);
         Assert.Multiple(() =>
