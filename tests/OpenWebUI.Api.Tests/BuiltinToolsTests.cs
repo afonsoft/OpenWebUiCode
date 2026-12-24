@@ -4838,6 +4838,41 @@ public class BuiltinToolsTests
         });
     }
 
+    // Covers RF-002: validação precisa resolver o ref efetivo completo —
+    // uma entry literal "foo#high" sombreia o alias "foo" na execução.
+    [Test]
+    public async Task Delegate_EffortFullRefDireto_SombreiaAliasCapaz()
+    {
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/alias-capable", UserId = "u1", Name = "AliasCapable",
+                IsActive = true,
+                MetaJson = """{"aliases":["foo"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/full-direct", UserId = "u1", Name = "foo#high",
+                IsActive = true,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"foo","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
     // Covers RF-002: o valor já validado sem truncamento é o valor usado
     // no dispatch; padding longo válido não pode virar string vazia/erro.
     [Test]

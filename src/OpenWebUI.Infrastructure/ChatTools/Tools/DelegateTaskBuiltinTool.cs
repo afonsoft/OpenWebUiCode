@@ -1049,11 +1049,12 @@ public sealed class DelegateTaskBuiltinTool(
                 $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
                     + $"suporte a effort '{effort}'."));
         }
-        // Validar a entry executável pelo resolver compartilhado impede
-        // que um alias capaz habilite effort quando uma entry direta sem
-        // capability é quem a pipeline realmente escolheria.
+        // Validar o ref efetivo completo pelo resolver compartilhado impede
+        // tanto direct-shadows-alias quanto uma entry literal "foo#high"
+        // que sombrearia o alias "foo" na execução.
+        var effectiveModel = $"{baseRef}#{effort}";
         var executable = await ExecutableModelResolver.ResolveAsync(
-            db, user, model, ct);
+            db, user, effectiveModel, ct);
         var supported = executable is not null
             && ModelVariantService.ListVariantIds(executable.MetaJson)
                 .Any(id => string.Equals(id, effort, StringComparison.Ordinal));
@@ -1063,7 +1064,7 @@ public sealed class DelegateTaskBuiltinTool(
                 $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
                     + $"suporte a effort '{effort}'."));
         }
-        return ($"{baseRef}#{effort}", null);
+        return (effectiveModel, null);
     }
 
     /// <summary>
