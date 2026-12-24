@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798071070-output-handle-ownership` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -118,7 +118,8 @@ Não há endpoint novo nem mudança REST/SSE. O contrato interno/estruturado de 
 - [x] **Given** o dono correto no mesmo chat **when** `file_read` recebe o handle **then** o arquivo gerenciado é lido com paginação normal.
 - [x] **Given** outro usuário ou outro chat **when** `file_read` recebe o handle **then** a leitura falha fechada sem revelar path, owner ou conteúdo.
 - [x] **Given** handle inexistente, expirado, malformado ou sem sidecar válido **when** `file_read` resolve **then** ele falha fechado sem cair para workspace/path traversal.
-- [x] **Given** um arquivo legado `tool_*.txt` referenciado por path absoluto **when** ainda está dentro da retenção **then** o comportamento legacy atual permanece compatível.
+- [x] **Given** um arquivo legado `tool_*.txt` sem sidecar referenciado por path absoluto **when** ainda está dentro da retenção **then** o comportamento legacy estrito permanece compatível.
+- [x] **Given** um arquivo novo com sidecar referenciado por path absoluto **when** o requester não é o dono user/chat **then** a leitura falha fechada como no handle opaco.
 - [x] **Given** cleanup de retenção **when** roda **then** output expirado e sidecar são removidos juntos.
 - [x] **Given** envelope runtime de um output novo **when** serializado **then** `runtime.output.outputHandle` existe e nenhum path absoluto novo aparece em `runtime.output`.
 - [x] **Given** output contendo secret-like material **when** o spill é gravado **then** o scrub existente continua ocorrendo antes da escrita.
@@ -131,6 +132,7 @@ Não há endpoint novo nem mudança REST/SSE. O contrato interno/estruturado de 
 | sidecar corrupt JSON | valid handle filename but invalid metadata | fail closed |
 | output write failure | readonly data dir | existing fallback without handle/path remains |
 | legacy file without sidecar | old absolute path | existing strict managed-path behavior during retention |
+| new file with sidecar via absolute path | owner vs non-owner absolute-path read | same user/chat ownership enforcement as opaque handles |
 | batch `file_read` | one valid handle plus one workspace file | per-item isolation remains; valid handle reads normally |
 
 ## 7. Task Plan
@@ -139,7 +141,7 @@ Não há endpoint novo nem mudança REST/SSE. O contrato interno/estruturado de 
 - [x] **T2 — Implementação:** estender `ToolOutputService` com scope/handle/sidecar e resolver handles no `file_read`.
 - [x] **T3 — Integração:** propagar scope pelo executor e trocar metadata/marcador para handle sem alterar caps/scrub.
 - [x] **T4 — Docs:** atualizar documentação pt/en e guards.
-- [ ] **T5 — Validation:** build Release `--no-incremental`, regressões focadas, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
+- [x] **T5 — Validation:** build Release `--no-incremental`, regressões focadas, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
 
 **7.1 Validation strategy (.NET):**
 
@@ -171,3 +173,12 @@ Não há endpoint novo nem mudança REST/SSE. O contrato interno/estruturado de 
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma.
+
+## Delivered
+
+- Implementation PR: [afonsoft/OpenWebUiCode#1060](https://github.com/afonsoft/OpenWebUiCode/pull/1060), squash merge `d27e4cfc` (`feat: scope managed output handles`).
+- Security/review iteration: Devin Review identified the legacy absolute-path ownership gap; the fix-forward commit `2b8ce117` added sidecar-aware managed-path enforcement and sidecar-first write ordering. Final Devin Review on `ed461967` reported no issues.
+- Quality iteration: Qodana warnings were cleaned in commit `ed461967` without suppressions.
+- Local validation before PR: Release `--no-incremental` build clean; focused regression 316/316 green; spec/docs/client guards green.
+- Final PR validation before merge: 26 checks passing, 0 failures, 2 skipped.
+- Post-merge validation: integrated main `c12c3eda556f5309af982bc43159d1f87b27eb18` completed green — 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)` job `159127460291` after rerun. The first `d27e4cfc` coverage job was superseded when `c12c3eda` advanced main, so the integrated-main result is the authoritative post-merge evidence.
