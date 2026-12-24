@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798217000-tool-cancellation-terminal` |
 | Ticket | `spec-01-unified-tool-runtime` RF-001/RF-013; `spec-05` Phase 1 acceptance criterion 5 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -182,7 +182,7 @@ The example is illustrative; fields that are absent under existing safe-projecti
 - [x] **T2 — Cancellation outcome:** implement narrow conversion and additive internal cancellation marker in `ToolExecutionOutcome` if needed.
 - [x] **T3 — Publication boundary:** publish in-flight terminal outcomes cancellation-tolerantly, preserve ordering, then rethrow cancellation.
 - [x] **T4 — Documentation:** update pt-BR/en-US operational docs.
-- [ ] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
+- [x] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
 
 **7.1 Validation strategy:**
 
@@ -211,10 +211,19 @@ The example is illustrative; fields that are absent under existing safe-projecti
 - [x] `check-spec-status` and `check-docs-parity` green.
 - [x] No run-control behavior, approval/risk, output cap/handle, sandbox, UI, workflow, env var or migration change outside scope.
 - [x] Cancellation metadata contains no output, arguments, commands, URLs, file contents, raw workspace paths, exception messages or secrets.
-- [ ] PR merged only when green; post-merge main validated before archival.
+- [x] PR merged only when green; post-merge main validated before archival.
 
 **Next action after DoD is complete:** choose the remaining Phase 1 seam: explicit run-state instrumentation or normalized stream parser contract.
 
 ## Open Questions / Pending Ambiguity
 
 - None for this slice.
+
+## Delivered
+
+- Implementation delivered in `main` by [PR #1080](https://github.com/afonsoft/OpenWebUiCode/pull/1080), squash merge `5342f151` (`feat: publish terminal cancelled tool outcomes`).
+- Implementation validation before #1080: Release `--no-incremental` build clean; focused tests 15/15 green; targeted regression 318/318 green; SPEC/docs/diff guards green; no new environment variables.
+- During #1080 validation, Qodana reported 11 test-only findings around async/cancellation overloads and collection expressions. Commit `4871b4d1` fixed them without suppressions before the PR became green.
+- Post-merge validation of `5342f151` found one assertion drift in `EndpointEdgeTests`: the HTTP cancellation test still expected the old generic error text even though the SPEC intentionally changed externally cancelled HTTP tools to the fixed safe terminal cancellation outcome. Test-only fix-forward [PR #1081](https://github.com/afonsoft/OpenWebUiCode/pull/1081), squash merge `3fe8ce53` (`test: align endpoint cancellation expectation`), updated only that expectation.
+- Independent child-session review was unavailable because the organization quota/billing was exhausted; the merge proceeded under the user's explicit green-merge authorization.
+- Post-merge validation of integrated `main` commit `3fe8ce53`: 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)`, Qodana, SonarQube, CodeQL, Docker and security scans.
