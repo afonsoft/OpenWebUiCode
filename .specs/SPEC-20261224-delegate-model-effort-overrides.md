@@ -94,7 +94,7 @@ docs/en/AGENT-FEATURES.md
 - **Rules:**
   - Values normalize case-insensitively to `low`, `medium`, `high`, `xhigh` or `max`; anything else is a validation error.
   - `effort` applies to the effective plain model ref by producing `model#effort`.
-  - The target model must expose the effort id through `ModelVariantService.ListVariantIds` metadata visible to the child-run owner; otherwise validation fails before side effects with a concise unsupported-effort error.
+  - The target model must expose the effort id through `ModelVariantService.ListVariantIds` metadata on an active owner/public entry resolvable by id, name or alias for the child-run owner; read grants and `BaseModelId` alone do not widen that variant-resolution surface. Otherwise validation fails before side effects with a concise unsupported-effort error.
   - Composite refs with `effort` are rejected in this slice rather than partially applying effort to some leaves.
   - If the effective model already has the same `#effort`, the ref remains unchanged; a conflicting explicit variant plus `effort` is a validation error.
   - Without `effort`, an explicit `model#variant` passes through unchanged and uses existing variant resolution behavior.
