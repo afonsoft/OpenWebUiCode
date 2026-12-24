@@ -9,7 +9,6 @@ using ModelContextProtocol.Client;
 using OpenWebUI.Domain;
 using McpTool = ModelContextProtocol.Client.McpClientTool;
 using TextContentBlock = ModelContextProtocol.Protocol.TextContentBlock;
-using CallToolResult = ModelContextProtocol.Protocol.CallToolResult;
 using OpenWebUI.Infrastructure.Data;
 
 namespace OpenWebUI.Infrastructure.Services;
@@ -245,14 +244,29 @@ public partial class McpClientService(
                     : await ReadResourceCoreAsync(client, uri, timeout.Token);
             }
 
-            var result = await client.CallToolAsync(
-                toolName, args, progress: null, cancellationToken: timeout.Token);
+            // Lê o resultado como JSON leniente: blocos de versões futuras do
+            // protocolo não podem derrubar a desserialização da chamada inteira.
+            var raw = await client.SendRequestAsync<Dictionary<string, object?>, JsonElement>(
+                ModelContextProtocol.Protocol.RequestMethods.ToolsCall,
+                new Dictionary<string, object?>
+                {
+                    ["name"] = toolName,
+                    ["arguments"] = args.ToDictionary(
+                        pair => pair.Key,
+                        pair => pair.Value is JsonElement json
+                            ? json
+                            : JsonSerializer.SerializeToElement(pair.Value, JsonOptions)),
+                },
+                serializerOptions: JsonOptions,
+                cancellationToken: timeout.Token);
+            var result = McpToolResultNormalizer.ParseResult(raw);
 
-            var text = SerializeResult(result);
-            var isError = result.IsError is true;
+            var text = McpToolResultNormalizer.SerializeResult(result);
+            var isError = result.IsError;
             var finalText = isError ? $"Erro: {text}" : text;
             return ToolTextOutcome.Bounded(
-                finalText, MaxOutputChars, isError ? "mcp_tool_error" : null);
+                finalText, MaxOutputChars, isError ? "mcp_tool_error" : null,
+                result: McpToolResultNormalizer.StructuredPayload(result));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -613,30 +627,6 @@ public partial class McpClientService(
             // argumentos inválidos → chamada vazia; o server responde com erro de schema
         }
         return args;
-    }
-
-    /// <summary>
-    /// Serializa resultado.
-    /// </summary>
-    private static string SerializeResult(CallToolResult result)
-    {
-        var parts = new List<string>();
-        foreach (var block in result.Content)
-        {
-            if (block is TextContentBlock text)
-            {
-                parts.Add(text.Text);
-            }
-            else
-            {
-                parts.Add(JsonSerializer.Serialize(block, block.GetType(), JsonOptions));
-            }
-        }
-        if (parts.Count == 0 && result.StructuredContent is { } structured)
-        {
-            parts.Add(structured.GetRawText());
-        }
-        return string.Join("\n", parts);
     }
 
     /// <summary>Deserializa uma lista de strings em JSON (tolerante a malformado).</summary>

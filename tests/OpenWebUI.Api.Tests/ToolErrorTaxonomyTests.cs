@@ -122,15 +122,18 @@ public sealed class ToolErrorTaxonomyTests
                 || File.Exists(Path.Join(dir, "python3.exe")));
 
     private static void AssertError(
-        ToolExecutionOutcome outcome, string code, bool retryable)
+        ToolExecutionOutcome outcome, string code, bool retryable,
+        params string[] additionalMetadata)
     {
         Assert.That(outcome.Result, Is.Not.Null);
         var meta = outcome.Result!.Value;
         var metadataNames = meta.EnumerateObject().Select(p => p.Name).ToArray();
+        var expectedNames = new[] { "errorCode", "errorRetryable" }
+            .Concat(additionalMetadata).ToArray();
         Assert.Multiple(() =>
         {
             // RF-005/AC-07: nunca vaza texto/args/URL/output na metadata.
-            Assert.That(metadataNames, Is.EquivalentTo(["errorCode", "errorRetryable"]));
+            Assert.That(metadataNames, Is.EquivalentTo(expectedNames));
             Assert.That(meta.GetProperty("errorCode").GetString(), Is.EqualTo(code));
             Assert.That(meta.GetProperty("errorRetryable").GetBoolean(), Is.EqualTo(retryable));
         });
@@ -264,7 +267,11 @@ public sealed class ToolErrorTaxonomyTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(outcome.Result, Is.Null);
+            Assert.That(outcome.Result, Is.Not.Null);
+            Assert.That(outcome.Result!.Value.TryGetProperty("errorCode", out _), Is.False);
+            Assert.That(outcome.Result.Value.TryGetProperty("errorRetryable", out _), Is.False);
+            Assert.That(outcome.Result.Value.GetProperty("mcp")
+                .GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(1));
             Assert.That(outcome.Text, Is.EqualTo("echo:ok"));
         });
     }
@@ -292,7 +299,7 @@ public sealed class ToolErrorTaxonomyTests
         var outcome = await NewExecutor().ExecuteAsync(
             [tool], "boom", "{}", CancellationToken.None);
 
-        AssertError(outcome, "mcp_tool_error", retryable: false);
+        AssertError(outcome, "mcp_tool_error", retryable: false, "mcp");
     }
 
     [Test]

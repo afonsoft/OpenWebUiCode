@@ -131,6 +131,19 @@ override), all non-retryable for the same invocation. Builtin refusals
 without a proven cause and sandbox/autonomous denials that do not yet carry
 proven reason codes intentionally omit `runtime.error` rather than inventing a
 classification.
+MCP `tools/call` blocks are normalized before becoming model-visible text:
+text remains text; image/audio and embedded blobs become compact placeholders
+with type/MIME/decoded byte count; embedded text resources contribute their
+text; `resource_link` preserves the URI because it is required for a follow-up
+`read_resource` call; future or unknown blocks become type-only placeholders.
+No base64, data bytes, or raw JSON of non-textual blocks is exposed to the
+model. The structured result also receives an additive `mcp` object with a
+bounded inventory of the first 64 blocks (`type`, `mimeType` when known, and
+sizes/counts), plus `contentBlocksOmitted` for the remainder.
+`structuredContent` is preserved exactly when it serializes to at most 16 KiB;
+above that only `structuredContentChars` and `structuredContentOmitted=true`
+are present. This inventory never copies text, base64/data bytes, resource
+URIs, resource names/descriptions, arguments, or secrets.
 MCP `tools/call`/`read_resource` and python tools compose the final
 model-visible text first and then apply their 4,000-character transport cap.
 The executor receives proven `true`/`false` accounting and `originalChars`

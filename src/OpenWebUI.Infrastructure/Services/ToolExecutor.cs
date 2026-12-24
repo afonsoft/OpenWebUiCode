@@ -383,8 +383,8 @@ public class ToolExecutor(
 
     private static JsonElement? OutcomeErrorMetadata(ToolTextOutcome outcome) =>
         outcome.ErrorCode is null
-            ? null
-            : ErrorMetadata(outcome.ErrorCode, outcome.ErrorRetryable);
+            ? outcome.Result
+            : WithErrorMetadata(outcome.Result, outcome.ErrorCode, outcome.ErrorRetryable);
 
     private static JsonElement ErrorMetadata(string code, bool retryable) =>
         JsonSerializer.SerializeToElement(new
