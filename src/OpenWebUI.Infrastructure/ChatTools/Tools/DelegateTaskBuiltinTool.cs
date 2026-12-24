@@ -1033,27 +1033,18 @@ public sealed class DelegateTaskBuiltinTool(
         }
 
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var user = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null)
-        {
-            return (null, new BuiltinToolResult(
-                $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
-                    + $"suporte a effort '{effort}'."));
-        }
-        var groupIds = (await db.GroupMembers.AsNoTracking()
-            .Where(g => g.UserId == user.Id)
-            .Select(g => g.GroupId)
-            .ToListAsync(ct)).ToHashSet();
+        // A resolução existente de variants considera apenas entries
+        // ativas visíveis no seletor (owner/public). Grants de leitura não
+        // ampliam esse conjunto; seguir outra regra habilitaria uma variant
+        // que a pipeline depois não conseguiria resolver.
         var entries = await db.ModelEntries.AsNoTracking()
             .Where(m => m.IsActive
-                && (m.Id == baseRef || m.Name == baseRef || m.BaseModelId == baseRef))
-            .Select(m => new { m.UserId, m.AccessGrantsJson, m.MetaJson })
+                && (m.UserId == userId || m.UserId == "public"))
+            .Select(m => new { m.Id, m.Name, m.MetaJson })
             .ToListAsync(ct);
         var supported = entries
-            .Where(m => m.UserId == "public"
-                || AccessControlService.Level(user, m.UserId, m.AccessGrantsJson, groupIds)
-                    is not AccessControlService.None)
+            .Where(m => m.Id == baseRef || m.Name == baseRef
+                || ModelVariantService.MatchesAlias(m.MetaJson, baseRef))
             .Select(m => m.MetaJson)
             .Any(meta => ModelVariantService.ListVariantIds(meta)
                 .Any(id => string.Equals(id, effort, StringComparison.Ordinal)));

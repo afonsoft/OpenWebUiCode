@@ -84,8 +84,8 @@ Spawns a child **chat** plus a server-side **run**.
   whitespace/control, `role:` and refs longer than 256 chars fail before
   any chat/run is created.
 - `effort` is case-normalized and becomes `model#effort` only when model
-  metadata visible to the owner declares that capability. It is rejected
-  on composite refs, conflicts with a different existing `#variant`, and
+  metadata of an active owner/public entry — including aliases — declares
+  that capability. It is rejected on composite refs, conflicts with a different existing `#variant`, and
   does not apply to `agent:"ext:*"`.
 - Overrides also apply to `resume_chat_id` and persistent-sidekick
   continuation. The child run records `delegationOverrides` additively in

@@ -83,8 +83,8 @@ Cria um **chat** filho mais uma **run** server-side.
   (`fusion:`, `chain:`, `adaptive:`) são aceitas; whitespace/control,
   `role:` e refs com mais de 256 chars falham antes de criar chat/run.
 - `effort` normaliza maiúsculas/minúsculas e vira `model#effort` somente
-  quando a metadata do modelo visível ao dono declara a capability. O valor
-  é rejeitado em refs compostas, conflita com um `#variant` diferente já
+  quando a metadata de uma entry ativa owner/public — incluindo aliases —
+  declara a capability. O valor é rejeitado em refs compostas, conflita com um `#variant` diferente já
   presente e não se aplica a `agent:"ext:*"`.
 - Overrides também valem para `resume_chat_id` e continuação de sidekick
   persistente. A run filha registra `delegationOverrides` de forma aditiva

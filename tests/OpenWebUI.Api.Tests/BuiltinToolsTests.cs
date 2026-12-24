@@ -4666,6 +4666,84 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task Delegate_EffortEmBaseModelIdNaoResolvivel_ENaoSuportado()
+    {
+        // Covers RF-002: capability só conta no ref que o mecanismo de
+        // variant resolve por Id/Name/alias; BaseModelId solto não basta.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "custom-strong", UserId = "u1", Name = "CustomStrong",
+                BaseModelId = "provider/x", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"provider/x","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+        using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Delegate_EffortEmAliasResolvivel_UsaVarianteExistente()
+    {
+        // Covers RF-002: aliases seguem o mesmo mecanismo de variant da
+        // pipeline — capability da entry visível habilita alias#effort.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "custom-strong", UserId = "u1", Name = "CustomStrong",
+                IsActive = true,
+                MetaJson = """{"aliases":["fast-alias"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"fast-alias","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+        using var db = NewDb();
+        Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+            Is.EqualTo("fast-alias#high"));
+    }
+
+    [Test]
+    public async Task Delegate_EffortEmModeloPrivadoCompartilhado_NaoResolveVariante()
+    {
+        // Covers RF-002/RF-004: grants de leitura não ampliam a visibilidade
+        // efetiva do seletor/variant pipeline, que continua owner/public.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/shared-private", UserId = "u2", Name = "m/shared-private",
+                IsActive = true,
+                AccessGrantsJson = AccessControlService.Serialize(
+                    [new AccessGrant("user", "u1", "read")]),
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/shared-private","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+        using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
     public async Task Delegate_Effort_NaoUsaMetadataDeModeloInacessivel()
     {
         // Covers RF-002/RF-005: a capability precisa vir da entry ativa e
