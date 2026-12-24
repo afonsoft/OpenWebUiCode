@@ -2,8 +2,6 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Net.Sockets;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -176,21 +174,21 @@ public class McpTests
     {
         var server = await CreateServerAsync();
         var refresh = await RefreshAsync(server.Id);
-        // 3 tools do FakeMcpServer + read_resource (RF-003: o server
+        // 4 tools do FakeMcpServer + read_resource (RF-003: o server
         // anuncia resources).
-        Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(4));
+        Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(5));
 
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
         Assert.That(tools!.Select(t => t.Name), Is.EquivalentTo(
-            new[] { "echo", "boom", "long", "read_resource" }));
+            new[] { "echo", "boom", "long", "mixed", "read_resource" }));
         Assert.That(tools!.All(t => t.Enabled), Is.True);
         Assert.That(tools!.All(t => t.FunctionName.StartsWith("mcp_")), Is.True);
 
         // Tools virtuais aparecem no catálogo geral (seletor do chat) com Source=mcp.
         var all = await _client.GetFromJsonAsync<List<ToolResponse>>("/api/v1/tools/");
         var virtuais = all!.Where(t => t.Source == "mcp" && (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToList();
-        Assert.That(virtuais, Has.Count.EqualTo(4));
+        Assert.That(virtuais, Has.Count.EqualTo(5));
         Assert.That(virtuais.First(t => t.Name == "echo").SpecJson, Does.Contain("\"msg\""),
             "spec materializada do inputSchema do server");
     }
@@ -246,7 +244,7 @@ public class McpTests
         // Tools continuam existindo (não deletadas) mas fora do catálogo do chat.
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
-        Assert.That(tools, Has.Count.EqualTo(4));
+        Assert.That(tools, Has.Count.EqualTo(5));
         Assert.That(tools!.All(t => !t.Enabled), Is.True);
 
         var all = await _client.GetFromJsonAsync<List<ToolResponse>>("/api/v1/tools/");
@@ -282,7 +280,7 @@ public class McpTests
             new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
             new McpClientService(db, mc2), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
 
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var result = await executor.ExecuteAsync(tools, NomeFuncao(tools, "echo"), "{\"msg\":\"ola\"}");
         Assert.Multiple(() =>
@@ -328,6 +326,233 @@ public class McpTests
     }
 
     [Test]
+    public async Task Execucao_MixedContent_NormalizaTextoEPayloadEstruturado()
+    {
+        // Cobre RF-001/RF-002/AC-01/AC-02/AC-03: blocos mistos viram texto
+        // conciso + inventário bounded, sem base64 nem JSON bruto no modelo.
+        var server = await CreateServerAsync();
+        await RefreshAsync(server.Id);
+
+        await using var db = CreateContext();
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
+
+        var outcome = await executor.ExecuteAsync(
+            tools, NomeFuncao(tools, "mixed"), "{}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("inicio"));
+            Assert.That(outcome.Text, Does.Contain("image/png"));
+            Assert.That(outcome.Text, Does.Contain("audio/mpeg"));
+            Assert.That(outcome.Text, Does.Contain("conteudo embedded"));
+            Assert.That(outcome.Text, Does.Contain("memo://linked"));
+            Assert.That(outcome.Text, Does.Not.Contain("aGVsbG8="));
+            Assert.That(outcome.Text, Does.Not.Contain("\"type\":\"image\""));
+            Assert.That(outcome.OutputTruncated, Is.False);
+            Assert.That(outcome.Result, Is.Not.Null);
+        });
+
+        var mcp = outcome.Result!.Value.GetProperty("mcp");
+        var blocks = mcp.GetProperty("contentBlocks");
+        Assert.That(blocks.GetArrayLength(), Is.EqualTo(6));
+        var image = blocks.EnumerateArray().First(b => b.GetProperty("type").GetString() == "image");
+        Assert.Multiple(() =>
+        {
+            Assert.That(image.GetProperty("mimeType").GetString(), Is.EqualTo("image/png"));
+            Assert.That(image.GetProperty("dataBytes").GetInt32(), Is.EqualTo(5));
+            Assert.That(image.TryGetProperty("data", out _), Is.False);
+            Assert.That(image.TryGetProperty("text", out _), Is.False);
+            Assert.That(image.TryGetProperty("uri", out _), Is.False);
+        });
+        var embeddedText = blocks.EnumerateArray().First(b =>
+            b.GetProperty("type").GetString() == "resource"
+            && b.GetProperty("resourceKind").GetString() == "text");
+        var embeddedBlob = blocks.EnumerateArray().First(b =>
+            b.GetProperty("type").GetString() == "resource"
+            && b.GetProperty("resourceKind").GetString() == "blob");
+        var linked = blocks.EnumerateArray().First(b =>
+            b.GetProperty("type").GetString() == "resource_link");
+        Assert.Multiple(() =>
+        {
+            Assert.That(embeddedText.GetProperty("textChars").GetInt32(),
+                Is.EqualTo("conteudo embedded".Length));
+            Assert.That(embeddedText.TryGetProperty("text", out _), Is.False);
+            Assert.That(embeddedBlob.GetProperty("blobBytes").GetInt32(), Is.EqualTo(5));
+            Assert.That(embeddedBlob.TryGetProperty("blob", out _), Is.False);
+            Assert.That(linked.TryGetProperty("uri", out _), Is.False);
+            Assert.That(linked.TryGetProperty("name", out _), Is.False);
+        });
+        var structured = mcp.GetProperty("structuredContent");
+        Assert.Multiple(() =>
+        {
+            Assert.That(structured.GetProperty("answer").GetString(), Is.EqualTo("ok"));
+            Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);
+            Assert.That(mcp.GetProperty("contentBlocksOmitted").GetInt32(), Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task Execucao_SoStructuredContent_MantemFallbackLegadoEPayload()
+    {
+        // Cobre a borda de RF-001/RF-002: sem content blocks, o JSON estruturado
+        // continua dirigindo o fallback textual legado e o payload aditivo.
+        var server = await CreateServerAsync();
+        await RefreshAsync(server.Id);
+
+        await using var db = CreateContext();
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
+
+        var outcome = await executor.ExecuteAsync(
+            tools, NomeFuncao(tools, "mixed"), """{"mode":"structured_only"}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("somente-estruturado"));
+            Assert.That(outcome.Text, Does.Contain("\"answer\""));
+            Assert.That(outcome.Result, Is.Not.Null);
+        });
+        var mcp = outcome.Result!.Value.GetProperty("mcp");
+        Assert.Multiple(() =>
+        {
+            Assert.That(mcp.GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(mcp.GetProperty("structuredContent")
+                .GetProperty("answer").GetString(), Is.EqualTo("somente-estruturado"));
+            Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Execucao_BlocosNaoTextuaisFuturos_ViramPlaceholdersSemJsonBruto()
+    {
+        // Cobre a borda de RF-001: tipos desconhecidos/aninhados não despejam
+        // JSON nem campos opacos no texto visível ao modelo.
+        var server = await CreateServerAsync();
+        await RefreshAsync(server.Id);
+
+        await using var db = CreateContext();
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
+
+        var outcome = await executor.ExecuteAsync(
+            tools, NomeFuncao(tools, "mixed"), """{"mode":"future"}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("future_block"));
+            Assert.That(outcome.Text, Does.Contain("tool_use"));
+            Assert.That(outcome.Text, Does.Not.Contain("nao-expor"));
+            Assert.That(outcome.Text, Does.Not.Contain("\"opaque\""));
+        });
+    }
+
+    [Test]
+    public async Task Execucao_Base64Invalido_MantemPlaceholderSemTamanhoInventado()
+    {
+        // Cobre a borda de RF-001/RF-002: base64 inválido não interrompe o
+        // resultado nem inventa byte count; só o placeholder de MIME permanece.
+        var server = await CreateServerAsync();
+        await RefreshAsync(server.Id);
+
+        await using var db = CreateContext();
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
+
+        var outcome = await executor.ExecuteAsync(
+            tools, NomeFuncao(tools, "mixed"), """{"mode":"invalid_base64"}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("image/png"));
+            Assert.That(outcome.Text, Does.Contain("application/octet-stream"));
+            Assert.That(outcome.Text, Does.Not.Contain("!!!"));
+            Assert.That(outcome.Result, Is.Not.Null);
+        });
+        var blocks = outcome.Result!.Value.GetProperty("mcp").GetProperty("contentBlocks");
+        var image = blocks.EnumerateArray().First(b => b.GetProperty("type").GetString() == "image");
+        var blob = blocks.EnumerateArray().First(b =>
+            b.GetProperty("type").GetString() == "resource"
+            && b.GetProperty("resourceKind").GetString() == "blob");
+        Assert.Multiple(() =>
+        {
+            Assert.That(image.TryGetProperty("dataBytes", out _), Is.False);
+            Assert.That(blob.TryGetProperty("blobBytes", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Execucao_MixedContent_StructuredGrandeEMuitosBlocos_FicaBounded()
+    {
+        // Cobre RF-002/AC-04/AC-05: structured content grande é omitido por
+        // contador e o inventário de blocos fica limitado a 64 entradas.
+        var server = await CreateServerAsync();
+        await RefreshAsync(server.Id);
+
+        await using var db = CreateContext();
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
+
+        var outcome = await executor.ExecuteAsync(
+            tools, NomeFuncao(tools, "mixed"), """{"mode":"large_many"}""");
+        Assert.That(outcome.Result, Is.Not.Null);
+        var mcp = outcome.Result!.Value.GetProperty("mcp");
+        Assert.Multiple(() =>
+        {
+            Assert.That(mcp.GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(64));
+            Assert.That(mcp.GetProperty("contentBlocksOmitted").GetInt32(), Is.EqualTo(6));
+            Assert.That(mcp.GetProperty("structuredContentChars").GetInt32(), Is.GreaterThan(16 * 1024));
+            Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.True);
+            Assert.That(mcp.TryGetProperty("structuredContent", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Execucao_MixedError_PreservaPayloadEClassificacaoNoEnvelope()
+    {
+        // Cobre RF-003/AC-06/AC-08: erro MCP preserva o objeto estruturado e
+        // mergeia errorCode sem copiar conteúdo para runtime.output.
+        var server = await CreateServerAsync();
+        await RefreshAsync(server.Id);
+
+        await using var db = CreateContext();
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()), EmptyRegistry(), new ConfigService(db, TestCache.Create()));
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
+
+        var outcome = await executor.ExecuteAsync(
+            tools, NomeFuncao(tools, "mixed"), """{"mode":"error"}""");
+        Assert.That(outcome.Result, Is.Not.Null);
+        var root = outcome.Result!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("mcp").GetProperty("structuredContent")
+                .GetProperty("answer").GetString(), Is.EqualTo("ok"));
+            Assert.That(root.GetProperty("errorCode").GetString(), Is.EqualTo("mcp_tool_error"));
+            Assert.That(root.GetProperty("errorRetryable").GetBoolean(), Is.False);
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-mixed", "mcp_mixed", "error", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        Assert.Multiple(() =>
+        {
+            Assert.That(envelope.GetProperty("mcp").GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(6));
+            Assert.That(envelope.GetProperty("runtime").GetProperty("error")
+                .GetProperty("code").GetString(), Is.EqualTo("mcp_tool_error"));
+            Assert.That(envelope.GetProperty("runtime").GetProperty("output").GetRawText(),
+                Does.Not.Contain("aGVsbG8=").And.Not.Contain("memo://linked"));
+        });
+    }
+
+    [Test]
     public async Task Execucao_ServidorRemovido_OuDesabilitado_RetornaErro()
     {
         var server = await CreateServerAsync();
@@ -336,7 +561,7 @@ public class McpTests
         await using var db = CreateContext();
         var mc1 = TestCache.Create();
         var mcp = new McpClientService(db, mc1);
-        var tools = await db.Tools.Where(t => (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToListAsync();
+        var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         // Server desabilitado → mensagem de erro (não exceção).
         var disabled = await mcp.CallToolAsync(
@@ -481,294 +706,5 @@ public class McpTests
         var html = await resp.Content.ReadAsStringAsync();
         Assert.That(html, Does.Contain("Falha"));
         anon.Dispose();
-    }
-}
-
-/// <summary>
-/// Server MCP fake sobre streamable HTTP: atende JSON-RPC 2.0 com
-/// <c>initialize</c>, <c>tools/list</c> e <c>tools/call</c>. Exige o header
-/// <c>X-Token: segredo</c> para provar que headers do registro chegam ao server.
-/// </summary>
-internal sealed class FakeMcpServer : IDisposable
-{
-    private readonly HttpListener _listener = new();
-    private readonly CancellationTokenSource _stop = new();
-    private readonly bool _toolsOnly;
-
-    /// <param name="toolsOnly">
-    /// Server "capado": initialize anuncia só <c>tools</c> e os métodos
-    /// resources/prompts retornam erro JSON-RPC — cobre os braços de
-    /// fallback do client quando o server não tem essas capacidades.
-    /// </param>
-    public FakeMcpServer(bool toolsOnly = false) => _toolsOnly = toolsOnly;
-
-    public string Url { get; private set; } = "";
-
-    public void Start()
-    {
-        var port = FreePort();
-        Url = $"http://127.0.0.1:{port}/mcp";
-        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        _listener.Start();
-        _ = Task.Run(() => LoopAsync(_stop.Token));
-    }
-
-    private static int FreePort()
-    {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        return port;
-    }
-
-    private async Task LoopAsync(CancellationToken ct)
-    {
-        while (!ct.IsCancellationRequested)
-        {
-            HttpListenerContext ctx;
-            try
-            {
-                ctx = await _listener.GetContextAsync().WaitAsync(ct);
-            }
-            catch (Exception) when (ct.IsCancellationRequested)
-            {
-                return;
-            }
-            _ = Task.Run(() => HandleAsync(ctx));
-        }
-    }
-
-    private async Task HandleAsync(HttpListenerContext ctx)
-    {
-        try
-        {
-            if (ctx.Request.HttpMethod != "POST")
-            {
-                // DELETE/GET (cleanup de sessão, standalone SSE) — aceita e encerra.
-                ctx.Response.StatusCode = ctx.Request.HttpMethod == "DELETE" ? 200 : 405;
-                ctx.Response.Close();
-                return;
-            }
-
-            string body;
-            using (var reader = new StreamReader(ctx.Request.InputStream, ctx.Request.ContentEncoding))
-            {
-                body = await reader.ReadToEndAsync();
-            }
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            var method = root.GetProperty("method").GetString() ?? "";
-
-            // Notificações (sem id) → 202 sem corpo.
-            if (!root.TryGetProperty("id", out var idProp))
-            {
-                ctx.Response.StatusCode = 202;
-                ctx.Response.Close();
-                return;
-            }
-
-            var response = new JsonObject
-            {
-                ["jsonrpc"] = "2.0",
-                ["id"] = JsonNode.Parse(idProp.GetRawText()),
-            };
-
-            if (ctx.Request.Headers["X-Token"] != "segredo")
-            {
-                response["error"] = new JsonObject { ["code"] = -32000, ["message"] = "unauthorized" };
-            }
-            else
-            {
-                switch (method)
-                {
-                    case "initialize":
-                        var caps = new JsonObject { ["tools"] = new JsonObject() };
-                        if (!_toolsOnly)
-                        {
-                            caps["resources"] = new JsonObject();
-                            caps["prompts"] = new JsonObject();
-                        }
-                        response["result"] = new JsonObject
-                        {
-                            ["protocolVersion"] = "2025-06-18",
-                            ["capabilities"] = caps,
-                            ["serverInfo"] = new JsonObject { ["name"] = "fake-mcp", ["version"] = "1.0" },
-                        };
-                        break;
-                    case "resources/list" when _toolsOnly:
-                    case "resources/read" when _toolsOnly:
-                    case "prompts/list" when _toolsOnly:
-                    case "prompts/get" when _toolsOnly:
-                        response["error"] = new JsonObject
-                        {
-                            ["code"] = -32601, ["message"] = "Method not found",
-                        };
-                        break;
-                    case "resources/list":
-                        response["result"] = new JsonObject
-                        {
-                            ["resources"] = new JsonArray
-                            {
-                                new JsonObject
-                                {
-                                    ["uri"] = "memo://alpha", ["name"] = "alpha",
-                                    ["mimeType"] = "text/plain",
-                                    ["description"] = "Nota alfa",
-                                },
-                            },
-                        };
-                        break;
-                    case "resources/read":
-                        var resourceUri = root.GetProperty("params").GetProperty("uri").GetString();
-                        response["result"] = new JsonObject
-                        {
-                            ["contents"] = new JsonArray
-                            {
-                                new JsonObject
-                                {
-                                    ["uri"] = resourceUri,
-                                    ["mimeType"] = "text/plain",
-                                    ["text"] = resourceUri == "memo://long"
-                                        ? new string('r', 4500)
-                                        : "conteudo-do-resource",
-                                },
-                            },
-                        };
-                        break;
-                    case "prompts/list":
-                        response["result"] = new JsonObject
-                        {
-                            ["prompts"] = new JsonArray
-                            {
-                                new JsonObject
-                                {
-                                    ["name"] = "revisao",
-                                    ["description"] = "Revisão guiada",
-                                    ["arguments"] = new JsonArray
-                                    {
-                                        new JsonObject
-                                        {
-                                            ["name"] = "arquivo",
-                                            ["description"] = "Alvo",
-                                            ["required"] = true,
-                                        },
-                                    },
-                                },
-                            },
-                        };
-                        break;
-                    case "prompts/get":
-                        var arg = root.GetProperty("params")
-                            .TryGetProperty("arguments", out var pa)
-                            && pa.TryGetProperty("arquivo", out var av)
-                            ? av.GetString()
-                            : "";
-                        response["result"] = new JsonObject
-                        {
-                            ["messages"] = new JsonArray
-                            {
-                                new JsonObject
-                                {
-                                    ["role"] = "user",
-                                    ["content"] = new JsonObject
-                                    {
-                                        ["type"] = "text",
-                                        ["text"] = $"revise:{arg}",
-                                    },
-                                },
-                            },
-                        };
-                        break;
-                    case "tools/list":
-                        response["result"] = new JsonObject
-                        {
-                            ["tools"] = new JsonArray
-                            {
-                                new JsonObject
-                                {
-                                    ["name"] = "echo",
-                                    ["description"] = "Repete o texto",
-                                    ["inputSchema"] = new JsonObject
-                                    {
-                                        ["type"] = "object",
-                                        ["properties"] = new JsonObject
-                                        {
-                                            ["msg"] = new JsonObject { ["type"] = "string" },
-                                        },
-                                        ["required"] = new JsonArray("msg"),
-                                    },
-                                },
-                                new JsonObject
-                                {
-                                    ["name"] = "boom",
-                                    ["description"] = "Sempre falha",
-                                    ["inputSchema"] = new JsonObject
-                                    {
-                                        ["type"] = "object", ["properties"] = new JsonObject(),
-                                    },
-                                },
-                                new JsonObject
-                                {
-                                    ["name"] = "long",
-                                    ["description"] = "Texto grande",
-                                    ["inputSchema"] = new JsonObject
-                                    {
-                                        ["type"] = "object", ["properties"] = new JsonObject(),
-                                    },
-                                },
-                            },
-                        };
-                        break;
-                    case "tools/call":
-                        response["result"] = CallTool(root.GetProperty("params"));
-                        break;
-                    default:
-                        response["error"] = new JsonObject
-                        {
-                            ["code"] = -32601, ["message"] = $"method {method} not found",
-                        };
-                        break;
-                }
-            }
-
-            var bytes = Encoding.UTF8.GetBytes(response.ToJsonString());
-            ctx.Response.ContentType = "application/json";
-            ctx.Response.ContentLength64 = bytes.Length;
-            await ctx.Response.OutputStream.WriteAsync(bytes);
-            ctx.Response.Close();
-        }
-        catch (HttpListenerException) { /* cliente desconectou — ignora */ }
-        catch (IOException) { /* cliente desconectou — ignora */ }
-        catch (ObjectDisposedException) { /* listener parou */ }
-    }
-
-    private static JsonObject CallTool(JsonElement p)
-    {
-        var name = p.GetProperty("name").GetString() ?? "";
-        var msg = p.TryGetProperty("arguments", out var args)
-            && args.TryGetProperty("msg", out var m)
-            ? m.GetString() ?? ""
-            : "";
-        var text = name switch
-        {
-            "echo" => $"echo:{msg}",
-            "boom" => "kaboom",
-            "long" => new string('x', 5000),
-            _ => "unknown tool",
-        };
-        return new JsonObject
-        {
-            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
-            ["isError"] = name == "boom",
-        };
-    }
-
-    public void Dispose()
-    {
-        _stop.Cancel();
-        _listener.Stop();
-        _listener.Close();
-        _stop.Dispose();
     }
 }

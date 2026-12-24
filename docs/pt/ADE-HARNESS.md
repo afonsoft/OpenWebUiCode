@@ -132,6 +132,20 @@ todas não retryable para a mesma invocation. Recusas de builtins sem causa
 comprovada e denials de sandbox/autonomous que ainda não carregam reason codes
 comprovados omitem `runtime.error` intencionalmente, em vez de inventar uma
 classificação.
+Blocos MCP de `tools/call` são normalizados antes de virar texto visível ao
+modelo: texto permanece texto; imagem/áudio e blobs embutidos viram
+placeholders compactos com tipo/MIME/contagem de bytes decodificados; resources
+embutidos de texto contribuem seu texto; `resource_link` preserva o URI porque
+ele é necessário para um `read_resource` posterior; blocos futuros ou
+desconhecidos viram placeholders apenas por tipo. Nenhum base64, data bytes ou
+JSON bruto de bloco não textual é exposto ao modelo. O resultado estruturado
+também recebe um objeto aditivo `mcp` com inventário bounded dos primeiros 64
+blocos (`type`, `mimeType` quando conhecido e tamanhos/contagens), mais
+`contentBlocksOmitted` para o restante. `structuredContent` é preservado
+exatamente quando serializa até 16 KiB; acima disso aparecem somente
+`structuredContentChars` e `structuredContentOmitted=true`. Esse inventário
+nunca copia texto, base64/data bytes, URIs, nomes/descriptions de resources,
+arguments ou secrets.
 `tools/call`/`read_resource` MCP e tools python compõem primeiro o texto
 final visível ao modelo e só então aplicam o cap de transporte de 4.000
 caracteres. O executor recebe contabilidade comprovada `true`/`false` e

@@ -1224,7 +1224,7 @@ public class AgentPolishTests
             .StartsWith($"mcp://{server.Id}/")).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(count, Is.EqualTo(3), "só as 3 tools reais do fake");
+            Assert.That(count, Is.EqualTo(4), "só as 4 tools reais do fake");
             Assert.That(tools.Any(t => t.Url!.EndsWith("/read_resource")), Is.False,
                 "sem resources → sem tool virtual");
         });
