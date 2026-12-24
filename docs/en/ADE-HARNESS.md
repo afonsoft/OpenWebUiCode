@@ -82,8 +82,9 @@ truncation metadata already proven by the runtime.
 `output.truncated` is tri-state: `true` when the transport/runtime proves
 truncation, `false` when it proves no truncation happened, and `null` with
 `truncationKnown=false` when the implementation does not know yet. Consumers
-must not treat `null` as false. When present in legacy metadata, `outputPath`,
-`totalLines`, and `totalBytes` are also mirrored under `runtime.output`;
+must not treat `null` as false. When present in legacy metadata, `outputHandle`,
+`totalLines`, and `totalBytes` are also mirrored under `runtime.output`; legacy
+`outputPath` values remain mirrored only for pre-existing historical payloads;
 `originalChars` appears when the pre-truncation size is known. Primitive/array
 results are preserved under `value` because the envelope requires an object.
 The `agentRuntime.unifiedEnvelope` flag (global or
@@ -142,6 +143,17 @@ because structural truncation means omitted data rather than proof that the
 returned text is already size-bounded. The additive `partialResult=true`
 marker identifies that contract internally; it carries no content and does
 not change authorization or legacy text.
+
+When the central line/byte budget cuts output, the marker and structured
+metadata expose an opaque `outputHandle` (`tool-output://` followed by 32
+lowercase hexadecimal characters), never an absolute filesystem path. A
+minimal ownership sidecar binds the artifact to owner user, chat when known,
+run, tool, creation time, and expiry time; it never stores output content,
+arguments, commands, URLs, or secrets. `file_read` resolves the handle only
+for the owning user and, when chat scope exists, the same chat; a later run in
+that chat may continue the output. Historical absolute paths under the managed
+output directory remain readable during the seven-day retention window, and
+cleanup deletes each output artifact together with its ownership sidecar.
 
 `shell_exec` (persistent and one-shot), `code_interpreter`, and `fetch_url`
 also propagate additive `originalOutputChars` metadata when their own output

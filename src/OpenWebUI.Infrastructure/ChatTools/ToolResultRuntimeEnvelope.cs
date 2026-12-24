@@ -68,6 +68,7 @@ public static class ToolResultRuntimeEnvelope
         }
 
         CopyString(node, outputInfo, "outputPath");
+        CopyString(node, outputInfo, "outputHandle");
         CopyInteger(node, outputInfo, "totalLines");
         CopyInteger(node, outputInfo, "totalBytes");
         var runtime = new JsonObject

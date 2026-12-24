@@ -50,19 +50,23 @@ public class ToolOutputServiceTests
 
     private string OutputDir => Path.Join(_root, "data", "tool-output");
 
+    private static ToolOutputOwnerScope Owner(
+        string user = "u1", string? chat = "c1", string? run = "r1") =>
+        new(user, chat, run);
+
     [Test]
     public async Task Bound_OutputPequeno_PassaIntacto()
     {
         var service = NewService();
         var text = string.Join('\n', Enumerable.Range(1, 30).Select(i => $"linha {i}"));
 
-        var bound = await service.BoundAsync(text, "file_grep");
+        var bound = await service.BoundAsync(text, "file_grep", Owner());
 
         Assert.Multiple(() =>
         {
             Assert.That(bound.Truncated, Is.False);
             Assert.That(bound.Text, Is.EqualTo(text));
-            Assert.That(bound.OutputPath, Is.Null);
+            Assert.That(bound.OutputHandle, Is.Null);
         });
         Assert.That(Directory.Exists(OutputDir), Is.False);
     }
@@ -74,21 +78,24 @@ public class ToolOutputServiceTests
         var text = string.Join('\n',
             Enumerable.Range(1, 5000).Select(i => $"linha-{i:D5}"));
 
-        var bound = await service.BoundAsync(text, "file_grep");
+        var bound = await service.BoundAsync(text, "file_grep", Owner());
 
         Assert.Multiple(() =>
         {
             Assert.That(bound.Truncated, Is.True);
-            Assert.That(bound.OutputPath, Is.Not.Null);
+            Assert.That(bound.OutputHandle, Does.Match(@"^tool-output://[0-9a-f]{32}$"));
             Assert.That(bound.TotalLines, Is.EqualTo(5000));
             Assert.That(bound.Text, Does.Contain("linha-00001"));          // head
             Assert.That(bound.Text, Does.Contain("linha-05000"));          // tail
             Assert.That(bound.Text, Does.Not.Contain("linha-03000"));      // meio omitido
-            Assert.That(bound.Text, Does.Contain("output completo:"));
+            Assert.That(bound.Text, Does.Contain("output completo: tool-output://"));
+            Assert.That(bound.Text, Does.Not.Contain(_root));
             Assert.That(bound.Text.Split('\n').Length, Is.LessThan(2100));
         });
 
-        var full = await File.ReadAllTextAsync(bound.OutputPath!);
+        var resolved = await service.TryResolveHandleAsync(bound.OutputHandle, Owner());
+        Assert.That(resolved, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(resolved!);
         Assert.That(full, Does.Contain("linha-03000"));
         Assert.That(full.Split('\n'), Has.Length.EqualTo(5000));
     }
@@ -106,7 +113,7 @@ public class ToolOutputServiceTests
 
         var text = string.Join('\n',
             Enumerable.Range(1, 200).Select(i => new string('x', 100)));
-        var bound = await service.BoundAsync(text, "shell_exec");
+        var bound = await service.BoundAsync(text, "shell_exec", Owner());
 
         Assert.Multiple(() =>
         {
@@ -123,14 +130,136 @@ public class ToolOutputServiceTests
         var text = string.Join('\n',
             Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5} {secret}"));
 
-        var bound = await service.BoundAsync(text, "shell_exec");
+        var bound = await service.BoundAsync(text, "shell_exec", Owner());
 
-        Assert.That(bound.OutputPath, Is.Not.Null);
-        var full = await File.ReadAllTextAsync(bound.OutputPath!);
+        Assert.That(bound.OutputHandle, Is.Not.Null);
+        var resolved = await service.TryResolveHandleAsync(bound.OutputHandle, Owner());
+        Assert.That(resolved, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(resolved!);
+        var sidecar = await File.ReadAllTextAsync(
+            Path.ChangeExtension(resolved!, ".json"));
         Assert.Multiple(() =>
         {
             Assert.That(full, Does.Not.Contain(secret));
             Assert.That(full, Does.Contain("[REDACTED_SECRET]"));
+            Assert.That(sidecar, Does.Not.Contain(secret));
+            Assert.That(sidecar, Does.Not.Contain("linha-03000"));
+            Assert.That(sidecar, Does.Not.Contain(_root));
+        });
+    }
+
+    /// <summary>Covers RF-001 edge: falha de escrita cai no fallback sem vazar path.</summary>
+    [Test]
+    public async Task Bound_FalhaEscrita_FallbackSemHandleOuPath()
+    {
+        Directory.CreateDirectory(Path.Join(_root, "data"));
+        await File.WriteAllTextAsync(
+            Path.Join(_root, "data", "tool-output"), "não é diretório");
+        var service = NewService();
+        var text = string.Join('\n',
+            Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
+
+        var bound = await service.BoundAsync(text, "shell_exec", Owner());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bound.Truncated, Is.True);
+            Assert.That(bound.OutputHandle, Is.Null);
+            Assert.That(bound.Text, Does.Contain("output excedeu o limite"));
+            Assert.That(bound.Text, Does.Not.Contain("output completo:"));
+            Assert.That(bound.Text, Does.Not.Contain(_root));
+        });
+    }
+
+    /// <summary>Covers RF-002/AC-03/AC-04: handles novos preservam user/chat sem prender à run.</summary>
+    [Test]
+    public async Task TryResolveHandle_EscopoCorreto_DonoErradoFalhaFechado()
+    {
+        var service = NewService();
+        var text = string.Join('\n',
+            Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
+        var bound = await service.BoundAsync(text, "shell_exec", Owner(run: "r-origem"));
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(run: "r-depois")), Is.Not.Null);
+            Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(user: "u2")), Is.Null);
+            Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(chat: "c2")), Is.Null);
+            Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(chat: null)), Is.Null);
+            Assert.That(await service.TryResolveHandleAsync("tool-output://00000000000000000000000000000000", Owner()), Is.Null);
+            Assert.That(await service.TryResolveHandleAsync("tool-output://nao-e-guid", Owner()), Is.Null);
+            Assert.That(await service.TryResolveHandleAsync(null, Owner()), Is.Null);
+        });
+
+        var semChat = await service.BoundAsync(
+            text, "shell_exec", Owner(chat: null, run: null));
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await service.TryResolveHandleAsync(
+                semChat.OutputHandle, Owner(chat: null, run: null)), Is.Not.Null);
+            Assert.That(await service.TryResolveHandleAsync(
+                semChat.OutputHandle, Owner(user: "u2", chat: null, run: null)), Is.Null);
+        });
+    }
+
+    /// <summary>Covers RF-002/AC-05: sidecar ausente ou corrompido fecha o handle.</summary>
+    [Test]
+    public async Task TryResolveHandle_SemSidecarValido_FalhaFechado()
+    {
+        var service = NewService();
+        var text = string.Join('\n',
+            Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
+        var bound = await service.BoundAsync(text, "shell_exec", Owner());
+        var resolved = await service.TryResolveHandleAsync(bound.OutputHandle, Owner());
+        Assert.That(resolved, Is.Not.Null);
+        var sidecar = Path.ChangeExtension(resolved!, ".json");
+        File.Delete(sidecar);
+
+        Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner()), Is.Null);
+
+        var corrompido = await service.BoundAsync(text, "shell_exec", Owner());
+        var resolvidoCorrompido = await service.TryResolveHandleAsync(
+            corrompido.OutputHandle, Owner());
+        Assert.That(resolvidoCorrompido, Is.Not.Null);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(resolvidoCorrompido!, ".json"), "not-json");
+        Assert.That(await service.TryResolveHandleAsync(corrompido.OutputHandle, Owner()), Is.Null);
+
+        var expirado = await service.BoundAsync(text, "shell_exec", Owner());
+        var resolvidoExpirado = await service.TryResolveHandleAsync(
+            expirado.OutputHandle, Owner());
+        Assert.That(resolvidoExpirado, Is.Not.Null);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(resolvidoExpirado!, ".json"),
+            """{"UserId":"u1","ChatId":"c1","RunId":"r1","ToolName":"shell_exec","CreatedAtUtc":"2020-01-01T00:00:00+00:00","ExpiresAtUtc":"2020-01-02T00:00:00+00:00"}""");
+        Assert.That(await service.TryResolveHandleAsync(expirado.OutputHandle, Owner()), Is.Null);
+    }
+
+    /// <summary>Covers RF-004/AC-07: output e sidecar expirados saem juntos.</summary>
+    [Test]
+    public async Task Cleanup_OutputExpirado_RemoveSidecarJunto()
+    {
+        var service = NewService();
+        var text = string.Join('\n',
+            Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
+        var bound = await service.BoundAsync(text, "shell_exec", Owner());
+        var resolved = await service.TryResolveHandleAsync(bound.OutputHandle, Owner());
+        Assert.That(resolved, Is.Not.Null);
+        var sidecar = Path.ChangeExtension(resolved!, ".json");
+        var orphanSidecar = Path.Join(OutputDir, "tool_orphan.json");
+        await File.WriteAllTextAsync(orphanSidecar, "{}");
+        var expired = DateTime.UtcNow.AddDays(-8);
+        File.SetLastWriteTimeUtc(resolved!, expired);
+        File.SetLastWriteTimeUtc(sidecar, expired);
+
+        var removed = await service.CleanupAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed, Is.EqualTo(3));
+            Assert.That(File.Exists(resolved!), Is.False);
+            Assert.That(File.Exists(sidecar), Is.False);
+            Assert.That(File.Exists(orphanSidecar), Is.False);
         });
     }
 

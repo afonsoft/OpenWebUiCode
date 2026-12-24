@@ -4171,7 +4171,7 @@ public class BuiltinToolsTests
     }
 
     [Test]
-    public async Task Executor_OutputGrande_BoundComPathGerenciado()
+    public async Task Executor_OutputGrande_BoundComHandleOpaco()
     {
         using var db = NewDb();
         var registry = new BuiltinToolRegistry(
@@ -4204,8 +4204,21 @@ public class BuiltinToolsTests
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("totalLines").GetInt32(), Is.EqualTo(5000));
             Assert.That(meta.GetProperty("totalBytes").GetInt32(), Is.GreaterThan(0));
-            Assert.That(meta.GetProperty("outputPath").GetString(), Does.Contain("tool-output"));
-            Assert.That(File.Exists(meta.GetProperty("outputPath").GetString()), Is.True);
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match(@"^tool-output://[0-9a-f]{32}$"));
+            Assert.That(meta.TryGetProperty("outputPath", out _), Is.False);
+            Assert.That(outcome.Text, Does.Not.Contain(_root));
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-big", "builtin_big_output", "success", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        var runtimeOutput = envelope.GetProperty("runtime").GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtimeOutput.GetProperty("outputHandle").GetString(),
+                Is.EqualTo(meta.GetProperty("outputHandle").GetString()));
+            Assert.That(runtimeOutput.TryGetProperty("outputPath", out _), Is.False);
         });
     }
 
@@ -4273,6 +4286,55 @@ public class BuiltinToolsTests
         }
     }
 
+    /// <summary>Covers RF-002/AC-03/AC-04: file_read resolve handle só no escopo dono.</summary>
+    [Test]
+    public async Task FileRead_OutputHandle_ExigeDonoEChat()
+    {
+        using var db = NewDb();
+        var outputs = new ToolOutputService(
+            new ConfigService(db, TestCache.Create()),
+            new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var text = string.Join('\n',
+            Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
+        var bound = await outputs.BoundAsync(
+            text, "shell_exec", new ToolOutputOwnerScope("u1", "c1", "r-origem"));
+        Assert.That(bound.OutputHandle, Is.Not.Null);
+        var args = Args($"{{\"path\":\"{bound.OutputHandle}\",\"limit\":5}}");
+
+        var owner = await NewFileRead().ExecuteAsync(args, Ctx(), CancellationToken.None);
+        var laterRun = await NewFileRead().ExecuteAsync(
+            args, Ctx() with { RunId = "r-depois" }, CancellationToken.None);
+        var otherUser = await NewFileRead().ExecuteAsync(
+            args, Ctx() with { UserId = "u2" }, CancellationToken.None);
+        var otherChat = await NewFileRead().ExecuteAsync(
+            args, Ctx() with { ChatId = "c2" }, CancellationToken.None);
+        var batchArgs = Args(
+            $"{{\"paths\":[{{\"path\":\"{bound.OutputHandle}\",\"limit\":2}}]}}");
+        var batch = await NewFileRead().ExecuteAsync(
+            batchArgs, Ctx(), CancellationToken.None);
+        var malformed = await NewFileRead().ExecuteAsync(
+            Args("""{"path":"tool-output://nao-e-guid"}"""),
+            Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(owner.Text, Does.Contain("linha-00001"));
+            Assert.That(laterRun.Text, Does.Contain("linha-00001"));
+            Assert.That(batch.Text, Does.Contain("linha-00001"));
+            Assert.That(malformed.Text, Does.Contain("Handle de output inválido"));
+            Assert.That(malformed.Text, Does.Not.Contain(_root));
+            Assert.That(otherUser.Text, Does.Contain("Handle de output inválido"));
+            Assert.That(otherChat.Text, Does.Contain("Handle de output inválido"));
+            Assert.That(owner.Text, Does.Not.Contain(_root));
+            Assert.That(laterRun.Text, Does.Not.Contain(_root));
+            Assert.That(batch.Text, Does.Not.Contain(_root));
+            Assert.That(otherUser.Text, Does.Not.Contain(_root));
+            Assert.That(otherChat.Text, Does.Not.Contain(_root));
+        });
+    }
+
     [Test]
     public async Task FileRead_LotePropagaTruncamentoDosItens()
     {
@@ -4320,8 +4382,9 @@ public class BuiltinToolsTests
             Assert.That(outcome.Text, Does.Contain("output completo:"));
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.Result!.Value.GetProperty("truncated").GetBoolean(), Is.True);
-            Assert.That(outcome.Result.Value.GetProperty("outputPath").GetString(),
-                Does.Contain("tool-output"));
+            Assert.That(outcome.Result.Value.GetProperty("outputHandle").GetString(),
+                Does.Match(@"^tool-output://"));
+            Assert.That(outcome.Result.Value.TryGetProperty("outputPath", out _), Is.False);
         });
     }
 
