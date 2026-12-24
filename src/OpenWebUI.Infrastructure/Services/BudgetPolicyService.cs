@@ -195,36 +195,40 @@ public sealed class BudgetPolicyService(
         }
     }
 
-    /// <summary>Lookup de metadata de custo por id/nome/base/alias, com
-    /// variant stripping antes da resolução.</summary>
+    /// <summary>Lookup de metadata de custo por id/nome/alias/base, com
+    /// variant stripping antes da resolução. Id/nome preservam o pricing
+    /// legado; aliases executáveis têm precedência sobre o fallback fraco
+    /// por <c>BaseModelId</c>.</summary>
     private async Task<string?> FindCostMetaJsonAsync(
         string modelId, string? userId, CancellationToken ct)
     {
-        var (baseRef, _) = ModelVariantService.Split(modelId);
+        var (baseRef, variantId) = ModelVariantService.Split(modelId);
+        var lookupRef = variantId is null ? modelId : baseRef;
         var visible = db.ModelEntries.AsNoTracking()
             .Where(m => userId == null || m.UserId == userId || m.UserId == "public");
-        var direct = await visible
-            .Where(m => m.Id == modelId || m.Name == modelId || m.BaseModelId == modelId
-                || m.Id == baseRef || m.Name == baseRef || m.BaseModelId == baseRef)
+        var rows = await visible
+            .Where(m => m.Id == lookupRef || m.Name == lookupRef
+                || m.BaseModelId == lookupRef)
             .Select(m => new
             {
                 m.Id, m.Name, m.BaseModelId, m.MetaJson,
             })
             .ToListAsync(ct);
-        var directRow = direct
-            .OrderBy(m => m.Id == modelId || m.Name == modelId || m.BaseModelId == modelId ? 0 : 1)
-            .FirstOrDefault();
-        if (directRow is not null)
+        var identityRow = rows.FirstOrDefault(m =>
+            m.Id == lookupRef || m.Name == lookupRef);
+        if (identityRow is not null)
         {
-            return directRow.MetaJson;
+            return identityRow.MetaJson;
         }
 
         var aliases = await visible
             .Where(m => m.IsActive && m.MetaJson != null)
             .Select(m => m.MetaJson)
             .ToListAsync(ct);
-        return aliases.FirstOrDefault(meta =>
-            ModelVariantService.MatchesAlias(meta, baseRef));
+        var aliasMeta = aliases.FirstOrDefault(meta =>
+            ModelVariantService.MatchesAlias(meta, lookupRef));
+        return aliasMeta ?? rows.FirstOrDefault(m =>
+            m.BaseModelId == lookupRef)?.MetaJson;
     }
 
     /// <summary>

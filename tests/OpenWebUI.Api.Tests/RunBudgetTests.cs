@@ -478,6 +478,36 @@ public class RunBudgetTests
         });
     }
 
+    // Covers RF-004: alias resolvível tem precedência sobre metadata de
+    // pricing por BaseModelId — senão a folha executada e o custo cobrado
+    // poderiam ser de modelos diferentes.
+    [Test]
+    public async Task ModelCostRates_AliasTemPrecedenciaSobreBaseModelId()
+    {
+        await using var db = CreateContext();
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "pricing", UserId = "u1", BaseModelId = "flagship",
+            MetaJson = """{"cost":{"input":1,"output":1}}""",
+        });
+        db.ModelEntries.Add(new ModelEntry
+        {
+            Id = "custom-alias", UserId = "u1",
+            MetaJson = """{"aliases":["flagship"],"cost":{"input":30,"output":60}}""",
+        });
+        await db.SaveChangesAsync();
+
+        var rates = await Budgets(db).ModelCostRatesAsync(
+            "flagship#high", "u1", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rates, Is.Not.Null);
+            Assert.That(rates!.Value.Input, Is.EqualTo(30));
+            Assert.That(rates.Value.Output, Is.EqualTo(60));
+        });
+    }
+
     // Covers RF-004: o gate com tier herdado enxerga o custo do base de
     // model#effort — override não pode atravessar o teto como desconhecido.
     [Test]
