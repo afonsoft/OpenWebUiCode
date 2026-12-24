@@ -1553,9 +1553,22 @@ public static class ChatPipeline
             : ToolGateDecision.Allow;
     }
 
+    /// <summary>Outcome terminal seguro de cancelamento: metadata estruturada
+    /// sem mensagem de exceção, argumentos, comando, URL ou conteúdo sensível.</summary>
+    private static ToolExecutionOutcome CancelledToolOutcome() => new(
+        "Erro: execução cancelada.",
+        Result: JsonSerializer.SerializeToElement(new
+        {
+            errorCode = "tool_cancelled",
+            errorRetryable = false,
+        }),
+        OutputTruncated: false,
+        CancellationRequested: true);
+
     /// <summary>Execução de uma call: deny/shortcut do gate, cap de
     /// concorrência e retry com backoff (tools mutáveis não repetem —
-    /// Devin Review PR#458). Exceção aqui nunca escapa e derruba a run.</summary>
+    /// Devin Review PR#458). Cancelamento da run vira outcome terminal da
+    /// invocação; a propagação do cancelamento acontece após a publicação.</summary>
     private static async Task<ToolExecutionOutcome> ExecuteCallAsync(
         ProviderToolCall call, ToolGateDecision gate, SemaphoreSlim? cap,
         ToolCallLoopCtx ctx, CancellationToken ct)
@@ -1579,7 +1592,14 @@ public static class ChatPipeline
         }
         if (cap is not null)
         {
-            await cap.WaitAsync(ct);
+            try
+            {
+                await cap.WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return CancelledToolOutcome();
+            }
         }
         try
         {
@@ -1613,6 +1633,10 @@ public static class ChatPipeline
                             invocationContext, ct),
                         call.Name, ctx, ct);
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return CancelledToolOutcome();
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     lastError = ex;
@@ -1621,8 +1645,15 @@ public static class ChatPipeline
                         call.Name, attempt, maxAttempts);
                     if (attempt < maxAttempts)
                     {
-                        await Task.Delay(
-                            TimeSpan.FromMilliseconds(500 * attempt), ct);
+                        try
+                        {
+                            await Task.Delay(
+                                TimeSpan.FromMilliseconds(500 * attempt), ct);
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            return CancelledToolOutcome();
+                        }
                     }
                 }
             }
@@ -1717,11 +1748,13 @@ public static class ChatPipeline
         var publishedResult = outcome.Result;
         if (unifiedEnvelope)
         {
-            var status = denied
-                ? "denied"
-                : output.StartsWith("Erro", StringComparison.OrdinalIgnoreCase)
-                    ? "error"
-                    : "success";
+            var status = outcome.CancellationRequested
+                ? "cancelled"
+                : denied
+                    ? "denied"
+                    : output.StartsWith("Erro", StringComparison.OrdinalIgnoreCase)
+                        ? "error"
+                        : "success";
             publishedResult = ToolResultRuntimeEnvelope.Apply(
                 outcome.Result, CanonicalizeToolInvocationId(call.InvocationId), call.Name, status,
                 (long)Math.Max(0, elapsed.TotalMilliseconds), output,
@@ -1837,8 +1870,13 @@ public static class ChatPipeline
             var outcome = await ExecuteCallAsync(
                 call, gate, null, ctx, ct);
             callSw.Stop();
+            var publicationCt = ct.IsCancellationRequested
+                ? CancellationToken.None
+                : ct;
             await PublishCallResultAsync(
-                ctx, call, gate, outcome, callSw.Elapsed, repairedIds, ct);
+                ctx, call, gate, outcome, callSw.Elapsed, repairedIds,
+                publicationCt);
+            ct.ThrowIfCancellationRequested();
             k = Math.Max(k + 1, end);
         }
     }
@@ -1878,12 +1916,16 @@ public static class ChatPipeline
                 }
                 elapsed[g] = callSw.Elapsed;
             }));
+        var publicationCt = ct.IsCancellationRequested
+            ? CancellationToken.None
+            : ct;
         for (var g = 0; g < count; g++)
         {
             await PublishCallResultAsync(
                 ctx, calls[start + g], gates[g], outcomes[g], elapsed[g],
-                repairedIds, ct);
+                repairedIds, publicationCt);
         }
+        ct.ThrowIfCancellationRequested();
         log?.LogInformation(
             "Batch paralelo: {Count} tools em {Elapsed}ms.",
             count, groupSw.ElapsedMilliseconds);

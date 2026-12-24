@@ -12,11 +12,13 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <param name="Result">Payload estruturado opcional para renderização no cliente.</param>
 /// <param name="OutputTruncated">Truncamento comprovado do output; null quando o transporte ainda não informa.</param>
 /// <param name="OriginalOutputChars">Tamanho original em chars quando um corte conhecido foi aplicado.</param>
+/// <param name="CancellationRequested">A execução terminou porque o token da run foi cancelado.</param>
 public sealed record ToolExecutionOutcome(
     string Text,
     JsonElement? Result = null,
     bool? OutputTruncated = null,
-    int? OriginalOutputChars = null);
+    int? OriginalOutputChars = null,
+    bool CancellationRequested = false);
 
 /// <summary>
 /// Executa tools registradas via HTTP POST server-side (URL nunca exposta
@@ -217,7 +219,8 @@ public class ToolExecutor(
             applyLegacyOutputCap: !useCentralOutputPolicy);
         return await ApplyTransportOutputPolicyAsync(
             httpOutcome.Text, httpOutcome.Result, httpOutcome.OutputTruncated is true,
-            httpOutcome.OriginalOutputChars, functionName, builtinContext, ct);
+            httpOutcome.OriginalOutputChars, functionName, builtinContext, ct,
+            httpOutcome.CancellationRequested);
     }
 
     /// <summary>
@@ -228,12 +231,14 @@ public class ToolExecutor(
     private async Task<ToolExecutionOutcome> ApplyTransportOutputPolicyAsync(
         string text, JsonElement? result, bool outputTruncated,
         int? originalOutputChars, string functionName,
-        BuiltinToolContext? builtinContext, CancellationToken ct)
+        BuiltinToolContext? builtinContext, CancellationToken ct,
+        bool cancellationRequested = false)
     {
-        if (toolOutputs is null || builtinContext is null)
+        if (cancellationRequested || toolOutputs is null || builtinContext is null)
         {
             return new(text, result, outputTruncated,
-                outputTruncated ? originalOutputChars : null);
+                outputTruncated ? originalOutputChars : null,
+                CancellationRequested: cancellationRequested);
         }
 
         var preBoundChars = text.Length;
@@ -245,14 +250,16 @@ public class ToolExecutor(
         if (!bound.Truncated)
         {
             return new(text, result, outputTruncated,
-                outputTruncated ? originalOutputChars : null);
+                outputTruncated ? originalOutputChars : null,
+                CancellationRequested: cancellationRequested);
         }
 
         return new(
             bound.Text,
             WithBoundMetadata(result, bound),
             OutputTruncated: true,
-            OriginalOutputChars: preBoundChars);
+            OriginalOutputChars: preBoundChars,
+            CancellationRequested: cancellationRequested);
     }
 
     /// <summary>Caminho built-in: executa via
@@ -416,9 +423,14 @@ public class ToolExecutor(
                 code = "tool_timeout";
             }
             var retryable = code is "tool_timeout" or "tool_upstream_error";
-            return new($"Erro ao executar tool '{functionName}': {ex.Message}",
+            var cancelled = code is "tool_cancelled";
+            return new(
+                cancelled
+                    ? "Erro: execução cancelada."
+                    : $"Erro ao executar tool '{functionName}': {ex.Message}",
                 Result: ErrorMetadata(code, retryable),
-                OutputTruncated: false);
+                OutputTruncated: false,
+                CancellationRequested: cancelled);
         }
     }
 

@@ -110,7 +110,8 @@ public sealed class OpenTelemetryRunObserver : IAgentRunObserver
         }
 
         var outcome = BoolProperty(doc.RootElement, "denied") == true
-            ? "denied" : "completed";
+            ? "denied"
+            : IsCancelledToolResult(doc.RootElement) ? "cancelled" : "completed";
         var elapsed = ElapsedSeconds(observation.StartedTimestamp);
         observation.Activity?.SetTag("outcome", outcome);
         observation.Activity?.Stop();
@@ -156,6 +157,23 @@ public sealed class OpenTelemetryRunObserver : IAgentRunObserver
         var permissionDecision = StringProperty(doc.RootElement, "decision")
             ?? e.Type[e.Type.LastIndexOf('.')..].TrimStart('.');
         AgentTelemetry.RecordSecurityEvent("permission", permissionDecision);
+    }
+
+    private static bool IsCancelledToolResult(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("result", out var result)
+            || result.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+        if (StringProperty(result, "errorCode") is "tool_cancelled")
+        {
+            return true;
+        }
+        return result.TryGetProperty("runtime", out var runtime)
+            && runtime.ValueKind == JsonValueKind.Object
+            && StringProperty(runtime, "status") is "cancelled";
     }
 
     private static string? StringProperty(JsonElement root, string name) =>

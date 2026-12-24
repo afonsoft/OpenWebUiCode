@@ -151,6 +151,19 @@ override), all non-retryable for the same invocation. Builtin refusals
 without a proven cause and sandbox/autonomous denials that do not yet carry
 proven reason codes intentionally omit `runtime.error` rather than inventing a
 classification.
+
+When the run token cancels invocations already in flight, the loop drains only
+the current group before propagating cancellation: every scheduled invocation
+receives its own terminal outcome, including an invocation still waiting for
+the parallelism cap; calls in later groups never receive fabricated outcomes.
+The cancellation outcome is non-retryable, uses `errorCode=tool_cancelled` and,
+with the unified envelope enabled, `runtime.status=cancelled`; publication of
+that terminal outcome uses a boundary tolerant to the already-cancelled token
+and then the run continues shutting down as cancelled. OTel telemetry preserves
+the `cancelled` outcome on the tool span (metrics normalize it to the controlled
+`stopped` bucket). This metadata remains structural: it does not copy the
+exception message, arguments, commands, URLs, output, raw paths, or secrets.
+
 MCP `tools/call` blocks are normalized before becoming model-visible text:
 text remains text; image/audio and embedded blobs become compact placeholders
 with type/MIME/decoded byte count; embedded text resources contribute their
