@@ -178,14 +178,15 @@ public class ToolExecutor(
                 OutputTruncated: false);
         }
 
+        var useCentralOutputPolicy = toolOutputs is not null && builtinContext is not null;
         if (!string.IsNullOrWhiteSpace(tool.Code))
         {
-            var python = await pythonExecutor.ExecuteDetailedAsync(
-                tool, functionName, argumentsJson, ct);
-            return new(python.Text,
-                Result: OutcomeErrorMetadata(python),
-                OutputTruncated: python.OutputTruncated,
-                OriginalOutputChars: python.OriginalOutputChars);
+            var python = await pythonExecutor.ExecuteDetailedCoreAsync(
+                tool, functionName, argumentsJson,
+                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct);
+            return await ApplyTransportOutputPolicyAsync(
+                python.Text, OutcomeErrorMetadata(python), python.OutputTruncated,
+                python.OriginalOutputChars, functionName, builtinContext, ct);
         }
 
         if (McpClientService.ParseVirtualUrl(tool.Url) is { } mcpTarget)
@@ -197,12 +198,12 @@ public class ToolExecutor(
                     Result: ErrorMetadata("mcp_server_missing", retryable: false),
                     OutputTruncated: false);
             }
-            var mcpOutcome = await mcp.CallToolDetailedAsync(
-                server, mcpTarget.ToolName, argumentsJson, ct);
-            return new(mcpOutcome.Text,
-                Result: OutcomeErrorMetadata(mcpOutcome),
-                OutputTruncated: mcpOutcome.OutputTruncated,
-                OriginalOutputChars: mcpOutcome.OriginalOutputChars);
+            var mcpOutcome = await mcp.CallToolDetailedCoreAsync(
+                server, mcpTarget.ToolName, argumentsJson,
+                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct);
+            return await ApplyTransportOutputPolicyAsync(
+                mcpOutcome.Text, OutcomeErrorMetadata(mcpOutcome), mcpOutcome.OutputTruncated,
+                mcpOutcome.OriginalOutputChars, functionName, builtinContext, ct);
         }
 
         if (tool.Url.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase))
@@ -211,7 +212,47 @@ public class ToolExecutor(
                 tool, functionName, argumentsJson, builtinContext, ct);
         }
 
-        return await PostHttpAsync(tool, functionName, argumentsJson, ct);
+        var httpOutcome = await PostHttpAsync(
+            tool, functionName, argumentsJson, ct,
+            applyLegacyOutputCap: !useCentralOutputPolicy);
+        return await ApplyTransportOutputPolicyAsync(
+            httpOutcome.Text, httpOutcome.Result, httpOutcome.OutputTruncated is true,
+            httpOutcome.OriginalOutputChars, functionName, builtinContext, ct);
+    }
+
+    /// <summary>
+    /// Aplica a política central de output aos transportes quando há dono de
+    /// execução. Sem esse caminho, o texto já chegou com o fallback legado de
+    /// 4000 chars aplicado pelo transporte.
+    /// </summary>
+    private async Task<ToolExecutionOutcome> ApplyTransportOutputPolicyAsync(
+        string text, JsonElement? result, bool outputTruncated,
+        int? originalOutputChars, string functionName,
+        BuiltinToolContext? builtinContext, CancellationToken ct)
+    {
+        if (toolOutputs is null || builtinContext is null)
+        {
+            return new(text, result, outputTruncated,
+                outputTruncated ? originalOutputChars : null);
+        }
+
+        var preBoundChars = text.Length;
+        var bound = await toolOutputs.BoundAsync(
+            text, functionName,
+            new ToolOutputOwnerScope(
+                builtinContext.UserId, builtinContext.ChatId, builtinContext.RunId),
+            ct);
+        if (!bound.Truncated)
+        {
+            return new(text, result, outputTruncated,
+                outputTruncated ? originalOutputChars : null);
+        }
+
+        return new(
+            bound.Text,
+            WithBoundMetadata(result, bound),
+            OutputTruncated: true,
+            OriginalOutputChars: preBoundChars);
     }
 
     /// <summary>Caminho built-in: executa via
@@ -335,7 +376,7 @@ public class ToolExecutor(
     /// modelo, nunca exceção.</summary>
     private async Task<ToolExecutionOutcome> PostHttpAsync(
         Tool tool, string functionName, string argumentsJson,
-        CancellationToken ct)
+        CancellationToken ct, bool applyLegacyOutputCap = true)
     {
         try
         {
@@ -353,7 +394,7 @@ public class ToolExecutor(
                     Result: ErrorMetadata("tool_upstream_error", retryable),
                     OutputTruncated: false);
             }
-            var truncated = body.Length > MaxOutputChars;
+            var truncated = applyLegacyOutputCap && body.Length > MaxOutputChars;
             return new(
                 truncated ? body[..MaxOutputChars] : body,
                 OutputTruncated: truncated,

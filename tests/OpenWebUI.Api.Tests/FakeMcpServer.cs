@@ -321,6 +321,23 @@ internal sealed class FakeMcpServer : IDisposable
                 };
             }
 
+            if (mode == "large_structured")
+            {
+                return new JsonObject
+                {
+                    ["content"] = new JsonArray
+                    {
+                        new JsonObject { ["type"] = "text", ["text"] = new string('s', 5000) },
+                    },
+                    ["structuredContent"] = new JsonObject
+                    {
+                        ["answer"] = "estruturado",
+                        ["count"] = 1,
+                    },
+                    ["isError"] = false,
+                };
+            }
+
             if (mode == "invalid_base64")
             {
                 return new JsonObject
@@ -413,7 +430,7 @@ internal sealed class FakeMcpServer : IDisposable
         var text = name switch
         {
             "echo" => $"echo:{msg}",
-            "boom" => "kaboom",
+            "boom" => msg == "long" ? new string('e', 5000) : "kaboom",
             "long" => new string('x', 5000),
             _ => "unknown tool",
         };
