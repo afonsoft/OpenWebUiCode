@@ -3,7 +3,9 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -16,34 +18,40 @@ namespace OpenWebUI.Api.Tests;
 /// (SPEC-20261224-tool-contract-inventory). Não executa as tools reais —
 /// apenas inspeciona metadata/specs para cobrir RF-001…RF-003 sem efeitos.
 /// </summary>
-[TestFixture, IsolateEnvironment, NonParallelizable]
+[TestFixture, NonParallelizable]
 public sealed class ToolContractInventoryTests
 {
     private static readonly Regex NomeValido = new(
         "^[a-z0-9_]+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
 
-    private IDisposable _db = null!;
     private WebApplicationFactory<Program> _factory = null!;
-    private string _dataRoot = null!;
+    private string _contentRoot = null!;
+    private string _dbPath = null!;
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        _dataRoot = Path.Join(Path.GetTempPath(), $"owui-contract-data-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_dataRoot);
-        Environment.SetEnvironmentVariable("DATA_ROOT", _dataRoot);
-        _db = TestInfra.UseDb("tool-contract-inventory");
-        _factory = new WebApplicationFactory<Program>();
+        _contentRoot = Path.Join(Path.GetTempPath(), $"owui-contract-host-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_contentRoot);
+        _dbPath = TestInfra.NewDbPath("tool-contract-inventory");
+        _factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder
+                .UseContentRoot(_contentRoot)
+                .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                    new Dictionary<string, string?>
+                    {
+                        ["ConnectionStrings:Default"] = $"Data Source={_dbPath}",
+                    })));
     }
 
     [OneTimeTearDown]
     public void OneTimeTearDown()
     {
         _factory.Dispose();
-        _db.Dispose();
+        TestInfra.DeleteDb(_dbPath);
         try
         {
-            Directory.Delete(_dataRoot, recursive: true);
+            Directory.Delete(_contentRoot, recursive: true);
         }
         catch (IOException)
         {
@@ -240,8 +248,8 @@ public sealed class ToolContractInventoryTests
                 """,
             Enabled = true,
         };
-        var workspace = Path.Join(_dataRoot, "workspace");
-        var uploads = Path.Join(_dataRoot, "uploads");
+        var workspace = Path.Join(_contentRoot, "workspace");
+        var uploads = Path.Join(_contentRoot, "uploads");
         Directory.CreateDirectory(workspace);
         Directory.CreateDirectory(uploads);
         var execute = executor.ExecuteAsync(
