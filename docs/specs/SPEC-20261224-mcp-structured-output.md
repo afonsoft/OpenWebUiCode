@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798076835-mcp-structured-output` |
 | Ticket | `spec-01-unified-tool-runtime` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -156,7 +156,7 @@ Todos os campos são aditivos; consumidores antigos podem ignorá-los. Blocos ac
 - [x] **T2 — Contrato:** estender `ToolTextOutcome` com resultado estruturado opcional sem alterar Python/HTTP.
 - [x] **T3 — Implementação MCP:** normalizar texto conciso e construir payload bounded em `McpClientService`.
 - [x] **T4 — Propagação/envelope:** mesclar metadata estruturada no `ToolExecutor` e validar envelope aditivo.
-- [ ] **T5 — Docs/validation:** atualizar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
+- [x] **T5 — Docs/validation:** atualizar pt/en, rodar build Release `--no-incremental`, regressões focadas, guards, QA review, PR, CI/Qodana/review, merge verde, validação pós-merge e archival.
 
 **7.1 Validation strategy (.NET):**
 
@@ -189,3 +189,11 @@ Todos os campos são aditivos; consumidores antigos podem ignorá-los. Blocos ac
 ## Open Questions / Pending Ambiguity
 
 - Nenhuma.
+
+## Delivered
+
+- Implementation PR: [afonsoft/OpenWebUiCode#1062](https://github.com/afonsoft/OpenWebUiCode/pull/1062), squash merge `24b7d0e9` (`feat: normalize structured mcp tool output`).
+- Quality iteration: Qodana warnings were cleaned in commit `2588c2f9` without suppressions; final Devin Review on `2588c2f9` reported no issues.
+- Local validation before PR: Release `--no-incremental` build clean; focused regression 383/383 green; spec/docs/client guards green.
+- Final PR validation before merge: 26 checks passing, 0 failures, 2 skipped.
+- Post-merge validation: integrated main `36d2238eac30ff718b6e6cc54a5d5768f384f36e` completed green — 26 checks passing, 0 failures, 1 skipped, including `Tests + Coverage Gate (NUnit)` job `159165610570`. The first coverage job on `24b7d0e9` was superseded when `36d2238e` advanced main with docs-only archival, so the integrated-main result is the authoritative post-merge evidence.
