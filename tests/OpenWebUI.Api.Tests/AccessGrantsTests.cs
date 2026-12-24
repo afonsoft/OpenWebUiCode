@@ -217,7 +217,7 @@ public class AccessGrantsTests
         }
 
         var update = await _client.PostAsJsonAsync(
-            $"/api/v1/models/model/access/update?id={model!.Id}",
+            $"/api/v1/models/model/access/update?id={model.Id}",
             new AccessUpdateRequest([new AccessGrant("user", _user.User.Id, "read")]));
         Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 

@@ -4602,10 +4602,11 @@ public class BuiltinToolsTests
             Assert.That(res.Text, Does.Contain("delegate_model_invalid"), model);
         }
 
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
         Assert.Multiple(() =>
         {
-            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
         });
     }
@@ -4633,12 +4634,12 @@ public class BuiltinToolsTests
             Args("""{"prompt":"resuma","wait":false,"model":"m/inexistente"}"""),
             Ctx(), CancellationToken.None);
 
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childModel = db.ChatRuns.Single(r => r.ParentRunId == "r1").Model;
         Assert.Multiple(() =>
         {
             Assert.That(res.Refused, Is.False, res.Text);
-            Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
-                Is.EqualTo("m/inexistente"));
+            Assert.That(childModel, Is.EqualTo("m/inexistente"));
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
         });
     }
@@ -4649,24 +4650,26 @@ public class BuiltinToolsTests
         // Covers RF-002/AC-05: model sem effort declarado falha antes de
         // chat/run/enqueue com erro model-correctable.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
                 Id = "m/plain", UserId = "u1", Name = "Plain", IsActive = true,
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"model":"m/plain","effort":"high"}"""),
             Ctx(), CancellationToken.None);
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
+        var childChatCount = db.Chats.Count(c => c.ParentChatId == "c1");
         Assert.Multiple(() =>
         {
             Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
-            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
-            Assert.That(db.Chats.Count(c => c.ParentChatId == "c1"), Is.Zero);
+            Assert.That(childRunCount, Is.Zero);
+            Assert.That(childChatCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
         });
     }
@@ -4677,7 +4680,7 @@ public class BuiltinToolsTests
         // Covers RF-002: capability só conta no ref que o mecanismo de
         // variant resolve por Id/Name/alias; BaseModelId solto não basta.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4685,14 +4688,14 @@ public class BuiltinToolsTests
                 BaseModelId = "provider/x", IsActive = true,
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"model":"provider/x","effort":"high"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
     }
 
@@ -4702,7 +4705,7 @@ public class BuiltinToolsTests
         // Covers RF-002: aliases seguem o mesmo mecanismo de variant da
         // pipeline — capability da entry visível habilita alias#effort.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4710,14 +4713,14 @@ public class BuiltinToolsTests
                 IsActive = true,
                 MetaJson = """{"aliases":["fast-alias"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"model":"fast-alias","effort":"high"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
             Is.EqualTo("fast-alias#high"));
     }
@@ -4728,7 +4731,7 @@ public class BuiltinToolsTests
         // Covers RF-002/RF-004: grants de leitura não ampliam a visibilidade
         // efetiva do seletor/variant pipeline, que continua owner/public.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4738,14 +4741,14 @@ public class BuiltinToolsTests
                     [new AccessGrant("user", "u1", "read")]),
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"model":"m/shared-private","effort":"high"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
     }
 
@@ -4756,7 +4759,7 @@ public class BuiltinToolsTests
         // habilita capability para principal autorizado — caso contrário a
         // pipeline descartaria a variant e a metadata efetiva seria falsa.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4765,14 +4768,14 @@ public class BuiltinToolsTests
                 AccessGrantsJson = """[{"principal_type":"user","principal_id":"u2","permission":"read"}]""",
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"model":"m/restricted","effort":"high"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
     }
 
@@ -4782,7 +4785,7 @@ public class BuiltinToolsTests
         // Covers RF-002: grants read/write válidos na entry public seguem
         // a mesma superfície de acesso da pipeline de variants.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4791,14 +4794,14 @@ public class BuiltinToolsTests
                 AccessGrantsJson = """[{"principal_type":"user","principal_id":"u1","permission":"read"}]""",
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"model":"m/granted","effort":"high"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
             Is.EqualTo("m/granted#high"));
     }
@@ -4810,7 +4813,7 @@ public class BuiltinToolsTests
     public async Task Delegate_EffortDiretoSombreiaAlias_ValidaEntryExecutavel()
     {
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4829,11 +4832,12 @@ public class BuiltinToolsTests
             Args("""{"prompt":"resuma","wait":false,"model":"shadowed","effort":"high"}"""),
             Ctx(), CancellationToken.None);
 
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
         Assert.Multiple(() =>
         {
             Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
-            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
         });
     }
@@ -4844,7 +4848,7 @@ public class BuiltinToolsTests
     public async Task Delegate_EffortFullRefDireto_SombreiaAliasCapaz()
     {
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4864,11 +4868,12 @@ public class BuiltinToolsTests
             Args("""{"prompt":"resuma","wait":false,"model":"foo","effort":"high"}"""),
             Ctx(), CancellationToken.None);
 
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
         Assert.Multiple(() =>
         {
             Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
-            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
         });
     }
@@ -4879,7 +4884,7 @@ public class BuiltinToolsTests
     public async Task Delegate_EffortComPaddingLongoValido_MantemValorNormalizado()
     {
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
@@ -4897,12 +4902,12 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args(json), Ctx(), CancellationToken.None);
 
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childModel = db.ChatRuns.Single(r => r.ParentRunId == "r1").Model;
         Assert.Multiple(() =>
         {
             Assert.That(res.Refused, Is.False, res.Text);
-            Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
-                Is.EqualTo("m/strong#high"));
+            Assert.That(childModel, Is.EqualTo("m/strong#high"));
         });
     }
 
@@ -4912,14 +4917,14 @@ public class BuiltinToolsTests
         // Covers RF-002/AC-05: validação usa a string original; padding
         // longo não pode ser truncado até virar um effort válido.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
                 Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
         var effort = "high" + new string(' ', 16) + "x";
         var json = JsonSerializer.Serialize(new
@@ -4930,7 +4935,7 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args(json), Ctx(), CancellationToken.None);
         Assert.That(res.Text, Does.Contain("delegate_effort_invalid"));
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
     }
 
@@ -4940,7 +4945,7 @@ public class BuiltinToolsTests
         // Covers RF-002/RF-004: a capability precisa vir da entry ativa e
         // acessível — duplicata privada de outro usuário não habilita effort.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.AddRange(
                 new ModelEntry
@@ -4952,14 +4957,14 @@ public class BuiltinToolsTests
                     Id = "m/private-copy", UserId = "u2", Name = "m/shared", IsActive = true,
                     MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
                 });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"model":"m/shared","effort":"high"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
     }
 
@@ -4969,14 +4974,14 @@ public class BuiltinToolsTests
         // Covers RF-002/RF-003/AC-03: effort também vale para roteamento
         // herdado; requestedModel fica ausente porque só effort foi pedido.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
                 Id = "m/x", UserId = "u1", Name = "X", IsActive = true,
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["low","high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
@@ -4984,7 +4989,7 @@ public class BuiltinToolsTests
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         Assert.That(filha.Model, Is.EqualTo("m/x#low"));
         using var meta = JsonDocument.Parse(filha.MetaJson!);
@@ -5018,7 +5023,7 @@ public class BuiltinToolsTests
             Assert.That(res.Refused, Is.False, res.Text);
         }
 
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Where(r => r.ParentRunId == "r1")
             .Select(r => r.Model).ToList(),
             Is.EquivalentTo(models));
@@ -5034,7 +5039,7 @@ public class BuiltinToolsTests
             Args("""{"prompt":"resuma","wait":false,"model":"custom#medium"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
             Is.EqualTo("custom#medium"));
     }
@@ -5045,7 +5050,7 @@ public class BuiltinToolsTests
         // Covers RF-002/RF-003/AC-05: composites não recebem effort parcial,
         // variant existente conflitante falha e composite malformado é inválido.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.AddRange(
                 new ModelEntry { Id = "m/a", UserId = "u1", Name = "A", IsActive = true },
@@ -5055,7 +5060,7 @@ public class BuiltinToolsTests
                     Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
                     MetaJson = """{"capabilities":{"reasoning":{"effort":["low","high"]}}}""",
                 });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var casos = new[]
@@ -5070,10 +5075,11 @@ public class BuiltinToolsTests
             Assert.That(res.Text, Does.Contain(code), json);
         }
 
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
         Assert.Multiple(() =>
         {
-            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
         });
     }
@@ -5084,21 +5090,21 @@ public class BuiltinToolsTests
         // Covers AC-03: model#high + effort high é idempotente, não vira
         // m/model#high#high nem conflito.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
                 Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"x","wait":false,"model":"m/strong#high","effort":"HIGH"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
             Is.EqualTo("m/strong#high"));
     }
@@ -5109,7 +5115,7 @@ public class BuiltinToolsTests
         // Covers RF-001/RF-002/AC-04: resume cria uma nova run no chat alvo;
         // os overrides valem para essa run sem reescrever runs antigas.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.Chats.Add(new Chat
             {
@@ -5121,7 +5127,7 @@ public class BuiltinToolsTests
                 Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
@@ -5129,7 +5135,7 @@ public class BuiltinToolsTests
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         var run = db.ChatRuns.Single(r => r.ChatId == "alvo-model");
         Assert.That(run.Model, Is.EqualTo("m/strong#high"));
         using var meta = JsonDocument.Parse(run.MetaJson!);
@@ -5211,24 +5217,24 @@ public class BuiltinToolsTests
         // Covers RF-003/AC-08: sidekick persistente reusa o chat, mas cada
         // dispatch cria uma nova run que recebe os overrides daquele dispatch.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ModelEntries.Add(new ModelEntry
             {
                 Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var first = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"um","wait":false,"persistent":true,"sidekick_id":"sk-model"}"""),
             Ctx(), CancellationToken.None);
-        using (var finishDb = NewDb())
+        await using (var finishDb = NewDb())
         {
             var firstRun = finishDb.ChatRuns.Single(r => r.ParentRunId == "r1");
             firstRun.Status = ChatRunStatus.Completed;
-            finishDb.SaveChanges();
+            await finishDb.SaveChangesAsync();
         }
         var second = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"dois","wait":false,"persistent":true,"sidekick_id":"sk-model","model":"m/strong","effort":"high"}"""),
@@ -5239,7 +5245,7 @@ public class BuiltinToolsTests
             Assert.That(second.Refused, Is.False, second.Text);
         });
 
-        using var db = NewDb();
+        await using var db = NewDb();
         var runs = db.ChatRuns.Where(r => r.ParentRunId == "r1")
             .OrderBy(r => r.CreatedAt).ToList();
         Assert.That(runs, Has.Count.EqualTo(2));
@@ -5259,9 +5265,10 @@ public class BuiltinToolsTests
         // Covers RF-002/RF-003: resume não re-resolve a herança fusion para
         // uma folha; a ref efetiva legacy continua composta e effort falha.
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
-            seedDb.ChatRuns.Find("r1")!.Model = "fusion:m/a>m/b";
+            var parentRun = await seedDb.ChatRuns.FindAsync("r1");
+            parentRun!.Model = "fusion:m/a>m/b";
             seedDb.Chats.Add(new Chat
             {
                 Id = "alvo-fusion", UserId = "u1", Title = "membro",
@@ -5272,14 +5279,14 @@ public class BuiltinToolsTests
                 Id = "m/a", UserId = "u1", Name = "A", IsActive = true,
                 MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-fusion","effort":"high"}"""),
             Ctx(), CancellationToken.None);
         Assert.That(res.Text, Does.Contain("delegate_effort_composite_unsupported"));
-        using var db = NewDb();
+        await using var db = NewDb();
         Assert.That(db.ChatRuns.Count(r => r.ChatId == "alvo-fusion"), Is.Zero);
     }
 
@@ -5292,7 +5299,7 @@ public class BuiltinToolsTests
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
@@ -5321,12 +5328,13 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"output_schema":{"type":"object","properties":{"x":{"const":1}}}}"""),
             Ctx(), CancellationToken.None);
-        using var db = NewDb();
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
         Assert.Multiple(() =>
         {
             Assert.That(res.Text, Does.Contain("fora do subconjunto"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.EqualTo(0));
+            Assert.That(childRunCount, Is.EqualTo(0));
         });
     }
 
@@ -5334,14 +5342,14 @@ public class BuiltinToolsTests
     public async Task Delegate_ResumeChatId_ComOutputSchema_AnexaContratoNaRunRetomada()
     {
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.Chats.Add(new Chat
             {
                 Id = "alvo-structured", UserId = "u1", Title = "membro",
                 CreatedAt = 1, UpdatedAt = 1,
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
@@ -5349,7 +5357,7 @@ public class BuiltinToolsTests
             Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         var run = db.ChatRuns.Single(r => r.Id == _fakeDispatcher.Enqueued[0]);
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             run.RequestJson,
@@ -5378,12 +5386,12 @@ public class BuiltinToolsTests
         }
         Assert.That(_fakeDispatcher.Enqueued, Is.Not.Empty);
 
-        using (var db = NewDb())
+        await using (var db = NewDb())
         {
             var filha = db.ChatRuns.Single(r => r.Id == _fakeDispatcher.Enqueued[0]);
             filha.Status = ChatRunStatus.Completed;
             filha.PartialContent = """{"summary":"ok"}""";
-            db.SaveChanges();
+            await db.SaveChangesAsync();
         }
 
         var res = await pending.WaitAsync(TimeSpan.FromSeconds(5));
@@ -5431,7 +5439,7 @@ public class BuiltinToolsTests
             {
                 Key = "r:rs-invalid:agent.fork", ValueJson = "true", UpdatedAt = 1,
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
@@ -5446,12 +5454,16 @@ public class BuiltinToolsTests
         });
 
         var retryId = _fakeDispatcher.Enqueued[0];
-        using (var db = NewDb())
+        await using (var db = NewDb())
         {
             var retry = db.ChatRuns.Single(r => r.Id == retryId);
             var retryRequest = JsonSerializer.Deserialize<ChatCompletionRequest>(
                 retry.RequestJson,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            var retryDepthPersisted = db.ConfigEntries.Any(e =>
+                e.Key == $"r:{retryId}:agent.depth" && e.ValueJson == "0");
+            var retryForkPersisted = db.ConfigEntries.Any(e =>
+                e.Key == $"r:{retryId}:agent.fork" && e.ValueJson == "true");
             Assert.Multiple(() =>
             {
                 Assert.That(retryRequest.Messages.Select(m => m.Role),
@@ -5463,14 +5475,12 @@ public class BuiltinToolsTests
                     Does.Contain("Return only corrected JSON"));
                 Assert.That(retryRequest.ToolIds, Is.Empty,
                     "retentativa corretiva não precisa de tools nem worktree novo");
-                Assert.That(db.ConfigEntries.Any(e =>
-                    e.Key == $"r:{retryId}:agent.depth" && e.ValueJson == "0"), Is.True);
-                Assert.That(db.ConfigEntries.Any(e =>
-                    e.Key == $"r:{retryId}:agent.fork" && e.ValueJson == "true"), Is.True);
+                Assert.That(retryDepthPersisted, Is.True);
+                Assert.That(retryForkPersisted, Is.True);
             });
             retry.Status = ChatRunStatus.Completed;
             retry.PartialContent = "ainda prosa";
-            db.SaveChanges();
+            await db.SaveChangesAsync();
         }
 
         var second = await tool.ExecuteAsync(
@@ -5496,10 +5506,11 @@ public class BuiltinToolsTests
         await Task.WhenAll(calls);
 
         await using var db = NewDb();
+        var runCount = db.ChatRuns.Count();
         Assert.Multiple(() =>
         {
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
-            Assert.That(db.ChatRuns.Count(), Is.EqualTo(2),
+            Assert.That(runCount, Is.EqualTo(2),
                 "somente a run original + uma retentativa corretiva");
         });
     }
@@ -5518,7 +5529,7 @@ public class BuiltinToolsTests
             var retry = db.ChatRuns.Single(r => r.Id == retryId);
             retry.Status = ChatRunStatus.Completed;
             retry.PartialContent = "retry inválido";
-            db.SaveChanges();
+            await db.SaveChangesAsync();
         }
 
         var res = await tool.ExecuteAsync(

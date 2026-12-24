@@ -1363,8 +1363,8 @@ public sealed class DelegateTaskBuiltinTool(
         AttachDelegationOverrides(childRun, directModel, requestedEffort, model);
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
         // Continuações são runs filhas da delegação: constraints restritivas
-        // do pai atravessam o resume para que trocar o modelo não reabra
-        // tools em refs fusion.
+        // do pai atravessam o resume para que trocar o modelo não alargue
+        // tier nem reabra tools em refs fusion.
         if (await config.GetAsync<bool?>(
                 $"r:{parentRun.Id}:agent.stricttools", null, ct) == true)
         {
