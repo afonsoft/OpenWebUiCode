@@ -19,7 +19,8 @@ public sealed class ShellExecBuiltinTool(
     AgentSecretsEnvService? agentEnv = null,
     ConfigService? config = null,
     PersistentShellService? shells = null,
-    TokenOptimizationService? tokenOptimizer = null) : IBuiltinChatTool
+    TokenOptimizationService? tokenOptimizer = null,
+    ToolOutputService? toolOutputs = null) : IBuiltinChatTool
 {
     private readonly PersistentShellService _shells = shells ?? new PersistentShellService();
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
@@ -219,13 +220,20 @@ public sealed class ShellExecBuiltinTool(
                         sudoPassword, SecretScrubber.Redacted, StringComparison.Ordinal),
                 };
             }
-            var processOutcome = await OptimizeOutputAsync(new ProcessOutcome(
+            var processOutcome = new ProcessOutcome(
                 shellOutcome.ExitCode, shellOutcome.Output,
-                shellOutcome.Truncated, shellOutcome.TimedOut)
+                shellOutcome.Truncated, shellOutcome.TimedOut);
+            if (toolOutputs is null)
             {
-                OriginalOutputChars = shellOutcome.OriginalOutputChars,
-            }, executedCommand, ct);
-            var persistentResult = BuildResult(processOutcome, timeout, assessment);
+                processOutcome = ApplyLegacyOutputCap(processOutcome);
+            }
+            (processOutcome, var persistentBound) = await ApplyCentralOutputPolicyAsync(
+                processOutcome, context, ct);
+            processOutcome = await OptimizeOutputAsync(
+                processOutcome, executedCommand, ct);
+            processOutcome = PreserveRecoveryHandle(processOutcome, persistentBound);
+            var persistentResult = BuildResult(
+                processOutcome, timeout, assessment, centralBounded: persistentBound is not null);
             if (shellOutcome.Warnings.Count > 0)
             {
                 persistentResult = persistentResult with
@@ -239,6 +247,7 @@ public sealed class ShellExecBuiltinTool(
             persistentMetadata["shellReused"] = shellOutcome.ShellReused;
             persistentMetadata["shellReset"] = shellOutcome.ShellReset;
             persistentMetadata["shellExited"] = shellOutcome.ShellExited;
+            MergeCentralOutputMetadata(persistentMetadata, persistentBound);
             return persistentResult with
             {
                 Result = persistentMetadata,
@@ -246,7 +255,9 @@ public sealed class ShellExecBuiltinTool(
         }
 
         var (prepared, stdin) = PrepareSudo(executedCommand, args);
+        var captureMaxOutputChars = toolOutputs is null ? 16_000 : int.MaxValue;
         var runOptions = new ChatProcessRunner.RunOptions(
+            MaxOutputChars: captureMaxOutputChars,
             Stdin: stdin, Env: env.Vars,
             SecretsToScrub: env.SecretsToScrub);
         // Sandbox (SPEC-20261031-sandboxed-exec): quando habilitado e a
@@ -258,15 +269,105 @@ public sealed class ShellExecBuiltinTool(
                     runOptions, ct), false, [])
             : await SandboxExec.RunAsync(
                 Name, prepared, context, config, timeout, runOptions, ct);
-        var outcome = await OptimizeOutputAsync(boxed.Outcome, executedCommand, ct);
+        var outcome = boxed.Outcome;
+        if (toolOutputs is null)
+        {
+            outcome = ApplyLegacyOutputCap(outcome);
+        }
+        (outcome, var oneShotBound) = await ApplyCentralOutputPolicyAsync(
+            outcome, context, ct);
+        outcome = await OptimizeOutputAsync(outcome, executedCommand, ct);
+        outcome = PreserveRecoveryHandle(outcome, oneShotBound);
         var footer = boxed.FooterText();
 
-        var result = BuildResult(outcome, timeout, assessment);
+        var result = BuildResult(
+            outcome, timeout, assessment, centralBounded: oneShotBound is not null);
+        if (oneShotBound is not null)
+        {
+            var metadata = ResultMetadata(outcome, assessment);
+            MergeCentralOutputMetadata(metadata, oneShotBound);
+            result = result with { Result = metadata };
+        }
         if (footer.Length > 0)
         {
             result = result with { Text = result.Text + "\n" + footer };
         }
         return result;
+    }
+
+    /// <summary>Fallback legacy de 16 KiB quando não há recovery central disponível.</summary>
+    private static ProcessOutcome ApplyLegacyOutputCap(ProcessOutcome outcome)
+    {
+        const int legacyMaxOutputChars = 16_000;
+        if (outcome.Truncated)
+        {
+            return outcome;
+        }
+        return outcome.Output.Length <= legacyMaxOutputChars
+            ? outcome with { Truncated = false, OriginalOutputChars = null }
+            : outcome with
+            {
+                Output = outcome.Output[..legacyMaxOutputChars],
+                Truncated = true,
+                OriginalOutputChars = outcome.Output.Length,
+            };
+    }
+
+    /// <summary>Aplica o bound central ao output completo quando o serviço de recovery está disponível.</summary>
+    private async Task<(ProcessOutcome Outcome, ToolOutputService.BoundResult? Bound)> ApplyCentralOutputPolicyAsync(
+        ProcessOutcome outcome, BuiltinToolContext context, CancellationToken ct)
+    {
+        if (toolOutputs is null || outcome.Output.Length == 0 || outcome.Truncated)
+        {
+            return (outcome, null);
+        }
+
+        var originalChars = outcome.Output.Length;
+        var bound = await toolOutputs.BoundAsync(
+            outcome.Output, Name,
+            new ToolOutputOwnerScope(context.UserId, context.ChatId, context.RunId), ct);
+        return !bound.Truncated
+            ? (outcome with { Truncated = false, OriginalOutputChars = null }, null)
+            : (outcome with
+            {
+                Output = bound.Text,
+                Truncated = true,
+                OriginalOutputChars = originalChars,
+            }, bound);
+    }
+
+    /// <summary>Reexpõe o handle quando a compressão removeu o marcador visível ao modelo.</summary>
+    private static ProcessOutcome PreserveRecoveryHandle(
+        ProcessOutcome outcome, ToolOutputService.BoundResult? bound)
+    {
+        if (bound?.OutputHandle is not { } handle
+            || outcome.Output.Contains(handle, StringComparison.Ordinal))
+        {
+            return outcome;
+        }
+
+        return outcome with
+        {
+            Output = outcome.Output + "\n[output completo: " + handle + "]",
+        };
+    }
+
+    /// <summary>Mescla os campos seguros do bound central no metadata da tool.</summary>
+    private static void MergeCentralOutputMetadata(
+        IDictionary<string, object?> metadata, ToolOutputService.BoundResult? bound)
+    {
+        if (bound is null)
+        {
+            return;
+        }
+
+        metadata["truncated"] = true;
+        if (bound.OutputHandle is not null)
+        {
+            metadata["outputHandle"] = bound.OutputHandle;
+        }
+        metadata["totalLines"] = bound.TotalLines;
+        metadata["totalBytes"] = bound.TotalBytes;
     }
 
     /// <summary>Comprime a saída já mascarada/truncada, sem alterar status/timeout.</summary>
@@ -699,13 +800,14 @@ public sealed class ShellExecBuiltinTool(
 
     /// <summary>Texto + payload do resultado; hints de sudo/comando ausente no texto.</summary>
     private static BuiltinToolResult BuildResult(
-        ProcessOutcome outcome, TimeSpan timeout, CommandRiskAssessment assessment)
+        ProcessOutcome outcome, TimeSpan timeout, CommandRiskAssessment assessment,
+        bool centralBounded = false)
     {
         var status = outcome.TimedOut
             ? $"timeout após {(int)timeout.TotalSeconds}s"
             : $"exit {outcome.ExitCode}";
         var text = $"[{status}]\n{outcome.Output}";
-        if (outcome.Truncated)
+        if (outcome.Truncated && !centralBounded)
         {
             text += "\n[saída truncada em 16KB]";
         }

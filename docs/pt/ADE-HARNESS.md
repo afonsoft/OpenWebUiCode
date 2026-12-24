@@ -177,9 +177,16 @@ posterior no mesmo chat pode continuar o output. Paths absolutos históricos
 sob o diretório gerenciado continuam legíveis durante a retenção de sete dias,
 e a limpeza remove cada artefato junto com seu sidecar de ownership.
 
-`shell_exec` (persistente e one-shot), `code_interpreter` e `fetch_url`
-também propagam metadata aditivo `originalOutputChars` quando seus próprios
-caps cortam stdout/stderr ou o texto extraído. `lsp_symbols` e
+`shell_exec` (persistente e one-shot) segue o mesmo contrato central de
+recovery quando `ToolOutputService` está disponível: a camada de shell captura
+stdout/stderr completos da invocation e o orçamento central pode gravá-los num
+handle com escopo do dono. O cap legado de 16 KiB do shell permanece apenas
+quando esse serviço central de recovery está indisponível. O artefato durável representa o output
+bruto do shell após o scrub de secrets; a compressão do token-optimizer pode
+encurtar o texto visível ao modelo, mas não pode apagar o handle de recovery
+nem a contabilidade do tamanho original. `shell_exec`, `code_interpreter` e
+`fetch_url` também propagam metadata aditivo `originalOutputChars` quando seu
+output é cortado. `lsp_symbols` e
 `lsp_workspace_symbols` sondam um item adicional internamente; assim,
 exatamente 50 símbolos reportam `truncated=false`, enquanto 51 ou mais
 reportam `truncated=true` retornando apenas 50. As tools posicionais de LSP

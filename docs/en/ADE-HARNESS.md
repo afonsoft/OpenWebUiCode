@@ -173,9 +173,15 @@ that chat may continue the output. Historical absolute paths under the managed
 output directory remain readable during the seven-day retention window, and
 cleanup deletes each output artifact together with its ownership sidecar.
 
-`shell_exec` (persistent and one-shot), `code_interpreter`, and `fetch_url`
-also propagate additive `originalOutputChars` metadata when their own output
-caps cut stdout/stderr or extracted text. `lsp_symbols` and
+`shell_exec` (persistent and one-shot) follows the same central recovery
+contract when `ToolOutputService` is available: the shell layer captures the
+complete stdout/stderr for the invocation and the central budget can spill it
+to an owner-scoped handle. The legacy 16 KiB shell cap remains only when that
+central recovery service is unavailable. The durable artifact represents the raw
+shell output after secret scrubbing; token-optimizer compression may shorten the model-visible
+text, but cannot erase the recovery handle or the original-size accounting.
+`shell_exec`, `code_interpreter`, and `fetch_url` also propagate additive
+`originalOutputChars` metadata when their output is cut. `lsp_symbols` and
 `lsp_workspace_symbols` probe one extra item internally, so exactly 50
 symbols report `truncated=false` and 51 or more report `truncated=true`
 while returning only 50. The positional LSP tools (`lsp_definition`,
