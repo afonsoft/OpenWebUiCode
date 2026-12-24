@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -852,7 +853,11 @@ public class AgentLoopAutoChainTests
             Assert.That(secondResult.GetProperty("retryable").GetBoolean(), Is.True);
             Assert.That(secondResult.GetProperty("reason").GetString(),
                 Is.EqualTo("tool_arguments_invalid"));
-            Assert.That(events[1].PayloadJson, Does.Not.Contain("42"));
+            // O envelope runtime carrega identificadores hex aleatórios
+            // seguros; a proibição é vazar raw arguments nos campos semânticos.
+            var payloadSemRuntime = JsonNode.Parse(events[1].PayloadJson)!;
+            payloadSemRuntime["result"]!.AsObject().Remove("runtime");
+            Assert.That(payloadSemRuntime.ToJsonString(), Does.Not.Contain("42"));
         });
     }
 
