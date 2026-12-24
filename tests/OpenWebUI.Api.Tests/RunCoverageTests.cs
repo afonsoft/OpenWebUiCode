@@ -1176,6 +1176,7 @@ public class RunCoverageTests
         })
         {
             var chat = await CriarChatAsync();
+            var completionsBefore = CompletionRequestCount();
             var requestJson = $$"""{"model":"{{model}}","messages":[{"role":"user","content":"oi"}]}""";
             var run = await ExecutarDiretoAsync(
                 chat.Id, auth.User.Id, requestJson,
@@ -1185,9 +1186,14 @@ public class RunCoverageTests
                 Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed), model);
                 Assert.That(run.Error, Does.Contain("no_model_in_tier"), model);
                 Assert.That(run.Error, Does.Contain("gpt-mock-2"), model);
+                Assert.That(CompletionRequestCount(), Is.EqualTo(completionsBefore), model);
             });
         }
     }
+
+    private int CompletionRequestCount() =>
+        _received.Count(entry => entry.StartsWith(
+            "POST /v1/chat/completions ", StringComparison.Ordinal));
 
     // chain:{m1,m2} sem orquestração: avança por falha de provedor e
     // completa na segunda posição.
