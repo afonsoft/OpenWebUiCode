@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Api.Completions;
 using OpenWebUI.Api.Completions.Contributors;
@@ -54,6 +55,75 @@ public class AgentPromptCacheTests
         public PromptCacheTier CacheTier => tier;
         public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
             Task.FromResult<IReadOnlyList<string>>([content]);
+    }
+
+    private sealed class ThrowingMetadataContributor(string content) : ISystemPromptContributor
+    {
+        public int Order => 0;
+        public string ContributorId => throw new InvalidOperationException("metadata boom");
+        public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
+            Task.FromResult<IReadOnlyList<string>>([content]);
+    }
+
+
+    // Covers SPEC-20261225-prompt-budgeter-shadow AC-05/RF-004: mesmo acima
+    // do budget shadow, o prompt enviado permanece byte-idêntico e apenas
+    // telemetria agregada é logada.
+    [Test]
+    public async Task ShadowBudget_PromptAcimaDoBudget_NaoAlteraConteudo()
+    {
+        var content = new string('X', 40 * 1024);
+        var logger = new ListLogger();
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(new StubContributor(0, content)),
+            default, log: logger);
+
+        var systems = effective.Messages.Where(m => m.Role == "system").ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(systems, Has.Count.EqualTo(1));
+            Assert.That(systems[0].Content, Is.EqualTo(content));
+            Assert.That(logger.Messages.Any(m =>
+                m.Contains("prompt_budget_shadow", StringComparison.Ordinal)), Is.True);
+            Assert.That(logger.Messages.Any(m => m.Contains(content, StringComparison.Ordinal)),
+                Is.False);
+        });
+    }
+
+
+    // Covers SPEC-20261225-prompt-budgeter-shadow RF-004: falha de metadata
+    // shadow não pode omitir nem alterar a seção já produzida pelo contributor.
+    [Test]
+    public async Task ShadowBudget_MetadataQuebrada_PromptPermanece()
+    {
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(new ThrowingMetadataContributor("BODY")),
+            default, log: new ListLogger());
+
+        var systems = effective.Messages.Where(m => m.Role == "system").ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(systems, Has.Count.EqualTo(1));
+            Assert.That(systems[0].Content, Is.EqualTo("BODY"));
+        });
+    }
+
+    private sealed class ListLogger : ILogger
+    {
+        public List<string> Messages { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
     }
 
     private static readonly User Usuario = new() { Id = "u1", Name = "U", Email = "u@x" };
@@ -160,7 +230,7 @@ public class AgentPromptCacheTests
             "fake:1", [new ChatCompletionMessage("user", "oi")],
             Stream: false, CacheFormat: "anthropic");
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(new StubContributor(0, "S")), default);
+            request, Usuario, Deps(new StubContributor(0, "S")), CancellationToken.None);
         Assert.That(effective.CacheFormat, Is.Null);
     }
 
@@ -172,7 +242,7 @@ public class AgentPromptCacheTests
         var request = new ChatCompletionRequest(
             "fake:1", [new ChatCompletionMessage("user", "oi")]);
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(), default);
+            request, Usuario, Deps(), CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>

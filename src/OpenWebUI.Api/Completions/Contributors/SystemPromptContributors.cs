@@ -65,6 +65,18 @@ public sealed class BaseAgentContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 0;
 
+    /// <inheritdoc />
+    public string ContributorId => "base-agent";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.SafetyInvariant;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.NeverEvict;
+
+    /// <inheritdoc />
+    public bool Mandatory => true;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -81,6 +93,12 @@ public sealed class AlwaysAllowContributor(AppDbContext db) : ISystemPromptContr
 {
     /// <inheritdoc />
     public int Order => 10;
+
+    /// <inheritdoc />
+    public string ContributorId => "always-allow-contract";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ActiveTaskContract;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -122,6 +140,12 @@ public sealed class TokenOptimizationContributor(TokenOptimizationService optimi
 {
     /// <inheritdoc />
     public int Order => 12;
+
+    /// <inheritdoc />
+    public string ContributorId => "token-optimization";
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -169,6 +193,15 @@ public sealed class SddWorkflowContributor(IConfiguration cfg)
 {
     /// <inheritdoc />
     public int Order => 15;
+
+    /// <inheritdoc />
+    public string ContributorId => "sdd-workflow";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateMiddle;
 
     private const string Block =
         "Spec-driven development (SDD) applies in this workspace: "
@@ -237,6 +270,18 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
 {
     /// <inheritdoc />
     public int Order => 20;
+
+    /// <inheritdoc />
+    public string ContributorId => "custom-model-instruction";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.UserInstruction;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -368,6 +413,18 @@ public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContr
     public int Order => 30;
 
     /// <inheritdoc />
+    public string ContributorId => "model-skills";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceUntrusted;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.DegradeToCatalogOnly;
+
+    /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
@@ -415,6 +472,18 @@ public sealed class FileContextContributor(AppDbContext db, RagService rag)
     public int Order => 40;
 
     /// <inheritdoc />
+    public string ContributorId => "file-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ProjectContext;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.External;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
@@ -449,6 +518,15 @@ public sealed class WebSearchContributor(WebSearchService webSearch)
 {
     /// <inheritdoc />
     public int Order => 50;
+
+    /// <inheritdoc />
+    public string ContributorId => "web-search-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ProjectContext;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.External;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -495,6 +573,18 @@ public sealed class MemoriesContributor(AppDbContext db, ConfigService config)
     public int Order => 60;
 
     /// <inheritdoc />
+    public string ContributorId => "memories";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
@@ -527,6 +617,15 @@ public sealed class RepoBindingContributor : ISystemPromptContributor
 {
     /// <inheritdoc />
     public int Order => 70;
+
+    /// <inheritdoc />
+    public string ContributorId => "repo-binding-orientation";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.WorkspaceInstruction;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceTrusted;
 
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
@@ -570,6 +669,18 @@ public sealed class AgentMemoryContributor(AppDbContext db, ConfigService config
 {
     /// <inheritdoc />
     public int Order => 80;
+
+    /// <inheritdoc />
+    public string ContributorId => "agent-memory";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -628,6 +739,15 @@ public sealed class DelegationPolicyContributor(
 {
     /// <inheritdoc />
     public int Order => 85;
+
+    /// <inheritdoc />
+    public string ContributorId => "delegation-policy";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateMiddle;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -693,6 +813,15 @@ public sealed class AgentDisciplineContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 86;
 
+    /// <inheritdoc />
+    public string ContributorId => "agent-discipline";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateMiddle;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -725,6 +854,18 @@ public sealed class MentionsContributor(ReferenceService? refs = null)
 {
     /// <inheritdoc />
     public int Order => 90;
+
+    /// <inheritdoc />
+    public string ContributorId => "mentions-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ProjectContext;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -823,6 +964,18 @@ public sealed class AgentModeContributor : ISystemPromptContributor
 {
     /// <inheritdoc />
     public int Order => 100;
+
+    /// <inheritdoc />
+    public string ContributorId => "agent-mode";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ActiveTaskContract;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.NeverEvict;
+
+    /// <inheritdoc />
+    public bool Mandatory => true;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -932,6 +1085,12 @@ public sealed class DeferredToolIndexContributor(
     /// <inheritdoc />
     public int Order => 84;
 
+    /// <inheritdoc />
+    public string ContributorId => "deferred-tool-index";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -960,6 +1119,15 @@ public sealed class GenContextContributor(AppDbContext db)
 {
     /// <inheritdoc />
     public int Order => 5;
+
+    /// <inheritdoc />
+    public string ContributorId => "generation-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ActiveTaskContract;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>

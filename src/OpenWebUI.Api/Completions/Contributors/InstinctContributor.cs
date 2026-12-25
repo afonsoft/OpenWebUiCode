@@ -20,6 +20,21 @@ public sealed class InstinctContributor(
     /// <inheritdoc />
     public int Order => 82;
 
+    /// <inheritdoc />
+    public string ContributorId => "learned-instincts";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceUntrusted;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.DegradeToCatalogOnly;
+
+    /// <inheritdoc />
+    public int MaxChars => MaxBlockChars;
+
     /// <summary>Cap total do bloco injetado (chars).</summary>
     public const int MaxBlockChars = 1200;
 

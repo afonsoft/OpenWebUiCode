@@ -9,6 +9,7 @@ using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
+using OpenWebUI.Infrastructure.SystemPrompt;
 
 namespace OpenWebUI.Api.Completions;
 
@@ -84,7 +85,7 @@ public static class ChatPipeline
     public sealed record EnrichDeps(
         AppDbContext Db, ConfigService Config, RagService Rag,
         WebSearchService WebSearch, WorkspaceRepoService Repos,
-        IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors);
+        IEnumerable<ISystemPromptContributor> PromptContributors);
 
     /// <summary>
     /// Executa a operação assíncrona de enriquecimento solicitação.
@@ -183,7 +184,7 @@ public static class ChatPipeline
     }
 
     /// <summary>Monta o PromptContext compartilhado pelos contributors.</summary>
-    private static OpenWebUI.Infrastructure.SystemPrompt.PromptContext BuildPromptContext(
+    private static PromptContext BuildPromptContext(
         ChatCompletionRequest request, User user,
         List<ChatCompletionMessage> messages, EnrichDeps deps,
         string? agentMode, string? chatId, CancellationToken ct) =>
@@ -211,17 +212,24 @@ public static class ChatPipeline
     /// </summary>
     private static async Task<(List<string> Static, List<string> Dynamic)>
         CollectSystemPartsAsync(
-        OpenWebUI.Infrastructure.SystemPrompt.PromptContext pctx,
+        PromptContext pctx,
         EnrichDeps deps, Microsoft.Extensions.Logging.ILogger? log)
     {
+        const int shadowPromptBudgetChars = 32 * 1024;
         var staticParts = new List<string>();
         var dynamicParts = new List<string>();
+        var budgetSections = new List<PromptBudgetSection>();
         var orderedContributors = deps.PromptContributors.OrderBy(c => c.Order).ToList();
         if (orderedContributors.Count == 0)
         {
             // Sem DI (host headless mínimo/teste avulso): pelo menos o
             // prompt base nunca pode sumir.
             staticParts.Add(DefaultSystemPrompt);
+            budgetSections.Add(new PromptBudgetSection(
+                "base-agent-fallback", 0, 0,
+                PromptPriority.SafetyInvariant, PromptTrustLevel.System,
+                PromptCacheTier.Static, 0, int.MaxValue,
+                PromptEvictionPolicy.NeverEvict, true, DefaultSystemPrompt));
         }
         foreach (var contributor in orderedContributors)
         {
@@ -233,8 +241,27 @@ public static class ChatPipeline
                     // SPEC-20261103-agent-prompt-cache RF-001: tier decide
                     // o lado do breakpoint (ordem dentro do tier = Order).
                     (contributor.CacheTier ==
-                        OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic
+                        PromptCacheTier.Dynamic
                         ? dynamicParts : staticParts).AddRange(sections);
+
+                    // SPEC-20261225-prompt-budgeter-shadow RF-004: coleta
+                    // apenas metadata estrutural para o allocator shadow; as
+                    // listas acima continuam sendo a única fonte do prompt.
+                    for (var index = 0; index < sections.Count; index++)
+                    {
+                        budgetSections.Add(new PromptBudgetSection(
+                            contributor.ContributorId,
+                            contributor.Order,
+                            index,
+                            contributor.Priority,
+                            contributor.Trust,
+                            contributor.CacheTier,
+                            contributor.MinChars,
+                            contributor.MaxChars,
+                            contributor.Eviction,
+                            contributor.Mandatory,
+                            sections[index]));
+                    }
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException
@@ -245,7 +272,44 @@ public static class ChatPipeline
                     contributor.GetType().Name);
             }
         }
+        LogPromptBudgetShadow(budgetSections, shadowPromptBudgetChars, log);
         return (staticParts, dynamicParts);
+    }
+
+    /// <summary>Emite telemetria agregada do budget shadow sem copiar conteúdo.</summary>
+    private static void LogPromptBudgetShadow(
+        IReadOnlyList<PromptBudgetSection> sections,
+        int budgetChars,
+        Microsoft.Extensions.Logging.ILogger? log)
+    {
+        if (log is null || sections.Count == 0)
+        {
+            return;
+        }
+        try
+        {
+            var result = PromptBudgeter.Allocate(sections, budgetChars);
+            log.LogDebug(
+                "prompt_budget_shadow status={Status} sections={Sections} "
+                    + "originalChars={OriginalChars} allocatedChars={AllocatedChars} "
+                    + "truncated={Truncated} omitted={Omitted} degraded={Degraded}",
+                result.Status,
+                result.Sections.Count,
+                result.OriginalChars,
+                result.AllocatedChars,
+                result.Sections.Count(s => s.Decision
+                    is PromptAllocationDecision.TruncatedTail
+                    or PromptAllocationDecision.TruncatedMiddle),
+                result.Sections.Count(s => s.Decision is PromptAllocationDecision.Omitted),
+                result.Sections.Count(s => s.Decision
+                    is PromptAllocationDecision.DegradedToCatalogOnly));
+        }
+        catch (ArgumentException ex)
+        {
+            // Metadata inválida de um contributor não pode mudar o prompt nem
+            // derrubar o request em modo shadow.
+            log.LogWarning(ex, "prompt_budget_shadow invalid_metadata");
+        }
     }
 
     /// <summary>
@@ -2079,7 +2143,7 @@ public static class ChatPipeline
         AppDbContext Db, ConfigService Config, RagService Rag,
         ProviderService Providers, WebSearchService WebSearch,
         WorkspaceRepoService Repos,
-        IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor>? PromptContributors = null);
+        IEnumerable<ISystemPromptContributor>? PromptContributors = null);
 
     /// <summary>
     /// Tenta executar a operação de arena e indica se foi bem-sucedida de forma assíncrona.
@@ -2328,7 +2392,7 @@ public static class ChatPipeline
     internal static async Task InjectLintDiagnosticsAsync(
         ToolLoopMutable state, BuiltinToolContext? builtinContext,
         ToolLoopCallbacks? callbacks,
-        Microsoft.Extensions.Logging.ILogger? log, CancellationToken ct,
+        ILogger? log, CancellationToken ct,
         Func<string, List<string>?>? collect = null)
     {
         if (state.EditsApplied == 0 || builtinContext is null)

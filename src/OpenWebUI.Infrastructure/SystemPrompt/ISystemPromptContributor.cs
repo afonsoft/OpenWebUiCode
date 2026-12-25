@@ -123,6 +123,31 @@ public interface ISystemPromptContributor
     PromptCacheTier CacheTier => PromptCacheTier.Static;
 
     /// <summary>
+    /// Identidade estável usada em decisões/manifestos de orçamento. O default
+    /// por nome de tipo preserva compatibilidade; contributors centrais usam
+    /// ids kebab-case explícitos.
+    /// </summary>
+    string ContributorId => GetType().Name;
+
+    /// <summary>Prioridade estrutural de orçamento; default é heurística opcional.</summary>
+    PromptPriority Priority => PromptPriority.OptionalHeuristics;
+
+    /// <summary>Confiança estrutural da origem; default é conteúdo do sistema.</summary>
+    PromptTrustLevel Trust => PromptTrustLevel.System;
+
+    /// <summary>Mínimo de caracteres que uma futura truncagem precisa preservar.</summary>
+    int MinChars => 0;
+
+    /// <summary>Máximo de caracteres admitido para este contributor.</summary>
+    int MaxChars => int.MaxValue;
+
+    /// <summary>Política de remoção/truncagem quando o orçamento for insuficiente.</summary>
+    PromptEvictionPolicy Eviction => PromptEvictionPolicy.OmitWholeSection;
+
+    /// <summary>Se true, a seção é invariante e excesso de orçamento falha fechado.</summary>
+    bool Mandatory => false;
+
+    /// <summary>
     /// Produz as seções de system prompt do contributor (0..N strings;
     /// entram na ordem retornada). Pode ajustar <see cref="PromptContext.Model"/>,
     /// <see cref="PromptContext.Parameters"/> e slots compartilhados.
