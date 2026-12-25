@@ -20,6 +20,21 @@ public sealed class KnowledgeNotesContributor(
     public int Order => 73;
 
     /// <inheritdoc />
+    public string ContributorId => "knowledge-notes";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
+    public int MaxChars => MaxBlockChars;
+
+    /// <inheritdoc />
     public PromptCacheTier CacheTier => PromptCacheTier.Dynamic;
 
     /// <summary>Teto total do bloco de conhecimento (chars).</summary>

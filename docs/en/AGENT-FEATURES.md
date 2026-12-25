@@ -264,6 +264,29 @@ explicitly with `builtin:skill`. Skill text is never executed. Bodies pasted
 manually through the composer `!skill` trigger are outside v1 because they have
 no reliable provenance after becoming ordinary user text.
 
+### 8.1 Shadow prompt-budget measurement
+
+The system-prompt composer keeps structural budget metadata for each
+contributor section: stable contributor id, priority, trust level, cache tier,
+minimum/maximum characters, eviction policy, and whether the section is
+mandatory. A central deterministic allocator evaluates those sections against
+a fixed internal character budget in **shadow mode**.
+
+Shadow mode is non-enforcing: it never omits, truncates, reorders, or rewrites
+the prompt sent to the provider. It only measures what a future enforcement
+slice would decide. Allocation decisions are structural (`Included`,
+`TruncatedTail`, `TruncatedMiddle`, `Omitted`, `DegradedToCatalogOnly`, or
+`MandatoryOverflow`). Safety/mode invariants are mandatory and fail closed in
+the measured result instead of being silently dropped.
+
+The allocation output contains only ids, structural metadata
+(priority/trust/cache tier), counts, decision/reason codes, and a lowercase
+SHA-256 hash per section. It never copies prompt text, user text,
+file contents, commands, arguments, URLs, secrets, or provider payloads into
+metadata or logs. This seam is not a token estimator, context-window
+coordinator, persistent prompt manifest, or provider-cache telemetry feature;
+those remain separate future slices.
+
 ## 9. Data retention
 
 `RetentionService` (24h tick) keeps the SQLite store lean:

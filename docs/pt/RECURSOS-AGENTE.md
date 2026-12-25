@@ -264,6 +264,30 @@ ser recarregadas explicitamente com `builtin:skill`. O texto da skill nunca é
 executado. Corpos colados manualmente pelo gatilho `!skill` do composer ficam
 fora da v1 porque viram texto comum do usuário, sem proveniência confiável.
 
+### 8.1 Medição shadow de orçamento do prompt
+
+O compositor do system prompt preserva metadata estrutural de orçamento para
+cada seção de contributor: id estável do contributor, prioridade, nível de
+confiança, tier de cache, caracteres mínimos/máximos, política de eviction e
+se a seção é obrigatória. Um allocator central determinístico avalia essas
+seções contra um orçamento interno fixo de caracteres em **modo shadow**.
+
+O modo shadow não faz enforcement: ele nunca omite, trunca, reordena ou
+reescreve o prompt enviado ao provider. Ele apenas mede o que uma fatia futura
+de enforcement decidiria. As decisões de alocação são estruturais (`Included`,
+`TruncatedTail`, `TruncatedMiddle`, `Omitted`, `DegradedToCatalogOnly` ou
+`MandatoryOverflow`). Invariantes de segurança/modo são obrigatórias e falham
+fechadas no resultado medido em vez de serem descartadas silenciosamente.
+
+A saída da alocação contém apenas ids, metadata estrutural
+(prioridade/confiança/tier de cache), contagens, códigos de decisão/motivo e
+um hash SHA-256 minúsculo por seção. Ela nunca copia texto do prompt, texto do
+usuário, conteúdo de arquivos, comandos, argumentos, URLs, secrets ou payloads
+de provider para metadata ou logs. Essa costura não é estimador de tokens,
+coordenador de janela de contexto, manifesto persistente de prompt nem
+telemetria de cache do provider; esses continuam sendo fatias futuras
+separadas.
+
 ## 9. Retenção de dados
 
 `RetentionService` (tick de 24h) mantém o SQLite enxuto:

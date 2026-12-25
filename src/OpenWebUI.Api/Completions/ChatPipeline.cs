@@ -9,6 +9,7 @@ using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
+using OpenWebUI.Infrastructure.SystemPrompt;
 
 namespace OpenWebUI.Api.Completions;
 
@@ -214,14 +215,21 @@ public static class ChatPipeline
         OpenWebUI.Infrastructure.SystemPrompt.PromptContext pctx,
         EnrichDeps deps, Microsoft.Extensions.Logging.ILogger? log)
     {
+        const int shadowPromptBudgetChars = 32 * 1024;
         var staticParts = new List<string>();
         var dynamicParts = new List<string>();
+        var budgetSections = new List<PromptBudgetSection>();
         var orderedContributors = deps.PromptContributors.OrderBy(c => c.Order).ToList();
         if (orderedContributors.Count == 0)
         {
             // Sem DI (host headless mínimo/teste avulso): pelo menos o
             // prompt base nunca pode sumir.
             staticParts.Add(DefaultSystemPrompt);
+            budgetSections.Add(new PromptBudgetSection(
+                "base-agent-fallback", 0, 0,
+                PromptPriority.SafetyInvariant, PromptTrustLevel.System,
+                PromptCacheTier.Static, 0, int.MaxValue,
+                PromptEvictionPolicy.NeverEvict, true, DefaultSystemPrompt));
         }
         foreach (var contributor in orderedContributors)
         {
@@ -235,6 +243,25 @@ public static class ChatPipeline
                     (contributor.CacheTier ==
                         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic
                         ? dynamicParts : staticParts).AddRange(sections);
+
+                    // SPEC-20261225-prompt-budgeter-shadow RF-004: coleta
+                    // apenas metadata estrutural para o allocator shadow; as
+                    // listas acima continuam sendo a única fonte do prompt.
+                    for (var index = 0; index < sections.Count; index++)
+                    {
+                        budgetSections.Add(new PromptBudgetSection(
+                            contributor.ContributorId,
+                            contributor.Order,
+                            index,
+                            contributor.Priority,
+                            contributor.Trust,
+                            contributor.CacheTier,
+                            contributor.MinChars,
+                            contributor.MaxChars,
+                            contributor.Eviction,
+                            contributor.Mandatory,
+                            sections[index]));
+                    }
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException
@@ -245,7 +272,44 @@ public static class ChatPipeline
                     contributor.GetType().Name);
             }
         }
+        LogPromptBudgetShadow(budgetSections, shadowPromptBudgetChars, log);
         return (staticParts, dynamicParts);
+    }
+
+    /// <summary>Emite telemetria agregada do budget shadow sem copiar conteúdo.</summary>
+    private static void LogPromptBudgetShadow(
+        IReadOnlyList<PromptBudgetSection> sections,
+        int budgetChars,
+        Microsoft.Extensions.Logging.ILogger? log)
+    {
+        if (log is null || sections.Count == 0)
+        {
+            return;
+        }
+        try
+        {
+            var result = PromptBudgeter.Allocate(sections, budgetChars);
+            log.LogDebug(
+                "prompt_budget_shadow status={Status} sections={Sections} "
+                    + "originalChars={OriginalChars} allocatedChars={AllocatedChars} "
+                    + "truncated={Truncated} omitted={Omitted} degraded={Degraded}",
+                result.Status,
+                result.Sections.Count,
+                result.OriginalChars,
+                result.AllocatedChars,
+                result.Sections.Count(s => s.Decision
+                    is PromptAllocationDecision.TruncatedTail
+                    or PromptAllocationDecision.TruncatedMiddle),
+                result.Sections.Count(s => s.Decision is PromptAllocationDecision.Omitted),
+                result.Sections.Count(s => s.Decision
+                    is PromptAllocationDecision.DegradedToCatalogOnly));
+        }
+        catch (ArgumentException ex)
+        {
+            // Metadata inválida de um contributor não pode mudar o prompt nem
+            // derrubar o request em modo shadow.
+            log.LogWarning(ex, "prompt_budget_shadow invalid_metadata");
+        }
     }
 
     /// <summary>

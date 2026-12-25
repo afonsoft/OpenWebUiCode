@@ -20,6 +20,21 @@ public sealed class AutoinvokeSkillsContributor(
     /// <inheritdoc />
     public int Order => 72;
 
+    /// <inheritdoc />
+    public string ContributorId => "autoinvoke-skills";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceUntrusted;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.DegradeToCatalogOnly;
+
+    /// <inheritdoc />
+    public int MaxChars => MaxBlockChars;
+
     /// <summary>Teto total do bloco de skills autoinvoked (chars).</summary>
     public const int MaxBlockChars = 4000;
 
