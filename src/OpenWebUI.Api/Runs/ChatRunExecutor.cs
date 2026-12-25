@@ -10,6 +10,7 @@ using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
+using OpenWebUI.Infrastructure.SystemPrompt;
 
 namespace OpenWebUI.Api.Runs;
 
@@ -26,7 +27,7 @@ public sealed record ChatRunPipelineDeps(
     RagService Rag, ToolExecutor ToolExecutor, PipelineClientService Pipelines,
     WebSearchService WebSearch, WorkspaceRepoService Repos,
     IWebHostEnvironment Env,
-    IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors,
+    IEnumerable<ISystemPromptContributor> PromptContributors,
     PromptInjectionProbeFeatureService PromptInjectionProbe);
 
 public sealed record ChatRunToolsDeps(
@@ -66,7 +67,7 @@ public sealed class ChatRunExecutor(
     private readonly WebSearchService webSearch = pipeline.WebSearch;
     private readonly WorkspaceRepoService repos = pipeline.Repos;
     private readonly IWebHostEnvironment env = pipeline.Env;
-    private readonly IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> promptContributors
+    private readonly IEnumerable<ISystemPromptContributor> promptContributors
         = pipeline.PromptContributors;
     private readonly PromptInjectionProbeFeatureService _promptInjectionProbe
         = pipeline.PromptInjectionProbe;
@@ -127,6 +128,7 @@ public sealed class ChatRunExecutor(
     private long _runPromptTokens;
     private long _runCompletionTokens;
     private bool _budgetWarned;
+    private PromptCompositionDiagnostics? _promptCompositionDiagnostics;
 
     /// <summary>Tamanho máximo de um diff publicado no evento <c>changes</c>.</summary>
     private const int ChangeDiffChars = 8192;
@@ -1327,7 +1329,15 @@ public sealed class ChatRunExecutor(
         var effective = await ChatPipeline.EnrichRequestAsync(
             request, user,
             new ChatPipeline.EnrichDeps(db, config, rag, webSearch, repos,
-                promptContributors), ct, chatMode, run.ChatId, logger);
+                promptContributors), ct, chatMode, run.ChatId, logger,
+            compositionDiagnostics: d => _promptCompositionDiagnostics = d);
+        if (_promptCompositionDiagnostics is { } promptDiagnostics)
+        {
+            await runEvents.AppendAsync(run.Id,
+                RunEventWriter.Types.PromptManifest,
+                PromptRunTelemetryPayloads.Manifest(promptDiagnostics), ct);
+            _promptCompositionDiagnostics = null;
+        }
 
         // Notebook persistente do chat (SPEC-20261013-agent-context-
         // management RF-003): injetado como system na entrada de toda
@@ -1715,6 +1725,9 @@ public sealed class ChatRunExecutor(
                     _runPromptTokens += stepUsage.PromptTokens;
                     _runCompletionTokens += stepUsage.CompletionTokens;
                 }
+                await runEvents.AppendAsync(run.Id,
+                    RunEventWriter.Types.PromptCacheTelemetry,
+                    PromptRunTelemetryPayloads.CacheTelemetry(round, step.Usage), t);
                 if (step.StreamInterventions is { Count: > 0 })
                 {
                     foreach (var intervention in step.StreamInterventions)
