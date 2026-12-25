@@ -81,6 +81,8 @@ public static class ChatPipeline
     /// prompt do modelo custom e os demais blocos vêm depois e refinam.</summary>
     internal static readonly string DefaultSystemPrompt =
         IdentityPrompt + TrackingPrompt + AutonomyPrompt + UntrustedInputPrompt;
+
+    private const int ShadowPromptBudgetChars = 32 * 1024;
     /// <summary>Aplica modelo personalizado, contexto de arquivos e memórias à requisição.</summary>
     public sealed record EnrichDeps(
         AppDbContext Db, ConfigService Config, RagService Rag,
@@ -97,11 +99,12 @@ public static class ChatPipeline
         CancellationToken ct,
         string? agentMode = null,
         string? chatId = null,
-        Microsoft.Extensions.Logging.ILogger? log = null)
+        Microsoft.Extensions.Logging.ILogger? log = null,
+        Action<PromptCompositionDiagnostics>? compositionDiagnostics = null)
     {
         var messages = request.Messages.ToList();
         var pctx = BuildPromptContext(request, user, messages, deps, agentMode, chatId, ct);
-        var (staticParts, dynamicParts) = await CollectSystemPartsAsync(pctx, deps, log);
+        var (staticParts, dynamicParts, budgetResult) = await CollectSystemPartsAsync(pctx, deps, log);
         if (pctx.PromptProfileId is not null)
         {
             log?.LogInformation("prompt_profile={PromptProfile} model={Model}", pctx.PromptProfileId, pctx.Model);
@@ -143,10 +146,55 @@ public static class ChatPipeline
 
         // 5. Filtros declarativos do modelo custom (inlet) em ordem estável.
         var inletFilters = ModelFilterService.Parse(pctx.CustomModel?.MetaJson);
-        return inletFilters.Count > 0
+        var enriched = inletFilters.Count > 0
             ? ModelFilterService.ApplyInlet(built, inletFilters)
             : built;
+        if (compositionDiagnostics is not null)
+        {
+            compositionDiagnostics(BuildCompositionDiagnostics(
+                enriched, staticParts.Count > 0, budgetResult, ShadowPromptBudgetChars));
+        }
+        return enriched;
     }
+
+    private static PromptCompositionDiagnostics BuildCompositionDiagnostics(
+        ChatCompletionRequest request, bool hasStaticSections,
+        PromptBudgetResult? budgetResult, int budgetChars)
+    {
+        var systemBlocks = request.Messages
+            .Where(m => m.Role == "system")
+            .Select(m => m.Content ?? string.Empty)
+            .ToList();
+        string? stableText = null;
+        var dynamicBlocks = systemBlocks;
+        if (hasStaticSections && systemBlocks.Count > 0)
+        {
+            stableText = systemBlocks[0];
+            dynamicBlocks = systemBlocks.Skip(1).ToList();
+        }
+
+        var dynamicText = string.Join("\n\n", dynamicBlocks);
+        var stableChars = stableText?.Length ?? 0;
+        var dynamicChars = dynamicBlocks.Sum(b => b.Length);
+        var totalChars = stableChars + dynamicChars;
+        return new PromptCompositionDiagnostics(
+            budgetChars,
+            budgetResult?.Status,
+            budgetResult?.OriginalChars,
+            budgetResult?.AllocatedChars,
+            budgetResult?.Sections ?? [],
+            stableChars,
+            dynamicChars,
+            totalChars,
+            ContextTokens.Estimate(totalChars),
+            "chars_div_4_ceiling",
+            stableText is null ? null : HashPromptText(stableText),
+            dynamicBlocks.Count == 0 ? null : HashPromptText(dynamicText));
+    }
+
+    private static string HashPromptText(string text) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
     /// <summary>Mescla partes Static/Dynamic no topo das mensagens —
     /// o system do request entra no bloco dinâmico (S3776: extraído de
@@ -210,12 +258,12 @@ public static class ChatPipeline
     /// verificada pelo teste golden). Um contributor que lança exceção é
     /// pulado com LogWarning — mesma tolerância dos blocos inline.
     /// </summary>
-    private static async Task<(List<string> Static, List<string> Dynamic)>
+    private static async Task<(List<string> Static, List<string> Dynamic,
+            PromptBudgetResult? Budget)>
         CollectSystemPartsAsync(
         PromptContext pctx,
         EnrichDeps deps, Microsoft.Extensions.Logging.ILogger? log)
     {
-        const int shadowPromptBudgetChars = 32 * 1024;
         var staticParts = new List<string>();
         var dynamicParts = new List<string>();
         var budgetSections = new List<PromptBudgetSection>();
@@ -272,24 +320,25 @@ public static class ChatPipeline
                     contributor.GetType().Name);
             }
         }
-        LogPromptBudgetShadow(budgetSections, shadowPromptBudgetChars, log);
-        return (staticParts, dynamicParts);
+        var budget = EvaluatePromptBudgetShadow(
+            budgetSections, ShadowPromptBudgetChars, log);
+        return (staticParts, dynamicParts, budget);
     }
 
-    /// <summary>Emite telemetria agregada do budget shadow sem copiar conteúdo.</summary>
-    private static void LogPromptBudgetShadow(
+    /// <summary>Avalia o budget shadow e emite só telemetria agregada, sem copiar conteúdo.</summary>
+    private static PromptBudgetResult? EvaluatePromptBudgetShadow(
         IReadOnlyList<PromptBudgetSection> sections,
         int budgetChars,
         Microsoft.Extensions.Logging.ILogger? log)
     {
-        if (log is null || sections.Count == 0)
+        if (sections.Count == 0)
         {
-            return;
+            return null;
         }
         try
         {
             var result = PromptBudgeter.Allocate(sections, budgetChars);
-            log.LogDebug(
+            log?.LogDebug(
                 "prompt_budget_shadow status={Status} sections={Sections} "
                     + "originalChars={OriginalChars} allocatedChars={AllocatedChars} "
                     + "truncated={Truncated} omitted={Omitted} degraded={Degraded}",
@@ -303,12 +352,14 @@ public static class ChatPipeline
                 result.Sections.Count(s => s.Decision is PromptAllocationDecision.Omitted),
                 result.Sections.Count(s => s.Decision
                     is PromptAllocationDecision.DegradedToCatalogOnly));
+            return result;
         }
         catch (ArgumentException ex)
         {
             // Metadata inválida de um contributor não pode mudar o prompt nem
             // derrubar o request em modo shadow.
-            log.LogWarning(ex, "prompt_budget_shadow invalid_metadata");
+            log?.LogWarning(ex, "prompt_budget_shadow invalid_metadata");
+            return null;
         }
     }
 

@@ -283,10 +283,39 @@ A saída da alocação contém apenas ids, metadata estrutural
 (prioridade/confiança/tier de cache), contagens, códigos de decisão/motivo e
 um hash SHA-256 minúsculo por seção. Ela nunca copia texto do prompt, texto do
 usuário, conteúdo de arquivos, comandos, argumentos, URLs, secrets ou payloads
-de provider para metadata ou logs. Essa costura não é estimador de tokens,
-coordenador de janela de contexto, manifesto persistente de prompt nem
-telemetria de cache do provider; esses continuam sendo fatias futuras
-separadas.
+de provider para metadata ou logs. O allocator shadow em si continua não
+sendo mecanismo de enforcement, tokenizador exato de provider, coordenador de
+janela de contexto, artefato público ou feature de UI.
+
+### 8.2 Manifesto de prompt e telemetria de cache do provider
+
+Cada run de chat que compõe um prompt grava um evento interno aditivo
+`prompt_manifest`. O payload versionado (`version=1`) contém status/contagens
+do orçamento shadow e, por seção, id do contributor, prioridade, confiança,
+tier de cache, contagem de caracteres, estimativa determinística de tokens,
+hash SHA-256, decisão/motivo de alocação e motivo de truncamento quando
+aplicável. Os dados agregados do sistema contêm contagens/hashes de caracteres
+do prefixo estável e do sufixo dinâmico, total de caracteres de sistema,
+tokens estimados deterministicamente e o rótulo de estimador
+`chars_div_4_ceiling`.
+
+As contagens de tokens nesse manifesto são **apenas estimativas**: usam o
+teto de caracteres dividido por quatro já existente no repositório, não uma
+tokenização exata específica do provider. Eventos de manifesto nunca contêm
+texto do prompt, texto do usuário, conteúdo de arquivos, comandos, argumentos,
+URLs, secrets, payloads de provider ou mídia binária — apenas metadata
+estrutural, contagens e hashes.
+
+Cada step concluído do provider também grava um evento interno aditivo
+`prompt_cache_telemetry`. Quando o provider reporta uso de cache,
+`cacheReadInputTokens` e/ou `cacheCreationInputTokens` são copiados exatamente
+e o outcome é `reported`. Quando usage ou campos de cache estão ausentes,
+esses campos permanecem null e o outcome é `unknown`; zero nunca é fabricado.
+
+Esses eventos são telemetria durável de run apenas para medição. Nesta fatia
+eles não são artefatos públicos nem diagnóstico de UI, não fazem enforcement
+de orçamento de prompt e não coordenam janela de contexto, schemas de tools,
+histórico, mídia, compactação ou reserva de saída.
 
 ## 9. Retenção de dados
 

@@ -68,6 +68,12 @@ public sealed class RunEventWriter(
         /// <summary>Transição persistida do estado coarse da run; payload é
         /// apenas metadata controlada.</summary>
         public const string RunState = "run_state";
+        /// <summary>Manifesto estrutural da composição de system prompt;
+        /// payload contém só metadata/hash/contadores.</summary>
+        public const string PromptManifest = "prompt_manifest";
+        /// <summary>Outcome de cache reportado pelo provider em um step;
+        /// ausência é <c>unknown</c>, nunca zero fabricado.</summary>
+        public const string PromptCacheTelemetry = "prompt_cache_telemetry";
     }
 
     /// <summary>Append da transição persistida de estado coarse da run. O
