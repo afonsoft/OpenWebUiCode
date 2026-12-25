@@ -136,7 +136,8 @@ public class AgentPolishTests
 
     private async Task<(ModelWarmer Warmer, ProviderHandler Handler)> NewWarmerAsync(
         IReadOnlyList<string> ollama, IReadOnlyList<string> openAi,
-        string modelId, bool billable)
+        string modelId, bool billable,
+        Dictionary<string, JsonElement>? profileOverrides = null)
     {
         var db = Db();
         db.Database.EnsureCreated();
@@ -148,12 +149,18 @@ public class AgentPolishTests
             {
                 [modelId] = new(IntervalMinutes: 5, Billable: billable),
             });
+        if (profileOverrides is not null)
+        {
+            await config.SetAsync(
+                ModelExecutionProfileResolver.OverrideKey, profileOverrides);
+        }
         var handler = new ProviderHandler();
         var providers = new ProviderService(
             new StubFactory(handler), config,
             NullLogger<ProviderService>.Instance,
             TestCache.Create(), new ConfigurationBuilder().Build());
-        return (new ModelWarmer(db, config, providers), handler);
+        return (new ModelWarmer(db, config, providers,
+            executionProfiles: new ModelExecutionProfileResolver(config)), handler);
     }
 
     private async Task SeedRunAsync(string model, long startedAt)
@@ -229,6 +236,48 @@ public class AgentPolishTests
     {
         var (warmer, handler) = await NewWarmerAsync(
             [], ["https://omniroute.internal"], "m-warm", billable: true);
+        var now = DateTimeOffset.UtcNow;
+        await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
+
+        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
+    }
+
+    private static Dictionary<string, JsonElement> WarmingProfile(
+        string promptCacheMode)
+    {
+        using var doc = JsonDocument.Parse(
+            $"{{\"promptCacheMode\":\"{promptCacheMode}\"}}");
+        return new Dictionary<string, JsonElement>
+        {
+            ["openai:m-warm"] = doc.RootElement.Clone(),
+        };
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-005 AC-09: override
+    // client-controlled vence o skip legacy de URL OmniRoute.
+    [Test]
+    public async Task Warming_OmnirouteOverrideClientControlled_Pinga()
+    {
+        var (warmer, handler) = await NewWarmerAsync(
+            [], ["https://omniroute.internal"], "m-warm", billable: true,
+            WarmingProfile("client-controlled"));
+        var now = DateTimeOffset.UtcNow;
+        await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
+
+        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(1));
+        Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-005 AC-10: modos que
+    // proíbem cache local também desligam warming mesmo sem OmniRoute.
+    [TestCase("provider-managed")]
+    [TestCase("disabled")]
+    public async Task Warming_OverrideQueProibe_NaoPinga(string mode)
+    {
+        var (warmer, handler) = await NewWarmerAsync(
+            [], ["https://api.openai.test"], "m-warm", billable: true,
+            WarmingProfile(mode));
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
@@ -1219,7 +1268,7 @@ public class AgentPolishTests
         await db.SaveChangesAsync();
         var mcp = NewMcpDb(db);
 
-        var count = await mcp.RefreshToolsAsync(server, default);
+        var count = await mcp.RefreshToolsAsync(server);
         var tools = db.Tools.Where(t => (t.Url ?? "")
             .StartsWith($"mcp://{server.Id}/")).ToList();
         Assert.Multiple(() =>
@@ -1228,7 +1277,7 @@ public class AgentPolishTests
             Assert.That(tools.Any(t => t.Url!.EndsWith("/read_resource")), Is.False,
                 "sem resources → sem tool virtual");
         });
-        Assert.That(await mcp.ListPromptsAsync(server, default), Is.Empty);
+        Assert.That(await mcp.ListPromptsAsync(server), Is.Empty);
     }
 
     [Test]
@@ -1324,7 +1373,7 @@ public class AgentPolishTests
 
         // Modelo fora do catálogo → capacidade não resolve → sem native.
         var result = await svc.CompactNowAsync(
-            "chat-out", History(40), "m-desconhecido", "u1", default);
+            "chat-out", History(40), "m-desconhecido", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.True);
@@ -1338,7 +1387,7 @@ public class AgentPolishTests
         var svc = await NewCompactionAsync(new StubSummarizer(null));
         await SeedChatAsync("chat-vazio", 4);
         var result = await svc.CompactNowAsync(
-            "chat-vazio", History(10), "m-warm", "u1", default);
+            "chat-vazio", History(10), "m-warm", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.False);
@@ -1373,7 +1422,7 @@ public class AgentPolishTests
         await SeedChatAsync("chat-throw", 4);
 
         var result = await svc.CompactNowAsync(
-            "chat-throw", History(10), "m-warm", "u1", default);
+            "chat-throw", History(10), "m-warm", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.False);
@@ -1429,7 +1478,7 @@ public class AgentPolishTests
         var compactor = new ProviderNativeCompactor(providers);
 
         Assert.That(await compactor.TryCompactAsync(
-            [new ChatCompletionMessage("user", "olá")], "m-warm", null, default),
+            [new ChatCompletionMessage("user", "olá")], "m-warm", null, CancellationToken.None),
             Is.Null);
     }
 }

@@ -1,0 +1,294 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
+
+namespace OpenWebUI.Api.Tests;
+
+/// <summary>
+/// SPEC-20261225-provider-cache-profiles RF-001/RF-002/RF-003: resolver
+/// local de perfis de execução e decisão explícita de prompt-cache.
+/// </summary>
+[TestFixture]
+public sealed class ModelExecutionProfileResolverTests
+{
+    private string _dbPath = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _dbPath = Path.Join(Path.GetTempPath(), $"owui-exec-profile-{Guid.NewGuid():N}.db");
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (File.Exists(_dbPath))
+        {
+            File.Delete(_dbPath);
+        }
+    }
+
+    private async Task<(ModelExecutionProfileResolver Resolver, ConfigService Config)> NewResolverAsync()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={_dbPath}").Options);
+        await db.Database.EnsureCreatedAsync();
+        var config = new ConfigService(db, TestCache.Create());
+        return (new ModelExecutionProfileResolver(config), config);
+    }
+
+    private static JsonElement Entry(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+    // Covers RF-001/AC-11: campos ausentes permanecem conservadores; limites
+    // desconhecidos ficam null em vez de zero fabricado.
+    [Test]
+    public async Task Resolve_SemCamadas_RetornaConservadorDesconhecido()
+    {
+        var (resolver, _) = await NewResolverAsync();
+
+        var profile = await resolver.ResolveAsync(
+            "custom", "modelo-desconhecido", reported: null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.ConnectionId, Is.EqualTo("custom"));
+            Assert.That(profile.ModelId, Is.EqualTo("modelo-desconhecido"));
+            Assert.That(profile.ProtocolFamily, Is.EqualTo("custom"));
+            Assert.That(profile.CapabilitySource, Is.EqualTo("unknown"));
+            Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.Unknown));
+            Assert.That(profile.StructuredOutput, Is.EqualTo(StructuredOutputMode.Unsupported));
+            Assert.That(profile.ContextWindowTokens, Is.Null);
+            Assert.That(profile.MaxOutputTokens, Is.Null);
+            Assert.That(profile.SupportsTools, Is.False);
+            Assert.That(profile.SupportsStreaming, Is.False);
+            Assert.That(profile.SupportsAudioInput, Is.False);
+            Assert.That(profile.SupportsAudioOutput, Is.False);
+            Assert.That(profile.SupportsDocuments, Is.False);
+            Assert.That(profile.SupportsProviderNativeCompaction, Is.False);
+            Assert.That(profile.ReasoningEfforts, Is.Empty);
+        });
+    }
+
+    // Covers RF-002/AC-08: override parcial só altera cache e preserva
+    // capacidades curadas de camada inferior.
+    [Test]
+    public async Task Resolve_OverrideParcial_PreservaCatalogoInferior()
+    {
+        var (resolver, config) = await NewResolverAsync();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["anthropic:claude-sonnet-4*"] = Entry(
+                    """{"promptCacheMode":"provider-managed"}"""),
+            });
+
+        var profile = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.ProviderManaged));
+            Assert.That(profile.CapabilitySource, Is.EqualTo("override"));
+            Assert.That(profile.SupportsTools, Is.True);
+            Assert.That(profile.SupportsVision, Is.True);
+        });
+    }
+
+    // Covers RF-002: capacidades reportadas pelo provider têm precedência
+    // sobre o catálogo curado para os booleanos derivados de capability.
+    [Test]
+    public async Task Resolve_ReportadoPeloProvider_VenceCatalogoParaCapabilities()
+    {
+        var (resolver, _) = await NewResolverAsync();
+
+        var profile = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: ["tools"], CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.CapabilitySource, Is.EqualTo("reported"));
+            Assert.That(profile.SupportsTools, Is.True);
+            Assert.That(profile.SupportsVision, Is.False);
+        });
+    }
+
+    // Covers RF-002/AC-07: enum inválido do override não vira verdade
+    // autoritativa; sem camada inferior de cache o modo permanece unknown.
+    [Test]
+    public async Task Resolve_EnumInvalido_NaoSobrescreveCamadaInferior()
+    {
+        var (resolver, config) = await NewResolverAsync();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["anthropic:claude-sonnet-4*"] = Entry(
+                    """{"promptCacheMode":"quero-cache"}"""),
+            });
+
+        var profile = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.Unknown));
+            Assert.That(profile.CapabilitySource, Is.EqualTo("catalog"));
+        });
+    }
+
+    // Covers RF-002: regra específica vence glob menos específico.
+    [Test]
+    public async Task Resolve_OverrideMaisEspecifico_VenceGlobGenerico()
+    {
+        var (resolver, config) = await NewResolverAsync();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["anthropic:*"] = Entry("""{"promptCacheMode":"provider-managed"}"""),
+                ["anthropic:claude-sonnet-4*"] = Entry("""{"promptCacheMode":"client-controlled"}"""),
+            });
+
+        var profile = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
+
+        Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.ClientControlled));
+    }
+
+    // Covers RF-002: bare model com ':' no próprio id continua casando o id
+    // completo quando o prefixo não é o provider resolvido.
+    [Test]
+    public async Task Resolve_BareModeloComDoisPontos_CasaModeloCompleto()
+    {
+        var (resolver, config) = await NewResolverAsync();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["llama3.1:8b"] = Entry("""{"promptCacheMode":"client-controlled"}"""),
+            });
+
+        var profile = await resolver.ResolveAsync(
+            "ollama", "llama3.1:8b", reported: null, CancellationToken.None);
+
+        Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.ClientControlled));
+    }
+
+    // Covers RF-003: a decisão pura de cache é explícita e o fallback por
+    // URL só existe quando o modo é desconhecido.
+    [TestCase(PromptCacheMode.ClientControlled, true, true)]
+    [TestCase(PromptCacheMode.ClientControlled, false, true)]
+    [TestCase(PromptCacheMode.ProviderManaged, true, false)]
+    [TestCase(PromptCacheMode.ProviderManaged, false, false)]
+    [TestCase(PromptCacheMode.Disabled, true, false)]
+    [TestCase(PromptCacheMode.Disabled, false, false)]
+    [TestCase(PromptCacheMode.Unknown, true, false)]
+    [TestCase(PromptCacheMode.Unknown, false, true)]
+    public void CacheDecision_ModoExplicitoOuFallbackLegacy(
+        PromptCacheMode mode, bool legacyGatewayManaged, bool expected)
+    {
+        var profile = Profile(mode);
+
+        Assert.That(
+            ModelExecutionProfileResolver.AllowsLocalCache(profile, legacyGatewayManaged),
+            Is.EqualTo(expected));
+    }
+
+    // Covers RF-002: reasoning/structured parseados no override usam a forma
+    // serializada kebab-case e permanecem apenas metadata nesta fatia.
+    [Test]
+    public async Task Resolve_OverrideNormalizado_CarregaReasoningEStructured()
+    {
+        var (resolver, config) = await NewResolverAsync();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["modelo-x"] = Entry("""
+                    {"reasoningEfforts":["none","low","high","xhigh","max"],
+                     "structuredOutput":"local-validation-only",
+                     "supportsStreaming":true,
+                     "supportsParallelToolCalls":true}
+                    """),
+            });
+
+        var profile = await resolver.ResolveAsync(
+            "openai", "modelo-x", reported: null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(
+            [
+                ReasoningEffort.None, ReasoningEffort.Low, ReasoningEffort.High,
+                ReasoningEffort.XHigh, ReasoningEffort.Max,
+            ]));
+            Assert.That(profile.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.LocalValidationOnly));
+            Assert.That(profile.SupportsStreaming, Is.True);
+            Assert.That(profile.SupportsParallelToolCalls, Is.True);
+        });
+    }
+
+    // Covers RF-001: contrato serializado usa strings kebab-case estáveis,
+    // não ordinais nem nomes PascalCase do CLR.
+    [Test]
+    public void Serialize_ContratoUsaKebabCase()
+    {
+        var profile = Profile(PromptCacheMode.ClientControlled) with
+        {
+            StructuredOutput = StructuredOutputMode.ProviderNativeJsonSchema,
+            ReasoningEfforts = new HashSet<ReasoningEffort> { ReasoningEffort.XHigh },
+        };
+
+        var json = JsonSerializer.Serialize(profile,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(json, Does.Contain("\"promptCache\":\"client-controlled\""));
+            Assert.That(json, Does.Contain("\"structuredOutput\":\"provider-native-json-schema\""));
+            Assert.That(json, Does.Contain("\"xhigh\""));
+            Assert.That(json, Does.Not.Contain("ClientControlled"));
+        });
+    }
+
+    // Covers RF-002: bare model exato é mais específico que glob de provider.
+    [Test]
+    public async Task Resolve_BareModeloExato_VenceGlobDeProvider()
+    {
+        var (resolver, config) = await NewResolverAsync();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["anthropic:*"] = Entry("""{"promptCacheMode":"provider-managed"}"""),
+                ["claude-sonnet-4-5"] = Entry("""{"promptCacheMode":"client-controlled"}"""),
+            });
+
+        var profile = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
+
+        Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.ClientControlled));
+    }
+
+    private static ModelExecutionProfile Profile(PromptCacheMode mode) =>
+        new(
+            ConnectionId: "test",
+            ModelId: "modelo",
+            ProtocolFamily: "anthropic",
+            ContextWindowTokens: null,
+            MaxOutputTokens: null,
+            SupportsTools: false,
+            SupportsParallelToolCalls: false,
+            SupportsStreaming: false,
+            SupportsVision: false,
+            SupportsAudioInput: false,
+            SupportsAudioOutput: false,
+            SupportsDocuments: false,
+            ReasoningEfforts: new HashSet<ReasoningEffort>(),
+            StructuredOutput: StructuredOutputMode.Unsupported,
+            PromptCache: mode,
+            SupportsProviderNativeCompaction: false,
+            CapabilitySource: "test");
+}

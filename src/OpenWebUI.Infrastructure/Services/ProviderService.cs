@@ -25,7 +25,8 @@ public class ProviderService(
     HybridCache cache,
     IConfiguration cfg,
     PolicyService? policies = null,
-    GeminiContextCacheService? contextCache = null)
+    GeminiContextCacheService? contextCache = null,
+    ModelExecutionProfileResolver? executionProfiles = null)
 {
     /// <summary>Limites de retry lidos de <c>Providers:*</c>
     /// (SPEC-20261016-provider-resilience).</summary>
@@ -2862,6 +2863,37 @@ public class ProviderService(
             FinishReason: Str(Prop(json, "stop_reason")));
     }
 
+    /// <summary>Resolve o gate explícito de cache local da Anthropic. O
+    /// modo do perfil sempre vence; somente <c>unknown</c> usa a heurística
+    /// legada de URL OmniRoute para migração.</summary>
+    private async Task<bool> AllowsAnthropicCacheAsync(
+        ChatCompletionRequest request, ProviderConnection connection, CancellationToken ct)
+    {
+        if (!string.Equals(request.CacheFormat, ProviderTypes.Anthropic,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        var legacyGatewayManaged = IsOmniroute(connection.BaseUrl);
+        if (executionProfiles is null)
+        {
+            return !legacyGatewayManaged;
+        }
+
+        var (baseModel, _) = ModelVariantService.Split(request.Model);
+        var profile = await executionProfiles.ResolveAsync(
+            ProviderTypes.Anthropic, baseModel, reported: null, ct,
+            connectionId: ProviderTypes.Anthropic);
+        if (profile.PromptCache == PromptCacheMode.Unknown)
+        {
+            logger.LogDebug(
+                "prompt_cache_mode_unknown legacy_url_heuristic model={Model} source={Source}",
+                baseModel, profile.CapabilitySource);
+        }
+        return ModelExecutionProfileResolver.AllowsLocalCache(
+            profile, legacyGatewayManaged);
+    }
+
     /// <summary>
     /// Conclui anthropic de forma assíncrona.
     /// </summary>
@@ -2870,7 +2902,7 @@ public class ProviderService(
     {
         var connection = FindTypedConnection(connections, ProviderTypes.Anthropic);
         var payload = BuildAnthropicPayload(request, stream: false,
-            cacheAllowed: !IsOmniroute(connection.BaseUrl));
+            cacheAllowed: await AllowsAnthropicCacheAsync(request, connection, ct));
         using var httpRequest = NewAnthropicRequest(connection, payload, request);
         using var response = await httpClientFactory.CreateClient().SendAsync(httpRequest, ct);
         await EnsureSuccessOrProviderErrorAsync(response, ct);
@@ -2886,7 +2918,7 @@ public class ProviderService(
     {
         var connection = FindTypedConnection(connections, ProviderTypes.Anthropic);
         var payload = BuildAnthropicPayload(request, stream: false,
-            cacheAllowed: !IsOmniroute(connection.BaseUrl));
+            cacheAllowed: await AllowsAnthropicCacheAsync(request, connection, ct));
         using var httpRequest = NewAnthropicRequest(connection, payload, request);
         using var response = await httpClientFactory.CreateClient().SendAsync(httpRequest, ct);
         await EnsureSuccessOrProviderErrorAsync(response, ct);
@@ -2947,7 +2979,7 @@ public class ProviderService(
     {
         var connection = FindTypedConnection(connections, ProviderTypes.Anthropic);
         var payload = BuildAnthropicPayload(request, stream: true,
-            cacheAllowed: !IsOmniroute(connection.BaseUrl));
+            cacheAllowed: await AllowsAnthropicCacheAsync(request, connection, ct));
         using var httpRequest = NewAnthropicRequest(connection, payload, request);
         using var response = await SendProviderAsync(
             httpRequest, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -3009,7 +3041,7 @@ public class ProviderService(
     {
         var connection = FindTypedConnection(connections, ProviderTypes.Anthropic);
         var payload = BuildAnthropicPayload(request, stream: true,
-            cacheAllowed: !IsOmniroute(connection.BaseUrl));
+            cacheAllowed: await AllowsAnthropicCacheAsync(request, connection, ct));
         using var httpRequest = NewAnthropicRequest(connection, payload, request);
         using var response = await SendProviderAsync(
             httpRequest, HttpCompletionOption.ResponseHeadersRead, ct);
