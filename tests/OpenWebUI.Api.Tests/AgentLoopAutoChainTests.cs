@@ -539,6 +539,76 @@ public class AgentLoopAutoChainTests
     }
 
 
+
+    // Covers SPEC-20261225-context-window-coordinator RF-005/AC-07/AC-10:
+    // evento durável de spawn carrega plano/causas numéricas sem conteúdo.
+    [Test]
+    public async Task SpawnEvent_ComCoordenador_TelemetriaNumericaSemConteudo()
+    {
+        _emit = "file_read";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        using var scope = _factory.Services.CreateScope();
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        await config.SetAsync("context_window:fake:spawn:tokens", 64_000L);
+        await config.SetAsync("context_window:safety_margin_percent", 0);
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var response = await _client.PostAsJsonAsync(
+                $"/api/v1/chats/{chat.Id}/messages",
+                new EnqueueChatRunRequest(
+                    "SENSITIVE-SPAWN-" + new string('x', 160_000),
+                    "fake:spawn", ToolIds: ["builtin:file_read"]));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+                await response.Content.ReadAsStringAsync());
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var payloads = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.Type == RunEventWriter.Types.Note)
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
+            string? payloadJson = null;
+            foreach (var candidate in payloads)
+            {
+                using var probe = JsonDocument.Parse(candidate);
+                if (probe.RootElement.TryGetProperty("status", out var st)
+                    && st.GetString() == "compaction_spawned")
+                {
+                    payloadJson = candidate;
+                    break;
+                }
+            }
+            Assert.That(payloadJson, Is.Not.Null, "evento compaction_spawned não encontrado");
+            int effectiveBudget;
+            int contextWindow;
+            bool modelWindowKnown;
+            string?[] causes;
+            using (var payload = JsonDocument.Parse(payloadJson!))
+            {
+                var root = payload.RootElement;
+                effectiveBudget = root.GetProperty("effectiveHistoryBudgetTokens").GetInt32();
+                contextWindow = root.GetProperty("contextWindowTokens").GetInt32();
+                modelWindowKnown = root.GetProperty("modelWindowKnown").GetBoolean();
+                causes = root.GetProperty("pressureCauses").EnumerateArray()
+                    .Select(e => e.GetString()).ToArray();
+            }
+            Assert.Multiple(() =>
+            {
+                Assert.That(effectiveBudget, Is.EqualTo(47_616));
+                Assert.That(contextWindow, Is.EqualTo(64_000));
+                Assert.That(modelWindowKnown, Is.True);
+                Assert.That(causes, Does.Contain("history"));
+                Assert.That(payloadJson, Does.Not.Contain("SENSITIVE-SPAWN"));
+            });
+        }
+        finally
+        {
+            await config.SetAsync("context_window:safety_margin_percent", 8);
+        }
+    }
+
     // Covers SPEC-20261225-context-window-coordinator RF-006/AC-05:
     // run composta chain:{…} usa o modelo ativo na nota <context_usage>,
     // não a referência composta persistida em run.Model.
