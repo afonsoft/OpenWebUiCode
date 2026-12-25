@@ -187,17 +187,17 @@ Existing compaction configuration keys remain valid. No migration is required.
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** exact per-model and default window keys **when** plans are resolved **then** the exact model key wins and unknown models use the conservative default with `modelWindowKnown=false`.
-- [ ] **Given** identical window/measurement inputs **when** the planner runs repeatedly **then** effective budget and reserve breakdown are identical.
-- [ ] **Given** a large system/tool/media measurement **when** the plan is applied to compaction **then** the effective token threshold is lower than the legacy threshold and never raised above it.
-- [ ] **Given** a smaller fallback model **when** the next compaction/context usage decision runs **then** the plan is recalculated for that active model before the provider call continues.
-- [ ] **Given** a composite chain/fusion/adaptive run model **when** `<context_usage>` is injected **then** threshold resolution uses the effective active model rather than the composite reference.
-- [ ] **Given** large image/file attachments **when** pressure is evaluated **then** media/attachment pressure is represented in numeric telemetry and can trigger the existing compaction path.
-- [ ] **Given** token pressure caused mostly by reserve growth **when** spawn telemetry is emitted **then** pressure causes identify the applicable reserve category without copying content.
-- [ ] **Given** an `extend_context` grant near the hard model window **when** emergency compaction is considered **then** the grant is not consumed beyond the hard in-window allowance (after system/tool/media/output reserves) and normal compaction proceeds.
-- [ ] **Given** a coordinator absent from a manually constructed compaction service **when** legacy tests run **then** legacy threshold behavior remains compatible.
-- [ ] **Given** sensitive text in history/prompt/tools **when** pressure telemetry is serialized **then** only numeric/machine metadata appears, never content.
-- [ ] **Given** documentation in `docs/en` and `docs/pt` **when** docs guards run **then** bilingual parity and SPEC bookkeeping checks pass.
+- [x] **Given** exact per-model and default window keys **when** plans are resolved **then** the exact model key wins and unknown models use the conservative default with `modelWindowKnown=false`.
+- [x] **Given** identical window/measurement inputs **when** the planner runs repeatedly **then** effective budget and reserve breakdown are identical.
+- [x] **Given** a large system/tool/media measurement **when** the plan is applied to compaction **then** the effective token threshold is lower than the legacy threshold and never raised above it.
+- [x] **Given** a smaller fallback model **when** the next compaction/context usage decision runs **then** the plan is recalculated for that active model before the provider call continues.
+- [x] **Given** a composite chain/fusion/adaptive run model **when** `<context_usage>` is injected **then** threshold resolution uses the effective active model rather than the composite reference.
+- [x] **Given** large image/file attachments **when** pressure is evaluated **then** media/attachment pressure is represented in numeric telemetry and can trigger the existing compaction path.
+- [x] **Given** token pressure caused mostly by reserve growth **when** spawn telemetry is emitted **then** pressure causes identify the applicable reserve category without copying content.
+- [x] **Given** an `extend_context` grant near the hard model window **when** emergency compaction is considered **then** the grant is not consumed beyond the hard in-window allowance (after system/tool/media/output reserves) and normal compaction proceeds.
+- [x] **Given** a coordinator absent from a manually constructed compaction service **when** legacy tests run **then** legacy threshold behavior remains compatible.
+- [x] **Given** sensitive text in history/prompt/tools **when** pressure telemetry is serialized **then** only numeric/machine metadata appears, never content.
+- [x] **Given** documentation in `docs/en` and `docs/pt` **when** docs guards run **then** bilingual parity and SPEC bookkeeping checks pass.
 
 **Edge cases:**
 
@@ -213,10 +213,10 @@ Existing compaction configuration keys remain valid. No migration is required.
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red contract tests:** add failing pure planner tests for window resolution, formula, clamps, unknown models, determinism, output reserve, and invalid inputs.
-- [ ] **T2 — Planner/contracts:** implement the internal measurement/plan/coordinator until pure tests are green.
-- [ ] **T3 — Compaction integration red→green:** add failing tests for effective-threshold lowering, legacy compatibility without coordinator, attachment/media pressure causes, and `<context_usage>` effective limit; implement integration.
-- [ ] **T4 — Executor wiring red→green:** add failing tests for active fallback model usage, measurement handoff, spawn pressure telemetry, and `extend_context` hard-window guard; implement wiring.
+- [x] **T1 — Red contract tests:** add failing pure planner tests for window resolution, formula, clamps, unknown models, determinism, output reserve, and invalid inputs.
+- [x] **T2 — Planner/contracts:** implement the internal measurement/plan/coordinator until pure tests are green.
+- [x] **T3 — Compaction integration red→green:** add failing tests for effective-threshold lowering, legacy compatibility without coordinator, attachment/media pressure causes, and `<context_usage>` effective limit; implement integration.
+- [x] **T4 — Executor wiring red→green:** add failing tests for active fallback model usage, measurement handoff, spawn pressure telemetry, and `extend_context` hard-window guard; implement wiring.
 - [ ] **T5 — Docs/validation/PR:** update bilingual docs; run focused tests, regression tests, Release build, guards, QA/review; open PR and merge only when green; validate post-merge main before archival.
 
 **7.1 Validation strategy by type/stack**
