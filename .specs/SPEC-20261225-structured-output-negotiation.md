@@ -94,7 +94,7 @@
   - OpenAI strict mode additionally requires `additionalProperties:false` on every object node and every key in `properties` to be listed in `required`; otherwise degrade locally.
   - Anthropic additionally requires `additionalProperties:false` on every object node; `oneOf`/`nullable` are unsupported, and `anyOf` combined with structural keywords on the same schema node degrades locally.
   - Gemini documented structured-output fields omit `additionalProperties`; because Gemini ignores unsupported fields rather than enforcing them, any `additionalProperties` key degrades Gemini schema mode locally. `oneOf` also degrades.
-  - Ollama accepts a raw JSON schema in `format`; absent documented feature limitations, this slice permits the same conservative subset but still rejects `oneOf`/`nullable`/object-valued `additionalProperties` rather than guessing.
+  - Ollama accepts a raw JSON schema in `format`; absent documented feature limitations, this slice permits the same conservative subset but still rejects `oneOf`/`nullable`/object-valued `additionalProperties` rather than guessing. Hosted cloud transport is an explicit exception and degrades locally.
   - JSON-object mode does not enforce schema semantics; it may be selected even when schema features are incompatible, but metadata must identify it as the weaker object mode and local validation remains mandatory.
 - **Input → Output:** parsed schema + provider → compatible/incompatible + structural reason.
 
@@ -108,7 +108,7 @@
     - OpenAI `gpt-4-turbo*`, `gpt-3.5-turbo*`: object mode.
     - Anthropic Claude catalog families: schema mode, serialized only through the documented `output_config.format` path.
     - Google `gemini*`: schema mode.
-    - Ollama local model families already present in the catalog: schema mode.
+    - Ollama local model families already present in the catalog: schema mode. Direct hosted `ollama.com` connections and `:cloud` model ids are transport-level exceptions because Ollama documents that cloud structured outputs are currently unsupported; they degrade locally despite catalog metadata.
   - Unsupported/unknown absence means local fallback. Operator overrides can explicitly broaden or narrow support.
   - No live probing is added.
 - **Input → Output:** catalog/reported/override metadata → effective structured-output mode.
@@ -204,13 +204,14 @@ Allowed `providerMode` values are exactly `provider_native_json_schema`, `provid
 - [ ] **Given** a strict run with provider-native mode and invalid output **when** validation fails **then** the existing same-run correction still runs with tools disabled and the correction request preserves native execution.
 - [ ] **Given** event metadata **when** inspected **then** `validationMode` is `local`, `providerMode` is honest, and neither schema content nor output/user content appears in `negotiationReason`/source fields.
 - [ ] **Given** external JSON containing the internal field names **when** a request is deserialized **then** those fields are not bound.
+- [ ] **Given** direct hosted Ollama cloud or a `:cloud` model id **when** negotiation runs **then** catalog schema support is not used and execution degrades locally.
 - [ ] **Given** docs in English and Portuguese **when** read **then** they describe native schema/object/local fallback, conservative compatibility, overrides, telemetry and local correction.
 
 ## 7. Task Plan
 
 - [x] **T1 — Policy red/green:** pure tests and implementation for capability selection, provider compatibility and explicit degradation.
 - [x] **T2 — Internal seam:** JSON-ignore binding tests and additive request fields.
-- [ ] **T3 — Catalog/resolver:** conservative catalog metadata and override regression tests.
+- [x] **T3 — Catalog/resolver:** conservative catalog metadata and override regression tests.
 - [ ] **T4 — Provider serialization red:** wire-shape tests for all five provider paths and conflict precedence.
 - [ ] **T5 — Provider serialization green:** integrate negotiation after overlays and implement serializers.
 - [ ] **T6 — Executor integration:** attach fields, honest metadata, correction preservation and leak tests.
