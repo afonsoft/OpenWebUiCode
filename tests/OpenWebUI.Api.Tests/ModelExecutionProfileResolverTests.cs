@@ -371,6 +371,7 @@ public sealed class ModelExecutionProfileResolverTests
             Assert.That(json, Does.Contain("\"structuredOutput\":\"provider-native-json-schema\""));
             Assert.That(json, Does.Contain("\"xhigh\""));
             Assert.That(json, Does.Not.Contain("ClientControlled"));
+            Assert.That(json, Does.Not.Contain("structuredOutputSource"));
         });
     }
 
