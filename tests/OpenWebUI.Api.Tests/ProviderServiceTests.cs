@@ -2892,6 +2892,28 @@ public class ProviderServiceTests
     }
 
     [Test]
+    public async Task RunToolLoop_FinishDesconhecido_NaoContinuaPorSubstring()
+    {
+        // Covers SPEC-20261225-stream-finish-malformed-contract AC-02: token
+        // desconhecido que apenas contém "length" nunca aciona continuação.
+        _routes["/chat/completions"] = (200, Sse("resposta", "not_length_reason"), 0);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default,
+            new ChatPipeline.ToolLoopOptions(
+                new ChatPipeline.ToolLoopCallbacks(), UserId: "u1",
+                Log: NullLogger.Instance));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome!.FinalContent, Is.EqualTo("resposta"));
+            Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
+                Is.EqualTo(1));
+        });
+    }
+
+    [Test]
     public async Task RunToolLoop_Length3Seguidas_OutputLimit()
     {
         _routes["/chat/completions"] = (200, Sse("bla", "length"), 0);

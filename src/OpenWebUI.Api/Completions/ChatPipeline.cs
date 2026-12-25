@@ -1198,7 +1198,7 @@ public static class ChatPipeline
     private static ProviderCompletion MarkOutputTruncatedToolCalls(
         ProviderCompletion step)
     {
-        if (!ProviderRetryPolicy.IsLengthFinish(step.FinishReason)
+        if (step.FinishKind is not ProviderFinishKind.Length
             || step.ToolCalls.Count == 0
             || step.ToolCalls.All(call => call.OutputTruncated))
         {
@@ -1236,7 +1236,7 @@ public static class ChatPipeline
         Microsoft.Extensions.Logging.ILogger? log,
         int maxLengthContinuations, CancellationToken ct)
     {
-        if (!ProviderRetryPolicy.IsLengthFinish(step.FinishReason)
+        if (step.FinishKind is not ProviderFinishKind.Length
             || step.ToolCalls.Count != 0)
         {
             return false;

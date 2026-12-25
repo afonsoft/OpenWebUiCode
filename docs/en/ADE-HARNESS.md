@@ -90,7 +90,28 @@ reject local type-mismatch probes. Controlled fake-tool boundaries also cover
 central output bounding and safe error metadata without executing production
 tools or external side effects.
 
-## 2.2 Additive `tool_result` envelope
+## 2.2 Normalized finish/malformed seam
+
+Providers still expose the raw terminal reason (`finish_reason`,
+`stop_reason`, `done_reason`, `finishReason`, or `status`) in
+`ProviderCompletion.FinishReason`. Internal loop decisions use the additive
+`FinishKind` classification: `none`, `stop`, `length`, `tool_calls`,
+`content_filter`, `cancelled`, `error`, or `unknown`. Mapping is exact and
+documented for the providers already implemented; unknown tokens never become
+`length` by substring matching and never trigger automatic continuation. The
+raw value remains preserved for diagnostics/compatibility.
+
+`ProviderToolCall.ParseKind` classifies a call only from safe structural
+facts: `valid`, `invalid_json`, `output_truncated`, or `missing_name`. Output
+truncation dominates invalid JSON because truncated arguments are not
+semantically complete; empty arguments keep the historical `{}` compatibility.
+This classification is a safe enum and never carries arguments, content,
+prompts, commands, URLs, raw paths, or secrets. In this slice it is the parser
+seam — it does not alter repair, stream intervention, schema validation,
+dispatch, approvals, or the current handling of missing-name fragments
+filtered by adapters.
+
+## 2.3 Additive `tool_result` envelope
 
 Detached runs add `runtime` to every structured `tool_result` payload without
 removing legacy fields. The initial envelope (`schemaVersion=1`) contains a
