@@ -36,6 +36,13 @@ public class PromptBudgeterTests
                 Is.EqualTo(second.Sections.Select(s => s.ContentHash)));
             Assert.That(first.Sections.Select(s => s.Decision),
                 Is.EqualTo(second.Sections.Select(s => s.Decision)));
+            Assert.That(first.BudgetChars, Is.EqualTo(20));
+            var alpha = first.Sections.Single(s => s.ContributorId == "alpha");
+            Assert.That(alpha.Order, Is.EqualTo(10));
+            Assert.That(alpha.Priority, Is.EqualTo(PromptPriority.SafetyInvariant));
+            Assert.That(alpha.Trust, Is.EqualTo(PromptTrustLevel.System));
+            Assert.That(alpha.CacheTier, Is.EqualTo(PromptCacheTier.Static));
+            Assert.That(alpha.OriginalChars, Is.EqualTo(3));
         });
     }
 

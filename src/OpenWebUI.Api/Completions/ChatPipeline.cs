@@ -85,7 +85,7 @@ public static class ChatPipeline
     public sealed record EnrichDeps(
         AppDbContext Db, ConfigService Config, RagService Rag,
         WebSearchService WebSearch, WorkspaceRepoService Repos,
-        IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors);
+        IEnumerable<ISystemPromptContributor> PromptContributors);
 
     /// <summary>
     /// Executa a operação assíncrona de enriquecimento solicitação.
@@ -184,7 +184,7 @@ public static class ChatPipeline
     }
 
     /// <summary>Monta o PromptContext compartilhado pelos contributors.</summary>
-    private static OpenWebUI.Infrastructure.SystemPrompt.PromptContext BuildPromptContext(
+    private static PromptContext BuildPromptContext(
         ChatCompletionRequest request, User user,
         List<ChatCompletionMessage> messages, EnrichDeps deps,
         string? agentMode, string? chatId, CancellationToken ct) =>
@@ -212,7 +212,7 @@ public static class ChatPipeline
     /// </summary>
     private static async Task<(List<string> Static, List<string> Dynamic)>
         CollectSystemPartsAsync(
-        OpenWebUI.Infrastructure.SystemPrompt.PromptContext pctx,
+        PromptContext pctx,
         EnrichDeps deps, Microsoft.Extensions.Logging.ILogger? log)
     {
         const int shadowPromptBudgetChars = 32 * 1024;
@@ -241,7 +241,7 @@ public static class ChatPipeline
                     // SPEC-20261103-agent-prompt-cache RF-001: tier decide
                     // o lado do breakpoint (ordem dentro do tier = Order).
                     (contributor.CacheTier ==
-                        OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic
+                        PromptCacheTier.Dynamic
                         ? dynamicParts : staticParts).AddRange(sections);
 
                     // SPEC-20261225-prompt-budgeter-shadow RF-004: coleta
@@ -2143,7 +2143,7 @@ public static class ChatPipeline
         AppDbContext Db, ConfigService Config, RagService Rag,
         ProviderService Providers, WebSearchService WebSearch,
         WorkspaceRepoService Repos,
-        IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor>? PromptContributors = null);
+        IEnumerable<ISystemPromptContributor>? PromptContributors = null);
 
     /// <summary>
     /// Tenta executar a operação de arena e indica se foi bem-sucedida de forma assíncrona.
@@ -2392,7 +2392,7 @@ public static class ChatPipeline
     internal static async Task InjectLintDiagnosticsAsync(
         ToolLoopMutable state, BuiltinToolContext? builtinContext,
         ToolLoopCallbacks? callbacks,
-        Microsoft.Extensions.Logging.ILogger? log, CancellationToken ct,
+        ILogger? log, CancellationToken ct,
         Func<string, List<string>?>? collect = null)
     {
         if (state.EditsApplied == 0 || builtinContext is null)

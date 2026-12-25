@@ -230,7 +230,7 @@ public class AgentPromptCacheTests
             "fake:1", [new ChatCompletionMessage("user", "oi")],
             Stream: false, CacheFormat: "anthropic");
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(new StubContributor(0, "S")), default);
+            request, Usuario, Deps(new StubContributor(0, "S")), CancellationToken.None);
         Assert.That(effective.CacheFormat, Is.Null);
     }
 
@@ -242,7 +242,7 @@ public class AgentPromptCacheTests
         var request = new ChatCompletionRequest(
             "fake:1", [new ChatCompletionMessage("user", "oi")]);
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(), default);
+            request, Usuario, Deps(), CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>

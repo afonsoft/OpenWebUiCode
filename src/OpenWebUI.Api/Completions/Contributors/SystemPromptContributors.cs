@@ -622,7 +622,7 @@ public sealed class RepoBindingContributor : ISystemPromptContributor
     public string ContributorId => "repo-binding-orientation";
 
     /// <inheritdoc />
-    public PromptPriority Priority => PromptPriority.Orientation;
+    public PromptPriority Priority => PromptPriority.WorkspaceInstruction;
 
     /// <inheritdoc />
     public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceTrusted;

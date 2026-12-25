@@ -56,6 +56,18 @@ public class PromptContributorPolicyTests
         Assert.That(missing, Is.Empty);
     }
 
+
+    // Covers RF-001: os níveis do blueprint mantêm os ordinais explícitos.
+    [Test]
+    public void Contract_NiveisBlueprint_MantemOrdinais()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That((int)PromptTrustLevel.Admin, Is.EqualTo(10));
+            Assert.That((int)PromptPriority.WorkspaceInstruction, Is.EqualTo(30));
+        });
+    }
+
     // Covers RF-001/AC-06: prompt base é invariante obrigatória.
     [Test]
     public void BaseAgent_Metadata_EhSafetyInvariantObrigatoria()
