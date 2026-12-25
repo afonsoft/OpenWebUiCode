@@ -490,6 +490,7 @@ public sealed class ChatRunExecutor(
         // para completed.
         if (run.Status != ChatRunStatus.Failed)
         {
+            await ApplyStructuredOutputAsync(run, effective, state, ct);
             await CompleteRunAsync(
                 new RunCompletion(run, request, user, state.Content,
                     state.LoopOutcome, state.ToolMessages, comboRef, sw),
@@ -1379,8 +1380,19 @@ public sealed class ChatRunExecutor(
             await PublishPhaseAsync(run, "consulting_memory", null);
         }
 
+        var requestForEnrich = request;
+        if (StructuredOutput.ReadContract(run.MetaJson) is { } outputContract)
+        {
+            requestForEnrich = requestForEnrich with
+            {
+                Messages = [new ChatCompletionMessage(
+                    RoleSystem,
+                    StructuredOutput.BuildPromptContract(outputContract.SchemaJson)),
+                    .. requestForEnrich.Messages],
+            };
+        }
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, user,
+            requestForEnrich, user,
             new ChatPipeline.EnrichDeps(db, config, rag, webSearch, repos,
                 promptContributors), ct, chatMode, run.ChatId, logger,
             compositionDiagnostics: d =>
@@ -2215,6 +2227,109 @@ public sealed class ChatRunExecutor(
                 state.SinceCheckpoint = 0;
             }
         }
+    }
+
+    /// <summary>
+    /// Valida o contrato estruturado de uma run top-level. Em strict, a
+    /// correção é uma completion plain interna sem tools — efeitos colaterais
+    /// nunca são reexecutados por causa de formatação da resposta final.
+    /// </summary>
+    private async Task ApplyStructuredOutputAsync(
+        ChatRun run, ChatCompletionRequest effective,
+        RunStreamState state, CancellationToken ct)
+    {
+        if (StructuredOutput.ReadContract(run.MetaJson) is not { } contract)
+        {
+            return;
+        }
+
+        var original = ReasoningMarkupFilter.Strip(state.Content.ToString());
+        var validation = StructuredOutput.Validate(original, contract.SchemaJson);
+        var corrected = false;
+        string? validationError = validation.Error;
+        var errorCode = "structured_output_validation_failed";
+        if (!validation.IsValid && contract.Mode == StructuredOutput.Strict)
+        {
+            corrected = true;
+            await PublishPhaseAsync(run, "correcting_structured_output", null);
+            try
+            {
+                var correctionPrompt = StructuredOutput.BuildCorrectionPrompt(
+                    contract.SchemaJson, validation.Error ?? "output inválido", original);
+                var messages = effective.Messages.ToList();
+                if (original.Length > 0)
+                {
+                    messages.Add(new ChatCompletionMessage("assistant", original));
+                }
+                messages.Add(new ChatCompletionMessage("user", correctionPrompt));
+                var correctionRequest = effective with
+                {
+                    Messages = messages,
+                    ToolIds = [],
+                    Tools = null,
+                    Stream = false,
+                };
+                var correction = ReasoningMarkupFilter.Strip(
+                    await providers.CompleteAsync(correctionRequest, run.UserId, ct));
+                var retryValidation = StructuredOutput.Validate(
+                    correction, contract.SchemaJson);
+                validationError = retryValidation.Error;
+                if (retryValidation.IsValid)
+                {
+                    validation = retryValidation;
+                    state.Content.Clear();
+                    state.Content.Append(correction);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                validationError = null;
+                errorCode = "structured_output_correction_failed";
+                validation = new StructuredValidation(false, null, errorCode, null);
+            }
+        }
+
+        if (validation.IsValid)
+        {
+            await PublishStructuredOutputEventAsync(
+                run, RunEventWriter.Types.StructuredOutput,
+                new
+                {
+                    type = RunEventWriter.Types.StructuredOutput,
+                    runId = run.Id,
+                    valid = true,
+                    schemaMode = contract.Mode,
+                    validationMode = "local",
+                    providerMode = "local_fallback",
+                    corrected,
+                    output = validation.Output,
+                }, ct);
+            return;
+        }
+
+        await PublishStructuredOutputEventAsync(
+            run, RunEventWriter.Types.StructuredOutputError,
+            new
+            {
+                type = RunEventWriter.Types.StructuredOutputError,
+                runId = run.Id,
+                valid = false,
+                schemaMode = contract.Mode,
+                validationMode = "local",
+                providerMode = "local_fallback",
+                corrected,
+                error = errorCode,
+                validationError,
+            }, ct);
+    }
+
+    /// <summary>Publica o mesmo payload estruturado no log durável e no SSE vivo.</summary>
+    private async Task PublishStructuredOutputEventAsync(
+        ChatRun run, string type, object payload, CancellationToken ct)
+    {
+        var payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
+        await runEvents.AppendAsync(run.Id, type, payloadJson, ct);
+        broadcaster.Publish(run.Id, $"event: {type}\ndata: {payloadJson}");
     }
 
     /// <summary>Fecha uma run bem-sucedida — ledger zerado quando não há

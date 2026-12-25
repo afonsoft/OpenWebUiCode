@@ -48,6 +48,7 @@ public interface IRunInterceptor
   `run.stopped`, `run.steer`, `interceptor.veto`, `step_started`,
   `step_finished`, `tool_call`, `tool_result`, `messages_added`,
   `content_delta`, `phase`, `note`, `snapshot`, `run_state`,
+  `structured_output`, `structured_output_error`,
   `output_truncation_continued`, `output_truncation_exhausted`.
 - `run_state` é a trilha aditiva das transições persistidas do estado
   coarse (`queued`, `running`, `paused`, `completed`, `failed`, `stopped`,
@@ -301,6 +302,39 @@ failed e respostas de timeout/running igualmente omitem truncamento positivo
 inventado.
 Esses contadores são apenas metadata numérica: não expõem output de comando, URLs, conteúdo de arquivos, símbolos, diagnostics
 ou secrets, e não mudam o texto visível ao modelo nem nenhum cap existente.
+
+
+## 2.4 Structured output em nível de run
+
+`POST /api/v1/chats/{chatId}/messages` aceita os campos camelCase opcionais
+`outputSchema` (um objeto JSON Schema) e `schemaMode` (`permissive`, default,
+ou `strict`). `schemaMode` sem schema, modo não suportado, schema acima de
+16.384 caracteres canônicos, profundidade maior que 32 níveis, `$ref`
+remotas/externas, referências não locais ou keywords de schema não suportadas
+são rejeitados com HTTP 400 e `error_code=output_schema_invalid` antes de
+mutar a mensagem do usuário ou a run. Runs sem schema mantêm inalterado o
+caminho legado de prosa.
+
+Quando um contrato é aceito, o executor adiciona uma instrução interna oculta
+de system no request efetivo do provider; a mensagem persistida do usuário
+não é reescrita. A validação usa o subset local bounded de JSON Schema já
+existente: negociação nativa de `response_format` do provider não está
+implementada nesta fatia, então diagnostics reportam explicitamente
+`validationMode=local` e `providerMode=local_fallback`.
+
+Uma resposta final válida é emitida como `structured_output` durável/vivo
+adjacente ao terminal antes do status/done final, com `output` parseado,
+`schemaMode` e `corrected`; o conteúdo final normal continua sendo a resposta
+bruta do modelo. Em modo `strict`, uma primeira resposta inválida dispara no
+máximo uma completion corretiva silenciosa e não-streaming dentro da mesma
+run, sem tools anunciadas ou executadas e sem repetir efeitos colaterais de
+tools. Uma correção válida vira a resposta final e reporta
+`corrected=true`. Se a primeira resposta permanecer inválida em modo
+`permissive`, ou a correção strict ainda não validar, a run ainda completa
+como prosa e emite `structured_output_error` em vez de falhar a run inteira.
+Payloads de erro carregam apenas diagnostics estruturais bounded e nunca
+copiam a resposta em prosa, prompts, arguments de tools, comandos, URLs ou
+secrets.
 
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`
 

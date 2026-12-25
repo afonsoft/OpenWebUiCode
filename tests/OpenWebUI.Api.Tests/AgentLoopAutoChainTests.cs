@@ -51,6 +51,9 @@ public class AgentLoopAutoChainTests
     /// <summary>Quantas respostas truncadas ainda serão emitidas no modo length_burst.</summary>
     private volatile int _lengthResponsesLeft;
 
+    /// <summary>Quando true, a correção estruturada fake devolve JSON válido.</summary>
+    private volatile bool _structuredCorrectionValid = true;
+
     /// <summary>Hits recebidos pelo endpoint fake de tool HTTP customizada.</summary>
     private int _customToolHits;
 
@@ -217,6 +220,18 @@ public class AgentLoopAutoChainTests
                 else if (body.Contains("action_to_classify", StringComparison.Ordinal))
                 {
                     json = "{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"perigoso\\\"}\"},\"done\":true}";
+                }
+                else if (body.Contains(
+                    "previous final answer did not satisfy",
+                    StringComparison.Ordinal))
+                {
+                    json = _structuredCorrectionValid
+                        ? """{"message":{"role":"assistant","content":"{\"summary\":\"corrigido\"}"},"done":true}"""
+                        : """{"message":{"role":"assistant","content":"ainda prosa"},"done":true}""";
+                }
+                else if (_emit == "structured_valid")
+                {
+                    json = """{"message":{"role":"assistant","content":"{\"summary\":\"valido\"}"},"done":true}""";
                 }
                 else if (_emit == "length_burst")
                 {
@@ -468,6 +483,25 @@ public class AgentLoopAutoChainTests
             await put.Content.ReadAsStringAsync());
     }
 
+    private async Task<ChatRunResponse> EnfileirarStructuredAsync(
+        string chatId, string schemaMode,
+        string schemaMarker = "structured-contract-e2e", params string[] toolIds)
+    {
+        using var schemaDoc = JsonDocument.Parse(
+            """{"type":"object","description":"schema-marker","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}"""
+                .Replace("schema-marker", schemaMarker, StringComparison.Ordinal));
+        var response = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chatId}/messages",
+            new EnqueueChatRunRequest(
+                "implemente tudo", "fake:1",
+                ToolIds: toolIds,
+                OutputSchema: schemaDoc.RootElement.Clone(),
+                SchemaMode: schemaMode));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
+    }
+
     private Task<ChatRunResponse> EnfileirarAsync(string chatId, params string[] toolIds) =>
         EnfileirarModeloAsync(chatId, "fake:1", requestParams: null, toolIds: toolIds);
 
@@ -539,6 +573,235 @@ public class AgentLoopAutoChainTests
     }
 
 
+
+
+    // Covers SPEC-20261225-run-structured-output RF-003/RF-004/RF-006/AC-03:
+    // JSON final válido emite evento estruturado durável/live antes do terminal.
+    [Test]
+    public async Task StructuredOutput_Valido_EmiteEventoAntesDoTerminal()
+    {
+        _emit = "structured_valid";
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(chat.Id, "strict");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id)
+            .OrderBy(e => e.Seq)
+            .Select(e => new { e.Seq, e.Type, e.PayloadJson })
+            .ToListAsync();
+        var structured = events.SingleOrDefault(e => e.Type == "structured_output");
+        Assert.That(structured, Is.Not.Null, "evento structured_output não encontrado");
+        var terminalSeq = events.Where(e => e.Type == RunEventWriter.Types.RunState
+                && e.PayloadJson.Contains("\"to\":\"completed\"", StringComparison.Ordinal))
+            .Select(e => (int?)e.Seq).FirstOrDefault();
+        bool valid;
+        bool corrected;
+        string? summary;
+        string? providerMode;
+        using (var payload = JsonDocument.Parse(structured!.PayloadJson))
+        {
+            valid = payload.RootElement.GetProperty("valid").GetBoolean();
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            summary = payload.RootElement.GetProperty("output")
+                .GetProperty("summary").GetString();
+            providerMode = payload.RootElement.GetProperty("providerMode").GetString();
+        }
+        var polling = await _client.GetFromJsonAsync<RunEventsResponse>(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events");
+        Assert.Multiple(() =>
+        {
+            Assert.That(valid, Is.True);
+            Assert.That(corrected, Is.False);
+            Assert.That(summary, Is.EqualTo("valido"));
+            Assert.That(providerMode, Is.EqualTo("local_fallback"));
+            Assert.That(terminalSeq, Is.Not.Null);
+            Assert.That(structured.Seq, Is.LessThan(terminalSeq!.Value));
+            Assert.That(events.Where(e => e.Type == RunEventWriter.Types.Snapshot)
+                .Select(e => e.PayloadJson),
+                Has.Some.Contains("Structured output contract"));
+            Assert.That(events.Where(e => e.Type == RunEventWriter.Types.Snapshot)
+                .Select(e => e.PayloadJson),
+                Has.Some.Contains("structured-contract-e2e"));
+            Assert.That(polling!.Events.Select(e => e.Payload),
+                Has.Some.Contains("event: structured_output"));
+            Assert.That(_bodies, Has.Some.Contains("Structured output contract"));
+            Assert.That(_bodies, Has.Some.Contains("structured-contract-e2e"));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-005/AC-04/AC-07: strict
+    // inválido faz uma correção sem tools e o JSON corrigido vira final.
+    [Test]
+    public async Task StructuredOutput_StrictInvalido_CorrigeUmaVezSemTools()
+    {
+        _emit = "file_read";
+        _structuredCorrectionValid = true;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(
+            chat.Id, "strict", "structured-contract-strict-tool", "builtin:file_read");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var correctionBodies = _bodies.Where(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-strict-tool", StringComparison.Ordinal))
+            .ToArray();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var finished = await db.ChatRuns.AsNoTracking().SingleAsync(r => r.Id == run.Id);
+        var structured = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output");
+        var toolResults = await db.ChatRunEvents.AsNoTracking()
+            .CountAsync(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.ToolResult);
+        bool corrected;
+        string? summary;
+        using (var payload = JsonDocument.Parse(structured.PayloadJson))
+        {
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            summary = payload.RootElement.GetProperty("output")
+                .GetProperty("summary").GetString();
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionBodies, Has.Length.EqualTo(1));
+            Assert.That(correctionBodies[0], Does.Not.Contain("\"tools\""));
+            Assert.That(toolResults, Is.EqualTo(1));
+            Assert.That(corrected, Is.True);
+            Assert.That(summary, Is.EqualTo("corrigido"));
+            Assert.That(finished.PartialContent, Does.Contain("corrigido"));
+            Assert.That(finished.PartialContent, Does.Not.Contain("resposta final"));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-005/AC-05: falha persistente
+    // não vira structured_output nem falha a run.
+    [Test]
+    public async Task StructuredOutput_StrictInvalidoPersistente_EmiteErroSemFalharRun()
+    {
+        _emit = "plain_invalid";
+        _structuredCorrectionValid = false;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(
+            chat.Id, "strict", "structured-contract-persistent");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var finished = await db.ChatRuns.AsNoTracking().SingleAsync(r => r.Id == run.Id);
+        var error = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output_error");
+        var correctionCount = _bodies.Count(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-persistent", StringComparison.Ordinal));
+        bool valid;
+        bool corrected;
+        bool hasOutput;
+        string? errorCode;
+        using (var payload = JsonDocument.Parse(error.PayloadJson))
+        {
+            valid = payload.RootElement.GetProperty("valid").GetBoolean();
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            hasOutput = payload.RootElement.TryGetProperty("output", out _);
+            errorCode = payload.RootElement.GetProperty("error").GetString();
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionCount, Is.EqualTo(1));
+            Assert.That(valid, Is.False);
+            Assert.That(corrected, Is.True);
+            Assert.That(hasOutput, Is.False);
+            Assert.That(errorCode, Is.EqualTo("structured_output_validation_failed"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("resposta final"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("implemente tudo"));
+            Assert.That(finished.Status, Is.EqualTo(ChatRunStatus.Completed));
+        });
+    }
+
+
+    // Covers SPEC-20261225-run-structured-output AC-01/RF-001: sem schema o
+    // caminho legado não ganha contrato oculto nem eventos estruturados.
+    [Test]
+    public async Task StructuredOutput_SemSchema_MantemCaminhoLegado()
+    {
+        _emit = "plain_invalid";
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        const string userMarker = "implemente sem schema structured-test";
+        var response = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(userMarker, "fake:1"));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var run = (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        var final = runs.Single(r => r.Id == run.Id);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id)
+            .ToListAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(final.Status, Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(events.Any(e => e.Type is
+                "structured_output" or "structured_output_error"), Is.False);
+            Assert.That(events.Where(e => e.Type == RunEventWriter.Types.Snapshot)
+                .Select(e => e.PayloadJson),
+                Has.None.Contains("Structured output contract"));
+            Assert.That(_bodies.Where(b => b.Contains(userMarker, StringComparison.Ordinal)),
+                Is.Not.Empty);
+            Assert.That(_bodies.Where(b => b.Contains(userMarker, StringComparison.Ordinal)),
+                Has.None.Contains("Structured output contract"));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-004/AC-06: permissive
+    // inválido não gasta correção e devolve prosa best-effort + diagnóstico.
+    [Test]
+    public async Task StructuredOutput_PermissiveInvalido_NaoCorrigeEEmiteDiagnostico()
+    {
+        _emit = "plain_invalid";
+        _structuredCorrectionValid = true;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(
+            chat.Id, "permissive", "structured-contract-permissive");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var finished = await db.ChatRuns.AsNoTracking().SingleAsync(r => r.Id == run.Id);
+        var error = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output_error");
+        var correctionCount = _bodies.Count(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-permissive", StringComparison.Ordinal));
+        bool corrected;
+        string? validationError;
+        using (var payload = JsonDocument.Parse(error.PayloadJson))
+        {
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            validationError = payload.RootElement.GetProperty("validationError").GetString();
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionCount, Is.Zero);
+            Assert.That(corrected, Is.False);
+            Assert.That(validationError, Does.Contain("JSON"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("resposta final"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("implemente tudo"));
+            Assert.That(finished.Status, Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(finished.PartialContent, Does.Contain("resposta final"));
+        });
+    }
 
     // Covers SPEC-20261225-context-window-coordinator RF-005/AC-07/AC-10:
     // evento durável de spawn carrega plano/causas numéricas sem conteúdo.

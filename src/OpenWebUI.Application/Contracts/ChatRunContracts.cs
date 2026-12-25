@@ -15,6 +15,8 @@ namespace OpenWebUI.Application.Contracts;
 /// a nova mensagem pendura nesta mensagem em vez do leaf ativo — equivale a
 /// "ativar + enviar" num request só.
 /// </param>
+/// <param name="OutputSchema">JSON Schema opcional da resposta final estruturada (SPEC-20261225-run-structured-output).</param>
+/// <param name="SchemaMode"><c>permissive</c> (default) ou <c>strict</c>; exige <paramref name="OutputSchema"/>.</param>
 public sealed record EnqueueChatRunRequest(
     string? Content,
     string Model,
@@ -25,7 +27,9 @@ public sealed record EnqueueChatRunRequest(
     IReadOnlyList<string>? MentionPaths = null,
     string? ForkFromMessageId = null,
     string? Command = null,
-    string? CommandArgs = null);
+    string? CommandArgs = null,
+    JsonElement? OutputSchema = null,
+    string? SchemaMode = null);
 
 /// <summary>Payload do POST de steer/queue numa run viva (SPEC-20261010-steer-queue).</summary>
 /// <param name="Message">Texto injetado como mensagem do usuário na run.</param>

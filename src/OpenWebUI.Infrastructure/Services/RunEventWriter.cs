@@ -74,6 +74,12 @@ public sealed class RunEventWriter(
         /// <summary>Outcome de cache reportado pelo provider em um step;
         /// ausência é <c>unknown</c>, nunca zero fabricado.</summary>
         public const string PromptCacheTelemetry = "prompt_cache_telemetry";
+        /// <summary>Output final validado por schema de run; payload contém
+        /// intencionalmente o JSON estruturado pedido pelo cliente.</summary>
+        public const string StructuredOutput = "structured_output";
+        /// <summary>Falha estrutural/indisponibilidade do output validado;
+        /// diagnostics são seguros e não copiam a prosa final.</summary>
+        public const string StructuredOutputError = "structured_output_error";
     }
 
     /// <summary>Append da transição persistida de estado coarse da run. O
