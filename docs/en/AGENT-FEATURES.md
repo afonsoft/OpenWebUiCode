@@ -317,6 +317,53 @@ artifacts or UI diagnostics in this slice, do not enforce prompt budgets, and
 do not coordinate context windows, tool schemas, history, media, compaction,
 or output reserve.
 
+
+### 8.3 Context-window coordinator and compaction pressure
+
+Compaction decisions now use a central deterministic context-window plan. The
+effective history budget is estimated as:
+
+`model context window − system prompt − tool schemas − media − output reserve − safety margin`
+
+The hard window is resolved per active model from `context_window:{model}:tokens`,
+then `context_window:default_tokens`, and finally the conservative fallback of
+`128,000` tokens. Values are clamped to `32,000..1,000,000`; unknown models are
+marked internally with `modelWindowKnown=false`. `context_window:safety_margin_percent`
+defaults to `8` and is clamped to `0..25`. An explicit valid `max_tokens` becomes
+the output reserve (clamped to `512..64,000`); otherwise the reserve defaults to
+`4,096` tokens. Before exact composition/tool measurements exist, compatibility
+reserves are `8,192` tokens for the system prompt and `4,096` for tool schemas.
+
+The coordinator can only lower the legacy compaction token threshold; it never
+raises an admin/model override. The existing three-tier compaction pipeline,
+summarizer, spawn/apply/hard-wait behavior, progressive overflow tail scaling,
+and `<context_usage>` mechanism remain intact. `<context_usage>` now displays
+the effective budget and resolves the active fallback model rather than a
+composite `chain:`/`fusion:`/`adaptive:` reference.
+
+`compaction_spawned` events keep the existing `trigger` (`tokens` or
+`attachments`) and add numeric pressure metadata: effective budget, context
+window, reserve estimates, `modelWindowKnown`, and deterministic
+`pressureCauses` (`history`, `system_prompt`, `tool_schema`, `media`,
+`attachments`). Attachment pressure still uses the existing byte trigger; media
+tokens are deterministic estimates derived from byte counts. No prompt text,
+user text, tool schemas/arguments/results, file contents, URLs, secrets,
+provider payloads, or binary media are copied into telemetry.
+
+`extend_context` still skips one emergency compaction only after the model
+explicitly requests it, but the skip is capped by the active model's hard
+history allowance: `context window − system prompt − tool schemas − media − output reserve`.
+Unlike the normal effective budget, this emergency allowance does not subtract
+the safety margin, so the explicit skip may consume the safety band but must
+not exceed the estimated model window. At or above that cap the grant is not
+consumed and normal compaction proceeds.
+
+All token figures in this coordination path are deterministic estimates using
+the repository's existing character-based estimator, not provider-exact
+tokenization or exact image pricing. This slice does not add public UI
+diagnostics, provider capability profiles, budget enforcement, or a provider
+model-window catalog; unknown models therefore remain conservative.
+
 ## 9. Data retention
 
 `RetentionService` (24h tick) keeps the SQLite store lean:

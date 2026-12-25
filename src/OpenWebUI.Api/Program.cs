@@ -145,6 +145,7 @@ builder.Services.AddScoped<ChatRunPipelineDeps>();
 builder.Services.AddScoped<ChatRunToolsDeps>();
 builder.Services.AddScoped<ChatRunLifecycleDeps>();
 builder.Services.AddScoped<ChatRunExecutor>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.Context.ContextWindowCoordinator>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.CompactionDeps>();
 builder.Services.AddScoped<ContextCompactionService>();
 builder.Services.AddScoped<RunEventWriter>();

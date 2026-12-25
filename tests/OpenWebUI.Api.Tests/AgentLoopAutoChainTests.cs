@@ -468,11 +468,18 @@ public class AgentLoopAutoChainTests
             await put.Content.ReadAsStringAsync());
     }
 
-    private async Task<ChatRunResponse> EnfileirarAsync(string chatId, params string[] toolIds)
+    private Task<ChatRunResponse> EnfileirarAsync(string chatId, params string[] toolIds) =>
+        EnfileirarModeloAsync(chatId, "fake:1", requestParams: null, toolIds: toolIds);
+
+    private async Task<ChatRunResponse> EnfileirarModeloAsync(
+        string chatId, string model,
+        IReadOnlyDictionary<string, object>? requestParams = null,
+        params string[] toolIds)
     {
         var response = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chatId}/messages",
-            new EnqueueChatRunRequest("implemente tudo", "fake:1", ToolIds: toolIds));
+            new EnqueueChatRunRequest("implemente tudo", model,
+                ToolIds: toolIds, Params: requestParams));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
@@ -529,6 +536,105 @@ public class AgentLoopAutoChainTests
         }
         Assert.Fail($"Runs do chat {chatId} não estabilizaram em 90s.");
         return null!;
+    }
+
+
+
+    // Covers SPEC-20261225-context-window-coordinator RF-005/AC-07/AC-10:
+    // evento durável de spawn carrega plano/causas numéricas sem conteúdo.
+    [Test]
+    public async Task SpawnEvent_ComCoordenador_TelemetriaNumericaSemConteudo()
+    {
+        _emit = "file_read";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        using var scope = _factory.Services.CreateScope();
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        await config.SetAsync("context_window:fake:spawn:tokens", 64_000L);
+        await config.SetAsync("context_window:safety_margin_percent", 0);
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var response = await _client.PostAsJsonAsync(
+                $"/api/v1/chats/{chat.Id}/messages",
+                new EnqueueChatRunRequest(
+                    "SENSITIVE-SPAWN-" + new string('x', 160_000),
+                    "fake:spawn", ToolIds: ["builtin:file_read"]));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+                await response.Content.ReadAsStringAsync());
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var payloads = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.Type == RunEventWriter.Types.Note)
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
+            string? payloadJson = null;
+            foreach (var candidate in payloads)
+            {
+                using var probe = JsonDocument.Parse(candidate);
+                if (probe.RootElement.TryGetProperty("status", out var st)
+                    && st.GetString() == "compaction_spawned")
+                {
+                    payloadJson = candidate;
+                    break;
+                }
+            }
+            Assert.That(payloadJson, Is.Not.Null, "evento compaction_spawned não encontrado");
+            int effectiveBudget;
+            int contextWindow;
+            bool modelWindowKnown;
+            string?[] causes;
+            using (var payload = JsonDocument.Parse(payloadJson!))
+            {
+                var root = payload.RootElement;
+                effectiveBudget = root.GetProperty("effectiveHistoryBudgetTokens").GetInt32();
+                contextWindow = root.GetProperty("contextWindowTokens").GetInt32();
+                modelWindowKnown = root.GetProperty("modelWindowKnown").GetBoolean();
+                causes = root.GetProperty("pressureCauses").EnumerateArray()
+                    .Select(e => e.GetString()).ToArray();
+            }
+            Assert.Multiple(() =>
+            {
+                Assert.That(effectiveBudget, Is.EqualTo(47_616));
+                Assert.That(contextWindow, Is.EqualTo(64_000));
+                Assert.That(modelWindowKnown, Is.True);
+                Assert.That(causes, Does.Contain("history"));
+                Assert.That(payloadJson, Does.Not.Contain("SENSITIVE-SPAWN"));
+            });
+        }
+        finally
+        {
+            await config.SetAsync("context_window:safety_margin_percent", 8);
+        }
+    }
+
+    // Covers SPEC-20261225-context-window-coordinator RF-006/AC-05:
+    // run composta chain:a,b usa o modelo ativo na nota <context_usage>,
+    // não a referência composta persistida em run.Model.
+    [Test]
+    public async Task ContextUsage_Chain_UsaModeloAtivoNaJanela()
+    {
+        _emit = "file_read";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync("context_window:fake:window:tokens", 64_000L);
+        }
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        await EnfileirarModeloAsync(
+            chat.Id, "chain:fake:window,fake:window",
+            new Dictionary<string, object> { ["max_tokens"] = 64_000 },
+            "builtin:file_read");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var body = _bodies.FirstOrDefault(b =>
+            b.Contains("\"model\":\"fake:window\"", StringComparison.Ordinal)
+            && b.Contains("context_usage", StringComparison.Ordinal));
+        Assert.That(body, Is.Not.Null, "request ao provider com context_usage não observada");
+        Assert.That(body, Does.Contain("of 1k tokens used"));
     }
 
     [Test]
