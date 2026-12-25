@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798228712-typed-routing-fallback` |
 | Ticket | blueprint `docs/sdd/specs/spec-05-phased-delivery-plan.md` issue #15 (final slice); `spec-04` RF-005 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -189,7 +189,7 @@ Exact `failureClass` values are lowercase snake_case structural tokens. Candidat
 - [x] **T4 — Executor integration green:** consume typed decisions in chain/fusion/adaptive/combo paths; preserve side-effect/cancellation gates and inheritance.
 - [x] **T5 — Recompute regression:** prove active candidate reaches provider payload/context preparation and reasoning/structured-output resolution after fallback.
 - [x] **T6 — Telemetry/docs/regression:** structural leak tests, bilingual docs, focused and broader regressions, SPEC checklist update.
-- [ ] **T7 — Validation/PR/bookkeeping:** Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
+- [x] **T7 — Validation/PR/bookkeeping:** Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
 
 ## 8. Organization Guardrails
 
@@ -209,7 +209,21 @@ Exact `failureClass` values are lowercase snake_case structural tokens. Candidat
 - [x] Existing fusion/chain/adaptive/provider/run regression tests green.
 - [x] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
 - [x] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
-- [ ] PR created with template and validated by CI/Qodana/review.
-- [ ] PR merged only when green.
-- [ ] Post-merge `main` validated green.
-- [ ] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+- [x] PR created with template and validated by CI/Qodana/review.
+- [x] PR merged only when green.
+- [x] Post-merge `main` validated green.
+- [x] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+
+## Delivered
+
+Implemented in PR [#1103](https://github.com/afonsoft/OpenWebUiCode/pull/1103), squash-merged as `68e2f2a9910e7598b125ffc099b81555822b436c` (`feat: add typed routing fallback policy`). The final implementation head was `7ca87e699a109ce846385c9039f9bbbc12aac93a` after the pre-merge Qodana cleanup commit.
+
+Local validation before PR: Release `--no-incremental` build clean with 0 warnings/0 errors; focused routing/provider/reasoning/structured-output/combo/automation regression 348/348 green; post-edit focused regression 2/2 green; SPEC/docs/i18n/client guards green. The full suite/coverage was intentionally left to CI.
+
+The first PR validation reported 20 new Qodana problems across the new policy records, enum naming, test assertions and analyzer style; they were fixed before merge in `7ca87e69`. After that cleanup, the final local validation remained green with a clean Release build and 348/348 focused regression tests. Final PR validation completed green with 26 checks passing, 0 failing and 2 skipped, including `Tests + Coverage Gate (NUnit)`, Qodana, CodeQL, SonarQube, secret scan, client validation, Docker build, visual smoke, axe-core and real-provider chat E2E. Devin Review completed with no new findings.
+
+Authoritative post-merge validation of integrated `main` commit `68e2f2a9910e7598b125ffc099b81555822b436c` completed with 26 checks passing, 0 failing and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
+
+## Open Questions / Pending Ambiguity
+
+- No remaining implementation question is open for this slice. Single-model refs are represented by the typed plan, but emit no routing transition telemetry because there is no fallback decision to record.
