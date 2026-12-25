@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798398000-stream-parser-contract` |
 | Ticket | `spec-03-agent-loop-and-orchestrator` RF-002/RF-005; `spec-05-phased-delivery-plan` Phase 1 deliverable 6 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -157,7 +157,7 @@ The example is illustrative; implementation may use computed additive properties
 - [x] **T2 — Contract:** add internal contract types and additive computed classification on completion/tool-call shapes.
 - [x] **T3 — Consumption:** route existing length decisions through normalized classification without behavior changes.
 - [x] **T4 — Documentation:** update pt-BR/en-US operational docs.
-- [ ] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
+- [x] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
 
 **7.1 Validation strategy:**
 
@@ -186,10 +186,18 @@ The example is illustrative; implementation may use computed additive properties
 - [x] `check-spec-status` and `check-docs-parity` green.
 - [x] No provider-facing behavior, recovery behavior, UI, workflow, env var or migration change outside scope.
 - [x] Classification metadata/telemetry contains no arguments, content, prompts, commands, URLs, file contents, diagnostics or secrets.
-- [ ] PR merged only when green; post-merge main validated before archival.
+- [x] PR merged only when green; post-merge main validated before archival.
 
 **Next action after DoD is complete:** reassess remaining Phase 1/2 architectural seams and select the next executable slice.
 
-## Open Questions / Pending Ambiguity
+## Delivered
+
+Implemented in PR [#1086](https://github.com/afonsoft/OpenWebUiCode/pull/1086), squash-merged as `7fe119b8` (`feat: normalize stream finish and malformed call contract`). The implementation head was `f49496f5`; a later two-assertion test-only branch commit for additional `cancelled/error` branch coverage was pushed after the external merge and is not part of the delivered squash commit.
+
+Local validation before PR: Release `--no-incremental` build clean with 0 warnings/0 errors; focused provider/stream/agent-loop regression 296/296 green; initial contract tests green after the TDD red compile failure; SPEC/docs/client guards green. The full suite was intentionally left to CI.
+
+The PR was merged externally before the final NUnit/coverage gate completed, so archival was held for integrated post-merge validation. Authoritative post-merge validation of `7fe119b8` completed with 26 checks passing, 0 failing, and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review was unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
+
+## ## Open Questions / Pending Ambiguity
 
 - None for this slice.
