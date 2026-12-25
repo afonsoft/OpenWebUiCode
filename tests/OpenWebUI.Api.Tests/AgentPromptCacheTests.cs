@@ -140,11 +140,15 @@ public class AgentPromptCacheTests
         var request = new ChatCompletionRequest(
             "fake:1", [new ChatCompletionMessage("user", "oi")]);
 
+        var deps = Deps(new StubContributor(0, "STATIC"),
+            new StubContributor(1, "DYNAMIC", PromptCacheTier.Dynamic));
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario,
-            Deps(new StubContributor(0, "STATIC"),
-                 new StubContributor(1, "DYNAMIC", PromptCacheTier.Dynamic)),
+            request, Usuario, deps,
             default, compositionDiagnostics: d => diagnostics = d);
+        PromptCompositionDiagnostics? repeatedDiagnostics = null;
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, deps,
+            default, compositionDiagnostics: d => repeatedDiagnostics = d);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>
@@ -166,8 +170,10 @@ public class AgentPromptCacheTests
             Assert.That(diagnostics.Sections, Has.Count.EqualTo(2));
         });
         var serialized = System.Text.Json.JsonSerializer.Serialize(diagnostics);
+        var repeatedSerialized = System.Text.Json.JsonSerializer.Serialize(repeatedDiagnostics);
         Assert.Multiple(() =>
         {
+            Assert.That(repeatedSerialized, Is.EqualTo(serialized));
             Assert.That(serialized, Does.Not.Contain("STATIC"));
             Assert.That(serialized, Does.Not.Contain("DYNAMIC"));
         });

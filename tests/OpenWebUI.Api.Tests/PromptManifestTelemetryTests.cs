@@ -44,27 +44,32 @@ public class PromptManifestTelemetryTests
         using var doc = JsonDocument.Parse(serialized);
         var root = doc.RootElement;
         var section = root.GetProperty("sections")[0];
+        var version = root.GetProperty("version").GetInt32();
+        var tokenEstimator = root.GetProperty("system")
+            .GetProperty("tokenEstimator").GetString();
+        var contributorId = section.GetProperty("contributorId").GetString();
+        var cacheTier = section.GetProperty("cacheTier").GetString();
+        var trust = section.GetProperty("trust").GetString();
+        var priority = section.GetProperty("priority").GetString();
+        var chars = section.GetProperty("chars").GetInt32();
+        var estimatedTokens = section.GetProperty("estimatedTokens").GetInt32();
+        var allocationDecision = section.GetProperty("allocationDecision").GetString();
+        var allocationReason = section.GetProperty("allocationReason").GetString();
+        var truncationReason = section.GetProperty("truncationReason").GetString();
 
         Assert.Multiple(() =>
         {
-            Assert.That(root.GetProperty("version").GetInt32(), Is.EqualTo(1));
-            Assert.That(root.GetProperty("system").GetProperty("tokenEstimator").GetString(),
-                Is.EqualTo("chars_div_4_ceiling"));
-            Assert.That(section.GetProperty("contributorId").GetString(),
-                Is.EqualTo("secret-contributor"));
-            Assert.That(section.GetProperty("cacheTier").GetString(), Is.EqualTo("dynamic"));
-            Assert.That(section.GetProperty("trust").GetString(),
-                Is.EqualTo("workspace_untrusted"));
-            Assert.That(section.GetProperty("priority").GetString(),
-                Is.EqualTo("memory_and_skills"));
-            Assert.That(section.GetProperty("chars").GetInt32(), Is.EqualTo(10));
-            Assert.That(section.GetProperty("estimatedTokens").GetInt32(), Is.EqualTo(3));
-            Assert.That(section.GetProperty("allocationDecision").GetString(),
-                Is.EqualTo("truncated_tail"));
-            Assert.That(section.GetProperty("allocationReason").GetString(),
-                Is.EqualTo("budget_exhausted"));
-            Assert.That(section.GetProperty("truncationReason").GetString(),
-                Is.EqualTo("budget_exhausted"));
+            Assert.That(version, Is.EqualTo(1));
+            Assert.That(tokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
+            Assert.That(contributorId, Is.EqualTo("secret-contributor"));
+            Assert.That(cacheTier, Is.EqualTo("dynamic"));
+            Assert.That(trust, Is.EqualTo("workspace_untrusted"));
+            Assert.That(priority, Is.EqualTo("memory_and_skills"));
+            Assert.That(chars, Is.EqualTo(10));
+            Assert.That(estimatedTokens, Is.EqualTo(3));
+            Assert.That(allocationDecision, Is.EqualTo("truncated_tail"));
+            Assert.That(allocationReason, Is.EqualTo("budget_exhausted"));
+            Assert.That(truncationReason, Is.EqualTo("budget_exhausted"));
             Assert.That(serialized, Does.Not.Contain(sentinel));
         });
     }
@@ -77,15 +82,17 @@ public class PromptManifestTelemetryTests
         var serialized = JsonSerializer.Serialize(payload);
         using var doc = JsonDocument.Parse(serialized);
         var root = doc.RootElement;
+        var round = root.GetProperty("round").GetInt32();
+        var outcome = root.GetProperty("outcome").GetString();
+        var cacheReadKind = root.GetProperty("cacheReadInputTokens").ValueKind;
+        var cacheWriteKind = root.GetProperty("cacheCreationInputTokens").ValueKind;
 
         Assert.Multiple(() =>
         {
-            Assert.That(root.GetProperty("round").GetInt32(), Is.EqualTo(2));
-            Assert.That(root.GetProperty("outcome").GetString(), Is.EqualTo("unknown"));
-            Assert.That(root.GetProperty("cacheReadInputTokens").ValueKind,
-                Is.EqualTo(JsonValueKind.Null));
-            Assert.That(root.GetProperty("cacheCreationInputTokens").ValueKind,
-                Is.EqualTo(JsonValueKind.Null));
+            Assert.That(round, Is.EqualTo(2));
+            Assert.That(outcome, Is.EqualTo("unknown"));
+            Assert.That(cacheReadKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
 
@@ -100,13 +107,15 @@ public class PromptManifestTelemetryTests
         var serialized = JsonSerializer.Serialize(payload);
         using var doc = JsonDocument.Parse(serialized);
         var root = doc.RootElement;
+        var outcome = root.GetProperty("outcome").GetString();
+        var cacheRead = root.GetProperty("cacheReadInputTokens").GetInt32();
+        var cacheWriteKind = root.GetProperty("cacheCreationInputTokens").ValueKind;
 
         Assert.Multiple(() =>
         {
-            Assert.That(root.GetProperty("outcome").GetString(), Is.EqualTo("reported"));
-            Assert.That(root.GetProperty("cacheReadInputTokens").GetInt32(), Is.EqualTo(11));
-            Assert.That(root.GetProperty("cacheCreationInputTokens").ValueKind,
-                Is.EqualTo(JsonValueKind.Null));
+            Assert.That(outcome, Is.EqualTo("reported"));
+            Assert.That(cacheRead, Is.EqualTo(11));
+            Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
 
@@ -121,13 +130,17 @@ public class PromptManifestTelemetryTests
         var serialized = JsonSerializer.Serialize(payload);
         using var doc = JsonDocument.Parse(serialized);
         var root = doc.RootElement;
+        var round = root.GetProperty("round").GetInt32();
+        var outcome = root.GetProperty("outcome").GetString();
+        var cacheRead = root.GetProperty("cacheReadInputTokens").GetInt32();
+        var cacheWrite = root.GetProperty("cacheCreationInputTokens").GetInt32();
 
         Assert.Multiple(() =>
         {
-            Assert.That(root.GetProperty("round").GetInt32(), Is.EqualTo(3));
-            Assert.That(root.GetProperty("outcome").GetString(), Is.EqualTo("reported"));
-            Assert.That(root.GetProperty("cacheReadInputTokens").GetInt32(), Is.EqualTo(7));
-            Assert.That(root.GetProperty("cacheCreationInputTokens").GetInt32(), Is.EqualTo(5));
+            Assert.That(round, Is.EqualTo(3));
+            Assert.That(outcome, Is.EqualTo("reported"));
+            Assert.That(cacheRead, Is.EqualTo(7));
+            Assert.That(cacheWrite, Is.EqualTo(5));
         });
     }
 }

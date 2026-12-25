@@ -163,7 +163,7 @@ public static class ChatPipeline
     {
         var systemBlocks = request.Messages
             .Where(m => m.Role == "system")
-            .Select(m => m.Content ?? string.Empty)
+            .Select(m => m.Content)
             .ToList();
         string? stableText = null;
         var dynamicBlocks = systemBlocks;

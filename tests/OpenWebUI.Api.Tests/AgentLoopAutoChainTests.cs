@@ -607,16 +607,18 @@ public class AgentLoopAutoChainTests
 
         using var manifestDoc = JsonDocument.Parse(manifestJson);
         var manifest = manifestDoc.RootElement;
+        var manifestVersion = manifest.GetProperty("version").GetInt32();
+        var budgetStatus = manifest.GetProperty("budget")
+            .GetProperty("status").GetString();
+        var tokenEstimator = manifest.GetProperty("system")
+            .GetProperty("tokenEstimator").GetString();
+        var sectionCount = manifest.GetProperty("sections").GetArrayLength();
         Assert.Multiple(() =>
         {
-            Assert.That(manifest.GetProperty("version").GetInt32(), Is.EqualTo(1));
-            Assert.That(manifest.GetProperty("budget").GetProperty("status").GetString(),
-                Is.EqualTo("ok"));
-            Assert.That(manifest.GetProperty("system")
-                .GetProperty("tokenEstimator").GetString(),
-                Is.EqualTo("chars_div_4_ceiling"));
-            Assert.That(manifest.GetProperty("sections").GetArrayLength(),
-                Is.GreaterThan(0));
+            Assert.That(manifestVersion, Is.EqualTo(1));
+            Assert.That(budgetStatus, Is.EqualTo("ok"));
+            Assert.That(tokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
+            Assert.That(sectionCount, Is.GreaterThan(0));
             Assert.That(cachePayloads, Is.Not.Empty);
             Assert.That(manifestJson, Does.Not.Contain("implemente tudo"));
         });
@@ -624,13 +626,14 @@ public class AgentLoopAutoChainTests
         {
             using var cacheDoc = JsonDocument.Parse(cacheJson);
             var cache = cacheDoc.RootElement;
+            var outcome = cache.GetProperty("outcome").GetString();
+            var cacheReadKind = cache.GetProperty("cacheReadInputTokens").ValueKind;
+            var cacheWriteKind = cache.GetProperty("cacheCreationInputTokens").ValueKind;
             Assert.Multiple(() =>
             {
-                Assert.That(cache.GetProperty("outcome").GetString(), Is.EqualTo("unknown"));
-                Assert.That(cache.GetProperty("cacheReadInputTokens").ValueKind,
-                    Is.EqualTo(JsonValueKind.Null));
-                Assert.That(cache.GetProperty("cacheCreationInputTokens").ValueKind,
-                    Is.EqualTo(JsonValueKind.Null));
+                Assert.That(outcome, Is.EqualTo("unknown"));
+                Assert.That(cacheReadKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
             });
         }
     }
