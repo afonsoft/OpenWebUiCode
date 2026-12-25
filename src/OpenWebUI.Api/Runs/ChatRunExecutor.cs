@@ -27,7 +27,7 @@ public sealed record ChatRunPipelineDeps(
     RagService Rag, ToolExecutor ToolExecutor, PipelineClientService Pipelines,
     WebSearchService WebSearch, WorkspaceRepoService Repos,
     IWebHostEnvironment Env,
-    IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors,
+    IEnumerable<ISystemPromptContributor> PromptContributors,
     PromptInjectionProbeFeatureService PromptInjectionProbe);
 
 public sealed record ChatRunToolsDeps(
@@ -67,7 +67,7 @@ public sealed class ChatRunExecutor(
     private readonly WebSearchService webSearch = pipeline.WebSearch;
     private readonly WorkspaceRepoService repos = pipeline.Repos;
     private readonly IWebHostEnvironment env = pipeline.Env;
-    private readonly IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> promptContributors
+    private readonly IEnumerable<ISystemPromptContributor> promptContributors
         = pipeline.PromptContributors;
     private readonly PromptInjectionProbeFeatureService _promptInjectionProbe
         = pipeline.PromptInjectionProbe;

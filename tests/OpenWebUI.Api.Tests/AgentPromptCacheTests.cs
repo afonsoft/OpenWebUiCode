@@ -289,7 +289,7 @@ public class AgentPromptCacheTests
             request, Usuario,
             Deps(new StubContributor(0, "STATIC"),
                  new StubContributor(1, "DYNAMIC", PromptCacheTier.Dynamic)),
-            default);
+            CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>
@@ -312,7 +312,7 @@ public class AgentPromptCacheTests
             request, Usuario,
             Deps(new StubContributor(0, "STATIC"),
                  new StubContributor(1, "DYNAMIC", PromptCacheTier.Dynamic)),
-            default);
+            CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>
@@ -336,8 +336,8 @@ public class AgentPromptCacheTests
             new StubContributor(1, "STATIC-B"),
             new StubContributor(2, "DYN", PromptCacheTier.Dynamic),
         ];
-        var a = await ChatPipeline.EnrichRequestAsync(Req(), Usuario, Deps(c), default);
-        var b = await ChatPipeline.EnrichRequestAsync(Req(), Usuario, Deps(c), default);
+        var a = await ChatPipeline.EnrichRequestAsync(Req(), Usuario, Deps(c), CancellationToken.None);
+        var b = await ChatPipeline.EnrichRequestAsync(Req(), Usuario, Deps(c), CancellationToken.None);
 
         var sa = a.Messages.First(m => m.Role == "system").Content;
         var sb = b.Messages.First(m => m.Role == "system").Content;
@@ -359,7 +359,7 @@ public class AgentPromptCacheTests
             Deps(new StubContributor(0, "STATIC"),
                  new StubContributor(99, "<context_usage>1k</context_usage>",
                      PromptCacheTier.Dynamic)),
-            default);
+            CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>
