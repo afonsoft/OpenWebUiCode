@@ -80,6 +80,9 @@ public sealed class RunEventWriter(
         /// <summary>Falha estrutural/indisponibilidade do output validado;
         /// diagnostics são seguros e não copiam a prosa final.</summary>
         public const string StructuredOutputError = "structured_output_error";
+        /// <summary>Decisão tipada de roteamento/fallback entre candidatos;
+        /// payload contém apenas metadata estrutural.</summary>
+        public const string RoutingDecision = "routing_decision";
     }
 
     /// <summary>Append da transição persistida de estado coarse da run. O

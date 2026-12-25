@@ -634,7 +634,8 @@ public class AutomationService(
                     ct: CancellationToken.None);
                 return reply;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
+            catch (Exception ex) when (!ct.IsCancellationRequested
+                && ModelRoutingPolicy.ClassifyFailure(ex).FallbackEligible
                 && attempt + 1 < pick.Candidates)
             {
                 await combos.ReportAsync(pick.ComboId, pick.ModelId, ok: false,

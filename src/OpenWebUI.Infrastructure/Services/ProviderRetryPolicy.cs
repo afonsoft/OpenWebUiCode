@@ -111,10 +111,14 @@ public static class ProviderRetryPolicy
             // TaskCanceledException com o ct da run íntegro = timeout do
             // HttpClient (cancelamento do usuário é filtrado no chamador).
             TaskCanceledException or TimeoutException => ProviderRetryReason.Timeout,
+            IOException => ProviderRetryReason.Transport,
             HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
                 => ProviderRetryReason.RateLimit,
             HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout
                 or HttpStatusCode.Conflict } => ProviderRetryReason.RateLimit,
+            // 425 Too Early não tem constante nomeada no enum de .NET.
+            HttpRequestException { StatusCode: { } early }
+                when (int)early == 425 => ProviderRetryReason.RateLimit,
             HttpRequestException { StatusCode: >= HttpStatusCode.InternalServerError }
                 => ProviderRetryReason.ServerError,
             HttpRequestException { StatusCode: null } => ProviderRetryReason.Transport,
