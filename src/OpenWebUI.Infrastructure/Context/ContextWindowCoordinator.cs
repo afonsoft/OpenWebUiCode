@@ -83,9 +83,10 @@ public sealed class ContextWindowCoordinator(ConfigService config)
         var tools = NonNegative(measurement?.ToolSchemaTokens,
             DefaultToolSchemaReserveTokens);
         var media = NonNegative(measurement?.MediaTokens, 0);
+        var suppliedOutput = measurement?.OutputReserveTokens;
         var output = Math.Clamp(
-            measurement?.OutputReserveTokens is { } supplied
-                ? Math.Max(0, supplied)
+            suppliedOutput is > 0
+                ? suppliedOutput.Value
                 : DefaultOutputReserveTokens,
             512, 64_000);
 

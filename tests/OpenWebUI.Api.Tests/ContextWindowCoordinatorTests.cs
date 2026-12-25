@@ -142,6 +142,22 @@ public sealed class ContextWindowCoordinatorTests
         await db.DisposeAsync();
     }
 
+
+    // Covers RF-002 edge case: output reserve não positiva é inválida e cai
+    // no default, não no piso de um max_tokens válido.
+    [Test]
+    public async Task Plan_OutputReserveInvalida_UsaDefault()
+    {
+        var (coordinator, config, db) = await NewCoordinatorAsync();
+        await config.SetAsync("context_window:m1:tokens", 100_000L);
+
+        var plan = await coordinator.PlanAsync("m1", new ContextWindowMeasurement(
+            OutputReserveTokens: -10), CancellationToken.None);
+
+        Assert.That(plan.OutputReserveTokens, Is.EqualTo(4_096));
+        await db.DisposeAsync();
+    }
+
     // Covers RF-001 edge case: override inválido cai no default sem quebrar.
     [Test]
     public async Task Plan_OverrideInvalido_FallbackSemCrash()
