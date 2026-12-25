@@ -225,7 +225,7 @@ public sealed class ModelExecutionProfileResolverTests
         var profile = await resolver.ResolveAsync(
             "custom", "modelo-thinking", reported: ["thinking"], CancellationToken.None);
 
-        Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(new[] { ReasoningEffort.Low }));
+        Assert.That(profile.ReasoningEfforts, Is.EquivalentTo([ReasoningEffort.Low]));
     }
 
     // Covers SPEC-20261225-reasoning-baseline RF-002: famílias thinking
@@ -247,12 +247,12 @@ public sealed class ModelExecutionProfileResolverTests
         Assert.Multiple(() =>
         {
             Assert.That(openAi.ReasoningEfforts, Is.EquivalentTo(
-                new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High }));
+                [ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High]));
             Assert.That(anthropic.ReasoningEfforts, Is.EquivalentTo(
-                new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High }));
+                [ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High]));
             Assert.That(gemini.ReasoningEfforts, Is.EquivalentTo(
-                new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High }));
-            Assert.That(ollama.ReasoningEfforts, Is.EquivalentTo(new[] { ReasoningEffort.Low }));
+                [ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High]));
+            Assert.That(ollama.ReasoningEfforts, Is.EquivalentTo([ReasoningEffort.Low]));
         });
     }
 
@@ -272,7 +272,7 @@ public sealed class ModelExecutionProfileResolverTests
             "openai", "gpt-5-mini", reported: null, CancellationToken.None);
 
         Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(
-            new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High, ReasoningEffort.XHigh }));
+            [ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High, ReasoningEffort.XHigh]));
     }
 
     // Covers RF-002: reasoning/structured parseados no override usam a forma
