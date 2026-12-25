@@ -279,9 +279,9 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
             SupportsDocuments: Bool(el, "supportsDocuments"),
             ContextWindowTokens: PositiveInt(el, "contextWindowTokens"),
             MaxOutputTokens: PositiveInt(el, "maxOutputTokens"),
-            ReasoningEfforts: ReasoningEfforts(el),
-            StructuredOutput: StructuredOutput(el),
-            PromptCache: PromptCache(el),
+            ReasoningEfforts: ParseReasoningEfforts(el),
+            StructuredOutput: ParseStructuredOutput(el),
+            PromptCache: ParsePromptCache(el),
             SupportsProviderNativeCompaction: Bool(el, "supportsProviderNativeCompaction"));
     }
 
@@ -297,7 +297,7 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
             ? number
             : null;
 
-    private static HashSet<ReasoningEffort>? ReasoningEfforts(JsonElement el)
+    private static HashSet<ReasoningEffort>? ParseReasoningEfforts(JsonElement el)
     {
         if (!el.TryGetProperty("reasoningEfforts", out var value)
             || value.ValueKind != JsonValueKind.Array)
@@ -315,13 +315,13 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
         return efforts.Count == 0 ? null : efforts;
     }
 
-    private static StructuredOutputMode? StructuredOutput(JsonElement el) =>
+    private static StructuredOutputMode? ParseStructuredOutput(JsonElement el) =>
         el.TryGetProperty("structuredOutput", out var value)
         && TryParseStructuredOutput(value.GetString(), out var mode)
             ? mode
             : null;
 
-    private static PromptCacheMode? PromptCache(JsonElement el) =>
+    private static PromptCacheMode? ParsePromptCache(JsonElement el) =>
         el.TryGetProperty("promptCacheMode", out var value)
         && TryParsePromptCache(value.GetString(), out var mode)
             ? mode

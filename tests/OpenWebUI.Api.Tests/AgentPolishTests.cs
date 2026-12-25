@@ -1268,7 +1268,7 @@ public class AgentPolishTests
         await db.SaveChangesAsync();
         var mcp = NewMcpDb(db);
 
-        var count = await mcp.RefreshToolsAsync(server, default);
+        var count = await mcp.RefreshToolsAsync(server);
         var tools = db.Tools.Where(t => (t.Url ?? "")
             .StartsWith($"mcp://{server.Id}/")).ToList();
         Assert.Multiple(() =>
@@ -1277,7 +1277,7 @@ public class AgentPolishTests
             Assert.That(tools.Any(t => t.Url!.EndsWith("/read_resource")), Is.False,
                 "sem resources → sem tool virtual");
         });
-        Assert.That(await mcp.ListPromptsAsync(server, default), Is.Empty);
+        Assert.That(await mcp.ListPromptsAsync(server), Is.Empty);
     }
 
     [Test]
@@ -1373,7 +1373,7 @@ public class AgentPolishTests
 
         // Modelo fora do catálogo → capacidade não resolve → sem native.
         var result = await svc.CompactNowAsync(
-            "chat-out", History(40), "m-desconhecido", "u1", default);
+            "chat-out", History(40), "m-desconhecido", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.True);
@@ -1387,7 +1387,7 @@ public class AgentPolishTests
         var svc = await NewCompactionAsync(new StubSummarizer(null));
         await SeedChatAsync("chat-vazio", 4);
         var result = await svc.CompactNowAsync(
-            "chat-vazio", History(10), "m-warm", "u1", default);
+            "chat-vazio", History(10), "m-warm", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.False);
@@ -1422,7 +1422,7 @@ public class AgentPolishTests
         await SeedChatAsync("chat-throw", 4);
 
         var result = await svc.CompactNowAsync(
-            "chat-throw", History(10), "m-warm", "u1", default);
+            "chat-throw", History(10), "m-warm", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.False);
@@ -1478,7 +1478,7 @@ public class AgentPolishTests
         var compactor = new ProviderNativeCompactor(providers);
 
         Assert.That(await compactor.TryCompactAsync(
-            [new ChatCompletionMessage("user", "olá")], "m-warm", null, default),
+            [new ChatCompletionMessage("user", "olá")], "m-warm", null, CancellationToken.None),
             Is.Null);
     }
 }

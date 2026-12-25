@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -58,6 +57,8 @@ public sealed class ModelExecutionProfileResolverTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(profile.ConnectionId, Is.EqualTo("custom"));
+            Assert.That(profile.ModelId, Is.EqualTo("modelo-desconhecido"));
             Assert.That(profile.ProtocolFamily, Is.EqualTo("custom"));
             Assert.That(profile.CapabilitySource, Is.EqualTo("unknown"));
             Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.Unknown));
@@ -66,6 +67,10 @@ public sealed class ModelExecutionProfileResolverTests
             Assert.That(profile.MaxOutputTokens, Is.Null);
             Assert.That(profile.SupportsTools, Is.False);
             Assert.That(profile.SupportsStreaming, Is.False);
+            Assert.That(profile.SupportsAudioInput, Is.False);
+            Assert.That(profile.SupportsAudioOutput, Is.False);
+            Assert.That(profile.SupportsDocuments, Is.False);
+            Assert.That(profile.SupportsProviderNativeCompaction, Is.False);
             Assert.That(profile.ReasoningEfforts, Is.Empty);
         });
     }
@@ -214,11 +219,11 @@ public sealed class ModelExecutionProfileResolverTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(new[]
-            {
+            Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(
+            [
                 ReasoningEffort.None, ReasoningEffort.Low, ReasoningEffort.High,
                 ReasoningEffort.XHigh, ReasoningEffort.Max,
-            }));
+            ]));
             Assert.That(profile.StructuredOutput,
                 Is.EqualTo(StructuredOutputMode.LocalValidationOnly));
             Assert.That(profile.SupportsStreaming, Is.True);
