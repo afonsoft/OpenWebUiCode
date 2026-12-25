@@ -1494,8 +1494,11 @@ public class GatewayInboundTests
             p => p.ChannelId == channel.Id);
         var session = await db2.GatewaySessions.SingleAsync(
             s => s.PeerId == peer.Id);
+        // A run pode terminar em paralelo e acrescentar a resposta assistant;
+        // a deduplicação inbound diz respeito à mensagem de usuário externa.
         Assert.That(await db2.ChatMessages.CountAsync(
-            m => m.ChatId == session.ChatId), Is.EqualTo(1));
+            m => m.ChatId == session.ChatId && m.Role == "user"
+                && m.Content.Contains("oi direto")), Is.EqualTo(1));
         Assert.That(await db2.ChatRuns.CountAsync(
             r => r.ChatId == session.ChatId), Is.EqualTo(1));
         Assert.That(await db2.GatewayDeliveries.AnyAsync(
