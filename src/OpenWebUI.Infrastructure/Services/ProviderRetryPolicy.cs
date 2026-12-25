@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
+using OpenWebUI.Application.Contracts;
 
 namespace OpenWebUI.Infrastructure.Services;
 
@@ -166,8 +167,8 @@ public static class ProviderRetryPolicy
         return new RetryDecision(true, delay, reason);
     }
 
-    /// <summary>O provider sinalizou resposta truncada por teto de output
-    /// (finish_reason=length / stop_reason=max_tokens / MAX_TOKENS)?</summary>
+    /// <summary>O provider sinalizou resposta truncada por teto de output?
+    /// Compatibilidade histórica delegando ao contrato canônico de finish.</summary>
     public static bool IsLengthFinish(string? finishReason) =>
-        finishReason is "length" or "max_tokens" or "MAX_TOKENS";
+        AgentStreamContract.NormalizeFinishReason(finishReason) is ProviderFinishKind.Length;
 }

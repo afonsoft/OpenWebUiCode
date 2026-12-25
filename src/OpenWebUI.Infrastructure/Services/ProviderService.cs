@@ -5809,7 +5809,13 @@ public sealed record ProviderCompletion(
     /// <summary>Intervenções determinísticas observadas em buffers parciais
     /// de tool calls no streaming (SPEC-20261205-stream-correction). Nunca
     /// contém arguments completos nem segredos.</summary>
-    IReadOnlyList<StreamInterventionDecision>? StreamInterventions = null);
+    IReadOnlyList<StreamInterventionDecision>? StreamInterventions = null)
+{
+    /// <summary>Motivo terminal normalizado para decisões internas do loop;
+    /// <see cref="FinishReason"/> permanece como evidência bruta do provider.</summary>
+    public ProviderFinishKind FinishKind =>
+        AgentStreamContract.NormalizeFinishReason(FinishReason);
+}
 
 /// <summary>Uso de tokens de uma completion (OpenAI usage / Ollama eval_count).</summary>
 /// <param name="PromptTokens">Tokens do prompt (prompt_eval_count no Ollama).</param>
@@ -5835,7 +5841,13 @@ public sealed record ProviderUsage(
 /// atribuída pelo pipeline antes de gate/execução; nunca vem do provider.</param>
 public sealed record ProviderToolCall(
     string Id, string Name, string ArgumentsJson, bool OutputTruncated = false,
-    string? InvocationId = null);
+    string? InvocationId = null)
+{
+    /// <summary>Classificação estrutural segura da call antes/depois do parser,
+    /// sem carregar arguments nem conteúdo.</summary>
+    public ToolCallParseKind ParseKind =>
+        AgentStreamContract.ClassifyToolCallParse(Name, ArgumentsJson, OutputTruncated);
+}
 
 /// <summary>Modelo com proveniência no catálogo efetivo do usuário
 /// (SPEC-20261104-model-visibility-gate RF-005).</summary>

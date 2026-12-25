@@ -89,7 +89,28 @@ Boundaries controlados com tools fake também cobrem bounding central de
 output e metadata segura de erro sem executar tools de produção nem efeitos
 externos.
 
-## 2.2 Envelope aditivo de `tool_result`
+## 2.2 Costura normalizada de finish/malformed
+
+Providers continuam expondo o motivo terminal bruto (`finish_reason`,
+`stop_reason`, `done_reason`, `finishReason` ou `status`) em
+`ProviderCompletion.FinishReason`. A decisão interna do loop usa a classificação
+aditiva `FinishKind`: `none`, `stop`, `length`, `tool_calls`,
+`content_filter`, `cancelled`, `error` ou `unknown`. O mapeamento é exato e
+documentado para os providers já implementados; tokens desconhecidos nunca
+viram `length` por substring e não disparam continuação automática. O valor
+bruto permanece preservado para diagnóstico/compatibilidade.
+
+`ProviderToolCall.ParseKind` classifica a call somente por fatos estruturais:
+`valid`, `invalid_json`, `output_truncated` ou `missing_name`. Truncamento de
+output domina JSON inválido porque arguments cortados não são semanticamente
+completos; arguments vazios seguem a compatibilidade histórica com `{}`. Essa
+classificação é enum segura e nunca carrega arguments, conteúdo, prompt,
+comando, URL, path bruto ou secrets. Nesta fatia ela é a costura de parser —
+não altera repair, stream intervention, schema validation, dispatch,
+aprovações ou o tratamento atual de fragmentos sem nome filtrados pelos
+adapters.
+
+## 2.3 Envelope aditivo de `tool_result`
 
 Runs desacopladas adicionam `runtime` ao payload estruturado de cada
 `tool_result` sem remover campos legados. O envelope inicial
