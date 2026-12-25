@@ -1326,18 +1326,19 @@ public class RunCoverageTests
         });
         using var first = JsonDocument.Parse(bodies[0]);
         using var second = JsonDocument.Parse(bodies[1]);
+        var firstReasoning = first.RootElement.GetProperty("reasoning_effort").GetString();
+        var firstHasResponseFormat = first.RootElement.TryGetProperty("response_format", out _);
+        var secondReasoning = second.RootElement.GetProperty("reasoning_effort").GetString();
+        var secondResponseFormat = second.RootElement.GetProperty("response_format")
+            .GetProperty("type").GetString();
         Assert.Multiple(() =>
         {
             Assert.That(TryReadModel(bodies[0]), Is.EqualTo("gpt-mock-bad"));
-            Assert.That(first.RootElement.GetProperty("reasoning_effort").GetString(),
-                Is.EqualTo("low"));
-            Assert.That(first.RootElement.TryGetProperty("response_format", out _),
-                Is.False);
+            Assert.That(firstReasoning, Is.EqualTo("low"));
+            Assert.That(firstHasResponseFormat, Is.False);
             Assert.That(TryReadModel(bodies[1]), Is.EqualTo("gpt-mock-2"));
-            Assert.That(second.RootElement.GetProperty("reasoning_effort").GetString(),
-                Is.EqualTo("high"));
-            Assert.That(second.RootElement.GetProperty("response_format")
-                .GetProperty("type").GetString(), Is.EqualTo("json_schema"));
+            Assert.That(secondReasoning, Is.EqualTo("high"));
+            Assert.That(secondResponseFormat, Is.EqualTo("json_schema"));
         });
     }
 
@@ -1441,7 +1442,7 @@ public class RunCoverageTests
             Assert.That(await config.GetAsync(
                 $"c:{chat.Id}:adaptive.fails", new int[4],
                 CancellationToken.None),
-                Is.EqualTo(new[] { 1, 0, 0, 0 }));
+                Is.EqualTo([1, 0, 0, 0]));
         }
         finally
         {
@@ -1615,7 +1616,7 @@ public class RunCoverageTests
         Assert.Multiple(() =>
         {
             Assert.That(primeira.Select(e => e.Payload),
-                Is.EqualTo(new[] { "data: a", "data: b" }));
+                Is.EqualTo(["data: a", "data: b"]));
             Assert.That(aberta1, Is.False);
         });
 

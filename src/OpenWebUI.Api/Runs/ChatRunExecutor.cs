@@ -3370,7 +3370,7 @@ public sealed class ChatRunExecutor(
     private bool AccumulateChanges(JsonElement? result)
     {
         var touched = false;
-        if (result is { } chg && chg.ValueKind == JsonValueKind.Object
+        if (result is { ValueKind: JsonValueKind.Object } chg
             && chg.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String
             && chg.TryGetProperty("added", out var a) && a.ValueKind == JsonValueKind.Number
             && chg.TryGetProperty("removed", out var r) && r.ValueKind == JsonValueKind.Number)

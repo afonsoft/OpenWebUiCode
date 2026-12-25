@@ -20,9 +20,9 @@ public class ModelRoutingPolicyTests
         {
             Assert.That(plan.Kind, Is.EqualTo(ModelRoutingKind.Chain));
             Assert.That(plan.Candidates.Select(c => c.ModelId),
-                Is.EqualTo(new[] { "gpt-a", "gpt-b" }));
+                Is.EqualTo(["gpt-a", "gpt-b"]));
             Assert.That(plan.Candidates.Select(c => c.QualityOrdinal),
-                Is.EqualTo(new[] { 0, 1 }));
+                Is.EqualTo([0, 1]));
             Assert.That(plan.ChildInheritance,
                 Is.EqualTo(RoutingChildInheritance.None));
             Assert.That(plan.CostPolicy, Is.EqualTo("budget_tier_gate"));
@@ -46,9 +46,9 @@ public class ModelRoutingPolicyTests
         {
             Assert.That(plan.Kind, Is.EqualTo(ModelRoutingKind.Fusion));
             Assert.That(plan.Candidates.Select(c => c.ModelId),
-                Is.EqualTo(new[] { "l1", "l2", "s1", "s2" }));
+                Is.EqualTo(["l1", "l2", "s1", "s2"]));
             Assert.That(plan.Candidates.Select(c => c.Role),
-                Is.EqualTo(new[] { "leader", "leader", "sidekick", "sidekick" }));
+                Is.EqualTo(["leader", "leader", "sidekick", "sidekick"]));
             Assert.That(plan.ChildInheritance,
                 Is.EqualTo(RoutingChildInheritance.SidekicksThenLeadersChain));
             Assert.That(plan.HasStickyProbe, Is.False);
@@ -91,7 +91,7 @@ public class ModelRoutingPolicyTests
         {
             Assert.That(plan.Kind, Is.EqualTo(ModelRoutingKind.Adaptive));
             Assert.That(plan.Candidates.Select(c => c.ModelId),
-                Is.EqualTo(new[] { "a", "b" }));
+                Is.EqualTo(["a", "b"]));
             Assert.That(plan.ChildInheritance,
                 Is.EqualTo(RoutingChildInheritance.AdaptiveRef));
             Assert.That(plan.HasStickyProbe, Is.True);
@@ -105,7 +105,7 @@ public class ModelRoutingPolicyTests
     [TestCase(HttpStatusCode.Conflict, RoutingFailureClass.Http409)]
     [TestCase((HttpStatusCode)425, RoutingFailureClass.Http425)]
     [TestCase(HttpStatusCode.TooManyRequests, RoutingFailureClass.Http429)]
-    [TestCase(HttpStatusCode.BadGateway, RoutingFailureClass.Http5xx)]
+    [TestCase(HttpStatusCode.BadGateway, RoutingFailureClass.HttpServerError)]
     public void ClassifyFailure_StatusTransiente_RetryableEFallbackEligible(
         HttpStatusCode status, RoutingFailureClass expected)
     {

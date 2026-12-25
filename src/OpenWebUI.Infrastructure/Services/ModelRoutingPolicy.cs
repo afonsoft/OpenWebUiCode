@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenWebUI.Application.Contracts;
@@ -31,11 +30,10 @@ public enum RoutingChildInheritance
 
 /// <summary>Candidato ordenado de uma política de roteamento.</summary>
 /// <param name="ModelId">Id concreto do modelo candidato.</param>
-/// <param name="Ordinal">Posição na ordem de fallback.</param>
 /// <param name="Role">Papel estrutural (<c>leader</c>, <c>sidekick</c> ou <c>candidate</c>).</param>
 /// <param name="QualityOrdinal">Ordinal de preferência declarado; nunca é um score inventado.</param>
 public sealed record RoutingCandidate(
-    string ModelId, int Ordinal, string Role, int QualityOrdinal);
+    string ModelId, string Role, int QualityOrdinal);
 
 /// <summary>Plano tipado de roteamento/fallback de uma referência de modelo.</summary>
 /// <param name="Kind">Família da referência.</param>
@@ -80,7 +78,7 @@ public enum RoutingFailureClass
     /// <summary>HTTP 429.</summary>
     Http429,
     /// <summary>HTTP 5xx.</summary>
-    Http5xx,
+    HttpServerError,
     /// <summary>Provider explicitamente sobrecarregado.</summary>
     ProviderOverload,
     /// <summary>Quota/créditos do provider esgotados para o candidato atual.</summary>
@@ -130,16 +128,12 @@ public enum RoutingFallbackAction
 /// <summary>Decisão estrutural de fallback após uma falha.</summary>
 /// <param name="Action">Ação decidida.</param>
 /// <param name="Failure">Classificação tipada da exceção.</param>
-/// <param name="Position">Posição do candidato que falhou.</param>
 /// <param name="NextPosition">Posição seguinte quando <paramref name="Action"/> é Advance.</param>
-/// <param name="CandidateCount">Total de candidatos do plano.</param>
 /// <param name="SideEffectFree">Se a tentativa permanece livre de efeitos de tool.</param>
 public sealed record RoutingFallbackDecision(
     RoutingFallbackAction Action,
     RoutingFailureAssessment Failure,
-    int Position,
     int? NextPosition,
-    int CandidateCount,
     bool SideEffectFree);
 
 /// <summary>
@@ -151,10 +145,10 @@ public sealed record RoutingFallbackDecision(
 public static class ModelRoutingPolicy
 {
     /// <summary>Nome estrutural do teto de custo existente por tier/budget.</summary>
-    public const string CostPolicyBudgetTierGate = "budget_tier_gate";
+    private const string CostPolicyBudgetTierGate = "budget_tier_gate";
 
     /// <summary>Nome estrutural da qualidade pela ordem declarada.</summary>
-    public const string QualityPolicyDeclaredOrder = "declared_order";
+    private const string QualityPolicyDeclaredOrder = "declared_order";
 
     /// <summary>Falhas consecutivas do preferido antes do sticky adaptativo.</summary>
     public const int AdaptiveStickyFailureThreshold = 3;
@@ -198,7 +192,7 @@ public static class ModelRoutingPolicy
         }
 
         var candidates = chain.Select((id, index) => new RoutingCandidate(
-            id, index, RoleOf(kind, id, leaders, sidekicks), index)).ToArray();
+            id, RoleOf(kind, id, leaders, sidekicks), index)).ToArray();
         return new ModelRoutingPlan(
             kind, candidates, childInheritance, hasStickyProbe,
             hasStickyProbe ? AdaptiveStickyFailureThreshold : null,
@@ -227,7 +221,7 @@ public static class ModelRoutingPolicy
         RoutingFailureClass.Http409 => "http_409",
         RoutingFailureClass.Http425 => "http_425",
         RoutingFailureClass.Http429 => "http_429",
-        RoutingFailureClass.Http5xx => "http_5xx",
+        RoutingFailureClass.HttpServerError => "http_5xx",
         RoutingFailureClass.ProviderOverload => "provider_overload",
         RoutingFailureClass.ProviderQuotaExhausted => "provider_quota_exhausted",
         RoutingFailureClass.StreamInterrupted => "stream_interrupted",
@@ -262,9 +256,9 @@ public static class ModelRoutingPolicy
             _ => RoutingFallbackAction.Exhausted,
         };
         return new RoutingFallbackDecision(
-            action, failure, position,
+            action, failure,
             action == RoutingFallbackAction.Advance ? position + 1 : null,
-            plan.Candidates.Count, sideEffectFree);
+            sideEffectFree);
     }
 
     private static readonly Regex OverloadPattern = new(
@@ -305,7 +299,7 @@ public static class ModelRoutingPolicy
             return ioe.Message switch
             {
                 var m when m.StartsWith("server-error:", StringComparison.Ordinal)
-                    => TransientAssessment(RoutingFailureClass.Http5xx),
+                    => TransientAssessment(RoutingFailureClass.HttpServerError),
                 var m when m.StartsWith("rate-limit:", StringComparison.Ordinal)
                     => TransientAssessment(RoutingFailureClass.Http429),
                 var m when m.StartsWith("provider-timeout:", StringComparison.Ordinal)
@@ -347,7 +341,7 @@ public static class ModelRoutingPolicy
         {
             return TransientAssessment(midStream
                 ? RoutingFailureClass.StreamInterrupted
-                : RoutingFailureClass.Http5xx);
+                : RoutingFailureClass.HttpServerError);
         }
         if (midStream && numeric is 408 or 409 or 425 or 429)
         {

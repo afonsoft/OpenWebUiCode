@@ -370,7 +370,7 @@ public class ComboEndpointsTests
 
         var automation = await _client.PostAsJsonAsync("/api/v1/automations",
             new AutomationUpsertRequest(
-                "ComboPermRun", "Diga olá", $"combo:{combo!.Id}",
+                "ComboPermRun", "Diga olá", $"combo:{combo.Id}",
                 "interval", 60, null, null, true));
         Assert.That(automation.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var auto = await automation.Content.ReadFromJsonAsync<AutomationResponse>();
