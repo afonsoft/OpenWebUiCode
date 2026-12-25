@@ -235,6 +235,88 @@ public class PromptBudgeterTests
         });
     }
 
+    // Covers edge cases: metadata estrutural inconsistente falha fechado.
+    [Test]
+    public void Allocate_MetadataInvalida_LancaValidacao()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PromptBudgeter.Allocate(
+                [Section("", 0, PromptPriority.ProjectContext, "abc")], budgetChars: 10));
+            Assert.Throws<ArgumentException>(() => PromptBudgeter.Allocate(
+                [Section("negative", 0, PromptPriority.ProjectContext, "abc", minChars: -1)],
+                budgetChars: 10));
+            Assert.Throws<ArgumentException>(() => PromptBudgeter.Allocate(
+                [Section("inverted", 0, PromptPriority.ProjectContext, "abc",
+                    minChars: 2, maxChars: 1)], budgetChars: 10));
+        });
+    }
+
+    // Covers edge case: mínimo acima do conteúdo disponível é omissão tipada.
+    [Test]
+    public void Allocate_MinimoAcimaDoConteudo_OmiteComMinimumAboveMaximum()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("short", 0, PromptPriority.ProjectContext, "ab",
+                    minChars: 3, maxChars: 5,
+                    eviction: PromptEvictionPolicy.TruncateTail),
+            ],
+            budgetChars: 10);
+
+        var section = result.Sections.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
+            Assert.That(section.Reason,
+                Is.EqualTo(PromptAllocationReason.MinimumAboveMaximum));
+        });
+    }
+
+    // Covers edge case: truncável sem budget restante não recebe alocação zero válida.
+    [Test]
+    public void Allocate_TruncavelSemBudgetRestante_Omite()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("mandatory", 0, PromptPriority.SafetyInvariant, "12345",
+                    eviction: PromptEvictionPolicy.NeverEvict, mandatory: true),
+                Section("tail", 1, PromptPriority.ProjectContext, "1234",
+                    eviction: PromptEvictionPolicy.TruncateTail),
+            ],
+            budgetChars: 5);
+
+        var section = result.Sections.Single(s => s.ContributorId == "tail");
+        Assert.Multiple(() =>
+        {
+            Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
+            Assert.That(section.Reason, Is.EqualTo(PromptAllocationReason.BudgetExhausted));
+        });
+    }
+
+    // Covers AC-03/RF-002: seção inteira acima do máximo nunca vira truncamento.
+    [Test]
+    public void Allocate_WholeOuDegradeAcimaDoMaximo_OmiteComReasonTipada()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("whole", 0, PromptPriority.ProjectContext, "123456",
+                    maxChars: 5, eviction: PromptEvictionPolicy.OmitWholeSection),
+                Section("catalog", 1, PromptPriority.MemoryAndSkills, "123456",
+                    maxChars: 5, eviction: PromptEvictionPolicy.DegradeToCatalogOnly),
+            ],
+            budgetChars: 20);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Sections.Single(s => s.ContributorId == "whole").Reason,
+                Is.EqualTo(PromptAllocationReason.WholeSectionRequired));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "catalog").Reason,
+                Is.EqualTo(PromptAllocationReason.SemanticFallbackUnavailable));
+            Assert.That(result.Sections.Select(s => s.AllocatedChars), Is.All.Zero);
+        });
+    }
+
     // Covers RF-002: fallback de catálogo é tipado sem reescrever conteúdo.
     [Test]
     public void Allocate_DegradeSemEspaco_DecisaoTipada()

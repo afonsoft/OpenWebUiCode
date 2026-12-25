@@ -68,6 +68,50 @@ public class PromptContributorPolicyTests
         });
     }
 
+    // Covers RF-001/AC-06: metadata estrutural é acessível em todos os
+    // contributors de produção sem executar a contribuição de conteúdo.
+    [Test]
+    public void Mappings_ContributorsDeProducao_TemMetadataEstruturalAcessivel()
+    {
+        var contributorTypes = typeof(BaseAgentContributor).Assembly.GetTypes()
+            .Where(t => t is { IsInterface: false, IsAbstract: false }
+                && typeof(ISystemPromptContributor).IsAssignableFrom(t)
+                && t.Namespace == "OpenWebUI.Api.Completions.Contributors")
+            .OrderBy(t => t.FullName, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            foreach (var type in contributorTypes)
+            {
+                ISystemPromptContributor contributor = InstantiateMetadataOnly(type);
+                _ = contributor.Priority;
+                _ = contributor.Trust;
+                _ = contributor.CacheTier;
+                _ = contributor.Eviction;
+                _ = contributor.Mandatory;
+                Assert.That(contributor.ContributorId, Is.Not.Null.And.Not.Empty, type.Name);
+                Assert.That(contributor.MinChars, Is.LessThanOrEqualTo(contributor.MaxChars),
+                    type.Name);
+            }
+        });
+    }
+
+    private static ISystemPromptContributor InstantiateMetadataOnly(Type type)
+    {
+        var constructor = type.GetConstructors()
+            .OrderByDescending(c => c.GetParameters().Length)
+            .First();
+        var args = constructor.GetParameters()
+            .Select(p => p.HasDefaultValue
+                ? p.DefaultValue
+                : p.ParameterType.IsValueType
+                    ? Activator.CreateInstance(p.ParameterType)
+                    : null)
+            .ToArray();
+        return (ISystemPromptContributor)constructor.Invoke(args);
+    }
+
     // Covers RF-001/AC-06: prompt base é invariante obrigatória.
     [Test]
     public void BaseAgent_Metadata_EhSafetyInvariantObrigatoria()
