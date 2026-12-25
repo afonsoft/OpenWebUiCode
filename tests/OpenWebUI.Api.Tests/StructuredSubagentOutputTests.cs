@@ -495,6 +495,42 @@ public class StructuredSubagentOutputTests
     }
 
 
+    // Covers SPEC-20261225-run-structured-output RF-001: modo sem schema é
+    // rejeitado antes de mutação com diagnóstico interno estrutural seguro.
+    [Test]
+    public void TryReadRunContract_ModoSemSchema_RetornaErroSeguro()
+    {
+        var isValid = StructuredOutput.TryReadRunContract(
+            null, "strict", out var contract, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isValid, Is.False);
+            Assert.That(contract, Is.Null);
+            Assert.That(error, Does.Contain("schema_mode"));
+            Assert.That(error, Does.Not.Contain("strict"));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-001: o modo direto da
+    // run aceita somente permissive/strict.
+    [Test]
+    public void TryReadRunContract_ModoInvalido_RetornaErroSeguro()
+    {
+        using var doc = JsonDocument.Parse("{}");
+        var isValid = StructuredOutput.TryReadRunContract(
+            doc.RootElement, "exact", out var contract, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isValid, Is.False);
+            Assert.That(contract, Is.Null);
+            Assert.That(error, Does.Contain("permissive"));
+            Assert.That(error, Does.Contain("strict"));
+            Assert.That(error, Does.Not.Contain("exact"));
+        });
+    }
+
     // Covers SPEC-20261225-run-structured-output RF-002/RF-006: diagnostics
     // permanecem bounded mesmo com paths estruturais muito longos.
     [Test]

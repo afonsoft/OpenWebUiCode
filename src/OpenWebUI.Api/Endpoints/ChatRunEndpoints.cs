@@ -146,11 +146,11 @@ public static class ChatRunEndpoints
         }
         if (!StructuredOutput.TryReadRunContract(
                 request.OutputSchema, request.SchemaMode,
-                out var outputContract, out var outputSchemaError))
+                out var outputContract, out _))
         {
             return Results.BadRequest(new
             {
-                detail = outputSchemaError,
+                detail = "output_schema_invalid",
                 error_code = "output_schema_invalid",
             });
         }
