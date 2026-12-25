@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798173506-prompt-budgeter-shadow` |
 | Ticket | TBD — blueprint `docs/sdd/specs/spec-05-phased-delivery-plan.md` issues #10/#11 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -139,14 +139,14 @@ No public API. No persisted artifact/event contract is introduced in this slice.
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** identical sections and budget **when** the allocator runs repeatedly **then** decision order, allocated characters, reasons, and hashes are identical.
-- [ ] **Given** mandatory sections whose combined size exceeds the budget **when** allocation runs **then** the result is typed `MandatoryOverflow` and no mandatory section is silently dropped.
-- [ ] **Given** optional sections over budget **when** policies are `OmitWholeSection`, `TruncateTail`, or `TruncateMiddle` **then** allocation obeys the declared policy, maximum, and minimum deterministically.
-- [ ] **Given** a section containing sensitive sentinel text **when** allocation output is serialized or inspected **then** the sentinel content is absent and only structural metadata/hash remains.
-- [ ] **Given** an over-budget shadow allocation **when** `ChatPipeline.EnrichRequestAsync` composes a prompt **then** the system messages still contain the original contributor sections in the pre-existing static/dynamic order.
-- [ ] **Given** contributors ordered across static and dynamic tiers **when** collection runs **then** current ordering/splitting regression tests remain green.
-- [ ] **Given** no contributors **when** enrichment runs **then** the default system prompt fallback remains in the static tier.
-- [ ] **Given** documentation in `docs/en` and `docs/pt` **when** docs guards run **then** bilingual parity and SPEC bookkeeping checks pass.
+- [x] **Given** identical sections and budget **when** the allocator runs repeatedly **then** decision order, allocated characters, reasons, and hashes are identical.
+- [x] **Given** mandatory sections whose combined size exceeds the budget **when** allocation runs **then** the result is typed `MandatoryOverflow` and no mandatory section is silently dropped.
+- [x] **Given** optional sections over budget **when** policies are `OmitWholeSection`, `TruncateTail`, or `TruncateMiddle` **then** allocation obeys the declared policy, maximum, and minimum deterministically.
+- [x] **Given** a section containing sensitive sentinel text **when** allocation output is serialized or inspected **then** the sentinel content is absent and only structural metadata/hash remains.
+- [x] **Given** an over-budget shadow allocation **when** `ChatPipeline.EnrichRequestAsync` composes a prompt **then** the system messages still contain the original contributor sections in the pre-existing static/dynamic order.
+- [x] **Given** contributors ordered across static and dynamic tiers **when** collection runs **then** current ordering/splitting regression tests remain green.
+- [x] **Given** no contributors **when** enrichment runs **then** the default system prompt fallback remains in the static tier.
+- [x] **Given** documentation in `docs/en` and `docs/pt` **when** docs guards run **then** bilingual parity and SPEC bookkeeping checks pass.
 
 **Edge cases:**
 
@@ -165,7 +165,7 @@ No public API. No persisted artifact/event contract is introduced in this slice.
 - [x] **T2 — Pure allocator:** implement `PromptBudgeter` until contract tests are green.
 - [x] **T3 — Contributor metadata:** extend `ISystemPromptContributor` with safe defaults and explicit mappings for key existing contributors.
 - [x] **T4 — Shadow pipeline integration:** collect sections with metadata, evaluate shadow allocation, preserve exact composed prompt behavior, and add regression coverage.
-- [ ] **T5 — Docs/validation/PR:** update bilingual docs; run focused tests, regression tests, Release build, guards, QA/review; open PR and merge only when green; validate post-merge main before archival.
+- [x] **T5 — Docs/validation/PR:** update bilingual docs; run focused tests, regression tests, Release build, guards, QA/review; open PR and merge only when green; validate post-merge main before archival.
 
 **7.1 Validation strategy by type/stack**
 
@@ -187,13 +187,23 @@ No public API. No persisted artifact/event contract is introduced in this slice.
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled.
-- [ ] Build, focused tests, regression tests, and applicable guards pass locally.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs/metadata contain no prompt content, PII, tokens, secrets, file contents, URLs, command arguments, or provider payloads.
-- [ ] PR merged only when green; post-merge main validated before archival.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled.
+- [x] Build, focused tests, regression tests, and applicable guards pass locally.
+- [x] Guardrails in section 8 respected.
+- [x] Logs/metadata contain no prompt content, PII, tokens, secrets, file contents, URLs, command arguments, or provider payloads.
+- [x] PR merged only when green; post-merge main validated before archival.
+
+## Delivered
+
+Implemented in PR [#1088](https://github.com/afonsoft/OpenWebUiCode/pull/1088), squash-merged as `d93b8b07` (`feat: add shadow prompt budget allocator`). The final implementation head was `ee563d5b`, including the pre-merge Qodana cleanup commit `6e8d43e8` and coverage-hardening commit `ee563d5b`.
+
+Local validation before PR: Release `--no-incremental` build clean with 0 warnings/0 errors; focused prompt/cache regression 118/118 green; SPEC/docs/diff guards green. Follow-up validation after the Qodana cleanup and coverage hardening had 29/29 and 23/23 focused tests green respectively. The full suite/coverage was intentionally left to CI.
+
+The first PR run found 16 new Qodana warnings, which were fixed before merge; the second run then missed the line-coverage baseline by 0.02 percentage points after tolerance, so additional tests were added for allocator edge branches and contributor metadata shape. Final PR validation completed with 26 checks passing, 0 failing, and 2 skipped (`Trivy Container Scan`, `Coverage Baseline Ratchet` in the PR context), including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, Qodana, CodeQL, SonarQube, client validation, Docker build, visual smoke, axe-core and real-provider chat E2E.
+
+Authoritative post-merge validation of integrated `main` commit `d93b8b07` completed with 26 checks passing, 0 failing, and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
 
 ## Open Questions / Pending Ambiguity
 
