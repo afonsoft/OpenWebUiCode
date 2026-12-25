@@ -65,6 +65,51 @@ public sealed class RunEventWriter(
         /// <summary>Cap de continuações por output truncado exaurido antes
         /// do erro output-limit; payload contém apenas metadata/contadores.</summary>
         public const string OutputTruncationExhausted = "output_truncation_exhausted";
+        /// <summary>Transição persistida do estado coarse da run; payload é
+        /// apenas metadata controlada.</summary>
+        public const string RunState = "run_state";
+    }
+
+    /// <summary>Append da transição persistida de estado coarse da run. O
+    /// payload é deliberadamente pequeno: nunca texto de erro, conteúdo,
+    /// argumentos, comandos, URLs, paths brutos ou secrets.</summary>
+    public Task AppendRunStateAsync(
+        string runId, string fromStatus, string toStatus,
+        string actor, string reason, CancellationToken ct)
+    {
+        if (!IsCoarseRunStatus(fromStatus)
+            || !IsCoarseRunStatus(toStatus)
+            || actor is not ("system" or "user")
+            || !IsSafeRunStateReason(reason))
+        {
+            logger.LogWarning(
+                "Transição run_state da run {RunId} ignorada por metadata fora do contrato.",
+                runId);
+            return Task.CompletedTask;
+        }
+        return AppendAsync(runId, Types.RunState, new
+        {
+            from = fromStatus,
+            to = toStatus,
+            actor,
+            reason,
+            correlationId = runId,
+        }, ct);
+    }
+
+    private static bool IsCoarseRunStatus(string status) =>
+        status is ChatRunStatus.Queued or ChatRunStatus.Running
+            or ChatRunStatus.Paused or ChatRunStatus.Completed
+            or ChatRunStatus.Failed or ChatRunStatus.Stopped
+            or ChatRunStatus.Interrupted;
+
+    private static bool IsSafeRunStateReason(string reason)
+    {
+        if (reason.Length is 0 or > 64)
+        {
+            return false;
+        }
+        return reason.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_');
     }
 
     /// <summary>Append de um evento com payload já serializado.</summary>

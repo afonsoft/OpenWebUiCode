@@ -102,10 +102,18 @@ public sealed class ChatRunDispatcher(
             {
                 return;
             }
+            var fromStatus = run.Status;
             run.Status = ChatRunStatus.Failed;
             run.Error = "Fila de runs cheia — tente novamente em instantes.";
             run.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             await db.SaveChangesAsync(CancellationToken.None);
+            var events = scope.ServiceProvider.GetService<RunEventWriter>();
+            if (events is not null)
+            {
+                await events.AppendRunStateAsync(
+                    run.Id, fromStatus, ChatRunStatus.Failed,
+                    "system", "dispatcher_queue_full", CancellationToken.None);
+            }
             broadcaster.Publish(runId,
                 $"data: {JsonSerializer.Serialize(new { error = run.Error })}");
             broadcaster.Publish(runId, "data: [DONE]");
@@ -268,6 +276,7 @@ public sealed class ChatRunDispatcher(
             var resumed = 0;
             var interrupted = 0;
             var stoppedLocal = 0;
+            var transitions = new List<(string RunId, string Reason)>();
 
             foreach (var run in orphans)
             {
@@ -280,6 +289,7 @@ public sealed class ChatRunDispatcher(
                         break;
                     case OrphanAction.Interrupted:
                         interrupted++;
+                        transitions.Add((run.Id, "watchdog_orphan"));
                         break;
                     case OrphanAction.StopLocal:
                         stoppedLocal++;
@@ -298,6 +308,7 @@ public sealed class ChatRunDispatcher(
                             run.Error ??=
                                 "Watchdog: heartbeat morto e a run não respondeu ao stop.";
                             interrupted++;
+                            transitions.Add((run.Id, "watchdog_unresponsive"));
                         }
                         else
                         {
@@ -315,6 +326,16 @@ public sealed class ChatRunDispatcher(
             }
 
             await db.SaveChangesAsync(ct);
+            var events = scope.ServiceProvider.GetService<RunEventWriter>();
+            if (events is not null)
+            {
+                foreach (var (runId, reason) in transitions)
+                {
+                    await events.AppendRunStateAsync(
+                        runId, ChatRunStatus.Running, ChatRunStatus.Interrupted,
+                        "system", reason, CancellationToken.None);
+                }
+            }
             // Enfileirar só depois do claim persistido — o worker valida
             // OwnerInstance == esta instância para runs já running.
             foreach (var runId in requeue)
@@ -447,6 +468,7 @@ public sealed class ChatRunDispatcher(
             // queued→running precisa ser atômica: ou o worker reivindica a
             // run, ou o stop direto vence — nunca os dois.
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var fromStatus = run.Status;
             var claimed = await db.ChatRuns
                 .Where(r => r.Id == runId
                     && (r.Status == ChatRunStatus.Queued
@@ -463,6 +485,13 @@ public sealed class ChatRunDispatcher(
                 return;
             }
 
+            var events = scope.ServiceProvider.GetService<RunEventWriter>();
+            if (events is not null)
+            {
+                await events.AppendRunStateAsync(
+                    run.Id, fromStatus, ChatRunStatus.Running,
+                    "system", "dispatcher_claim", CancellationToken.None);
+            }
             run.Status = ChatRunStatus.Running;
             run.StartedAt ??= now;
             run.OwnerInstance = InstanceId;
@@ -588,10 +617,18 @@ public sealed class ChatRunDispatcher(
                     return;
                 }
 
+                var fromStatus = run.Status;
                 run.Status = ChatRunStatus.Failed;
                 run.Error = $"Falha interna do dispatcher: {cause.Message}";
                 run.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 await db.SaveChangesAsync(CancellationToken.None);
+                var events = scope.ServiceProvider.GetService<RunEventWriter>();
+                if (events is not null)
+                {
+                    await events.AppendRunStateAsync(
+                        run.Id, fromStatus, ChatRunStatus.Failed,
+                        "system", "dispatcher_failure", CancellationToken.None);
+                }
                 broadcaster.Publish(
                     runId,
                     $"data: {JsonSerializer.Serialize(new { error = run.Error })}");

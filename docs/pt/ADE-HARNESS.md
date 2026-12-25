@@ -47,8 +47,21 @@ public interface IRunInterceptor
 - Tipos de evento: `run.started`, `run.completed`, `run.failed`,
   `run.stopped`, `run.steer`, `interceptor.veto`, `step_started`,
   `step_finished`, `tool_call`, `tool_result`, `messages_added`,
-  `content_delta`, `phase`, `note`, `snapshot`,
+  `content_delta`, `phase`, `note`, `snapshot`, `run_state`,
   `output_truncation_continued`, `output_truncation_exhausted`.
+- `run_state` é a trilha aditiva das transições persistidas do estado
+  coarse (`queued`, `running`, `paused`, `completed`, `failed`, `stopped`,
+  `interrupted`). O payload é apenas `from`, `to`, `actor`, `reason` e
+  `correlationId`; `actor` é `system` ou `user` e `reason` usa snake_case
+  controlado (`user_pause`, `user_resume`, `user_stop`, `dispatcher_claim`,
+  `dispatcher_queue_full`, `dispatcher_failure`, `watchdog_orphan`,
+  `watchdog_unresponsive`, `executor_preflight_failure`, `executor_failure`,
+  `executor_completed`, `executor_stopped`, `resume_snapshot_corrupted`,
+  `dev_pipeline_stall_replace`, `delegate_bind_failure`,
+  `structured_retry_queue_full`). A escrita é
+  best-effort depois da mutação vencedora — não é transacional com ela — e
+  nunca carrega texto de erro, prompt, output, arguments, comando, URL,
+  conteúdo de arquivo, path bruto ou secrets.
 - Payloads passam pelo `SecretScrubber` — observers nunca veem secrets.
 - Built-ins: `TelemetryObserver` (logs/metrics), `AttentionObserver`
   (inbox persistido), `RepeatToolGuard` (veta a 3ª tool call idêntica

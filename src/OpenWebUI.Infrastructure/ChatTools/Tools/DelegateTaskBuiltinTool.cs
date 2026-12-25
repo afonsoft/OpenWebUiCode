@@ -619,9 +619,17 @@ public sealed class DelegateTaskBuiltinTool(
         var repoError = await BindTargetRepoAsync(scope, context, args, childChat, ct);
         if (repoError is not null)
         {
+            var fromStatus = childRun.Status;
             childRun.Status = ChatRunStatus.Failed;
             childRun.Error = repoError;
             await db.SaveChangesAsync(ct);
+            var runStates = scope.ServiceProvider.GetService<RunEventWriter>();
+            if (runStates is not null)
+            {
+                await runStates.AppendRunStateAsync(
+                    childRun.Id, fromStatus, ChatRunStatus.Failed,
+                    "system", "delegate_bind_failure", CancellationToken.None);
+            }
             return (new BuiltinToolResult(repoError), childChat.Id);
         }
 
@@ -659,7 +667,7 @@ public sealed class DelegateTaskBuiltinTool(
 
         var waitResult = await WaitForChildAsync(
             new ChildWait(db, scope, context, childChat, childRun,
-                autoMerge, link, dispatcher), ct);
+                autoMerge, link, dispatcher, events), ct);
         if (isFork && events is not null && context.RunId is { } doneRunId)
         {
             await events.AppendAsync(doneRunId, RunEventWriter.Types.Note,
@@ -1399,7 +1407,7 @@ public sealed class DelegateTaskBuiltinTool(
         }
         return await WaitForChildAsync(
             new ChildWait(db, scope, context, target, childRun,
-                AutoMerge: false, link, dispatcher), ct);
+                AutoMerge: false, link, dispatcher, events), ct);
     }
 
     /// <summary>
@@ -1454,7 +1462,7 @@ public sealed class DelegateTaskBuiltinTool(
     private sealed record ChildWait(
         AppDbContext Db, IServiceScope Scope, BuiltinToolContext Context,
         Chat ChildChat, ChatRun ChildRun, bool AutoMerge, string Link,
-        IChatRunDispatcher Dispatcher);
+        IChatRunDispatcher Dispatcher, RunEventWriter? Events);
 
     /// <summary>
     /// Aguarda for child de forma assíncrona.
@@ -1514,7 +1522,8 @@ public sealed class DelegateTaskBuiltinTool(
                 if (contract.Attempt == 0)
                 {
                     var retry = await StructuredOutput.GetOrCreateRetryAsync(
-                        db, w.Dispatcher, currentRun.Id, validation.Error!, ct);
+                        db, w.Dispatcher, currentRun.Id, validation.Error!, ct,
+                        w.Events);
                     if (retry is not null)
                     {
                         currentRun = retry;

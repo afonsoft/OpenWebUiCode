@@ -1139,6 +1139,7 @@ public static class ChatRunEndpoints
         AppDbContext db,
         ChatRunPauses pauses,
         ChatRunBroadcaster broadcaster,
+        RunEventWriter events,
         CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);
@@ -1174,6 +1175,10 @@ public static class ChatRunEndpoints
         {
             pauses.Pause(run.Id);
         }
+        var fromStatus = run.Status;
+        await events.AppendRunStateAsync(
+            run.Id, fromStatus, ChatRunStatus.Paused,
+            "user", "user_pause", CancellationToken.None);
         run.Status = ChatRunStatus.Paused;
         broadcaster.Publish(run.Id,
             $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("paused", null), JsonOptions)}");
@@ -1223,6 +1228,9 @@ public static class ChatRunEndpoints
                 new { detail = "Run mudou de estado durante o resume." });
         }
 
+        await deps.Events.AppendRunStateAsync(
+            run.Id, ChatRunStatus.Paused, next,
+            "user", "user_resume", CancellationToken.None);
         run.Status = next;
         if (wasQueued)
         {
@@ -1504,7 +1512,8 @@ public static class ChatRunEndpoints
     /// <summary>Bundle DI do resume de run (S107).</summary>
     internal sealed record ResumeRunDeps(
         AppDbContext Db, ChatRunDispatcher Dispatcher,
-        ChatRunPauses Pauses, ChatRunBroadcaster Broadcaster);
+        ChatRunPauses Pauses, ChatRunBroadcaster Broadcaster,
+        RunEventWriter Events);
 
     /// <summary>Bundle DI da decisão de aprovação (S107).</summary>
     internal sealed record ApprovalDeps(
