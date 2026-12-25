@@ -41,6 +41,7 @@ internal static class PromptRunTelemetryPayloads
             trust = MachineName(s.Trust),
             priority = MachineName(s.Priority),
             chars = s.OriginalChars,
+            allocatedChars = s.AllocatedChars,
             estimatedTokens = ContextTokens.Estimate(s.OriginalChars),
             hash = s.ContentHash,
             allocationDecision = MachineName(s.Decision),

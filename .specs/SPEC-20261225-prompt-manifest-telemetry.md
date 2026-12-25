@@ -29,7 +29,7 @@ This slice deliberately uses durable run events rather than a public artifact/UI
 **In scope:**
 
 - Internal prompt-composition diagnostics captured by `ChatPipeline.EnrichRequestAsync` without changing the provider-bound request.
-- Per-section manifest entries derived from the shadow allocation: contributor id, cache tier, trust, priority, original characters, deterministic estimated tokens, content hash, allocation decision, allocation reason, and truncation reason when applicable.
+- Per-section manifest entries derived from the shadow allocation: contributor id, cache tier, trust, priority, original and shadow-allocated characters, deterministic estimated tokens, content hash, allocation decision, allocation reason, and truncation reason when applicable.
 - Aggregate system-prompt fingerprint: stable-prefix characters/hash, dynamic-suffix characters/hash, total system characters, deterministic estimated tokens, and token-estimator label.
 - Durable additive `prompt_manifest` run event emitted after enrichment for runs that reach prompt composition, including multiple composition attempts when a run is retried through model fallback.
 - Durable additive per-step `prompt_cache_telemetry` run event with provider-reported `cacheReadInputTokens`/`cacheCreationInputTokens` when present and explicit `unknown` outcome when absent.
@@ -110,7 +110,7 @@ docs/pt/RECURSOS-AGENTE.md
 - **Description:** Emit one additive durable `prompt_manifest` event for each prompt composition performed by a chat run.
 - **Rules:**
   - Event payload has `version=1`, aggregate budget/system data, and a `sections` array.
-  - Per-section fields use stable machine names: `contributorId`, `cacheTier`, `trust`, `priority`, `chars`, `estimatedTokens`, `hash`, `allocationDecision`, `allocationReason`, `truncationReason`.
+  - Per-section fields use stable machine names: `contributorId`, `cacheTier`, `trust`, `priority`, `chars`, `allocatedChars`, `estimatedTokens`, `hash`, `allocationDecision`, `allocationReason`, `truncationReason`.
   - `estimatedTokens` uses `ContextTokens.Estimate` (chars/4 ceiling) and the aggregate labels the estimator explicitly.
   - Enumeration values are lowercase stable machine spellings.
   - Event emission is best-effort like other run events and never changes the provider request or fails the run.

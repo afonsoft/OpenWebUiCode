@@ -292,7 +292,7 @@ janela de contexto, artefato público ou feature de UI.
 Cada run de chat que compõe um prompt grava um evento interno aditivo
 `prompt_manifest`. O payload versionado (`version=1`) contém status/contagens
 do orçamento shadow e, por seção, id do contributor, prioridade, confiança,
-tier de cache, contagem de caracteres, estimativa determinística de tokens,
+tier de cache, contagens de caracteres originais/alocados no shadow, estimativa determinística de tokens,
 hash SHA-256, decisão/motivo de alocação e motivo de truncamento quando
 aplicável. Os dados agregados do sistema contêm contagens/hashes de caracteres
 do prefixo estável e do sufixo dinâmico, total de caracteres de sistema,

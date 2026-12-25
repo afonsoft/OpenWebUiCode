@@ -292,7 +292,7 @@ artifact, or UI feature.
 Each chat run that composes a prompt records an additive internal
 `prompt_manifest` run event. The versioned payload (`version=1`) contains the
 shadow budget status/counts, per-section contributor id, priority, trust,
-cache tier, character count, deterministic token estimate, SHA-256 hash,
+cache tier, original/shadow-allocated character counts, deterministic token estimate, SHA-256 hash,
 allocation decision/reason, and truncation reason when applicable. Aggregate
 system data contains stable-prefix and dynamic-suffix character counts and
 hashes, total system characters, deterministic estimated tokens, and the

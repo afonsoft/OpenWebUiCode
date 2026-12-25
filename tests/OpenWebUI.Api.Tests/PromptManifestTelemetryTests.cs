@@ -52,6 +52,7 @@ public class PromptManifestTelemetryTests
         var trust = section.GetProperty("trust").GetString();
         var priority = section.GetProperty("priority").GetString();
         var chars = section.GetProperty("chars").GetInt32();
+        var allocatedChars = section.GetProperty("allocatedChars").GetInt32();
         var estimatedTokens = section.GetProperty("estimatedTokens").GetInt32();
         var allocationDecision = section.GetProperty("allocationDecision").GetString();
         var allocationReason = section.GetProperty("allocationReason").GetString();
@@ -66,6 +67,7 @@ public class PromptManifestTelemetryTests
             Assert.That(trust, Is.EqualTo("workspace_untrusted"));
             Assert.That(priority, Is.EqualTo("memory_and_skills"));
             Assert.That(chars, Is.EqualTo(10));
+            Assert.That(allocatedChars, Is.EqualTo(4));
             Assert.That(estimatedTokens, Is.EqualTo(3));
             Assert.That(allocationDecision, Is.EqualTo("truncated_tail"));
             Assert.That(allocationReason, Is.EqualTo("budget_exhausted"));
