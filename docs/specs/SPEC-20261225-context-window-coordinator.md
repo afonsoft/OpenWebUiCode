@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798183490-context-window-coordinator` |
 | Ticket | TBD — blueprint `docs/sdd/specs/spec-05-phased-delivery-plan.md` issue #13 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -217,7 +217,7 @@ Existing compaction configuration keys remain valid. No migration is required.
 - [x] **T2 — Planner/contracts:** implement the internal measurement/plan/coordinator until pure tests are green.
 - [x] **T3 — Compaction integration red→green:** add failing tests for effective-threshold lowering, legacy compatibility without coordinator, attachment/media pressure causes, and `<context_usage>` effective limit; implement integration.
 - [x] **T4 — Executor wiring red→green:** add failing tests for active fallback model usage, measurement handoff, spawn pressure telemetry, and `extend_context` hard-window guard; implement wiring.
-- [ ] **T5 — Docs/validation/PR:** update bilingual docs; run focused tests, regression tests, Release build, guards, QA/review; open PR and merge only when green; validate post-merge main before archival.
+- [x] **T5 — Docs/validation/PR:** update bilingual docs; run focused tests, regression tests, Release build, guards, QA/review; open PR and merge only when green; validate post-merge main before archival.
 
 **7.1 Validation strategy by type/stack**
 
@@ -240,13 +240,23 @@ Existing compaction configuration keys remain valid. No migration is required.
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled.
-- [ ] Build, focused tests, regression tests, and applicable guards pass locally.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs/events/metadata contain no prompt content, user text, tool schemas/arguments/results, file contents, URLs, secrets, provider payloads, or binary media.
-- [ ] PR merged only when green; post-merge main validated before archival.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled.
+- [x] Build, focused tests, regression tests, and applicable guards pass locally.
+- [x] Guardrails in section 8 respected.
+- [x] Logs/events/metadata contain no prompt content, user text, tool schemas/arguments/results, file contents, URLs, secrets, provider payloads, or binary media.
+- [x] PR merged only when green; post-merge main validated before archival.
+
+## Delivered
+
+Implemented in PR [#1093](https://github.com/afonsoft/OpenWebUiCode/pull/1093), squash-merged as `2b7163ac` (`feat: coordinate context window budgets`). The final implementation head was `57e47336` after the pre-merge Qodana cleanup commit.
+
+Local validation on the final head: Release `--no-incremental` build clean with 0 warnings/0 errors; focused/regression NUnit validation 144/144 green; SPEC/docs/diff guards green. The full suite/coverage was intentionally left to CI.
+
+The PR initially reported 29 new Qodana warnings in the changed files; they were fixed before merge in `57e47336`. Final PR validation completed with 26 checks passing, 0 failing, and 2 skipped (`Trivy Container Scan`, `Coverage Baseline Ratchet` in the PR context), including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, Qodana, CodeQL, SonarQube, secret scan, client validation, Docker build, visual smoke, axe-core and real-provider chat E2E.
+
+Authoritative post-merge validation of integrated `main` commit `2b7163ac` completed with 26 checks passing, 0 failing, and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
 
 ## Open Questions / Pending Ambiguity
 
