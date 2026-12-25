@@ -1965,8 +1965,14 @@ public sealed class ChatRunExecutor(
         var windowMeasurement = CurrentWindowMeasurement(effective);
         if (extendContext.Pending(run.Id) > 0)
         {
+            var mediaTokens = await compaction.EstimateWindowMediaTokensAsync(
+                history, t);
+            var guardedMeasurement = windowMeasurement with
+            {
+                MediaTokens = mediaTokens,
+            };
             var plan = await windowCoordinator.PlanAsync(
-                effective.Model, windowMeasurement, t);
+                effective.Model, guardedMeasurement, t);
             var estimateTokens = ContextTokens.Estimate(history.Sum(m =>
                 (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0)));
             if (ContextExtensionGuard.TryConsumeWithinWindow(

@@ -652,6 +652,25 @@ public sealed class ContextCompactionService(
         }
     }
 
+
+    /// <summary>Estimativa numérica de tokens de mídia da janela para o
+    /// coordenador: bytes de anexos viram <c>ceil(bytes/3)</c>, sem copiar
+    /// conteúdo. Também alimenta a guarda emergencial de extend_context.</summary>
+    public async Task<int> EstimateWindowMediaTokensAsync(
+        IReadOnlyList<ChatCompletionMessage> history, CancellationToken ct)
+    {
+        var bytes = HasAttachments(history)
+            ? await AttachmentBytesAsync(history, ct)
+            : 0L;
+        return MediaBytesToTokens(bytes);
+    }
+
+    /// <summary>Conversão determinística bytes→tokens de mídia.</summary>
+    private static int MediaBytesToTokens(long mediaBytes) =>
+        mediaBytes <= 0
+            ? 0
+            : (int)Math.Min(int.MaxValue, (mediaBytes + 2) / 3);
+
     /// <summary>Entrada do corte+resumo do head: serviços resolvidos no
     /// scope do caller (instância ou scope próprio da task de spawn) e o
     /// pedido (chat, janela, modelo, usuário).</summary>
@@ -1816,9 +1835,7 @@ public sealed class ContextCompactionService(
         {
             return null;
         }
-        var derivedMedia = mediaBytes <= 0
-            ? 0
-            : (int)Math.Min(int.MaxValue, (mediaBytes + 2) / 3);
+        var derivedMedia = MediaBytesToTokens(mediaBytes);
         var merged = new ContextWindowMeasurement(
             measurement?.SystemPromptTokens,
             measurement?.ToolSchemaTokens,

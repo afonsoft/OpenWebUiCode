@@ -66,6 +66,28 @@ public sealed class ContextWindowCompactionIntegrationTests
         ToolSchemaTokens: 8_000,
         OutputReserveTokens: 4_096);
 
+    // Covers RF-003/RF-007: a mesma estimativa de mídia alimenta a guarda
+    // de extend_context — base64 200 chars ≈ 150 bytes → ceil(150/3)=50.
+    [Test]
+    public async Task EstimativaMidia_ImagemInline_UsaCeilBytes3()
+    {
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        var svc = NewService(db, config, withCoordinator: true);
+        var history = new List<ChatCompletionMessage>
+        {
+            new("user", "img")
+            {
+                Images = [new ChatImageData("image/png", new string('a', 200))],
+            },
+        };
+
+        var tokens = await svc.EstimateWindowMediaTokensAsync(
+            history, CancellationToken.None);
+
+        Assert.That(tokens, Is.EqualTo(50));
+    }
+
     // Covers RF-004/RF-005/AC-03: budget efetivo reduz o limiar legado e o
     // resultado carrega causas estruturais de pressão.
     [Test]
