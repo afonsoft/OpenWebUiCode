@@ -234,6 +234,53 @@ public class StructuredSubagentOutputTests
         }
     }
 
+
+    // Covers SPEC-20261225-run-structured-output RF-002/AC-02: schemas
+    // oversized são rejeitados antes de qualquer efeito colateral.
+    [Test]
+    public void TryReadContract_SchemaAcimaDoLimite_RetornaErroSeguro()
+    {
+        var oversized = "{\"type\":\"object\",\"description\":\""
+            + new string('x', 17_000) + "\"}";
+        using var doc = JsonDocument.Parse(
+            "{\"output_schema\":" + oversized + "}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(StructuredOutput.TryReadContract(
+                doc.RootElement, out _, out var error), Is.False);
+            Assert.That(error, Does.Contain("16_384"));
+            Assert.That(error, Does.Not.Contain(new string('x', 100)));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-002: profundidade
+    // excessiva é rejeitada sem recursão/remota.
+    [Test]
+    public void TryReadContract_ProfundidadeExcessiva_RetornaErroSeguro()
+    {
+        var schema = "{\"type\":\"object\",\"additionalProperties\":";
+        for (var depth = 0; depth < 33; depth++)
+        {
+            schema += "{\"type\":\"object\",\"additionalProperties\":";
+        }
+        schema += "true";
+        for (var depth = 0; depth < 33; depth++)
+        {
+            schema += "}";
+        }
+        schema += "}";
+        using var doc = JsonDocument.Parse(
+            "{\"output_schema\":" + schema + "}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(StructuredOutput.TryReadContract(
+                doc.RootElement, out _, out var error), Is.False);
+            Assert.That(error, Does.Contain("profundidade"));
+        });
+    }
+
     [Test]
     public void TryReadContract_FormasValidasDoSubset_SaoAceitas()
     {
@@ -444,5 +491,44 @@ public class StructuredSubagentOutputTests
             Assert.That(prompt.Length, Is.LessThan(4_000));
         });
     }
+
+
+    // Covers SPEC-20261225-run-structured-output RF-002/RF-006: diagnostics
+    // permanecem bounded mesmo com paths estruturais muito longos.
+    [Test]
+    public void Validate_PathMuitoLongo_ErroPermaneceBounded()
+    {
+        var longName = new string('p', 2_000);
+        var schema = """{"type":"object","properties":{"LONG":{"type":"string"}},"required":["LONG"]}"""
+            .Replace("LONG", longName, StringComparison.Ordinal);
+        var result = StructuredOutput.Validate("{}", schema);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Error, Is.Not.Null);
+            Assert.That(result.Error!.Length, Is.LessThanOrEqualTo(1_001));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-002/AC-09: erro de parse
+    // é posicional/estrutural e não copia fragmentos do output sensível.
+    [Test]
+    public void Validate_JsonInvalido_ErroPosicionalNaoExpoeConteudo()
+    {
+        var result = StructuredOutput.Validate(
+            "segredo-invalido", ObjectSchema);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Error, Does.Contain("output não é JSON válido"));
+            Assert.That(result.Error, Does.Contain("linha"));
+            Assert.That(result.Error, Does.Contain("byte"));
+            Assert.That(result.Error, Does.Not.Contain("segredo"));
+            Assert.That(result.Error, Does.Not.Contain("'"));
+        });
+    }
+
 
 }

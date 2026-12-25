@@ -43,6 +43,13 @@ O hardening recente focou o loop interno de codificação, e não apenas a adiç
   contadores de output. `output.truncated` é tri-state (`null` significa desconhecido, nunca
   false), e nenhum conteúdo de output/arguments é copiado para essa telemetria. A flag
   `agentRuntime.unifiedEnvelope` permite rollback sem deploy.
+- **Structured output em nível de run** — o endpoint interno de enqueue aceita
+  `outputSchema`/`schemaMode` opcionais; respostas válidas emitem `structured_output`
+  adjacente ao terminal, respostas inválidas best-effort emitem
+  `structured_output_error` e o modo `strict` executa no máximo uma correção silenciosa
+  sem tools. Esta fatia usa validação local explícita (`providerMode=local_fallback`),
+  não negociação nativa de `response_format` do provider; veja
+  [ADE/Harness](ADE-HARNESS.md#24-structured-output-em-nível-de-run).
 - **Otimização de tokens** — o RTK reescreve comandos `shell_exec` suportados depois do
   gate de aprovação/risco, e o Caveman comprime saídas grandes de shell em foreground/background
   com handle CCR recuperável. Admin → Configurações → Features tem toggles master, RTK e

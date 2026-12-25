@@ -49,6 +49,7 @@ public interface IRunInterceptor
   `run.stopped`, `run.steer`, `interceptor.veto`, `step_started`,
   `step_finished`, `tool_call`, `tool_result`, `messages_added`,
   `content_delta`, `phase`, `note`, `snapshot`, `run_state`,
+  `structured_output`, `structured_output_error`,
   `output_truncation_continued`, `output_truncation_exhausted`.
 - `run_state` is the additive audit trail for persisted coarse-state
   transitions (`queued`, `running`, `paused`, `completed`, `failed`,
@@ -296,6 +297,38 @@ timeout/running responses likewise omit invented positive truncation.
 These counters are numeric metadata only; they do not expose command output, URLs, file contents,
 symbols, diagnostics, or secrets, and they do not change the model-visible
 text or any existing cap.
+
+
+## 2.4 Run-level structured output
+
+`POST /api/v1/chats/{chatId}/messages` accepts optional camelCase
+`outputSchema` (a JSON Schema object) and `schemaMode` (`permissive`, the
+default, or `strict`). `schemaMode` without a schema, an unsupported mode, a
+schema above 16,384 canonical characters, nesting deeper than 32 levels,
+remote/external `$ref`s, non-local references, or unsupported schema keywords
+are rejected with HTTP 400 and `error_code=output_schema_invalid` before the
+user message or run is mutated. Runs without a schema keep the legacy prose
+path unchanged.
+
+When a contract is accepted, the executor adds a hidden internal system
+instruction to the effective provider request; the persisted user message is
+not rewritten. Validation uses the existing bounded local JSON-schema subset:
+provider-native `response_format` negotiation is not implemented in this
+slice, so diagnostics explicitly report `validationMode=local` and
+`providerMode=local_fallback`.
+
+A valid final answer is emitted as terminal-adjacent durable/live
+`structured_output` before the terminal run status/done, with the parsed
+`output`, `schemaMode`, and `corrected`; the normal final content remains the
+raw model answer. In `strict` mode an invalid first answer triggers at most
+one silent non-streaming corrective completion inside the same run, with no
+tools announced or executed and no repeated tool side effects. A valid
+correction becomes the final answer and reports `corrected=true`. If the first
+answer remains invalid in `permissive` mode, or strict correction still does
+not validate, the run still completes as prose and emits
+`structured_output_error` instead of failing the whole run. Error payloads
+carry only bounded structural validation diagnostics and never copy the prose
+answer, prompts, tool arguments, commands, URLs, or secrets.
 
 ## 3. System prompt contributors — `ISystemPromptContributor`
 

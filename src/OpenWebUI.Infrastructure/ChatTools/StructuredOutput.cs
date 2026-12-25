@@ -10,12 +10,21 @@ using OpenWebUI.Infrastructure.Services;
 namespace OpenWebUI.Infrastructure.ChatTools;
 
 /// <summary>Contrato estruturado persistido em <see cref="ChatRun.MetaJson"/>.</summary>
-internal sealed record StructuredOutputContract(
+/// <param name="SchemaJson">Schema JSON canônico bounded aceito pelo subset local.</param>
+/// <param name="Mode"><c>permissive</c> ou <c>strict</c>.</param>
+/// <param name="Attempt">Tentativa corretiva legacy de subagente.</param>
+/// <param name="RetryOf">Run original legacy quando este contrato pertence a retry.</param>
+/// <param name="RetryRunId">Run corretiva legacy associada à run original.</param>
+public sealed record StructuredOutputContract(
     string SchemaJson, string Mode, int Attempt = 0,
     string? RetryOf = null, string? RetryRunId = null);
 
 /// <summary>Resultado da extração/validação do output final.</summary>
-internal sealed record StructuredValidation(
+/// <param name="IsValid">Indica se o output parseado satisfaz o schema.</param>
+/// <param name="Output">JSON parseado intencional quando válido.</param>
+/// <param name="Error">Diagnóstico estrutural seguro quando inválido.</param>
+/// <param name="CanonicalJson">JSON canônico quando válido.</param>
+public sealed record StructuredValidation(
     bool IsValid, JsonElement? Output, string? Error, string? CanonicalJson);
 
 /// <summary>
@@ -23,10 +32,13 @@ internal sealed record StructuredValidation(
 /// (SPEC-20261204-structured-subagent-output). Implementa apenas o subset
 /// auditável declarado na SPEC — sem executar código nem resolver refs.
 /// </summary>
-internal static class StructuredOutput
+public static class StructuredOutput
 {
+    /// <summary>Modo best-effort: output inválido permanece prosa com diagnóstico.</summary>
     public const string Permissive = "permissive";
+    /// <summary>Modo estrito: uma correção interna bounded é tentada.</summary>
     public const string Strict = "strict";
+    /// <summary>Chave de <see cref="ChatRun.MetaJson"/> que armazena o contrato.</summary>
     public const string ContractMetaKey = "structuredOutputContract";
 
     private static readonly HashSet<string> SupportedKeys = new(StringComparer.Ordinal)
@@ -41,6 +53,9 @@ internal static class StructuredOutput
         "object", "array", "string", "number", "integer", "boolean", "null",
     };
 
+    private const int MaxSchemaJsonChars = 16_384;
+    private const int MaxSchemaDepth = 32;
+    private const int MaxValidationErrorChars = 1_000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>Lê <c>output_schema</c>/<c>schema_mode</c> dos args da tool.</summary>
@@ -66,7 +81,7 @@ internal static class StructuredOutput
             return false;
         }
 
-        var mode = Permissive;
+        string? modeValue = null;
         if (hasMode)
         {
             if (modeEl.ValueKind != JsonValueKind.String)
@@ -74,7 +89,49 @@ internal static class StructuredOutput
                 error = "schema_mode deve ser 'permissive' ou 'strict'.";
                 return false;
             }
-            mode = modeEl.GetString()?.Trim().ToLowerInvariant() ?? string.Empty;
+            modeValue = modeEl.GetString();
+        }
+        return TryCreateContract(
+            schema, modeValue, hasMode, out contract, out error);
+    }
+
+    /// <summary>Lê o contrato direto de run (<c>outputSchema</c>/<c>schemaMode</c>).</summary>
+    public static bool TryReadRunContract(
+        JsonElement? schema, string? schemaMode,
+        out StructuredOutputContract? contract, out string? error)
+    {
+        contract = null;
+        error = null;
+        if (schema is null)
+        {
+            if (schemaMode is not null)
+            {
+                error = "schema_mode exige output_schema.";
+                return false;
+            }
+            return true;
+        }
+        return TryCreateContract(
+            schema.Value, schemaMode, schemaMode is not null,
+            out contract, out error);
+    }
+
+    private static bool TryCreateContract(
+        JsonElement schema, string? modeValue, bool hasMode,
+        out StructuredOutputContract? contract, out string? error)
+    {
+        contract = null;
+        error = null;
+        if (schema.ValueKind != JsonValueKind.Object)
+        {
+            error = "output_schema deve ser um objeto JSON Schema.";
+            return false;
+        }
+
+        var mode = Permissive;
+        if (hasMode)
+        {
+            mode = modeValue?.Trim().ToLowerInvariant() ?? string.Empty;
             if (mode is not (Permissive or Strict))
             {
                 error = "schema_mode deve ser 'permissive' ou 'strict'.";
@@ -82,13 +139,18 @@ internal static class StructuredOutput
             }
         }
 
-        if (!ValidateSchemaSubset(schema, "$", out error))
+        var canonicalSchema = JsonSerializer.Serialize(schema, JsonOptions);
+        if (canonicalSchema.Length > MaxSchemaJsonChars)
+        {
+            error = $"output_schema excede o limite de 16_384 chars ({canonicalSchema.Length}).";
+            return false;
+        }
+        if (!ValidateSchemaSubset(schema, "$", 1, out error))
         {
             return false;
         }
 
-        contract = new StructuredOutputContract(
-            JsonSerializer.Serialize(schema, JsonOptions), mode);
+        contract = new StructuredOutputContract(canonicalSchema, mode);
         return true;
     }
 
@@ -144,8 +206,12 @@ internal static class StructuredOutput
         }
         catch (JsonException ex)
         {
+            var position = ex.LineNumber is { } line
+                && ex.BytePositionInLine is { } bytePos
+                ? $"linha {line + 1}, byte {bytePos + 1}"
+                : "posição desconhecida";
             return new StructuredValidation(
-                false, null, $"output não é JSON válido: {ex.Message}", null);
+                false, null, $"output não é JSON válido ({position})", null);
         }
 
         using (outputDoc)
@@ -157,7 +223,7 @@ internal static class StructuredOutput
             {
                 return new StructuredValidation(
                     false, null,
-                    string.Join("; ", errors.Take(5)), null);
+                    BoundedValidationError(errors), null);
             }
 
             return new StructuredValidation(
@@ -407,13 +473,27 @@ internal static class StructuredOutput
         return node;
     }
 
+    /// <summary>Diagnóstico estrutural bounded: paths + tipos, nunca valores do output.</summary>
+    private static string BoundedValidationError(IReadOnlyList<string> errors)
+    {
+        var joined = string.Join("; ", errors.Take(5));
+        return joined.Length <= MaxValidationErrorChars
+            ? joined
+            : joined[..MaxValidationErrorChars] + "…";
+    }
+
     /// <summary>
     /// Valida esquema subset.
     /// </summary>
     private static bool ValidateSchemaSubset(
-        JsonElement schema, string path, out string? error)
+        JsonElement schema, string path, int depth, out string? error)
     {
         error = null;
+        if (depth > MaxSchemaDepth)
+        {
+            error = $"{path}: profundidade máxima de 32 níveis excedida.";
+            return false;
+        }
         if (schema.ValueKind != JsonValueKind.Object)
         {
             error = $"{path}: schema deve ser objeto.";
@@ -462,20 +542,20 @@ internal static class StructuredOutput
             foreach (var child in properties.EnumerateObject())
             {
                 if (!ValidateSchemaSubset(
-                    child.Value, $"{path}.properties.{child.Name}", out error))
+                    child.Value, $"{path}.properties.{child.Name}", depth + 1, out error))
                 {
                     return false;
                 }
             }
         }
         if (schema.TryGetProperty("items", out var items)
-            && !ValidateSchemaSubset(items, $"{path}.items", out error))
+            && !ValidateSchemaSubset(items, $"{path}.items", depth + 1, out error))
         {
             return false;
         }
         if (schema.TryGetProperty("additionalProperties", out var additional)
             && additional.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
-            && !ValidateSchemaSubset(additional, $"{path}.additionalProperties", out error))
+            && !ValidateSchemaSubset(additional, $"{path}.additionalProperties", depth + 1, out error))
         {
             return false;
         }
@@ -494,7 +574,7 @@ internal static class StructuredOutput
             var index = 0;
             foreach (var child in composition.EnumerateArray())
             {
-                if (!ValidateSchemaSubset(child, $"{path}.{key}[{index++}]", out error))
+                if (!ValidateSchemaSubset(child, $"{path}.{key}[{index++}]", depth + 1, out error))
                 {
                     return false;
                 }

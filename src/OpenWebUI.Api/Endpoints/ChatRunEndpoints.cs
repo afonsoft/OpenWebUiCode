@@ -144,6 +144,16 @@ public static class ChatRunEndpoints
         {
             return Results.BadRequest(new { detail = "model é obrigatório." });
         }
+        if (!StructuredOutput.TryReadRunContract(
+                request.OutputSchema, request.SchemaMode,
+                out var outputContract, out _))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "output_schema_invalid",
+                error_code = "output_schema_invalid",
+            });
+        }
 
         var chat = await deps.Db.Chats.Include(c => c.Messages)
             .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user.Id, ct);
@@ -273,6 +283,10 @@ public static class ChatRunEndpoints
             RequestJson = JsonSerializer.Serialize(completionRequest, JsonOptions),
             CreatedAt = now,
         };
+        if (outputContract is not null)
+        {
+            StructuredOutput.AttachContract(run, outputContract);
+        }
         deps.Db.ChatRuns.Add(run);
         await deps.Db.SaveChangesAsync(ct);
 
