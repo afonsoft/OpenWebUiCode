@@ -295,9 +295,11 @@ do orçamento shadow e, por seção, id do contributor, prioridade, confiança,
 tier de cache, contagens de caracteres originais/alocados no shadow, estimativa determinística de tokens,
 hash SHA-256, decisão/motivo de alocação e motivo de truncamento quando
 aplicável. Os dados agregados do sistema contêm contagens/hashes de caracteres
-do prefixo estável e do sufixo dinâmico, total de caracteres de sistema,
-tokens estimados deterministicamente e o rótulo de estimador
-`chars_div_4_ceiling`.
+do prefixo estável e do sufixo dinâmico, total de caracteres do sistema
+composto, tokens estimados deterministicamente e o rótulo de estimador
+`chars_div_4_ceiling`. Esse agregado cobre os blocos de sistema retornados
+pela costura de enriquecimento/composição; notas de contexto ou reconstrução
+de retomada aplicadas depois pelo executor ficam fora desta fatia.
 
 As contagens de tokens nesse manifesto são **apenas estimativas**: usam o
 teto de caracteres dividido por quatro já existente no repositório, não uma

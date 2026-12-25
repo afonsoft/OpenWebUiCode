@@ -295,8 +295,10 @@ shadow budget status/counts, per-section contributor id, priority, trust,
 cache tier, original/shadow-allocated character counts, deterministic token estimate, SHA-256 hash,
 allocation decision/reason, and truncation reason when applicable. Aggregate
 system data contains stable-prefix and dynamic-suffix character counts and
-hashes, total system characters, deterministic estimated tokens, and the
-estimator label `chars_div_4_ceiling`.
+hashes, total composed-system characters, deterministic estimated tokens, and
+the estimator label `chars_div_4_ceiling`. This aggregate covers the system
+blocks returned by the enrichment/composition seam; runtime-only context notes
+or resume reconstruction applied later by the executor are outside this slice.
 
 Token counts in this manifest are **estimates only**: they use the repository's
 existing ceiling of characters divided by four, not provider-specific exact

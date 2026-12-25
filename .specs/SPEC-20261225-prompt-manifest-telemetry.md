@@ -30,7 +30,7 @@ This slice deliberately uses durable run events rather than a public artifact/UI
 
 - Internal prompt-composition diagnostics captured by `ChatPipeline.EnrichRequestAsync` without changing the provider-bound request.
 - Per-section manifest entries derived from the shadow allocation: contributor id, cache tier, trust, priority, original and shadow-allocated characters, deterministic estimated tokens, content hash, allocation decision, allocation reason, and truncation reason when applicable.
-- Aggregate system-prompt fingerprint: stable-prefix characters/hash, dynamic-suffix characters/hash, total system characters, deterministic estimated tokens, and token-estimator label.
+- Aggregate composed-system fingerprint: stable-prefix characters/hash, dynamic-suffix characters/hash, total composed-system characters, deterministic estimated tokens, and token-estimator label. Runtime-only context notes or resume reconstruction applied after the enrichment seam are outside this slice.
 - Durable additive `prompt_manifest` run event emitted after enrichment for runs that reach prompt composition, including multiple composition attempts when a run is retried through model fallback.
 - Durable additive per-step `prompt_cache_telemetry` run event with provider-reported `cacheReadInputTokens`/`cacheCreationInputTokens` when present and explicit `unknown` outcome when absent.
 - Tests proving manifest determinism, hash-only/no-content safety, unknown cache telemetry, exact reported cache values, and non-enforcement of the composed prompt.
