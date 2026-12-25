@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798219763-structured-output-negotiation` |
 | Ticket | blueprint `docs/sdd/specs/spec-05-phased-delivery-plan.md` issue #15 (slice 15c) |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -218,7 +218,7 @@ Allowed `providerMode` values are exactly `provider_native_json_schema`, `provid
 - [x] **T5 — Provider serialization green:** integrate negotiation after overlays and implement serializers.
 - [x] **T6 — Executor integration:** attach fields, honest metadata, correction preservation and leak tests.
 - [x] **T7 — Docs/regression:** bilingual docs, focused and broader regressions, SPEC checklist update.
-- [ ] **T8 — Validation/PR/bookkeeping:** Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
+- [x] **T8 — Validation/PR/bookkeeping:** Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
 
 ## 8. Organization Guardrails
 
@@ -238,7 +238,22 @@ Allowed `providerMode` values are exactly `provider_native_json_schema`, `provid
 - [x] Existing structured-output, reasoning stream, provider, variant and run regression tests green.
 - [x] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
 - [x] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
-- [ ] PR created with template and validated by CI/Qodana/review.
-- [ ] PR merged only when green.
-- [ ] Post-merge `main` validated green.
-- [ ] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+- [x] PR created with template and validated by CI/Qodana/review.
+- [x] PR merged only when green.
+- [x] Post-merge `main` validated green.
+- [x] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+
+## Delivered
+
+Implemented in PR [#1101](https://github.com/afonsoft/OpenWebUiCode/pull/1101), squash-merged as `e06491a9e6889b8b6ac46a8fc87dd1f427ba3ece` (`feat: negotiate provider structured outputs`). The final implementation head was `b1187dba46a233c3bdb55ec568b1e43e9ca4c19e` after the pre-merge Qodana cleanup commit.
+
+Local validation before PR: Release `--no-incremental` build clean with 0 warnings/0 errors; focused structured-output/reasoning/profile regression 82/82 green; provider namespace regression 90/90 green; SPEC/docs/i18n/client guards green. The final Qodana cleanup commit was revalidated with a clean build and 82/82 focused tests. The full suite/coverage was intentionally left to CI.
+
+The first PR validation reported 11 new Qodana problems across the negotiation policy, XML documentation and tests; they were fixed before merge in `b1187dba`. Final PR validation completed green with 26 checks passing, 0 failing and 2 skipped, including `Tests + Coverage Gate (NUnit)`, Qodana, CodeQL, SonarQube, secret scan, client validation, Docker build, visual smoke, axe-core and real-provider chat E2E. Devin Review completed with no new findings.
+
+Authoritative post-merge validation of integrated `main` commit `e06491a9e6889b8b6ac46a8fc87dd1f427ba3ece` completed with 26 checks passing, 0 failing and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
+
+## Open Questions / Pending Ambiguity
+
+- Typed routing/fallback policy remains the final later blueprint slice for issue #15.
+- Provider-specific prompt suppression remains a later optimization; this slice intentionally keeps the uniform schema prompt in all modes.
