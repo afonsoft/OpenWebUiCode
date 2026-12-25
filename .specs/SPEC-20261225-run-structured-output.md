@@ -225,24 +225,24 @@ Fail-fast validation error:
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** no `outputSchema` **when** a run executes **then** request shape, provider payload, completion behavior, and events remain compatible with the existing path.
-- [ ] **Given** malformed/oversized/remote-ref schema input **when** enqueueing **then** the API returns 400 with `output_schema_invalid` and does not persist a user message or create a run.
-- [ ] **Given** a valid schema **when** the provider returns valid final JSON **then** the run completes and emits durable/live `structured_output` before terminal status/done.
-- [ ] **Given** strict mode and invalid first JSON **when** validation runs **then** exactly one non-tool corrective provider completion occurs; valid correction becomes final content and emits `structured_output` with `corrected=true`.
-- [ ] **Given** strict mode and invalid first+correction JSON **when** validation finishes **then** the run still completes and emits `structured_output_error`; invalid data is not emitted as parsed output.
-- [ ] **Given** permissive mode and invalid JSON **when** validation finishes **then** no corrective provider completion occurs, prose remains best effort, and `structured_output_error` carries diagnostics.
-- [ ] **Given** a strict correction pass **when** it executes **then** no tools are announced or executed and no tool side effect is repeated.
-- [ ] **Given** polling fallback after completion **when** events are queried **then** the structured-output event is present in the durable backlog before the terminal run-state transition.
-- [ ] **Given** sensitive strings in prompt/output **when** diagnostics/events are inspected **then** validation errors and metadata do not copy prompt text, tool arguments/results, secrets, URLs, or provider payloads; only intentional valid structured output appears in `structured_output`.
+- [x] **Given** no `outputSchema` **when** a run executes **then** request shape, provider payload, completion behavior, and events remain compatible with the existing path.
+- [x] **Given** malformed/oversized/remote-ref schema input **when** enqueueing **then** the API returns 400 with `output_schema_invalid` and does not persist a user message or create a run.
+- [x] **Given** a valid schema **when** the provider returns valid final JSON **then** the run completes and emits durable/live `structured_output` before terminal status/done.
+- [x] **Given** strict mode and invalid first JSON **when** validation runs **then** exactly one non-tool corrective provider completion occurs; valid correction becomes final content and emits `structured_output` with `corrected=true`.
+- [x] **Given** strict mode and invalid first+correction JSON **when** validation finishes **then** the run still completes and emits `structured_output_error`; invalid data is not emitted as parsed output.
+- [x] **Given** permissive mode and invalid JSON **when** validation finishes **then** no corrective provider completion occurs, prose remains best effort, and `structured_output_error` carries diagnostics.
+- [x] **Given** a strict correction pass **when** it executes **then** no tools are announced or executed and no tool side effect is repeated.
+- [x] **Given** polling fallback after completion **when** events are queried **then** the structured-output event is present in the durable backlog before the terminal run-state transition.
+- [x] **Given** sensitive strings in prompt/output **when** diagnostics/events are inspected **then** validation errors and metadata do not copy prompt text, tool arguments/results, secrets, URLs, or provider payloads; only intentional valid structured output appears in `structured_output`.
 
 ## 7. Task Plan
 
-- [ ] **T1 — Contract/helper:** extend enqueue contract and schema validation helper with size/depth/input-shape tests.
-- [ ] **T2 — Endpoint:** attach validated contract to run metadata and fail fast before side effects.
-- [ ] **T3 — Executor prompt/validation:** inject hidden prompt contract and validate final content.
-- [ ] **T4 — Strict correction/events:** implement one non-tool correction pass plus durable/live terminal-adjacent events.
-- [ ] **T5 — Integration/regression:** fake-provider tests for valid, strict corrected, strict persistent failure, permissive invalid, no-schema compatibility, polling backlog, and no sensitive diagnostics.
-- [ ] **T6 — Docs/validation:** bilingual docs; build, focused and regression tests, guards.
+- [x] **T1 — Contract/helper:** extend enqueue contract and schema validation helper with size/depth/input-shape tests.
+- [x] **T2 — Endpoint:** attach validated contract to run metadata and fail fast before side effects.
+- [x] **T3 — Executor prompt/validation:** inject hidden prompt contract and validate final content.
+- [x] **T4 — Strict correction/events:** implement one non-tool correction pass plus durable/live terminal-adjacent events.
+- [x] **T5 — Integration/regression:** fake-provider tests for valid, strict corrected, strict persistent failure, permissive invalid, no-schema compatibility, polling backlog, and no sensitive diagnostics.
+- [x] **T6 — Docs/validation:** bilingual docs; build, focused and regression tests, guards.
 - [ ] **T7 — PR/bookkeeping:** open green PR; after post-merge main validation, archive this SPEC in a separate bookkeeping PR.
 
 **Validation:** unit tests for schema edge cases; integration tests with fake provider; Release build; focused plus relevant regression suites; docs/spec guards.
@@ -259,12 +259,12 @@ Fail-fast validation error:
 
 ## 9. Definition of Done
 
-- [ ] Requirements implemented.
-- [ ] Acceptance criteria covered by tests.
-- [ ] Edge cases treated.
-- [ ] Build/tests local green.
-- [ ] Bilingual documentation updated and parity guard green.
-- [ ] Guardrails respected.
+- [x] Requirements implemented.
+- [x] Acceptance criteria covered by tests.
+- [x] Edge cases treated.
+- [x] Build/tests local green.
+- [x] Bilingual documentation updated and parity guard green.
+- [x] Guardrails respected.
 - [ ] PR merged only when CI/Qodana/review are green.
 - [ ] Post-merge `main` validated before archival bookkeeping.
 
