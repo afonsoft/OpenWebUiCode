@@ -33,11 +33,13 @@ public static class StructuredOutputNegotiationPolicy
     /// <param name="provider">Família efetiva do provider.</param>
     /// <param name="capability">Capacidade resolvida do perfil.</param>
     /// <param name="capabilitySource">Proveniência da capacidade.</param>
+    /// <param name="transportAvailable">False quando a conexão/modelo concreto não suporta structured output apesar da família (ex.: Ollama Cloud).</param>
     public static StructuredOutputNegotiation Negotiate(
         string? schemaJson,
         string provider,
         StructuredOutputMode capability,
-        string capabilitySource)
+        string capabilitySource,
+        bool transportAvailable = true)
     {
         if (string.IsNullOrWhiteSpace(schemaJson))
         {
@@ -60,7 +62,7 @@ public static class StructuredOutputNegotiationPolicy
             return capability switch
             {
                 StructuredOutputMode.ProviderNativeJsonSchema
-                    when !SupportsSchemaTransport(provider)
+                    when !transportAvailable || !SupportsSchemaTransport(provider)
                     => Local("provider_transport_unsupported", capabilitySource),
                 StructuredOutputMode.ProviderNativeJsonSchema
                     when incompatibility is null
@@ -68,7 +70,7 @@ public static class StructuredOutputNegotiationPolicy
                         StructuredOutputMode.ProviderNativeJsonSchema,
                         ProviderModeJsonSchema, "compatible", capabilitySource),
                 StructuredOutputMode.ProviderNativeJsonSchema
-                    when SupportsObjectTransport(provider)
+                    when transportAvailable && SupportsObjectTransport(provider)
                     => new StructuredOutputNegotiation(
                         StructuredOutputMode.ProviderNativeJsonObject,
                         ProviderModeJsonObject,
@@ -77,7 +79,7 @@ public static class StructuredOutputNegotiationPolicy
                 StructuredOutputMode.ProviderNativeJsonSchema
                     => Local(incompatibility ?? "schema_feature_unsupported", capabilitySource),
                 StructuredOutputMode.ProviderNativeJsonObject
-                    when SupportsObjectTransport(provider)
+                    when transportAvailable && SupportsObjectTransport(provider)
                     => new StructuredOutputNegotiation(
                         StructuredOutputMode.ProviderNativeJsonObject,
                         ProviderModeJsonObject, "compatible", capabilitySource),

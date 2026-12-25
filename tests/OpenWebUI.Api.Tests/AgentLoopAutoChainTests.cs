@@ -198,7 +198,7 @@ public class AgentLoopAutoChainTests
             }
             else if (path == "/api/tags")
             {
-                json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"}]}";
+                json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"},{\"model\":\"qwen3:1\",\"name\":\"qwen3:1\"},{\"model\":\"qwen3-object:1\",\"name\":\"qwen3-object:1\"}]}";
             }
             else if (path == "/api/chat")
             {
@@ -483,8 +483,14 @@ public class AgentLoopAutoChainTests
             await put.Content.ReadAsStringAsync());
     }
 
-    private async Task<ChatRunResponse> EnfileirarStructuredAsync(
+    private Task<ChatRunResponse> EnfileirarStructuredAsync(
         string chatId, string schemaMode,
+        string schemaMarker = "structured-contract-e2e", params string[] toolIds) =>
+        EnfileirarStructuredModelAsync(
+            chatId, schemaMode, "fake:1", schemaMarker, toolIds);
+
+    private async Task<ChatRunResponse> EnfileirarStructuredModelAsync(
+        string chatId, string schemaMode, string model,
         string schemaMarker = "structured-contract-e2e", params string[] toolIds)
     {
         using var schemaDoc = JsonDocument.Parse(
@@ -493,7 +499,7 @@ public class AgentLoopAutoChainTests
         var response = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chatId}/messages",
             new EnqueueChatRunRequest(
-                "implemente tudo", "fake:1",
+                "implemente tudo", model,
                 ToolIds: toolIds,
                 OutputSchema: schemaDoc.RootElement.Clone(),
                 SchemaMode: schemaMode));
@@ -630,6 +636,117 @@ public class AgentLoopAutoChainTests
                 Has.Some.Contains("event: structured_output"));
             Assert.That(_bodies, Has.Some.Contains("Structured output contract"));
             Assert.That(_bodies, Has.Some.Contains("structured-contract-e2e"));
+        });
+    }
+
+    // Covers SPEC-20261225-structured-output-negotiation RF-004/RF-006/AC:
+    // modelo Ollama com capacidade de catálogo recebe format schema e a
+    // telemetria identifica modo nativo sem vazar schema/output.
+    [Test]
+    public async Task StructuredOutput_OllamaNativo_EmiteFormatSchemaEMetadataHonesta()
+    {
+        _emit = "structured_valid";
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredModelAsync(
+            chat.Id, "strict", "qwen3:1");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var structured = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output");
+        string? providerMode;
+        string? validationMode;
+        string? negotiationReason;
+        string? capabilitySource;
+        using (var payload = JsonDocument.Parse(structured.PayloadJson))
+        {
+            providerMode = payload.RootElement.GetProperty("providerMode").GetString();
+            validationMode = payload.RootElement.GetProperty("validationMode").GetString();
+            negotiationReason = payload.RootElement.GetProperty("negotiationReason").GetString();
+            capabilitySource = payload.RootElement.GetProperty("capabilitySource").GetString();
+        }
+        var runBodies = _bodies.Where(b => b.Contains(
+            "structured-contract-e2e", StringComparison.Ordinal)).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(runBodies, Is.Not.Empty);
+            Assert.That(runBodies[0], Does.Contain("\"format\":{\"type\":\"object\""));
+            Assert.That(providerMode, Is.EqualTo("provider_native_json_schema"));
+            Assert.That(validationMode, Is.EqualTo("local"));
+            Assert.That(negotiationReason, Is.EqualTo("compatible"));
+            Assert.That(capabilitySource, Is.EqualTo("catalog"));
+            Assert.That(negotiationReason, Does.Not.Contain("summary"));
+            Assert.That(capabilitySource, Does.Not.Contain("summary"));
+        });
+    }
+
+    // Covers SPEC-20261225-structured-output-negotiation RF-003/RF-006/AC:
+    // override object-only é enforcement fraco documentado e metadata honesta.
+    [Test]
+    public async Task StructuredOutput_OllamaObjectMode_EmiteFormatJsonEMetadataHonesta()
+    {
+        _emit = "structured_valid";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+                new Dictionary<string, JsonElement>
+                {
+                    ["ollama:qwen3-object:1"] = JsonSerializer.SerializeToElement(
+                        new { structuredOutput = "provider-native-json-object" }),
+                });
+        }
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredModelAsync(
+            chat.Id, "strict", "qwen3-object:1", "structured-contract-object-mode");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var dbScope = _factory.Services.CreateScope();
+        var db = dbScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var structured = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output");
+        string? providerMode;
+        string? capabilitySource;
+        using (var payload = JsonDocument.Parse(structured.PayloadJson))
+        {
+            providerMode = payload.RootElement.GetProperty("providerMode").GetString();
+            capabilitySource = payload.RootElement.GetProperty("capabilitySource").GetString();
+        }
+        var runBodies = _bodies.Where(b => b.Contains(
+            "structured-contract-object-mode", StringComparison.Ordinal)).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(runBodies, Is.Not.Empty);
+            Assert.That(runBodies[0], Does.Contain("\"format\":\"json\""));
+            Assert.That(providerMode, Is.EqualTo("provider_native_json_object"));
+            Assert.That(capabilitySource, Is.EqualTo("override"));
+        });
+    }
+
+    // Covers SPEC-20261225-structured-output-negotiation RF-006/AC: correção
+    // strict preserva os campos internos e reaplica enforcement nativo.
+    [Test]
+    public async Task StructuredOutput_CorrecaoOllamaNativa_PreservaFormatSchema()
+    {
+        _emit = "plain_invalid";
+        _structuredCorrectionValid = true;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredModelAsync(
+            chat.Id, "strict", "qwen3:1", "structured-contract-native-correction");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var correctionBodies = _bodies.Where(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-native-correction", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionBodies, Has.Length.EqualTo(1));
+            Assert.That(correctionBodies[0], Does.Contain("\"format\":{\"type\":\"object\""));
         });
     }
 

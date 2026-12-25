@@ -191,31 +191,31 @@ Allowed `providerMode` values are exactly `provider_native_json_schema`, `provid
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** a compatible object schema and OpenAI schema capability **when** a payload is built **then** `response_format` uses `json_schema`, fixed name `run_output` and `strict=true`.
-- [ ] **Given** an OpenAI schema whose object omits `additionalProperties:false` or optional properties **when** negotiation runs **then** execution degrades explicitly to local fallback or object mode according to capability, never silent schema mode.
-- [ ] **Given** object-mode-only capability **when** negotiation runs **then** the provider receives its documented JSON-object control and event metadata says `provider_native_json_object`, not schema mode.
-- [ ] **Given** unsupported/unknown capability **when** a run finishes **then** no provider format field is emitted and metadata remains exactly `local_fallback`.
-- [ ] **Given** Anthropic schema capability and compatible schema **when** payload is built **then** `output_config.format` contains the schema and ordinary non-structured requests keep existing wire behavior.
-- [ ] **Given** Gemini generateContent schema mode **when** payload is built **then** both JSON MIME type and response schema are present; object mode has only the MIME type.
-- [ ] **Given** Gemini Interactions schema mode **when** payload is built **then** top-level `response_format` has the documented shape.
-- [ ] **Given** Ollama schema/object mode **when** payload is built **then** `format` is respectively the schema object or string `json`.
-- [ ] **Given** a run contract plus manually conflicting `response_format`/`format`/overlay keys **when** payload is built **then** the run contract wins; without a run contract existing passthrough behavior is unchanged.
-- [ ] **Given** schema containing `oneOf`, `nullable`, object-valued `additionalProperties` or a non-object root **when** schema-mode negotiation runs **then** it degrades explicitly with a structural reason and no remote fetch/transformation occurs.
-- [ ] **Given** a strict run with provider-native mode and invalid output **when** validation fails **then** the existing same-run correction still runs with tools disabled and the correction request preserves native execution.
-- [ ] **Given** event metadata **when** inspected **then** `validationMode` is `local`, `providerMode` is honest, and neither schema content nor output/user content appears in `negotiationReason`/source fields.
-- [ ] **Given** external JSON containing the internal field names **when** a request is deserialized **then** those fields are not bound.
-- [ ] **Given** direct hosted Ollama cloud or a `:cloud` model id **when** negotiation runs **then** catalog schema support is not used and execution degrades locally.
-- [ ] **Given** docs in English and Portuguese **when** read **then** they describe native schema/object/local fallback, conservative compatibility, overrides, telemetry and local correction.
+- [x] **Given** a compatible object schema and OpenAI schema capability **when** a payload is built **then** `response_format` uses `json_schema`, fixed name `run_output` and `strict=true`.
+- [x] **Given** an OpenAI schema whose object omits `additionalProperties:false` or optional properties **when** negotiation runs **then** execution degrades explicitly to local fallback or object mode according to capability, never silent schema mode.
+- [x] **Given** object-mode-only capability **when** negotiation runs **then** the provider receives its documented JSON-object control and event metadata says `provider_native_json_object`, not schema mode.
+- [x] **Given** unsupported/unknown capability **when** a run finishes **then** no provider format field is emitted and metadata remains exactly `local_fallback`.
+- [x] **Given** Anthropic schema capability and compatible schema **when** payload is built **then** `output_config.format` contains the schema and ordinary non-structured requests keep existing wire behavior.
+- [x] **Given** Gemini generateContent schema mode **when** payload is built **then** both JSON MIME type and response schema are present; object mode has only the MIME type.
+- [x] **Given** Gemini Interactions schema mode **when** payload is built **then** top-level `response_format` has the documented shape.
+- [x] **Given** Ollama schema/object mode **when** payload is built **then** `format` is respectively the schema object or string `json`.
+- [x] **Given** a run contract plus manually conflicting `response_format`/`format`/overlay keys **when** payload is built **then** the run contract wins; without a run contract existing passthrough behavior is unchanged.
+- [x] **Given** schema containing `oneOf`, `nullable`, object-valued `additionalProperties` or a non-object root **when** schema-mode negotiation runs **then** it degrades explicitly with a structural reason and no remote fetch/transformation occurs.
+- [x] **Given** a strict run with provider-native mode and invalid output **when** validation fails **then** the existing same-run correction still runs with tools disabled and the correction request preserves native execution.
+- [x] **Given** event metadata **when** inspected **then** `validationMode` is `local`, `providerMode` is honest, and neither schema content nor output/user content appears in `negotiationReason`/source fields.
+- [x] **Given** external JSON containing the internal field names **when** a request is deserialized **then** those fields are not bound.
+- [x] **Given** direct hosted Ollama cloud or a `:cloud` model id **when** negotiation runs **then** catalog schema support is not used and execution degrades locally.
+- [x] **Given** docs in English and Portuguese **when** read **then** they describe native schema/object/local fallback, conservative compatibility, overrides, telemetry and local correction.
 
 ## 7. Task Plan
 
 - [x] **T1 — Policy red/green:** pure tests and implementation for capability selection, provider compatibility and explicit degradation.
 - [x] **T2 — Internal seam:** JSON-ignore binding tests and additive request fields.
 - [x] **T3 — Catalog/resolver:** conservative catalog metadata and override regression tests.
-- [ ] **T4 — Provider serialization red:** wire-shape tests for all five provider paths and conflict precedence.
-- [ ] **T5 — Provider serialization green:** integrate negotiation after overlays and implement serializers.
-- [ ] **T6 — Executor integration:** attach fields, honest metadata, correction preservation and leak tests.
-- [ ] **T7 — Docs/regression:** bilingual docs, focused and broader regressions, SPEC checklist update.
+- [x] **T4 — Provider serialization red:** wire-shape tests for all five provider paths and conflict precedence.
+- [x] **T5 — Provider serialization green:** integrate negotiation after overlays and implement serializers.
+- [x] **T6 — Executor integration:** attach fields, honest metadata, correction preservation and leak tests.
+- [x] **T7 — Docs/regression:** bilingual docs, focused and broader regressions, SPEC checklist update.
 - [ ] **T8 — Validation/PR/bookkeeping:** Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
 
 ## 8. Organization Guardrails
@@ -231,11 +231,11 @@ Allowed `providerMode` values are exactly `provider_native_json_schema`, `provid
 
 ## 9. Definition of Done
 
-- [ ] RF-001–RF-007 implemented or deliberate deviations documented here before implementation.
-- [ ] Focused pure/provider/executor tests green.
-- [ ] Existing structured-output, reasoning stream, provider, variant and run regression tests green.
-- [ ] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
-- [ ] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
+- [x] RF-001–RF-007 implemented or deliberate deviations documented here before implementation.
+- [x] Focused pure/provider/executor tests green.
+- [x] Existing structured-output, reasoning stream, provider, variant and run regression tests green.
+- [x] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
+- [x] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
 - [ ] PR created with template and validated by CI/Qodana/review.
 - [ ] PR merged only when green.
 - [ ] Post-merge `main` validated green.
