@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798206284-provider-cache-profiles` |
 | Ticket | TBD — blueprint `docs/sdd/specs/spec-05-phased-delivery-plan.md` issue #15 (slice 15a) |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -217,7 +217,7 @@ Effective cache decision:
 - [x] **T4 — Provider integration:** implement shared cache decision and wire all four Anthropic paths.
 - [x] **T5 — Warmer integration red/green:** cover explicit allow/skip plus legacy fallback.
 - [x] **T6 — Catalog/docs:** assess catalog honesty without inventing connection-dependent cache facts, bilingual docs, and examples.
-- [ ] **T7 — Validation/PR/bookkeeping:** focused regression, Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
+- [x] **T7 — Validation/PR/bookkeeping:** focused regression, Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
 
 ## 8. Organization Guardrails
 
@@ -232,12 +232,28 @@ Effective cache decision:
 
 ## 9. Definition of Done
 
-- [ ] All RF-001–RF-007 implemented or any deliberate deferral documented in this SPEC before implementation.
-- [ ] Focused resolver/provider/warmer tests green.
-- [ ] Regression tests for model variants/cache keepalive/prompt cache green.
-- [ ] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
-- [ ] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
-- [ ] PR created with template and validated by CI/Qodana/review.
-- [ ] PR merged only when green.
-- [ ] Post-merge `main` validated green.
-- [ ] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+- [x] All RF-001–RF-007 implemented or any deliberate deferral documented in this SPEC before implementation.
+- [x] Focused resolver/provider/warmer tests green.
+- [x] Regression tests for model variants/cache keepalive/prompt cache green.
+- [x] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
+- [x] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
+- [x] PR created with template and validated by CI/Qodana/review.
+- [x] PR merged only when green.
+- [x] Post-merge `main` validated green.
+- [x] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+
+## Delivered
+
+Implemented in PR [#1097](https://github.com/afonsoft/OpenWebUiCode/pull/1097), squash-merged as `59edec49` (`feat: add provider execution cache profiles`). The final implementation head was `e49b41af` after the pre-merge Qodana cleanup commit.
+
+Local validation on the final head: Release `--no-incremental` build clean with 0 warnings/0 errors; focused resolver/provider/warmer regression validation 80/80 green; SPEC/docs/client guards green. The full suite/coverage was intentionally left to CI.
+
+The PR initially reported 17 new Qodana problems; they were fixed before merge in `e49b41af`. Final PR validation completed green before merge, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, Qodana, CodeQL, SonarQube, secret scan, client validation, Docker build, visual smoke, axe-core and real-provider chat E2E.
+
+Authoritative post-merge validation of integrated `main` commit `59edec49c51c347961d6f6540f30ed74340d34eb` completed with 26 checks passing, 0 failing, and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
+
+## Open Questions / Pending Ambiguity
+
+- Reasoning serialization is implemented in the follow-on `reasoning-baseline` slice rather than this cache-profile slice.
+- Provider-native structured-output negotiation and typed routing/fallback policy remain later blueprint slices.
+- Exact per-provider limits/pricing still require explicit operator or curated evidence; unknown values intentionally remain null/conservative.
