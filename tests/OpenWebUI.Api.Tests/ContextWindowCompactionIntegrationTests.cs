@@ -83,7 +83,7 @@ public sealed class ContextWindowCompactionIntegrationTests
         };
 
         var tokens = await svc.EstimateWindowMediaTokensAsync(
-            history, CancellationToken.None);
+            history, TestContext.CurrentContext.CancellationToken);
 
         Assert.That(tokens, Is.EqualTo(50));
     }
@@ -102,7 +102,7 @@ public sealed class ContextWindowCompactionIntegrationTests
         var history = Msgs(80, 2_000); // 160k chars → 40k tokens.
 
         var result = await svc.MaybeSpawnAsync(
-            "c1", history, "m1", null, CancellationToken.None,
+            "c1", history, "m1", null, TestContext.CurrentContext.CancellationToken,
             windowMeasurement: LargeReserves);
 
         Assert.Multiple(() =>
@@ -130,7 +130,7 @@ public sealed class ContextWindowCompactionIntegrationTests
         var history = Msgs(80, 2_000);
 
         var result = await svc.MaybeSpawnAsync(
-            "c1", history, "m1", null, CancellationToken.None);
+            "c1", history, "m1", null, TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -150,7 +150,7 @@ public sealed class ContextWindowCompactionIntegrationTests
         var svc = NewService(db, config, withCoordinator: true);
 
         var window = await svc.WithContextUsageAsync(
-            "c1", Msgs(2, 10), "m1", CancellationToken.None,
+            "c1", Msgs(2, 10), "m1", TestContext.CurrentContext.CancellationToken,
             windowMeasurement: LargeReserves);
 
         Assert.That(window[^1].Content, Does.Contain("of 51k tokens used"));
@@ -174,7 +174,7 @@ public sealed class ContextWindowCompactionIntegrationTests
         };
 
         var result = await svc.MaybeSpawnAsync(
-            "c1", history, "m1", null, CancellationToken.None,
+            "c1", history, "m1", null, TestContext.CurrentContext.CancellationToken,
             windowMeasurement: new ContextWindowMeasurement(
                 SystemPromptTokens: 8_192,
                 ToolSchemaTokens: 4_096,

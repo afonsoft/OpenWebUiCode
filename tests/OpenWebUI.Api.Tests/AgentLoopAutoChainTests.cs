@@ -610,7 +610,7 @@ public class AgentLoopAutoChainTests
     }
 
     // Covers SPEC-20261225-context-window-coordinator RF-006/AC-05:
-    // run composta chain:{…} usa o modelo ativo na nota <context_usage>,
+    // run composta chain:a,b usa o modelo ativo na nota <context_usage>,
     // não a referência composta persistida em run.Model.
     [Test]
     public async Task ContextUsage_Chain_UsaModeloAtivoNaJanela()

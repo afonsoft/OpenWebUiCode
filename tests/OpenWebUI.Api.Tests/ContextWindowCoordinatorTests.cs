@@ -64,8 +64,8 @@ public sealed class ContextWindowCoordinatorTests
             MediaTokens: 1_000,
             OutputReserveTokens: 4_000);
 
-        var a = await coordinator.PlanAsync("m1", measurement, CancellationToken.None);
-        var b = await coordinator.PlanAsync("m1", measurement, CancellationToken.None);
+        var a = await coordinator.PlanAsync("m1", measurement, TestContext.CurrentContext.CancellationToken);
+        var b = await coordinator.PlanAsync("m1", measurement, TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -85,7 +85,7 @@ public sealed class ContextWindowCoordinatorTests
     {
         var (coordinator, _, db) = await NewCoordinatorAsync();
 
-        var plan = await coordinator.PlanAsync("modelo-inexistente", null, CancellationToken.None);
+        var plan = await coordinator.PlanAsync("modelo-inexistente", null, TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -112,7 +112,7 @@ public sealed class ContextWindowCoordinatorTests
             SystemPromptTokens: 30_000,
             ToolSchemaTokens: 20_000,
             MediaTokens: 10_000,
-            OutputReserveTokens: 8_000), CancellationToken.None);
+            OutputReserveTokens: 8_000), TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -130,9 +130,9 @@ public sealed class ContextWindowCoordinatorTests
         await config.SetAsync("context_window:m1:tokens", 100_000L);
 
         var alto = await coordinator.PlanAsync("m1", new ContextWindowMeasurement(
-            OutputReserveTokens: 200_000), CancellationToken.None);
+            OutputReserveTokens: 200_000), TestContext.CurrentContext.CancellationToken);
         var baixo = await coordinator.PlanAsync("m1", new ContextWindowMeasurement(
-            OutputReserveTokens: 1), CancellationToken.None);
+            OutputReserveTokens: 1), TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -151,7 +151,7 @@ public sealed class ContextWindowCoordinatorTests
         var (coordinator, config, db) = await NewCoordinatorAsync();
         await config.SetAsync("context_window:default_tokens", 64_000L);
 
-        var plan = await coordinator.PlanAsync("unknown", null, CancellationToken.None);
+        var plan = await coordinator.PlanAsync("unknown", null, TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -169,8 +169,8 @@ public sealed class ContextWindowCoordinatorTests
         await config.SetAsync("context_window:tiny:tokens", 1L);
         await config.SetAsync("context_window:huge:tokens", 2_000_000L);
 
-        var tiny = await coordinator.PlanAsync("tiny", null, CancellationToken.None);
-        var huge = await coordinator.PlanAsync("huge", null, CancellationToken.None);
+        var tiny = await coordinator.PlanAsync("tiny", null, TestContext.CurrentContext.CancellationToken);
+        var huge = await coordinator.PlanAsync("huge", null, TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -188,9 +188,9 @@ public sealed class ContextWindowCoordinatorTests
         await config.SetAsync("context_window:m1:tokens", 100_000L);
         await config.SetAsync("context_window:safety_margin_percent", 50);
 
-        var high = await coordinator.PlanAsync("m1", null, CancellationToken.None);
+        var high = await coordinator.PlanAsync("m1", null, TestContext.CurrentContext.CancellationToken);
         await config.SetAsync("context_window:safety_margin_percent", -5);
-        var low = await coordinator.PlanAsync("m1", null, CancellationToken.None);
+        var low = await coordinator.PlanAsync("m1", null, TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -209,7 +209,7 @@ public sealed class ContextWindowCoordinatorTests
         await config.SetAsync("context_window:m1:tokens", 100_000L);
 
         var plan = await coordinator.PlanAsync("m1", new ContextWindowMeasurement(
-            OutputReserveTokens: -10), CancellationToken.None);
+            OutputReserveTokens: -10), TestContext.CurrentContext.CancellationToken);
 
         Assert.That(plan.OutputReserveTokens, Is.EqualTo(4_096));
         await db.DisposeAsync();
@@ -222,7 +222,7 @@ public sealed class ContextWindowCoordinatorTests
         var (coordinator, config, db) = await NewCoordinatorAsync();
         await config.SetAsync("context_window:m1:tokens", 0L);
 
-        var plan = await coordinator.PlanAsync("m1", null, CancellationToken.None);
+        var plan = await coordinator.PlanAsync("m1", null, TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -243,7 +243,7 @@ public sealed class ContextWindowCoordinatorTests
             SystemPromptTokens: -10,
             ToolSchemaTokens: -20,
             MediaTokens: -30,
-            OutputReserveTokens: 4_000), CancellationToken.None);
+            OutputReserveTokens: 4_000), TestContext.CurrentContext.CancellationToken);
 
         Assert.Multiple(() =>
         {
