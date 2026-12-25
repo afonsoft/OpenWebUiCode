@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
-using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;

@@ -1,8 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
-using NUnit.Framework;
-
 using OpenWebUI.Api.Runs;
+using OpenWebUI.Application.Contracts;
 
 using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
@@ -33,12 +32,12 @@ public sealed class ContextWindowCoordinatorTests
     [Test]
     public void OutputReserve_MaxTokensExplicito_LeituraNumericaSegura()
     {
-        var valid = new OpenWebUI.Application.Contracts.ChatCompletionRequest(
+        var valid = new ChatCompletionRequest(
             "m1", [], Params: new Dictionary<string, object>
             {
                 ["max_tokens"] = 2_000,
             });
-        var invalid = new OpenWebUI.Application.Contracts.ChatCompletionRequest(
+        var invalid = new ChatCompletionRequest(
             "m1", [], Params: new Dictionary<string, object>
             {
                 ["max_tokens"] = "abc",
@@ -56,7 +55,7 @@ public sealed class ContextWindowCoordinatorTests
     [Test]
     public void OutputReserve_FormatosNumericos_NormalizadosSemConteudo()
     {
-        static OpenWebUI.Application.Contracts.ChatCompletionRequest Request(object? value) =>
+        static ChatCompletionRequest Request(object? value) =>
             new("m1", [], Params: value is null
                 ? null
                 : new Dictionary<string, object> { ["max_tokens"] = value });

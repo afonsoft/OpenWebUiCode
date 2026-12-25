@@ -38,15 +38,15 @@ public sealed record ContextWindowPlan(
 public sealed class ContextWindowCoordinator(ConfigService config)
 {
     /// <summary>Janela conservadora para modelo sem override exato.</summary>
-    public const int DefaultContextWindowTokens = 128_000;
+    private const int DefaultContextWindowTokens = 128_000;
     /// <summary>Reserva compatível de system prompt antes da medição real.</summary>
     public const int DefaultSystemPromptReserveTokens = 8_192;
     /// <summary>Reserva compatível de schemas de tools antes da medição real.</summary>
     public const int DefaultToolSchemaReserveTokens = 4_096;
     /// <summary>Reserva default de saída quando o request não informa max_tokens.</summary>
-    public const int DefaultOutputReserveTokens = 4_096;
+    private const int DefaultOutputReserveTokens = 4_096;
     /// <summary>Budget mínimo para manter uma janela de histórico utilizável.</summary>
-    public const int MinimumEffectiveHistoryBudgetTokens = 1_024;
+    private const int MinimumEffectiveHistoryBudgetTokens = 1_024;
 
     /// <summary>
     /// Calcula o plano da janela para o modelo ativo. A leitura é por

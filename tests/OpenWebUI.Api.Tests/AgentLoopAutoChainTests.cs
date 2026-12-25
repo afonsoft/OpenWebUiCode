@@ -624,7 +624,7 @@ public class AgentLoopAutoChainTests
         }
         var chat = await CriarChatBuildSemRepoAsync();
 
-        var run = await EnfileirarModeloAsync(
+        await EnfileirarModeloAsync(
             chat.Id, "chain:fake:window,fake:window",
             new Dictionary<string, object> { ["max_tokens"] = 64_000 },
             "builtin:file_read");

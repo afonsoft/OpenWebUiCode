@@ -281,9 +281,8 @@ public sealed record CompactionDeps(
     RemoteSkillCatalog? RemoteSkills = null,
     UserConfigOverlayService? Overlay = null,
     PolicyService? Policies = null,
-    /// <summary>Coordenador central de janela de contexto
-    /// (SPEC-20261225-context-window-coordinator). Null preserva os
-    /// thresholds independentes legados em construções manuais/testes.</summary>
+    // Coordenador central de janela de contexto. Null preserva os
+    // thresholds independentes legados em construções manuais/testes.
     ContextWindowCoordinator? Window = null);
 
 public sealed class ContextCompactionService(
@@ -304,7 +303,7 @@ public sealed class ContextCompactionService(
     private readonly RemoteSkillCatalog? _remoteSkills = extras?.RemoteSkills;
     private readonly UserConfigOverlayService? _overlay = extras?.Overlay;
     private readonly PolicyService? _policies = extras?.Policies;
-    private readonly ContextWindowCoordinator? window = extras?.Window;
+    private readonly ContextWindowCoordinator? _window = extras?.Window;
     private readonly AsyncCompactionScheduler scheduler =
         scheduler ?? new AsyncCompactionScheduler();
     private static readonly JsonSerializerOptions JsonOptions =
@@ -389,7 +388,7 @@ public sealed class ContextCompactionService(
         /// RF-002): bytes de imagens/arquivos na janela acima disso
         /// disparam spawn mesmo abaixo do spawn-ratio — default 8 MB.</summary>
         long AttachmentThresholdBytes = long.MaxValue,
-        /// <summary>Plano numérico da janela quando o coordenador está ativo.</summary>
+        // Plano numérico da janela quando o coordenador está ativo.
         ContextWindowPlan? WindowPlan = null);
 
     /// <summary>
@@ -602,6 +601,8 @@ public sealed class ContextCompactionService(
     /// <param name="tailScale">Escala do tail preservado (0–1]: o retry de
     /// context-overflow do provider-resilience compacta com alvos
     /// progressivos 70%→50%→35% do tail normal (RF-004).</param>
+    /// <param name="windowMeasurement">Medições numéricas seguras da janela;
+    /// null usa as reservas de compatibilidade do coordenador.</param>
     public async Task<bool> MaybeCompactAsync(
         string chatId, IReadOnlyList<ChatCompletionMessage> history,
         string model, CancellationToken ct, string? userId = null,
@@ -1067,10 +1068,10 @@ public sealed class ContextCompactionService(
         /// <c>"tokens"</c> ou <c>"attachments"</c> — attachments vencem
         /// quando ambos os gatilhos batem (maior severidade).</summary>
         string? Trigger = null,
-        /// <summary>Causas estruturais de pressão sem conteúdo
-        /// (SPEC-20261225 RF-005): history/system_prompt/tool_schema/media/attachments.</summary>
+        // Causas estruturais de pressão sem conteúdo:
+        // history/system_prompt/tool_schema/media/attachments.
         IReadOnlyList<string>? PressureCauses = null,
-        /// <summary>Plano numérico da janela usado na decisão; null no modo legado.</summary>
+        // Plano numérico da janela usado na decisão; null no modo legado.
         ContextWindowPlan? WindowPlan = null);
 
     /// <summary>
@@ -1131,7 +1132,7 @@ public sealed class ContextCompactionService(
             }
             return new SpawnResult(spawned, estimateTokens,
                 Trigger: byAttachments ? "attachments" : "tokens",
-                PressureCauses: PressureCauses(t, byTokens, byAttachments),
+                PressureCauses: BuildPressureCauses(t, byTokens, byAttachments),
                 WindowPlan: t.WindowPlan);
         }
         catch (Exception ex)
@@ -1451,12 +1452,11 @@ public sealed class ContextCompactionService(
             model, ct, windowMeasurement, mediaBytes);
         return tailScale >= 1.0
             ? t
-            : new Thresholds(
-                t.TotalChars,
-                Math.Max(4, (int)(t.TailMessages * tailScale)),
-                Math.Max(2000, (int)(t.TailChars * tailScale)),
-                t.ThresholdTokens, t.SpawnTokens, t.SpawnChars,
-                t.AttachmentThresholdBytes, t.WindowPlan);
+            : t with
+            {
+                TailMessages = Math.Max(4, (int)(t.TailMessages * tailScale)),
+                TailChars = Math.Max(2000, (int)(t.TailChars * tailScale)),
+            };
     }
 
     /// <summary>
@@ -1834,7 +1834,7 @@ public sealed class ContextCompactionService(
         string model, ContextWindowMeasurement? measurement,
         long mediaBytes, CancellationToken ct)
     {
-        if (window is null)
+        if (_window is null)
         {
             return null;
         }
@@ -1844,12 +1844,12 @@ public sealed class ContextCompactionService(
             measurement?.ToolSchemaTokens,
             Math.Max(measurement?.MediaTokens ?? 0, derivedMedia),
             measurement?.OutputReserveTokens);
-        return await window.PlanAsync(model, merged, ct);
+        return await _window.PlanAsync(model, merged, ct);
     }
 
     /// <summary>Causas estruturais determinísticas da pressão. Ordem fixa
     /// e somente máquina/números — nunca conteúdo.</summary>
-    private static IReadOnlyList<string>? PressureCauses(
+    private static IReadOnlyList<string>? BuildPressureCauses(
         Thresholds t, bool byTokens, bool byAttachments)
     {
         if (t.WindowPlan is not { } plan)

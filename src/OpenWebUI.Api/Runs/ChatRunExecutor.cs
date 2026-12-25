@@ -38,8 +38,8 @@ public sealed record ChatRunToolsDeps(
     ComboService Combos, ContextBoundaryService Boundaries,
     IServiceScopeFactory Scopes, PermissionRuleEvaluator Rules,
     ExternalAccessRegistry ExternalAccess, IConfiguration Cfg,
-    OpenWebUI.Infrastructure.Context.StallWatchdog StallWatch,
-    OpenWebUI.Infrastructure.Context.ExtendContextBudget ExtendContext,
+    StallWatchdog StallWatch,
+    ExtendContextBudget ExtendContext,
     DeferredToolState Deferred, ToolIndexService ToolIndex,
     SkillToolRestrictionService SkillRestrictions);
 
@@ -73,7 +73,7 @@ public sealed class ChatRunExecutor(
         = pipeline.PromptContributors;
     private readonly PromptInjectionProbeFeatureService _promptInjectionProbe
         = pipeline.PromptInjectionProbe;
-    private readonly ContextWindowCoordinator windowCoordinator = pipeline.Window;
+    private readonly ContextWindowCoordinator _windowCoordinator = pipeline.Window;
     private readonly WorktreeService worktrees = tools.Worktrees;
     private readonly BuiltinToolRegistry builtins = tools.Builtins;
     private readonly ToolApprovalOverrideService toolOverrides = tools.ToolOverrides;
@@ -89,8 +89,8 @@ public sealed class ChatRunExecutor(
     private readonly ExternalAccessRegistry externalAccess = tools.ExternalAccess;
     private readonly IConfiguration cfg = tools.Cfg;
     private readonly SmartPermissionClassifier smartJudge = lifecycle.SmartJudge;
-    private readonly OpenWebUI.Infrastructure.Context.StallWatchdog stallWatch = tools.StallWatch;
-    private readonly OpenWebUI.Infrastructure.Context.ExtendContextBudget extendContext = tools.ExtendContext;
+    private readonly StallWatchdog stallWatch = tools.StallWatch;
+    private readonly ExtendContextBudget extendContext = tools.ExtendContext;
     private readonly ChatRunBroadcaster broadcaster = lifecycle.Broadcaster;
     private readonly ChatRunApprovals approvals = lifecycle.Approvals;
     private readonly ChatRunPauses pauses = lifecycle.Pauses;
@@ -1213,8 +1213,7 @@ public sealed class ChatRunExecutor(
     internal static int? OutputReserveTokens(ChatCompletionRequest request)
     {
         if (request.Params is null
-            || !request.Params.TryGetValue("max_tokens", out var raw)
-            || raw is null)
+            || !request.Params.TryGetValue("max_tokens", out var raw))
         {
             return null;
         }
@@ -1970,7 +1969,7 @@ public sealed class ChatRunExecutor(
             {
                 MediaTokens = mediaTokens,
             };
-            var plan = await windowCoordinator.PlanAsync(
+            var plan = await _windowCoordinator.PlanAsync(
                 effective.Model, guardedMeasurement, t);
             var estimateTokens = ContextTokens.Estimate(history.Sum(m =>
                 (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0)));
@@ -1982,6 +1981,7 @@ public sealed class ChatRunExecutor(
                     new
                     {
                         status = "context_extended",
+                        model = plan.Model,
                         contextWindowTokens = plan.ContextWindowTokens,
                         outputReserveTokens = plan.OutputReserveTokens,
                         safetyMarginTokens = plan.SafetyMarginTokens,
@@ -2744,7 +2744,7 @@ public sealed class ChatRunExecutor(
         }
         if (v is not JsonElement je)
         {
-            return v?.ToString();
+            return v.ToString();
         }
         return je.ValueKind == JsonValueKind.String ? je.GetString() : null;
     }
@@ -3160,7 +3160,7 @@ public sealed class ChatRunExecutor(
             TrackChange(p.GetString()!, a.GetInt32(), r.GetInt32(), ExtractDiff(chg));
             touched = true;
         }
-        if (result is { } chgFiles && chgFiles.ValueKind == JsonValueKind.Object
+        if (result is { ValueKind: JsonValueKind.Object } chgFiles
             && chgFiles.TryGetProperty("files", out var files)
             && files.ValueKind == JsonValueKind.Array)
         {
