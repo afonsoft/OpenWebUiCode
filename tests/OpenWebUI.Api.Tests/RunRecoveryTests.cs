@@ -365,20 +365,23 @@ public class RunRecoveryTests
             .Select(e => new { e.Type, e.PayloadJson })
             .SingleAsync();
         Assert.That(terminalPayload.Type, Is.EqualTo("run_state"));
+        string? terminalTo;
+        string? terminalActor;
+        string? terminalReason;
         using (var terminalDoc = JsonDocument.Parse(terminalPayload.PayloadJson))
         {
-            Assert.Multiple(() =>
-            {
-                Assert.That(terminalDoc.RootElement.GetProperty("to").GetString(),
-                    Is.EqualTo("completed"));
-                Assert.That(terminalDoc.RootElement.GetProperty("actor").GetString(),
-                    Is.EqualTo("system"));
-                Assert.That(terminalDoc.RootElement.GetProperty("reason").GetString(),
-                    Is.EqualTo("executor_completed"));
-                Assert.That(terminalPayload.PayloadJson,
-                    Does.Not.Contain("resposta pós-tool"));
-            });
+            terminalTo = terminalDoc.RootElement.GetProperty("to").GetString();
+            terminalActor = terminalDoc.RootElement.GetProperty("actor").GetString();
+            terminalReason = terminalDoc.RootElement.GetProperty("reason").GetString();
         }
+        Assert.Multiple(() =>
+        {
+            Assert.That(terminalTo, Is.EqualTo("completed"));
+            Assert.That(terminalActor, Is.EqualTo("system"));
+            Assert.That(terminalReason, Is.EqualTo("executor_completed"));
+            Assert.That(terminalPayload.PayloadJson,
+                Does.Not.Contain("resposta pós-tool"));
+        });
         var toolMsgs = mensagens.Where(m => m.Role == "tool").ToList();
         Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1" && m.Content == "resultado-eco"),
             Is.True, "tool result real de c1 não foi persistido");
@@ -486,13 +489,18 @@ public class RunRecoveryTests
             .FirstOrDefaultAsync();
         Assert.That(payload, Is.Not.Null);
         using var doc = JsonDocument.Parse(payload!);
+        var watchdogFrom = doc.RootElement.GetProperty("from").GetString();
+        var watchdogTo = doc.RootElement.GetProperty("to").GetString();
+        var watchdogActor = doc.RootElement.GetProperty("actor").GetString();
+        var watchdogReason = doc.RootElement.GetProperty("reason").GetString();
+        var watchdogCorrelation = doc.RootElement.GetProperty("correlationId").GetString();
         Assert.Multiple(() =>
         {
-            Assert.That(doc.RootElement.GetProperty("from").GetString(), Is.EqualTo("running"));
-            Assert.That(doc.RootElement.GetProperty("to").GetString(), Is.EqualTo("interrupted"));
-            Assert.That(doc.RootElement.GetProperty("actor").GetString(), Is.EqualTo("system"));
-            Assert.That(doc.RootElement.GetProperty("reason").GetString(), Is.EqualTo("watchdog_orphan"));
-            Assert.That(doc.RootElement.GetProperty("correlationId").GetString(), Is.EqualTo(run.Id));
+            Assert.That(watchdogFrom, Is.EqualTo("running"));
+            Assert.That(watchdogTo, Is.EqualTo("interrupted"));
+            Assert.That(watchdogActor, Is.EqualTo("system"));
+            Assert.That(watchdogReason, Is.EqualTo("watchdog_orphan"));
+            Assert.That(watchdogCorrelation, Is.EqualTo(run.Id));
             Assert.That(payload, Does.Not.Contain("Servidor reiniciado"));
         });
     }

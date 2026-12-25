@@ -830,18 +830,28 @@ public class ChatRunEndpointsTests
         using var resumeEvent = JsonDocument.Parse(payloads[1]);
         var losingTransitions = await db.ChatRunEvents.CountAsync(e =>
             e.RunId == done && e.Type == "run_state");
+        var pauseFrom = pauseEvent.RootElement.GetProperty("from").GetString();
+        var pauseTo = pauseEvent.RootElement.GetProperty("to").GetString();
+        var pauseActor = pauseEvent.RootElement.GetProperty("actor").GetString();
+        var pauseReason = pauseEvent.RootElement.GetProperty("reason").GetString();
+        var pauseCorrelation = pauseEvent.RootElement.GetProperty("correlationId").GetString();
+        var resumeFrom = resumeEvent.RootElement.GetProperty("from").GetString();
+        var resumeTo = resumeEvent.RootElement.GetProperty("to").GetString();
+        var resumeActor = resumeEvent.RootElement.GetProperty("actor").GetString();
+        var resumeReason = resumeEvent.RootElement.GetProperty("reason").GetString();
+        var resumeCorrelation = resumeEvent.RootElement.GetProperty("correlationId").GetString();
         Assert.Multiple(() =>
         {
-            Assert.That(pauseEvent.RootElement.GetProperty("from").GetString(), Is.EqualTo("queued"));
-            Assert.That(pauseEvent.RootElement.GetProperty("to").GetString(), Is.EqualTo("paused"));
-            Assert.That(pauseEvent.RootElement.GetProperty("actor").GetString(), Is.EqualTo("user"));
-            Assert.That(pauseEvent.RootElement.GetProperty("reason").GetString(), Is.EqualTo("user_pause"));
-            Assert.That(pauseEvent.RootElement.GetProperty("correlationId").GetString(), Is.EqualTo(queued));
-            Assert.That(resumeEvent.RootElement.GetProperty("from").GetString(), Is.EqualTo("paused"));
-            Assert.That(resumeEvent.RootElement.GetProperty("to").GetString(), Is.EqualTo("queued"));
-            Assert.That(resumeEvent.RootElement.GetProperty("actor").GetString(), Is.EqualTo("user"));
-            Assert.That(resumeEvent.RootElement.GetProperty("reason").GetString(), Is.EqualTo("user_resume"));
-            Assert.That(resumeEvent.RootElement.GetProperty("correlationId").GetString(), Is.EqualTo(queued));
+            Assert.That(pauseFrom, Is.EqualTo("queued"));
+            Assert.That(pauseTo, Is.EqualTo("paused"));
+            Assert.That(pauseActor, Is.EqualTo("user"));
+            Assert.That(pauseReason, Is.EqualTo("user_pause"));
+            Assert.That(pauseCorrelation, Is.EqualTo(queued));
+            Assert.That(resumeFrom, Is.EqualTo("paused"));
+            Assert.That(resumeTo, Is.EqualTo("queued"));
+            Assert.That(resumeActor, Is.EqualTo("user"));
+            Assert.That(resumeReason, Is.EqualTo("user_resume"));
+            Assert.That(resumeCorrelation, Is.EqualTo(queued));
             Assert.That(losingTransitions,
                 Is.EqualTo(0), "pause/resume perdedores não podem fabricar transição");
         });
