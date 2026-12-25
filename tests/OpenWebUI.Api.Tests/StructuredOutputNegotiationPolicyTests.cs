@@ -146,6 +146,21 @@ public sealed class StructuredOutputNegotiationPolicyTests
     }
 
     [Test]
+    public void ItemsEmTupla_DegradaPorqueTupleValidationEstaForaDoSubconjunto()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"pair":{"type":"array","items":[{"type":"string"},{"type":"number"}]}},"required":["pair"],"additionalProperties":false}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        });
+    }
+
+    [Test]
     public void SchemaInvalido_CaiParaLocalSemExceção()
     {
         var decision = StructuredOutputNegotiationPolicy.Negotiate(

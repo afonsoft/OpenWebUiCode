@@ -176,11 +176,16 @@ public static class StructuredOutputNegotiationPolicy
                 }
             }
         }
-        if (schema.TryGetProperty("items", out var items)
-            && items.ValueKind == JsonValueKind.Object
-            && ValidateNode(items, provider) is { } itemError)
+        if (schema.TryGetProperty("items", out var items))
         {
-            return itemError;
+            if (items.ValueKind != JsonValueKind.Object)
+            {
+                return "schema_feature_unsupported";
+            }
+            if (ValidateNode(items, provider) is { } itemError)
+            {
+                return itemError;
+            }
         }
         if (schema.TryGetProperty("anyOf", out var anyOf)
             && anyOf.ValueKind == JsonValueKind.Array)
