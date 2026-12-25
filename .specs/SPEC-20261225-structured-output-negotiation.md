@@ -53,8 +53,9 @@
 **Where the change happens:**
 
 - `src/OpenWebUI.Infrastructure/Services/StructuredOutputNegotiationPolicy.cs` — new pure negotiation and provider compatibility policy.
+- `src/OpenWebUI.Infrastructure/Services/StructuredOutputWireFormatter.cs` — bounded provider-native wire serialization after overlays.
 - `src/OpenWebUI.Application/Contracts/ModelContracts.cs` — additive JSON-ignored internal execution fields.
-- `src/OpenWebUI.Infrastructure/Services/ProviderService.cs` — resolve/apply negotiation and serialize provider-native fields after variant/body overlays.
+- `src/OpenWebUI.Infrastructure/Services/ProviderService.cs` — resolve negotiation and invoke the wire formatter after variant/body overlays.
 - `src/OpenWebUI.Infrastructure/Services/model-capabilities.json` — conservative catalog metadata.
 - `src/OpenWebUI.Api/Runs/ChatRunExecutor.cs` — attach internal schema fields, compute negotiation metadata, preserve local validation/correction.
 - `tests/OpenWebUI.Api.Tests/` — pure policy, resolver and provider/run regression tests.
