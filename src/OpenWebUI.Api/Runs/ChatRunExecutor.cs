@@ -8,6 +8,7 @@ using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 using OpenWebUI.Infrastructure.SystemPrompt;
@@ -28,7 +29,8 @@ public sealed record ChatRunPipelineDeps(
     WebSearchService WebSearch, WorkspaceRepoService Repos,
     IWebHostEnvironment Env,
     IEnumerable<ISystemPromptContributor> PromptContributors,
-    PromptInjectionProbeFeatureService PromptInjectionProbe);
+    PromptInjectionProbeFeatureService PromptInjectionProbe,
+    ContextWindowCoordinator Window);
 
 public sealed record ChatRunToolsDeps(
     WorktreeService Worktrees, BuiltinToolRegistry Builtins,
@@ -71,6 +73,7 @@ public sealed class ChatRunExecutor(
         = pipeline.PromptContributors;
     private readonly PromptInjectionProbeFeatureService _promptInjectionProbe
         = pipeline.PromptInjectionProbe;
+    private readonly ContextWindowCoordinator windowCoordinator = pipeline.Window;
     private readonly WorktreeService worktrees = tools.Worktrees;
     private readonly BuiltinToolRegistry builtins = tools.Builtins;
     private readonly ToolApprovalOverrideService toolOverrides = tools.ToolOverrides;
@@ -129,6 +132,8 @@ public sealed class ChatRunExecutor(
     private long _runCompletionTokens;
     private bool _budgetWarned;
     private PromptCompositionDiagnostics? _promptCompositionDiagnostics;
+    private int? _systemPromptTokens;
+    private int? _toolSchemaTokens;
 
     /// <summary>Tamanho máximo de um diff publicado no evento <c>changes</c>.</summary>
     private const int ChangeDiffChars = 8192;
@@ -1194,6 +1199,43 @@ public sealed class ChatRunExecutor(
           review are yours; the answer to the user is written by you.
         """;
 
+
+    /// <summary>Medição segura corrente da janela: somente estimativas
+    /// numéricas de system/tools/reserva; conteúdo nunca entra.</summary>
+    private ContextWindowMeasurement CurrentWindowMeasurement(
+        ChatCompletionRequest request) => new(
+            _systemPromptTokens,
+            _toolSchemaTokens,
+            MediaTokens: null,
+            OutputReserveTokens: OutputReserveTokens(request));
+
+    /// <summary>Reserva de saída explícita em <c>max_tokens</c>; valores
+    /// ausentes/inválidos caem no default conservador do coordenador.</summary>
+    internal static int? OutputReserveTokens(ChatCompletionRequest request)
+    {
+        if (request.Params is null
+            || !request.Params.TryGetValue("max_tokens", out var raw)
+            || raw is null)
+        {
+            return null;
+        }
+        return raw switch
+        {
+            int i when i > 0 => i,
+            long l when l > 0 && l <= int.MaxValue => (int)l,
+            JsonElement { ValueKind: JsonValueKind.Number } el
+                when el.TryGetInt32(out var parsed) && parsed > 0 => parsed,
+            string text when int.TryParse(text, out var parsed) && parsed > 0 => parsed,
+            _ => null,
+        };
+    }
+
+    /// <summary>Estimativa de schemas serializados anunciados ao provider.</summary>
+    private static int ToolSchemaTokens(
+        IReadOnlyList<JsonElement>? tools) =>
+        ContextTokens.Estimate(
+            tools?.Sum(tool => tool.GetRawText().Length) ?? 0);
+
     /// <summary>Prepara o contexto da run — compactação, modo do agente,
     /// fases de busca/memória, enrich, notebook persistente e seed de
     /// retomada (ou snapshot inicial).</summary>
@@ -1227,9 +1269,10 @@ public sealed class ChatRunExecutor(
                 }, ct);
         }
         var hooksWorkdir = await repos.ResolveWorkdirAsync(user.Id, run.ChatId, ct);
+        var initialWindowMeasurement = CurrentWindowMeasurement(request);
         var spawn = await compaction.MaybeSpawnAsync(
             run.ChatId, request.Messages, request.Model, run.UserId, ct,
-            hooksWorkdir);
+            hooksWorkdir, initialWindowMeasurement);
         if (spawn.Spawned)
         {
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
@@ -1238,6 +1281,16 @@ public sealed class ChatRunExecutor(
                     status = "compaction_spawned",
                     tokens = spawn.EstimateTokens,
                     trigger = spawn.Trigger,
+                    effectiveHistoryBudgetTokens =
+                        spawn.WindowPlan?.EffectiveHistoryBudgetTokens,
+                    contextWindowTokens = spawn.WindowPlan?.ContextWindowTokens,
+                    systemPromptTokens = spawn.WindowPlan?.SystemPromptTokens,
+                    toolSchemaTokens = spawn.WindowPlan?.ToolSchemaTokens,
+                    mediaTokens = spawn.WindowPlan?.MediaTokens,
+                    outputReserveTokens = spawn.WindowPlan?.OutputReserveTokens,
+                    safetyMarginTokens = spawn.WindowPlan?.SafetyMarginTokens,
+                    modelWindowKnown = spawn.WindowPlan?.ModelWindowKnown,
+                    pressureCauses = spawn.PressureCauses,
                 }, ct);
         }
         if (spawn.FailedStage is not null)
@@ -1246,7 +1299,8 @@ public sealed class ChatRunExecutor(
                 new { status = "compaction_failed", stage = spawn.FailedStage }, ct);
         }
         var hardWait = await compaction.HardWaitAsync(
-            run.ChatId, request.Messages, request.Model, ct);
+            run.ChatId, request.Messages, request.Model, ct,
+            initialWindowMeasurement);
         if (hardWait.Waited)
         {
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
@@ -1284,7 +1338,8 @@ public sealed class ChatRunExecutor(
         {
             await compaction.MaybeCompactAsync(
                 run.ChatId, request.Messages, request.Model, ct, run.UserId,
-                workdir: hooksWorkdir);
+                workdir: hooksWorkdir,
+                windowMeasurement: initialWindowMeasurement);
         }
         var compacted = await compaction.ApplyAsync(
             run.ChatId, request.Messages, ct, user.Id, hooksWorkdir);
@@ -1330,7 +1385,11 @@ public sealed class ChatRunExecutor(
             request, user,
             new ChatPipeline.EnrichDeps(db, config, rag, webSearch, repos,
                 promptContributors), ct, chatMode, run.ChatId, logger,
-            compositionDiagnostics: d => _promptCompositionDiagnostics = d);
+            compositionDiagnostics: d =>
+            {
+                _promptCompositionDiagnostics = d;
+                _systemPromptTokens = d.EstimatedSystemPromptTokens;
+            });
         if (_promptCompositionDiagnostics is { } promptDiagnostics)
         {
             await runEvents.AppendAsync(run.Id,
@@ -1540,14 +1599,13 @@ public sealed class ChatRunExecutor(
         }
         // Spec da primeira rodada já filtrado pelo modo (RF-002) —
         // as próximas passam pelo AnnounceToolsAsync do callback.
-        effective = effective with
-        {
-            Tools = loopTools
-                .Where(t => PermissionRuleset.ShouldAnnounce(chatMode, t)
-                    && !deferred.IsDeferredOnly(run.Id, t))
-                .Select(t => JsonSerializer.Deserialize<JsonElement>(t.SpecJson))
-                .ToList(),
-        };
+        var initialAnnouncedTools = loopTools
+            .Where(t => PermissionRuleset.ShouldAnnounce(chatMode, t)
+                && !deferred.IsDeferredOnly(run.Id, t))
+            .Select(t => JsonSerializer.Deserialize<JsonElement>(t.SpecJson))
+            .ToList();
+        effective = effective with { Tools = initialAnnouncedTools };
+        _toolSchemaTokens = ToolSchemaTokens(initialAnnouncedTools);
         // Teto de steps da run (SPEC-20261016-agent-steps-usage
         // RF-001): o mínimo entre agent.steps (kv da sub-run) e
         // agentLoop.maxRounds — override por usuário
@@ -1780,7 +1838,8 @@ public sealed class ChatRunExecutor(
             // nota de orçamento efêmera, recomputada na janela real.
             OnContextUsageAsync: (msgs, t) =>
                 compaction.WithContextUsageAsync(
-                    run.ChatId, msgs, run.Model, t),
+                    run.ChatId, msgs, effective.Model, t,
+                    CurrentWindowMeasurement(effective)),
             // SPEC-20261103-agent-turn-guard RF-001: plano/promessa sem
             // tool-call → reminder; run filha viva → turn_end_wait.
             OnTurnEndGuardAsync: (text, t) =>
@@ -1793,11 +1852,13 @@ public sealed class ChatRunExecutor(
             {
                 var mode = await EffectiveModeAsync(
                     run.ChatId, commandMode, t);
-                return cbTools
+                var announced = cbTools
                     .Where(tool => PermissionRuleset.ShouldAnnounce(mode, tool)
                         && !deferred.IsDeferredOnly(run.Id, tool))
                     .Select(tool => JsonSerializer.Deserialize<JsonElement>(tool.SpecJson))
                     .ToList();
+                _toolSchemaTokens = ToolSchemaTokens(announced);
+                return announced;
             },
             // Steer/queue (SPEC-20261010): steer na fronteira de
             // rodada; queued só quando a run ficaria ociosa.
@@ -1901,12 +1962,28 @@ public sealed class ChatRunExecutor(
         IReadOnlyList<ChatCompletionMessage> history, double tailScale,
         string? workdir, CancellationToken t)
     {
-        if (extendContext.TryConsume(run.Id))
+        var windowMeasurement = CurrentWindowMeasurement(effective);
+        if (extendContext.Pending(run.Id) > 0)
         {
-            await runEvents.AppendAsync(run.Id,
-                RunEventWriter.Types.Note,
-                new { status = "context_extended" }, t);
-            return history;
+            var plan = await windowCoordinator.PlanAsync(
+                effective.Model, windowMeasurement, t);
+            var estimateTokens = ContextTokens.Estimate(history.Sum(m =>
+                (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0)));
+            if (ContextExtensionGuard.TryConsumeWithinWindow(
+                    extendContext, run.Id, estimateTokens, plan))
+            {
+                await runEvents.AppendAsync(run.Id,
+                    RunEventWriter.Types.Note,
+                    new
+                    {
+                        status = "context_extended",
+                        contextWindowTokens = plan.ContextWindowTokens,
+                        outputReserveTokens = plan.OutputReserveTokens,
+                        safetyMarginTokens = plan.SafetyMarginTokens,
+                        allowanceTokens = plan.HardInWindowAllowanceTokens,
+                    }, t);
+                return history;
+            }
         }
         // Fronteira pós-overflow (SPEC-20261102 RF-003): resumo pendente
         // pronto cobre o overflow sem pagar outra compactação síncrona.
@@ -1929,7 +2006,8 @@ public sealed class ChatRunExecutor(
         }
         var didCompact = await compaction.MaybeCompactAsync(
             run.ChatId, history, effective.Model, t, run.UserId,
-            force: true, tailScale: tailScale, workdir: workdir);
+            force: true, tailScale: tailScale, workdir: workdir,
+            windowMeasurement: windowMeasurement);
         if (!didCompact)
         {
             // Observabilidade (RF-004): falha de compactação no overflow

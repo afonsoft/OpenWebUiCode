@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 
 using NUnit.Framework;
 
+using OpenWebUI.Api.Runs;
+
 using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -24,6 +26,30 @@ public sealed class ContextWindowCoordinatorTests
         await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         return (new ContextWindowCoordinator(config), config, db);
+    }
+
+
+    // Covers RF-003/AC-02: max_tokens explícito entra como reserva numérica;
+    // valores inválidos caem no default conservador do coordenador.
+    [Test]
+    public void OutputReserve_MaxTokensExplicito_LeituraNumericaSegura()
+    {
+        var valid = new OpenWebUI.Application.Contracts.ChatCompletionRequest(
+            "m1", [], Params: new Dictionary<string, object>
+            {
+                ["max_tokens"] = 2_000,
+            });
+        var invalid = new OpenWebUI.Application.Contracts.ChatCompletionRequest(
+            "m1", [], Params: new Dictionary<string, object>
+            {
+                ["max_tokens"] = "abc",
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChatRunExecutor.OutputReserveTokens(valid), Is.EqualTo(2_000));
+            Assert.That(ChatRunExecutor.OutputReserveTokens(invalid), Is.Null);
+        });
     }
 
     // Covers RF-001/RF-002/AC-01/AC-02: override exato vence e a fórmula é determinística.

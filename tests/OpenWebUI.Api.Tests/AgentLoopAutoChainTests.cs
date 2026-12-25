@@ -468,11 +468,18 @@ public class AgentLoopAutoChainTests
             await put.Content.ReadAsStringAsync());
     }
 
-    private async Task<ChatRunResponse> EnfileirarAsync(string chatId, params string[] toolIds)
+    private Task<ChatRunResponse> EnfileirarAsync(string chatId, params string[] toolIds) =>
+        EnfileirarModeloAsync(chatId, "fake:1", requestParams: null, toolIds: toolIds);
+
+    private async Task<ChatRunResponse> EnfileirarModeloAsync(
+        string chatId, string model,
+        IReadOnlyDictionary<string, object>? requestParams = null,
+        params string[] toolIds)
     {
         var response = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chatId}/messages",
-            new EnqueueChatRunRequest("implemente tudo", "fake:1", ToolIds: toolIds));
+            new EnqueueChatRunRequest("implemente tudo", model,
+                ToolIds: toolIds, Params: requestParams));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
@@ -529,6 +536,35 @@ public class AgentLoopAutoChainTests
         }
         Assert.Fail($"Runs do chat {chatId} não estabilizaram em 90s.");
         return null!;
+    }
+
+
+    // Covers SPEC-20261225-context-window-coordinator RF-006/AC-05:
+    // run composta chain:{…} usa o modelo ativo na nota <context_usage>,
+    // não a referência composta persistida em run.Model.
+    [Test]
+    public async Task ContextUsage_Chain_UsaModeloAtivoNaJanela()
+    {
+        _emit = "file_read";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync("context_window:fake:window:tokens", 64_000L);
+        }
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarModeloAsync(
+            chat.Id, "chain:fake:window,fake:window",
+            new Dictionary<string, object> { ["max_tokens"] = 64_000 },
+            "builtin:file_read");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var body = _bodies.FirstOrDefault(b =>
+            b.Contains("\"model\":\"fake:window\"", StringComparison.Ordinal)
+            && b.Contains("context_usage", StringComparison.Ordinal));
+        Assert.That(body, Is.Not.Null, "request ao provider com context_usage não observada");
+        Assert.That(body, Does.Contain("of 1k tokens used"));
     }
 
     [Test]

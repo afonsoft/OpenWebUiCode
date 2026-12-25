@@ -145,7 +145,19 @@ builder.Services.AddScoped<ChatRunPipelineDeps>();
 builder.Services.AddScoped<ChatRunToolsDeps>();
 builder.Services.AddScoped<ChatRunLifecycleDeps>();
 builder.Services.AddScoped<ChatRunExecutor>();
-builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.CompactionDeps>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.Context.ContextWindowCoordinator>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.CompactionDeps>(sp =>
+    new OpenWebUI.Infrastructure.Services.CompactionDeps(
+        Native: sp.GetService<INativeContextCompactor>(),
+        Providers: sp.GetService<ProviderService>(),
+        Caps: sp.GetService<ModelCapabilityResolver>(),
+        Scopes: sp.GetService<IServiceScopeFactory>(),
+        Hooks: sp.GetService<LifecycleHookService>(),
+        Skills: sp.GetService<SkillDiscoveryService>(),
+        RemoteSkills: sp.GetService<RemoteSkillCatalog>(),
+        Overlay: sp.GetService<UserConfigOverlayService>(),
+        Policies: sp.GetService<PolicyService>(),
+        Window: sp.GetRequiredService<OpenWebUI.Infrastructure.Context.ContextWindowCoordinator>()));
 builder.Services.AddScoped<ContextCompactionService>();
 builder.Services.AddScoped<RunEventWriter>();
 // Seams internos de run (SPEC-20261021-harness-seams RF-A1/A2/A3):
