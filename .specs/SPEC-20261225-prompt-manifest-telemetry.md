@@ -146,14 +146,14 @@ The payload contract is internal/versioned (`version=1` for the manifest) and mu
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** identical contributors and request **when** enrichment runs repeatedly with diagnostics enabled **then** section hashes, ordering, fingerprints, counts, and estimates are identical and the enriched messages remain unchanged.
-- [ ] **Given** static and dynamic contributors **when** diagnostics are captured **then** the stable-prefix hash/chars and dynamic-suffix hash/chars match the exact final system blocks without exposing their text.
-- [ ] **Given** sensitive sentinel text in a contributor **when** diagnostics or manifest payloads are serialized **then** the sentinel is absent.
-- [ ] **Given** a provider step without usage/cache fields **when** step telemetry is built/emitted **then** outcome is `unknown` and cache token counts are not zero.
-- [ ] **Given** provider-reported cache read/write values **when** step telemetry is built/emitted **then** those exact integers appear under `cacheReadInputTokens`/`cacheCreationInputTokens` with outcome `reported`.
-- [ ] **Given** an over-budget shadow allocation **when** a run composes its prompt **then** manifest emission does not omit, truncate, reorder, or rewrite any provider-bound prompt content.
-- [ ] **Given** allocation metadata invalid for the shadow allocator **when** diagnostics are captured **then** the prompt still composes and budget status is unknown/unavailable rather than a fabricated success.
-- [ ] **Given** documentation in `docs/en` and `docs/pt` **when** docs guards run **then** bilingual parity and SPEC bookkeeping checks pass.
+- [x] **Given** identical contributors and request **when** enrichment runs repeatedly with diagnostics enabled **then** section hashes, ordering, fingerprints, counts, and estimates are identical and the enriched messages remain unchanged.
+- [x] **Given** static and dynamic contributors **when** diagnostics are captured **then** the stable-prefix hash/chars and dynamic-suffix hash/chars match the exact final system blocks without exposing their text.
+- [x] **Given** sensitive sentinel text in a contributor **when** diagnostics or manifest payloads are serialized **then** the sentinel is absent.
+- [x] **Given** a provider step without usage/cache fields **when** step telemetry is built/emitted **then** outcome is `unknown` and cache token counts are not zero.
+- [x] **Given** provider-reported cache read/write values **when** step telemetry is built/emitted **then** those exact integers appear under `cacheReadInputTokens`/`cacheCreationInputTokens` with outcome `reported`.
+- [x] **Given** an over-budget shadow allocation **when** a run composes its prompt **then** manifest emission does not omit, truncate, reorder, or rewrite any provider-bound prompt content.
+- [x] **Given** allocation metadata invalid for the shadow allocator **when** diagnostics are captured **then** the prompt still composes and budget status is unknown/unavailable rather than a fabricated success.
+- [x] **Given** documentation in `docs/en` and `docs/pt` **when** docs guards run **then** bilingual parity and SPEC bookkeeping checks pass.
 
 **Edge cases:**
 
@@ -168,10 +168,10 @@ The payload contract is internal/versioned (`version=1` for the manifest) and mu
 
 ## 7. Task Plan (agent execution)
 
-- [ ] **T1 — Red contract tests:** add failing tests for diagnostics shape, fingerprint determinism, no-content serialization, and cache payload unknown/reported mapping.
-- [ ] **T2 — Diagnostics pipeline:** implement content-safe diagnostics capture and fingerprinting without behavior change.
-- [ ] **T3 — Run events:** add `prompt_manifest` and per-step `prompt_cache_telemetry` emission.
-- [ ] **T4 — Integration/regression coverage:** cover exact reported cache values, unknown outcomes, invalid allocation metadata, and non-enforcement.
+- [x] **T1 — Red contract tests:** add failing tests for diagnostics shape, fingerprint determinism, no-content serialization, and cache payload unknown/reported mapping.
+- [x] **T2 — Diagnostics pipeline:** implement content-safe diagnostics capture and fingerprinting without behavior change.
+- [x] **T3 — Run events:** add `prompt_manifest` and per-step `prompt_cache_telemetry` emission.
+- [x] **T4 — Integration/regression coverage:** cover exact reported cache values, unknown outcomes, invalid allocation metadata, and non-enforcement.
 - [ ] **T5 — Docs/validation/PR:** update bilingual docs; run focused tests, regression tests, Release build, guards, QA/review; open PR and merge only when green; validate post-merge main before archival.
 
 **7.1 Validation strategy by type/stack**
