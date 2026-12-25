@@ -3,7 +3,6 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using OpenWebUI.Application.Contracts;
-using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -18,9 +17,7 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// de compactação. Acima de 80% o relatório embute um aviso — o modelo
 /// se auto-regula (resume/compacta) antes do overflow estourar.
 /// </summary>
-public sealed class ContextUsageBuiltinTool(
-    AppDbContext db, ConfigService config,
-    ContextWindowCoordinator? window = null)
+public sealed class ContextUsageBuiltinTool(AppDbContext db, ConfigService config)
     : IBuiltinChatTool
 {
     /// <inheritdoc />
@@ -122,23 +119,6 @@ public sealed class ContextUsageBuiltinTool(
                 ?? await config.GetAsync<long>(
                     "compaction:threshold_tokens", DefaultThresholdTokens, ct)),
             32_000, 256_000);
-        ContextWindowPlan? windowPlan = null;
-        if (window is not null)
-        {
-            // RequestJson é o request original: ausência de system/tools aqui não
-            // prova ausência real no prompt composto, então cai na reserva de
-            // compatibilidade do coordenador em vez de zero otimista.
-            var measurement = new ContextWindowMeasurement(
-                SystemPromptTokens: sections["system_prompt"] > 0
-                    ? ContextTokens.Estimate(sections["system_prompt"])
-                    : null,
-                ToolSchemaTokens: sections["tools"] > 0
-                    ? ContextTokens.Estimate(sections["tools"])
-                    : null);
-            windowPlan = await window.PlanAsync(model, measurement, ct);
-            maxTokens = Math.Min(
-                maxTokens, windowPlan.EffectiveHistoryBudgetTokens);
-        }
         var totalChars = sections.Values.Sum();
         var totalTokens = ContextTokens.Estimate(totalChars);
         var percentUsed = maxTokens > 0
@@ -152,14 +132,6 @@ public sealed class ContextUsageBuiltinTool(
             maxTokens,
             percentUsed,
             compactionThresholdTokens = maxTokens,
-            effectiveHistoryBudgetTokens =
-                windowPlan?.EffectiveHistoryBudgetTokens,
-            contextWindowTokens = windowPlan?.ContextWindowTokens,
-            systemPromptTokens = windowPlan?.SystemPromptTokens,
-            toolSchemaTokens = windowPlan?.ToolSchemaTokens,
-            outputReserveTokens = windowPlan?.OutputReserveTokens,
-            safetyMarginTokens = windowPlan?.SafetyMarginTokens,
-            modelWindowKnown = windowPlan?.ModelWindowKnown,
             sections = sections.Select(s => new
             {
                 name = s.Key,

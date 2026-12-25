@@ -339,10 +339,7 @@ raises an admin/model override. The existing three-tier compaction pipeline,
 summarizer, spawn/apply/hard-wait behavior, progressive overflow tail scaling,
 and `<context_usage>` mechanism remain intact. `<context_usage>` now displays
 the effective budget and resolves the active fallback model rather than a
-composite `chain:`/`fusion:`/`adaptive:` reference. The `context_usage`
-builtin report uses the same central plan as a lowering cap, falling back to
-compatibility reserves when the persisted original request does not yet prove
-the composed system prompt or announced tool schemas.
+composite `chain:`/`fusion:`/`adaptive:` reference.
 
 `compaction_spawned` events keep the existing `trigger` (`tokens` or
 `attachments`) and add numeric pressure metadata: effective budget, context

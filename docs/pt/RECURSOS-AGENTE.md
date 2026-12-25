@@ -343,9 +343,6 @@ três níveis, o summarizer, o comportamento de spawn/apply/hard-wait, a escala
 progressiva de tail no overflow e o mecanismo de `<context_usage>` continuam
 intactos. `<context_usage>` agora mostra o budget efetivo e resolve o modelo
 ativo do fallback em vez de uma referência composta `chain:`/`fusion:`/`adaptive:`.
-O relatório builtin `context_usage` usa o mesmo plano central como teto
-redutor, caindo nas reservas de compatibilidade quando o request original
-persistido ainda não prova o system prompt composto nem os schemas anunciados.
 
 Eventos `compaction_spawned` preservam o `trigger` existente (`tokens` ou
 `attachments`) e adicionam metadata numérica de pressão: budget efetivo, janela
