@@ -337,15 +337,25 @@ execution facts. Resolution is local-only, supports partial operator overrides
 in `models:execution-profiles`, and keeps provenance (`override`, `reported`,
 `catalog`, `inferred`, or `unknown`) without network probes. Serialized cache
 modes are `unknown`, `disabled`, `client-controlled`, and `provider-managed`;
-structured-output and reasoning fields are normalized metadata only in this
-slice and do not change provider negotiation.
+structured-output fields remain normalized metadata only. Reasoning effort is
+now behaviorally normalized before provider serialization.
 
-Only cache behavior is wired: `client-controlled` permits the existing
+Cache behavior remains wired: `client-controlled` permits the existing
 Anthropic cache markers, while `provider-managed`/`disabled` forbid them and
 also skip cache warming. If the mode remains `unknown`, the legacy OmniRoute
 URL substring heuristic remains only as a migration fallback. `model#variant`
 lookups use the base model id, and diagnostics do not copy credential-bearing
 URLs, API keys, prompts, payloads, or secrets.
+
+Canonical `reasoning_effort` is capability-aware: invalid, unknown, or
+unsupported values are omitted with safe debug telemetry; unsupported positive
+values degrade to the nearest lower supported level unless kv
+`models:reasoning-exact-only` is true. Serialization reuses existing native
+knobs (`reasoning_effort` for OpenAI-compatible providers, Anthropic thinking
+budgets, Gemini thinking budget/level, and Ollama `think`). The canonical
+baseline budgets are low/medium/high/xhigh/max = 1024/2048/4096/8192/16384
+tokens. Existing streaming separation of reasoning and final content is
+unchanged.
 
 ## 3. System prompt contributors — `ISystemPromptContributor`
 

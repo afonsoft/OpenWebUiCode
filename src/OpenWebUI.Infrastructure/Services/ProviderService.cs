@@ -699,14 +699,16 @@ public class ProviderService(
         }
     }
 
-    /// <summary>Ids de modelos de UMA conexão, cacheados por fingerprint.</summary>
-    private async Task<HashSet<string>> ConnModelIdsAsync(
+    /// <summary>Modelos de UMA conexão, cacheados por fingerprint com as
+    /// capabilities reportadas já disponíveis — reusar esse resultado evita
+    /// probes adicionais na normalização de execução.</summary>
+    private async Task<List<ModelInfo>> ConnModelsAsync(
         string kind, string fingerprint,
         Func<CancellationToken, Task<List<ModelInfo>>> fetch, CancellationToken ct)
     {
         var fp = Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes($"{kind}|{fingerprint}")));
-        var models = await cache.GetOrCreateAsync(
+        return await cache.GetOrCreateAsync(
             $"provider-conn-models:{fp}",
             async cancel => await fetch(cancel),
             new HybridCacheEntryOptions
@@ -716,8 +718,10 @@ public class ProviderService(
             },
             tags: ["providers"],
             cancellationToken: ct);
-        return models.Select(m => m.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
+
+    private static ModelInfo? MatchModel(IEnumerable<ModelInfo> models, string modelId) =>
+        models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Move índice to front.
@@ -743,60 +747,60 @@ public class ProviderService(
     /// frente da lista do tipo — a execução usa exatamente a conexão que
     /// declarou o modelo (conexões do usuário são consultadas primeiro).
     /// </summary>
-    private async Task<(string Provider, ConnectionsConfig Connections)>
+    private async Task<(string Provider, ConnectionsConfig Connections, IReadOnlyList<string>? Reported)>
         ResolveEffectiveProviderAsync(
             ChatCompletionRequest request, ConnectionsConfig merged, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(request.Connection))
         {
-            return (request.Connection, merged);
+            return (request.Connection, merged, null);
         }
         for (var i = 0; i < merged.OllamaBaseUrls.Count; i++)
         {
             var url = merged.OllamaBaseUrls[i];
-            var ids = await ConnModelIdsAsync("ollama", url,
+            var models = await ConnModelsAsync("ollama", url,
                 c => FetchOllamaModelsAsync(url, c), ct);
-            if (ids.Contains(request.Model))
+            if (MatchModel(models, request.Model) is { } model)
             {
                 return (ProviderTypes.Ollama, merged with
                 {
                     OllamaBaseUrls = MoveIndexToFront(merged.OllamaBaseUrls, i),
                     OllamaNames = MoveIndexToFrontOrNull(merged.OllamaNames, i),
-                });
+                }, model.Capabilities);
             }
         }
         for (var i = 0; i < merged.OpenAiBaseUrls.Count; i++)
         {
             var url = merged.OpenAiBaseUrls[i];
             var key = merged.OpenAiApiKeys.ElementAtOrDefault(i);
-            var ids = await ConnModelIdsAsync("openai", $"{url}|{key}",
+            var models = await ConnModelsAsync("openai", $"{url}|{key}",
                 c => FetchOpenAiModelsAsync(url, key, c), ct);
-            if (ids.Contains(request.Model))
+            if (MatchModel(models, request.Model) is { } model)
             {
                 return (ProviderTypes.OpenAi, merged with
                 {
                     OpenAiBaseUrls = MoveIndexToFront(merged.OpenAiBaseUrls, i),
                     OpenAiApiKeys = MoveIndexToFront(merged.OpenAiApiKeys, i),
                     OpenAiNames = MoveIndexToFrontOrNull(merged.OpenAiNames, i),
-                });
+                }, model.Capabilities);
             }
         }
         var typed = merged.ProvidersOrEmpty;
         for (var i = 0; i < typed.Count; i++)
         {
             var p = typed[i];
-            var ids = await ConnModelIdsAsync(p.Type, $"{p.BaseUrl}|{p.ApiKey}",
+            var models = await ConnModelsAsync(p.Type, $"{p.BaseUrl}|{p.ApiKey}",
                 c => FetchTypedModelsAsync(p, c), ct);
-            if (ids.Contains(request.Model))
+            if (MatchModel(models, request.Model) is { } model)
             {
                 return (p.Type, merged with
                 {
                     Providers = MoveIndexToFront(typed, i),
-                });
+                }, model.Capabilities);
             }
         }
         return (merged.OpenAiBaseUrls.Count > 0
-            ? ProviderTypes.OpenAi : ProviderTypes.Ollama, merged);
+            ? ProviderTypes.OpenAi : ProviderTypes.Ollama, merged, null);
     }
 
     /// <summary>Executa uma completion sem streaming e retorna o texto do assistant.</summary>
@@ -806,13 +810,14 @@ public class ProviderService(
     public async Task<string> CompleteAsync(
         ChatCompletionRequest request, string? userId = null, CancellationToken ct = default)
     {
-        var (provider, connections) = await ResolveEffectiveProviderAsync(
+        var (provider, connections, reported) = await ResolveEffectiveProviderAsync(
             request, await EffectiveConnectionsAsync(userId, ct), ct);
         await ThrowIfModelGateBlockedAsync(provider, request.Model, userId, ct);
         request = ApplyProviderOverlay(request, provider, connections);
         // SPEC-20261103-anthropic-messages-v2 RF-003: userId da run vira
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
+        request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
 
         return provider switch
         {
@@ -837,7 +842,7 @@ public class ProviderService(
         string? userId = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var (provider, connections) = await ResolveEffectiveProviderAsync(
+        var (provider, connections, reported) = await ResolveEffectiveProviderAsync(
             request, await EffectiveConnectionsAsync(userId, ct), ct);
         await ThrowIfModelGateBlockedAsync(provider, request.Model, userId, ct);
 
@@ -861,6 +866,7 @@ public class ProviderService(
         // SPEC-20261103-anthropic-messages-v2 RF-003: userId da run vira
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
+        request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
         var lines = provider switch
         {
             ProviderTypes.Ollama => StreamOllamaAsync(request, connections, ct),
@@ -887,13 +893,14 @@ public class ProviderService(
     public async Task<ProviderCompletion> CompleteWithToolsAsync(
         ChatCompletionRequest request, string? userId = null, CancellationToken ct = default)
     {
-        var (provider, connections) = await ResolveEffectiveProviderAsync(
+        var (provider, connections, reported) = await ResolveEffectiveProviderAsync(
             request, await EffectiveConnectionsAsync(userId, ct), ct);
         await ThrowIfModelGateBlockedAsync(provider, request.Model, userId, ct);
         request = ApplyProviderOverlay(request, provider, connections);
         // SPEC-20261103-anthropic-messages-v2 RF-003: userId da run vira
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
+        request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
         var payload = BuildPayload(request, stream: false, provider);
         JsonNode? json;
         bool openAi = provider == ProviderTypes.OpenAi;
@@ -1207,13 +1214,14 @@ public class ProviderService(
         string? userId = null,
         CancellationToken ct = default)
     {
-        var (provider, connections) = await ResolveEffectiveProviderAsync(
+        var (provider, connections, reported) = await ResolveEffectiveProviderAsync(
             request, await EffectiveConnectionsAsync(userId, ct), ct);
         await ThrowIfModelGateBlockedAsync(provider, request.Model, userId, ct);
         request = ApplyProviderOverlay(request, provider, connections);
         // SPEC-20261103-anthropic-messages-v2 RF-003: userId da run vira
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
+        request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
         var payload = BuildPayload(request, stream: true, provider);
 
         try
@@ -2331,6 +2339,8 @@ public class ProviderService(
     private const string UsageKey = "usage";
     private const string ParametersKey = "parameters";
     private const string ThinkingBudgetKey = "thinking_budget";
+    private const string ReasoningEffortKey = "reasoning_effort";
+    private const string ReasoningExactOnlyKey = "models:reasoning-exact-only";
     private const string ResultKey = "result";
     private const string ThoughtKey = "thought";
     private const string InteractionsApiKey = "interactions_api";
@@ -2686,6 +2696,13 @@ public class ProviderService(
                 // variant settings ou connection settings → Params).
                 case ThinkingBudgetKey:
                     ApplyThinkingBudget(payload, value);
+                    break;
+                case ReasoningEffortKey:
+                    if (ReasoningEffortPolicy.TryParse(Str(ToJsonNode(value)), out var effort)
+                        && effort != ReasoningEffort.None)
+                    {
+                        ApplyThinkingBudget(payload, CanonicalThinkingBudget(effort));
+                    }
                     break;
                 case "stop":
                     payload["stop_sequences"] = value is string s
@@ -3706,6 +3723,15 @@ public class ProviderService(
                         };
                     }
                     break;
+                case ReasoningEffortKey:
+                    if (ReasoningEffortPolicy.TryParse(Str(ToJsonNode(value)), out var effort))
+                    {
+                        config["thinkingConfig"] = new JsonObject
+                        {
+                            ["thinkingBudget"] = CanonicalThinkingBudget(effort),
+                        };
+                    }
+                    break;
             }
         }
         return config;
@@ -4502,6 +4528,19 @@ public class ProviderService(
                         config[ThinkingBudgetKey] = tb;
                     }
                     break;
+                case ReasoningEffortKey:
+                    if (ReasoningEffortPolicy.TryParse(Str(ToJsonNode(value)), out var effort))
+                    {
+                        if (effort == ReasoningEffort.None)
+                        {
+                            config[ThinkingBudgetKey] = 0;
+                        }
+                        else
+                        {
+                            config["thinking_level"] = ReasoningEffortPolicy.Canonical(effort);
+                        }
+                    }
+                    break;
                 case "thinking_level":
                     if (Str(ToJsonNode(value)) is { Length: > 0 } level)
                     {
@@ -5063,6 +5102,61 @@ public class ProviderService(
     }
 
     /// <summary>
+    /// Normaliza <c>reasoning_effort</c> contra o perfil de execução antes de
+    /// qualquer serializador de provider. Decisões inválidas/desconhecidas
+    /// removem o controle canônico; degradação registra apenas metadata segura.
+    /// </summary>
+    private async Task<ChatCompletionRequest> NormalizeReasoningEffortAsync(
+        ChatCompletionRequest request, string provider, IReadOnlyList<string>? reported,
+        CancellationToken ct)
+    {
+        if (executionProfiles is null
+            || request.Params is null
+            || !request.Params.TryGetValue(ReasoningEffortKey, out var raw))
+        {
+            return request;
+        }
+
+        var (baseModel, _) = ModelVariantService.Split(request.Model);
+        var profile = await executionProfiles.ResolveAsync(
+            provider, baseModel, reported, ct, connectionId: provider);
+        var exactOnly = await config.GetAsync(ReasoningExactOnlyKey, false, ct);
+        var decision = ReasoningEffortPolicy.Normalize(
+            Str(ParamToJsonNode(raw)), profile, exactOnly);
+        if (decision.Status != ReasoningEffortDecisionStatus.Exact)
+        {
+            logger.LogDebug(
+                "reasoning_effort_decision status={Status} provider={Provider} model={Model} requested={Requested} effective={Effective} source={Source} reason={Reason}",
+                decision.Status.ToString().ToLowerInvariant(), provider, baseModel,
+                decision.Requested.HasValue ? ReasoningEffortPolicy.Canonical(decision.Requested.Value) : "invalid",
+                decision.CanonicalValue ?? "omitted", profile.CapabilitySource, decision.Reason);
+        }
+
+        var normalized = new Dictionary<string, object>(request.Params);
+        normalized.Remove(ReasoningEffortKey);
+        normalized.Remove(ThinkingBudgetKey);
+        normalized.Remove("thinking_level");
+        normalized.Remove("think");
+        if (decision.Effective.HasValue)
+        {
+            normalized[ReasoningEffortKey] = decision.CanonicalValue!;
+        }
+        return request with { Params = normalized };
+    }
+
+    /// <summary>Budget canônico da gateway para serializers que só expõem
+    /// budget numérico de thinking; clamps nativos continuam aplicando depois.</summary>
+    private static int CanonicalThinkingBudget(ReasoningEffort effort) => effort switch
+    {
+        ReasoningEffort.Low => 1024,
+        ReasoningEffort.Medium => 2048,
+        ReasoningEffort.High => 4096,
+        ReasoningEffort.XHigh => 8192,
+        ReasoningEffort.Max => 16384,
+        _ => 0,
+    };
+
+    /// <summary>
     /// Monta o payload chat-completions. <paramref name="provider"/> decide o
     /// formato das imagens (SPEC-20261013-chat-media-attachments RF-006):
     /// Ollama recebe <c>images: [base64]</c> ao lado do content string;
@@ -5098,6 +5192,14 @@ public class ProviderService(
         {
             foreach (var (key, value) in request.Params)
             {
+                if (key == ReasoningEffortKey && provider == ProviderTypes.Ollama)
+                {
+                    if (ReasoningEffortPolicy.TryParse(Str(ParamToJsonNode(value)), out var effort))
+                    {
+                        payload["think"] = effort != ReasoningEffort.None;
+                    }
+                    continue;
+                }
                 payload[key] = ParamToJsonNode(value);
             }
         }

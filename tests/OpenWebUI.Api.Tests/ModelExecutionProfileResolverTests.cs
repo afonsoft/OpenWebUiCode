@@ -118,6 +118,22 @@ public sealed class ModelExecutionProfileResolverTests
         });
     }
 
+
+    // Covers SPEC-20261225-reasoning-baseline RF-002: quando o provider
+    // reporta uma lista de capabilities sem `thinking`, essa camada mais alta
+    // também limpa o reasoning inferido pelo catálogo — ausência reportada
+    // não pode virar suporte fabricado.
+    [Test]
+    public async Task Resolve_ReportadoSemThinking_LimpaReasoningDoCatalogo()
+    {
+        var (resolver, _) = await NewResolverAsync();
+
+        var profile = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: ["tools"], CancellationToken.None);
+
+        Assert.That(profile.ReasoningEfforts, Is.Empty);
+    }
+
     // Covers RF-002/AC-07: enum inválido do override não vira verdade
     // autoritativa; sem camada inferior de cache o modo permanece unknown.
     [Test]
@@ -195,6 +211,68 @@ public sealed class ModelExecutionProfileResolverTests
         Assert.That(
             ModelExecutionProfileResolver.AllowsLocalCache(profile, legacyGatewayManaged),
             Is.EqualTo(expected));
+    }
+
+
+    // Covers SPEC-20261225-reasoning-baseline RF-002/AC-10: capability
+    // `thinking` sem níveis explícitos implica só baseline conservador low,
+    // nunca xhigh/max fabricados.
+    [Test]
+    public async Task Resolve_ReportedThinking_ImplicaApenasLowConservador()
+    {
+        var (resolver, _) = await NewResolverAsync();
+
+        var profile = await resolver.ResolveAsync(
+            "custom", "modelo-thinking", reported: ["thinking"], CancellationToken.None);
+
+        Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(new[] { ReasoningEffort.Low }));
+    }
+
+    // Covers SPEC-20261225-reasoning-baseline RF-002: famílias thinking
+    // curadas trazem níveis conservadores explícitos do catálogo.
+    [Test]
+    public async Task Resolve_CatalogoThinkingCarregaNiveisConservadores()
+    {
+        var (resolver, _) = await NewResolverAsync();
+
+        var openAi = await resolver.ResolveAsync(
+            "openai", "gpt-5-mini", reported: null, CancellationToken.None);
+        var anthropic = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
+        var gemini = await resolver.ResolveAsync(
+            "google", "gemini-2.5-flash", reported: null, CancellationToken.None);
+        var ollama = await resolver.ResolveAsync(
+            "ollama", "qwen3:8b", reported: null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(openAi.ReasoningEfforts, Is.EquivalentTo(
+                new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High }));
+            Assert.That(anthropic.ReasoningEfforts, Is.EquivalentTo(
+                new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High }));
+            Assert.That(gemini.ReasoningEfforts, Is.EquivalentTo(
+                new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High }));
+            Assert.That(ollama.ReasoningEfforts, Is.EquivalentTo(new[] { ReasoningEffort.Low }));
+        });
+    }
+
+    // Covers SPEC-20261225-reasoning-baseline RF-002: override explícito de
+    // reasoning continua vencendo a inferência conservadora de `thinking`.
+    [Test]
+    public async Task Resolve_OverrideReasoning_VenceThinkingInferido()
+    {
+        var (resolver, config) = await NewResolverAsync();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["openai:gpt-5-mini"] = Entry("""{"reasoningEfforts":["low","medium","high","xhigh"]}"""),
+            });
+
+        var profile = await resolver.ResolveAsync(
+            "openai", "gpt-5-mini", reported: null, CancellationToken.None);
+
+        Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(
+            new[] { ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High, ReasoningEffort.XHigh }));
     }
 
     // Covers RF-002: reasoning/structured parseados no override usam a forma
