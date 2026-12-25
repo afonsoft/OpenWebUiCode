@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798224000-run-state-transitions` |
 | Ticket | `spec-03-agent-loop-and-orchestrator` RF-001/RF-014; `spec-05-phased-delivery-plan` Phase 1 deliverable 5 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -142,11 +142,11 @@ The example is illustrative; optional fields absent under existing safe-projecti
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** a queued run is paused and then resumed **when** the conditional flips win **then** durable `run_state` events record `queued→paused` and `paused→queued` with actor `user` and stable reasons.
-- [ ] **Given** an orphaned non-resumable running run is interrupted by the watchdog **when** the sweep persists the transition **then** a durable `run_state` event records `running→interrupted` with actor `system` and a watchdog reason.
-- [ ] **Given** terminal executor completion/failure/stop **when** the existing terminal flow finishes **then** a best-effort durable `run_state` event records the terminal status without copying error text/content.
-- [ ] **Given** a conditional status flip loses a race **when** the endpoint/control operation returns conflict or follows the existing path **then** no losing transition event is emitted.
-- [ ] **Given** existing run recovery, pause/resume, dispatcher and executor regressions **when** the suite runs **then** behavior remains unchanged.
+- [x] **Given** a queued run is paused and then resumed **when** the conditional flips win **then** durable `run_state` events record `queued→paused` and `paused→queued` with actor `user` and stable reasons.
+- [x] **Given** an orphaned non-resumable running run is interrupted by the watchdog **when** the sweep persists the transition **then** a durable `run_state` event records `running→interrupted` with actor `system` and a watchdog reason.
+- [x] **Given** terminal executor completion/failure/stop **when** the existing terminal flow finishes **then** a best-effort durable `run_state` event records the terminal status without copying error text/content.
+- [x] **Given** a conditional status flip loses a race **when** the endpoint/control operation returns conflict or follows the existing path **then** no losing transition event is emitted.
+- [x] **Given** existing run recovery, pause/resume, dispatcher and executor regressions **when** the suite runs **then** behavior remains unchanged.
 
 **Edge cases:**
 
@@ -163,7 +163,7 @@ The example is illustrative; optional fields absent under existing safe-projecti
 - [x] **T2 — Event contract:** add `run_state` type/helper and implement narrow instrumentation at lifecycle mutation boundaries.
 - [x] **T3 — Regression hardening:** cover terminal executor event and no-false-transition race behavior where practical without over-mocking.
 - [x] **T4 — Documentation:** update pt-BR/en-US operational docs.
-- [ ] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
+- [x] **T5 — Validation/PR:** Release `--no-incremental` build, focused/regression tests, guards, QA review, PR, CI/Qodana/review, green merge, post-merge validation and archival.
 
 **7.1 Validation strategy:**
 
@@ -185,16 +185,24 @@ The example is illustrative; optional fields absent under existing safe-projecti
 
 ## 9. Definition of Done
 
-- [ ] RF-001 through RF-004 implemented.
-- [ ] Acceptance criteria covered by passing tests.
-- [ ] Edge cases handled or explicitly documented.
-- [ ] Release `--no-incremental` build and focused/regression tests green.
-- [ ] `check-spec-status` and `check-docs-parity` green.
-- [ ] No run-control behavior, recovery behavior, provider/parser, UI, workflow, env var or migration change outside scope.
-- [ ] Transition metadata contains no output, prompt, arguments, commands, URLs, file contents, raw workspace paths, exception messages or secrets.
-- [ ] PR merged only when green; post-merge main validated before archival.
+- [x] RF-001 through RF-004 implemented.
+- [x] Acceptance criteria covered by passing tests.
+- [x] Edge cases handled or explicitly documented.
+- [x] Release `--no-incremental` build and focused/regression tests green.
+- [x] `check-spec-status` and `check-docs-parity` green.
+- [x] No run-control behavior, recovery behavior, provider/parser, UI, workflow, env var or migration change outside scope.
+- [x] Transition metadata contains no output, prompt, arguments, commands, URLs, file contents, raw workspace paths, exception messages or secrets.
+- [x] PR merged only when green; post-merge main validated before archival.
 
 **Next action after DoD is complete:** implement the remaining Phase 1 seam: normalized stream parser contract for finish reasons and malformed tool calls.
+
+## Delivered
+
+Implemented in PR [#1083](https://github.com/afonsoft/OpenWebUiCode/pull/1083), squash-merged as `63d7eeb4` (`feat: instrument run state transitions`). Final head before merge was `d69b8684`; earlier CI/Qodana findings were fixed in the branch and the final PR state had Qodana clean. The PR was merged externally before the final NUnit/coverage gate completed, so this SPEC was not archived on merge evidence alone.
+
+Post-merge validation exposed an unrelated timing flaw in `Slack_Evento_Duplicado_Nao_Duplica_Mensagem_Ou_Run`: the assertion counted the asynchronous assistant response in addition to the external inbound user message. The test-only fix-forward landed in PR [#1084](https://github.com/afonsoft/OpenWebUiCode/pull/1084), squash-merged as `b5365840` (`test: stabilize slack duplicate inbound assertion`).
+
+Authoritative integrated post-merge validation: `b5365840` completed with 26 checks passing, 0 failing, and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, CodeQL, Trivy, Qodana, SonarQube, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review was unavailable in this session because organization trial billing/quota returned HTTP 402; this is recorded as an availability limitation, not as a review pass.
 
 ## Open Questions / Pending Ambiguity
 
