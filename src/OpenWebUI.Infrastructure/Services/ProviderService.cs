@@ -818,6 +818,8 @@ public class ProviderService(
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
         request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
+        request = await NormalizeStructuredOutputAsync(
+            request, provider, reported, connections, ct);
 
         return provider switch
         {
@@ -867,6 +869,8 @@ public class ProviderService(
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
         request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
+        request = await NormalizeStructuredOutputAsync(
+            request, provider, reported, connections, ct);
         var lines = provider switch
         {
             ProviderTypes.Ollama => StreamOllamaAsync(request, connections, ct),
@@ -901,6 +905,8 @@ public class ProviderService(
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
         request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
+        request = await NormalizeStructuredOutputAsync(
+            request, provider, reported, connections, ct);
         var payload = BuildPayload(request, stream: false, provider);
         JsonNode? json;
         bool openAi = provider == ProviderTypes.OpenAi;
@@ -1222,6 +1228,8 @@ public class ProviderService(
         // metadata.user_id na Messages API (só o builder Anthropic lê).
         request = request with { UserId = userId };
         request = await NormalizeReasoningEffortAsync(request, provider, reported, ct);
+        request = await NormalizeStructuredOutputAsync(
+            request, provider, reported, connections, ct);
         var payload = BuildPayload(request, stream: true, provider);
 
         try
@@ -2332,6 +2340,7 @@ public class ProviderService(
     // ---------------- Anthropic (Messages API) ----------------
 
     private const string AnthropicVersion = "2023-06-01";
+    private const string AnthropicStructuredOutputVersion = "2026-10-21";
     private const string ContentKey = "content";
     private const string MessageKey = "message";
     private const string ErrorKey = "error";
@@ -2399,7 +2408,10 @@ public class ProviderService(
         {
             httpRequest.Headers.Add("x-api-key", connection.ApiKey);
         }
-        httpRequest.Headers.Add("anthropic-version", AnthropicVersion);
+        httpRequest.Headers.Add("anthropic-version",
+            payload["output_config"] is null
+                ? AnthropicVersion
+                : AnthropicStructuredOutputVersion);
         if (request is not null)
         {
             ApplyExtraHeaders(httpRequest, request);
@@ -2465,6 +2477,7 @@ public class ProviderService(
         {
             ModelVariantService.DeepMerge(payload, overlay);
         }
+        StructuredOutputWireFormatter.Apply(payload, request, ProviderTypes.Anthropic);
 
         return payload;
     }
@@ -3423,6 +3436,7 @@ public class ProviderService(
                 payload["generationConfig"] = config;
             }
         }
+        StructuredOutputWireFormatter.Apply(payload, request, ProviderTypes.Google);
 
         return payload;
     }
@@ -4330,6 +4344,8 @@ public class ProviderService(
                 payload["generation_config"] = config;
             }
         }
+        StructuredOutputWireFormatter.Apply(
+            payload, request, ProviderTypes.Google, googleInteractions: true);
         return payload;
     }
 
@@ -5101,6 +5117,82 @@ public class ProviderService(
         });
     }
 
+    /// <summary>Resolve a negociação structured-output do request efetivo sem executar completion.</summary>
+    /// <param name="request">Requisição já enriquecida, com os campos internos JSON-ignored preenchidos.</param>
+    /// <param name="userId">Usuário da requisição — resolve chaves BYOK quando habilitadas.</param>
+    /// <param name="ct">Token de cancelamento.</param>
+    public async Task<StructuredOutputNegotiation> NegotiateStructuredOutputAsync(
+        ChatCompletionRequest request, string? userId = null, CancellationToken ct = default)
+    {
+        var (provider, connections, reported) = await ResolveEffectiveProviderAsync(
+            request, await EffectiveConnectionsAsync(userId, ct), ct);
+        request = ApplyProviderOverlay(request, provider, connections);
+        return await ResolveStructuredOutputNegotiationAsync(
+            request, provider, reported, connections, ct);
+    }
+
+    /// <summary>Aplica a decisão structured-output ao request interno.</summary>
+    private async Task<ChatCompletionRequest> NormalizeStructuredOutputAsync(
+        ChatCompletionRequest request, string provider, IReadOnlyList<string>? reported,
+        ConnectionsConfig connections, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.StructuredOutputSchemaJson))
+        {
+            return request;
+        }
+        var decision = await ResolveStructuredOutputNegotiationAsync(
+            request, provider, reported, connections, ct);
+        return request with { StructuredOutputExecutionMode = decision.ExecutionMode };
+    }
+
+    /// <summary>Resolve perfil/compatibilidade structured-output com telemetria segura.</summary>
+    private async Task<StructuredOutputNegotiation> ResolveStructuredOutputNegotiationAsync(
+        ChatCompletionRequest request, string provider, IReadOnlyList<string>? reported,
+        ConnectionsConfig connections, CancellationToken ct)
+    {
+        var (baseModel, _) = ModelVariantService.Split(request.Model);
+        if (executionProfiles is null)
+        {
+            return new StructuredOutputNegotiation(
+                null, StructuredOutputNegotiationPolicy.ProviderModeLocalFallback,
+                "unsupported_capability", "unavailable");
+        }
+        var profile = await executionProfiles.ResolveAsync(
+            provider, baseModel, reported, ct, connectionId: provider);
+        var transportAvailable = StructuredOutputTransportAvailable(
+            provider, baseModel, connections);
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            request.StructuredOutputSchemaJson, provider, profile.StructuredOutput,
+            profile.StructuredOutputSource, transportAvailable);
+        if (decision.ExecutionMode is null
+            || decision.ExecutionMode != profile.StructuredOutput)
+        {
+            logger.LogDebug(
+                "structured_output_negotiation provider={Provider} model={Model} mode={Mode} reason={Reason} source={Source}",
+                provider, baseModel, decision.ProviderMode, decision.Reason,
+                decision.CapabilitySource);
+        }
+        return decision;
+    }
+
+    /// <summary>Ollama Cloud não suporta structured output; servidor local segue elegível.</summary>
+    private static bool StructuredOutputTransportAvailable(
+        string provider, string baseModel, ConnectionsConfig connections)
+    {
+        if (provider != ProviderTypes.Ollama)
+        {
+            return true;
+        }
+        if (baseModel.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        var baseUrl = FirstBaseUrl(connections);
+        return !Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
+            || (!uri.Host.Equals("ollama.com", StringComparison.OrdinalIgnoreCase)
+                && !uri.Host.EndsWith(".ollama.com", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>
     /// Normaliza <c>reasoning_effort</c> contra o perfil de execução antes de
     /// qualquer serializador de provider. Decisões inválidas/desconhecidas
@@ -5210,6 +5302,7 @@ public class ProviderService(
         {
             ModelVariantService.DeepMerge(payload, overlay);
         }
+        StructuredOutputWireFormatter.Apply(payload, request, provider);
 
         return payload;
     }

@@ -309,6 +309,48 @@ public sealed class ModelExecutionProfileResolverTests
         });
     }
 
+    // Covers SPEC-20261225-structured-output-negotiation RF-003: catálogo
+    // conservador distingue schema nativo, JSON object fraco e ausência
+    // desconhecida (sem inventar suporte em o1-preview).
+    [Test]
+    public async Task Resolve_CatalogoStructuredOutput_CarregaModosConservadores()
+    {
+        var (resolver, _) = await NewResolverAsync();
+
+        var gpt5 = await resolver.ResolveAsync(
+            "openai", "gpt-5-mini", reported: null, CancellationToken.None);
+        var turbo = await resolver.ResolveAsync(
+            "openai", "gpt-4-turbo", reported: null, CancellationToken.None);
+        var legado = await resolver.ResolveAsync(
+            "openai", "gpt-3.5-turbo", reported: null, CancellationToken.None);
+        var preview = await resolver.ResolveAsync(
+            "openai", "o1-preview", reported: null, CancellationToken.None);
+        var anthropic = await resolver.ResolveAsync(
+            "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
+        var gemini = await resolver.ResolveAsync(
+            "google", "gemini-2.5-flash", reported: null, CancellationToken.None);
+        var ollama = await resolver.ResolveAsync(
+            "ollama", "qwen3:8b", reported: null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gpt5.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+            Assert.That(turbo.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(legado.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(preview.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.Unsupported));
+            Assert.That(anthropic.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+            Assert.That(gemini.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+            Assert.That(ollama.StructuredOutput,
+                Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+        });
+    }
+
     // Covers RF-001: contrato serializado usa strings kebab-case estáveis,
     // não ordinais nem nomes PascalCase do CLR.
     [Test]
@@ -329,6 +371,7 @@ public sealed class ModelExecutionProfileResolverTests
             Assert.That(json, Does.Contain("\"structuredOutput\":\"provider-native-json-schema\""));
             Assert.That(json, Does.Contain("\"xhigh\""));
             Assert.That(json, Does.Not.Contain("ClientControlled"));
+            Assert.That(json, Does.Not.Contain("structuredOutputSource"));
         });
     }
 

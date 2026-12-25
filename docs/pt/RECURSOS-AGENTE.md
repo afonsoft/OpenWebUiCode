@@ -47,8 +47,9 @@ O hardening recente focou o loop interno de codificação, e não apenas a adiç
   `outputSchema`/`schemaMode` opcionais; respostas válidas emitem `structured_output`
   adjacente ao terminal, respostas inválidas best-effort emitem
   `structured_output_error` e o modo `strict` executa no máximo uma correção silenciosa
-  sem tools. Esta fatia usa validação local explícita (`providerMode=local_fallback`),
-  não negociação nativa de `response_format` do provider; veja
+  sem tools. Schemas compatíveis agora negociam controles nativos documentados de
+  schema/objeto quando disponíveis, enquanto validação local continua autoritativa e
+  casos incompatíveis/sem suporte degradam honestamente para `local_fallback`; veja
   [ADE/Harness](ADE-HARNESS.md#24-structured-output-em-nível-de-run).
 - **Otimização de tokens** — o RTK reescreve comandos `shell_exec` suportados depois do
   gate de aprovação/risco, e o Caveman comprime saídas grandes de shell em foreground/background
@@ -385,9 +386,10 @@ fronteira são strings kebab-case: `promptCacheMode` é `unknown`, `disabled`,
 `provider-native-json-schema`, `provider-native-json-object` ou
 `local-validation-only`; `reasoningEfforts` usa `none`, `low`, `medium`,
 `high`, `xhigh` e `max`. Limites nullable de contexto/saída permanecem null
-quando desconhecidos; zero nunca é fabricado. Os campos de structured output
-permanecem metadata para negociação futura. Reasoning effort agora é
-normalizado comportamentalmente por este perfil.
+quando desconhecidos; zero nunca é fabricado. O modo de structured output agora
+dirige a negociação conservadora provider-native, com validação local como
+validador final. Reasoning effort agora é normalizado comportamentalmente por
+este perfil.
 
 Overrides do operador ficam no kv `models:execution-profiles` e podem ser
 parciais. Chaves aceitam `{provider}:{modelId}` exato, `modelId` bare exato e

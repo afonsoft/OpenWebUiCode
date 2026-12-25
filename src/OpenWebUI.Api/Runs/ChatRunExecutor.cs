@@ -1385,6 +1385,8 @@ public sealed class ChatRunExecutor(
         {
             requestForEnrich = requestForEnrich with
             {
+                StructuredOutputSchemaJson = outputContract.SchemaJson,
+                StructuredOutputSchemaMode = outputContract.Mode,
                 Messages = [new ChatCompletionMessage(
                     RoleSystem,
                     StructuredOutput.BuildPromptContract(outputContract.SchemaJson)),
@@ -2244,6 +2246,8 @@ public sealed class ChatRunExecutor(
         }
 
         var original = ReasoningMarkupFilter.Strip(state.Content.ToString());
+        var negotiation = await ResolveStructuredOutputNegotiationSafelyAsync(
+            run, effective, ct);
         var validation = StructuredOutput.Validate(original, contract.SchemaJson);
         var corrected = false;
         string? validationError = validation.Error;
@@ -2300,7 +2304,9 @@ public sealed class ChatRunExecutor(
                     valid = true,
                     schemaMode = contract.Mode,
                     validationMode = "local",
-                    providerMode = "local_fallback",
+                    providerMode = negotiation.ProviderMode,
+                    negotiationReason = negotiation.Reason,
+                    capabilitySource = negotiation.CapabilitySource,
                     corrected,
                     output = validation.Output,
                 }, ct);
@@ -2316,11 +2322,33 @@ public sealed class ChatRunExecutor(
                 valid = false,
                 schemaMode = contract.Mode,
                 validationMode = "local",
-                providerMode = "local_fallback",
+                providerMode = negotiation.ProviderMode,
+                negotiationReason = negotiation.Reason,
+                capabilitySource = negotiation.CapabilitySource,
                 corrected,
                 error = errorCode,
                 validationError,
             }, ct);
+    }
+
+    /// <summary>Resolve negociação sem transformar falha de metadados em falha da run.</summary>
+    private async Task<StructuredOutputNegotiation> ResolveStructuredOutputNegotiationSafelyAsync(
+        ChatRun run, ChatCompletionRequest effective, CancellationToken ct)
+    {
+        try
+        {
+            return await providers.NegotiateStructuredOutputAsync(
+                effective, run.UserId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex,
+                "Run {RunId}: structured-output negotiation metadata unavailable; using local fallback.",
+                run.Id);
+            return new StructuredOutputNegotiation(
+                null, StructuredOutputNegotiationPolicy.ProviderModeLocalFallback,
+                "negotiation_unavailable", "unavailable");
+        }
     }
 
     /// <summary>Publica o mesmo payload estruturado no log durável e no SSE vivo.</summary>

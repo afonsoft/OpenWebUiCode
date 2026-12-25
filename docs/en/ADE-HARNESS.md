@@ -311,24 +311,68 @@ user message or run is mutated. Runs without a schema keep the legacy prose
 path unchanged.
 
 When a contract is accepted, the executor adds a hidden internal system
-instruction to the effective provider request; the persisted user message is
-not rewritten. Validation uses the existing bounded local JSON-schema subset:
-provider-native `response_format` negotiation is not implemented in this
-slice, so diagnostics explicitly report `validationMode=local` and
-`providerMode=local_fallback`.
+instruction and JSON-ignored internal execution fields to the effective
+provider request; the persisted user message is not rewritten. Provider
+negotiation runs after connection/model resolution and variant/body overlays.
+A compatible schema can be enforced natively as follows:
 
-A valid final answer is emitted as terminal-adjacent durable/live
-`structured_output` before the terminal run status/done, with the parsed
-`output`, `schemaMode`, and `corrected`; the normal final content remains the
-raw model answer. In `strict` mode an invalid first answer triggers at most
-one silent non-streaming corrective completion inside the same run, with no
-tools announced or executed and no repeated tool side effects. A valid
-correction becomes the final answer and reports `corrected=true`. If the first
-answer remains invalid in `permissive` mode, or strict correction still does
-not validate, the run still completes as prose and emits
-`structured_output_error` instead of failing the whole run. Error payloads
-carry only bounded structural validation diagnostics and never copy the prose
-answer, prompts, tool arguments, commands, URLs, or secrets.
+- OpenAI-compatible chat completions: schema mode emits
+  `response_format.type="json_schema"` with fixed name `run_output` and
+  `strict=true`; object mode emits `{"type":"json_object"}`.
+- Anthropic Messages: schema mode emits `output_config.format` with
+  `type="json_schema"` and the schema, using the documented newer
+  `anthropic-version` only for structured requests; object mode is unsupported.
+- Gemini generateContent: schema mode emits
+  `generationConfig.responseMimeType="application/json"` plus `responseSchema`;
+  object mode emits only the JSON MIME type. Gemini Interactions uses the
+  documented top-level `response_format` object and omits `schema` in object mode.
+- Ollama native chat: schema mode passes the schema object in `format`; object
+  mode passes `format="json"`. Direct hosted `ollama.com` connections and
+  `:cloud` model ids are transport exceptions and degrade locally.
+
+Schema mode is conservative: the root must be an object, unsupported features
+such as `oneOf`, `nullable`, `default`, examples, object-valued
+`additionalProperties`, non-object roots, or provider-incompatible closedness
+requirements degrade explicitly. JSON-object mode is weaker: it only asks the
+provider for JSON and is reported separately from schema mode. A run contract
+wins over conflicting manually supplied `response_format`/`format`, Gemini
+response fields, Anthropic `output_config`, and overlays; without a run
+contract existing passthrough behavior is unchanged.
+
+Capability is resolved through `ModelExecutionProfileResolver`: operator kv
+`models:execution-profiles` wins, then already available provider-reported
+facts, the curated embedded catalog, conservative inference, and unknown. The
+catalog is intentionally narrow: current OpenAI schema families, older OpenAI
+JSON-object families, Anthropic Claude families, Gemini families, and local
+Ollama families are annotated only as documented in this slice; unknown or
+unsupported absence means local fallback. Operators can narrow or broaden a
+model explicitly, for example
+`"ollama:qwen3*":{"structuredOutput":"provider-native-json-object"}` or
+`"proxy:*":{"structuredOutput":"local-validation-only"}`. `capabilitySource`
+names the layer that contributed the structured-output mode specifically;
+unrelated reported facts do not relabel catalog/override provenance. No live
+probe is performed.
+
+Local validation remains authoritative in every mode. Valid final answers are
+emitted as terminal-adjacent durable/live `structured_output` before terminal
+status/done, with parsed `output`, `schemaMode`, and `corrected`; normal final
+content remains the raw model answer. Event metadata keeps
+`validationMode="local"` and reports one exact `providerMode` value:
+`provider_native_json_schema`, `provider_native_json_object`, or
+`local_fallback`, plus safe structural `negotiationReason` and
+`capabilitySource`. Schema JSON, prompts, output text, provider payloads,
+credentials, URLs, and user content are never copied into those fields.
+
+In `strict` mode an invalid first answer triggers at most one silent
+non-streaming corrective completion inside the same run, with no tools
+announced or executed and no repeated tool side effects. The correction request
+preserves the internal structured-output fields, so native enforcement applies
+there too when supported. A valid correction becomes the final answer and
+reports `corrected=true`. If the first answer remains invalid in `permissive`
+mode, or strict correction still does not validate, the run still completes as
+prose and emits `structured_output_error` instead of failing the whole run.
+Error payloads carry only bounded structural validation diagnostics and never
+copy the prose answer, prompts, tool arguments, commands, URLs, or secrets.
 
 ## 2.5 Model execution profiles and cache mode
 
@@ -337,8 +381,9 @@ execution facts. Resolution is local-only, supports partial operator overrides
 in `models:execution-profiles`, and keeps provenance (`override`, `reported`,
 `catalog`, `inferred`, or `unknown`) without network probes. Serialized cache
 modes are `unknown`, `disabled`, `client-controlled`, and `provider-managed`;
-structured-output fields remain normalized metadata only. Reasoning effort is
-now behaviorally normalized before provider serialization.
+structured-output modes now drive conservative provider-native negotiation,
+with local validation still authoritative. Reasoning effort is now
+behaviorally normalized before provider serialization.
 
 Cache behavior remains wired: `client-controlled` permits the existing
 Anthropic cache markers, while `provider-managed`/`disabled` forbid them and

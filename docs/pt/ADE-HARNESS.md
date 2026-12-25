@@ -316,25 +316,69 @@ mutar a mensagem do usuário ou a run. Runs sem schema mantêm inalterado o
 caminho legado de prosa.
 
 Quando um contrato é aceito, o executor adiciona uma instrução interna oculta
-de system no request efetivo do provider; a mensagem persistida do usuário
-não é reescrita. A validação usa o subset local bounded de JSON Schema já
-existente: negociação nativa de `response_format` do provider não está
-implementada nesta fatia, então diagnostics reportam explicitamente
-`validationMode=local` e `providerMode=local_fallback`.
+de system e campos internos de execução ignorados pelo JSON ao request efetivo
+do provider; a mensagem persistida do usuário não é reescrita. A negociação do
+provider ocorre depois da resolução de conexão/modelo e dos overlays de
+variant/body. Um schema compatível pode ser enforced nativamente assim:
 
-Uma resposta final válida é emitida como `structured_output` durável/vivo
-adjacente ao terminal antes do status/done final, com `output` parseado,
-`schemaMode` e `corrected`; o conteúdo final normal continua sendo a resposta
-bruta do modelo. Em modo `strict`, uma primeira resposta inválida dispara no
-máximo uma completion corretiva silenciosa e não-streaming dentro da mesma
-run, sem tools anunciadas ou executadas e sem repetir efeitos colaterais de
-tools. Uma correção válida vira a resposta final e reporta
-`corrected=true`. Se a primeira resposta permanecer inválida em modo
-`permissive`, ou a correção strict ainda não validar, a run ainda completa
-como prosa e emite `structured_output_error` em vez de falhar a run inteira.
-Payloads de erro carregam apenas diagnostics estruturais bounded e nunca
-copiam a resposta em prosa, prompts, arguments de tools, comandos, URLs ou
-secrets.
+- OpenAI-compatible chat completions: modo schema emite
+  `response_format.type="json_schema"` com nome fixo `run_output` e
+  `strict=true`; modo objeto emite `{"type":"json_object"}`.
+- Anthropic Messages: modo schema emite `output_config.format` com
+  `type="json_schema"` e o schema, usando a nova `anthropic-version` documentada
+  apenas em requests estruturados; modo objeto não é suportado.
+- Gemini generateContent: modo schema emite
+  `generationConfig.responseMimeType="application/json"` mais `responseSchema`;
+  modo objeto emite apenas o MIME type JSON. Gemini Interactions usa o objeto
+  top-level documentado `response_format` e omite `schema` no modo objeto.
+- Ollama native chat: modo schema passa o objeto schema em `format`; modo objeto
+  passa `format="json"`. Conexões hosted diretas `ollama.com` e ids `:cloud` são
+  exceções de transporte e degradam para validação local.
+
+O modo schema é conservador: a raiz precisa ser objeto, e recursos sem suporte
+como `oneOf`, `nullable`, `default`, examples, `additionalProperties` com valor
+objeto, raiz não-objeto ou requisitos de fechamento incompatíveis com o provider
+degradam explicitamente. O modo JSON-object é mais fraco: só pede JSON ao
+provider e é reportado separadamente do modo schema. Um contrato de run vence
+chaves manuais conflitantes de `response_format`/`format`, campos de resposta
+Gemini, `output_config` Anthropic e overlays; sem contrato de run, o passthrough
+existente permanece inalterado.
+
+A capability é resolvida pelo `ModelExecutionProfileResolver`: o kv do operador
+`models:execution-profiles` vence, depois fatos reportados pelo provider já
+disponíveis, catálogo embutido curado, inferência conservadora e unknown. O
+catálogo é intencionalmente restrito: famílias OpenAI atuais com schema, famílias
+OpenAI antigas com JSON-object, famílias Anthropic Claude, famílias Gemini e
+famílias Ollama locais são anotadas apenas conforme documentado nesta fatia;
+ausência desconhecida ou sem suporte significa fallback local. Operadores podem
+restringir ou ampliar um modelo explicitamente, por exemplo
+`"ollama:qwen3*":{"structuredOutput":"provider-native-json-object"}` ou
+`"proxy:*":{"structuredOutput":"local-validation-only"}`. `capabilitySource`
+identifica a camada que contribuiu especificamente o modo de structured output;
+fatos reportados não relacionados não rotulam de novo a proveniência de
+catálogo/override. Nenhum probe vivo é executado.
+
+A validação local continua autoritativa em todos os modos. Respostas finais
+válidas são emitidas como `structured_output` durável/vivo adjacente ao terminal
+antes do status/done final, com `output` parseado, `schemaMode` e `corrected`;
+o conteúdo final normal continua sendo a resposta bruta do modelo. A metadata
+do evento mantém `validationMode="local"` e reporta um valor exato de
+`providerMode`: `provider_native_json_schema`, `provider_native_json_object` ou
+`local_fallback`, além de `negotiationReason` e `capabilitySource` estruturais e
+seguros. JSON do schema, prompts, texto de output, payloads de provider,
+credenciais, URLs e conteúdo do usuário nunca são copiados para esses campos.
+
+Em modo `strict`, uma primeira resposta inválida dispara no máximo uma
+completion corretiva silenciosa e não-streaming dentro da mesma run, sem tools
+anunciadas ou executadas e sem repetir efeitos colaterais de tools. O request de
+correção preserva os campos internos de structured output, então enforcement
+nativo também se aplica à correção quando suportado. Uma correção válida vira a
+resposta final e reporta `corrected=true`. Se a primeira resposta permanecer
+inválida em modo `permissive`, ou a correção strict ainda não validar, a run
+ainda completa como prosa e emite `structured_output_error` em vez de falhar a
+run inteira. Payloads de erro carregam apenas diagnostics estruturais bounded e
+nunca copiam a resposta em prosa, prompts, arguments de tools, comandos, URLs
+ou secrets.
 
 ## 2.5 Perfis de execução de modelo e modo de cache
 
@@ -343,9 +387,10 @@ execução de provider/modelo. A resolução é somente local, aceita overrides
 parciais do operador em `models:execution-profiles` e preserva provenance
 (`override`, `reported`, `catalog`, `inferred` ou `unknown`) sem probes de
 rede. Os modos serializados de cache são `unknown`, `disabled`,
-`client-controlled` e `provider-managed`; campos de structured output
-permanecem apenas metadata normalizada. Reasoning effort agora é normalizado
-comportamentalmente antes da serialização no provider.
+`client-controlled` e `provider-managed`; modos de structured output agora
+dirigem a negociação conservadora provider-native, com validação local ainda
+autoritativa. Reasoning effort agora é normalizado comportamentalmente antes
+da serialização no provider.
 
 O comportamento de cache permanece ligado: `client-controlled` permite os
 markers de cache Anthropic existentes, enquanto `provider-managed`/`disabled`

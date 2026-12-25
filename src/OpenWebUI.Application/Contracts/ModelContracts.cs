@@ -87,6 +87,9 @@ public sealed record ChatCompletionMessage(
 /// <param name="Connection">Provedor preferencial ("ollama"/"openai"), opcional.</param>
 /// <param name="FileIds">Ids de arquivos cujo conteúdo entra como contexto (opcional).</param>
 /// <param name="Params">Parâmetros de geração (temperature, top_p, max_tokens), opcional.</param>
+/// <param name="StructuredOutputSchemaJson">Schema structured-output validado da run (interno; nunca serializado/bound).</param>
+/// <param name="StructuredOutputSchemaMode">Modo do contrato (<c>strict</c>/<c>permissive</c>) da run (interno; nunca serializado/bound).</param>
+/// <param name="StructuredOutputExecutionMode">Modo provider-native negociado; null = fallback local (interno; nunca serializado/bound).</param>
 public sealed record ChatCompletionRequest(
     string Model,
     IReadOnlyList<ChatCompletionMessage> Messages,
@@ -111,4 +114,10 @@ public sealed record ChatCompletionRequest(
     /// <summary>Id do usuário da run (interno — nunca vem do client). Usado
     /// pelo Anthropic em <c>metadata.user_id</c> (abuse tracking exigido
     /// por alguns recursos; SPEC-20261103-anthropic-messages-v2 RF-003).</summary>
-    string? UserId = null);
+    string? UserId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    string? StructuredOutputSchemaJson = null,
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    string? StructuredOutputSchemaMode = null,
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    StructuredOutputMode? StructuredOutputExecutionMode = null);

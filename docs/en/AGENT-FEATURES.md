@@ -47,8 +47,9 @@ Recent hardening focused on the inner coding loop rather than adding more tools:
 - **Run-level structured output** — the internal enqueue-run endpoint accepts optional
   `outputSchema`/`schemaMode`; valid answers emit terminal-adjacent `structured_output`,
   invalid best-effort answers emit `structured_output_error`, and `strict` mode performs
-  at most one silent non-tool correction. This slice uses explicit local validation
-  (`providerMode=local_fallback`), not provider-native `response_format` negotiation;
+  at most one silent non-tool correction. Compatible schemas now negotiate documented
+  provider-native schema/object controls when available, while local validation remains
+  authoritative and unsupported/incompatible cases degrade honestly to `local_fallback`;
   see [ADE/Harness](ADE-HARNESS.md#24-run-level-structured-output).
 - **Token optimization** — RTK rewrites supported `shell_exec` commands after the
   approval/risk gate, and Caveman compresses large foreground/background shell output
@@ -379,9 +380,9 @@ for provider/model facts. Serialized boundary values are kebab-case strings:
 `provider-native-json-schema`, `provider-native-json-object`, or
 `local-validation-only`; `reasoningEfforts` uses `none`, `low`, `medium`,
 `high`, `xhigh`, and `max`. Nullable context/output limits stay null when
-unknown; zero is never fabricated. Structured-output fields remain metadata
-for later negotiation. Reasoning effort is now normalized behaviorally through
-this profile.
+unknown; zero is never fabricated. Structured-output mode now drives conservative
+provider-native negotiation, with local validation as the final validator.
+Reasoning effort is now normalized behaviorally through this profile.
 
 Operator overrides live in kv `models:execution-profiles` and may be partial.
 Keys support exact `{provider}:{modelId}`, exact bare `modelId`, and glob rules
