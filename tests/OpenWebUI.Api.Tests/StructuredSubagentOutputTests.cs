@@ -245,10 +245,11 @@ public class StructuredSubagentOutputTests
         using var doc = JsonDocument.Parse(
             "{\"output_schema\":" + oversized + "}");
 
+        var isValid = StructuredOutput.TryReadContract(
+            doc.RootElement, out _, out var error);
         Assert.Multiple(() =>
         {
-            Assert.That(StructuredOutput.TryReadContract(
-                doc.RootElement, out _, out var error), Is.False);
+            Assert.That(isValid, Is.False);
             Assert.That(error, Does.Contain("16_384"));
             Assert.That(error, Does.Not.Contain(new string('x', 100)));
         });
@@ -273,10 +274,11 @@ public class StructuredSubagentOutputTests
         using var doc = JsonDocument.Parse(
             "{\"output_schema\":" + schema + "}");
 
+        var isValid = StructuredOutput.TryReadContract(
+            doc.RootElement, out _, out var error);
         Assert.Multiple(() =>
         {
-            Assert.That(StructuredOutput.TryReadContract(
-                doc.RootElement, out _, out var error), Is.False);
+            Assert.That(isValid, Is.False);
             Assert.That(error, Does.Contain("profundidade"));
         });
     }

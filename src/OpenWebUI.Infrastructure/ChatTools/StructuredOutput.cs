@@ -206,8 +206,7 @@ public static class StructuredOutput
         }
         catch (JsonException ex)
         {
-            var position = ex.LineNumber is { } line
-                && ex.BytePositionInLine is { } bytePos
+            var position = ex is { LineNumber: { } line, BytePositionInLine: { } bytePos }
                 ? $"linha {line + 1}, byte {bytePos + 1}"
                 : "posição desconhecida";
             return new StructuredValidation(
