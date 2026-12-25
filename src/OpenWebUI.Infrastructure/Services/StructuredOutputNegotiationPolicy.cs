@@ -22,9 +22,9 @@ public sealed record StructuredOutputNegotiation(
 public static class StructuredOutputNegotiationPolicy
 {
     /// <summary>Modo nativo com JSON Schema publicado na telemetria.</summary>
-    public const string ProviderModeJsonSchema = "provider_native_json_schema";
+    private const string ProviderModeJsonSchema = "provider_native_json_schema";
     /// <summary>Modo nativo fraco de objeto JSON publicado na telemetria.</summary>
-    public const string ProviderModeJsonObject = "provider_native_json_object";
+    private const string ProviderModeJsonObject = "provider_native_json_object";
     /// <summary>Fallback local publicado na telemetria (spelling histórico).</summary>
     public const string ProviderModeLocalFallback = "local_fallback";
 
@@ -46,7 +46,7 @@ public static class StructuredOutputNegotiationPolicy
             return Local("missing_schema", capabilitySource);
         }
 
-        JsonDocument? document = null;
+        JsonDocument document;
         try
         {
             document = JsonDocument.Parse(schemaJson);
@@ -59,25 +59,28 @@ public static class StructuredOutputNegotiationPolicy
         using (document)
         {
             var incompatibility = SchemaModeIncompatibility(document.RootElement, provider);
+            if (capability == StructuredOutputMode.ProviderNativeJsonSchema)
+            {
+                if (!transportAvailable || !SupportsSchemaTransport(provider))
+                {
+                    return Local("provider_transport_unsupported", capabilitySource);
+                }
+                if (incompatibility is null)
+                {
+                    return new StructuredOutputNegotiation(
+                        StructuredOutputMode.ProviderNativeJsonSchema,
+                        ProviderModeJsonSchema, "compatible", capabilitySource);
+                }
+                if (SupportsObjectTransport(provider))
+                {
+                    return new StructuredOutputNegotiation(
+                        StructuredOutputMode.ProviderNativeJsonObject,
+                        ProviderModeJsonObject, incompatibility, capabilitySource);
+                }
+                return Local(incompatibility, capabilitySource);
+            }
             return capability switch
             {
-                StructuredOutputMode.ProviderNativeJsonSchema
-                    when !transportAvailable || !SupportsSchemaTransport(provider)
-                    => Local("provider_transport_unsupported", capabilitySource),
-                StructuredOutputMode.ProviderNativeJsonSchema
-                    when incompatibility is null
-                    => new StructuredOutputNegotiation(
-                        StructuredOutputMode.ProviderNativeJsonSchema,
-                        ProviderModeJsonSchema, "compatible", capabilitySource),
-                StructuredOutputMode.ProviderNativeJsonSchema
-                    when transportAvailable && SupportsObjectTransport(provider)
-                    => new StructuredOutputNegotiation(
-                        StructuredOutputMode.ProviderNativeJsonObject,
-                        ProviderModeJsonObject,
-                        incompatibility ?? "schema_feature_unsupported",
-                        capabilitySource),
-                StructuredOutputMode.ProviderNativeJsonSchema
-                    => Local(incompatibility ?? "schema_feature_unsupported", capabilitySource),
                 StructuredOutputMode.ProviderNativeJsonObject
                     when transportAvailable && SupportsObjectTransport(provider)
                     => new StructuredOutputNegotiation(
@@ -96,12 +99,12 @@ public static class StructuredOutputNegotiationPolicy
     }
 
     /// <summary>O transporte tem modo documentado de JSON Schema nativo?</summary>
-    public static bool SupportsSchemaTransport(string provider) =>
+    private static bool SupportsSchemaTransport(string provider) =>
         provider is ProviderTypes.OpenAi or ProviderTypes.Anthropic
             or ProviderTypes.Google or ProviderTypes.Ollama;
 
     /// <summary>O transporte tem modo documentado de objeto JSON genérico?</summary>
-    public static bool SupportsObjectTransport(string provider) =>
+    private static bool SupportsObjectTransport(string provider) =>
         provider is ProviderTypes.OpenAi or ProviderTypes.Google
             or ProviderTypes.Ollama;
 

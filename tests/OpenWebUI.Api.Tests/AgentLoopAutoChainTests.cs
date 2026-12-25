@@ -735,7 +735,7 @@ public class AgentLoopAutoChainTests
         _structuredCorrectionValid = true;
         var chat = await CriarChatBuildSemRepoAsync();
 
-        var run = await EnfileirarStructuredModelAsync(
+        await EnfileirarStructuredModelAsync(
             chat.Id, "strict", "qwen3:1", "structured-contract-native-correction");
         await AguardarRunsDoChatAsync(chat.Id, 1);
 
