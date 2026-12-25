@@ -111,4 +111,13 @@ public sealed record ChatCompletionRequest(
     /// <summary>Id do usuário da run (interno — nunca vem do client). Usado
     /// pelo Anthropic em <c>metadata.user_id</c> (abuse tracking exigido
     /// por alguns recursos; SPEC-20261103-anthropic-messages-v2 RF-003).</summary>
-    string? UserId = null);
+    string? UserId = null,
+    /// <summary>Schema structured-output validado da run (interno; nunca serializado/bound).</summary>
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    string? StructuredOutputSchemaJson = null,
+    /// <summary>Modo do contrato (<c>strict</c>/<c>permissive</c>) da run (interno; nunca serializado/bound).</summary>
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    string? StructuredOutputSchemaMode = null,
+    /// <summary>Modo provider-native negociado; null = fallback local (interno; nunca serializado/bound).</summary>
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    StructuredOutputMode? StructuredOutputExecutionMode = null);

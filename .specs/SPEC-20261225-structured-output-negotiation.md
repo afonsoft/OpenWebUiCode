@@ -209,7 +209,7 @@ Allowed `providerMode` values are exactly `provider_native_json_schema`, `provid
 ## 7. Task Plan
 
 - [x] **T1 — Policy red/green:** pure tests and implementation for capability selection, provider compatibility and explicit degradation.
-- [ ] **T2 — Internal seam:** JSON-ignore binding tests and additive request fields.
+- [x] **T2 — Internal seam:** JSON-ignore binding tests and additive request fields.
 - [ ] **T3 — Catalog/resolver:** conservative catalog metadata and override regression tests.
 - [ ] **T4 — Provider serialization red:** wire-shape tests for all five provider paths and conflict precedence.
 - [ ] **T5 — Provider serialization green:** integrate negotiation after overlays and implement serializers.
