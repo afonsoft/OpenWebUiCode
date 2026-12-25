@@ -11,8 +11,10 @@ internal static class ContextExtensionGuard
         ExtendContextBudget budget, string runId,
         int estimateTokens, ContextWindowPlan plan)
     {
-        if (budget.Pending(runId) <= 0
-            || estimateTokens >= plan.HardInWindowAllowanceTokens)
+        var hardCap = Math.Min(
+            plan.HardInWindowAllowanceTokens,
+            plan.EffectiveHistoryBudgetTokens);
+        if (budget.Pending(runId) <= 0 || estimateTokens >= hardCap)
         {
             return false;
         }

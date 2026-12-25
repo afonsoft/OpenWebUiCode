@@ -50,6 +50,28 @@ public sealed class ContextExtensionGuardTests
         });
     }
 
+
+    // Covers RF-007/blueprint spec-02 RF-005: o cap mais estrito inclui
+    // system/tools/mídia via budget efetivo — não basta o allowance bruto.
+    [Test]
+    public void Guarda_AcimaDoBudgetEfetivo_NaoConsomeMesmoAbaixoDoAllowanceBruto()
+    {
+        var budget = new ExtendContextBudget();
+        Assert.That(budget.Request("r1"), Is.EqualTo(ExtendContextBudget.Status.Granted));
+        var plan = new ContextWindowPlan(
+            "m1", 100_000, true, 80_000, 10_000, 0, 4_000, 8_000,
+            1_024, 88_000);
+
+        var consumed = ContextExtensionGuard.TryConsumeWithinWindow(
+            budget, "r1", estimateTokens: 2_000, plan);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(consumed, Is.False);
+            Assert.That(budget.Pending("r1"), Is.EqualTo(1));
+        });
+    }
+
     // Covers RF-007: sem concessão prévia não há skip de compactação.
     [Test]
     public void Guarda_SemConcessao_NaoConsome()

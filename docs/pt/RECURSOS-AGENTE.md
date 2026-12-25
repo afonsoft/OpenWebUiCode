@@ -356,7 +356,8 @@ binária é copiado para a telemetria.
 
 `extend_context` ainda pula uma compactação de emergência somente depois de
 pedido explícito do modelo, mas o skip é limitado pelo allowance duro do modelo
-ativo (`janela de contexto − reserva de saída − margem de segurança`). No
+ativo: o menor entre o allowance bruto (`janela de contexto − reserva de saída − margem de segurança`)
+e o budget efetivo de histórico depois da pressão de system/tools/mídia. No
 limite ou acima dele, a concessão não é consumida e a compactação normal segue.
 
 Todas as contagens de tokens nesse caminho de coordenação são estimativas

@@ -1980,7 +1980,11 @@ public sealed class ChatRunExecutor(
                         contextWindowTokens = plan.ContextWindowTokens,
                         outputReserveTokens = plan.OutputReserveTokens,
                         safetyMarginTokens = plan.SafetyMarginTokens,
-                        allowanceTokens = plan.HardInWindowAllowanceTokens,
+                        allowanceTokens = Math.Min(
+                            plan.HardInWindowAllowanceTokens,
+                            plan.EffectiveHistoryBudgetTokens),
+                        hardInWindowAllowanceTokens =
+                            plan.HardInWindowAllowanceTokens,
                     }, t);
                 return history;
             }

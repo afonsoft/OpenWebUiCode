@@ -161,8 +161,8 @@ docs/pt/RECURSOS-AGENTE.md
 - **Description:** Cap the existing emergency compaction skip by the model hard window.
 - **Rules:**
   - `extend_context` keeps its current meaning: one granted request may skip one emergency compaction.
-  - Before consuming the grant, the executor evaluates the hard in-window allowance (`contextWindowTokens − outputReserveTokens − safetyMarginTokens`) for the active model.
-  - If the current estimated history tokens already meet/exceed that allowance, the grant is not consumed and normal compaction proceeds.
+  - Before consuming the grant, the executor evaluates the strictest hard cap for the active model: the smaller of the raw in-window allowance (`contextWindowTokens − outputReserveTokens − safetyMarginTokens`) and the effective history budget that already subtracts system/tool/media pressure.
+  - If the current estimated history tokens already meet/exceed that strict cap, the grant is not consumed and normal compaction proceeds.
   - A granted/consumed extension emits safe numeric metadata (`contextWindowTokens`, `outputReserveTokens`, `safetyMarginTokens`, `allowanceTokens`); no content.
   - This guard never raises the provider/model hard window.
 - **Input → Output:** extension grant + active model + current estimate → allowed skip or normal compaction.

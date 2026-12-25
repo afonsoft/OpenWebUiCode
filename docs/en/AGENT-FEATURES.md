@@ -352,8 +352,9 @@ provider payloads, or binary media are copied into telemetry.
 
 `extend_context` still skips one emergency compaction only after the model
 explicitly requests it, but the skip is capped by the active model's hard
-in-window allowance (`context window − output reserve − safety margin`). At or
-above that allowance the grant is not consumed and normal compaction proceeds.
+in-window cap: the smaller of the raw allowance (`context window − output reserve − safety margin`)
+and the effective history budget after system/tool/media pressure. At or
+above that cap the grant is not consumed and normal compaction proceeds.
 
 All token figures in this coordination path are deterministic estimates using
 the repository's existing character-based estimator, not provider-exact
