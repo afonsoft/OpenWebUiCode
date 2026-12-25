@@ -1,0 +1,179 @@
+using NUnit.Framework;
+using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Services;
+
+namespace OpenWebUI.Api.Tests;
+
+[TestFixture]
+public sealed class StructuredOutputNegotiationPolicyTests
+{
+    private const string SchemaCompativelOpenAi = """
+        {"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}
+        """;
+
+    [Test]
+    public void OpenAi_SchemaCompativel_UsaJsonSchemaNativo()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            SchemaCompativelOpenAi, ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+            Assert.That(decision.ProviderMode, Is.EqualTo("provider_native_json_schema"));
+            Assert.That(decision.Reason, Is.EqualTo("compatible"));
+            Assert.That(decision.CapabilitySource, Is.EqualTo("catalog"));
+        });
+    }
+
+    [Test]
+    public void OpenAi_ObjetoSemFechamentoEstrito_DegradaParaJsonObject()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.ProviderMode, Is.EqualTo("provider_native_json_object"));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        });
+    }
+
+    [Test]
+    public void Anthropic_SchemaIncompativel_CaiParaValidacaoLocal()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}""",
+            ProviderTypes.Anthropic,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.Null);
+            Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        });
+    }
+
+    [Test]
+    public void OpenAi_OneOf_DegradaSemReescreverSchema()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"value":{"oneOf":[{"type":"string"},{"type":"number"}]}},"required":["value"],"additionalProperties":false}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+        Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+    }
+
+    [Test]
+    public void Gemini_AdditionalProperties_DegradaPorqueProviderIgnoraKeyword()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            SchemaCompativelOpenAi,
+            ProviderTypes.Google,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.ProviderMode, Is.EqualTo("provider_native_json_object"));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        });
+    }
+
+    [Test]
+    public void Ollama_SchemaConservador_UsaSchemaNativo()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            SchemaCompativelOpenAi,
+            ProviderTypes.Ollama,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+    }
+
+    [Test]
+    public void OpenAi_CapabilityObject_UsaMesmoQuandoSchemaIncompativel()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"value":{"nullable":true,"type":"string"}}}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonObject, "override");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.Reason, Is.EqualTo("compatible"));
+            Assert.That(decision.CapabilitySource, Is.EqualTo("override"));
+        });
+    }
+
+    [Test]
+    public void Anthropic_CapabilityObject_CaiParaLocalPorqueNaoHaJsonObjectMode()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            SchemaCompativelOpenAi,
+            ProviderTypes.Anthropic,
+            StructuredOutputMode.ProviderNativeJsonObject, "override");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.Null);
+            Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
+            Assert.That(decision.Reason, Is.EqualTo("provider_transport_unsupported"));
+        });
+    }
+
+    [Test]
+    public void SchemaNaoObjetoNaRaiz_NaoUsaSchemaNativo()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"array","items":{"type":"string"}}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.Reason, Is.EqualTo("non_object_root"));
+        });
+    }
+
+    [Test]
+    public void SchemaInvalido_CaiParaLocalSemExceção()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            "{inválido",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.Null);
+            Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
+            Assert.That(decision.Reason, Is.EqualTo("invalid_schema"));
+        });
+    }
+
+    [Test]
+    public void CapabilityAusente_CaiParaLocal()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            SchemaCompativelOpenAi,
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.Unsupported, "unknown");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode, Is.Null);
+            Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
+            Assert.That(decision.Reason, Is.EqualTo("unsupported_capability"));
+        });
+    }
+}
