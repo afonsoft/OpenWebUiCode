@@ -319,6 +319,53 @@ eles não são artefatos públicos nem diagnóstico de UI, não fazem enforcemen
 de orçamento de prompt e não coordenam janela de contexto, schemas de tools,
 histórico, mídia, compactação ou reserva de saída.
 
+
+### 8.3 Coordenador de janela de contexto e pressão de compactação
+
+As decisões de compactação agora usam um plano central determinístico de
+janela de contexto. O budget efetivo do histórico é estimado como:
+
+`janela de contexto do modelo − system prompt − schemas de tools − mídia − reserva de saída − margem de segurança`
+
+A janela dura é resolvida por modelo ativo em `context_window:{model}:tokens`,
+depois `context_window:default_tokens` e por fim o fallback conservador de
+`128.000` tokens. Valores são limitados a `32.000..1.000.000`; modelos
+desconhecidos são marcados internamente com `modelWindowKnown=false`.
+`context_window:safety_margin_percent` tem default `8` e é limitado a `0..25`.
+Um `max_tokens` explícito e válido vira a reserva de saída (limitada a
+`512..64.000`); sem ele, a reserva default é `4.096` tokens. Antes das medições
+reais de composição/tools existirem, as reservas de compatibilidade são
+`8.192` tokens para system prompt e `4.096` para schemas de tools.
+
+O coordenador só pode reduzir o threshold legado de tokens da compactação;
+ele nunca aumenta um override de admin/modelo. O pipeline de compactação em
+três níveis, o summarizer, o comportamento de spawn/apply/hard-wait, a escala
+progressiva de tail no overflow e o mecanismo de `<context_usage>` continuam
+intactos. `<context_usage>` agora mostra o budget efetivo e resolve o modelo
+ativo do fallback em vez de uma referência composta `chain:`/`fusion:`/`adaptive:`.
+
+Eventos `compaction_spawned` preservam o `trigger` existente (`tokens` ou
+`attachments`) e adicionam metadata numérica de pressão: budget efetivo, janela
+de contexto, estimativas de reservas, `modelWindowKnown` e `pressureCauses`
+determinísticas (`history`, `system_prompt`, `tool_schema`, `media`,
+`attachments`). Pressão de anexos continua usando o trigger de bytes existente;
+tokens de mídia são estimativas determinísticas derivadas de contagens de bytes.
+Nenhum texto de prompt, texto do usuário, schemas/argumentos/resultados de
+tools, conteúdo de arquivos, URLs, secrets, payloads de provider ou mídia
+binária é copiado para a telemetria.
+
+`extend_context` ainda pula uma compactação de emergência somente depois de
+pedido explícito do modelo, mas o skip é limitado pelo allowance duro do modelo
+ativo (`janela de contexto − reserva de saída − margem de segurança`). No
+limite ou acima dele, a concessão não é consumida e a compactação normal segue.
+
+Todas as contagens de tokens nesse caminho de coordenação são estimativas
+determinísticas usando o estimador existente baseado em caracteres do
+repositório, não tokenização exata do provider nem precificação exata de
+imagem. Esta fatia não adiciona diagnóstico público de UI, perfis de
+capacidade de provider, enforcement de orçamento ou catálogo de janelas por
+modelo; modelos desconhecidos, portanto, continuam conservadores.
+
 ## 9. Retenção de dados
 
 `RetentionService` (tick de 24h) mantém o SQLite enxuto:
