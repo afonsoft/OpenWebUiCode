@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798200546-run-structured-output` |
 | Ticket | TBD — blueprint `docs/sdd/specs/spec-05-phased-delivery-plan.md` issue #14 |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -243,7 +243,7 @@ Fail-fast validation error:
 - [x] **T4 — Strict correction/events:** implement one non-tool correction pass plus durable/live terminal-adjacent events.
 - [x] **T5 — Integration/regression:** fake-provider tests for valid, strict corrected, strict persistent failure, permissive invalid, no-schema compatibility, polling backlog, and no sensitive diagnostics.
 - [x] **T6 — Docs/validation:** bilingual docs; build, focused and regression tests, guards.
-- [ ] **T7 — PR/bookkeeping:** open green PR; after post-merge main validation, archive this SPEC in a separate bookkeeping PR.
+- [x] **T7 — PR/bookkeeping:** open green PR; after post-merge main validation, archive this SPEC in a separate bookkeeping PR.
 
 **Validation:** unit tests for schema edge cases; integration tests with fake provider; Release build; focused plus relevant regression suites; docs/spec guards.
 
@@ -265,8 +265,19 @@ Fail-fast validation error:
 - [x] Build/tests local green.
 - [x] Bilingual documentation updated and parity guard green.
 - [x] Guardrails respected.
-- [ ] PR merged only when CI/Qodana/review are green.
-- [ ] Post-merge `main` validated before archival bookkeeping.
+- [x] PR merged only when CI/Qodana/review are green.
+- [x] Post-merge `main` validated before archival bookkeeping.
+
+
+## Delivered
+
+Implemented in PR [#1095](https://github.com/afonsoft/OpenWebUiCode/pull/1095), squash-merged as `e93b04c4` (`feat: add run structured output contract`). The final implementation head was `8e647279` after the pre-merge Qodana cleanup commit.
+
+Local validation on the final head: Release `--no-incremental` build clean with 0 warnings/0 errors; focused/regression NUnit validation 122/122 green; SPEC/docs/diff guards green. The full suite/coverage was intentionally left to CI.
+
+The PR initially reported 4 new Qodana findings; they were fixed before merge in `8e647279`. Final PR validation completed with 26 checks passing, 0 failing, and 2 skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, Qodana, CodeQL, SonarQube, secret scan, client validation, Docker build, visual smoke, axe-core and real-provider chat E2E.
+
+Authoritative post-merge validation of integrated `main` commit `e93b04c4563b07515197f9db43be95ed8cab8473` completed with 26 checks passing, 0 failing, and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
 
 ## Open Questions / Pending Ambiguity
 
