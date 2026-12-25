@@ -93,8 +93,8 @@ public sealed class ContextWindowCoordinator(ConfigService config)
         var unbounded = (long)window - system - tools - media - output - safety;
         var effective = (int)Math.Clamp(
             unbounded, MinimumEffectiveHistoryBudgetTokens, window);
-        var allowance = Math.Max(
-            0, window - system - tools - media - output);
+        var allowance = (int)Math.Max(
+            0L, (long)window - system - tools - media - output);
         return new ContextWindowPlan(
             model, window, modelWindowKnown, system, tools, media,
             output, safety, effective, allowance);

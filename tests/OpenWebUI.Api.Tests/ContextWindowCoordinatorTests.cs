@@ -215,6 +215,28 @@ public sealed class ContextWindowCoordinatorTests
         await db.DisposeAsync();
     }
 
+    // Covers RF-002 edge case: medições extremas não podem transbordar a
+    // aritmética do allowance duro e virar uma janela positiva falsa.
+    [Test]
+    public async Task Plan_MedicoesExtremas_HardAllowanceNaoTransborda()
+    {
+        var (coordinator, config, db) = await NewCoordinatorAsync();
+        await config.SetAsync("context_window:m1:tokens", 32_000L);
+
+        var plan = await coordinator.PlanAsync("m1", new ContextWindowMeasurement(
+            SystemPromptTokens: int.MaxValue,
+            ToolSchemaTokens: int.MaxValue,
+            MediaTokens: int.MaxValue,
+            OutputReserveTokens: 64_000), TestContext.CurrentContext.CancellationToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.HardInWindowAllowanceTokens, Is.EqualTo(0));
+            Assert.That(plan.EffectiveHistoryBudgetTokens, Is.EqualTo(1_024));
+        });
+        await db.DisposeAsync();
+    }
+
     // Covers RF-001 edge case: override inválido cai no default sem quebrar.
     [Test]
     public async Task Plan_OverrideInvalido_FallbackSemCrash()
