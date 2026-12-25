@@ -161,9 +161,9 @@ docs/pt/RECURSOS-AGENTE.md
 - **Description:** Cap the existing emergency compaction skip by the model hard window.
 - **Rules:**
   - `extend_context` keeps its current meaning: one granted request may skip one emergency compaction.
-  - Before consuming the grant, the executor evaluates the strictest hard cap for the active model: the smaller of the raw in-window allowance (`contextWindowTokens − outputReserveTokens − safetyMarginTokens`) and the effective history budget that already subtracts system/tool/media pressure.
-  - If the current estimated history tokens already meet/exceed that strict cap, the grant is not consumed and normal compaction proceeds.
-  - A granted/consumed extension emits safe numeric metadata (`contextWindowTokens`, `outputReserveTokens`, `safetyMarginTokens`, `allowanceTokens`); no content.
+  - Before consuming the grant, the executor evaluates the hard history allowance for the active model: `contextWindowTokens − systemPromptTokens − toolSchemaTokens − mediaTokens − outputReserveTokens`. Unlike the effective history budget, this hard allowance does not subtract the safety margin, so an explicit emergency extension may consume the safety band but must not exceed the estimated model window.
+  - If the current estimated history tokens already meet/exceed that hard allowance, the grant is not consumed and normal compaction proceeds.
+  - A granted/consumed extension emits safe numeric metadata (`contextWindowTokens`, `outputReserveTokens`, `safetyMarginTokens`, `effectiveHistoryBudgetTokens`, `allowanceTokens`); no content.
   - This guard never raises the provider/model hard window.
 - **Input → Output:** extension grant + active model + current estimate → allowed skip or normal compaction.
 
@@ -194,7 +194,7 @@ Existing compaction configuration keys remain valid. No migration is required.
 - [ ] **Given** a composite chain/fusion/adaptive run model **when** `<context_usage>` is injected **then** threshold resolution uses the effective active model rather than the composite reference.
 - [ ] **Given** large image/file attachments **when** pressure is evaluated **then** media/attachment pressure is represented in numeric telemetry and can trigger the existing compaction path.
 - [ ] **Given** token pressure caused mostly by reserve growth **when** spawn telemetry is emitted **then** pressure causes identify the applicable reserve category without copying content.
-- [ ] **Given** an `extend_context` grant near the hard model window **when** emergency compaction is considered **then** the grant is not consumed beyond the hard in-window allowance and normal compaction proceeds.
+- [ ] **Given** an `extend_context` grant near the hard model window **when** emergency compaction is considered **then** the grant is not consumed beyond the hard in-window allowance (after system/tool/media/output reserves) and normal compaction proceeds.
 - [ ] **Given** a coordinator absent from a manually constructed compaction service **when** legacy tests run **then** legacy threshold behavior remains compatible.
 - [ ] **Given** sensitive text in history/prompt/tools **when** pressure telemetry is serialized **then** only numeric/machine metadata appears, never content.
 - [ ] **Given** documentation in `docs/en` and `docs/pt` **when** docs guards run **then** bilingual parity and SPEC bookkeeping checks pass.

@@ -6,14 +6,13 @@ namespace OpenWebUI.Api.Runs;
 internal static class ContextExtensionGuard
 {
     /// <summary>Consome a concessão somente quando a estimativa atual ainda
-    /// cabe na margem dura (janela − reserva de saída − safety margin).</summary>
+    /// cabe na janela dura depois das reservas medidas; a margem de segurança
+    /// pode ser consumida nessa emergência, mas a janela estimada não.</summary>
     public static bool TryConsumeWithinWindow(
         ExtendContextBudget budget, string runId,
         int estimateTokens, ContextWindowPlan plan)
     {
-        var hardCap = Math.Min(
-            plan.HardInWindowAllowanceTokens,
-            plan.EffectiveHistoryBudgetTokens);
+        var hardCap = plan.HardInWindowAllowanceTokens;
         if (budget.Pending(runId) <= 0 || estimateTokens >= hardCap)
         {
             return false;

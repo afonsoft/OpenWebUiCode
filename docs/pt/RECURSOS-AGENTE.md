@@ -343,6 +343,9 @@ três níveis, o summarizer, o comportamento de spawn/apply/hard-wait, a escala
 progressiva de tail no overflow e o mecanismo de `<context_usage>` continuam
 intactos. `<context_usage>` agora mostra o budget efetivo e resolve o modelo
 ativo do fallback em vez de uma referência composta `chain:`/`fusion:`/`adaptive:`.
+O relatório builtin `context_usage` usa o mesmo plano central como teto
+redutor, caindo nas reservas de compatibilidade quando o request original
+persistido ainda não prova o system prompt composto nem os schemas anunciados.
 
 Eventos `compaction_spawned` preservam o `trigger` existente (`tokens` ou
 `attachments`) e adicionam metadata numérica de pressão: budget efetivo, janela
@@ -355,10 +358,12 @@ tools, conteúdo de arquivos, URLs, secrets, payloads de provider ou mídia
 binária é copiado para a telemetria.
 
 `extend_context` ainda pula uma compactação de emergência somente depois de
-pedido explícito do modelo, mas o skip é limitado pelo allowance duro do modelo
-ativo: o menor entre o allowance bruto (`janela de contexto − reserva de saída − margem de segurança`)
-e o budget efetivo de histórico depois da pressão de system/tools/mídia. No
-limite ou acima dele, a concessão não é consumida e a compactação normal segue.
+pedido explícito do modelo, mas o skip é limitado pelo allowance duro de
+histórico do modelo ativo: `janela de contexto − system prompt − schemas de tools − mídia − reserva de saída`.
+Diferente do budget efetivo normal, esse allowance emergencial não desconta a
+margem de segurança; assim o skip explícito pode consumir a banda de segurança,
+mas não pode ultrapassar a janela estimada do modelo. No limite ou acima dele,
+a concessão não é consumida e a compactação normal segue.
 
 Todas as contagens de tokens nesse caminho de coordenação são estimativas
 determinísticas usando o estimador existente baseado em caracteres do

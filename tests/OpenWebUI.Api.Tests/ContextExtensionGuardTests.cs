@@ -51,24 +51,45 @@ public sealed class ContextExtensionGuardTests
     }
 
 
-    // Covers RF-007/blueprint spec-02 RF-005: o cap mais estrito inclui
-    // system/tools/mídia via budget efetivo — não basta o allowance bruto.
+    // Covers RF-007/blueprint spec-02 RF-005: o cap duro inclui
+    // system/tools/mídia — não basta descontar só saída e margem.
     [Test]
-    public void Guarda_AcimaDoBudgetEfetivo_NaoConsomeMesmoAbaixoDoAllowanceBruto()
+    public void Guarda_AcimaDoCapDuroComReservas_NaoConsome()
     {
         var budget = new ExtendContextBudget();
         Assert.That(budget.Request("r1"), Is.EqualTo(ExtendContextBudget.Status.Granted));
         var plan = new ContextWindowPlan(
             "m1", 100_000, true, 80_000, 10_000, 0, 4_000, 8_000,
-            1_024, 88_000);
+            1_024, 6_000);
 
         var consumed = ContextExtensionGuard.TryConsumeWithinWindow(
-            budget, "r1", estimateTokens: 2_000, plan);
+            budget, "r1", estimateTokens: 7_000, plan);
 
         Assert.Multiple(() =>
         {
             Assert.That(consumed, Is.False);
             Assert.That(budget.Pending("r1"), Is.EqualTo(1));
+        });
+    }
+
+    // Covers RF-007: a extensão pode consumir a margem de segurança,
+    // desde que a estimativa ainda caiba na janela dura sem ela.
+    [Test]
+    public void Guarda_AcimaDoBudgetComMargemMasAbaixoDoCapDuro_Consome()
+    {
+        var budget = new ExtendContextBudget();
+        Assert.That(budget.Request("r1"), Is.EqualTo(ExtendContextBudget.Status.Granted));
+        var plan = new ContextWindowPlan(
+            "m1", 100_000, true, 10_000, 5_000, 0, 4_000, 8_000,
+            73_000, 81_000);
+
+        var consumed = ContextExtensionGuard.TryConsumeWithinWindow(
+            budget, "r1", estimateTokens: 80_000, plan);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(consumed, Is.True);
+            Assert.That(budget.Pending("r1"), Is.EqualTo(0));
         });
     }
 

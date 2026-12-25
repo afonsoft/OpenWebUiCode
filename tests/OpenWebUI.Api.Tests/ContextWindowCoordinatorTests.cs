@@ -74,7 +74,7 @@ public sealed class ContextWindowCoordinatorTests
             Assert.That(a.ModelWindowKnown, Is.True);
             Assert.That(a.SafetyMarginTokens, Is.EqualTo(8_000));
             Assert.That(a.EffectiveHistoryBudgetTokens, Is.EqualTo(72_000));
-            Assert.That(a.HardInWindowAllowanceTokens, Is.EqualTo(88_000));
+            Assert.That(a.HardInWindowAllowanceTokens, Is.EqualTo(80_000));
         });
         await db.DisposeAsync();
     }
@@ -142,6 +142,63 @@ public sealed class ContextWindowCoordinatorTests
         await db.DisposeAsync();
     }
 
+
+    // Covers RF-001: default configurado vale antes do fallback fixo, mas não
+    // prova catálogo do modelo — permanece desconhecido/conservador.
+    [Test]
+    public async Task Plan_DefaultConfiguradoSemOverride_UsaDefaultWindow()
+    {
+        var (coordinator, config, db) = await NewCoordinatorAsync();
+        await config.SetAsync("context_window:default_tokens", 64_000L);
+
+        var plan = await coordinator.PlanAsync("unknown", null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.ContextWindowTokens, Is.EqualTo(64_000));
+            Assert.That(plan.ModelWindowKnown, Is.False);
+        });
+        await db.DisposeAsync();
+    }
+
+    // Covers RF-001: limites de janela protegem configs inválidas/amplas demais.
+    [Test]
+    public async Task Plan_JanelaForaDosLimites_Clampeia()
+    {
+        var (coordinator, config, db) = await NewCoordinatorAsync();
+        await config.SetAsync("context_window:tiny:tokens", 1L);
+        await config.SetAsync("context_window:huge:tokens", 2_000_000L);
+
+        var tiny = await coordinator.PlanAsync("tiny", null, CancellationToken.None);
+        var huge = await coordinator.PlanAsync("huge", null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tiny.ContextWindowTokens, Is.EqualTo(32_000));
+            Assert.That(huge.ContextWindowTokens, Is.EqualTo(1_000_000));
+        });
+        await db.DisposeAsync();
+    }
+
+    // Covers RF-002: safety margin configurável e clamp do intervalo 0..25%.
+    [Test]
+    public async Task Plan_MargemForaDoIntervalo_Clampeia()
+    {
+        var (coordinator, config, db) = await NewCoordinatorAsync();
+        await config.SetAsync("context_window:m1:tokens", 100_000L);
+        await config.SetAsync("context_window:safety_margin_percent", 50);
+
+        var high = await coordinator.PlanAsync("m1", null, CancellationToken.None);
+        await config.SetAsync("context_window:safety_margin_percent", -5);
+        var low = await coordinator.PlanAsync("m1", null, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(high.SafetyMarginTokens, Is.EqualTo(25_000));
+            Assert.That(low.SafetyMarginTokens, Is.EqualTo(0));
+        });
+        await db.DisposeAsync();
+    }
 
     // Covers RF-002 edge case: output reserve não positiva é inválida e cai
     // no default, não no piso de um max_tokens válido.

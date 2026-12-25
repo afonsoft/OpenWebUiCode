@@ -7,6 +7,7 @@ using NUnit.Framework;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
+using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -117,6 +118,39 @@ public sealed class ContextUsageReportTests
         using var payload = JsonDocument.Parse(result.Text);
         Assert.That(payload.RootElement.GetProperty("maxTokens").GetInt32(),
             Is.EqualTo(64_000));
+        await db.DisposeAsync();
+    }
+
+    // Covers SPEC-20261225 RF-006: o relatório builtin consulta o mesmo plano
+    // central da compactação, sem reintroduzir um threshold independente.
+    [Test]
+    public async Task Usage_ComCoordenador_UsaBudgetEfetivoCentral()
+    {
+        var (db, _, config) = await NewToolAsync(
+            """{"model":"m1","messages":[{"role":"user","content":"AAAA"}]}""");
+        await config.SetAsync("context_window:m1:tokens", 32_000L);
+        await config.SetAsync("context_window:safety_margin_percent", 0);
+        var tool = new ContextUsageBuiltinTool(
+            db, config, new ContextWindowCoordinator(config));
+
+        var result = await tool.ExecuteAsync(
+            JsonDocument.Parse("{}").RootElement, Ctx("run-1"), CancellationToken.None);
+
+        using var payload = JsonDocument.Parse(result.Text);
+        var root = payload.RootElement;
+        var maxTokens = root.GetProperty("maxTokens").GetInt32();
+        var effective = root.GetProperty("effectiveHistoryBudgetTokens").GetInt32();
+        var system = root.GetProperty("systemPromptTokens").GetInt32();
+        var tools = root.GetProperty("toolSchemaTokens").GetInt32();
+        Assert.Multiple(() =>
+        {
+            // 32k − fallback system 8192 − fallback tools 4096 − saída 4096.
+            Assert.That(maxTokens, Is.EqualTo(15_616));
+            Assert.That(effective, Is.EqualTo(15_616));
+            Assert.That(system, Is.EqualTo(8_192));
+            Assert.That(tools, Is.EqualTo(4_096));
+            Assert.That(root.GetProperty("modelWindowKnown").GetBoolean(), Is.True);
+        });
         await db.DisposeAsync();
     }
 
