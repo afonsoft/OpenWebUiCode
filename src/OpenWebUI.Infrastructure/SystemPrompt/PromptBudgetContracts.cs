@@ -134,3 +134,19 @@ public sealed record PromptBudgetResult(
     long OriginalChars,
     long AllocatedChars,
     IReadOnlyList<PromptSectionAllocation> Sections);
+
+/// <summary>Diagnóstico estrutural da composição de system prompt. Contém
+/// apenas metadata segura: nunca o conteúdo das seções ou do prompt.</summary>
+public sealed record PromptCompositionDiagnostics(
+    int BudgetChars,
+    PromptBudgetStatus? BudgetStatus,
+    long? OriginalChars,
+    long? AllocatedChars,
+    IReadOnlyList<PromptSectionAllocation> Sections,
+    int StableChars,
+    int DynamicChars,
+    int TotalSystemChars,
+    int EstimatedSystemPromptTokens,
+    string TokenEstimator,
+    string? StablePrefixHash,
+    string? DynamicSuffixHash);

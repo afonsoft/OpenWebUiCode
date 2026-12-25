@@ -65,6 +65,21 @@ public class AgentPromptCacheTests
             Task.FromResult<IReadOnlyList<string>>([content]);
     }
 
+    private sealed class EmptyContributor : ISystemPromptContributor
+    {
+        public int Order => 0;
+        public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    private sealed class InvalidMetadataContributor(string content) : ISystemPromptContributor
+    {
+        public int Order => 0;
+        public string ContributorId => "";
+        public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
+            Task.FromResult<IReadOnlyList<string>>([content]);
+    }
+
 
     // Covers SPEC-20261225-prompt-budgeter-shadow AC-05/RF-004: mesmo acima
     // do budget shadow, o prompt enviado permanece byte-idêntico e apenas
@@ -115,6 +130,139 @@ public class AgentPromptCacheTests
             Assert.That(systems[0].Content, Is.EqualTo("BODY"));
         });
     }
+
+    // Covers SPEC-20261225-prompt-manifest-telemetry AC-01/AC-02/AC-03:
+    // diagnostics medem fingerprint/alocação sem copiar conteúdo nem mudar o prompt.
+    [Test]
+    public async Task ManifestDiagnostics_StaticDynamic_HashSemVazarConteudo()
+    {
+        PromptCompositionDiagnostics? diagnostics = null;
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+
+        var deps = Deps(new StubContributor(0, "STATIC"),
+            new StubContributor(1, "DYNAMIC", PromptCacheTier.Dynamic));
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, deps,
+            default, compositionDiagnostics: d => diagnostics = d);
+        PromptCompositionDiagnostics? repeatedDiagnostics = null;
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, deps,
+            default, compositionDiagnostics: d => repeatedDiagnostics = d);
+
+        var systems = effective.Messages.Where(m => m.Role == "system").ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(systems, Has.Count.EqualTo(2));
+            Assert.That(systems[0].Content, Is.EqualTo("STATIC"));
+            Assert.That(systems[1].Content, Is.EqualTo("DYNAMIC"));
+            Assert.That(diagnostics, Is.Not.Null);
+            Assert.That(diagnostics!.BudgetStatus, Is.EqualTo(PromptBudgetStatus.Ok));
+            Assert.That(diagnostics.OriginalChars, Is.EqualTo(13));
+            Assert.That(diagnostics.AllocatedChars, Is.EqualTo(13));
+            Assert.That(diagnostics.StableChars, Is.EqualTo(6));
+            Assert.That(diagnostics.DynamicChars, Is.EqualTo(7));
+            Assert.That(diagnostics.TotalSystemChars, Is.EqualTo(13));
+            Assert.That(diagnostics.EstimatedSystemPromptTokens, Is.EqualTo(4));
+            Assert.That(diagnostics.TokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
+            Assert.That(diagnostics.StablePrefixHash, Is.EqualTo(Sha256Hex("STATIC")));
+            Assert.That(diagnostics.DynamicSuffixHash, Is.EqualTo(Sha256Hex("DYNAMIC")));
+            Assert.That(diagnostics.Sections, Has.Count.EqualTo(2));
+        });
+        var serialized = System.Text.Json.JsonSerializer.Serialize(diagnostics);
+        var repeatedSerialized = System.Text.Json.JsonSerializer.Serialize(repeatedDiagnostics);
+        Assert.Multiple(() =>
+        {
+            Assert.That(repeatedSerialized, Is.EqualTo(serialized));
+            Assert.That(serialized, Does.Not.Contain("STATIC"));
+            Assert.That(serialized, Does.Not.Contain("DYNAMIC"));
+        });
+    }
+
+    // Covers SPEC-20261225-prompt-manifest-telemetry AC-07: metadata inválida
+    // vira budget unknown/unavailable sem alterar a composição.
+    [Test]
+    public async Task ManifestDiagnostics_MetadataInvalida_BudgetUnknownPromptPreservado()
+    {
+        PromptCompositionDiagnostics? diagnostics = null;
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(new InvalidMetadataContributor("BODY")),
+            default, compositionDiagnostics: d => diagnostics = d);
+
+        var systems = effective.Messages.Where(m => m.Role == "system").ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(systems, Has.Count.EqualTo(1));
+            Assert.That(systems[0].Content, Is.EqualTo("BODY"));
+            Assert.That(diagnostics, Is.Not.Null);
+            Assert.That(diagnostics!.BudgetStatus, Is.Null);
+            Assert.That(diagnostics.OriginalChars, Is.Null);
+            Assert.That(diagnostics.AllocatedChars, Is.Null);
+            Assert.That(diagnostics.Sections, Is.Empty);
+        });
+    }
+
+    // Covers SPEC-20261225-prompt-manifest-telemetry edge cases: sem
+    // contributors/static, todo o sistema final é dynamic fingerprint.
+    [Test]
+    public async Task ManifestDiagnostics_SemStatic_SistemaERequestViramDynamic()
+    {
+        PromptCompositionDiagnostics? diagnostics = null;
+        var request = new ChatCompletionRequest(
+            "fake:1",
+            [
+                new ChatCompletionMessage("system", "REQ"),
+                new ChatCompletionMessage("user", "oi"),
+            ]);
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(new StubContributor(1, "DYN", PromptCacheTier.Dynamic)),
+            default, compositionDiagnostics: d => diagnostics = d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diagnostics, Is.Not.Null);
+            Assert.That(diagnostics!.StableChars, Is.EqualTo(0));
+            Assert.That(diagnostics.StablePrefixHash, Is.Null);
+            Assert.That(diagnostics.DynamicChars, Is.EqualTo(8));
+            Assert.That(diagnostics.DynamicSuffixHash,
+                Is.EqualTo(Sha256Hex("DYN\n\nREQ")));
+        });
+    }
+
+    // Covers SPEC-20261225-prompt-manifest-telemetry edge case: sem blocos
+    // system, fingerprint é null/zero — nunca hash de string vazia fabricado.
+    [Test]
+    public async Task ManifestDiagnostics_SemSystem_HashesNulosEZero()
+    {
+        PromptCompositionDiagnostics? diagnostics = null;
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(new EmptyContributor()), default,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diagnostics, Is.Not.Null);
+            Assert.That(diagnostics!.StableChars, Is.EqualTo(0));
+            Assert.That(diagnostics.DynamicChars, Is.EqualTo(0));
+            Assert.That(diagnostics.TotalSystemChars, Is.EqualTo(0));
+            Assert.That(diagnostics.EstimatedSystemPromptTokens, Is.EqualTo(0));
+            Assert.That(diagnostics.StablePrefixHash, Is.Null);
+            Assert.That(diagnostics.DynamicSuffixHash, Is.Null);
+        });
+    }
+
+    private static string Sha256Hex(string content) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
 
     private sealed class ListLogger : ILogger
     {

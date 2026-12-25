@@ -577,6 +577,67 @@ public class AgentLoopAutoChainTests
         });
     }
 
+    // Covers SPEC-20261225-prompt-manifest-telemetry AC-04 e wiring durável:
+    // uma run real grava manifesto estrutural e cache unknown do provider mock.
+    [Test]
+    public async Task PromptManifestTelemetry_RunBasica_EventosDuraveisSemConteudo()
+    {
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var manifestJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.PromptManifest)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+        var cachePayloads = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.PromptCacheTelemetry)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .ToListAsync();
+
+        using var manifestDoc = JsonDocument.Parse(manifestJson);
+        var manifest = manifestDoc.RootElement;
+        var manifestVersion = manifest.GetProperty("version").GetInt32();
+        var budgetStatus = manifest.GetProperty("budget")
+            .GetProperty("status").GetString();
+        var tokenEstimator = manifest.GetProperty("system")
+            .GetProperty("tokenEstimator").GetString();
+        var sectionCount = manifest.GetProperty("sections").GetArrayLength();
+        Assert.Multiple(() =>
+        {
+            Assert.That(manifestVersion, Is.EqualTo(1));
+            Assert.That(budgetStatus, Is.EqualTo("ok"));
+            Assert.That(tokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
+            Assert.That(sectionCount, Is.GreaterThan(0));
+            Assert.That(cachePayloads, Is.Not.Empty);
+            Assert.That(manifestJson, Does.Not.Contain("implemente tudo"));
+        });
+        foreach (var cacheJson in cachePayloads)
+        {
+            using var cacheDoc = JsonDocument.Parse(cacheJson);
+            var cache = cacheDoc.RootElement;
+            var outcome = cache.GetProperty("outcome").GetString();
+            var cacheReadKind = cache.GetProperty("cacheReadInputTokens").ValueKind;
+            var cacheWriteKind = cache.GetProperty("cacheCreationInputTokens").ValueKind;
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome, Is.EqualTo("unknown"));
+                Assert.That(cacheReadKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
+            });
+        }
+    }
+
     [Test]
     public async Task Envelope_ToolHttpGrande_RegistraRecoveryCentralSemCopiarConteudo()
     {

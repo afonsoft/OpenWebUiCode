@@ -283,9 +283,39 @@ The allocation output contains only ids, structural metadata
 (priority/trust/cache tier), counts, decision/reason codes, and a lowercase
 SHA-256 hash per section. It never copies prompt text, user text,
 file contents, commands, arguments, URLs, secrets, or provider payloads into
-metadata or logs. This seam is not a token estimator, context-window
-coordinator, persistent prompt manifest, or provider-cache telemetry feature;
-those remain separate future slices.
+metadata or logs. The shadow allocator itself is still not an enforcement
+mechanism, provider-accurate tokenizer, context-window coordinator, public
+artifact, or UI feature.
+
+### 8.2 Prompt manifest and provider-cache telemetry
+
+Each chat run that composes a prompt records an additive internal
+`prompt_manifest` run event. The versioned payload (`version=1`) contains the
+shadow budget status/counts, per-section contributor id, priority, trust,
+cache tier, original/shadow-allocated character counts, deterministic token estimate, SHA-256 hash,
+allocation decision/reason, and truncation reason when applicable. Aggregate
+system data contains stable-prefix and dynamic-suffix character counts and
+hashes, total composed-system characters, deterministic estimated tokens, and
+the estimator label `chars_div_4_ceiling`. This aggregate covers the system
+blocks returned by the enrichment/composition seam; runtime-only context notes
+or resume reconstruction applied later by the executor are outside this slice.
+
+Token counts in this manifest are **estimates only**: they use the repository's
+existing ceiling of characters divided by four, not provider-specific exact
+tokenization. Manifest events never contain prompt text, user text, file
+contents, commands, arguments, URLs, secrets, provider payloads, or binary
+media — only structural metadata, counts, and hashes.
+
+Each completed provider step also records an additive internal
+`prompt_cache_telemetry` run event. When the provider reports cache usage,
+`cacheReadInputTokens` and/or `cacheCreationInputTokens` are copied exactly and
+the outcome is `reported`. When usage or cache fields are absent, those fields
+remain null and the outcome is `unknown`; zero is never fabricated.
+
+These events are measurement-only durable run telemetry. They are not public
+artifacts or UI diagnostics in this slice, do not enforce prompt budgets, and
+do not coordinate context windows, tool schemas, history, media, compaction,
+or output reserve.
 
 ## 9. Data retention
 
