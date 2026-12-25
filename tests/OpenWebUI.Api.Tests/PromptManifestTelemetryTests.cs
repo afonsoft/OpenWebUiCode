@@ -12,6 +12,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class PromptManifestTelemetryTests
 {
+    private const string EstimatorName = "chars_div_4_ceiling";
     // Covers RF-003/AC-03: manifesto serializa só metadata estrutural/hash.
     [Test]
     public void ManifestPayload_SecaoSensivel_EstruturalSemVazarConteudo()
@@ -35,7 +36,7 @@ public class PromptManifestTelemetryTests
             DynamicChars: 10,
             TotalSystemChars: 10,
             EstimatedSystemPromptTokens: 3,
-            TokenEstimator: "chars_div_4_ceiling",
+            TokenEstimator: EstimatorName,
             StablePrefixHash: null,
             DynamicSuffixHash: "39237827424411a63b11f929ab87077f2b11764fd2d777865847fa2cfe8006d5");
 
