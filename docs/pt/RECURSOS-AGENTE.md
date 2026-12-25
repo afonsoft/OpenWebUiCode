@@ -556,6 +556,27 @@ ou digitadas diretamente:
 - Todas as trocas publicam fases no stream (`fusion`/`adaptive`/`chain`)
   visíveis no SSE e no polling-fallback; `r:{run}:adaptive.active`
   registra a posição vencedora.
+- As decisões de fallback usam a taxonomia tipada de roteamento: falhas de
+  transporte, timeouts, HTTP 408/409/425/429, 5xx/sobrecarga, streams
+  interrompidos, overflow de contexto e cota/créditos esgotados do
+  provider são elegíveis depois do orçamento de retry do candidato;
+  autenticação/permissão, request/schema/modelo
+  inválido e resposta malformada do provider são terminais. HTTP
+  400/401/403/404/422 **não** queimam os candidatos restantes.
+- Cada candidato recebe um novo orçamento de retry/timeout do provider já
+  existente; não há override de timeout por modelo. O teto de custo
+  continua sendo o gate de tier/budget e o piso de qualidade é a ordem
+  declarada — sem preço ou score de qualidade inventado.
+- Início, avanço, esgotamento e rejeição terminal de candidatos também
+  emitem eventos aditivos `routing_decision` duráveis/SSE. A metadata é
+  apenas estrutural (kind/action/posições/classe de falha/retentabilidade/
+  limites de retry e timeout); nunca copia corpos do provider, mensagens
+  de exceção, prompts, conteúdo, argumentos de tools, comandos, URLs ou
+  segredos.
+- Quando o fallback avança, a próxima tentativa é preparada e serializada
+  para o candidato ativo: budget de contexto/compactação, normalização de
+  reasoning e negociação de structured output são resolvidos novamente
+  para esse modelo em vez de reutilizar o perfil do candidato que falhou.
 
 ## 14. Personas de agente
 

@@ -193,7 +193,7 @@ public sealed class ChatRunExecutor(
         string? ComboRef, IReadOnlyList<string>? FusionChain,
         IReadOnlyList<string>? PlainChain, IReadOnlyList<string>? AdaptivePool,
         IReadOnlyList<string>? ModelChain, AdaptivePoolState? AdaptiveState,
-        int StartPos);
+        int StartPos, ModelRoutingPlan Routing);
 
     /// <summary>combo:{id|nome} (SPEC-20261016-model-combos RF-003): cada
     /// tentativa resolve o modelo efetivo; falha transitória ANTES do
@@ -247,8 +247,11 @@ public sealed class ChatRunExecutor(
                     + "o preferido acumulou falhas consecutivas");
             }
         }
+        var routing = ModelRoutingPolicy.Parse(
+            request.Model, providers.RetryOptions,
+            providers.RequestTimeout, providers.StreamIdleTimeout);
         return new ExecutionPlan(comboRef, fusionChain, plainChain,
-            adaptivePool, modelChain, adaptiveState, startPos);
+            adaptivePool, modelChain, adaptiveState, startPos, routing);
     }
 
     /// <summary>Loop de tentativas com fallback de cadeia: resolve o
@@ -288,6 +291,14 @@ public sealed class ChatRunExecutor(
                 request = request with { Model = plan.PlainChain[chainPos] };
             }
 
+            if (plan.ModelChain is not null)
+            {
+                await PublishRoutingDecisionAsync(
+                    run, plan.Routing, "start_candidate", chainPos,
+                    nextPosition: null, failure: null, sideEffectFree: true,
+                    CancellationToken.None);
+            }
+
             try
             {
                 await ExecuteAttemptAsync(
@@ -312,7 +323,8 @@ public sealed class ChatRunExecutor(
                 var decision = await HandleRunFailureAsync(
                     new RunFailure(run, ex, state.Content.ToString(),
                         state.ToolMessages, plan.ComboRef, request.Model,
-                        plan.ModelChain, chainPos, sw, comboAttemptsLeft));
+                        plan.ModelChain, chainPos, sw, comboAttemptsLeft,
+                        plan.Routing));
                 if (decision.Retry)
                 {
                     comboAttemptsLeft = decision.ComboAttemptsLeft;
@@ -1013,9 +1025,11 @@ public sealed class ChatRunExecutor(
     private sealed class AdaptivePoolState
     {
         /// <summary>Falhas consecutivas como start antes do sticky (K).</summary>
-        public const int StickyThreshold = 3;
+        public const int StickyThreshold =
+            ModelRoutingPolicy.AdaptiveStickyFailureThreshold;
 
-        private static readonly TimeSpan ProbeInterval = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan ProbeInterval =
+            TimeSpan.FromSeconds(ModelRoutingPolicy.AdaptiveProbeSeconds);
 
         /// <summary>Índice do último candidato que completou uma run.</summary>
         public int Sticky { get; private set; }
@@ -2351,6 +2365,49 @@ public sealed class ChatRunExecutor(
         }
     }
 
+    /// <summary>
+    /// Publica decisão tipada de roteamento no log durável e no SSE vivo.
+    /// O payload é estritamente estrutural: nunca mensagens de exceção,
+    /// corpos de provider, prompts, conteúdo, argumentos, comandos ou URLs.
+    /// </summary>
+    private async Task PublishRoutingDecisionAsync(
+        ChatRun run, ModelRoutingPlan plan, string action, int position,
+        int? nextPosition, RoutingFailureAssessment? failure,
+        bool sideEffectFree, CancellationToken ct)
+    {
+        string? CandidateAt(int pos) =>
+            pos >= 0 && pos < plan.Candidates.Count
+                ? plan.Candidates[pos].ModelId
+                : null;
+        var payload = new Dictionary<string, object?>
+        {
+            ["type"] = RunEventWriter.Types.RoutingDecision,
+            ["runId"] = run.Id,
+            ["kind"] = ModelRoutingPolicy.KindToken(plan.Kind),
+            ["action"] = action,
+            ["candidate"] = CandidateAt(position),
+            ["nextCandidate"] = nextPosition is { } next ? CandidateAt(next) : null,
+            ["position"] = position,
+            ["nextPosition"] = nextPosition,
+            ["candidateCount"] = plan.Candidates.Count,
+            ["failureClass"] = failure is null
+                ? null : ModelRoutingPolicy.FailureToken(failure.Class),
+            ["retryable"] = failure?.Retryable,
+            ["sideEffectFree"] = sideEffectFree,
+            ["costPolicy"] = plan.CostPolicy,
+            ["qualityPolicy"] = plan.QualityPolicy,
+            ["maxAttemptsPerCandidate"] = plan.MaxAttemptsPerCandidate,
+            ["maxConsecutiveTimeoutsPerCandidate"] = plan.MaxConsecutiveTimeoutsPerCandidate,
+            ["requestTimeoutSeconds"] = plan.RequestTimeoutSeconds,
+            ["streamIdleTimeoutSeconds"] = plan.StreamIdleTimeoutSeconds,
+        };
+        var payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
+        await runEvents.AppendAsync(
+            run.Id, RunEventWriter.Types.RoutingDecision, payloadJson, ct);
+        broadcaster.Publish(run.Id,
+            $"event: {RunEventWriter.Types.RoutingDecision}\ndata: {payloadJson}");
+    }
+
     /// <summary>Publica o mesmo payload estruturado no log durável e no SSE vivo.</summary>
     private async Task PublishStructuredOutputEventAsync(
         ChatRun run, string type, object payload, CancellationToken ct)
@@ -2419,7 +2476,8 @@ public sealed class ChatRunExecutor(
         IReadOnlyList<ChatCompletionMessage>? ToolMessages,
         string? ComboRef, string CurrentModel,
         IReadOnlyList<string>? ModelChain, int ChainPos,
-        Stopwatch Sw, int ComboAttemptsLeft);
+        Stopwatch Sw, int ComboAttemptsLeft,
+        ModelRoutingPlan RoutingPlan);
 
     /// <summary>Decisão do tratamento de falha (S107).</summary>
     private sealed record FailureDecision(
@@ -2432,12 +2490,13 @@ public sealed class ChatRunExecutor(
         RunFailure f)
     {
         var (run, ex, content, toolMessages, comboRef, currentModel,
-            modelChain, chainPos, sw, comboAttemptsLeft) = f;
+            modelChain, chainPos, sw, comboAttemptsLeft, routingPlan) = f;
+        var typedFailure = ModelRoutingPolicy.ClassifyFailure(ex);
         // Combo: falha transitória sem nenhum delta emitido → report e
         // retenta com o próximo candidato (content vazio garante que o
         // cliente ainda não viu resposta parcial).
         if (comboRef is not null
-            && ex is (HttpRequestException or TaskCanceledException)
+            && typedFailure.FallbackEligible
             && content.Length == 0)
         {
             await combos.ReportAsync(comboRef, currentModel, ok: false,
@@ -2456,16 +2515,38 @@ public sealed class ChatRunExecutor(
         // de segurança: ToolMessages vazio = nenhum side-effect de tool
         // foi executado pela posição que falhou; conteúdo parcial é
         // preservado e vira contexto da próxima tentativa.
-        if (modelChain is not null
-            && chainPos + 1 < modelChain.Count
-            && IsProviderFailure(ex)
-            && (toolMessages?.Count ?? 0) == 0)
+        RoutingFallbackDecision? fallbackDecision = null;
+        if (modelChain is not null)
         {
-            logger.LogWarning(
-                "Run {RunId}: modelo {Model} falhou ({Error}) — avançando para {Next} ({Pos}/{Total}).",
-                run.Id, modelChain[chainPos], ex.Message,
-                modelChain[chainPos + 1], chainPos + 2, modelChain.Count);
-            return new FailureDecision(true, comboAttemptsLeft, chainPos + 1);
+            fallbackDecision = ModelRoutingPolicy.EvaluateFallback(
+                routingPlan, chainPos, ex, (toolMessages?.Count ?? 0) != 0);
+            if (fallbackDecision.Action == RoutingFallbackAction.Advance
+                && fallbackDecision.NextPosition is { } nextPosition)
+            {
+                await PublishRoutingDecisionAsync(
+                    run, routingPlan, "advance_candidate", chainPos,
+                    nextPosition, fallbackDecision.Failure,
+                    fallbackDecision.SideEffectFree, CancellationToken.None);
+                logger.LogWarning(
+                    "Run {RunId}: modelo {Model} falhou ({Error}) — avançando para {Next} ({Pos}/{Total}).",
+                    run.Id, modelChain[chainPos], ex.Message,
+                    modelChain[nextPosition], nextPosition + 1, modelChain.Count);
+                return new FailureDecision(true, comboAttemptsLeft, nextPosition);
+            }
+        }
+
+        if (fallbackDecision is not null)
+        {
+            var terminalAction = fallbackDecision.Action switch
+            {
+                RoutingFallbackAction.Exhausted => "exhausted",
+                RoutingFallbackAction.BlockedBySideEffects => "blocked_side_effects",
+                _ => "permanent_failure",
+            };
+            await PublishRoutingDecisionAsync(
+                run, routingPlan, terminalAction, chainPos,
+                nextPosition: null, fallbackDecision.Failure,
+                fallbackDecision.SideEffectFree, CancellationToken.None);
         }
 
         // Qualquer falha fecha a run como failed — uma exceção que escapasse
@@ -2504,18 +2585,12 @@ public sealed class ChatRunExecutor(
     /// budget ou catálogo. Cancelamento do usuário não chega aqui
     /// (capturado como <see cref="OperationCanceledException"/> antes).
     /// </summary>
-    private static readonly string[] ProviderFailurePrefixes =
-        ["server-error:", "rate-limit:", "provider-timeout:", "context-overflow:"];
-
     /// <summary>
-    /// Verifica se provedor failure atende à condição esperada.
+    /// Compatibilidade de testes/consumidores internos: delega na taxonomia
+    /// tipada canônica em vez de aceitar qualquer erro HTTP indiscriminadamente.
     /// </summary>
     internal static bool IsProviderFailure(Exception ex) =>
-        ex is HttpRequestException or TaskCanceledException or TimeoutException
-            or ProviderHttpException
-        || (ex is InvalidOperationException ioe
-            && ProviderFailurePrefixes.Any(p =>
-                ioe.Message.StartsWith(p, StringComparison.Ordinal)));
+        ModelRoutingPolicy.ClassifyFailure(ex).FallbackEligible;
 
     /// <summary>Publica o evento <c>status</c> de fase no stream da run.</summary>
     private async Task PublishPhaseAsync(ChatRun run, string phase, string? label,
@@ -3295,7 +3370,7 @@ public sealed class ChatRunExecutor(
     private bool AccumulateChanges(JsonElement? result)
     {
         var touched = false;
-        if (result is { } chg && chg.ValueKind == JsonValueKind.Object
+        if (result is { ValueKind: JsonValueKind.Object } chg
             && chg.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String
             && chg.TryGetProperty("added", out var a) && a.ValueKind == JsonValueKind.Number
             && chg.TryGetProperty("removed", out var r) && r.ValueKind == JsonValueKind.Number)

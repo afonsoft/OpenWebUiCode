@@ -548,6 +548,26 @@ or typed directly:
 - Every transition publishes a stream phase (`fusion`/`adaptive`/`chain`)
   visible over SSE and the polling fallback; `r:{run}:adaptive.active`
   records the winning position.
+- Fallback decisions use the typed routing taxonomy: transport failures,
+  timeouts, HTTP 408/409/425/429, 5xx/overload, interrupted streams,
+  context overflow and provider quota exhaustion are fallback-eligible
+  after the per-candidate retry budget; authentication/permission,
+  invalid request/schema/model and malformed provider responses are
+  terminal. HTTP 400/401/403/404/422 do **not** burn the remaining
+  candidates.
+- Each candidate receives the existing fresh provider retry/timeout
+  budget; there is no per-model timeout override. The cost ceiling remains
+  the existing budget-tier gate and the quality floor is the declared
+  candidate order — no invented provider price or quality score.
+- Candidate starts, advances, exhaustion and terminal rejections also emit
+  additive durable/SSE `routing_decision` events. Their metadata is only
+  structural (kind/action/candidate positions/failure class/retryability/
+  retry and timeout limits); they never copy provider bodies, exception
+  messages, prompts, content, tool arguments, commands, URLs or secrets.
+- When fallback advances, the next attempt is prepared and serialized for
+  the active candidate: context budgeting/compaction, reasoning
+  normalization and structured-output negotiation are resolved again for
+  that model instead of reusing the failed candidate's profile.
 
 ## 14. Agent personas
 

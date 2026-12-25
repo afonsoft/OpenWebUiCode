@@ -2781,6 +2781,37 @@ public class ProviderServiceTests
         });
     }
 
+    // Covers RF-002: reset de stream/transporte sem status HTTP permanece
+    // retentável no mesmo candidato antes do fallback entre modelos.
+    [Test]
+    public void RetryPolicy_Classify_IoException_EhTransporte()
+    {
+        var reset = new IOException("stream reset");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ProviderRetryPolicy.Classify(reset),
+                Is.EqualTo(ProviderRetryReason.Transport));
+            Assert.That(ProviderRetryPolicy.Decide(reset, 0, 0, jitter: false).Retry,
+                Is.True);
+        });
+    }
+
+    // Covers RF-002: HTTP 425 é transitório e usa o mesmo retry do candidato.
+    [Test]
+    public void RetryPolicy_Classify_Http425_EhRateLimit()
+    {
+        var tooEarly = new ProviderHttpException((HttpStatusCode)425, null, "{}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ProviderRetryPolicy.Classify(tooEarly),
+                Is.EqualTo(ProviderRetryReason.RateLimit));
+            Assert.That(ProviderRetryPolicy.Decide(tooEarly, 0, 0, jitter: false).Retry,
+                Is.True);
+        });
+    }
+
     [Test]
     public async Task RunToolLoop_429ComRetryAfter_RespeitaDelayEPublicaRetrying()
     {

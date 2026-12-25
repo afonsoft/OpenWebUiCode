@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -32,6 +33,8 @@ public class RunCoverageTests
     private CancellationTokenSource _mockCts = null!;
     private readonly ConcurrentQueue<string> _received = new();
     private readonly ConcurrentQueue<string[]> _completionToolNames = new();
+    private readonly ConcurrentQueue<string?> _completionModels = new();
+    private readonly ConcurrentQueue<string> _completionBodies = new();
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -167,6 +170,7 @@ public class RunCoverageTests
     /// campo <c>model</c> contém o token recebe erro de provedor (teste do
     /// fallback de cadeia fusion/chain, SPEC-20261110). null = desligado.</summary>
     private volatile string? _chatFailModel;
+    private volatile int _chatFailModelStatus = 429;
 
     private static string? TryReadModel(string body)
     {
@@ -210,11 +214,13 @@ public class RunCoverageTests
         HttpListenerContext ctx, string body, CancellationToken ct)
     {
         _completionToolNames.Enqueue(ExtractToolNames(body));
+        _completionModels.Enqueue(TryReadModel(body));
+        _completionBodies.Enqueue(body);
         if (_chatFailModel is { } failToken
             && TryReadModel(body) is { } calledModel
             && calledModel.Contains(failToken, StringComparison.Ordinal))
         {
-            await WriteJsonAsync(ctx, 429,
+            await WriteJsonAsync(ctx, _chatFailModelStatus,
                 "{\"error\":{\"message\":\"rate limit simulado\"}}", ct);
             return;
         }
@@ -1051,6 +1057,8 @@ public class RunCoverageTests
                 $"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream?lastSeq=0");
             var body = await stream.Content.ReadAsStringAsync();
             Assert.That(body, Does.Contain("Fallback 2/3: gpt-mock-2"));
+            Assert.That(body, Does.Contain("\"kind\":\"fusion\""));
+            Assert.That(body, Does.Contain("advance_candidate"));
             // O fusion injeta as tools de orquestração → o mock responde
             // tool_call e o loop fecha com a resposta pós-tool.
             Assert.That(body, Does.Contain("resposta via tool"));
@@ -1123,6 +1131,17 @@ public class RunCoverageTests
             var final = await AguardarFinalAsync(chat.Id, run.Id);
             Assert.That(final.Status, Is.EqualTo("failed"));
             Assert.That(final.Error, Is.Not.Null.And.Not.Empty);
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var payloads = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.RunId == run.Id && e.Type == "routing_decision")
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
+            Assert.That(payloads, Has.Count.EqualTo(4));
+            Assert.That(payloads[1], Does.Contain("advance_candidate"));
+            Assert.That(payloads[3], Does.Contain("exhausted"));
         }
         finally
         {
@@ -1206,22 +1225,177 @@ public class RunCoverageTests
         var chat = await CriarChatAsync();
 
         _chatFailModel = "gpt-mock-bad";
+        _completionModels.Clear();
         try
         {
             var run = await EnfileirarAsync(chat.Id, "oi",
                 model: "chain:gpt-mock-bad,gpt-mock-2");
             var final = await AguardarFinalAsync(chat.Id, run.Id);
             Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+            // Covers RF-004/AC-006: o provider recebe o candidato concreto
+            // de cada tentativa — nunca o ref chain nem o modelo que falhou.
+            Assert.That(_completionModels.ToArray(),
+                Is.EqualTo(new[] { "gpt-mock-bad", "gpt-mock-2" }));
 
             using var stream = await _client.GetAsync(
                 $"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream?lastSeq=0");
             var body = await stream.Content.ReadAsStringAsync();
             Assert.That(body, Does.Contain("Fallback 2/2: gpt-mock-2"));
             Assert.That(body, Does.Contain("resposta mock openai"));
+            Assert.That(body, Does.Contain("event: routing_decision"));
+            Assert.That(body, Does.Contain("start_candidate"));
+            Assert.That(body, Does.Contain("advance_candidate"));
+            Assert.That(body, Does.Contain("\"failureClass\":\"http_429\""));
+            Assert.That(body, Does.Contain("\"costPolicy\":\"budget_tier_gate\""));
+            Assert.That(body, Does.Contain("\"qualityPolicy\":\"declared_order\""));
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var actions = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.RunId == run.Id && e.Type == "routing_decision")
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
+            Assert.That(actions, Has.Count.EqualTo(3));
+            Assert.That(actions[0], Does.Contain("start_candidate"));
+            Assert.That(actions[1], Does.Contain("advance_candidate"));
+            Assert.That(actions[2], Does.Contain("start_candidate"));
         }
         finally
         {
             _chatFailModel = null;
+        }
+    }
+
+    // Covers SPEC-20261225-typed-routing-fallback RF-004: depois do fallback,
+    // o candidato ativo reentra na serialização do provider com reasoning e
+    // structured-output resolvidos pelo perfil desse candidato, não do que falhou.
+    [Test]
+    public async Task Chain_FallbackRecomputaReasoningEStructuredDoCandidato()
+    {
+        await ConfigurarOpenAiMockAsync();
+        var auth = await SignUpAsync("Recompute", $"recompute-{Guid.NewGuid():N}@cov.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync();
+        const string schema = """
+            {"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}
+            """;
+        using var badProfile = JsonDocument.Parse(
+            """{"reasoningEfforts":["low"],"structuredOutput":"unsupported"}""");
+        using var goodProfile = JsonDocument.Parse(
+            """{"reasoningEfforts":["low","high"],"structuredOutput":"provider-native-json-schema"}""");
+        using var scope = _factory.Services.CreateScope();
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["gpt-mock-bad"] = badProfile.RootElement.Clone(),
+                ["gpt-mock-2"] = goodProfile.RootElement.Clone(),
+            });
+        _chatFailModel = "gpt-mock-bad";
+        _chatFailModelStatus = 429;
+        _completionBodies.Clear();
+
+        ChatRun run;
+        try
+        {
+            run = await ExecutarDiretoAsync(chat.Id, auth.User.Id,
+                "{\"model\":\"chain:gpt-mock-bad,gpt-mock-2\",\"stream\":true,"
+                + "\"params\":{\"reasoning_effort\":\"high\"},"
+                + "\"messages\":[{\"role\":\"user\",\"content\":\"oi\"}]}",
+                configureRun: r =>
+                    StructuredOutput.AttachContract(
+                        r, new StructuredOutputContract(
+                            schema, StructuredOutput.Permissive)));
+        }
+        finally
+        {
+            _chatFailModel = null;
+            _chatFailModelStatus = 429;
+            await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+                new Dictionary<string, JsonElement>());
+        }
+
+        var bodies = _completionBodies.ToArray()
+            .Where(body => TryReadModel(body) is "gpt-mock-bad" or "gpt-mock-2")
+            .TakeLast(2).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Completed), run.Error);
+            Assert.That(bodies, Has.Length.EqualTo(2));
+        });
+        using var first = JsonDocument.Parse(bodies[0]);
+        using var second = JsonDocument.Parse(bodies[1]);
+        var firstReasoning = first.RootElement.GetProperty("reasoning_effort").GetString();
+        var firstHasResponseFormat = first.RootElement.TryGetProperty("response_format", out _);
+        var secondReasoning = second.RootElement.GetProperty("reasoning_effort").GetString();
+        var secondResponseFormat = second.RootElement.GetProperty("response_format")
+            .GetProperty("type").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(TryReadModel(bodies[0]), Is.EqualTo("gpt-mock-bad"));
+            Assert.That(firstReasoning, Is.EqualTo("low"));
+            Assert.That(firstHasResponseFormat, Is.False);
+            Assert.That(TryReadModel(bodies[1]), Is.EqualTo("gpt-mock-2"));
+            Assert.That(secondReasoning, Is.EqualTo("high"));
+            Assert.That(secondResponseFormat, Is.EqualTo("json_schema"));
+        });
+    }
+
+    // Covers RF-003/AC-001: HTTP 400 é permanente e não queima o próximo
+    // candidato da chain apenas porque existe fallback declarado.
+    [Test]
+    public async Task Chain_FalhaPermanente400_NaoAvancaParaFallback()
+    {
+        await ConfigurarOpenAiMockAsync();
+        var auth = await SignUpAsync("Chn4", $"chn4-{Guid.NewGuid():N}@cov.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync();
+
+        _chatFailModel = "gpt-mock-bad";
+        _chatFailModelStatus = 400;
+        try
+        {
+            var run = await EnfileirarAsync(chat.Id, "oi",
+                model: "chain:gpt-mock-bad,gpt-mock-2");
+            var final = await AguardarFinalAsync(chat.Id, run.Id);
+            Assert.That(final.Status, Is.EqualTo("failed"), final.Error);
+
+            using var stream = await _client.GetAsync(
+                $"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream?lastSeq=0");
+            var body = await stream.Content.ReadAsStringAsync();
+            Assert.That(body, Does.Not.Contain("Fallback 2/2: gpt-mock-2"));
+            Assert.That(body, Does.Contain("permanent_failure"));
+            Assert.That(body, Does.Contain("\"failureClass\":\"invalid_request\""));
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var payloads = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.RunId == run.Id && e.Type == "routing_decision")
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
+            Assert.That(payloads, Has.Count.EqualTo(2));
+            Assert.That(payloads[0], Does.Contain("start_candidate"));
+            Assert.That(payloads[1], Does.Contain("permanent_failure"));
+            Assert.That(payloads[1], Does.Not.Contain("rate limit simulado"));
+            using var routingEvent = JsonDocument.Parse(payloads[1]);
+            Assert.That(routingEvent.RootElement.EnumerateObject()
+                    .Select(p => p.Name).Order().ToArray(),
+                Is.EqualTo(new[]
+                {
+                    "action", "candidate", "candidateCount", "costPolicy",
+                    "failureClass", "kind", "maxAttemptsPerCandidate",
+                    "maxConsecutiveTimeoutsPerCandidate", "nextCandidate",
+                    "nextPosition", "position", "qualityPolicy",
+                    "requestTimeoutSeconds", "retryable", "runId",
+                    "sideEffectFree", "streamIdleTimeoutSeconds", "type",
+                }));
+        }
+        finally
+        {
+            _chatFailModel = null;
+            _chatFailModelStatus = 429;
         }
     }
 
@@ -1251,6 +1425,8 @@ public class RunCoverageTests
             var body = await stream.Content.ReadAsStringAsync();
             Assert.That(body, Does.Contain("Fallback 2/2: gpt-mock-2"));
             Assert.That(body, Does.Contain("resposta mock openai"));
+            Assert.That(body, Does.Contain("\"kind\":\"adaptive\""));
+            Assert.That(body, Does.Contain("advance_candidate"));
 
             using var scope = _factory.Services.CreateScope();
             var config = scope.ServiceProvider
@@ -1266,7 +1442,7 @@ public class RunCoverageTests
             Assert.That(await config.GetAsync(
                 $"c:{chat.Id}:adaptive.fails", new int[4],
                 CancellationToken.None),
-                Is.EqualTo(new[] { 1, 0, 0, 0 }));
+                Is.EqualTo([1, 0, 0, 0]));
         }
         finally
         {
@@ -1329,7 +1505,8 @@ public class RunCoverageTests
 
     private async Task<ChatRun> ExecutarDiretoAsync(
         string chatId, string userId, string requestJson,
-        string? runModel = null, int? inheritedMaxTier = null)
+        string? runModel = null, int? inheritedMaxTier = null,
+        Action<ChatRun>? configureRun = null)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -1343,6 +1520,7 @@ public class RunCoverageTests
             CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             StartedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         };
+        configureRun?.Invoke(run);
         db.ChatRuns.Add(run);
         await db.SaveChangesAsync();
         if (inheritedMaxTier is not null)
@@ -1438,7 +1616,7 @@ public class RunCoverageTests
         Assert.Multiple(() =>
         {
             Assert.That(primeira.Select(e => e.Payload),
-                Is.EqualTo(new[] { "data: a", "data: b" }));
+                Is.EqualTo(["data: a", "data: b"]));
             Assert.That(aberta1, Is.False);
         });
 

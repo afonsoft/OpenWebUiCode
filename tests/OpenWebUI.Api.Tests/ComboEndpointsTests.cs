@@ -110,18 +110,24 @@ public class ComboEndpointsTests
             {
                 json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"}," +
                        "{\"model\":\"fail:1\",\"name\":\"fail:1\"}," +
+                       "{\"model\":\"bad:1\",\"name\":\"bad:1\"}," +
                        "{\"model\":\"m1\",\"name\":\"m1\"},{\"model\":\"m2\",\"name\":\"m2\"}," +
                        "{\"model\":\"m3\",\"name\":\"m3\"},{\"model\":\"g0-a\",\"name\":\"g0-a\"}," +
                        "{\"model\":\"g0-b\",\"name\":\"g0-b\"},{\"model\":\"g1-a\",\"name\":\"g1-a\"}]}";
             }
             else if (path == "/api/chat")
             {
-                // Modelo "fail:*" → 500 transitório; qualquer outro → ok.
+                // Modelo "bad:*" → 400 permanente; "fail:*" → 500 transitório; qualquer outro → ok.
                 using var reader = new StreamReader(ctx.Request.InputStream);
                 var body = await reader.ReadToEndAsync();
                 var model = JsonDocument.Parse(body).RootElement
                     .TryGetProperty("model", out var m) ? m.GetString() : null;
-                if (model?.StartsWith("fail:", StringComparison.Ordinal) == true)
+                if (model?.StartsWith("bad:", StringComparison.Ordinal) == true)
+                {
+                    status = 400;
+                    json = "{\"error\":\"bad request permanente\"}";
+                }
+                else if (model?.StartsWith("fail:", StringComparison.Ordinal) == true)
                 {
                     status = 500;
                 }
@@ -346,6 +352,40 @@ public class ComboEndpointsTests
         var status = await _client.GetFromJsonAsync<ComboStatusResponse>(
             $"/api/v1/combos/{combo.Id}/status");
         Assert.That(status!.Cooldowns.Any(c => c.ModelId == "fail:1"), Is.True);
+    }
+
+    // Covers SPEC-20261225-typed-routing-fallback RF-003/AC: falha
+    // permanente do provider não pode consumir todos os candidatos do combo
+    // como se fosse uma indisponibilidade transitória.
+    [Test]
+    public async Task RunNow_ComboFalhaPermanente_NaoConsomeProximoModelo()
+    {
+        var user = await SignUpAsync("ComboPerm", "comboperm@combo.local", "senha123");
+        UseToken(user.Token);
+        var created = await _client.PostAsJsonAsync("/api/v1/combos",
+            NewCombo(models: ["bad:1", "fake:1"]));
+        var combo = await created.Content.ReadFromJsonAsync<ComboResponse>();
+        var firstPick = await ScopedService().ResolveAsync(combo!.Id, user.User.Id);
+        Assert.That(firstPick.ModelId, Is.EqualTo("bad:1"));
+
+        var automation = await _client.PostAsJsonAsync("/api/v1/automations",
+            new AutomationUpsertRequest(
+                "ComboPermRun", "Diga olá", $"combo:{combo.Id}",
+                "interval", 60, null, null, true));
+        Assert.That(automation.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var auto = await automation.Content.ReadFromJsonAsync<AutomationResponse>();
+
+        var runResponse = await _client.PostAsync($"/api/v1/automations/{auto!.Id}/run-now", null);
+        var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
+        var status = await _client.GetFromJsonAsync<ComboStatusResponse>(
+            $"/api/v1/combos/{combo.Id}/status");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run!.Status, Is.EqualTo("failed"));
+            Assert.That(run.Error, Does.Contain("400"));
+            Assert.That(status!.Cooldowns, Is.Empty);
+        });
     }
 
     // ---- cobertura dos caminhos de CRUD restantes ----
