@@ -33,6 +33,8 @@ public sealed class StreamParserContractTests
             Assert.That(AgentStreamContract.NormalizeFinishReason("RECITATION"), Is.EqualTo(ProviderFinishKind.ContentFilter));
             Assert.That(AgentStreamContract.NormalizeFinishReason("cancelled"), Is.EqualTo(ProviderFinishKind.Cancelled));
             Assert.That(AgentStreamContract.NormalizeFinishReason("failed"), Is.EqualTo(ProviderFinishKind.Error));
+            Assert.That(AgentStreamContract.NormalizeFinishReason("cancelled"), Is.EqualTo(ProviderFinishKind.Cancelled));
+            Assert.That(AgentStreamContract.NormalizeFinishReason("failed"), Is.EqualTo(ProviderFinishKind.Error));
         });
     }
 
