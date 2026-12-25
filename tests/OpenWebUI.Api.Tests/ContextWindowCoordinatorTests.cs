@@ -52,6 +52,28 @@ public sealed class ContextWindowCoordinatorTests
         });
     }
 
+    // Covers RF-003: formatos numéricos comuns de max_tokens são aceitos;
+    // ausentes, zero/negativos ou fora de int caem no default do coordenador.
+    [Test]
+    public void OutputReserve_FormatosNumericos_NormalizadosSemConteudo()
+    {
+        static OpenWebUI.Application.Contracts.ChatCompletionRequest Request(object? value) =>
+            new("m1", [], Params: value is null
+                ? null
+                : new Dictionary<string, object> { ["max_tokens"] = value });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChatRunExecutor.OutputReserveTokens(Request(null)), Is.Null);
+            Assert.That(ChatRunExecutor.OutputReserveTokens(Request(2_000L)), Is.EqualTo(2_000));
+            Assert.That(ChatRunExecutor.OutputReserveTokens(
+                Request(System.Text.Json.JsonSerializer.SerializeToElement(2_000))), Is.EqualTo(2_000));
+            Assert.That(ChatRunExecutor.OutputReserveTokens(Request("2000")), Is.EqualTo(2_000));
+            Assert.That(ChatRunExecutor.OutputReserveTokens(Request(0)), Is.Null);
+            Assert.That(ChatRunExecutor.OutputReserveTokens(Request((long)int.MaxValue + 1)), Is.Null);
+        });
+    }
+
     // Covers RF-001/RF-002/AC-01/AC-02: override exato vence e a fórmula é determinística.
     [Test]
     public async Task Plan_ModeloComOverride_CalculaFormulaDeterministicamente()
