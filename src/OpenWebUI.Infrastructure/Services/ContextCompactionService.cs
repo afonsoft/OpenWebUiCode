@@ -652,7 +652,6 @@ public sealed class ContextCompactionService(
         }
     }
 
-
     /// <summary>Estimativa numérica de tokens de mídia da janela para o
     /// coordenador: bytes de anexos viram <c>ceil(bytes/3)</c>, sem copiar
     /// conteúdo. Também alimenta a guarda emergencial de extend_context.</summary>
@@ -669,7 +668,9 @@ public sealed class ContextCompactionService(
     private static int MediaBytesToTokens(long mediaBytes) =>
         mediaBytes <= 0
             ? 0
-            : (int)Math.Min(int.MaxValue, (mediaBytes + 2) / 3);
+            : (int)Math.Min(
+                int.MaxValue,
+                mediaBytes / 3 + (mediaBytes % 3 == 0 ? 0 : 1));
 
     /// <summary>Entrada do corte+resumo do head: serviços resolvidos no
     /// scope do caller (instância ou scope próprio da task de spawn) e o
@@ -1092,7 +1093,9 @@ public sealed class ContextCompactionService(
             // RF-002: overflow por attachments dispara spawn mesmo
             // abaixo do spawn-ratio (Claude: "accumulated images and
             // attachments pushed the request over the limit").
-            var attachBytes = await AttachmentBytesAsync(history, ct);
+            var attachBytes = HasAttachments(history)
+                ? await AttachmentBytesAsync(history, ct)
+                : 0L;
             var t = await ThresholdsAsync(
                 model, ct, windowMeasurement, attachBytes);
             var byTokens = estimate >= t.SpawnTokens || total >= t.SpawnChars;
