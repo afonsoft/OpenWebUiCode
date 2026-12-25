@@ -111,6 +111,7 @@
     - Google `gemini*`: schema mode.
     - Ollama local model families already present in the catalog: schema mode. Direct hosted `ollama.com` connections and `:cloud` model ids are transport-level exceptions because Ollama documents that cloud structured outputs are currently unsupported; they degrade locally despite catalog metadata.
   - Unsupported/unknown absence means local fallback. Operator overrides can explicitly broaden or narrow support.
+  - `capabilitySource` identifies the layer that contributed the structured-output mode specifically; unrelated reported/profile facts must not relabel catalog or override provenance.
   - No live probing is added.
 - **Input → Output:** catalog/reported/override metadata → effective structured-output mode.
 

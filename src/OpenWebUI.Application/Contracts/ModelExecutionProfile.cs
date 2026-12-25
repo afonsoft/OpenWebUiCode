@@ -125,6 +125,7 @@ public enum ReasoningEffort
 /// <param name="PromptCache">Modo de prompt-cache.</param>
 /// <param name="SupportsProviderNativeCompaction">Suporte nativo de compactação pelo provider.</param>
 /// <param name="CapabilitySource">Camada mais alta que contribuiu: override/reported/catalog/inferred/unknown.</param>
+/// <param name="StructuredOutputSource">Camada que contribuiu especificamente o modo de structured output.</param>
 public sealed record ModelExecutionProfile(
     string ConnectionId,
     string ModelId,
@@ -142,4 +143,5 @@ public sealed record ModelExecutionProfile(
     StructuredOutputMode StructuredOutput,
     PromptCacheMode PromptCache,
     bool SupportsProviderNativeCompaction,
-    string CapabilitySource);
+    string CapabilitySource,
+    [property: JsonIgnore] string StructuredOutputSource = "unknown");

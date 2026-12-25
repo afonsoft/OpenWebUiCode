@@ -67,6 +67,7 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
     {
         var merged = new Layer();
         var source = SourceUnknown;
+        var structuredOutputSource = SourceUnknown;
 
         void Apply(Layer facts, string layerSource)
         {
@@ -74,6 +75,10 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
             if (facts.HasFacts)
             {
                 source = layerSource;
+            }
+            if (facts.StructuredOutput.HasValue)
+            {
+                structuredOutputSource = layerSource;
             }
         }
 
@@ -108,7 +113,8 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
             merged.StructuredOutput ?? StructuredOutputMode.Unsupported,
             merged.PromptCache ?? PromptCacheMode.Unknown,
             merged.SupportsProviderNativeCompaction ?? false,
-            source);
+            source,
+            structuredOutputSource);
     }
 
     /// <summary>

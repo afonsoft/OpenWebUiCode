@@ -61,7 +61,7 @@ public sealed class StructuredOutputProviderTests
             executionProfiles: new ModelExecutionProfileResolver(_config));
 
     private static ChatCompletionRequest Req(
-        string model, string connection, string? schema = null,
+        string model, string? connection, string? schema = null,
         Dictionary<string, object>? parameters = null,
         JsonObject? extraBody = null) =>
         new(model, [new ChatCompletionMessage("user", "oi")],
@@ -229,6 +229,26 @@ public sealed class StructuredOutputProviderTests
             "qwen3:cloud", "ollama", SchemaFechado));
 
         Assert.That(Body(http)["format"], Is.Null);
+    }
+
+    [Test]
+    public async Task Ollama_ReportadoSemStructuredOutput_FonteDoModoPermaneceCatalogo()
+    {
+        var http = new StubHttpHandler();
+        await _config.SetAsync("connections", new ConnectionsConfig(
+            ["http://localhost:11434"], [], []));
+        http.Enqueue(HttpStatusCode.OK,
+            "{\"models\":[{\"name\":\"qwen3:8b\",\"capabilities\":[\"tools\",\"thinking\"]}]}");
+
+        var decision = await NewService(http).NegotiateStructuredOutputAsync(
+            Req("qwen3:8b", null, SchemaFechado));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ExecutionMode,
+                Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+            Assert.That(decision.CapabilitySource, Is.EqualTo("catalog"));
+        });
     }
 
     [Test]

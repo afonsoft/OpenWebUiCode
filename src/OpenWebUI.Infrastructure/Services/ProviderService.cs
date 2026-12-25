@@ -5163,7 +5163,7 @@ public class ProviderService(
             provider, baseModel, connections);
         var decision = StructuredOutputNegotiationPolicy.Negotiate(
             request.StructuredOutputSchemaJson, provider, profile.StructuredOutput,
-            profile.CapabilitySource, transportAvailable);
+            profile.StructuredOutputSource, transportAvailable);
         if (decision.ExecutionMode is null
             || decision.ExecutionMode != profile.StructuredOutput)
         {

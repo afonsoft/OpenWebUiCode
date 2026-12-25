@@ -348,8 +348,10 @@ Ollama families are annotated only as documented in this slice; unknown or
 unsupported absence means local fallback. Operators can narrow or broaden a
 model explicitly, for example
 `"ollama:qwen3*":{"structuredOutput":"provider-native-json-object"}` or
-`"proxy:*":{"structuredOutput":"local-validation-only"}`. No live probe is
-performed.
+`"proxy:*":{"structuredOutput":"local-validation-only"}`. `capabilitySource`
+names the layer that contributed the structured-output mode specifically;
+unrelated reported facts do not relabel catalog/override provenance. No live
+probe is performed.
 
 Local validation remains authoritative in every mode. Valid final answers are
 emitted as terminal-adjacent durable/live `structured_output` before terminal
