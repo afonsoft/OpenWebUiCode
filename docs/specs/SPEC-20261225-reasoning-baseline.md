@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798211500-reasoning-baseline` |
 | Ticket | blueprint `docs/sdd/specs/spec-05-phased-delivery-plan.md` issue #15 (slice 15b) |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -173,7 +173,7 @@ Canonical baseline budget mapping for token-budget serializers:
 - [x] **T3 — Provider normalization red:** wire tests proving current raw/conflicting behavior is wrong per provider.
 - [x] **T4 — Provider serialization green:** integrate resolver/policy in provider paths and native serializers.
 - [x] **T5 — Regression/docs:** stream-separation regression, bilingual docs, SPEC checklist update.
-- [ ] **T6 — Validation/PR/bookkeeping:** focused regression, Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
+- [x] **T6 — Validation/PR/bookkeeping:** focused regression, Release build, guards, review, green PR merge, post-merge validation, separate archive PR.
 
 ## 8. Organization Guardrails
 
@@ -188,12 +188,28 @@ Canonical baseline budget mapping for token-budget serializers:
 
 ## 9. Definition of Done
 
-- [ ] RF-001–RF-005 implemented or deliberate deviations documented here before implementation.
-- [ ] Focused pure/provider tests green.
-- [ ] Existing reasoning stream, variant, Anthropic/Gemini/Ollama/OpenAI regression tests green.
-- [ ] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
-- [ ] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
-- [ ] PR created with template and validated by CI/Qodana/review.
-- [ ] PR merged only when green.
-- [ ] Post-merge `main` validated green.
-- [ ] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+- [x] RF-001–RF-005 implemented or deliberate deviations documented here before implementation.
+- [x] Focused pure/provider tests green.
+- [x] Existing reasoning stream, variant, Anthropic/Gemini/Ollama/OpenAI regression tests green.
+- [x] `dotnet build OpenWebUI.slnx -c Release --no-incremental` clean.
+- [x] Drift guards (`check-spec-status.py`, docs parity, client guards when applicable) green.
+- [x] PR created with template and validated by CI/Qodana/review.
+- [x] PR merged only when green.
+- [x] Post-merge `main` validated green.
+- [x] SPEC moved to `docs/specs/`, marked `Done`, and bookkeeping merged in a separate PR.
+
+## Delivered
+
+Implemented in PR [#1099](https://github.com/afonsoft/OpenWebUiCode/pull/1099), squash-merged as `c7e8c7de` (`feat: normalize provider reasoning effort`). The final implementation head was `b5e1b858` after the pre-merge Qodana cleanup commit.
+
+Local validation on the final head: Release `--no-incremental` build clean with 0 warnings/0 errors; focused pure/provider/reasoning regression validation 305/305 green; SPEC/docs/i18n/client guards green. The full suite/coverage was intentionally left to CI.
+
+The PR initially reported 6 new Qodana problems in resolver tests; they were fixed before merge in `b5e1b858`. Final PR validation completed green before merge with 26 checks passing, 0 failing and 2 skipped, including `Tests + Coverage Gate (NUnit)`, Qodana, CodeQL, SonarQube, secret scan, client validation, Docker build, visual smoke, axe-core and real-provider chat E2E.
+
+Authoritative post-merge validation of integrated `main` commit `c7e8c7de861c339af59e9e4dc16738a622f19de0` completed with 26 checks passing, 0 failing, and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
+
+## Open Questions / Pending Ambiguity
+
+- Provider-native structured-output negotiation is implemented in the follow-on `structured-output-negotiation` slice rather than this reasoning slice.
+- Typed routing/fallback policy remains a later blueprint slice.
+- Anthropic signed thinking-block persistence/replay remains an existing documented limitation outside this slice.
