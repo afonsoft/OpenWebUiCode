@@ -45,7 +45,7 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
             || SupportsStreaming.HasValue || SupportsVision.HasValue
             || SupportsAudioInput.HasValue || SupportsAudioOutput.HasValue
             || SupportsDocuments.HasValue || ContextWindowTokens.HasValue
-            || MaxOutputTokens.HasValue || ReasoningEfforts is { Count: > 0 }
+            || MaxOutputTokens.HasValue || ReasoningEfforts is not null
             || StructuredOutput.HasValue || PromptCache.HasValue
             || SupportsProviderNativeCompaction.HasValue;
     }
@@ -220,7 +220,10 @@ public sealed class ModelExecutionProfileResolver(ConfigService config)
             SupportsVision: caps.Contains("vision"),
             SupportsAudioInput: caps.Contains("audio") || caps.Contains("audio_input"),
             SupportsAudioOutput: caps.Contains("audio_output"),
-            SupportsDocuments: caps.Contains("documents") || caps.Contains("files"));
+            SupportsDocuments: caps.Contains("documents") || caps.Contains("files"),
+            ReasoningEfforts: caps.Contains("thinking")
+                ? [ReasoningEffort.Low]
+                : []);
     }
 
     private static List<CatalogRule> LoadCatalog()

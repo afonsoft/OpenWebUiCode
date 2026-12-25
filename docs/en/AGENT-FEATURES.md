@@ -379,8 +379,9 @@ for provider/model facts. Serialized boundary values are kebab-case strings:
 `provider-native-json-schema`, `provider-native-json-object`, or
 `local-validation-only`; `reasoningEfforts` uses `none`, `low`, `medium`,
 `high`, `xhigh`, and `max`. Nullable context/output limits stay null when
-unknown; zero is never fabricated. In this slice reasoning and structured-output
-fields are metadata for later negotiation, not behavior changes.
+unknown; zero is never fabricated. Structured-output fields remain metadata
+for later negotiation. Reasoning effort is now normalized behaviorally through
+this profile.
 
 Operator overrides live in kv `models:execution-profiles` and may be partial.
 Keys support exact `{provider}:{modelId}`, exact bare `modelId`, and glob rules
@@ -407,7 +408,7 @@ Example:
 }
 ```
 
-Only the cache decision is wired behaviorally in this slice. `client-controlled`
+For cache behavior, `client-controlled`
 allows existing Anthropic ephemeral cache markers; `provider-managed` and
 `disabled` forbid them. When the mode is `unknown`, the legacy migration
 heuristic remains: Anthropic-compatible URLs containing `omniroute` suppress
@@ -418,6 +419,28 @@ can opt out. `model#variant` profile lookup uses the base model id. When the
 legacy heuristic is used the provider emits only structured debug metadata such
 as base model and provenance, never URLs with credentials, API keys, prompts,
 payloads, or secrets.
+
+Canonical `reasoning_effort` values are `none`, `low`, `medium`, `high`,
+`xhigh`, and `max`. Before provider serialization the gateway resolves the base
+model profile, removes invalid/unknown/unsupported controls instead of passing
+raw strings through, and degrades an unsupported positive effort to the nearest
+lower supported level. Set kv `models:reasoning-exact-only` to `true` to omit
+unsupported values instead of degrading them. Degradation/omission emits only
+safe structured debug metadata (provider, base model, canonical requested and
+effective levels, provenance, and reason).
+
+Provider serializers map the effective level to the existing native control:
+OpenAI-compatible payloads keep normalized `reasoning_effort`; Anthropic uses
+`thinking.budget_tokens`; Gemini generateContent uses
+`thinkingConfig.thinkingBudget`; Gemini Interactions uses `thinking_level` (or
+`thinking_budget=0` for `none`); native Ollama uses the `think` boolean. The
+gateway baseline budget mapping is low 1024, medium 2048, high 4096, xhigh
+8192, and max 16384 tokens, after which existing provider clamps/caps apply.
+When both canonical effort and a native `thinking_budget`/`thinking_level`/`think`
+control are present, normalized effort wins so the wire has one unambiguous control.
+Legacy custom `compatibility.reasoningField` keys other than
+`reasoning_effort` remain provider-specific passthroughs and are not
+reinterpreted by this baseline.
 
 ## 9. Data retention
 

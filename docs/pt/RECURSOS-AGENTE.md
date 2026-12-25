@@ -385,9 +385,9 @@ fronteira são strings kebab-case: `promptCacheMode` é `unknown`, `disabled`,
 `provider-native-json-schema`, `provider-native-json-object` ou
 `local-validation-only`; `reasoningEfforts` usa `none`, `low`, `medium`,
 `high`, `xhigh` e `max`. Limites nullable de contexto/saída permanecem null
-quando desconhecidos; zero nunca é fabricado. Nesta fatia os campos de
-reasoning e structured output são metadata para negociação futura, não mudança
-de comportamento.
+quando desconhecidos; zero nunca é fabricado. Os campos de structured output
+permanecem metadata para negociação futura. Reasoning effort agora é
+normalizado comportamentalmente por este perfil.
 
 Overrides do operador ficam no kv `models:execution-profiles` e podem ser
 parciais. Chaves aceitam `{provider}:{modelId}` exato, `modelId` bare exato e
@@ -415,7 +415,7 @@ Exemplo:
 }
 ```
 
-Somente a decisão de cache muda comportamento nesta fatia. `client-controlled`
+Para o comportamento de cache, `client-controlled`
 permite os markers ephemeral já existentes da Anthropic; `provider-managed` e
 `disabled` proíbem. Quando o modo é `unknown`, a heurística legada de migração
 permanece: URLs Anthropic-compatible contendo `omniroute` suprimem markers,
@@ -426,6 +426,29 @@ pode optar por desligar. Lookup de perfil de `model#variant` usa o id base do
 modelo. Quando a heurística legada é usada, o provider emite apenas metadata
 estruturada de debug como modelo base e provenance — nunca URLs com credenciais,
 API keys, prompts, payloads ou secrets.
+
+Os valores canônicos de `reasoning_effort` são `none`, `low`, `medium`,
+`high`, `xhigh` e `max`. Antes da serialização no provider, o gateway resolve
+o perfil do modelo base, remove controles inválidos/desconhecidos/não suportados
+em vez de repassar strings cruas e degrada um esforço positivo não suportado
+para o nível suportado mais próximo abaixo. Defina o kv
+`models:reasoning-exact-only` como `true` para omitir valores não suportados em
+vez de degradar. Degradação/omissão emite apenas metadata estruturada segura de
+debug (provider, modelo base, níveis canônicos pedido/efetivo, provenance e
+razão).
+
+Os serializers de provider mapeiam o nível efetivo para o controle nativo já
+existente: payloads OpenAI-compatible mantêm `reasoning_effort` normalizado;
+Anthropic usa `thinking.budget_tokens`; Gemini generateContent usa
+`thinkingConfig.thinkingBudget`; Gemini Interactions usa `thinking_level` (ou
+`thinking_budget=0` para `none`); Ollama nativo usa o booleano `think`. O
+mapeamento baseline da gateway é low 1024, medium 2048, high 4096, xhigh 8192
+e max 16384 tokens; depois os clamps/caps nativos existentes continuam valendo.
+Quando esforço canônico e `thinking_budget`/`thinking_level`/`think` nativo
+aparecem juntos, o esforço normalizado vence para o wire ter um único controle
+sem ambiguidade. Chaves legadas custom `compatibility.reasoningField` diferentes
+de `reasoning_effort` continuam passthrough específico de provider e não são
+reinterpretadas por este baseline.
 
 ## 9. Retenção de dados
 
