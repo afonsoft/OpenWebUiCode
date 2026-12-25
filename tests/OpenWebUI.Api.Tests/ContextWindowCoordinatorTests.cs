@@ -28,7 +28,6 @@ public sealed class ContextWindowCoordinatorTests
         return (new ContextWindowCoordinator(config), config, db);
     }
 
-
     // Covers RF-003/AC-02: max_tokens explícito entra como reserva numérica;
     // valores inválidos caem no default conservador do coordenador.
     [Test]
@@ -163,7 +162,6 @@ public sealed class ContextWindowCoordinatorTests
         });
         await db.DisposeAsync();
     }
-
 
     // Covers RF-001: default configurado vale antes do fallback fixo, mas não
     // prova catálogo do modelo — permanece desconhecido/conservador.

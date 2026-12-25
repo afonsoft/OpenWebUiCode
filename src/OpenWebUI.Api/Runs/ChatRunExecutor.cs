@@ -1199,7 +1199,6 @@ public sealed class ChatRunExecutor(
           review are yours; the answer to the user is written by you.
         """;
 
-
     /// <summary>Medição segura corrente da janela: somente estimativas
     /// numéricas de system/tools/reserva; conteúdo nunca entra.</summary>
     private ContextWindowMeasurement CurrentWindowMeasurement(

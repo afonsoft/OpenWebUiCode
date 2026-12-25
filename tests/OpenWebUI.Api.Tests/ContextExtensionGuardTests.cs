@@ -50,7 +50,6 @@ public sealed class ContextExtensionGuardTests
         });
     }
 
-
     // Covers RF-007/blueprint spec-02 RF-005: o cap duro inclui
     // system/tools/mídia — não basta descontar só saída e margem.
     [Test]
