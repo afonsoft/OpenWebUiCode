@@ -462,10 +462,12 @@ public class ModelVariantTests
     {
         public HttpRequestMessage? Last;
         public string? LastBody;
+        public int Requests;
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken ct)
         {
+            Requests++;
             Last = request;
             LastBody = request.Content is null
                 ? null
@@ -486,16 +488,23 @@ public class ModelVariantTests
     }
 
     private async Task<(ProviderService Svc, CaptureHandler H)> NewProvidersAsync(
-        ConnectionsConfig connections)
+        ConnectionsConfig connections,
+        Dictionary<string, JsonElement>? profileOverrides = null)
     {
         var db = NewDb();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("connections", connections);
+        if (profileOverrides is not null)
+        {
+            await config.SetAsync(
+                ModelExecutionProfileResolver.OverrideKey, profileOverrides);
+        }
         var handler = new CaptureHandler();
         return (new ProviderService(
             new StubFactory(handler), config,
             NullLogger<ProviderService>.Instance,
-            TestCache.Create(), new ConfigurationBuilder().Build()), handler);
+            TestCache.Create(), new ConfigurationBuilder().Build(),
+            executionProfiles: new ModelExecutionProfileResolver(config)), handler);
     }
 
     private static ChatCompletionRequest Req(string model, string connection) =>
@@ -624,6 +633,113 @@ public class ModelVariantTests
             // Mensagens user anteriores não recebem marcador.
             Assert.That(users[0]!["content"]!.GetValue<string>(), Is.EqualTo("o1"));
         });
+    }
+
+
+    private static Dictionary<string, JsonElement> ProfileOverride(
+        string key, string promptCacheMode)
+    {
+        using var doc = JsonDocument.Parse(
+            $"{{\"promptCacheMode\":\"{promptCacheMode}\"}}");
+        return new Dictionary<string, JsonElement>
+        {
+            [key] = doc.RootElement.Clone(),
+        };
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-003/RF-004 AC-02:
+    // override explícito vence a heurística legacy de URL OmniRoute.
+    [Test]
+    public async Task CacheFormat_Omniroute_OverrideClientControlled_Injeta()
+    {
+        var (svc, h) = await NewProvidersAsync(
+            AnthropicConns("http://omniroute.internal"),
+            ProfileOverride("anthropic:claude*", "client-controlled"));
+
+        await svc.CompleteAsync(
+            Req("claude", "anthropic") with { CacheFormat = "anthropic" },
+            ct: CancellationToken.None);
+
+        var body = JsonNode.Parse(h.LastBody!)!.AsObject();
+        Assert.That(body["system"]![0]!["cache_control"]!["type"]!.GetValue<string>(),
+            Is.EqualTo("ephemeral"));
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-003/RF-004 AC-03/04:
+    // provider-managed/disabled proíbem marcadores mesmo fora do OmniRoute.
+    [TestCase("provider-managed")]
+    [TestCase("disabled")]
+    public async Task CacheFormat_ForaOmniroute_OverrideQueProibe_NaoInjeta(string mode)
+    {
+        var (svc, h) = await NewProvidersAsync(
+            AnthropicConns("http://anthropic.test"),
+            ProfileOverride("anthropic:claude*", mode));
+
+        await svc.CompleteAsync(
+            Req("claude", "anthropic") with { CacheFormat = "anthropic" },
+            ct: CancellationToken.None);
+
+        var body = JsonNode.Parse(h.LastBody!)!.AsObject();
+        Assert.Multiple(() =>
+        {
+            Assert.That(body["system"]![0]!["cache_control"], Is.Null);
+            Assert.That(h.LastBody, Does.Not.Contain("cache_control"));
+        });
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-004 AC-06: lookup de
+    // perfil usa o modelo base quando o id traz sufixo de variant.
+    [Test]
+    public async Task CacheFormat_ModelComVariant_UsaModeloBaseNoPerfil()
+    {
+        var (svc, h) = await NewProvidersAsync(
+            AnthropicConns("http://anthropic.test"),
+            ProfileOverride("anthropic:claude", "provider-managed"));
+
+        await svc.CompleteAsync(
+            Req("claude#high", "anthropic") with { CacheFormat = "anthropic" },
+            ct: CancellationToken.None);
+
+        var body = JsonNode.Parse(h.LastBody!)!.AsObject();
+        Assert.That(body["system"]![0]!["cache_control"], Is.Null);
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-004 AC-05: as quatro
+    // rotas Anthropic compartilham o mesmo gate explícito.
+    [Test]
+    public async Task CacheFormat_TodasRotasAnthropic_RespeitamPerfil()
+    {
+        var (svc, h) = await NewProvidersAsync(
+            AnthropicConns("http://anthropic.test"),
+            ProfileOverride("anthropic:claude*", "provider-managed"));
+        var request = Req("claude", "anthropic") with { CacheFormat = "anthropic" };
+        var expectedRequests = 0;
+        void AssertAnthropicRequest()
+        {
+            expectedRequests++;
+            Assert.Multiple(() =>
+            {
+                Assert.That(h.Requests, Is.EqualTo(expectedRequests));
+                Assert.That(h.LastBody, Does.Not.Contain("cache_control"));
+            });
+        }
+
+        await svc.CompleteAsync(request, ct: CancellationToken.None);
+        AssertAnthropicRequest();
+
+        await svc.CompleteWithToolsAsync(request, ct: CancellationToken.None);
+        AssertAnthropicRequest();
+
+        await foreach (var _ in svc.StreamCompletionAsync(
+            request with { Stream = true }, ct: CancellationToken.None))
+        {
+            // Consome até EOF apenas para disparar a request Anthropic.
+        }
+        AssertAnthropicRequest();
+
+        await svc.CompleteWithToolsStreamingAsync(
+            request with { Stream = true }, null, ct: CancellationToken.None);
+        AssertAnthropicRequest();
     }
 
     [Test]

@@ -376,6 +376,57 @@ imagem. Esta fatia não adiciona diagnóstico público de UI, perfis de
 capacidade de provider, enforcement de orçamento ou catálogo de janelas por
 modelo; modelos desconhecidos, portanto, continuam conservadores.
 
+### 8.4 Perfis de execução de modelo e modo de cache
+
+`ModelExecutionProfileResolver` agora oferece uma costura tipada única de
+perfil de execução para fatos de provider/modelo. Os valores serializados na
+fronteira são strings kebab-case: `promptCacheMode` é `unknown`, `disabled`,
+`client-controlled` ou `provider-managed`; `structuredOutput` é `unsupported`,
+`provider-native-json-schema`, `provider-native-json-object` ou
+`local-validation-only`; `reasoningEfforts` usa `none`, `low`, `medium`,
+`high`, `xhigh` e `max`. Limites nullable de contexto/saída permanecem null
+quando desconhecidos; zero nunca é fabricado. Nesta fatia os campos de
+reasoning e structured output são metadata para negociação futura, não mudança
+de comportamento.
+
+Overrides do operador ficam no kv `models:execution-profiles` e podem ser
+parciais. Chaves aceitam `{provider}:{modelId}` exato, `modelId` bare exato e
+regras glob como `anthropic:claude-sonnet-4*`; matches mais específicos/mais
+longos vencem. O prefixo antes de `:` é tratado como qualificador de provider
+somente quando casa o provider resolvido, então ids bare que contêm `:` (por
+exemplo `llama3.1:8b`) ainda podem ser chaveados exatamente. A precedência é
+override → strings de capability reportadas pelo
+provider já disponíveis no processo → catálogo embutido curado → inferência
+conservadora → unknown. Valores inválidos de enum não viram autoridade para o
+campo e a resolução não faz probes de rede.
+
+Exemplo:
+
+```json
+{
+  "anthropic:claude-sonnet-4*": {
+    "promptCacheMode": "client-controlled",
+    "reasoningEfforts": ["low", "medium", "high"],
+    "structuredOutput": "local-validation-only"
+  },
+  "openai:*": {
+    "promptCacheMode": "provider-managed"
+  }
+}
+```
+
+Somente a decisão de cache muda comportamento nesta fatia. `client-controlled`
+permite os markers ephemeral já existentes da Anthropic; `provider-managed` e
+`disabled` proíbem. Quando o modo é `unknown`, a heurística legada de migração
+permanece: URLs Anthropic-compatible contendo `omniroute` suprimem markers,
+e a regra legacy de warming OpenAI/OmniRoute suprime warming. Assim um
+deployment OmniRoute que exige markers do cliente pode optar
+explicitamente, enquanto um gateway não-OmniRoute que gerencia cache próprio
+pode optar por desligar. Lookup de perfil de `model#variant` usa o id base do
+modelo. Quando a heurística legada é usada, o provider emite apenas metadata
+estruturada de debug como modelo base e provenance — nunca URLs com credenciais,
+API keys, prompts, payloads ou secrets.
+
 ## 9. Retenção de dados
 
 `RetentionService` (tick de 24h) mantém o SQLite enxuto:

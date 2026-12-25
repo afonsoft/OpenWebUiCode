@@ -330,6 +330,23 @@ not validate, the run still completes as prose and emits
 carry only bounded structural validation diagnostics and never copy the prose
 answer, prompts, tool arguments, commands, URLs, or secrets.
 
+## 2.5 Model execution profiles and cache mode
+
+`ModelExecutionProfileResolver` is the additive typed seam for provider/model
+execution facts. Resolution is local-only, supports partial operator overrides
+in `models:execution-profiles`, and keeps provenance (`override`, `reported`,
+`catalog`, `inferred`, or `unknown`) without network probes. Serialized cache
+modes are `unknown`, `disabled`, `client-controlled`, and `provider-managed`;
+structured-output and reasoning fields are normalized metadata only in this
+slice and do not change provider negotiation.
+
+Only cache behavior is wired: `client-controlled` permits the existing
+Anthropic cache markers, while `provider-managed`/`disabled` forbid them and
+also skip cache warming. If the mode remains `unknown`, the legacy OmniRoute
+URL substring heuristic remains only as a migration fallback. `model#variant`
+lookups use the base model id, and diagnostics do not copy credential-bearing
+URLs, API keys, prompts, payloads, or secrets.
+
 ## 3. System prompt contributors — `ISystemPromptContributor`
 
 System prompt assembly moved out of the monolithic method into DI-ordered

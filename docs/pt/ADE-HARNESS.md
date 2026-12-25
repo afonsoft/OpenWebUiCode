@@ -336,6 +336,24 @@ Payloads de erro carregam apenas diagnostics estruturais bounded e nunca
 copiam a resposta em prosa, prompts, arguments de tools, comandos, URLs ou
 secrets.
 
+## 2.5 Perfis de execução de modelo e modo de cache
+
+`ModelExecutionProfileResolver` é a costura tipada aditiva para fatos de
+execução de provider/modelo. A resolução é somente local, aceita overrides
+parciais do operador em `models:execution-profiles` e preserva provenance
+(`override`, `reported`, `catalog`, `inferred` ou `unknown`) sem probes de
+rede. Os modos serializados de cache são `unknown`, `disabled`,
+`client-controlled` e `provider-managed`; campos de structured output e
+reasoning são metadata normalizada apenas nesta fatia e não mudam negociação
+com o provider.
+
+Somente comportamento de cache é ligado: `client-controlled` permite os
+markers de cache Anthropic existentes, enquanto `provider-managed`/`disabled`
+proíbem e também pulam warming. Se o modo permanecer `unknown`, a heurística
+legada por substring de URL OmniRoute continua apenas como fallback de
+migração. Lookups de `model#variant` usam o id base do modelo, e diagnostics
+não copiam URLs com credenciais, API keys, prompts, payloads ou secrets.
+
 ## 3. Contribuidores de system prompt — `ISystemPromptContributor`
 
 A montagem do system prompt saiu do método monolítico para contributors

@@ -244,6 +244,7 @@ builder.Services.AddScoped<INativeContextCompactor, ProviderNativeCompactor>();
 builder.Services.AddScoped<BranchService>();
 // Papéis/capacidades de modelo (SPEC-20261013-model-roles).
 builder.Services.AddScoped<ModelCapabilityResolver>();
+builder.Services.AddScoped<ModelExecutionProfileResolver>();
 builder.Services.AddScoped(sp => new ModelRoleResolver(
     sp.GetRequiredService<AppDbContext>(),
     sp.GetRequiredService<ConfigService>(),
