@@ -230,12 +230,11 @@ public class PromptBudgetEnforcementTests
         var root = Path.Join(Path.GetTempPath(), $"owui-instr-budget-{Guid.NewGuid():N}");
         try
         {
-            var repoDir = Path.Join(root, "data", "workspaces", Usuario.Id,
-                "repos", "o__b");
+            var repos = new WorkspaceRepoService(_config, new StubEnv(root));
+            var repoDir = Path.Join(repos.WorkspaceRoot(Usuario.Id), "repos", "o__b");
             Directory.CreateDirectory(Path.Join(repoDir, ".git"));
             File.WriteAllText(Path.Join(repoDir, "AGENTS.md"), new string('A', 7_000));
             File.WriteAllText(Path.Join(repoDir, "CLAUDE.md"), new string('C', 5_000));
-            var repos = new WorkspaceRepoService(_config, new StubEnv(root));
             await _config.SetAsync($"u:{Usuario.Id}:workspace.repo",
                 new WorkspaceRepoBinding("o/b", "main", "repos/o__b"));
             await _config.SetAsync("context_window:fake:1:tokens", 128_000L);
