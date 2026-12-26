@@ -67,6 +67,8 @@ public sealed class ContextWindowCoordinatorTests
                 Request(System.Text.Json.JsonSerializer.SerializeToElement(2_000))), Is.EqualTo(2_000));
             Assert.That(ContextWindowOutputReserve.FromRequest(Request("2000")), Is.EqualTo(2_000));
             Assert.That(ContextWindowOutputReserve.FromRequest(Request(0)), Is.Null);
+            Assert.That(ContextWindowOutputReserve.FromRequest(Request(-1L)), Is.Null);
+            Assert.That(ContextWindowOutputReserve.FromRequest(Request("0")), Is.Null);
             Assert.That(ContextWindowOutputReserve.FromRequest(Request((long)int.MaxValue + 1)), Is.Null);
         });
     }
