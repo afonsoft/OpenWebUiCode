@@ -25,6 +25,14 @@ Connection seeding happens only on first boot (env → connections table). After
 | Skills/plugins | skill catalog, declarative functions/pipelines and admin imports |
 | Jupyter/terminal | proxied terminal/Jupyter servers, configurable local spawn and embedded PTY |
 
+## MCP: capability matrix and discovery
+
+- After `initialize`, refresh persists a sanitized matrix with the protocol version, structural tools/resources/prompts/logging/completions support, `listChanged`/`subscribe` flags, experimental capability count, and capture timestamp.
+- The matrix appears as the additive `capabilities` field in admin/user MCP server responses. It is self-reported by the server and is diagnostic/compatibility metadata — never authorization evidence or a security boundary.
+- When the matrix says resources or prompts are unsupported, discovery does not call `resources/list`/`prompts/list`, and the virtual `read_resource` tool is not materialized merely from that server. Legacy servers without a matrix keep the tolerant probe behavior until refreshed.
+- MCP list-change notifications invalidate discovery caches best-effort while the short-lived connection is alive; persistent listeners are outside this slice.
+- The matrix never persists headers, env values, server instructions, command arguments/URLs, secrets, or experimental free text. Sampling, roots, elicitation, and resource templates remain out of scope.
+
 ## Enterprise auth and media
 
 - OAuth/OIDC: Google, GitHub, Microsoft and generic OIDC.

@@ -1910,6 +1910,10 @@ public class McpServer
     /// <summary>Último erro de conexão/discovery (legível, nunca exception).</summary>
     public string? LastError { get; set; }
 
+    /// <summary>Matriz sanitizada de capacidades negociadas (JSON estrutural;
+    /// nunca headers, env, instructions ou texto livre do server).</summary>
+    public string? CapabilitiesJson { get; set; }
+
     /// <summary>
     /// Dono do servidor (SPEC-20261014-config-layers RF-002): null = global
     /// provisionado pelo admin; preenchido = servidor do usuário (credenciais

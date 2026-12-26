@@ -169,6 +169,50 @@ public class McpTests
 
     // ---- RF-002: refresh/discovery ----
 
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-001/RF-002:
+    // refresh capture a matriz sanitizada e a resposta admin a expõe de
+    // forma aditiva, sem vazar headers nem texto livre do server.
+    [Test]
+    public async Task Refresh_PersisteMatrizCapacidadesNaResposta()
+    {
+        var server = await CreateServerAsync();
+        await RefreshAsync(server.Id);
+
+        using var listDoc = await _client.GetFromJsonAsync<JsonDocument>("/api/v1/mcp/servers/");
+        var found = listDoc!.RootElement.EnumerateArray()
+            .First(e => e.GetProperty("id").GetString() == server.Id);
+        using var userDoc = await _client.GetFromJsonAsync<JsonDocument>("/api/v1/users/user/mcp-servers/");
+        var userFound = userDoc!.RootElement.EnumerateArray()
+            .Select(e => e.GetProperty("server"))
+            .First(e => e.GetProperty("id").GetString() == server.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found.TryGetProperty("capabilities", out var caps), Is.True,
+                "resposta admin deve expor a matriz aditiva de capacidades");
+            Assert.That(caps.ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(caps.GetProperty("protocolVersion").GetString(), Is.EqualTo("2025-06-18"));
+            Assert.That(caps.GetProperty("tools").GetBoolean(), Is.True);
+            Assert.That(caps.GetProperty("toolsListChanged").GetBoolean(), Is.True);
+            Assert.That(caps.GetProperty("resources").GetBoolean(), Is.True);
+            Assert.That(caps.GetProperty("resourcesListChanged").GetBoolean(), Is.True);
+            Assert.That(caps.GetProperty("prompts").GetBoolean(), Is.True);
+            Assert.That(caps.GetProperty("promptsListChanged").GetBoolean(), Is.True);
+            Assert.That(caps.GetProperty("experimentalCount").GetInt32(), Is.EqualTo(1));
+            Assert.That(caps.GetProperty("capturedAt").GetInt64(), Is.GreaterThan(0));
+            Assert.That(caps.GetRawText(), Does.Not.Contain("segredo"));
+            Assert.That(caps.GetRawText(), Does.Not.Contain("vendor-probe"));
+            Assert.That(caps.GetRawText(), Does.Not.Contain("texto livre"));
+            Assert.That(found.GetProperty("headers").GetProperty("X-Token").GetString(),
+                Is.EqualTo("********"));
+            Assert.That(userFound.GetProperty("capabilities").GetProperty("protocolVersion").GetString(),
+                Is.EqualTo("2025-06-18"));
+            Assert.That(userFound.GetProperty("capabilities").GetProperty("tools").GetBoolean(), Is.True);
+            Assert.That(userFound.GetProperty("headers").GetProperty("X-Token").GetString(),
+                Is.EqualTo("********"));
+        });
+    }
+
     [Test]
     public async Task Refresh_MaterializaToolsVirtuaisNoCatalogo()
     {
@@ -193,6 +237,85 @@ public class McpTests
             "spec materializada do inputSchema do server");
     }
 
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-003:
+    // capabilities explícitas false pulam probes opcionais sem quebrar tools.
+    [Test]
+    public async Task Refresh_SomenteTools_PulaProbesOpcionaisENaoCriaReadResource()
+    {
+        using var limited = new FakeMcpServer(toolsOnly: true);
+        limited.Start();
+        var server = await CreateServerAsync(new McpServerUpsertRequest(
+            $"limited-{Guid.NewGuid():N}", "http", Url: limited.Url,
+            Headers: new Dictionary<string, string> { ["X-Token"] = "segredo" }));
+
+        var refresh = await RefreshAsync(server.Id);
+
+        using var listDoc = await _client.GetFromJsonAsync<JsonDocument>("/api/v1/mcp/servers/");
+        var found = listDoc!.RootElement.EnumerateArray()
+            .First(e => e.GetProperty("id").GetString() == server.Id);
+        var caps = found.GetProperty("capabilities");
+        var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
+            $"/api/v1/mcp/servers/{server.Id}/tools");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(4));
+            Assert.That(caps.GetProperty("tools").GetBoolean(), Is.True);
+            Assert.That(caps.GetProperty("resources").GetBoolean(), Is.False);
+            Assert.That(caps.GetProperty("prompts").GetBoolean(), Is.False);
+            Assert.That(tools!.Any(t => t.Name == "read_resource"), Is.False);
+            Assert.That(limited.ResourcesListRequests, Is.EqualTo(0),
+                "resources ausente na matriz não pode ser probed mesmo assim");
+            Assert.That(limited.PromptsListRequests, Is.EqualTo(0),
+                "prompts ausente na matriz não pode ser probed mesmo assim");
+        });
+    }
+
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-001 edge:
+    // protocolVersion malformado/ausente vira null e nunca texto livre persistido.
+    [Test]
+    public void NormalizeProtocolVersion_RejeitaTextoLivre()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(McpClientService.NormalizeProtocolVersion("2025-06-18"),
+                Is.EqualTo("2025-06-18"));
+            Assert.That(McpClientService.NormalizeProtocolVersion("texto livre inválido"), Is.Null);
+            Assert.That(McpClientService.NormalizeProtocolVersion(null), Is.Null);
+        });
+    }
+
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-003 edge:
+    // server sem tools ainda é um initialize válido e materializa zero tools.
+    [Test]
+    public async Task Refresh_SemCapabilityTools_RegistraMatrizSemErro()
+    {
+        using var empty = new FakeMcpServer();
+        empty.AdvertiseTools = false;
+        empty.Start();
+        var server = await CreateServerAsync(new McpServerUpsertRequest(
+            $"empty-{Guid.NewGuid():N}", "http", Url: empty.Url,
+            Headers: new Dictionary<string, string> { ["X-Token"] = "segredo" }));
+
+        var refresh = await RefreshAsync(server.Id);
+
+        using var listDoc = await _client.GetFromJsonAsync<JsonDocument>("/api/v1/mcp/servers/");
+        var found = listDoc!.RootElement.EnumerateArray()
+            .First(e => e.GetProperty("id").GetString() == server.Id);
+        var caps = found.GetProperty("capabilities");
+        var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
+            $"/api/v1/mcp/servers/{server.Id}/tools");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(0));
+            Assert.That(caps.GetProperty("tools").GetBoolean(), Is.False);
+            Assert.That(caps.GetProperty("resources").GetBoolean(), Is.True);
+            Assert.That(tools, Is.Empty);
+            Assert.That(found.GetProperty("lastError").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
     [Test]
     public async Task Refresh_SemCredencial_GravaLastError()
     {
@@ -207,6 +330,172 @@ public class McpTests
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
         Assert.That(tools, Is.Empty);
+    }
+
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-003 edge:
+    // operações opcionais fora do refresh também respeitam a matriz persistida.
+    [Test]
+    public async Task OperacoesOpcionais_ComCapacidadeFalse_NaoFazemChamadaDeProtocolo()
+    {
+        using var limited = new FakeMcpServer(toolsOnly: true);
+        limited.Start();
+        var created = await CreateServerAsync(new McpServerUpsertRequest(
+            $"ops-{Guid.NewGuid():N}", "http", Url: limited.Url,
+            Headers: new Dictionary<string, string> { ["X-Token"] = "segredo" }));
+        await RefreshAsync(created.Id);
+
+        await using var db = CreateContext();
+        var row = await db.McpServers.AsNoTracking().FirstAsync(x => x.Id == created.Id);
+        var service = new McpClientService(db, TestCache.Create());
+
+        var resources = await service.ListResourcesAsync(row);
+        var prompts = await service.ListPromptsAsync(row);
+        var read = await service.ReadResourceAsync(row, "file:///a.txt");
+        var prompt = await service.GetPromptAsync(row, "code_review", new Dictionary<string, object?>());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resources, Is.Empty);
+            Assert.That(prompts, Is.Empty);
+            Assert.That(read, Does.Contain("não anunciou resources"));
+            Assert.That(prompt, Is.Null);
+            Assert.That(limited.ResourcesListRequests, Is.EqualTo(0));
+            Assert.That(limited.PromptsListRequests, Is.EqualTo(0));
+            Assert.That(limited.ResourcesReadRequests, Is.EqualTo(0));
+            Assert.That(limited.PromptsGetRequests, Is.EqualTo(0));
+        });
+    }
+
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-003 compatibility:
+    // linha legada sem matriz mantém probe-and-degrade até o primeiro refresh.
+    [Test]
+    public async Task OperacoesOpcionais_SemMatrizLegada_MantemProbeCompativel()
+    {
+        using var legacy = new FakeMcpServer();
+        legacy.Start();
+        var row = new McpServer
+        {
+            Id = $"legacy-{Guid.NewGuid():N}",
+            Name = "legacy",
+            Transport = "http",
+            Url = legacy.Url,
+            HeadersJson = "{\"X-Token\":\"segredo\"}",
+            Enabled = true,
+            CreatedAt = 1,
+            UpdatedAt = 1,
+        };
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+
+        _ = await service.ListResourcesAsync(row);
+        _ = await service.ListPromptsAsync(row);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(legacy.ResourcesListRequests, Is.EqualTo(1),
+                "sem matriz persistida o comportamento legado continua probando resources");
+            Assert.That(legacy.PromptsListRequests, Is.EqualTo(1),
+                "sem matriz persistida o comportamento legado continua probando prompts");
+        });
+    }
+
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-002 edge:
+    // falha de refresh não apaga a última matriz boa conhecida.
+    [Test]
+    public async Task Refresh_FalhaAposCapture_PreservaMatrizAnterior()
+    {
+        using var mutable = new FakeMcpServer();
+        mutable.Start();
+        var server = await CreateServerAsync(new McpServerUpsertRequest(
+            $"mutable-{Guid.NewGuid():N}", "http", Url: mutable.Url,
+            Headers: new Dictionary<string, string> { ["X-Token"] = "segredo" }));
+        await RefreshAsync(server.Id);
+
+        mutable.AdvertiseResources = false;
+        mutable.AdvertisePrompts = false;
+        mutable.FailToolsList = true;
+        await RefreshAsync(server.Id, HttpStatusCode.BadRequest);
+
+        using var listDoc = await _client.GetFromJsonAsync<JsonDocument>("/api/v1/mcp/servers/");
+        var found = listDoc!.RootElement.EnumerateArray()
+            .First(e => e.GetProperty("id").GetString() == server.Id);
+        var caps = found.GetProperty("capabilities");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found.GetProperty("lastError").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(caps.GetProperty("resources").GetBoolean(), Is.True,
+                "matriz da última descoberta boa não pode ser substituída por uma falha posterior");
+            Assert.That(caps.GetProperty("prompts").GetBoolean(), Is.True);
+        });
+    }
+
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-002 edge:
+    // JSON legado/corrompido não derruba endpoint e vira capabilities null.
+    [Test]
+    public async Task Get_CapabilitiesJsonInvalido_ExpoeCapabilitiesNull()
+    {
+        var server = await CreateServerAsync();
+        await using (var db = CreateContext())
+        {
+            var row = await db.McpServers.FirstAsync(x => x.Id == server.Id);
+            row.CapabilitiesJson = "{json-corrompido";
+            await db.SaveChangesAsync();
+        }
+
+        using var listDoc = await _client.GetFromJsonAsync<JsonDocument>("/api/v1/mcp/servers/");
+        var found = listDoc!.RootElement.EnumerateArray()
+            .First(e => e.GetProperty("id").GetString() == server.Id);
+
+        Assert.That(found.GetProperty("capabilities").ValueKind,
+            Is.EqualTo(JsonValueKind.Null));
+    }
+
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-004:
+    // notificação list_changed invalida cache por server/tag sem reabrir MCP.
+    [Test]
+    public async Task NotificationListChanged_InvalidaCachesDeDiscovery()
+    {
+        var server = await CreateServerAsync();
+        await using var db = CreateContext();
+        var row = await db.McpServers.FirstAsync(x => x.Id == server.Id);
+        var cache = TestCache.Create();
+        var service = new McpClientService(db, cache);
+        var options = service.CreateClientOptions(row);
+
+        await cache.SetAsync($"mcp-tools:{server.Id}",
+            new List<McpToolDescriptor> { new("t", "d") }, tags: ["mcp"]);
+        await cache.SetAsync($"mcp-prompts:{server.Id}",
+            new List<McpPromptDescriptor> { new("p", null, []) }, tags: ["mcp"]);
+        await cache.SetAsync($"mcp-server:{server.Id}", row, tags: ["mcp"]);
+
+        var handlers = options.Handlers.NotificationHandlers!.ToDictionary();
+        Assert.Multiple(() =>
+        {
+            Assert.That(handlers.Keys, Does.Contain("notifications/tools/list_changed"));
+            Assert.That(handlers.Keys, Does.Contain("notifications/prompts/list_changed"));
+            Assert.That(handlers.Keys, Does.Contain("notifications/resources/list_changed"));
+        });
+
+        await Assert.DoesNotThrowAsync(async () => await handlers["notifications/tools/list_changed"](
+            new ModelContextProtocol.Protocol.JsonRpcNotification { Method = "notifications/tools/list_changed" },
+            new CancellationToken(canceled: true)));
+        await handlers["notifications/tools/list_changed"](
+            new ModelContextProtocol.Protocol.JsonRpcNotification { Method = "notifications/tools/list_changed" }, CancellationToken.None);
+
+        var tools = await cache.GetOrCreateAsync($"mcp-tools:{server.Id}",
+            _ => ValueTask.FromResult<List<McpToolDescriptor>?>(null));
+        var prompts = await cache.GetOrCreateAsync($"mcp-prompts:{server.Id}",
+            _ => ValueTask.FromResult<List<McpPromptDescriptor>?>(null));
+        var cachedServer = await cache.GetOrCreateAsync($"mcp-server:{server.Id}",
+            _ => ValueTask.FromResult<McpServer?>(null));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tools, Is.Null);
+            Assert.That(prompts, Is.Null);
+            Assert.That(cachedServer, Is.Null);
+        });
     }
 
     [Test]
