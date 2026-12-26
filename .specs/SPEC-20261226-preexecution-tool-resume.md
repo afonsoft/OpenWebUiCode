@@ -164,6 +164,7 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 | Crash after first parallel result | one result persisted, one started, one never started | completed result preserved; started unfinished synthetic; never-started recovered |
 | Malformed ToolCallsJson | assistant message cannot parse | synthetic interrupted fallback |
 | Duplicate/missing call id | metadata inconsistent | synthetic interrupted fallback, no throw |
+| Out-of-order/corrupted execution markers | started/result event appears before the step metadata | marker/result is still treated as already crossed/completed; no re-execution |
 | Approval decided then crash before execution | latest decision exists | decision honored exactly once |
 | Approval never decided | no decision event | prompt re-created before side effect |
 | Restart during recovered execution | partial new events | same started/never-started partition applies recursively |

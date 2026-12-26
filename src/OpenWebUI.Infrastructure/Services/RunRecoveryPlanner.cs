@@ -147,6 +147,8 @@ public static class RunRecoveryPlanner
         public List<ChatCompletionMessage> ToolMessages { get; } =
             (baseState.ToolMessages ?? []).ToList();
         public List<PendingToolCallState> PendingCalls { get; } = [];
+        public HashSet<string> StartedCallIds { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> ResultCallIds { get; } = new(StringComparer.Ordinal);
         public int? LastFinishedRound { get; set; }
     }
 
@@ -183,6 +185,7 @@ public static class RunRecoveryPlanner
             case RunEventWriter.Types.ToolExecutionStarted:
                 if (ReadCallId(ev.PayloadJson) is { } startedId)
                 {
+                    state.StartedCallIds.Add(startedId);
                     foreach (var pending in state.PendingCalls.Where(
                         p => p.Id == startedId))
                     {
@@ -193,6 +196,7 @@ public static class RunRecoveryPlanner
             case RunEventWriter.Types.ToolResult:
                 if (TryRead<ToolResultPayload>(ev.PayloadJson) is { CallId: { } callId } result)
                 {
+                    state.ResultCallIds.Add(callId);
                     var tool = new ChatCompletionMessage(
                         "tool", result.Output ?? string.Empty,
                         ToolCallId: callId);
@@ -224,6 +228,10 @@ public static class RunRecoveryPlanner
 
         foreach (var id in ids)
         {
+            if (state.ResultCallIds.Contains(id))
+            {
+                continue;
+            }
             if (state.PendingCalls.Any(p => p.Id == id))
             {
                 // Ids duplicados tornam a fronteira ambígua; conservadoramente
@@ -234,7 +242,10 @@ public static class RunRecoveryPlanner
             state.PendingCalls.Add(new PendingToolCallState(
                 id, details.TryGetValue(id, out var detail)
                     ? detail.OutputTruncated
-                    : null));
+                    : null)
+            {
+                ExecutionStarted = state.StartedCallIds.Contains(id),
+            });
         }
     }
 
