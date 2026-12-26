@@ -54,7 +54,7 @@ public sealed class DelegateTaskBuiltinTool(
     /// a tool <c>delegate_task</c>. Derivada caminhando <see cref="ChatRun.ParentRunId"/>
     /// — sem coluna nova no schema.
     /// </summary>
-    private const int MaxDepth = 3;
+    private const int MaxDepth = SubagentIsolationMatrix.MaxDepth;
 
     /// <summary>Caps de entrada/saída.</summary>
     private const int MaxPromptChars = 4000;
@@ -223,7 +223,7 @@ public sealed class DelegateTaskBuiltinTool(
         // (herda o transcript do pai) ou fork-background (fork + wait=false).
         var subagentType = ReadString(args, "subagent_type", 30)
             ?.Trim().ToLowerInvariant() ?? SubagentFresh;
-        if (subagentType is not (SubagentFresh or "fork" or "fork-background"))
+        if (!SubagentIsolationMatrix.IsPublicSpawnType(subagentType))
         {
             return new BuiltinToolResult(
                 $"subagent_type '{subagentType}' inválido — use "
@@ -364,7 +364,8 @@ public sealed class DelegateTaskBuiltinTool(
         var dispatch = await CreateDispatchAsync(
             new DispatchRequest(r.Args, r.Config, agent, r.FullPrompt,
                 flags.WaitExplicit, flags.AutoMerge, flags.JoinTeam,
-                r.PersonaSkill?.Content, r.Prompt, r.SubagentType),
+                r.PersonaSkill?.Content, r.Prompt, r.SubagentType,
+                flags.Persistent),
             r.Scope, r.Db, r.Context, parentRun, ct);
         return dispatch.Result;
     }
@@ -404,7 +405,8 @@ public sealed class DelegateTaskBuiltinTool(
     private static async Task<BuiltinToolResult?> CheckForkGuardAsync(
         DispatchRoute r, DispatchFlags flags, CancellationToken ct)
     {
-        if (r.SubagentType == SubagentFresh)
+        var profile = SubagentIsolationMatrix.Get(r.SubagentType);
+        if (profile.ContextInheritance != "filtered-parent-transcript")
         {
             return null;
         }
@@ -414,7 +416,8 @@ public sealed class DelegateTaskBuiltinTool(
                 "subagent_type 'fork' está desabilitado "
                     + "(agent:subagent_fork=false).");
         }
-        if (await r.Config.GetAsync<bool?>(
+        if (!profile.CanSpawnSameKind
+            && await r.Config.GetAsync<bool?>(
                 $"r:{r.Context.RunId}:agent.fork", null, ct) == true)
         {
             return new BuiltinToolResult(
@@ -485,7 +488,7 @@ public sealed class DelegateTaskBuiltinTool(
             var created = await CreateDispatchAsync(
                 new DispatchRequest(args, config, agent, fullPrompt,
                     waitExplicit, autoMerge, joinTeam,
-                    personaSkill?.Content, prompt, SubagentFresh),
+                    personaSkill?.Content, prompt, SubagentFresh, Persistent: true),
                 scope, db, context, parentRun, ct);
             if (created.ChatId is { } createdChatId)
             {
@@ -511,8 +514,10 @@ public sealed class DelegateTaskBuiltinTool(
             BuiltinToolContext context, ChatRun parentRun, CancellationToken ct)
     {
         var (args, config, agent, fullPrompt, waitExplicit, autoMerge,
-            joinTeam, personaPrompt, prompt, subagentType) = input;
-        var isFork = subagentType is "fork" or "fork-background";
+            joinTeam, personaPrompt, prompt, subagentType, persistent) = input;
+        var effectiveProfile = SubagentIsolationMatrix.Get(
+            persistent ? "persistent" : subagentType);
+        var isFork = effectiveProfile.ContextInheritance == "filtered-parent-transcript";
         // Profundidade da cadeia pai (depth 0 = raiz). Runs de profundidade
         // ≥ MaxDepth perdem a tool delegate_task — o filho não pode delegar
         // além do limite (SPEC-20261010-async-delegate).
@@ -539,7 +544,7 @@ public sealed class DelegateTaskBuiltinTool(
         // `blocking` do agente é o default de wait (o arg explícito vence);
         // `fork-background` (SPEC-20261103) equivale a wait=false.
         var wait = waitExplicit
-            ?? (subagentType == "fork-background" ? false : agent?.Blocking)
+            ?? (effectiveProfile.BackgroundPermissionConstraints ? false : agent?.Blocking)
             ?? true;
 
         // RF-001 `skills`: slugs de skills pessoais ativas autoload —
@@ -587,6 +592,7 @@ public sealed class DelegateTaskBuiltinTool(
             CreatedAt = now,
         };
         AttachDelegationOverrides(childRun, directModel, requestedEffort, childModel!);
+        AttachSubagentIsolation(childRun, effectiveProfile, joinTeam);
         if (StructuredOutput.TryReadContract(args, out var outputContract, out _)
             && outputContract is not null)
         {
@@ -683,6 +689,18 @@ public sealed class DelegateTaskBuiltinTool(
         return (waitResult, childChat.Id);
     }
 
+    /// <summary>
+    /// Anexa metadata estrutural da matriz de isolamento à run filha
+    /// preservando metadata existente; metadata malformada é substituída por
+    /// um objeto novo para não impedir o dispatch (SPEC-20261226 RF-003).
+    /// </summary>
+    private static void AttachSubagentIsolation(
+        ChatRun run, SubagentIsolationProfile profile, bool teamOverlay)
+    {
+        run.MetaJson = SubagentIsolationMatrix.MergeMetadataJson(
+            run.MetaJson, profile, teamOverlay);
+    }
+
     /// <summary>Completion tokens da run filha via
     /// <see cref="ChatRun.MetaJson"/> (<c>usage.completionTokens</c>) —
     /// null quando o provider não reporta.</summary>
@@ -773,7 +791,8 @@ public sealed class DelegateTaskBuiltinTool(
     private sealed record DispatchRequest(
         JsonElement Args, ConfigService Config, AgentDefinition? Agent,
         string FullPrompt, bool? WaitExplicit, bool AutoMerge, bool JoinTeam,
-        string? PersonaPrompt, string Prompt, string SubagentType);
+        string? PersonaPrompt, string Prompt, string SubagentType,
+        bool Persistent);
 
     private static class SidekickGate
     {

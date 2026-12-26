@@ -109,6 +109,21 @@ Spawns a child **chat** plus a server-side **run**.
   materialized lazily) — parallel workers never write to the same checkout.
 - The child inherits the parent's **per-chat repo binding** unless `repo` overrides.
 
+### Formal isolation/inheritance matrix
+
+`delegate_task` consumes one central immutable matrix and writes only
+structural metadata to `ChatRun.MetaJson.subagentIsolation` — never prompts,
+transcripts, free-form arguments, commands, URLs, tool output, or secrets.
+
+| Profile | Context | Tools/workspace/runtime | Recursion/state |
+| --- | --- | --- | --- |
+| `fresh` | explicit prompt/context only | intersection of parent tools and the agent allowlist; child workspace/worktree; same server-side runtime and owner secret scope | may delegate within depth ceiling 3 |
+| `fork` | filtered parent transcript, without tool output or ephemeral notes | same restrictive tool, workspace, runtime, and secret inheritance | cannot create another fork |
+| `fork-background` | same as `fork` | same as `fork`, plus background execution constraints | cannot create another fork; `wait=false` by default |
+| `persistent` | stable identity/memory scoped only to the parent/team | same restrictive inheritance in a resumable child run | reuses the sidekick by `sidekick_id`, with no global memory |
+| `external` | explicit serialized context only | external CLI uses the workdir as cwd, with no additional OS sandbox in this slice; no internal tools or hidden transcript inheritance | runs outside the child-run model/cost ledger |
+| `team` | explicit roster/inbox/task overlay | uses the underlying spawn policy | does not share transcripts implicitly |
+
 ![delegate_task spawning two parallel children](../screenshots/delegate-parallel.png)
 
 ## 2. Session/run hierarchy
