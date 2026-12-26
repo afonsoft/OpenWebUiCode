@@ -4284,7 +4284,7 @@ public class BuiltinToolsTests
         }
 
         var tool = new MemorySearchBuiltinTool(NewDb(), Repos());
-        var def = await tool.ExecuteAsync(Args("{}"), Ctx(), default);
+        var def = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(def.Text, Does.Contain("fly deploy"));
@@ -4294,7 +4294,7 @@ public class BuiltinToolsTests
         });
 
         var filtered = await tool.ExecuteAsync(
-            Args("""{"query":"deploy"}"""), Ctx(), default);
+            Args("""{"query":"deploy"}"""), Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(filtered.Text, Does.Contain("fly deploy"));

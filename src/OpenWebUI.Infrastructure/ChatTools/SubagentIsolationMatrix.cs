@@ -115,7 +115,7 @@ public static class SubagentIsolationMatrix
     /// <param name="profile">Perfil efetivo da run filha.</param>
     /// <param name="teamOverlay">Se o dispatch explicitamente juntou o filho ao team.</param>
     /// <returns>Objeto estrutural pronto para serialização.</returns>
-    public static JsonObject MetadataFor(
+    private static JsonObject MetadataFor(
         SubagentIsolationProfile profile, bool teamOverlay) => new()
         {
             ["kind"] = profile.Kind,

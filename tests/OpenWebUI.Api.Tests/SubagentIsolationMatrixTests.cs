@@ -110,25 +110,37 @@ public class SubagentIsolationMatrixTests
         var fresh = SubagentIsolationMatrix.Get("fresh");
         var merged = SubagentIsolationMatrix.MergeMetadataJson(
             """{"existing":true}""", fresh, teamOverlay: false);
-        using var doc = JsonDocument.Parse(merged);
+        bool existing;
+        int depthCeiling;
+        using (var doc = JsonDocument.Parse(merged))
+        {
+            existing = doc.RootElement.GetProperty("existing").GetBoolean();
+            depthCeiling = doc.RootElement.GetProperty("subagentIsolation")
+                .GetProperty("depthCeiling").GetInt32();
+        }
         Assert.Multiple(() =>
         {
-            Assert.That(doc.RootElement.GetProperty("existing").GetBoolean(), Is.True);
-            Assert.That(doc.RootElement.GetProperty("subagentIsolation")
-                .GetProperty("depthCeiling").GetInt32(), Is.EqualTo(3));
+            Assert.That(existing, Is.True);
+            Assert.That(depthCeiling, Is.EqualTo(3));
         });
 
         var malformed = SubagentIsolationMatrix.MergeMetadataJson(
             "{not-json", fresh, teamOverlay: true);
-        using var malformedDoc = JsonDocument.Parse(malformed);
-        var iso = malformedDoc.RootElement.GetProperty("subagentIsolation");
+        string? kind;
+        string? teamSharedState;
+        bool preservedExisting;
+        using (var malformedDoc = JsonDocument.Parse(malformed))
+        {
+            var iso = malformedDoc.RootElement.GetProperty("subagentIsolation");
+            kind = iso.GetProperty("kind").GetString();
+            teamSharedState = iso.GetProperty("teamSharedState").GetString();
+            preservedExisting = malformedDoc.RootElement.TryGetProperty("existing", out _);
+        }
         Assert.Multiple(() =>
         {
-            Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fresh"));
-            Assert.That(iso.GetProperty("teamSharedState").GetString(),
-                Is.EqualTo("explicit-task-inbox-roster"));
-            Assert.That(malformedDoc.RootElement.TryGetProperty("existing", out _),
-                Is.False);
+            Assert.That(kind, Is.EqualTo("fresh"));
+            Assert.That(teamSharedState, Is.EqualTo("explicit-task-inbox-roster"));
+            Assert.That(preservedExisting, Is.False);
         });
     }
 
