@@ -109,6 +109,21 @@ Cria um **chat** filho mais uma **run** server-side.
   sob demanda) — workers paralelos nunca escrevem no mesmo checkout.
 - O filho herda o **binding de repo por chat** do pai, a menos que `repo` sobrescreva.
 
+### Matriz formal de isolamento/herança
+
+`delegate_task` consome uma matriz central imutável e grava apenas metadata
+estrutural em `ChatRun.MetaJson.subagentIsolation` — nunca prompt,
+transcript, argumentos livres, comandos, URLs, outputs de tools ou secrets.
+
+| Perfil | Contexto | Tools/workspace/runtime | Recursão/estado |
+| --- | --- | --- | --- |
+| `fresh` | somente prompt/contexto explícito | interseção das tools do pai com a allowlist do agente; workspace/worktree do filho; mesmo runtime server-side e escopo de secrets do dono | pode delegar dentro do teto de profundidade 3 |
+| `fork` | transcript do pai filtrado, sem output de tools nem notas efêmeras | mesma herança restritiva de tools, workspace, runtime e secrets | não pode criar outro fork |
+| `fork-background` | igual a `fork` | igual a `fork`, com constraints de execução em background | não pode criar outro fork; default `wait=false` |
+| `persistent` | identidade/memória estável somente no escopo do pai/team | mesma herança restritiva em uma run filha retomável | reutiliza o sidekick por `sidekick_id`, sem memória global |
+| `external` | somente contexto serializado explícito | CLI externo usa o workdir como cwd, sem sandbox adicional de OS nesta fatia; não herda tools internas nem transcript oculto | executa fora do ledger de modelo/custo da run filha |
+| `team` | overlay explícito de roster/inbox/tarefas | usa a política do spawn subjacente | não compartilha transcript implicitamente |
+
 ![delegate_task criando duas filhas em paralelo](../screenshots/delegate-parallel.png)
 
 ## 2. Hierarquia de sessões/runs
