@@ -193,7 +193,7 @@ public sealed class SubagentLifecycleService(
         }
 
         var bounded = message.Length > 4000 ? message[..4000] : message;
-        var content = $"[subagent:{callerChatId}] {bounded}";
+        var content = $"subagent {callerChatId}: {bounded}";
         string outcome;
         string? artifactId = null;
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

@@ -550,7 +550,7 @@ public class SubagentLifecycleControlTests
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.Not.Null);
-            Assert.That(steer.Content.Length, Is.EqualTo("[subagent:c-parent] ".Length + 4000));
+            Assert.That(steer.Content.Length, Is.EqualTo("subagent c-parent: ".Length + 4000));
             Assert.That(steer.Content.EndsWith(new string('x', 100), StringComparison.Ordinal), Is.True);
             Assert.That(lifecycle.PayloadJson, Does.Not.Contain("xxxx"));
         });
