@@ -213,9 +213,9 @@ the owning chat.
   `paths:` frontmatter are no longer loaded eagerly; they are injected only
   when a workspace tool touches a matching path.
 - Nested `AGENTS.md`/`CLAUDE.md` files are discovered lazily in ancestor
-  directories of the touched path, from the outermost to the innermost
-  directory. The workspace root is not repeated because it is already in the
-  static prompt.
+  directories of the touched path, nearest-first: the innermost directory
+  appears before outer ancestors. The workspace root is not repeated because
+  it is already in the static prompt.
 - Supported frontmatter forms are a simple YAML list or inline comma list:
 
   ```markdown
@@ -235,8 +235,13 @@ the owning chat.
 - The lazy injector reads `path`/`paths` arguments and file paths embedded in
   `apply_patch` patches. Pseudo-paths (`history://`, `ref://`), traversal and
   paths outside the workspace are ignored; symlinks are not followed as
-  instruction files. Each instruction file is injected at most once per run,
-  with a 4 KiB per-file cap and 8 KiB per tool-output cap.
+  instruction files. Each instruction file is injected at most once per run.
+  The per-file read cap defaults to 4 KiB and the aggregate tool-output budget
+  to 8 KiB; they are tunable through `prompt_budget:instruction_file_max_chars`
+  (`512..32768`) and `prompt_budget:lazy_instruction_chars` (`1024..65536`).
+  Candidate blocks are allocated by the same central prompt budgeter as system
+  prompt sections, including blank-line separator accounting, deterministic
+  truncation/omission, and content-free allocation metadata.
 - v1 does not scan nested rules directories and does not implement full YAML,
   negated globs, imports or permission changes. The injected content is repo
   text for model guidance only — it is never executed.
