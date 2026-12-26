@@ -37,6 +37,9 @@ public sealed class RunEventWriter(
         public const string MessagesAdded = "messages_added";
         /// <summary>Tool call despachada (antes da execução).</summary>
         public const string ToolCall = "tool_call";
+        /// <summary>Fronteira imediatamente anterior à execução real da tool;
+        /// payload é apenas metadata estrutural.</summary>
+        public const string ToolExecutionStarted = "tool_execution_started";
         /// <summary>Resultado de uma tool call.</summary>
         public const string ToolResult = "tool_result";
         /// <summary>Texto agregado do assistant (flush ~2KB).</summary>
@@ -128,8 +131,19 @@ public sealed class RunEventWriter(
     }
 
     /// <summary>Append de um evento com payload já serializado.</summary>
-    public async Task AppendAsync(
-        string runId, string type, string payloadJson, CancellationToken ct)
+    public Task AppendAsync(
+        string runId, string type, string payloadJson, CancellationToken ct) =>
+        AppendCoreAsync(runId, type, payloadJson, required: false, ct);
+
+    /// <summary>Append obrigatório de evento que precisa ser anterior a um
+    /// side effect; falha de persistência propaga para o caller impedir a ação.</summary>
+    public Task AppendRequiredAsync(
+        string runId, string type, string payloadJson, CancellationToken ct) =>
+        AppendCoreAsync(runId, type, payloadJson, required: true, ct);
+
+    private async Task AppendCoreAsync(
+        string runId, string type, string payloadJson, bool required,
+        CancellationToken ct)
     {
         try
         {
@@ -167,7 +181,7 @@ public sealed class RunEventWriter(
                         runId, null, null, type, scrubbed), ct);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException && !required)
         {
             logger.LogWarning(ex, "RunEvent {Type} da run {RunId} não persistiu.", type, runId);
         }
@@ -177,4 +191,9 @@ public sealed class RunEventWriter(
     public Task AppendAsync(
         string runId, string type, object payload, CancellationToken ct) =>
         AppendAsync(runId, type, JsonSerializer.Serialize(payload, JsonOptions), ct);
+
+    /// <summary>Append obrigatório com payload de objeto anônimo.</summary>
+    public Task AppendRequiredAsync(
+        string runId, string type, object payload, CancellationToken ct) =>
+        AppendRequiredAsync(runId, type, JsonSerializer.Serialize(payload, JsonOptions), ct);
 }

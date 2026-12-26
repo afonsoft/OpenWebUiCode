@@ -105,6 +105,13 @@ public sealed class ChatRunExecutor(
     /// (mode_switch/typed slash/PATCH) publica o evento <c>mode</c> para o
     /// chip do cliente atualizar ao vivo (RF-003).</summary>
     private string? _lastGateMode;
+
+    /// <summary>Ids recuperados de pré-execução nesta retomada. O consumo
+    /// remove o id: uma decisão durável nunca vira grant implícito para uma
+    /// call futura que reutilize o mesmo providerCallId.</summary>
+    private readonly HashSet<string> _resumedPreExecutionCallIds =
+        new(StringComparer.Ordinal);
+
     private readonly OpenWebUI.Infrastructure.Runs.RunInterceptorRunner interceptors = lifecycle.Interceptors;
     private readonly PolicyService? policies = lifecycle.Policies;
     private readonly RunUsageLedgerService usageLedger = lifecycle.UsageLedger;
@@ -1430,12 +1437,18 @@ public sealed class ChatRunExecutor(
                 $"[run resumed after restart — {resumePlan.RecoveredTools} "
                 + "tool results recovered]"));
             effective = effective with { Messages = resumePlan.Messages };
+            _resumedPreExecutionCallIds.Clear();
+            foreach (var recovered in resumePlan.PendingToolCalls ?? [])
+            {
+                _resumedPreExecutionCallIds.Add(recovered.Id);
+            }
             resumeSeed = new RunLoopCheckpoint(
                 resumePlan.Round, resumePlan.Messages,
                 resumePlan.ToolMessages, resumePlan.StepCount,
                 resumePlan.StepUsages, resumePlan.EmptyRounds,
                 resumePlan.LengthContinuations,
-                resumePlan.ContinuedAnswer, resumePlan.PendingTodos);
+                resumePlan.ContinuedAnswer, resumePlan.PendingTodos,
+                resumePlan.PendingToolCalls);
             await BumpResumeMetaAsync(run, resumePlan.LastSeq, ct);
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
                 new
@@ -1773,6 +1786,15 @@ public sealed class ChatRunExecutor(
                             call.ArgumentsJson ?? "", PreviewChars)),
                     }, t);
             },
+            OnExecutionStartedAsync: (call, t) =>
+                runEvents.AppendRequiredAsync(run.Id,
+                    RunEventWriter.Types.ToolExecutionStarted,
+                    new
+                    {
+                        callId = call.Id,
+                        invocationId = call.InvocationId,
+                        tool = call.Name,
+                    }, t),
             // RF-002 run-recovery: estado do loop por fronteira.
             OnCheckpointAsync: (checkpoint, t) =>
                 runEvents.AppendAsync(run.Id,
@@ -1816,6 +1838,11 @@ public sealed class ChatRunExecutor(
                     {
                         round,
                         calls = step.ToolCalls.Select(c => c.Id),
+                        callDetails = step.ToolCalls.Select(c => new
+                        {
+                            id = c.Id,
+                            outputTruncated = c.OutputTruncated,
+                        }),
                     }, t);
             },
             OnMessagesAddedAsync: (added, toolAdded, t) =>
@@ -4267,6 +4294,25 @@ public sealed class ChatRunExecutor(
         ChatRun run, ProviderToolCall call, Tool tool,
         BuiltinToolContext builtinContext, CancellationToken ct)
     {
+        var useDurableDecision = _resumedPreExecutionCallIds.Remove(call.Id);
+        var durableDecision = useDurableDecision
+            ? DurableApprovalDecision(
+                await db.ChatRunEvents.AsNoTracking()
+                    .Where(e => e.RunId == run.Id
+                        && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType)
+                    .ToListAsync(ct),
+                call.Id)
+            : null;
+        if (durableDecision == true)
+        {
+            return ToolGateDecision.Allow;
+        }
+        if (durableDecision == false)
+        {
+            return new ToolGateDecision(false, null,
+                Result: ApprovalErrorMetadata("approval_denied", false));
+        }
+
         var argsPreview = Scrub(Truncate(call.ArgumentsJson, PreviewChars));
         if (await builtins.ExplicitApprovalSummaryAsync(
                 tool, call.ArgumentsJson, builtinContext, ct) is { } explicitSummary)
@@ -4304,6 +4350,37 @@ public sealed class ChatRunExecutor(
             : Scrub(Truncate(result.Message, PreviewChars));
         return new ToolGateDecision(result.Approved, message,
             Result: ApprovalErrorMetadata(result));
+    }
+
+    /// <summary>Última decisão durável de aprovação da mesma call; null
+    /// quando não há decisão íntegra. Payload corrompido/outra call é ignorado.</summary>
+    internal static bool? DurableApprovalDecision(
+        IEnumerable<ChatRunEvent> events, string callId)
+    {
+        foreach (var ev in events
+            .Where(e => e.Type == PermissionPromptSuggestionService.ApprovalDecisionType)
+            .OrderByDescending(e => e.Seq))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(ev.PayloadJson);
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("callId", out var idElement)
+                    || idElement.ValueKind != JsonValueKind.String
+                    || idElement.GetString() != callId
+                    || !root.TryGetProperty("approved", out var approvedElement)
+                    || approvedElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    continue;
+                }
+                return approvedElement.GetBoolean();
+            }
+            catch (JsonException)
+            {
+                // Evento corrompido não pode autorizar nem negar ação.
+            }
+        }
+        return null;
     }
 
     internal static JsonElement? ApprovalErrorMetadata(
@@ -5342,6 +5419,10 @@ public sealed class ChatRunExecutor(
     {
         var (run, evtTools, builtinContext, state, call, output, result,
             denied) = e;
+        // A decisão durável é da invocação recuperada, não de calls futuras
+        // com o mesmo providerCallId. Todo outcome terminal consome o id,
+        // inclusive auto-allow por regra/saved approval que não passa pelo ask.
+        _resumedPreExecutionCallIds.Remove(call.Id);
         await PublishToolResultAsync(run, call, output, result, denied);
         // RF-001: tool_result é o fato que liquida a call na
         // retomada — gravação mandatória (SPEC run-recovery).
