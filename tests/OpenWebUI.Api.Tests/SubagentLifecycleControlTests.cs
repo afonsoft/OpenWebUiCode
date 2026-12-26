@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Domain;
@@ -74,7 +73,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task List_Children_RetornaDescendentesSemConteudo()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -90,7 +89,7 @@ public class SubagentLifecycleControlTests
         Assert.Multiple(() =>
         {
             Assert.That(items.Select(i => i.RunId),
-                Is.EqualTo(new[] { "r-child", "r-grand" }));
+                Is.EqualTo(["r-child", "r-grand"]));
             Assert.That(items[0].ParentRunId, Is.EqualTo("r-parent"));
             Assert.That(items[0].Lifecycle, Is.EqualTo("running"));
             Assert.That(items[1].Lifecycle, Is.EqualTo("queued"));
@@ -104,7 +103,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Status_RunForaDaLinhagem_FalhaFechado()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -131,7 +130,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task List_Team_RestringeAoTeamExplicito()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         var parent = await db.Chats.FirstAsync(c => c.Id == "c-parent");
         var child = await db.Chats.FirstAsync(c => c.Id == "c-child");
@@ -151,12 +150,39 @@ public class SubagentLifecycleControlTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(items.Select(i => i.RunId), Is.EqualTo(new[] { "r-parent", "r-child" }));
+            Assert.That(items.Select(i => i.RunId), Is.EqualTo(["r-parent", "r-child"]));
             Assert.That(items.Single(i => i.RunId == "r-child").TeamRole, Is.EqualTo("worker"));
             Assert.That(items.Select(i => i.RunId), Does.Not.Contain("r-other"));
         });
     }
 
+
+
+    /// <summary>Regression for SEC-1125-0001/RF-002: descendente de chat do
+    /// team sem inscrição explícita (`TeamId` nulo) não vira membro implícito
+    /// controlável pelo lifecycle.</summary>
+    [Test]
+    public async Task Status_ChatDescendenteSemTeamIdExplicito_FalhaFechado()
+    {
+        await using var db = NewDb();
+        await SeedBaseAsync(db);
+        var parent = await db.Chats.FirstAsync(c => c.Id == "c-parent");
+        var other = await db.Chats.FirstAsync(c => c.Id == "c-other");
+        parent.TeamId = parent.Id;
+        parent.TeamRole = "leader";
+        other.ParentChatId = parent.Id;
+        other.TeamId = null;
+        db.ChatRuns.AddRange(
+            Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
+            Run("r-other", "c-other", ChatRunStatus.Running, createdAt: 2, startedAt: 3));
+        await db.SaveChangesAsync();
+        var service = NewService(db, new FakeSubagentRunControl());
+
+        var item = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-other", CancellationToken.None);
+
+        Assert.That(item, Is.Null);
+    }
 
     /// <summary>Covers RF-006: resume de run paused-not-started volta para
     /// queued uma única vez, enfileira uma vez e grava transição com actor/reason
@@ -164,7 +190,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Resume_PausedNotStarted_VoltaParaQueuedEEnfileiraUmaVez()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.Add(Run("r-child", "c-child", ChatRunStatus.Paused,
             "r-parent", createdAt: 2, startedAt: null));
@@ -185,7 +211,7 @@ public class SubagentLifecycleControlTests
         {
             Assert.That(result, Is.EqualTo(ChatRunResumeResult.Queued));
             Assert.That(saved.Status, Is.EqualTo(ChatRunStatus.Queued));
-            Assert.That(control.Enqueued, Is.EqualTo(new[] { "r-child" }));
+            Assert.That(control.Enqueued, Is.EqualTo(["r-child"]));
             Assert.That(control.Resumed, Is.Empty);
             Assert.That(transition.PayloadJson, Does.Contain("\"actor\":\"system\""));
             Assert.That(transition.PayloadJson, Does.Contain("subagent_resume"));
@@ -197,7 +223,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Resume_PausedStarted_VoltaParaRunningELiberaGate()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.Add(Run("r-child", "c-child", ChatRunStatus.Paused,
             "r-parent", createdAt: 2, startedAt: 3));
@@ -214,7 +240,7 @@ public class SubagentLifecycleControlTests
         {
             Assert.That(result, Is.EqualTo(ChatRunResumeResult.Running));
             Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Running));
-            Assert.That(control.Resumed, Is.EqualTo(new[] { "r-child" }));
+            Assert.That(control.Resumed, Is.EqualTo(["r-child"]));
             Assert.That(control.Enqueued, Is.Empty);
         });
     }
@@ -224,7 +250,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Pause_Running_MarcaPausaEAplicaGate()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.Add(Run("r-child", "c-child", ChatRunStatus.Running,
             "r-parent", createdAt: 2, startedAt: 3));
@@ -242,7 +268,7 @@ public class SubagentLifecycleControlTests
         {
             Assert.That(result, Is.EqualTo(ChatRunPauseResult.Paused));
             Assert.That(saved.Status, Is.EqualTo(ChatRunStatus.Paused));
-            Assert.That(control.Paused, Is.EqualTo(new[] { "r-child" }));
+            Assert.That(control.Paused, Is.EqualTo(["r-child"]));
         });
     }
 
@@ -251,7 +277,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task PauseResume_Terminal_NaoMutaRun()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.Add(Run("r-child", "c-child", ChatRunStatus.Completed,
             "r-parent", createdAt: 2, startedAt: 3));
@@ -281,7 +307,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Message_Running_CriaSteerSemEscalarPermissoes()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -304,7 +330,7 @@ public class SubagentLifecycleControlTests
         var unchanged = await db.ChatRuns.AsNoTracking().FirstAsync(r => r.Id == "r-child");
         Assert.Multiple(() =>
         {
-            Assert.That(result!.Outcome, Is.EqualTo("steer"));
+            Assert.That(result.Outcome, Is.EqualTo("steer"));
             Assert.That(steer.RunId, Is.EqualTo("r-child"));
             Assert.That(steer.Mode, Is.EqualTo("steer"));
             Assert.That(steer.Content, Does.Contain("conteúdo secreto da instrução"));
@@ -317,7 +343,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Message_Paused_UsaQueue()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -342,7 +368,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Message_Interrupted_CriaDuravelETerminalNaoRecebe()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -376,7 +402,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Cancel_RunningEQueued_UsaSemanticaCanonica()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -398,7 +424,7 @@ public class SubagentLifecycleControlTests
         Assert.Multiple(() =>
         {
             Assert.That(running!.Outcome, Is.EqualTo("stop_requested"));
-            Assert.That(control.Stopped, Is.EqualTo(new[] { "r-running" }));
+            Assert.That(control.Stopped, Is.EqualTo(["r-running"]));
             Assert.That(queued!.Outcome, Is.EqualTo("stopped"));
             Assert.That(savedQueued.Status, Is.EqualTo(ChatRunStatus.Stopped));
             Assert.That(transition.PayloadJson, Does.Contain("subagent_cancel"));
@@ -410,7 +436,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Resume_AutorizadoUsaCanonicoETerminalNaoRessuscita()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -430,7 +456,7 @@ public class SubagentLifecycleControlTests
         {
             Assert.That(resumed!.Outcome, Is.EqualTo("queued"));
             Assert.That(saved.Status, Is.EqualTo(ChatRunStatus.Queued));
-            Assert.That(control.Enqueued, Is.EqualTo(new[] { "r-paused" }));
+            Assert.That(control.Enqueued, Is.EqualTo(["r-paused"]));
             Assert.That(terminal!.Outcome, Is.EqualTo("terminal"));
         });
     }
@@ -442,7 +468,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task ParkActiveChildren_ParentInterrompido_PausaSomenteAtivos()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Stopped, createdAt: 1, startedAt: 2),
@@ -469,7 +495,7 @@ public class SubagentLifecycleControlTests
             Assert.That(statuses.Single(s => s.Id == "r-queued").Status, Is.EqualTo(ChatRunStatus.Paused));
             Assert.That(statuses.Single(s => s.Id == "r-running").Status, Is.EqualTo(ChatRunStatus.Paused));
             Assert.That(statuses.Single(s => s.Id == "r-done").Status, Is.EqualTo(ChatRunStatus.Completed));
-            Assert.That(control.Paused, Is.EqualTo(new[] { "r-running" }));
+            Assert.That(control.Paused, Is.EqualTo(["r-running"]));
             Assert.That(transitions, Has.Count.EqualTo(2));
             Assert.That(transitions.Select(t => t.PayloadJson), Has.All.Contains("parent_interrupted"));
         });
@@ -480,7 +506,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task ParkActiveChildren_ParentCompleted_NaoEstacionaFilhos()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Completed, createdAt: 1, startedAt: 2),
@@ -505,7 +531,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Message_MaiorQue4000_TruncaSemEchoar()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -523,7 +549,7 @@ public class SubagentLifecycleControlTests
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.Not.Null);
-            Assert.That(steer.Content.Length, Is.EqualTo("[subagent:c-parent] ".Length + 4000));
+            Assert.That(steer.Content.Length, Is.EqualTo("subagent c-parent: ".Length + 4000));
             Assert.That(steer.Content.EndsWith(new string('x', 100), StringComparison.Ordinal), Is.True);
             Assert.That(lifecycle.PayloadJson, Does.Not.Contain("xxxx"));
         });
@@ -534,7 +560,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Status_MetaJsonCorrompido_OmiteIsolamentoSemFalhar()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         var child = Run("r-child", "c-child", ChatRunStatus.Running, "r-parent", createdAt: 2, startedAt: 3);
         child.MetaJson = "{not-json";
@@ -560,7 +586,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Tool_List_RetornaPayloadEstruturalSemConteudo()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -590,7 +616,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Tool_Status_ForaDeEscopo_FalhaFechado()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
@@ -618,7 +644,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public async Task Tool_Message_NaoEchoaConteudoEmResultadoOuEvento()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         await SeedBaseAsync(db);
         db.ChatRuns.AddRange(
             Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),

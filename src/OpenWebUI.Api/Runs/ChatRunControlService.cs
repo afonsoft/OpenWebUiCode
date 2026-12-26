@@ -92,7 +92,7 @@ public sealed class ChatRunControlService(
 
         if (run.Status is ChatRunStatus.Running or ChatRunStatus.Paused)
         {
-            runControl.TryStop(run.Id);
+            _ = runControl.TryStop(run.Id);
             return ChatRunStopResult.StopRequested;
         }
         return ChatRunStopResult.AlreadyFinished;
@@ -155,7 +155,7 @@ public sealed class ChatRunControlService(
         run.Status = next;
         if (wasQueued)
         {
-            runControl.Enqueue(run.Id);
+            _ = runControl.Enqueue(run.Id);
             return ChatRunResumeResult.Queued;
         }
 

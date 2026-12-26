@@ -3631,6 +3631,15 @@ public sealed class ChatRunExecutor(
             return overrideDecision;
         }
 
+        // subagent_manage list/status bypassa somente a camada de aprovação,
+        // depois das negações duras de policy/mode/regras/override. Operações
+        // malformed ou mutantes seguem todo o pipeline normal.
+        if (string.Equals(call.Name, "builtin:subagent_manage", StringComparison.OrdinalIgnoreCase)
+            && SubagentManageBuiltinTool.IsReadOnlyOperation(call.ArgumentsJson))
+        {
+            return ToolGateDecision.Allow;
+        }
+
         // Gasto cobrável/ação externa declarada pela própria built-in não pode
         // ser autorizado por auto-pick/autonomia genérica. Regras/overrides
         // explícitos do dono já foram avaliados acima — salvo quando a tool
@@ -3701,11 +3710,6 @@ public sealed class ChatRunExecutor(
         {
             return await PlanExitAsync(
                 run, tools, call, builtinContext, mode, approvalPreset, ct);
-        }
-        if (string.Equals(call.Name, "builtin:subagent_manage", StringComparison.OrdinalIgnoreCase)
-            && SubagentManageBuiltinTool.IsReadOnlyOperation(call.ArgumentsJson))
-        {
-            return ToolGateDecision.Allow;
         }
         return null;
     }

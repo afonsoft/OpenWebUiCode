@@ -99,8 +99,8 @@ public sealed class SubagentLifecycleService(
         {
             return target;
         }
-        var callerTeam = await TeamService.ResolveTeamIdAsync(db, callerChatId, ct);
-        var targetTeam = await TeamService.ResolveTeamIdAsync(db, target.ChatId, ct);
+        var callerTeam = await ExplicitTeamIdAsync(db, callerChatId, ct);
+        var targetTeam = await ExplicitTeamIdAsync(db, target.ChatId, ct);
         return callerTeam is not null && callerTeam == targetTeam ? target : null;
     }
 
@@ -114,10 +114,11 @@ public sealed class SubagentLifecycleService(
             depth < MaxGenerationDepth && frontier.Count > 0 && results.Count < limit;
             depth++)
         {
+            var currentFrontier = frontier.ToArray();
             var generation = await db.ChatRuns.AsNoTracking()
                 .Where(r => r.UserId == userId
                     && r.ParentRunId != null
-                    && frontier.Contains(r.ParentRunId))
+                    && currentFrontier.Contains(r.ParentRunId))
                 .ToListAsync(ct);
             generation = generation
                 .OrderBy(r => r.CreatedAt)
@@ -140,10 +141,23 @@ public sealed class SubagentLifecycleService(
         return await ProjectAsync(results, ct);
     }
 
+    /// <summary>
+    /// Returns the explicit team roster id stamped on the chat itself. Unlike
+    /// <see cref="TeamService.ResolveTeamIdAsync"/>, this deliberately does not
+    /// infer membership through unrelated child chats: lifecycle control may
+    /// cross lineage only through explicit team enrollment.
+    /// </summary>
+    private static async Task<string?> ExplicitTeamIdAsync(
+        AppDbContext db, string chatId, CancellationToken ct) =>
+        await db.Chats.AsNoTracking()
+            .Where(c => c.Id == chatId)
+            .Select(c => c.TeamId)
+            .FirstOrDefaultAsync(ct);
+
     private async Task<IReadOnlyList<SubagentLifecycleItem>> ListTeamAsync(
         string userId, string callerChatId, int limit, CancellationToken ct)
     {
-        var teamId = await TeamService.ResolveTeamIdAsync(db, callerChatId, ct);
+        var teamId = await ExplicitTeamIdAsync(db, callerChatId, ct);
         if (teamId is null)
         {
             return [];
@@ -180,7 +194,7 @@ public sealed class SubagentLifecycleService(
         }
 
         var bounded = message.Length > 4000 ? message[..4000] : message;
-        var content = $"[subagent:{callerChatId}] {bounded}";
+        var content = $"subagent {callerChatId}: {bounded}";
         string outcome;
         string? artifactId = null;
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -394,8 +408,9 @@ public sealed class SubagentLifecycleService(
             {
                 return false;
             }
+            var currentCursor = cursor;
             cursor = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == cursor)
+                .Where(r => r.Id == currentCursor)
                 .Select(r => r.ParentRunId)
                 .FirstOrDefaultAsync(ct);
         }

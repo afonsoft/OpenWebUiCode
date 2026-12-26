@@ -125,7 +125,7 @@ public sealed class SubagentManageBuiltinTool(
                 outcome = "ok",
                 scope,
                 count = items.Count,
-                items,
+                items = items.Select(PayloadOf).ToList(),
             });
     }
 
@@ -142,7 +142,7 @@ public sealed class SubagentManageBuiltinTool(
             ? Forbidden("status")
             : new BuiltinToolResult(
                 $"Run {item.RunId}: {item.Lifecycle}.",
-                new { operation = "status", outcome = "ok", item });
+                new { operation = "status", outcome = "ok", item = PayloadOf(item) });
     }
 
     private async Task<BuiltinToolResult> MessageAsync(
@@ -191,6 +191,21 @@ public sealed class SubagentManageBuiltinTool(
             ? Forbidden("resume")
             : MutationResult("resume", result, "Resume lifecycle processado.");
     }
+
+    private static object PayloadOf(SubagentLifecycleItem item) => new
+    {
+        RunId = item.RunId,
+        ChatId = item.ChatId,
+        ParentRunId = item.ParentRunId,
+        Status = item.Status,
+        Lifecycle = item.Lifecycle,
+        CreatedAt = item.CreatedAt,
+        StartedAt = item.StartedAt,
+        CompletedAt = item.CompletedAt,
+        TeamId = item.TeamId,
+        TeamRole = item.TeamRole,
+        IsolationKind = item.IsolationKind,
+    };
 
     private static BuiltinToolResult MutationResult(
         string operation, SubagentLifecycleActionResult result, string text) =>
