@@ -86,7 +86,7 @@ public class ProjectInstructionBudgetTests
             var entries = SkillDiscoveryService.LoadProjectInstructionFiles(dir);
 
             Assert.That(entries.Select(e => e.RelativePath),
-                Is.EqualTo(new[] { ".cursor/rules/global.md" }));
+                Is.EqualTo([".cursor/rules/global.md"]));
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -99,9 +99,9 @@ public class ProjectInstructionBudgetTests
         var dir = NewWorkdir();
         try
         {
-            File.WriteAllText(Path.Join(dir, "AGENTS.md"), "agents-body");
-            File.WriteAllText(Path.Join(dir, "CLAUDE.md"), "claude-body");
-            File.WriteAllText(Path.Join(dir, "README.md"), "readme-body");
+            await File.WriteAllTextAsync(Path.Join(dir, "AGENTS.md"), "agents-body");
+            await File.WriteAllTextAsync(Path.Join(dir, "CLAUDE.md"), "claude-body");
+            await File.WriteAllTextAsync(Path.Join(dir, "README.md"), "readme-body");
             var ctx = Ctx(dir);
             var contributor = new RepoBindingContributor();
 
@@ -110,7 +110,7 @@ public class ProjectInstructionBudgetTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(((ISystemPromptContributor)contributor).Eviction,
+                Assert.That(contributor.Eviction,
                     Is.EqualTo(PromptEvictionPolicy.TruncateTail));
                 Assert.That(first, Is.EqualTo(second));
                 Assert.That(first, Has.Count.EqualTo(4));
@@ -157,7 +157,7 @@ public class ProjectInstructionBudgetTests
         var dir = NewWorkdir();
         try
         {
-            File.WriteAllText(Path.Join(dir, "AGENTS.md"),
+            await File.WriteAllTextAsync(Path.Join(dir, "AGENTS.md"),
                 new string('A', SkillDiscoveryService.MaxProjectInstructionFileChars + 10));
 
             var sections = await new RepoBindingContributor().ContributeAsync(Ctx(dir));
