@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 
-using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
 
 using OpenWebUI.Infrastructure.Context;
@@ -45,8 +44,8 @@ public sealed class ContextWindowCoordinatorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ChatRunExecutor.OutputReserveTokens(valid), Is.EqualTo(2_000));
-            Assert.That(ChatRunExecutor.OutputReserveTokens(invalid), Is.Null);
+            Assert.That(ContextWindowOutputReserve.FromRequest(valid), Is.EqualTo(2_000));
+            Assert.That(ContextWindowOutputReserve.FromRequest(invalid), Is.Null);
         });
     }
 
@@ -62,13 +61,13 @@ public sealed class ContextWindowCoordinatorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ChatRunExecutor.OutputReserveTokens(Request(null)), Is.Null);
-            Assert.That(ChatRunExecutor.OutputReserveTokens(Request(2_000L)), Is.EqualTo(2_000));
-            Assert.That(ChatRunExecutor.OutputReserveTokens(
+            Assert.That(ContextWindowOutputReserve.FromRequest(Request(null)), Is.Null);
+            Assert.That(ContextWindowOutputReserve.FromRequest(Request(2_000L)), Is.EqualTo(2_000));
+            Assert.That(ContextWindowOutputReserve.FromRequest(
                 Request(System.Text.Json.JsonSerializer.SerializeToElement(2_000))), Is.EqualTo(2_000));
-            Assert.That(ChatRunExecutor.OutputReserveTokens(Request("2000")), Is.EqualTo(2_000));
-            Assert.That(ChatRunExecutor.OutputReserveTokens(Request(0)), Is.Null);
-            Assert.That(ChatRunExecutor.OutputReserveTokens(Request((long)int.MaxValue + 1)), Is.Null);
+            Assert.That(ContextWindowOutputReserve.FromRequest(Request("2000")), Is.EqualTo(2_000));
+            Assert.That(ContextWindowOutputReserve.FromRequest(Request(0)), Is.Null);
+            Assert.That(ContextWindowOutputReserve.FromRequest(Request((long)int.MaxValue + 1)), Is.Null);
         });
     }
 

@@ -1221,27 +1221,7 @@ public sealed class ChatRunExecutor(
             _systemPromptTokens,
             _toolSchemaTokens,
             MediaTokens: null,
-            OutputReserveTokens: OutputReserveTokens(request));
-
-    /// <summary>Reserva de saída explícita em <c>max_tokens</c>; valores
-    /// ausentes/inválidos caem no default conservador do coordenador.</summary>
-    internal static int? OutputReserveTokens(ChatCompletionRequest request)
-    {
-        if (request.Params is null
-            || !request.Params.TryGetValue("max_tokens", out var raw))
-        {
-            return null;
-        }
-        return raw switch
-        {
-            int i when i > 0 => i,
-            long l when l > 0 && l <= int.MaxValue => (int)l,
-            JsonElement { ValueKind: JsonValueKind.Number } el
-                when el.TryGetInt32(out var parsed) && parsed > 0 => parsed,
-            string text when int.TryParse(text, out var parsed) && parsed > 0 => parsed,
-            _ => null,
-        };
-    }
+            OutputReserveTokens: ContextWindowOutputReserve.FromRequest(request));
 
     /// <summary>Estimativa de schemas serializados anunciados ao provider.</summary>
     private static int ToolSchemaTokens(
@@ -2561,9 +2541,12 @@ public sealed class ChatRunExecutor(
                 run.Id, sw.ElapsedMilliseconds);
         }
 
-        var message = ex is HttpRequestException or TaskCanceledException
-            ? $"Falha ao contactar o provedor: {ex.Message}"
-            : ex.Message;
+        var promptBudget = ex as PromptBudgetException;
+        var message = promptBudget is not null
+            ? "Erro: system prompt obrigatório excede o orçamento de contexto."
+            : ex is HttpRequestException or TaskCanceledException
+                ? $"Falha ao contactar o provedor: {ex.Message}"
+                : ex.Message;
         // ProviderHttpException direta (falha não-retryable — ex.: 400 do
         // gateway) não passa pelo embrulho do retry loop: anexa o detalhe
         // upstream aqui para o erro real chegar ao chat, não só o status.
@@ -2572,7 +2555,15 @@ public sealed class ChatRunExecutor(
             message += UpstreamErrorFormatter.For(ex);
         }
         approvals.Cancel(run.Id);
-        broadcaster.Publish(run.Id, $"data: {JsonSerializer.Serialize(new { error = message })}");
+        var errorPayload = promptBudget is null
+            ? JsonSerializer.Serialize(new { error = message })
+            : JsonSerializer.Serialize(new
+            {
+                error = message,
+                errorCode = promptBudget.Code,
+                errorRetryable = false,
+            });
+        broadcaster.Publish(run.Id, $"data: {errorPayload}");
         run.Error = message;
         await FinishAsync(run, content, ChatRunStatus.Failed, toolMessages);
         broadcaster.Publish(run.Id, SseDoneLine);

@@ -332,7 +332,7 @@ public class PromptBudgeterTests
         Assert.Multiple(() =>
         {
             Assert.That(section.Decision,
-                Is.EqualTo(PromptAllocationDecision.DegradedToCatalogOnly));
+                Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(section.AllocatedChars, Is.Zero);
         });
     }

@@ -4,9 +4,9 @@ using System.Text;
 namespace OpenWebUI.Infrastructure.SystemPrompt;
 
 /// <summary>
-/// Allocator determinístico de seções de system prompt. Nesta fase ele é
-/// usado apenas em modo shadow: calcula decisões e metadata estrutural sem
-/// reescrever nem reordenar o prompt enviado ao provider.
+/// Allocator determinístico de seções de system prompt. Calcula decisões e
+/// metadata estrutural/hash sem copiar conteúdo; a materialização das decisões
+/// é responsabilidade da composição que consome o resultado.
 /// </summary>
 public static class PromptBudgeter
 {
@@ -16,11 +16,14 @@ public static class PromptBudgeter
     /// </summary>
     /// <param name="sections">Seções de entrada.</param>
     /// <param name="budgetChars">Orçamento total positivo em caracteres.</param>
+    /// <param name="accountTierSeparators">Quando true, reserva os separadores
+    /// interseções do join de cada cache tier sem copiar conteúdo.</param>
     /// <returns>Decisões tipadas de alocação.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Orçamento não positivo.</exception>
     /// <exception cref="ArgumentException">Metadata de seção inconsistente.</exception>
     public static PromptBudgetResult Allocate(
-        IEnumerable<PromptBudgetSection> sections, int budgetChars)
+        IEnumerable<PromptBudgetSection> sections, int budgetChars,
+        bool accountTierSeparators = false)
     {
         if (budgetChars <= 0)
         {
@@ -40,9 +43,15 @@ public static class PromptBudgeter
             ValidateSection(section);
         }
 
+        var frame = new AllocationFrame(accountTierSeparators);
         var mandatory = ordered.Where(IsMandatory).ToList();
         var mandatoryChars = mandatory.Sum(s => (long)s.Content.Length);
-        if (mandatoryChars > budgetChars
+        var mandatorySeparators = accountTierSeparators
+            ? mandatory.Where(s => s.Content.Length > 0)
+                .GroupBy(s => s.CacheTier)
+                .Sum(group => Math.Max(0, group.Count() - 1) * 2)
+            : 0;
+        if (mandatoryChars + mandatorySeparators > budgetChars
             || mandatory.Any(s => s.Content.Length > s.MaxChars))
         {
             return OverflowResult(ordered, budgetChars);
@@ -50,10 +59,15 @@ public static class PromptBudgeter
 
         var states = ordered.Select(s => new AllocationState(
             s, IsMandatory(s) ? s.Content.Length : 0)).ToList();
-        var remaining = budgetChars - mandatory.Sum(s => s.Content.Length);
+        foreach (var section in mandatory.Where(s => s.Content.Length > 0))
+        {
+            frame.MarkUsed(section.CacheTier);
+        }
+        var remaining = budgetChars
+            - mandatory.Sum(s => s.Content.Length) - mandatorySeparators;
 
-        AllocateMinimums(states, ref remaining);
-        ExpandOptionalSections(states, ref remaining);
+        AllocateMinimums(states, frame, ref remaining);
+        ExpandOptionalSections(states, frame, ref remaining);
 
         var allocations = states.Select(ToAllocation).ToList();
         return new PromptBudgetResult(
@@ -109,7 +123,7 @@ public static class PromptBudgeter
     }
 
     private static void AllocateMinimums(
-        List<AllocationState> states, ref int remaining)
+        List<AllocationState> states, AllocationFrame frame, ref int remaining)
     {
         foreach (var state in states.Where(s => !IsMandatory(s.Section)
             && s.Section.Eviction is PromptEvictionPolicy.TruncateTail
@@ -127,19 +141,18 @@ public static class PromptBudgeter
             {
                 continue;
             }
-            if (remaining < minimum)
+            if (remaining < frame.Cost(state, minimum))
             {
                 state.Omitted = true;
                 state.Reason = PromptAllocationReason.BudgetExhausted;
                 continue;
             }
-            state.Allocated = minimum;
-            remaining -= minimum;
+            frame.Allocate(state, minimum, ref remaining);
         }
     }
 
     private static void ExpandOptionalSections(
-        List<AllocationState> states, ref int remaining)
+        List<AllocationState> states, AllocationFrame frame, ref int remaining)
     {
         foreach (var state in states.Where(s => !IsMandatory(s.Section) && !s.Omitted))
         {
@@ -147,7 +160,7 @@ public static class PromptBudgeter
             if (section.Eviction is PromptEvictionPolicy.OmitWholeSection
                 or PromptEvictionPolicy.DegradeToCatalogOnly)
             {
-                ExpandWholeOrDegrade(state, ref remaining);
+                ExpandWholeOrDegrade(state, frame, ref remaining);
                 continue;
             }
 
@@ -157,12 +170,13 @@ public static class PromptBudgeter
             {
                 continue;
             }
-            var grant = Math.Min(additional, remaining);
+            var separator = frame.SeparatorCost(state);
+            var available = Math.Max(0, remaining - separator);
+            var grant = Math.Min(additional, available);
             var prospective = state.Allocated + grant;
-            if (prospective >= section.MinChars)
+            if (grant > 0 && prospective >= section.MinChars)
             {
-                state.Allocated = prospective;
-                remaining -= grant;
+                frame.Allocate(state, prospective, ref remaining);
             }
             if (state.Allocated == 0)
             {
@@ -173,29 +187,55 @@ public static class PromptBudgeter
     }
 
     private static void ExpandWholeOrDegrade(
-        AllocationState state, ref int remaining)
+        AllocationState state, AllocationFrame frame, ref int remaining)
     {
         var section = state.Section;
         var required = section.Content.Length;
         var degraded = section.Eviction is PromptEvictionPolicy.DegradeToCatalogOnly;
         if (section.MaxChars < required)
         {
+            if (degraded && TryAllocateCatalog(state, frame, ref remaining))
+            {
+                return;
+            }
             state.Omitted = true;
             state.Reason = degraded
                 ? PromptAllocationReason.SemanticFallbackUnavailable
                 : PromptAllocationReason.WholeSectionRequired;
             return;
         }
-        if (remaining < required)
+        if (remaining < frame.Cost(state, required))
         {
+            if (degraded && TryAllocateCatalog(state, frame, ref remaining))
+            {
+                return;
+            }
             state.Omitted = true;
             state.Reason = degraded
                 ? PromptAllocationReason.SemanticFallbackUnavailable
                 : PromptAllocationReason.BudgetExhausted;
             return;
         }
-        state.Allocated = required;
-        remaining -= required;
+        frame.Allocate(state, required, ref remaining);
+    }
+
+    /// <summary>Aloca fallback de catálogo somente quando ele cabe inteiro;
+    /// fallback parcial poderia fabricar metadata incompleta.</summary>
+    private static bool TryAllocateCatalog(
+        AllocationState state, AllocationFrame frame, ref int remaining)
+    {
+        var catalog = state.Section.CatalogContent;
+        if (string.IsNullOrEmpty(catalog)
+            || catalog.Length > state.Section.MaxChars
+            || catalog.Length < state.Section.MinChars
+            || remaining < frame.Cost(state, catalog.Length))
+        {
+            return false;
+        }
+        frame.Allocate(state, catalog.Length, ref remaining);
+        state.UsesCatalog = true;
+        state.Reason = PromptAllocationReason.CatalogFallback;
+        return true;
     }
 
     private static int Limit(PromptBudgetSection section) =>
@@ -204,16 +244,17 @@ public static class PromptBudgeter
     private static PromptSectionAllocation ToAllocation(AllocationState state)
     {
         var section = state.Section;
-        var included = state.Allocated == section.Content.Length
+        var included = !state.UsesCatalog
+            && state.Allocated == section.Content.Length
             && section.Content.Length <= section.MaxChars;
         var decision = included
             ? PromptAllocationDecision.Included
-            : state.Allocated > 0
-                ? section.Eviction is PromptEvictionPolicy.TruncateMiddle
-                    ? PromptAllocationDecision.TruncatedMiddle
-                    : PromptAllocationDecision.TruncatedTail
-                : section.Eviction is PromptEvictionPolicy.DegradeToCatalogOnly
-                    ? PromptAllocationDecision.DegradedToCatalogOnly
+            : state is { UsesCatalog: true, Allocated: > 0 }
+                ? PromptAllocationDecision.DegradedToCatalogOnly
+                : state.Allocated > 0
+                    ? section.Eviction is PromptEvictionPolicy.TruncateMiddle
+                        ? PromptAllocationDecision.TruncatedMiddle
+                        : PromptAllocationDecision.TruncatedTail
                     : IsMandatory(section)
                         ? PromptAllocationDecision.MandatoryOverflow
                         : PromptAllocationDecision.Omitted;
@@ -238,11 +279,51 @@ public static class PromptBudgeter
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))
             .ToLowerInvariant();
 
+    private sealed class AllocationFrame(bool accountTierSeparators)
+    {
+        private readonly HashSet<PromptCacheTier> _usedTiers = [];
+
+        public void MarkUsed(PromptCacheTier tier)
+        {
+            if (accountTierSeparators)
+            {
+                _usedTiers.Add(tier);
+            }
+        }
+
+        public int SeparatorCost(AllocationState state) =>
+            accountTierSeparators
+                && state.Allocated == 0
+                && _usedTiers.Contains(state.Section.CacheTier)
+                    ? 2
+                    : 0;
+
+        public int Cost(AllocationState state, int totalAllocatedChars)
+        {
+            var additional = totalAllocatedChars - state.Allocated;
+            return additional + (totalAllocatedChars > 0 ? SeparatorCost(state) : 0);
+        }
+
+        public void Allocate(
+            AllocationState state, int totalAllocatedChars, ref int remaining)
+        {
+            var additional = totalAllocatedChars - state.Allocated;
+            var separator = totalAllocatedChars > 0 ? SeparatorCost(state) : 0;
+            state.Allocated = totalAllocatedChars;
+            remaining -= additional + separator;
+            if (totalAllocatedChars > 0)
+            {
+                MarkUsed(state.Section.CacheTier);
+            }
+        }
+    }
+
     private sealed class AllocationState(PromptBudgetSection section, int allocated)
     {
         public PromptBudgetSection Section { get; } = section;
         public int Allocated { get; set; } = allocated;
         public bool Omitted { get; set; }
+        public bool UsesCatalog { get; set; }
         public PromptAllocationReason? Reason { get; set; }
     }
 }

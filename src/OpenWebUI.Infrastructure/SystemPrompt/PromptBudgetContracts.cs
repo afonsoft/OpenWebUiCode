@@ -51,7 +51,7 @@ public enum PromptEvictionPolicy
     TruncateTail,
     /// <summary>Permitir truncamento no meio dentro do mínimo/máximo.</summary>
     TruncateMiddle,
-    /// <summary>Degradar para catálogo/resumo quando houver implementação semântica futura.</summary>
+    /// <summary>Degradar para catálogo/resumo compacto alinhado quando o corpo completo não couber.</summary>
     DegradeToCatalogOnly,
 }
 
@@ -66,7 +66,7 @@ public enum PromptAllocationDecision
     TruncatedMiddle,
     /// <summary>Seção omitida pelo orçamento/política.</summary>
     Omitted,
-    /// <summary>Seção degradada para catálogo/resumo (fallback futuro).</summary>
+    /// <summary>Seção degradada para catálogo/resumo compacto materializado.</summary>
     DegradedToCatalogOnly,
     /// <summary>Seção obrigatória excedeu o orçamento e falhou fechada.</summary>
     MandatoryOverflow,
@@ -83,8 +83,10 @@ public enum PromptAllocationReason
     MinimumAboveMaximum,
     /// <summary>Política exige seção inteira e ela não coube.</summary>
     WholeSectionRequired,
-    /// <summary>Fallback semântico de catálogo ainda não implementado.</summary>
+    /// <summary>Fallback compacto de catálogo ausente ou sem espaço suficiente.</summary>
     SemanticFallbackUnavailable,
+    /// <summary>Fallback compacto de catálogo foi alocado no lugar do corpo completo.</summary>
+    CatalogFallback,
     /// <summary>Seção obrigatória excedeu o orçamento.</summary>
     MandatoryOverflow,
 }
@@ -111,7 +113,8 @@ public sealed record PromptBudgetSection(
     int MaxChars,
     PromptEvictionPolicy Eviction,
     bool Mandatory,
-    string Content);
+    string Content,
+    string? CatalogContent = null);
 
 /// <summary>Metadata estrutural segura da decisão de uma seção.</summary>
 public sealed record PromptSectionAllocation(
@@ -127,7 +130,7 @@ public sealed record PromptSectionAllocation(
     int AllocatedChars,
     string ContentHash);
 
-/// <summary>Resultado agregado da alocação shadow.</summary>
+/// <summary>Resultado agregado da alocação determinística.</summary>
 public sealed record PromptBudgetResult(
     PromptBudgetStatus Status,
     int BudgetChars,
@@ -149,4 +152,13 @@ public sealed record PromptCompositionDiagnostics(
     int EstimatedSystemPromptTokens,
     string TokenEstimator,
     string? StablePrefixHash,
-    string? DynamicSuffixHash);
+    string? DynamicSuffixHash,
+    bool BudgetEnforced = false,
+    int? BudgetContextWindowTokens = null,
+    bool? BudgetModelWindowKnown = null,
+    int? BudgetToolSchemaTokens = null,
+    int? BudgetMediaTokens = null,
+    int? BudgetOutputReserveTokens = null,
+    int? BudgetSafetyMarginTokens = null,
+    int? BudgetConversationReserveTokens = null,
+    int? BudgetMaxSharePercent = null);

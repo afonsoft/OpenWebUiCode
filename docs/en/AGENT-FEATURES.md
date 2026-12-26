@@ -271,36 +271,55 @@ explicitly with `builtin:skill`. Skill text is never executed. Bodies pasted
 manually through the composer `!skill` trigger are outside v1 because they have
 no reliable provenance after becoming ordinary user text.
 
-### 8.1 Shadow prompt-budget measurement
+### 8.1 Prompt-budget enforcement
 
-The system-prompt composer keeps structural budget metadata for each
-contributor section: stable contributor id, priority, trust level, cache tier,
-minimum/maximum characters, eviction policy, and whether the section is
-mandatory. A central deterministic allocator evaluates those sections against
-a fixed internal character budget in **shadow mode**.
+The system-prompt composer enforces one deterministic, model-aware character
+budget before sending the prompt to a provider. The hard model window is
+resolved through the context-window coordinator, and the system-prompt budget
+is capped both by the configured window share and by the residual window after
+tool-schema, media, output, safety-margin, and conversation reserves. Figures
+remain deterministic estimates based on the repository's ceiling of characters
+divided by four; provider-exact tokenizers and image pricing are not invented.
 
-Shadow mode is non-enforcing: it never omits, truncates, reorders, or rewrites
-the prompt sent to the provider. It only measures what a future enforcement
-slice would decide. Allocation decisions are structural (`Included`,
-`TruncatedTail`, `TruncatedMiddle`, `Omitted`, `DegradedToCatalogOnly`, or
-`MandatoryOverflow`). Safety/mode invariants are mandatory and fail closed in
-the measured result instead of being silently dropped.
+Runtime config keys:
 
-The allocation output contains only ids, structural metadata
-(priority/trust/cache tier), counts, decision/reason codes, and a lowercase
-SHA-256 hash per section. It never copies prompt text, user text,
-file contents, commands, arguments, URLs, secrets, or provider payloads into
-metadata or logs. The shadow allocator itself is still not an enforcement
-mechanism, provider-accurate tokenizer, context-window coordinator, public
-artifact, or UI feature.
+| Key | Default | Meaning |
+| --- | ---: | --- |
+| `prompt_budget:enabled` | `true` | `false` restores non-enforcing composition while keeping shadow diagnostics |
+| `prompt_budget:max_share_percent` | `25` | maximum percentage of the model window assignable to the system prompt, clamped to `5..75` |
+| `prompt_budget:conversation_reserve_tokens` | `4096` | history/conversation reserve protected from system-prompt growth, clamped to `1024..32768` |
+| `prompt_budget:media_reserve_tokens` | `4096` | media reserve used when file/image attachments are present, clamped to `0..32768` |
+
+Allocation decisions are materialized without reordering cache tiers: static
+sections remain the cacheable prefix and dynamic sections remain the suffix.
+When every section fits, composition is byte-identical to the previous merge.
+Optional sections can be omitted, tail/middle-truncated, or degraded to an
+aligned compact catalog. Autoinvoked/model-attached skills degrade to
+name/description catalog lines, and learned instincts degrade to compact
+domain/trigger lines; fallback content itself is never copied into telemetry.
+Mandatory or `NeverEvict` sections are never partially removed. If they exceed
+the effective budget, composition fails closed with the typed
+`prompt_budget_mandatory_overflow` error instead of sending partial safety
+instructions.
+
+The first request-supplied system message is treated as a budgeted dynamic
+user instruction and can be truncated when necessary. Additional request
+system messages keep the existing merge behavior. Allocation output contains
+only ids, structural metadata, counts, decision/reason codes, and lowercase
+SHA-256 hashes. It never copies prompt text, user text, file contents,
+commands, arguments, URLs, secrets, or provider payloads into metadata, logs,
+or exceptions.
 
 ### 8.2 Prompt manifest and provider-cache telemetry
 
 Each chat run that composes a prompt records an additive internal
-`prompt_manifest` run event. The versioned payload (`version=1`) contains the
-shadow budget status/counts, per-section contributor id, priority, trust,
-cache tier, original/shadow-allocated character counts, deterministic token estimate, SHA-256 hash,
-allocation decision/reason, and truncation reason when applicable. Aggregate
+`prompt_manifest` run event. The versioned payload (`version=2`) contains the
+budget status/counts, whether enforcement was active, numeric model-aware
+budget inputs (context window, model-window-known flag, tool/media/output,
+safety-margin, conversation reserves, and maximum share), per-section
+contributor id, priority, trust, cache tier, original/allocated character
+counts, deterministic token estimate, SHA-256 hash, allocation decision/reason,
+and truncation reason when applicable. Aggregate
 system data contains stable-prefix and dynamic-suffix character counts and
 hashes, total composed-system characters, deterministic estimated tokens, and
 the estimator label `chars_div_4_ceiling`. This aggregate covers the system
@@ -319,10 +338,10 @@ Each completed provider step also records an additive internal
 the outcome is `reported`. When usage or cache fields are absent, those fields
 remain null and the outcome is `unknown`; zero is never fabricated.
 
-These events are measurement-only durable run telemetry. They are not public
-artifacts or UI diagnostics in this slice, do not enforce prompt budgets, and
-do not coordinate context windows, tool schemas, history, media, compaction,
-or output reserve.
+These events are durable run telemetry for the enforced composition. They are
+not public artifacts or UI diagnostics in this slice, and cache telemetry does
+not coordinate context windows, tool schemas, history, media, compaction, or
+output reserve.
 
 
 ### 8.3 Context-window coordinator and compaction pressure
@@ -368,8 +387,9 @@ consumed and normal compaction proceeds.
 All token figures in this coordination path are deterministic estimates using
 the repository's existing character-based estimator, not provider-exact
 tokenization or exact image pricing. This slice does not add public UI
-diagnostics, provider capability profiles, budget enforcement, or a provider
-model-window catalog; unknown models therefore remain conservative.
+diagnostics, provider capability profiles, or a provider model-window catalog;
+unknown models therefore remain conservative. Prompt-budget enforcement is
+covered separately in section 8.1.
 
 ### 8.4 Model execution profiles and cache mode
 

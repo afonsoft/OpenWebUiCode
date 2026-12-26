@@ -570,6 +570,33 @@ public class InstinctTests
             .Or.Contain("[dotnet] when"));
     }
 
+    // Covers SPEC-20261225-prompt-budget-enforcement RF-003: instincts
+    // degradam para catálogo compacto de domínio/gatilho, sem corpo.
+    [Test]
+    public async Task Contributor_CatalogFallback_TemGatilhoSemCorpo()
+    {
+        using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        db.Instincts.Add(Seed(conf: 0.8, trigger: "when reviewing",
+            body: "check coverage"));
+        db.SaveChanges();
+        var svc = NewService(db);
+        var contributor = new InstinctContributor(svc, config);
+
+        var full = await contributor.ContributeAsync(Ctx());
+        var fallback = await contributor.ContributeCatalogAsync(Ctx());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(full, Has.Count.EqualTo(1));
+            Assert.That(fallback, Has.Count.EqualTo(1));
+            Assert.That(fallback[0], Does.Contain("[dotnet]"));
+            Assert.That(fallback[0], Does.Contain("when reviewing"));
+            Assert.That(fallback[0], Does.Not.Contain("check coverage"));
+            Assert.That(fallback[0]!.Length, Is.LessThan(full[0].Length));
+        });
+    }
+
     [Test]
     public async Task Contributor_Off_Nao_Injeta()
     {

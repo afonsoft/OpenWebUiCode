@@ -15,7 +15,7 @@ namespace OpenWebUI.Api.Completions.Contributors;
 /// </summary>
 public sealed class InstinctContributor(
     InstinctService instincts,
-    ConfigService config) : ISystemPromptContributor
+    ConfigService config) : ISystemPromptCatalogFallbackContributor
 {
     /// <inheritdoc />
     public int Order => 82;
@@ -49,22 +49,11 @@ public sealed class InstinctContributor(
     /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
-        var repoSlug = (await ctx.GetRepoBindingAsync())?.Repo;
-        var candidates = await instincts.InjectionCandidatesAsync(
-            ctx.User.Id, repoSlug, ctx.Ct);
-        if (candidates.Count == 0)
+        var top = await TopInstinctsAsync(ctx);
+        if (top.Count == 0)
         {
             return [];
         }
-
-        var maxInjected = Math.Clamp(
-            await config.GetAsync("instincts.maxInjected", 6, ctx.Ct), 1, 20);
-        var stack = await DetectStackAsync(ctx);
-        var top = candidates
-            .OrderByDescending(i => i.Confidence
-                + (stack.Contains(i.Domain) ? StackBoost : 0))
-            .ThenByDescending(i => i.UpdatedAt)
-            .Take(maxInjected);
 
         var lines = top.Select(i =>
             $"- [{i.Domain}] {i.Trigger} → {i.Body} "
@@ -78,6 +67,52 @@ public sealed class InstinctContributor(
                 ? block
                 : block[..(MaxBlockChars - 24)] + "\n…\n</learned_instincts>"
         ];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string?>> ContributeCatalogAsync(PromptContext ctx)
+    {
+        var top = await TopInstinctsAsync(ctx);
+        if (top.Count == 0)
+        {
+            return [];
+        }
+        var lines = top.Select(i =>
+            $"- [{i.Domain}] {i.Trigger} (conf {i.Confidence:0.##})");
+        return
+        [
+            "<learned_instincts_catalog note=\"not policy\">\n"
+                + string.Join("\n", lines) + "\n</learned_instincts_catalog>"
+        ];
+    }
+
+    /// <summary>Seleciona os mesmos top-N usados pelo corpo completo.</summary>
+    private async Task<List<Instinct>> TopInstinctsAsync(PromptContext ctx)
+    {
+        if (ctx.Items.TryGetValue(typeof(InstinctContributor), out var cached)
+            && cached is List<Instinct> memoized)
+        {
+            return memoized;
+        }
+        var repoSlug = (await ctx.GetRepoBindingAsync())?.Repo;
+        var candidates = await instincts.InjectionCandidatesAsync(
+            ctx.User.Id, repoSlug, ctx.Ct);
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var maxInjected = Math.Clamp(
+            await config.GetAsync("instincts.maxInjected", 6, ctx.Ct), 1, 20);
+        var stack = await DetectStackAsync(ctx);
+        var selected = candidates
+            .OrderByDescending(i => i.Confidence
+                + (stack.Contains(i.Domain) ? StackBoost : 0))
+            .ThenByDescending(i => i.UpdatedAt)
+            .Take(maxInjected)
+            .ToList();
+        ctx.Items[typeof(InstinctContributor)] = selected;
+        return selected;
     }
 
     /// <summary>

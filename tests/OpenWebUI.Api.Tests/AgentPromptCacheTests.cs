@@ -81,12 +81,14 @@ public class AgentPromptCacheTests
     }
 
 
-    // Covers SPEC-20261225-prompt-budgeter-shadow AC-05/RF-004: mesmo acima
-    // do budget shadow, o prompt enviado permanece byte-idêntico e apenas
-    // telemetria agregada é logada.
+    // Covers SPEC-20261225-prompt-budget-enforcement RF-006: com rollback
+    // desligado, o prompt permanece byte-idêntico e a telemetria shadow segue.
     [Test]
-    public async Task ShadowBudget_PromptAcimaDoBudget_NaoAlteraConteudo()
+    public async Task ShadowBudget_RollbackDesligado_NaoAlteraConteudo()
     {
+        await _config.SetAsync("context_window:fake:1:tokens", 32_000L);
+        await _config.SetAsync("prompt_budget:max_share_percent", 5);
+        await _config.SetAsync("prompt_budget:enabled", false);
         var content = new string('X', 40 * 1024);
         var logger = new ListLogger();
         var request = new ChatCompletionRequest(
