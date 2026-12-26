@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798286980-mcp-discovery-capabilities` |
 | Ticket | `roadmap phase 3 / spec-04 RF-007 first slice` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -208,7 +208,7 @@ Existing endpoints gain one additive optional field; no new endpoint is required
 - [x] **T4 — Discovery integration:** capture matrix in refresh, use it for resources/prompts probing and register notification invalidation seam.
 - [x] **T5 — Documentation:** update pt-BR/en-US MCP/operator docs.
 - [x] **T6 — Verification:** focused tests, MCP regression, build Release, docs/SPEC guards; fix regressions.
-- [ ] **T7 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T7 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -235,6 +235,14 @@ Existing endpoints gain one additive optional field; no new endpoint is required
 - [x] pt-BR and en-US documentation are updated consistently.
 
 **Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+
+## Delivered
+
+- Implementation PR: [#1120](https://github.com/afonsoft/OpenWebUiCode/pull/1120), squash-merged as `ea6b8d3094989fccf4c8f7b123bac2bcb4e132e4`.
+- Final PR evidence before merge: 26 checks passing, 0 failing, 2 expected skips; NUnit/coverage, Qodana, security, build, E2E and workflow-quality gates green; automated Devin Review completed with no new findings.
+- Local final evidence before PR: Release `--no-incremental` clean with 0 warnings/errors, focused MCP/HybridCache regression 37/37 and repository guards green.
+- Post-merge integrated `main` evidence at `ea6b8d3094989fccf4c8f7b123bac2bcb4e132e4`: 26 checks passing, 0 failing, 1 expected skip (`PR test policy`), including NUnit/coverage, coverage ratchet, Qodana, security, build, E2E, accessibility and workflow-quality gates.
+- Independent child review remained unavailable because of org billing/quota; automated Devin Review ran on the implementation PR.
 
 ## Open Questions / Pending Ambiguity
 

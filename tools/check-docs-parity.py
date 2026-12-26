@@ -54,6 +54,7 @@ REQUIRED_PAIRS: tuple[tuple[str, str], ...] = (
     ("architecture/AD-0004-realtime-signalr.md", "architecture/AD-0004-realtime-signalr.md"),
     ("architecture/AD-0005-client-side-media-exec.md", "architecture/AD-0005-client-side-media-exec.md"),
     ("architecture/AD-0006-run-failure-visibility.md", "architecture/AD-0006-run-failure-visibility.md"),
+    ("architecture/implementation-status.md", "architecture/implementation-status.md"),
 )
 
 REQUIRED_MERMAID: tuple[str, ...] = (

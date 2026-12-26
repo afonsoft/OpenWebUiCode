@@ -1,0 +1,87 @@
+# Architecture implementation status
+
+> 🇧🇷 [Versão em português](../../pt/architecture/implementation-status.md)
+
+## Purpose and cut-off date
+
+This document is the living operational map of delivered architectural slices and the work that remains. It exists to guide maintenance and planning; it does not replace the architectural blueprints in `docs/sdd/specs/` or the terminal delivery history in `docs/specs/`.
+
+Cut-off date: **2026-12-26**, on integrated `main` commit `ea6b8d3094989fccf4c8f7b123bac2bcb4e132e4`, validated with 26 green checks, 0 failures and 1 expected skip. Update this file in pt-BR and en-US whenever an architectural slice is merged, rescoped, or explicitly deferred.
+
+## Implemented and validated
+
+The rows below group operational capabilities already merged and validated on `main`. Grouping does not mean each row was a single PR; it means the final behavior is integrated.
+
+### Runtime, loop, and recovery
+
+| Capability | Operational result |
+|---|---|
+| Deferred-tool reissue | Lazily loaded schemas return to the provider in a controlled round, with central argument validation. |
+| Output accounting and error taxonomy | Outputs are measured at structural boundaries and errors use safe codes/retryability without copying content, commands, URLs, or secrets into metadata. |
+| Large-output handles/recovery | Shell/PTY, MCP, Python, HTTP, and transports preserve large outputs through handle/recovery without silent loss. |
+| Tool identity and contracts | Invocations have canonical identity and the executable inventory covers names, descriptions, schemas, and declared tiers. |
+| Terminal cancellation | Cancellations publish an explicit terminal outcome instead of leaving calls open. |
+| Run-state transitions | Coarse state changes are additive durable events with structural metadata and no error text or sensitive payload. |
+| Stream finish/malformed contract | Raw `finish_reason` is preserved while the loop uses structural classification; malformed tool calls have a safe `ParseKind`. |
+| Delegate overrides | `delegate_task` accepts auditable model/effort overrides within allowed bounds. |
+| Pre-execution recovery | Complete calls that never started executing can resume after restart; calls already started are never re-executed. |
+
+### Prompt, context, and providers
+
+| Capability | Operational result |
+|---|---|
+| Prompt manifest and cache telemetry | The final prompt has a structural manifest and cache hit/miss telemetry per contributor without copying prompt content. |
+| Context coordinator | Compaction, dynamic contributors, and window usage are centrally coordinated. |
+| Run structured output | Structured outputs have validation, correction, and auditable errors without mixing free-form content with metadata. |
+| Execution/cache profiles | Profiles control explicit cache and execution parameters by surface/model when supported. |
+| Reasoning baseline | Preserved/serialized reasoning remains separate from final content and does not contaminate the logical transcript. |
+| Structured-output negotiation | Providers negotiate native capabilities when available, with explicit fallback. |
+| Typed routing/fallback | Typed routes avoid improper fallback for permanent errors and record structural routing decisions. |
+| Model-aware budgeter | The prompt budget left shadow mode and materializes eviction/truncation decisions against model limits. |
+| Budgeted project instructions | Instruction files become priority/trust/budget-aware sections instead of unbounded implicit text. |
+| Exact/canonical dedupe | Duplicate dynamic context is removed deterministically; losers remain in the manifest without copied content. |
+| Media reserve | Attachments measure media pressure before final budget assembly. |
+| Manifest goldens | Golden tests pin ordering, priorities, and manifest decisions against silent regressions. |
+| Central lazy/path-scoped budget | Lazy and path-scoped instructions obey the central budget and nearest-first specificity. |
+
+### Protocols, integrations, and governance
+
+| Capability | Operational result |
+|---|---|
+| MCP capability matrix | Refresh persists a sanitized capability matrix, skips optional discovery that was not advertised, and best-effort invalidates cache on list-change notifications. |
+| ACP v1 | The stdio relay consumes existing canonical events and translates approvals/tool calls into `session/update`. |
+| Server-only secrets | Sensitive credentials stay in the server-side vault/broker and are not exposed to clients or injected into agent processes. |
+| Gateways and automations | Slack/Teams/commands, external triggers, PR review/security review, and inline comments operate through auditable surfaces. |
+| Bilingual documentation | Living pt-BR/en-US docs have parity, link, and staleness checkers to reduce operational drift. |
+
+## Pending: 11 core slices
+
+The count uses the small granularity adopted by recent implementations. It may change if a slice is split for risk reasons, but not merely to fit a convenient PR.
+
+| Suggested order | Pending slice | Expected exit criterion |
+|---:|---|---|
+| 1 | Remaining approval/recovery hardening | Cross-process rehydration of pending approvals and safe reconstruction of question/plan approvals without improper re-execution. |
+| 2 | Formal subagent isolation/inheritance matrix | Explicit policy for context, secrets, tools, runtime, workspace, and inherited/non-inherited boundaries. |
+| 3 | Subagent lifecycle control plane | `subagent_manage` with auditable `list`, `status`, `message`, `cancel`, and `resume`. |
+| 4 | MCP resource templates | `resources/templates/list` and controlled expansion with structural caps and sanitization. |
+| 5 | MCP elicitation bridge | MCP servers can request structured input through the canonical gate without bypassing approval/question flow. |
+| 6 | MCP roots/sampling policy | Explicit roots and sampling policy, disabled by default until a safe boundary exists. |
+| 7 | ACP: new machine/canonical events | Additive consumption of run-state, structured output, and other representable canonical events without breaking v1 goldens. |
+| 8 | `event_monitor` shell/WebSocket | Scoped primitive for observing operational events without becoming a generic exfiltration channel. |
+| 9 | Unified envelope for remaining tools | Migrate remaining producers to the `runtime` envelope while preserving additive compatibility. |
+| 10 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
+| 11 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
+
+## Deferred or conditional
+
+These items are not included in the 11-slice count because they remain outside the currently approved scope or require a separate threat decision.
+
+| Item | State |
+|---|---|
+| Sandbox lattice, modes, network/domain policy, and command exclusions | Deferred; do not reopen without explicit owner approval. |
+| Runtime-defined subagents | Conditional on threat review and isolation policy. |
+| Meta-orchestration | Conditional on threat review, unified envelope, and lifecycle-control proof. |
+
+## Operational update rule
+
+Every new slice must start as an executable SPEC, follow TDD when behavior changes, land through a green PR, and be archived only after post-merge `main` validation. When a slice listed here merges, move it from the pending table to the implemented section or adjust its scope with the decision recorded.

@@ -24,6 +24,7 @@ Documents that describe and decide the Open WebUI .NET architecture.
   - [openwebui_flow_deploy.mmd](openwebui_flow_deploy.mmd) — deployment through reverse proxy + container + volume
   - [openwebui_flow_client-boot.mmd](openwebui_flow_client-boot.mmd) — WASM boot (framework-assets mirror, lazy xterm/Pyodide)
   - [openwebui_flow_ci-pipeline.mmd](openwebui_flow_ci-pipeline.mmd) — GitHub Actions workflows and gates
+- [implementation-status.md](implementation-status.md) — living map of implemented architectural capabilities and pending slices
 - [runtime-architecture.html](../../architecture/runtime-architecture.html) — standalone interactive diagram (archify). This generated visual artifact is currently maintained in pt-BR only as an auxiliary view; its substantive architectural content is documented bilingually in this directory.
 - [../DOTNET-MIGRATION.md](../DOTNET-MIGRATION.md) — upstream parity map
 

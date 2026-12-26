@@ -1,0 +1,87 @@
+# Status das implantações arquiteturais
+
+> 🇺🇸 [English version](../../en/architecture/implementation-status.md)
+
+## Propósito e data de corte
+
+Este documento é o mapa operacional vivo das fatias arquiteturais entregues e das que ainda faltam. Ele existe para orientar manutenção e planejamento; não substitui os blueprints arquiteturais em `docs/sdd/specs/`, nem o histórico terminal em `docs/specs/`.
+
+Data de corte: **2026-12-26**, na `main` integrada `ea6b8d3094989fccf4c8f7b123bac2bcb4e132e4`, validada com 26 checks verdes, 0 falhas e 1 skip esperado. Atualize este arquivo em pt-BR e en-US sempre que uma fatia arquitetural for mergeada, reescopada ou explicitamente deferida.
+
+## Implementado e validado
+
+As linhas abaixo agrupam capacidades operacionais já mergeadas e validadas na `main`. Agrupamento não significa que cada linha foi um único PR; significa que o comportamento final está integrado.
+
+### Runtime, loop e recovery
+
+| Capacidade | Resultado operacional |
+|---|---|
+| Reemissão de tools deferidas | Schemas carregados sob demanda voltam ao provider em rodada controlada, com validação central de arguments. |
+| Contabilidade e taxonomia de output | Outputs são medidos por fronteira estrutural e erros usam códigos/retryability seguros, sem copiar conteúdo, comando, URL ou secret em metadata. |
+| Handles/recovery de outputs grandes | Shell/PTY, MCP, Python, HTTP e transportes preservam outputs grandes por handle/recovery sem perda silenciosa. |
+| Identidade e contratos de tools | Invocações têm identidade canônica e o inventário executável cobre nomes, descrições, schemas e tiers declarados. |
+| Cancelamento terminal | Cancelamentos publicam outcome terminal explícito em vez de deixar calls abertas. |
+| Transições de run-state | Mudanças coarse de estado são eventos duráveis aditivos, com metadata estrutural e sem texto de erro ou payload sensível. |
+| Contrato finish/malformed do stream | `finish_reason` bruto é preservado, mas o loop usa classificação estrutural; tool calls malformed têm `ParseKind` seguro. |
+| Overrides de delegate | `delegate_task` aceita overrides auditáveis de modelo/esforço dentro dos limites permitidos. |
+| Recovery pré-execução | Calls completas que nunca iniciaram execução podem ser recuperadas após restart; calls já iniciadas nunca são reexecutadas. |
+
+### Prompt, contexto e providers
+
+| Capacidade | Resultado operacional |
+|---|---|
+| Manifesto e telemetria de cache | O prompt final tem manifesto estrutural e telemetria de cache/hit/miss por contributor, sem copiar conteúdo do prompt. |
+| Coordenador de contexto | Compactação, contributors dinâmicos e uso de janela passaram por coordenação central. |
+| Structured output de runs | Saídas estruturadas têm validação, correção e erros auditáveis sem misturar conteúdo livre com metadata. |
+| Perfis de execução/cache | Perfis controlam cache explícito e parâmetros de execução por superfície/modelo quando suportado. |
+| Baseline de reasoning | Reasoning preservado/serializado fica separado do conteúdo final e não contamina transcript lógico. |
+| Negociação de structured output | Providers negociam capacidades nativas quando disponíveis, com fallback explícito. |
+| Typed routing/fallback | Rotas tipadas evitam fallback indevido em erros permanentes e registram decisões estruturais de roteamento. |
+| Budgeter model-aware | Orçamento de prompt deixou o modo shadow e materializa decisões de eviction/truncation por limites do modelo. |
+| Instruções do projeto budgeted | Arquivos de instrução viram seções com prioridade, trust e budget, em vez de texto implícito ilimitado. |
+| Dedupe exato/canônico | Contexto dinâmico duplicado é removido deterministicamente; losers ficam no manifesto sem copiar conteúdo. |
+| Reserva de mídia | Attachments medem pressão de mídia antes da montagem final do budget. |
+| Goldens de manifesto | Golden tests pinam ordem, prioridades e decisões do manifesto contra regressões silenciosas. |
+| Budget central lazy/path-scoped | Instruções lazy e path-scoped obedecem budget central e especificidade nearest-first. |
+
+### Protocolos, integrações e governança
+
+| Capacidade | Resultado operacional |
+|---|---|
+| MCP capability matrix | Refresh persiste matriz sanitizada de capacidades, usa capabilities para pular discovery opcional não anunciado e invalida cache em list-change best-effort. |
+| ACP v1 | O relay stdio consome eventos canônicos já existentes e traduz aprovações/tool calls para `session/update`. |
+| Segredos server-only | Credenciais sensíveis ficam no vault/broker server-side e não são expostas a clientes nem injetadas em processos do agente. |
+| Gateways e automações | Slack/Teams/comandos, triggers externos, PR review/security review e inline comments operam por superfícies auditáveis. |
+| Documentação bilíngue | Docs vivos pt-BR/en-US têm checker de paridade, links e staleness para reduzir drift operacional. |
+
+## Pendente: 11 fatias centrais
+
+A contagem usa a granularidade pequena adotada nas implementações recentes. Ela pode mudar se uma fatia for dividida por risco, mas não deve mudar por conveniência de PR.
+
+| Ordem sugerida | Fatia pendente | Critério de saída esperado |
+|---:|---|---|
+| 1 | Hardening restante de approvals/recovery | Reidratação cross-process de approvals pendentes e reconstrução segura de perguntas/plan approval sem reexecução indevida. |
+| 2 | Matriz formal de isolamento/herança de subagents | Política explícita para contexto, secrets, tools, runtime, workspace e limites herdados/não herdados. |
+| 3 | Plano de controle de lifecycle de subagents | `subagent_manage` com `list`, `status`, `message`, `cancel` e `resume` auditáveis. |
+| 4 | MCP resource templates | `resources/templates/list` e expansão controlada, com caps e sanitização estrutural. |
+| 5 | MCP elicitation bridge | Servidores MCP podem pedir input estruturado pelo gate canônico, sem bypass de aprovação/pergunta. |
+| 6 | MCP roots/sampling policy | Política explícita de roots e sampling, desligada por padrão até haver boundary segura. |
+| 7 | ACP: novos eventos machine/canônicos | Consumo aditivo de run-state, structured output e demais eventos canônicos representáveis sem quebrar goldens v1. |
+| 8 | `event_monitor` shell/WebSocket | Primitiva scoped para observar eventos operacionais sem virar canal genérico de exfiltração. |
+| 9 | Envelope unificado nas tools restantes | Migrar os produtores restantes para o envelope `runtime`, preservando compatibilidade aditiva. |
+| 10 | Observabilidade operacional | Dashboards/runbooks para runs, approvals, cache, compactação, MCP e recovery. |
+| 11 | Chaos/resume matrix | Validação sistemática de restart em runs longas, parallel groups, teams, worktrees e recovery boundaries. |
+
+## Deferido ou condicional
+
+Estes itens não entram na contagem das 11 fatias porque continuam fora do escopo aprovado atual ou exigem decisão de ameaça separada.
+
+| Item | Estado |
+|---|---|
+| Sandbox lattice, modos, network/domain policy e command exclusions | Deferido; não reabrir sem aprovação explícita do owner. |
+| Runtime-defined subagents | Condicional a threat review e política de isolamento. |
+| Meta-orquestração | Condicional a threat review, envelope unificado e prova de controle de lifecycle. |
+
+## Regra operacional de atualização
+
+Toda fatia nova deve nascer como SPEC executável, seguir TDD quando houver mudança de comportamento, passar por PR verde e só então ser arquivada após validação pós-merge da `main`. Ao mergear uma fatia listada aqui, mova-a da tabela pendente para a seção implementada ou ajuste o escopo com a decisão registrada.
