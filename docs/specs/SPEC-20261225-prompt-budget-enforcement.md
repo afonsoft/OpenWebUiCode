@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798260000-prompt-budget-enforcement` |
 | Ticket | `roadmap phase 2 item #11 (prompt/context engine hardening)` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -242,7 +242,7 @@ No public API contract changes. Internal runtime config keys:
 - [x] **T5 — Golden/integration tests:** pin no-change byte parity, eviction priority, fallback, overflow, model-window recompute and manifest leak guards.
 - [x] **T6 — Documentation:** update bilingual operator docs with keys, semantics, rollback and cache interaction.
 - [x] **T7 — Validation:** run focused NUnit suites, broader regressions, Release build and docs/spec guards; fill DoD.
-- [ ] **T8 — PR:** set `Status = Done` after DoD and open the implementation PR.
+- [x] **T8 — PR:** set `Status = Done` after DoD and open the implementation PR.
 
 **7.1 Validation strategy by type/stack**
 
@@ -275,8 +275,17 @@ No public API contract changes. Internal runtime config keys:
 - [x] Required docs/spec/client guards pass locally.
 - [x] Documentation updated in pt-BR and en-US.
 - [x] Logs/manifests/exceptions contain no prompt content, secrets or provider payloads.
-- [ ] PR opened from the implementation branch after validation.
+- [x] PR opened from the implementation branch after validation.
 
 ## Open Questions / Pending Ambiguity
 
 - No blocking question. Exact provider tokenization/image pricing, instruction trust consolidation and duplicate dynamic-context detection are explicitly deferred to later slices.
+
+
+## Delivered
+
+Implemented in PR [#1105](https://github.com/afonsoft/OpenWebUiCode/pull/1105), squash-merged as `c5190338f958c4be0d1ac3a3da18f8383a278a0c` (`feat: enforce model-aware prompt budgets`). Post-merge Qodana validation found one residual redundant import; the minimal fix-forward landed in PR [#1106](https://github.com/afonsoft/OpenWebUiCode/pull/1106), squash-merged as `3776f8d65f8c8589621543a033e8eb046861d918` (`fix: remove redundant prompt budget logging import`).
+
+Local validation before the implementation PR: Release `--no-incremental` build clean with 0 warnings/0 errors; broad focused regression 449/449 green; prompt-budget suites 45/45 green; documentation/client/SPEC guards green. During PR validation, 41 Qodana findings were corrected before merge; the affected focused suites remained green (49/49 and 16/16).
+
+Authoritative post-merge validation of integrated `main` commit `3776f8d65f8c8589621543a033e8eb046861d918` completed with 26 checks passing, 0 failing and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
