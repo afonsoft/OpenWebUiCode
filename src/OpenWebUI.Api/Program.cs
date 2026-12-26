@@ -137,7 +137,9 @@ builder.Services.AddSingleton<ChatRunPauses>();
 builder.Services.AddSingleton<ChatRunDispatcher>();
 builder.Services.AddSingleton<IChatRunDispatcher>(
     sp => sp.GetRequiredService<ChatRunDispatcher>());
+builder.Services.AddSingleton<ISubagentRunControl, SubagentRunControl>();
 builder.Services.AddScoped<ChatRunControlService>();
+builder.Services.AddScoped<SubagentLifecycleService>();
 builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IGatewayRunControl,
     GatewayRunControl>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ChatRunDispatcher>());
@@ -375,6 +377,7 @@ builder.Services.AddScoped<IBuiltinChatTool, ContextRecoveryBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, ContextCompactBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, DelegateTaskBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, RunResultBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, SubagentManageBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, WorktreeDiffBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, WorktreeMergeBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemorySaveBuiltinTool>();

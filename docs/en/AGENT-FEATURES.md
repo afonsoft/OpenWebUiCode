@@ -142,6 +142,32 @@ sees the outcome in-context.
 
 ![completion markers in the parent](../screenshots/parent-notify.png)
 
+### Subagent lifecycle control
+
+`builtin:subagent_manage` is the normalized control plane for already
+delegated child runs. It does not create new subagents; it operates only on
+existing runs that are direct/transitive descendants of the calling run or
+explicit members of the same team.
+
+- Operations: `list`, `status`, `message`, `cancel`, and `resume`.
+- `list`/`status` are bounded structural reads (at most 50 entries) and use a
+  narrow read-only gate; they never return prompts, transcripts, arguments,
+  commands, URLs, or partial/full run results.
+- `message` delivers input through `ChatRunSteer` for active runs (`steer`
+  when running, `queue` when queued/paused) or a bounded durable message for
+  interrupted runs; terminal runs receive no message and results never echo
+  the submitted content.
+- `cancel` reuses canonical stop semantics; `resume` reuses the canonical
+  pause/resume state machine and does not resurrect terminal runs.
+- Mutations follow the normal approval pipeline and do not alter the child's
+  tools, permissions, model, isolation, scope, or team composition.
+- When a parent run finishes as `failed` or `stopped`, the dispatcher parks
+  direct active children as `paused` with durable actor/reason state. Normal
+  completion does not park intentionally detached background children created
+  through `delegate_task(wait:false)`.
+- `subagent_lifecycle` telemetry is additive and structural: operation,
+  outcome, stable ids, actor, and reason — never message content or tool output.
+
 ## 3. Review before merge (worktree pipeline)
 
 Because each sub-run lives in its own worktree, review is explicit:
