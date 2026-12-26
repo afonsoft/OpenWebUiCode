@@ -40,6 +40,9 @@ public sealed class RunEventWriter(
         /// <summary>Fronteira imediatamente anterior à execução real da tool;
         /// payload é apenas metadata estrutural.</summary>
         public const string ToolExecutionStarted = "tool_execution_started";
+        /// <summary>Gate de aprovação/pergunta aberto; payload sanitizado
+        /// permite reidratar a pendência após restart.</summary>
+        public const string ApprovalGateOpened = "approval_gate_opened";
         /// <summary>Resultado de uma tool call.</summary>
         public const string ToolResult = "tool_result";
         /// <summary>Texto agregado do assistant (flush ~2KB).</summary>

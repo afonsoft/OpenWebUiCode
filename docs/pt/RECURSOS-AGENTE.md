@@ -688,13 +688,28 @@ ou digitadas diretamente:
   `tool_execution_started` separa uma tool call apenas despachada de uma
   execução real. Após restart, calls completas que não cruzaram essa fronteira
   voltam pelo fluxo central de gates e executam antes do próximo round do
-  provider; calls já iniciadas, truncadas, legadas/incompletas ou gates com
-  resposta (`ask_user`/`plan_exit`) recebem o fallback seguro `interrupted`
-  e nunca são reexecutadas. A decisão durável mais recente
-  `approval_decision` é honrada para aprovações normais: aprovada segue sem
-  repetir a pergunta, negada bloqueia sem side effect e ausência de decisão
-  volta a perguntar. Os novos metadados ficam limitados a ids estruturais,
-  nome da tool e flags — sem argumentos, comandos, URLs, outputs ou secrets.
+  provider; calls já iniciadas, truncadas, legadas/incompletas ou ambíguas
+  continuam recebendo o fallback seguro `interrupted` e nunca são
+  reexecutadas. Gates visíveis ao dono também gravam o fato durável
+  `approval_gate_opened` antes do prompt: o polling da run ativa e o endpoint
+  de decisão conseguem reidratar a aprovação/pergunta pendente quando a
+  memória do processo se perde, e o worker recuperado anexa no mesmo gate em
+  vez de conflitar. Cards de aprovação comum não persistem preview de
+  argumentos; cards de pergunta preservam apenas o payload bounded necessário
+  para renderização.
+- **Recovery de gates com resposta** — com fato durável completo do gate,
+  `ask_user` e `plan_exit` podem ser retomados com segurança. Uma decisão
+  aprovada de `ask_user` reproduz a resposta do dono como único resultado da
+  tool; recusa segue o output normal de não-resposta; ausência de decisão
+  volta a perguntar/anexar. O `plan_exit` reutiliza metadata estrutural
+  válida do artifact e nunca reescreve o arquivo do plano durante recovery.
+  Somente gates de pergunta persistem o `message` do dono em
+  `approval_decision` (máximo de 2 KB, passando pelo scrubber de eventos
+  duráveis); aprovações comuns continuam somente estruturais. Fatos de gate
+  ausentes, corrompidos, legados ou com artifact inválido mantêm o fallback
+  conservador `interrupted`. Os demais metadados ficam limitados a ids
+  estruturais, nome da tool, paths e flags — sem argumentos brutos, conteúdo
+  de plano, comandos, URLs, outputs ou secrets.
 - **Resiliência de provider** — retry com backoff em falhas transientes,
   continuação automática em `finish_reason=length` e recuperação de
   context-overflow (encolher e retentar) dentro do pipeline da run. O cap de
@@ -789,7 +804,9 @@ ou digitadas diretamente:
   durável de uma run para o dono ou admin: metadata da run e eventos
   persistidos em ordem de sequência. O endpoint não captura conteúdo novo;
   ele retorna os payloads já existentes, que são mascarados contra secrets
-  quando persistidos.
+  quando persistidos. Para admin auditando run de outro usuário, o campo
+  answer-bearing `message` de `approval_decision` é exportado como
+  `[REDACTED_SECRET]`; o dono da run mantém a própria resposta.
 - A v1 não exporta logs via OTel nem entrega dashboards/alertas específicos de
   backend. OTLP/gRPC é o caminho suportado; collectors podem encaminhar para
   Jaeger, Tempo, Prometheus ou outro backend.

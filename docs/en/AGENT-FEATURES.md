@@ -669,13 +669,26 @@ or typed directly:
   boundary separates a merely dispatched tool call from real execution. After
   a restart, complete calls that never crossed that boundary return through
   the central gate flow and execute before the next provider round; calls
-  already started, truncated, legacy/incomplete or answer-bearing gates
-  (`ask_user`/`plan_exit`) receive the safe `interrupted` fallback and are
-  never re-executed. The latest durable `approval_decision` is honored for
-  normal approvals: approved continues without repeating the prompt, denied
-  blocks without side effects, and a missing decision asks again. New
-  metadata is limited to structural ids, tool names and flags — never
-  arguments, commands, URLs, outputs or secrets.
+  already started, truncated, legacy/incomplete or ambiguous still receive
+  the safe `interrupted` fallback and are never re-executed. Owner-facing
+  gates also write a durable `approval_gate_opened` fact before the prompt:
+  active-run polling and the decision endpoint can rehydrate the pending
+  approval/question after process memory is lost, and a recovered worker
+  attaches to the same gate instead of conflicting. Normal approval cards
+  persist no argument preview; question cards keep only the bounded prompt
+  payload required to render them.
+- **Answer-bearing gate recovery** — with a complete durable gate fact,
+  `ask_user` and `plan_exit` can resume safely. An approved `ask_user`
+  decision reproduces the owner's answer as the single tool result; a denial
+  follows the normal refusal output; a missing decision asks/attaches again.
+  `plan_exit` reuses valid structural artifact metadata and never rewrites
+  the plan file during recovery. Only question gates persist the owner's
+  `message` in `approval_decision` (maximum 2 KB, passed through durable-event
+  scrubbing); ordinary approvals remain structural-only. Missing, corrupt,
+  legacy or artifact-invalid gate facts keep the conservative `interrupted`
+  fallback. All other metadata is limited to structural ids, tool names,
+  paths and flags — never raw arguments, plan content, commands, URLs,
+  outputs or secrets.
 - **Provider resilience** — retry with backoff on transient failures,
   automatic continuation on `finish_reason=length`, and context-overflow
   recovery (shrink-and-retry) inside the run pipeline. The consecutive
@@ -765,6 +778,9 @@ or typed directly:
   audit trail for one run to its owner or an admin: run metadata plus persisted
   events ordered by sequence. It does not capture new content; it returns the
   existing event payloads, which are already secret-scrubbed when persisted.
+  When an admin audits another user's run, the answer-bearing `message` field
+  of `approval_decision` is exported as `[REDACTED_SECRET]`; the run owner
+  keeps their own answer.
 - v1 does not export logs through OTel and does not ship backend-specific
   dashboards or alerts. OTLP/gRPC is the supported exporter path; collectors
   can forward to Jaeger, Tempo, Prometheus or another vendor-specific backend.
