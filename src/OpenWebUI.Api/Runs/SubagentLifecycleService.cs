@@ -99,8 +99,8 @@ public sealed class SubagentLifecycleService(
         {
             return target;
         }
-        var callerTeam = await TeamService.ResolveTeamIdAsync(db, callerChatId, ct);
-        var targetTeam = await TeamService.ResolveTeamIdAsync(db, target.ChatId, ct);
+        var callerTeam = await ExplicitTeamIdAsync(db, callerChatId, ct);
+        var targetTeam = await ExplicitTeamIdAsync(db, target.ChatId, ct);
         return callerTeam is not null && callerTeam == targetTeam ? target : null;
     }
 
@@ -140,10 +140,23 @@ public sealed class SubagentLifecycleService(
         return await ProjectAsync(results, ct);
     }
 
+    /// <summary>
+    /// Returns the explicit team roster id stamped on the chat itself. Unlike
+    /// <see cref="TeamService.ResolveTeamIdAsync"/>, this deliberately does not
+    /// infer membership through unrelated child chats: lifecycle control may
+    /// cross lineage only through explicit team enrollment.
+    /// </summary>
+    private static async Task<string?> ExplicitTeamIdAsync(
+        AppDbContext db, string chatId, CancellationToken ct) =>
+        await db.Chats.AsNoTracking()
+            .Where(c => c.Id == chatId)
+            .Select(c => c.TeamId)
+            .FirstOrDefaultAsync(ct);
+
     private async Task<IReadOnlyList<SubagentLifecycleItem>> ListTeamAsync(
         string userId, string callerChatId, int limit, CancellationToken ct)
     {
-        var teamId = await TeamService.ResolveTeamIdAsync(db, callerChatId, ct);
+        var teamId = await ExplicitTeamIdAsync(db, callerChatId, ct);
         if (teamId is null)
         {
             return [];

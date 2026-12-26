@@ -158,6 +158,33 @@ public class SubagentLifecycleControlTests
     }
 
 
+
+    /// <summary>Regression for SEC-1125-0001/RF-002: descendente de chat do
+    /// team sem inscrição explícita (`TeamId` nulo) não vira membro implícito
+    /// controlável pelo lifecycle.</summary>
+    [Test]
+    public async Task Status_ChatDescendenteSemTeamIdExplicito_FalhaFechado()
+    {
+        using var db = NewDb();
+        await SeedBaseAsync(db);
+        var parent = await db.Chats.FirstAsync(c => c.Id == "c-parent");
+        var other = await db.Chats.FirstAsync(c => c.Id == "c-other");
+        parent.TeamId = parent.Id;
+        parent.TeamRole = "leader";
+        other.ParentChatId = parent.Id;
+        other.TeamId = null;
+        db.ChatRuns.AddRange(
+            Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
+            Run("r-other", "c-other", ChatRunStatus.Running, createdAt: 2, startedAt: 3));
+        await db.SaveChangesAsync();
+        var service = NewService(db, new FakeSubagentRunControl());
+
+        var item = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-other", CancellationToken.None);
+
+        Assert.That(item, Is.Null);
+    }
+
     /// <summary>Covers RF-006: resume de run paused-not-started volta para
     /// queued uma única vez, enfileira uma vez e grava transição com actor/reason
     /// estruturais.</summary>
