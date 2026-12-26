@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Services;
 using OpenWebUI.Infrastructure.SystemPrompt;
