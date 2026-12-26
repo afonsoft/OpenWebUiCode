@@ -114,10 +114,11 @@ public sealed class SubagentLifecycleService(
             depth < MaxGenerationDepth && frontier.Count > 0 && results.Count < limit;
             depth++)
         {
+            var currentFrontier = frontier.ToArray();
             var generation = await db.ChatRuns.AsNoTracking()
                 .Where(r => r.UserId == userId
                     && r.ParentRunId != null
-                    && frontier.Contains(r.ParentRunId))
+                    && currentFrontier.Contains(r.ParentRunId))
                 .ToListAsync(ct);
             generation = generation
                 .OrderBy(r => r.CreatedAt)
@@ -407,8 +408,9 @@ public sealed class SubagentLifecycleService(
             {
                 return false;
             }
+            var currentCursor = cursor;
             cursor = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == cursor)
+                .Where(r => r.Id == currentCursor)
                 .Select(r => r.ParentRunId)
                 .FirstOrDefaultAsync(ct);
         }
