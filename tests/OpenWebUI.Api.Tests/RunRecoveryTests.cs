@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using System.Threading;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -982,7 +981,7 @@ public class RunRecoveryTests
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"
-                && m.Content!.Contains("interrupted")), Is.True);
+                && m.Content.Contains("interrupted")), Is.True);
         });
     }
 
@@ -1025,7 +1024,7 @@ public class RunRecoveryTests
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Count(m => m.ToolCallId == "c1"
-                && m.Content!.Contains("interrupted")), Is.EqualTo(1));
+                && m.Content.Contains("interrupted")), Is.EqualTo(1));
         });
     }
 
@@ -1076,11 +1075,11 @@ public class RunRecoveryTests
             Assert.That(plan.Round, Is.EqualTo(1));
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.PendingToolCalls!.Select(c => c.Id),
-                Is.EqualTo(new[] { "c3" }));
-            Assert.That(plan.Messages.Count(m => m.ToolCallId == "c1"
-                && m.Content == "ok"), Is.EqualTo(1));
+                Is.EqualTo((string[])["c3"]));
+            Assert.That(plan.Messages.Count(m =>
+                m is { ToolCallId: "c1", Content: "ok" }), Is.EqualTo(1));
             Assert.That(plan.Messages.Count(m => m.ToolCallId == "c2"
-                && m.Content!.Contains("interrupted")), Is.EqualTo(1));
+                && m.Content.Contains("interrupted")), Is.EqualTo(1));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c3"), Is.False);
         });
     }
@@ -1125,7 +1124,7 @@ public class RunRecoveryTests
             Assert.That(plan.RecoveredTools, Is.EqualTo(2));
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.Messages.Count(m =>
-                m.Content!.Contains("interrupted")), Is.EqualTo(2));
+                m.Content.Contains("interrupted")), Is.EqualTo(2));
         });
     }
 
@@ -1155,7 +1154,7 @@ public class RunRecoveryTests
             status: ChatRunStatus.Queued);
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default, includeQueued: false);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
 
         // Se o modo periódico re-enfileirasse, um worker a executaria e
         // o status sairia de queued. Sem enqueue manual, ela fica parada.
@@ -1175,7 +1174,7 @@ public class RunRecoveryTests
         using var cts = dispatcher.RegisterRunCancelForTest(run.Id);
         try
         {
-            await dispatcher.SweepOrphansAsync(default, includeQueued: false);
+            await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
 
             Assert.That(cts.IsCancellationRequested, Is.True,
                 "run stale ainda ativa neste processo devia levar TryStop");
@@ -1231,7 +1230,7 @@ public class RunRecoveryTests
                  new ChatCompletionMessage("user", "oi")], [], 0)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default, includeQueued: false);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
 
         // Mesmo caminho do boot: reivindica + requeue + retomada conclui
         // com o mock respondendo o final.
@@ -1319,7 +1318,7 @@ public class RunRecoveryTests
         });
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default, includeQueued: false);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
 
         Assert.Multiple(async () =>
         {
@@ -1345,15 +1344,15 @@ public class RunRecoveryTests
         using var cts = dispatcher.RegisterRunCancelForTest(run.Id);
         try
         {
-            await dispatcher.SweepOrphansAsync(default, includeQueued: false);
+            await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
             Assert.That(cts.IsCancellationRequested, Is.True);
 
             await AtualizarRunAsync(run.Id, r =>
                 r.HeartbeatAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            await dispatcher.SweepOrphansAsync(default, includeQueued: false);
+            await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
 
             await AtualizarRunAsync(run.Id, r => r.HeartbeatAt = 1);
-            await dispatcher.SweepOrphansAsync(default, includeQueued: false);
+            await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
 
             // seen resetou no tick do meio → só 1 sighting consecutivo
             // (default interruptAfter=3) → ainda Running, não interrupted.

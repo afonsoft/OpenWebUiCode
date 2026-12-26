@@ -4095,7 +4095,7 @@ public class ProviderServiceTests
             Assert.That(published, Has.Count.EqualTo(3));
             Assert.That(published.Select(p =>
                 p!.Value.GetProperty("runtime").GetProperty("tool").GetString()),
-                Is.EqualTo(new[] { "builtin_t1", "builtin_t2", "builtin_t3" }));
+                Is.EqualTo((string[])["builtin_t1", "builtin_t2", "builtin_t3"]));
             Assert.That(published.Select(p =>
                 p!.Value.GetProperty("errorCode").GetString()),
                 Is.All.EqualTo("tool_cancelled"));

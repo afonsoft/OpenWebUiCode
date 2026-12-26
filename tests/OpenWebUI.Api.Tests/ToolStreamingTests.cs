@@ -669,12 +669,12 @@ public class ToolStreamingTests
             && e.Type == RunEventWriter.Types.ToolExecutionStarted);
         Assert.That(started, Is.Not.Null, "faltou fronteira durável tool_execution_started");
         using var startedPayload = JsonDocument.Parse(started!.PayloadJson);
+        var startedCallId = startedPayload.RootElement.GetProperty("callId").GetString();
+        var startedTool = startedPayload.RootElement.GetProperty("tool").GetString();
         Assert.Multiple(() =>
         {
-            Assert.That(startedPayload.RootElement.GetProperty("callId").GetString(),
-                Is.EqualTo("call-1"));
-            Assert.That(startedPayload.RootElement.GetProperty("tool").GetString(),
-                Is.EqualTo("eco"));
+            Assert.That(startedCallId, Is.EqualTo("call-1"));
+            Assert.That(startedTool, Is.EqualTo("eco"));
             Assert.That(started.PayloadJson, Does.Not.Contain("arguments"));
             Assert.That(started.PayloadJson, Does.Not.Contain("texto"));
         });

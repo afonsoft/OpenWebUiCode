@@ -21,6 +21,8 @@ public sealed record StepUsage(
 /// <see cref="Round"/> com <see cref="Messages"/>/<see cref="ToolMessages"/>
 /// e os contadores restaurados.
 /// </summary>
+/// <param name="PendingToolCalls">Calls completas que ainda não cruzaram
+/// a fronteira de execução no snapshot/recovery e podem voltar ao gate.</param>
 public sealed record RunLoopCheckpoint(
     int Round,
     IReadOnlyList<ChatCompletionMessage> Messages,
@@ -33,8 +35,6 @@ public sealed record RunLoopCheckpoint(
     /// <summary>Última contagem de tarefas pendentes conhecida do loop;
     /// -1 quando a lista nunca foi escrita (SPEC-20261019 RF-003).</summary>
     int PendingTodos = -1,
-    /// <summary>Calls completas que ainda não cruzaram a fronteira de
-    /// execução no snapshot/recovery e podem voltar ao gate.</summary>
     IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null);
 
 /// <summary>
@@ -43,6 +43,8 @@ public sealed record RunLoopCheckpoint(
 /// mais o delta pós-snapshot (mensagens, tool results e chamadas órfãs
 /// fechadas com resultado sintético <c>interrupted</c>).
 /// </summary>
+/// <param name="PendingToolCalls">Calls completas pendentes antes da execução,
+/// restauradas para passar pelo gate normal antes do próximo round do modelo.</param>
 public sealed record RunResumePlan(
     int Round,
     List<ChatCompletionMessage> Messages,
@@ -57,6 +59,4 @@ public sealed record RunResumePlan(
     /// <summary>Contagem de tarefas pendentes restaurada do snapshot;
     /// -1 quando o snapshot não registrava a lista.</summary>
     int PendingTodos = -1,
-    /// <summary>Calls completas pendentes antes da execução, restauradas
-    /// para passar pelo gate normal antes do próximo round do modelo.</summary>
     IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null);

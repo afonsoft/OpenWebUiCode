@@ -492,14 +492,14 @@ public static partial class ChatPipeline
     /// antes de injetar a continuação ou de falhar com output-limit;
     /// o payload é apenas metadata, nunca conteúdo do modelo.
     /// </param>
+    /// <param name="OnExecutionStartedAsync">
+    /// Fronteira imediatamente anterior à execução real da tool
+    /// (SPEC-20261226-preexecution-tool-resume RF-001): usada pelo
+    /// executor para persistir metadata estrutural antes de side effects.
+    /// </param>
     public sealed record ToolLoopCallbacks(
         Func<string, string?, CancellationToken, Task>? OnPhaseAsync = null,
         Func<ProviderToolCall, CancellationToken, Task>? OnCallAsync = null,
-        /// <summary>
-        /// Fronteira imediatamente anterior à execução real da tool
-        /// (SPEC-20261226-preexecution-tool-resume RF-001): usada pelo
-        /// executor para persistir metadata estrutural antes de side effects.
-        /// </summary>
         Func<ProviderToolCall, CancellationToken, Task>? OnExecutionStartedAsync = null,
         Func<ProviderToolCall, CancellationToken, Task<ToolGateDecision>>? GateAsync = null,
         Func<ProviderToolCall, string, JsonElement?, bool, CancellationToken, Task>? OnResultAsync = null,

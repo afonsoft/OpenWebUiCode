@@ -4309,7 +4309,7 @@ public sealed class ChatRunExecutor(
         }
         if (durableDecision == false)
         {
-            return new ToolGateDecision(false, null,
+            return new ToolGateDecision(false,
                 Result: ApprovalErrorMetadata("approval_denied", false));
         }
 

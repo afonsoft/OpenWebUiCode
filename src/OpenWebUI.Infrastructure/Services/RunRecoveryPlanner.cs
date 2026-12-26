@@ -37,11 +37,7 @@ public static class RunRecoveryPlanner
     private sealed record StepFinishedPayload(
         int Round,
         List<string>? Calls,
-        List<StepFinishedCall>? CallDetails = null);
-
-    private sealed record StepFinishedCall(
-        string? Id,
-        bool? OutputTruncated = null);
+        List<JsonElement>? CallDetails = null);
 
     private sealed record MessagesAddedPayload(
         List<ChatCompletionMessage>? Messages,
@@ -50,9 +46,6 @@ public static class RunRecoveryPlanner
     private sealed record ToolResultPayload(
         string? CallId,
         string? Output);
-
-    private sealed record ToolExecutionStartedPayload(
-        string? CallId);
 
     /// <summary>
     /// Replay dos eventos (ordenados por <see cref="ChatRunEvent.Seq"/>).
@@ -130,12 +123,15 @@ public static class RunRecoveryPlanner
     }
 
     private static bool IsRecoverable(PendingToolCallState pending) =>
-        !pending.ExecutionStarted
-        && !pending.Unrecoverable
-        && pending.OutputTruncated == false
-        && pending.Name is { Length: > 0 }
-        && pending.ArgumentsJson is not null
-        && !IsAnswerBearingGate(pending.Name);
+        pending is
+        {
+            ExecutionStarted: false,
+            Unrecoverable: false,
+            OutputTruncated: false,
+            Name: { Length: > 0 } name,
+            ArgumentsJson: not null,
+        }
+        && !IsAnswerBearingGate(name);
 
     /// <summary>ask_user/plan_exit carregam a decisão como output semântico;
     /// sem a mensagem durável da resposta não são reconstruíveis nesta fatia.</summary>
@@ -185,7 +181,7 @@ public static class RunRecoveryPlanner
                 }
                 break;
             case RunEventWriter.Types.ToolExecutionStarted:
-                if (TryRead<ToolExecutionStartedPayload>(ev.PayloadJson) is { CallId: { } startedId })
+                if (ReadCallId(ev.PayloadJson) is { } startedId)
                 {
                     foreach (var pending in state.PendingCalls.Where(
                         p => p.Id == startedId))
@@ -212,6 +208,7 @@ public static class RunRecoveryPlanner
         StepFinishedPayload finished, ReplayState state)
     {
         var details = (finished.CallDetails ?? [])
+            .Select(ReadStepFinishedCall)
             .Where(d => d.Id is { Length: > 0 })
             .GroupBy(d => d.Id!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
@@ -238,6 +235,41 @@ public static class RunRecoveryPlanner
                 id, details.TryGetValue(id, out var detail)
                     ? detail.OutputTruncated
                     : null));
+        }
+    }
+
+    private static (string? Id, bool? OutputTruncated) ReadStepFinishedCall(
+        JsonElement detail)
+    {
+        if (detail.ValueKind != JsonValueKind.Object)
+        {
+            return (null, null);
+        }
+        var id = detail.TryGetProperty("id", out var idElement)
+            && idElement.ValueKind == JsonValueKind.String
+                ? idElement.GetString()
+                : null;
+        bool? outputTruncated = detail.TryGetProperty("outputTruncated", out var truncatedElement)
+            && truncatedElement.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? truncatedElement.GetBoolean()
+                : null;
+        return (id, outputTruncated);
+    }
+
+    private static string? ReadCallId(string payloadJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("callId", out var idElement)
+                && idElement.ValueKind == JsonValueKind.String
+                    ? idElement.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
