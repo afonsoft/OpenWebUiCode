@@ -768,7 +768,7 @@ public class PromptBudgetEnforcementTests
                 new ConfigurableContributor(20, duplicate,
                     PromptPriority.UserInstruction, tier: PromptCacheTier.Dynamic),
                 new ConfigurableContributor(30, "UNIQUE-FOLLOWING-CONTEXT",
-                    PromptPriority.OptionalHeuristics, tier: PromptCacheTier.Dynamic)),
+                    tier: PromptCacheTier.Dynamic)),
             CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
@@ -777,7 +777,7 @@ public class PromptBudgetEnforcementTests
         var survivor = diagnostics.Sections.Single(s => s.ContributorId == "test-20");
         Assert.Multiple(() =>
         {
-            Assert.That(system.Split(duplicate, StringSplitOptions.None).Length - 1,
+            Assert.That(system.Split(duplicate).Length - 1,
                 Is.EqualTo(1));
             Assert.That(system, Does.Contain("UNIQUE-FOLLOWING-CONTEXT"));
             Assert.That(system.IndexOf(duplicate, StringComparison.Ordinal),
