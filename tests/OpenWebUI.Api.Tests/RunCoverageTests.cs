@@ -459,6 +459,46 @@ public class RunCoverageTests
         });
     }
 
+    // Covers SPEC-20261225-prompt-budget-enforcement RF-006/AC-05:
+    // overflow mandatório fecha a run com erro tipado não-retryable.
+    [Test]
+    public async Task Executor_PromptBudgetMandatoryOverflow_ErroTipadoNaoRetryable()
+    {
+        var auth = await SignUpAsync("PBOverflow", $"pboverflow-{Guid.NewGuid():N}@cov.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync();
+        using var scope = _factory.Services.CreateScope();
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        await config.SetAsync("context_window:llama3:tokens", 32_000L);
+        await config.SetAsync("prompt_budget:max_share_percent", 5);
+        await config.SetAsync("prompt_budget:conversation_reserve_tokens", 32_768);
+
+        ChatRunResponse run;
+        try
+        {
+            run = await EnfileirarAsync(chat.Id, "oi");
+            run = await AguardarFinalAsync(chat.Id, run.Id);
+        }
+        finally
+        {
+            await config.SetAsync<long?>("context_window:llama3:tokens", null);
+            await config.SetAsync<int?>("prompt_budget:max_share_percent", null);
+            await config.SetAsync<int?>("prompt_budget:conversation_reserve_tokens", null);
+        }
+
+        using var response = await _client.GetAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream?lastSeq=0");
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Status, Is.EqualTo("failed"));
+            Assert.That(run.Error, Does.Not.Contain("oi"));
+            Assert.That(body, Does.Contain(
+                "\"errorCode\":\"prompt_budget_mandatory_overflow\""));
+            Assert.That(body, Does.Contain("\"errorRetryable\":false"));
+        });
+    }
+
     [Test]
     public void UpstreamErrorDetail_ExcecaoNaoHttp_RetornaVazio()
     {

@@ -14,7 +14,7 @@ internal static class PromptRunTelemetryPayloads
     /// <summary>Constrói o payload versionado do manifesto de composição.</summary>
     public static object Manifest(PromptCompositionDiagnostics diagnostics) => new
     {
-        version = 1,
+        version = 2,
         budget = new
         {
             chars = diagnostics.BudgetChars,
@@ -23,6 +23,15 @@ internal static class PromptRunTelemetryPayloads
                 : "unknown",
             originalChars = diagnostics.OriginalChars,
             allocatedChars = diagnostics.AllocatedChars,
+            enforced = diagnostics.BudgetEnforced,
+            contextWindowTokens = diagnostics.BudgetContextWindowTokens,
+            modelWindowKnown = diagnostics.BudgetModelWindowKnown,
+            toolSchemaTokens = diagnostics.BudgetToolSchemaTokens,
+            mediaTokens = diagnostics.BudgetMediaTokens,
+            outputReserveTokens = diagnostics.BudgetOutputReserveTokens,
+            safetyMarginTokens = diagnostics.BudgetSafetyMarginTokens,
+            conversationReserveTokens = diagnostics.BudgetConversationReserveTokens,
+            maxSharePercent = diagnostics.BudgetMaxSharePercent,
         },
         system = new
         {

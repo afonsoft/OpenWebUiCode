@@ -69,6 +69,10 @@ public sealed class PromptContext
     public HashSet<string> AttachedRefs { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Cache interno por request para contributors memoizarem dados
+    /// carregados uma vez (por exemplo, corpo completo e fallback de catálogo).</summary>
+    public Dictionary<object, object?> Items { get; } = new();
+
     /// <summary>Factory memoizada do binding do workspace (chat → usuário).</summary>
     public Func<CancellationToken, Task<WorkspaceRepoBinding?>>? BindingFactory { get; init; }
 
@@ -111,6 +115,20 @@ public enum PromptCacheTier
     Dynamic = 1,
 }
 
+/// <summary>
+/// Fallback compacto opcional para contributors cuja política é
+/// <see cref="PromptEvictionPolicy.DegradeToCatalogOnly"/>. A lista retornada
+/// é alinhada por índice à lista de <see cref="ISystemPromptContributor.ContributeAsync"/>:
+/// cada item é o catálogo da seção completa correspondente; null/vazio = sem fallback.
+/// </summary>
+public interface ISystemPromptCatalogFallbackContributor : ISystemPromptContributor
+{
+    /// <summary>Produz fallbacks compactos alinhados às seções completas.</summary>
+    /// <param name="ctx">Contexto do request.</param>
+    /// <returns>Catálogos alinhados por índice; itens null/vazios são omitidos.</returns>
+    Task<IReadOnlyList<string?>> ContributeCatalogAsync(PromptContext ctx);
+}
+
 public interface ISystemPromptContributor
 {
     /// <summary>Posição na concatenação (menor primeiro).</summary>
@@ -135,7 +153,7 @@ public interface ISystemPromptContributor
     /// <summary>Confiança estrutural da origem; default é conteúdo do sistema.</summary>
     PromptTrustLevel Trust => PromptTrustLevel.System;
 
-    /// <summary>Mínimo de caracteres que uma futura truncagem precisa preservar.</summary>
+    /// <summary>Mínimo de caracteres que a truncagem precisa preservar.</summary>
     int MinChars => 0;
 
     /// <summary>Máximo de caracteres admitido para este contributor.</summary>

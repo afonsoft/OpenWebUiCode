@@ -7,6 +7,7 @@ using OpenWebUI.Api.Endpoints;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 using OpenWebUI.Infrastructure.SystemPrompt;
@@ -20,7 +21,7 @@ namespace OpenWebUI.Api.Completions;
 /// ser reusado pelo executor de runs desacopladas
 /// (SPEC-20261007-chat-detached-runs).
 /// </summary>
-public static class ChatPipeline
+public static partial class ChatPipeline
 {
     private const string RoleAssistant = "assistant";
     /// <summary>Bloco "identity": postura de agente autônomo (executa,
@@ -82,7 +83,6 @@ public static class ChatPipeline
     internal static readonly string DefaultSystemPrompt =
         IdentityPrompt + TrackingPrompt + AutonomyPrompt + UntrustedInputPrompt;
 
-    private const int ShadowPromptBudgetChars = 32 * 1024;
     /// <summary>Aplica modelo personalizado, contexto de arquivos e memórias à requisição.</summary>
     public sealed record EnrichDeps(
         AppDbContext Db, ConfigService Config, RagService Rag,
@@ -104,7 +104,8 @@ public static class ChatPipeline
     {
         var messages = request.Messages.ToList();
         var pctx = BuildPromptContext(request, user, messages, deps, agentMode, chatId, ct);
-        var (staticParts, dynamicParts, budgetResult) = await CollectSystemPartsAsync(pctx, deps, log);
+        var (staticParts, dynamicParts, budgetResult, budgetInput) =
+            await CollectSystemPartsAsync(pctx, deps, log);
         if (pctx.PromptProfileId is not null)
         {
             log?.LogInformation("prompt_profile={PromptProfile} model={Model}", pctx.PromptProfileId, pctx.Model);
@@ -152,14 +153,14 @@ public static class ChatPipeline
         if (compositionDiagnostics is not null)
         {
             compositionDiagnostics(BuildCompositionDiagnostics(
-                enriched, staticParts.Count > 0, budgetResult, ShadowPromptBudgetChars));
+                enriched, staticParts.Count > 0, budgetResult, budgetInput));
         }
         return enriched;
     }
 
     private static PromptCompositionDiagnostics BuildCompositionDiagnostics(
         ChatCompletionRequest request, bool hasStaticSections,
-        PromptBudgetResult? budgetResult, int budgetChars)
+        PromptBudgetResult? budgetResult, PromptBudgetInput budgetInput)
     {
         var systemBlocks = request.Messages
             .Where(m => m.Role == "system")
@@ -178,7 +179,7 @@ public static class ChatPipeline
         var dynamicChars = dynamicBlocks.Sum(b => b.Length);
         var totalChars = stableChars + dynamicChars;
         return new PromptCompositionDiagnostics(
-            budgetChars,
+            budgetInput.BudgetChars,
             budgetResult?.Status,
             budgetResult?.OriginalChars,
             budgetResult?.AllocatedChars,
@@ -189,16 +190,25 @@ public static class ChatPipeline
             ContextTokens.Estimate(totalChars),
             "chars_div_4_ceiling",
             stableText is null ? null : HashPromptText(stableText),
-            dynamicBlocks.Count == 0 ? null : HashPromptText(dynamicText));
+            dynamicBlocks.Count == 0 ? null : HashPromptText(dynamicText),
+            BudgetEnforced: budgetInput.Enabled,
+            BudgetContextWindowTokens: budgetInput.ContextWindowTokens,
+            BudgetModelWindowKnown: budgetInput.ModelWindowKnown,
+            BudgetToolSchemaTokens: budgetInput.ToolSchemaTokens,
+            BudgetMediaTokens: budgetInput.MediaTokens,
+            BudgetOutputReserveTokens: budgetInput.OutputReserveTokens,
+            BudgetSafetyMarginTokens: budgetInput.SafetyMarginTokens,
+            BudgetConversationReserveTokens: budgetInput.ConversationReserveTokens,
+            BudgetMaxSharePercent: budgetInput.MaxSharePercent);
     }
 
     private static string HashPromptText(string text) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
-    /// <summary>Mescla partes Static/Dynamic no topo das mensagens —
-    /// o system do request entra no bloco dinâmico (S3776: extraído de
-    /// <see cref="EnrichRequestAsync"/>).</summary>
+    /// <summary>Mescla partes Static/Dynamic no topo das mensagens. O system
+    /// original do request já entra em <paramref name="dynamicParts"/> durante
+    /// a coleta, para participar do mesmo budget de user instructions.</summary>
     private static void MergeSystemParts(
         List<ChatCompletionMessage> messages,
         IReadOnlyList<string> staticParts,
@@ -210,13 +220,11 @@ public static class ChatPipeline
             return;
         }
         var existing = messages.FindIndex(m => m.Role == "system");
-        var existingContent = existing >= 0 ? messages[existing].Content : null;
         if (existing >= 0)
         {
             messages.RemoveAt(existing);
         }
-        var dyn = string.Join("\n\n",
-            dynamicParts.Concat(existingContent is { Length: > 0 } e ? [e] : []));
+        var dyn = string.Join("\n\n", dynamicParts);
         if (dyn.Length > 0)
         {
             messages.Insert(0, new ChatCompletionMessage("system", dyn));
@@ -250,118 +258,6 @@ public static class ChatPipeline
                 deps.Repos.ResolveEffectiveBindingAsync(user.Id, chatId, t),
             WorkdirFactory = t => deps.Repos.ResolveWorkdirAsync(user.Id, chatId, t),
         };
-
-    /// <summary>
-    /// SPEC-20261021-harness-seams RF-B1/B2: as seções do system prompt
-    /// são produzidas por ISystemPromptContributor ordenados — mesma
-    /// ordem/conteúdo do systemParts hardcoded original (paridade
-    /// verificada pelo teste golden). Um contributor que lança exceção é
-    /// pulado com LogWarning — mesma tolerância dos blocos inline.
-    /// </summary>
-    private static async Task<(List<string> Static, List<string> Dynamic,
-            PromptBudgetResult? Budget)>
-        CollectSystemPartsAsync(
-        PromptContext pctx,
-        EnrichDeps deps, Microsoft.Extensions.Logging.ILogger? log)
-    {
-        var staticParts = new List<string>();
-        var dynamicParts = new List<string>();
-        var budgetSections = new List<PromptBudgetSection>();
-        var orderedContributors = deps.PromptContributors.OrderBy(c => c.Order).ToList();
-        if (orderedContributors.Count == 0)
-        {
-            // Sem DI (host headless mínimo/teste avulso): pelo menos o
-            // prompt base nunca pode sumir.
-            staticParts.Add(DefaultSystemPrompt);
-            budgetSections.Add(new PromptBudgetSection(
-                "base-agent-fallback", 0, 0,
-                PromptPriority.SafetyInvariant, PromptTrustLevel.System,
-                PromptCacheTier.Static, 0, int.MaxValue,
-                PromptEvictionPolicy.NeverEvict, true, DefaultSystemPrompt));
-        }
-        foreach (var contributor in orderedContributors)
-        {
-            try
-            {
-                var sections = await contributor.ContributeAsync(pctx);
-                if (sections is { Count: > 0 })
-                {
-                    // SPEC-20261103-agent-prompt-cache RF-001: tier decide
-                    // o lado do breakpoint (ordem dentro do tier = Order).
-                    (contributor.CacheTier ==
-                        PromptCacheTier.Dynamic
-                        ? dynamicParts : staticParts).AddRange(sections);
-
-                    // SPEC-20261225-prompt-budgeter-shadow RF-004: coleta
-                    // apenas metadata estrutural para o allocator shadow; as
-                    // listas acima continuam sendo a única fonte do prompt.
-                    for (var index = 0; index < sections.Count; index++)
-                    {
-                        budgetSections.Add(new PromptBudgetSection(
-                            contributor.ContributorId,
-                            contributor.Order,
-                            index,
-                            contributor.Priority,
-                            contributor.Trust,
-                            contributor.CacheTier,
-                            contributor.MinChars,
-                            contributor.MaxChars,
-                            contributor.Eviction,
-                            contributor.Mandatory,
-                            sections[index]));
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException
-                and not ModelVariantException)
-            {
-                log?.LogWarning(ex,
-                    "Prompt contributor {Type} falhou — seção omitida.",
-                    contributor.GetType().Name);
-            }
-        }
-        var budget = EvaluatePromptBudgetShadow(
-            budgetSections, ShadowPromptBudgetChars, log);
-        return (staticParts, dynamicParts, budget);
-    }
-
-    /// <summary>Avalia o budget shadow e emite só telemetria agregada, sem copiar conteúdo.</summary>
-    private static PromptBudgetResult? EvaluatePromptBudgetShadow(
-        IReadOnlyList<PromptBudgetSection> sections,
-        int budgetChars,
-        Microsoft.Extensions.Logging.ILogger? log)
-    {
-        if (sections.Count == 0)
-        {
-            return null;
-        }
-        try
-        {
-            var result = PromptBudgeter.Allocate(sections, budgetChars);
-            log?.LogDebug(
-                "prompt_budget_shadow status={Status} sections={Sections} "
-                    + "originalChars={OriginalChars} allocatedChars={AllocatedChars} "
-                    + "truncated={Truncated} omitted={Omitted} degraded={Degraded}",
-                result.Status,
-                result.Sections.Count,
-                result.OriginalChars,
-                result.AllocatedChars,
-                result.Sections.Count(s => s.Decision
-                    is PromptAllocationDecision.TruncatedTail
-                    or PromptAllocationDecision.TruncatedMiddle),
-                result.Sections.Count(s => s.Decision is PromptAllocationDecision.Omitted),
-                result.Sections.Count(s => s.Decision
-                    is PromptAllocationDecision.DegradedToCatalogOnly));
-            return result;
-        }
-        catch (ArgumentException ex)
-        {
-            // Metadata inválida de um contributor não pode mudar o prompt nem
-            // derrubar o request em modo shadow.
-            log?.LogWarning(ex, "prompt_budget_shadow invalid_metadata");
-            return null;
-        }
-    }
 
     /// <summary>
     /// 4.6. Mídia anexada → conteúdo multimodal (SPEC-20261013-chat-media-

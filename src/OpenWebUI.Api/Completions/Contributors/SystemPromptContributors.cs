@@ -407,7 +407,8 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
 /// Bloco 1.5: skills anexadas ao modelo custom (MetaJson.skill_ids) —
 /// conteúdo das skills ativas vira seções de prompt.
 /// </summary>
-public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContributor
+public sealed class ModelSkillsContributor(AppDbContext db)
+    : ISystemPromptCatalogFallbackContributor
 {
     /// <inheritdoc />
     public int Order => 30;
@@ -433,6 +434,32 @@ public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContr
     /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
+        var skills = await LoadAttachedSkillsAsync(ctx);
+        return skills.Select(s => s.Content)
+            .Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string?>> ContributeCatalogAsync(PromptContext ctx)
+    {
+        var skills = await LoadAttachedSkillsAsync(ctx);
+        return skills.Select(s =>
+        {
+            var description = string.IsNullOrWhiteSpace(s.Description)
+                ? "(sem descrição)" : s.Description!.Replace('\n', ' ');
+            return (string?)$"## Skill: {s.Name}\n- {s.Name} — {description}";
+        }).ToList();
+    }
+
+    /// <summary>Carrega skills ativas anexadas ao modelo.</summary>
+    private async Task<List<(string Name, string? Description, string Content)>>
+        LoadAttachedSkillsAsync(PromptContext ctx)
+    {
+        if (ctx.Items.TryGetValue(typeof(ModelSkillsContributor), out var cached)
+            && cached is List<(string Name, string? Description, string Content)> memoized)
+        {
+            return memoized;
+        }
         if (ctx.CustomModel?.MetaJson is null)
         {
             return [];
@@ -448,11 +475,18 @@ public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContr
             }
 
             var ids = skillIds.EnumerateArray()
-                .Select(e => e.GetString()).Where(s => s is not null).ToList();
-            var contents = await db.Skills.AsNoTracking()
+                .Select(e => e.GetString()).Where(s => s is not null)
+                .Select(s => s!).ToList();
+            var rows = await db.Skills.AsNoTracking()
                 .Where(s => ids.Contains(s.Id) && s.IsActive)
-                .Select(s => s.Content).ToListAsync(ctx.Ct);
-            return contents.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+                .Select(s => new { s.Id, s.Name, s.Description, s.Content })
+                .ToListAsync(ctx.Ct);
+            var skills = rows
+                .Select(s => (s.Name, s.Description, s.Content))
+                .Where(s => !string.IsNullOrWhiteSpace(s.Content))
+                .ToList();
+            ctx.Items[typeof(ModelSkillsContributor)] = skills;
+            return skills;
         }
         catch (JsonException)
         {

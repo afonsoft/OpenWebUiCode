@@ -61,7 +61,7 @@ public class PromptManifestTelemetryTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(version, Is.EqualTo(1));
+            Assert.That(version, Is.EqualTo(2));
             Assert.That(tokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
             Assert.That(contributorId, Is.EqualTo("secret-contributor"));
             Assert.That(cacheTier, Is.EqualTo("dynamic"));
@@ -73,6 +73,56 @@ public class PromptManifestTelemetryTests
             Assert.That(allocationDecision, Is.EqualTo("truncated_tail"));
             Assert.That(allocationReason, Is.EqualTo("budget_exhausted"));
             Assert.That(truncationReason, Is.EqualTo("budget_exhausted"));
+            Assert.That(serialized, Does.Not.Contain(sentinel));
+        });
+    }
+
+    // Covers SPEC-20261225-prompt-budget-enforcement RF-006: manifesto
+    // expõe modo/input numérico do budget sem conteúdo de prompt.
+    [Test]
+    public void ManifestPayload_BudgetModelAware_EstruturalSemVazarConteudo()
+    {
+        const string sentinel = "CONTEUDO-SENSIVEL-NUNCA-COPIAR";
+        var diagnostics = new PromptCompositionDiagnostics(
+            BudgetChars: 4_608,
+            BudgetStatus: PromptBudgetStatus.Ok,
+            OriginalChars: 4_608,
+            AllocatedChars: 4_608,
+            Sections: [],
+            StableChars: 0,
+            DynamicChars: 4_608,
+            TotalSystemChars: 4_608,
+            EstimatedSystemPromptTokens: 1_152,
+            TokenEstimator: EstimatorName,
+            StablePrefixHash: null,
+            DynamicSuffixHash: null,
+            BudgetEnforced: true,
+            BudgetContextWindowTokens: 32_000,
+            BudgetModelWindowKnown: true,
+            BudgetToolSchemaTokens: 4_096,
+            BudgetMediaTokens: 16_000,
+            BudgetOutputReserveTokens: 4_096,
+            BudgetSafetyMarginTokens: 2_560,
+            BudgetConversationReserveTokens: 4_096,
+            BudgetMaxSharePercent: 25);
+
+        var serialized = JsonSerializer.Serialize(
+            PromptRunTelemetryPayloads.Manifest(diagnostics));
+        using var doc = JsonDocument.Parse(serialized);
+        var budget = doc.RootElement.GetProperty("budget");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("version").GetInt32(), Is.EqualTo(2));
+            Assert.That(budget.GetProperty("enforced").GetBoolean(), Is.True);
+            Assert.That(budget.GetProperty("contextWindowTokens").GetInt32(), Is.EqualTo(32_000));
+            Assert.That(budget.GetProperty("modelWindowKnown").GetBoolean(), Is.True);
+            Assert.That(budget.GetProperty("toolSchemaTokens").GetInt32(), Is.EqualTo(4_096));
+            Assert.That(budget.GetProperty("mediaTokens").GetInt32(), Is.EqualTo(16_000));
+            Assert.That(budget.GetProperty("outputReserveTokens").GetInt32(), Is.EqualTo(4_096));
+            Assert.That(budget.GetProperty("safetyMarginTokens").GetInt32(), Is.EqualTo(2_560));
+            Assert.That(budget.GetProperty("conversationReserveTokens").GetInt32(), Is.EqualTo(4_096));
+            Assert.That(budget.GetProperty("maxSharePercent").GetInt32(), Is.EqualTo(25));
             Assert.That(serialized, Does.Not.Contain(sentinel));
         });
     }

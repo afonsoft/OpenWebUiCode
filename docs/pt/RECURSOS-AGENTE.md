@@ -272,37 +272,56 @@ ser recarregadas explicitamente com `builtin:skill`. O texto da skill nunca é
 executado. Corpos colados manualmente pelo gatilho `!skill` do composer ficam
 fora da v1 porque viram texto comum do usuário, sem proveniência confiável.
 
-### 8.1 Medição shadow de orçamento do prompt
+### 8.1 Enforcement de orçamento do prompt
 
-O compositor do system prompt preserva metadata estrutural de orçamento para
-cada seção de contributor: id estável do contributor, prioridade, nível de
-confiança, tier de cache, caracteres mínimos/máximos, política de eviction e
-se a seção é obrigatória. Um allocator central determinístico avalia essas
-seções contra um orçamento interno fixo de caracteres em **modo shadow**.
+O compositor do system prompt aplica um orçamento de caracteres determinístico
+e model-aware antes de enviar o prompt ao provider. A janela dura do modelo é
+resolvida pelo coordenador de janela de contexto, e o orçamento do system
+prompt é limitado tanto pelo share configurado da janela quanto pelo residual
+após reservas de schemas de tools, mídia, saída, margem de segurança e
+conversa. Os números continuam estimativas determinísticas baseadas no teto de
+caracteres dividido por quatro já existente no repositório; tokenizers exatos
+de provider e precificação de imagem não são inventados.
 
-O modo shadow não faz enforcement: ele nunca omite, trunca, reordena ou
-reescreve o prompt enviado ao provider. Ele apenas mede o que uma fatia futura
-de enforcement decidiria. As decisões de alocação são estruturais (`Included`,
-`TruncatedTail`, `TruncatedMiddle`, `Omitted`, `DegradedToCatalogOnly` ou
-`MandatoryOverflow`). Invariantes de segurança/modo são obrigatórias e falham
-fechadas no resultado medido em vez de serem descartadas silenciosamente.
+Chaves de configuração runtime:
 
-A saída da alocação contém apenas ids, metadata estrutural
-(prioridade/confiança/tier de cache), contagens, códigos de decisão/motivo e
-um hash SHA-256 minúsculo por seção. Ela nunca copia texto do prompt, texto do
-usuário, conteúdo de arquivos, comandos, argumentos, URLs, secrets ou payloads
-de provider para metadata ou logs. O allocator shadow em si continua não
-sendo mecanismo de enforcement, tokenizador exato de provider, coordenador de
-janela de contexto, artefato público ou feature de UI.
+| Chave | Default | Significado |
+| --- | ---: | --- |
+| `prompt_budget:enabled` | `true` | `false` restaura composição sem enforcement mantendo diagnósticos shadow |
+| `prompt_budget:max_share_percent` | `25` | percentual máximo da janela do modelo atribuível ao system prompt, limitado a `5..75` |
+| `prompt_budget:conversation_reserve_tokens` | `4096` | reserva de histórico/conversa protegida do crescimento do system prompt, limitada a `1024..32768` |
+| `prompt_budget:media_reserve_tokens` | `4096` | reserva de mídia usada quando há anexos de arquivo/imagem, limitada a `0..32768` |
+
+As decisões de alocação são materializadas sem reordenar os tiers de cache:
+seções estáticas permanecem no prefixo cacheável e seções dinâmicas no sufixo.
+Quando todas as seções cabem, a composição é byte-idêntica ao merge anterior.
+Seções opcionais podem ser omitidas, truncadas no final/meio ou degradadas
+para um catálogo compacto alinhado. Skills autoinvoked/anexadas ao modelo
+degradam para linhas de catálogo com nome/descrição, e instincts aprendidos
+degradam para linhas compactas de domínio/gatilho; o conteúdo de fallback
+nunca é copiado para telemetria. Seções obrigatórias ou `NeverEvict` nunca são
+removidas parcialmente. Se excederem o orçamento efetivo, a composição falha
+fechada com o erro tipado `prompt_budget_mandatory_overflow` em vez de enviar
+instruções parciais de segurança.
+
+A primeira mensagem `system` fornecida no request é tratada como instrução de
+usuário dinâmica budgeted e pode ser truncada quando necessário. Mensagens
+`system` adicionais do request preservam o comportamento atual de merge. A
+saída da alocação contém apenas ids, metadata estrutural, contagens, códigos
+de decisão/motivo e hashes SHA-256 minúsculos. Ela nunca copia texto do prompt,
+texto do usuário, conteúdo de arquivos, comandos, argumentos, URLs, secrets ou
+payloads de provider para metadata, logs ou exceções.
 
 ### 8.2 Manifesto de prompt e telemetria de cache do provider
 
 Cada run de chat que compõe um prompt grava um evento interno aditivo
-`prompt_manifest`. O payload versionado (`version=1`) contém status/contagens
-do orçamento shadow e, por seção, id do contributor, prioridade, confiança,
-tier de cache, contagens de caracteres originais/alocados no shadow, estimativa determinística de tokens,
-hash SHA-256, decisão/motivo de alocação e motivo de truncamento quando
-aplicável. Os dados agregados do sistema contêm contagens/hashes de caracteres
+`prompt_manifest`. O payload versionado (`version=2`) contém status/contagens
+do orçamento, se enforcement estava ativo, inputs numéricos model-aware do
+orçamento (janela de contexto, flag de janela conhecida, reservas de
+tools/mídia/saída, margem de segurança, reserva de conversa e share máximo) e,
+por seção, id do contributor, prioridade, confiança, tier de cache, contagens
+de caracteres originais/alocados, estimativa determinística de tokens, hash
+SHA-256, decisão/motivo de alocação e motivo de truncamento quando aplicável. Os dados agregados do sistema contêm contagens/hashes de caracteres
 do prefixo estável e do sufixo dinâmico, total de caracteres do sistema
 composto, tokens estimados deterministicamente e o rótulo de estimador
 `chars_div_4_ceiling`. Esse agregado cobre os blocos de sistema retornados
@@ -322,10 +341,10 @@ Cada step concluído do provider também grava um evento interno aditivo
 e o outcome é `reported`. Quando usage ou campos de cache estão ausentes,
 esses campos permanecem null e o outcome é `unknown`; zero nunca é fabricado.
 
-Esses eventos são telemetria durável de run apenas para medição. Nesta fatia
-eles não são artefatos públicos nem diagnóstico de UI, não fazem enforcement
-de orçamento de prompt e não coordenam janela de contexto, schemas de tools,
-histórico, mídia, compactação ou reserva de saída.
+Esses eventos são telemetria durável de run da composição enforced. Nesta
+fatia eles não são artefatos públicos nem diagnóstico de UI, e a telemetria de
+cache não coordena janela de contexto, schemas de tools, histórico, mídia,
+compactação ou reserva de saída.
 
 
 ### 8.3 Coordenador de janela de contexto e pressão de compactação
@@ -374,8 +393,9 @@ Todas as contagens de tokens nesse caminho de coordenação são estimativas
 determinísticas usando o estimador existente baseado em caracteres do
 repositório, não tokenização exata do provider nem precificação exata de
 imagem. Esta fatia não adiciona diagnóstico público de UI, perfis de
-capacidade de provider, enforcement de orçamento ou catálogo de janelas por
-modelo; modelos desconhecidos, portanto, continuam conservadores.
+capacidade de provider ou catálogo de janelas por modelo; modelos
+desconhecidos, portanto, continuam conservadores. O enforcement de orçamento
+do prompt está coberto separadamente na seção 8.1.
 
 ### 8.4 Perfis de execução de modelo e modo de cache
 

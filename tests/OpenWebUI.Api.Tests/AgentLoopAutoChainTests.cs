@@ -1001,6 +1001,10 @@ public class AgentLoopAutoChainTests
         {
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
             await config.SetAsync("context_window:fake:window:tokens", 64_000L);
+            // O max_tokens=inteiro da janela é proposital para forçar o
+            // mínimo da nota; o enforcement do system prompt é desligado
+            // para isolar este teste do contrato fail-closed.
+            await config.SetAsync("prompt_budget:enabled", false);
         }
         var chat = await CriarChatBuildSemRepoAsync();
 
@@ -1101,7 +1105,7 @@ public class AgentLoopAutoChainTests
         var sectionCount = manifest.GetProperty("sections").GetArrayLength();
         Assert.Multiple(() =>
         {
-            Assert.That(manifestVersion, Is.EqualTo(1));
+            Assert.That(manifestVersion, Is.EqualTo(2));
             Assert.That(budgetStatus, Is.EqualTo("ok"));
             Assert.That(tokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
             Assert.That(sectionCount, Is.GreaterThan(0));

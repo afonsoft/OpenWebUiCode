@@ -801,6 +801,44 @@ public class AgentPolishTests
         });
     }
 
+    // Covers SPEC-20261225-prompt-budget-enforcement RF-003: autoinvoked
+    // skills têm fallback compacto alinhado para preservar discoverability.
+    [Test]
+    public async Task Autoinvoke_CatalogFallback_TemNomeSemCorpo()
+    {
+        var dir = Path.Join(_root, ".agents", "skills", "auto1");
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Join(dir, "SKILL.md"),
+            "---\nname: auto1\ndescription: auto desc\nautoinvoke: true\n---\nCorpo da auto1.");
+        var db = Db();
+        db.Database.EnsureCreated();
+        var config = new ConfigService(db, TestCache.Create());
+        var overlay = new UserConfigOverlayService(db, config);
+        var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
+        var contributor = new Completions.Contributors.AutoinvokeSkillsContributor(
+            new SkillDiscoveryService(catalog), catalog, overlay, config);
+        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        {
+            Request = new ChatCompletionRequest(
+                "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
+            User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
+            LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
+            WorkdirFactory = _ => Task.FromResult(_root!),
+        };
+
+        var full = await contributor.ContributeAsync(ctx);
+        var fallback = await contributor.ContributeCatalogAsync(ctx);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallback, Has.Count.EqualTo(full.Count));
+            Assert.That(fallback[0], Does.Contain("auto1"));
+            Assert.That(fallback[0], Does.Contain("auto desc"));
+            Assert.That(fallback[0], Does.Contain("builtin:skill"));
+            Assert.That(fallback[0], Does.Not.Contain("Corpo da auto1"));
+        });
+    }
+
     // ---------- SPEC-20261125: catálogo compacto de skills ----------
 
     private async Task<Completions.Contributors.SkillCatalogContributor> NewCatalogContributor()
