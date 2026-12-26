@@ -3702,6 +3702,11 @@ public sealed class ChatRunExecutor(
             return await PlanExitAsync(
                 run, tools, call, builtinContext, mode, approvalPreset, ct);
         }
+        if (string.Equals(call.Name, "builtin:subagent_manage", StringComparison.OrdinalIgnoreCase)
+            && SubagentManageBuiltinTool.IsReadOnlyOperation(call.ArgumentsJson))
+        {
+            return ToolGateDecision.Allow;
+        }
         return null;
     }
 

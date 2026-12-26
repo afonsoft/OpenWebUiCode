@@ -654,6 +654,22 @@ public sealed class ChatRunDispatcher(
         var finished = new ChatRunFinished(
             run.Id, run.ChatId, run.UserId, run.Model,
             run.Status, run.Error, run.PartialContent);
+        if (run.Status is ChatRunStatus.Failed or ChatRunStatus.Stopped)
+        {
+            try
+            {
+                var lifecycle = services.GetService<SubagentLifecycleService>();
+                if (lifecycle is not null)
+                {
+                    await lifecycle.ParkActiveChildrenAsync(run.Id, CancellationToken.None);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex,
+                    "Falha best-effort ao estacionar filhos da run {RunId}.", run.Id);
+            }
+        }
         await NotifyParentChatAsync(services, run);
         foreach (var notifier in services.GetServices<IChatRunNotifier>())
         {

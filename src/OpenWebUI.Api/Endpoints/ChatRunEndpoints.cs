@@ -1170,9 +1170,8 @@ public static class ChatRunEndpoints
         string runId,
         HttpContext http,
         AppDbContext db,
-        ChatRunPauses pauses,
+        ChatRunControlService runControl,
         ChatRunBroadcaster broadcaster,
-        RunEventWriter events,
         CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);
@@ -1188,31 +1187,18 @@ public static class ChatRunEndpoints
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
-        if (run.Status is not (ChatRunStatus.Queued or ChatRunStatus.Running))
+        var pause = await runControl.PauseAsync(run, ct);
+        if (pause == ChatRunPauseResult.InvalidState)
         {
             return Results.Conflict(
                 new { detail = $"Run não está ativa ({run.Status})." });
         }
-
-        var flipped = await db.ChatRuns
-            .Where(r => r.Id == run.Id && r.Status == run.Status)
-            .ExecuteUpdateAsync(
-                s => s.SetProperty(r => r.Status, ChatRunStatus.Paused), ct);
-        if (flipped == 0)
+        if (pause == ChatRunPauseResult.Conflict)
         {
             return Results.Conflict(
                 new { detail = "Run mudou de estado durante a pausa." });
         }
 
-        if (run.Status == ChatRunStatus.Running)
-        {
-            pauses.Pause(run.Id);
-        }
-        var fromStatus = run.Status;
-        await events.AppendRunStateAsync(
-            run.Id, fromStatus, ChatRunStatus.Paused,
-            "user", "user_pause", CancellationToken.None);
-        run.Status = ChatRunStatus.Paused;
         broadcaster.Publish(run.Id,
             $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("paused", null), JsonOptions)}");
         return Results.Ok(ToResponse(run));
@@ -1243,35 +1229,20 @@ public static class ChatRunEndpoints
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
-        if (run.Status != ChatRunStatus.Paused)
+        var resume = await deps.RunControl.ResumeAsync(run, ct);
+        if (resume == ChatRunResumeResult.InvalidState)
         {
             return Results.Conflict(
                 new { detail = $"Run não está pausada ({run.Status})." });
         }
-
-        var wasQueued = run.StartedAt is null;
-        var next = wasQueued ? ChatRunStatus.Queued : ChatRunStatus.Running;
-        var flipped = await deps.Db.ChatRuns
-            .Where(r => r.Id == run.Id && r.Status == ChatRunStatus.Paused)
-            .ExecuteUpdateAsync(
-                s => s.SetProperty(r => r.Status, next), ct);
-        if (flipped == 0)
+        if (resume == ChatRunResumeResult.Conflict)
         {
             return Results.Conflict(
                 new { detail = "Run mudou de estado durante o resume." });
         }
 
-        await deps.Events.AppendRunStateAsync(
-            run.Id, ChatRunStatus.Paused, next,
-            "user", "user_resume", CancellationToken.None);
-        run.Status = next;
-        if (wasQueued)
+        if (resume == ChatRunResumeResult.Running)
         {
-            deps.Dispatcher.Enqueue(run.Id);
-        }
-        else
-        {
-            deps.Pauses.Resume(run.Id);
             deps.Broadcaster.Publish(run.Id,
                 $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("resumed", null), JsonOptions)}");
         }
@@ -1599,9 +1570,8 @@ public static class ChatRunEndpoints
 
     /// <summary>Bundle DI do resume de run (S107).</summary>
     internal sealed record ResumeRunDeps(
-        AppDbContext Db, ChatRunDispatcher Dispatcher,
-        ChatRunPauses Pauses, ChatRunBroadcaster Broadcaster,
-        RunEventWriter Events);
+        AppDbContext Db, ChatRunControlService RunControl,
+        ChatRunBroadcaster Broadcaster);
 
     /// <summary>Bundle DI da decisão de aprovação (S107).</summary>
     internal sealed record ApprovalDeps(

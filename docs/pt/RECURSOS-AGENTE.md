@@ -127,6 +127,32 @@ em contexto.
 
 ![marcadores de conclusão no pai](../screenshots/parent-notify.png)
 
+### Controle de lifecycle de subagentes
+
+`builtin:subagent_manage` é o plano de controle normalizado para runs filhas
+já delegadas. Ele não cria novos subagentes; opera apenas sobre runs existentes
+que sejam descendentes diretas/transitivas da run chamadora ou membros
+explícitos do mesmo team.
+
+- Operações: `list`, `status`, `message`, `cancel` e `resume`.
+- `list`/`status` são leituras estruturais bounded (até 50 itens) e passam por
+  um gate read-only estreito; eles nunca retornam prompt, transcript,
+  argumentos, comando, URL ou resultado parcial/completo.
+- `message` entrega input por `ChatRunSteer` em runs ativas (`steer` quando
+  running, `queue` quando queued/paused) ou mensagem durável bounded em run
+  interrupted; runs terminais não recebem mensagem e o resultado nunca ecoa o
+  conteúdo enviado.
+- `cancel` reutiliza a semântica canônica de stop; `resume` reutiliza a
+  máquina canônica de pausa/resume e não ressuscita runs terminais.
+- Mutações seguem o pipeline normal de aprovação e não alteram tools,
+  permissões, modelo, isolamento, escopo ou composição de team do filho.
+- Quando uma run pai termina como `failed` ou `stopped`, o dispatcher estaciona
+  filhas ativas diretas como `paused` com evento durável de ator/razão. Uma
+  completion normal não estaciona filhas background intencionalmente
+  desacopladas por `delegate_task(wait:false)`.
+- Telemetria `subagent_lifecycle` é aditiva e estrutural: operação, outcome,
+  ids estáveis, ator e razão — nunca conteúdo da mensagem nem output de tools.
+
 ## 3. Revisão antes do merge (pipeline de worktree)
 
 Como cada sub-run vive na sua worktree, a revisão é explícita:
