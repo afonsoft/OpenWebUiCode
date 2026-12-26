@@ -4295,13 +4295,16 @@ public sealed class ChatRunExecutor(
         BuiltinToolContext builtinContext, CancellationToken ct)
     {
         var useDurableDecision = _resumedPreExecutionCallIds.Remove(call.Id);
+        var approvalArgPattern = PermissionRuleset.ArgPattern(
+            call.Name, call.ArgumentsJson);
         var durableDecision = useDurableDecision
-            ? DurableApprovalDecision(
+            ? RecoveredToolApprovalDecision(
                 await db.ChatRunEvents.AsNoTracking()
                     .Where(e => e.RunId == run.Id
-                        && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType)
+                        && (e.Type == PermissionPromptSuggestionService.ApprovalDecisionType
+                            || e.Type == RunEventWriter.Types.ApprovalGateOpened))
                     .ToListAsync(ct),
-                call.Id)
+                call.Id, call.Name, approvalArgPattern)
             : null;
         if (durableDecision == true)
         {
@@ -4330,9 +4333,22 @@ public sealed class ChatRunExecutor(
         var canRemember = !builtins.RequiresExplicitApproval(tool, call.ArgumentsJson);
         var asked = new RunApprovalAskedEvent(
             call.Id, call.Name, kind, argsPreview, canRemember);
+        // RF-001 SPEC-20261226: o fato durável é obrigatório antes do
+        // prompt observável; sem ele um restart deixaria a pendência 404.
+        await runEvents.AppendRequiredAsync(run.Id,
+            RunEventWriter.Types.ApprovalGateOpened,
+            new
+            {
+                callId = call.Id,
+                gate = "tool",
+                toolName = call.Name,
+                argPattern = approvalArgPattern,
+                canRemember,
+                asked = asked with { ArgsPreview = null },
+            }, ct);
         var wait = WaitApprovalAsync(
             new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
-                PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
+                approvalArgPattern,
                 asked, run.UserId, canRemember), ct);
         broadcaster.Publish(run.Id,
             $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
@@ -4352,13 +4368,48 @@ public sealed class ChatRunExecutor(
             Result: ApprovalErrorMetadata(result));
     }
 
+    /// <summary>Decisão durável íntegra, incluindo a resposta somente quando
+    /// o gate semântico a persistiu dentro do limite operacional.</summary>
+    internal sealed record DurableApprovalDecisionValue(
+        bool Approved, string? Message);
+
     /// <summary>Última decisão durável de aprovação da mesma call; null
     /// quando não há decisão íntegra. Payload corrompido/outra call é ignorado.</summary>
     internal static bool? DurableApprovalDecision(
-        IEnumerable<ChatRunEvent> events, string callId)
+        IEnumerable<ChatRunEvent> events, string callId, long? afterSeq = null) =>
+        DurableApprovalDecisionDetails(events, callId, afterSeq)?.Approved;
+
+    /// <summary>Decisão durável de uma tool recuperada. Com um gate íntegro
+    /// desta invocação, decisões anteriores ao seq de abertura são stale;
+    /// sem gate (run legada), preserva o consumo histórico da última decisão.</summary>
+    internal static bool? RecoveredToolApprovalDecision(
+        IEnumerable<ChatRunEvent> events, string callId,
+        string toolName, string argPattern)
+    {
+        var materialized = events.ToList();
+        if (ApprovalGateRecovery.LatestGate(materialized, callId) is not { } gate)
+        {
+            return DurableApprovalDecision(materialized, callId);
+        }
+        if (gate.Gate != "tool"
+            || !string.Equals(gate.ToolName, toolName, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(gate.ArgPattern, argPattern, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return DurableApprovalDecision(
+            materialized, callId, afterSeq: gate.Seq);
+    }
+
+    /// <summary>Parser conservador da decisão durável. <c>message</c> é
+    /// opcional, string/null e limitado a 2KB; qualquer outra forma invalida
+    /// apenas aquele evento, permitindo uma decisão anterior íntegra.</summary>
+    internal static DurableApprovalDecisionValue? DurableApprovalDecisionDetails(
+        IEnumerable<ChatRunEvent> events, string callId, long? afterSeq = null)
     {
         foreach (var ev in events
-            .Where(e => e.Type == PermissionPromptSuggestionService.ApprovalDecisionType)
+            .Where(e => e.Type == PermissionPromptSuggestionService.ApprovalDecisionType
+                && (!afterSeq.HasValue || e.Seq > afterSeq.Value))
             .OrderByDescending(e => e.Seq))
         {
             try
@@ -4373,7 +4424,25 @@ public sealed class ChatRunExecutor(
                 {
                     continue;
                 }
-                return approvedElement.GetBoolean();
+                string? message = null;
+                if (root.TryGetProperty("message", out var messageElement))
+                {
+                    if (messageElement.ValueKind == JsonValueKind.Null)
+                    {
+                        message = null;
+                    }
+                    else if (messageElement.ValueKind == JsonValueKind.String
+                        && messageElement.GetString() is { Length: <= 2048 } text)
+                    {
+                        message = text;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+                return new DurableApprovalDecisionValue(
+                    approvedElement.GetBoolean(), message);
             }
             catch (JsonException)
             {
@@ -4428,6 +4497,85 @@ public sealed class ChatRunExecutor(
         return ToolGateDecision.Allow;
     }
 
+    /// <summary>Versão bounded do card de pergunta persistida no fato
+    /// durável. O card vivo segue intacto; o histórico recebe strings
+    /// truncadas/scrubbed e contagens limitadas para não virar blob.</summary>
+    internal static RunQuestionAskedEvent SanitizeDurableQuestionPayload(
+        RunQuestionAskedEvent asked)
+    {
+        const int textChars = 512;
+        const int headerChars = 128;
+        const int singleOptions = 20;
+        const int itemOptions = 4;
+        const int maxItems = 5;
+        string Bound(string? value, int max)
+        {
+            var scrubbed = Scrub(value ?? string.Empty);
+            return scrubbed.Length <= max
+                ? scrubbed
+                : Truncate(scrubbed, max - 1);
+        }
+        string[] BoundOptions(IEnumerable<string> options, int count) =>
+            options.Take(count).Select(o => Bound(o, textChars)).ToArray();
+        var items = asked.Questions?.Take(maxItems).Select(item =>
+            new RunQuestionItem(
+                Bound(item.Question, textChars),
+                item.Header is null ? null : Bound(item.Header, headerChars),
+                BoundOptions(item.Options, itemOptions),
+                item.Multiple, item.Required)).ToArray();
+        return asked with
+        {
+            Question = Bound(asked.Question, textChars),
+            Options = BoundOptions(asked.Options, singleOptions),
+            Questions = items,
+        };
+    }
+
+    private sealed record RecoveredApprovalGate(
+        ApprovalGateOpen Gate, DurableApprovalDecisionValue? Decision);
+
+    /// <summary>Valida o fato durável do gate answer-bearing recuperado e
+    /// lê a decisão durável da mesma invocação. Qualquer metadata ausente ou
+    /// divergente falha fechado para o fallback conservador.</summary>
+    private async Task<RecoveredApprovalGate?> ReadRecoveredApprovalGateAsync(
+        ChatRun run, ProviderToolCall call, string expectedGate,
+        CancellationToken ct)
+    {
+        var durableEvents = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && (e.Type == RunEventWriter.Types.ApprovalGateOpened
+                    || e.Type == PermissionPromptSuggestionService.ApprovalDecisionType))
+            .OrderBy(e => e.Seq)
+            .ToListAsync(ct);
+        if (ApprovalGateRecovery.LatestGate(durableEvents, call.Id) is not { } gate
+            || gate.Gate != expectedGate
+            || !string.Equals(gate.ToolName, call.Name, StringComparison.OrdinalIgnoreCase)
+            || !ApprovalGateRecovery.HasValidArtifact(gate))
+        {
+            return null;
+        }
+        return new RecoveredApprovalGate(
+            gate, DurableApprovalDecisionDetails(
+                durableEvents, call.Id, afterSeq: gate.Seq));
+    }
+
+    private static bool RecoveredPlanArtifactExists(
+        BuiltinToolContext context, string planPath)
+    {
+        var full = WorkspaceFiles.ResolveInside(
+            context.WorkspacePath, planPath, out _);
+        return full is not null && File.Exists(full);
+    }
+
+    private static string RecoveredPlanWriteText(ApprovalGateOpen gate) =>
+        $"Plano gravado em `{gate.PlanPath}`."
+        + (string.IsNullOrWhiteSpace(gate.SessionPlanPath)
+            ? string.Empty
+            : $" Plano da sessão em `{gate.SessionPlanPath}`.");
+
+    private static ToolGateDecision ConservativeInterruptedDecision() =>
+        new(true, Output: RunRecoveryPlanner.InterruptedToolResult);
+
     /// <summary>
     /// Gate do <c>builtin:plan_exit</c> (SPEC-20261009 RF-003): só existe
     /// no modo plan — grava o plano em <c>.openwebui/plans/</c> e pergunta
@@ -4447,12 +4595,35 @@ public sealed class ChatRunExecutor(
                 "Erro: plan_exit só existe no modo plan — a conversa já está em build.");
         }
 
-        // 1. Grava o plano no workdir jailed — mesmo negado, fica salvo.
-        var write = await toolExecutor.ExecuteAsync(
-            tools, call.Name, call.ArgumentsJson, builtinContext, ct);
-        if (write.Text.StartsWith("Erro", StringComparison.Ordinal))
+        var wasRecovered = _resumedPreExecutionCallIds.Remove(call.Id);
+        var recovered = wasRecovered
+            ? await ReadRecoveredApprovalGateAsync(run, call, "plan_exit", ct)
+            : null;
+        if (wasRecovered
+            && (recovered is null
+                || !RecoveredPlanArtifactExists(builtinContext, recovered.Gate.PlanPath!)))
         {
-            return new ToolGateDecision(true, Output: write.Text);
+            return ConservativeInterruptedDecision();
+        }
+
+        // 1. Grava o plano no workdir jailed — mesmo negado, fica salvo. Na
+        // retomada o artifact já gravado é obrigatório: reusamos somente os
+        // paths duráveis e nunca reescrevemos o arquivo.
+        ToolExecutionOutcome? write = null;
+        string writeText;
+        if (recovered is not null)
+        {
+            writeText = RecoveredPlanWriteText(recovered.Gate);
+        }
+        else
+        {
+            write = await toolExecutor.ExecuteAsync(
+                tools, call.Name, call.ArgumentsJson, builtinContext, ct);
+            writeText = write.Text;
+            if (write.Text.StartsWith("Erro", StringComparison.Ordinal))
+            {
+                return new ToolGateDecision(true, Output: write.Text);
+            }
         }
 
         // 2. Pergunta ao dono pelo mesmo mecanismo do ask_user — exceto
@@ -4461,10 +4632,44 @@ public sealed class ChatRunExecutor(
         //    autopick aqui (SPEC-20261122 RF-005): virou o preset padrão
         //    de plan/build e a aprovação do plano é o gate humano do modo
         //    — auto-responder esvaziaria o "aprovar → build".
-        if (preset is not ("always-allow" or "auto"))
+        var recoveredDecision = recovered?.Decision;
+        if (recoveredDecision is null && preset is not ("always-allow" or "auto"))
         {
             var asked = new RunQuestionAskedEvent(call.Id, "Executar este plano?",
                 ["Executar o plano", "Continuar planejando"], false);
+            string? planPath = recovered?.Gate.PlanPath;
+            string? sessionPlanPath = recovered?.Gate.SessionPlanPath;
+            if (write?.Result is { } nullableResult
+                && nullableResult.ValueKind == JsonValueKind.Object)
+            {
+                var structured = nullableResult;
+                if (structured.TryGetProperty("path", out var pathElement)
+                    && pathElement.ValueKind == JsonValueKind.String)
+                {
+                    planPath = pathElement.GetString();
+                }
+                if (structured.TryGetProperty("planPath", out var sessionElement)
+                    && sessionElement.ValueKind == JsonValueKind.String)
+                {
+                    sessionPlanPath = sessionElement.GetString();
+                }
+            }
+            // RF-001/RF-004 SPEC-20261226: metadata estrutural do artifact
+            // permite retomar a decisão sem reescrever o plano; o conteúdo
+            // do plano nunca entra no evento durável.
+            await runEvents.AppendRequiredAsync(run.Id,
+                RunEventWriter.Types.ApprovalGateOpened,
+                new
+                {
+                    callId = call.Id,
+                    gate = "plan_exit",
+                    toolName = call.Name,
+                    argPattern = "*",
+                    canRemember = false,
+                    asked = SanitizeDurableQuestionPayload(asked),
+                    planPath,
+                    sessionPlanPath,
+                }, ct);
             var wait = WaitApprovalAsync(
                 new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
                     "*", asked, run.UserId), ct);
@@ -4485,11 +4690,20 @@ public sealed class ChatRunExecutor(
                     ? string.Empty
                     : $" (nota: {Scrub(Truncate(result.Message, PreviewChars))})";
                 return new ToolGateDecision(true, Output:
-                    $"{write.Text}\n\nPlano não aprovado{note} — ajuste o plano "
+                    $"{writeText}\n\nPlano não aprovado{note} — ajuste o plano "
                     + "com as tools de leitura e chame plan_exit de novo.");
             }
         }
-        else
+        else if (recoveredDecision is { Approved: false } denied)
+        {
+            var note = string.IsNullOrWhiteSpace(denied.Message)
+                ? string.Empty
+                : $" (nota: {Scrub(Truncate(denied.Message, PreviewChars))})";
+            return new ToolGateDecision(true, Output:
+                $"{writeText}\n\nPlano não aprovado{note} — ajuste o plano "
+                + "com as tools de leitura e chame plan_exit de novo.");
+        }
+        else if (recoveredDecision is null)
         {
             PublishDecisionAuto(run, call.Id, "plan_exit", "Executar o plano");
         }
@@ -4514,7 +4728,7 @@ public sealed class ChatRunExecutor(
         broadcaster.Publish(run.Id,
             $"event: mode\ndata: {JsonSerializer.Serialize(new RunModeEvent(target), JsonOptions)}");
         return new ToolGateDecision(true, Output:
-            $"{write.Text}\n\nPlano aprovado — execute o plano agora. "
+            $"{writeText}\n\nPlano aprovado — execute o plano agora. "
                 + "O modo build está ativo: tools de escrita/execução liberadas "
                 + "nesta run (o gate de aprovação do preset segue valendo).");
     }
@@ -4544,6 +4758,20 @@ public sealed class ChatRunExecutor(
 
         var first = items[0];
         var single = items.Count == 1;
+        if (_resumedPreExecutionCallIds.Remove(call.Id))
+        {
+            var recovered = await ReadRecoveredApprovalGateAsync(
+                run, call, "ask_user", ct);
+            if (recovered is null)
+            {
+                return ConservativeInterruptedDecision();
+            }
+            if (recovered.Decision is { } durableDecision)
+            {
+                return QuestionDecisionOutput(
+                    durableDecision.Approved, durableDecision.Message, items, single);
+            }
+        }
 
         // SPEC-15 RF-003: preset autônomo responde sozinho, sem pausar a
         // run — opções → a recomendada (marcada) ou a primeira; resposta
@@ -4566,6 +4794,19 @@ public sealed class ChatRunExecutor(
                 Question = Scrub(Truncate(i.Question, PreviewChars))
             }).ToArray(),
             "builtin:ask_user");
+        // RF-001 SPEC-20261226: question gates também precisam de fato
+        // durável antes da publicação para sobreviver a restart.
+        await runEvents.AppendRequiredAsync(run.Id,
+            RunEventWriter.Types.ApprovalGateOpened,
+            new
+            {
+                callId = call.Id,
+                gate = "ask_user",
+                toolName = call.Name,
+                argPattern = "*",
+                canRemember = false,
+                asked = SanitizeDurableQuestionPayload(asked),
+            }, ct);
         var wait = WaitApprovalAsync(
             new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
                 "*", asked, run.UserId), ct);
@@ -4580,8 +4821,18 @@ public sealed class ChatRunExecutor(
             ct);
         var result = await wait;
 
+        return QuestionDecisionOutput(
+            result.Approved, result.Message, items, single);
+    }
+
+    /// <summary>Output semântico único do ask_user para a decisão viva ou
+    /// recuperada: recusa vira não-resposta; forms multi preservam o JSON de
+    /// answers; texto simples segue scrubbed/truncado.</summary>
+    private static ToolGateDecision QuestionDecisionOutput(
+        bool approved, string? message, List<RunQuestionItem> items, bool single)
+    {
         // RF-004: deny/skip devolve recusa — a run segue, o modelo decide.
-        if (!result.Approved || string.IsNullOrWhiteSpace(result.Message))
+        if (!approved || string.IsNullOrWhiteSpace(message))
         {
             return new ToolGateDecision(true,
                 Output: single ? "O usuário não respondeu." : "usuário recusou responder");
@@ -4590,12 +4841,12 @@ public sealed class ChatRunExecutor(
         // RF-002/003: no form multi a resposta vem como JSON {answers:[..]}
         // alinhado por índice (string | string[] | null por item); texto
         // solto é tratado como resposta do item 0.
-        if (!single && TryParseAnswers(result.Message, items.Count, out var answers))
+        if (!single && TryParseAnswers(message, items.Count, out var answers))
         {
             return new ToolGateDecision(true, Output: Scrub(answers));
         }
         return new ToolGateDecision(true,
-            Output: Scrub(Truncate(result.Message, PreviewChars)));
+            Output: Scrub(Truncate(message, PreviewChars)));
     }
 
     /// <summary>

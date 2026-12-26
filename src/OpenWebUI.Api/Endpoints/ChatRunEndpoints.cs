@@ -721,6 +721,7 @@ public static class ChatRunEndpoints
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
+        await RehydratePendingApprovalGatesAsync(run, db, approvals, null, ct);
         var asked = approvals.PendingAsked(runId);
         return Results.Ok(ToResponse(run) with
         {
@@ -818,6 +819,7 @@ public static class ChatRunEndpoints
 
         var since = q.LastSeq ?? 0;
         var (events, closed) = broadcaster.GetEventsSince(q.RunId, since);
+        await RehydratePendingApprovalGatesAsync(run, db, approvals, null, ct);
         var asked = approvals.PendingAsked(q.RunId);
         return Results.Ok(new RunEventsResponse(
             run.Status, closed,
@@ -1305,6 +1307,8 @@ public static class ChatRunEndpoints
         }
 
         var approved = request.Decision == "approve";
+        await RehydratePendingApprovalGatesAsync(
+            run, deps.Db, deps.Approvals, callId, ct);
         var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
         var canRemember = pending?.CanRemember != false;
         var effectiveRemember = request.Remember && canRemember;
@@ -1365,23 +1369,76 @@ public static class ChatRunEndpoints
         {
             var tool = PermissionRuleset.BuiltinName(info.ToolName);
             var action = PermissionRuleEvaluator.ActionOf(info.ToolName);
+            var payload = new Dictionary<string, object?>
+            {
+                ["callId"] = callId,
+                ["tool"] = tool,
+                ["argPattern"] = info.ArgPattern,
+                ["approved"] = approved,
+                ["remember"] = effectiveRemember,
+                ["rememberPersist"] = effectiveRememberPersist,
+                ["workdir"] = decisionWorkdir,
+                ["action"] = action,
+                ["resource"] = $"{tool}:{info.ArgPattern}",
+            };
+            // RF-003 SPEC-20261226: somente gates cujo output semântico é a
+            // resposta precisam persistir message; aprovação comum continua
+            // estrutural e sem nota do dono.
+            if (info.Gate is "ask_user" or "plan_exit")
+            {
+                payload["message"] = request.Message;
+            }
             await deps.Events.AppendAsync(
                 run.Id,
                 PermissionPromptSuggestionService.ApprovalDecisionType,
-                new
-                {
-                    callId,
-                    tool,
-                    argPattern = info.ArgPattern,
-                    approved,
-                    remember = effectiveRemember,
-                    rememberPersist = effectiveRememberPersist,
-                    workdir = decisionWorkdir,
-                    action,
-                    resource = $"{tool}:{info.ArgPattern}",
-                }, CancellationToken.None);
+                payload, CancellationToken.None);
         }
         return Results.Ok(new StatusResponse(true));
+    }
+
+    /// <summary>
+    /// Reidrata pendências ainda abertas a partir dos eventos duráveis após
+    /// perda de memória do processo. O parser conservador falha fechado:
+    /// fatos legados/corrompidos ou já fechados nunca viram pendência.
+    /// </summary>
+    private static async Task RehydratePendingApprovalGatesAsync(
+        ChatRun run, AppDbContext db, ChatRunApprovals approvals,
+        string? callId, CancellationToken ct)
+    {
+        if (run.Status is not (ChatRunStatus.Queued or ChatRunStatus.Running
+            or ChatRunStatus.Paused))
+        {
+            return;
+        }
+        if (approvals.HasRehydrationScan(run.Id))
+        {
+            return;
+        }
+        var durableEvents = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && (e.Type == RunEventWriter.Types.ApprovalGateOpened
+                    || e.Type == PermissionPromptSuggestionService.ApprovalDecisionType
+                    || e.Type == RunEventWriter.Types.ToolExecutionStarted
+                    || e.Type == RunEventWriter.Types.ToolResult))
+            .OrderBy(e => e.Seq)
+            .ToListAsync(ct);
+        IEnumerable<ApprovalGateOpen> gates = callId is null
+            ? ApprovalGateRecovery.PendingGates(durableEvents)
+            : ApprovalGateRecovery.PendingGate(durableEvents, callId) is { } one
+                ? [one]
+                : [];
+        foreach (var gate in gates)
+        {
+            if (ApprovalGateRecovery.AskedPayload(gate) is not { } asked)
+            {
+                continue;
+            }
+            approvals.TryRehydrate(
+                run.Id, run.ChatId, gate.CallId, gate.ToolName,
+                gate.ArgPattern, asked,
+                gate.CanRemember, gate.Gate, gate.CreatedAt);
+        }
+        approvals.MarkRehydrationScan(run.Id);
     }
 
     /// <summary>RF-002 "Sempre": upsert da SavedApproval durável por

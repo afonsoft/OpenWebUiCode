@@ -7,6 +7,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
@@ -345,6 +346,32 @@ public class AgentModeE2ETests
         // 5. Chat persistiu a promoção; plano gravado no workdir.
         var reload = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
         Assert.That(reload!.Mode, Is.EqualTo("build"));
+
+        // 6. O fato durável do gate tem só metadata estrutural do artifact —
+        // nunca o conteúdo do plano nem os arguments brutos da call.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var gatePayload = db.ChatRunEvents
+                .Where(e => e.RunId == run.Id
+                    && e.Type == RunEventWriter.Types.ApprovalGateOpened)
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .AsEnumerable()
+                .FirstOrDefault(e => e.Contains("\"callId\":\"call-pe\""));
+            Assert.That(gatePayload, Is.Not.Null, "faltou approval_gate_opened do plan_exit");
+            using var gateDoc = JsonDocument.Parse(gatePayload!);
+            var gateRoot = gateDoc.RootElement;
+            Assert.Multiple(() =>
+            {
+                Assert.That(gateRoot.GetProperty("gate").GetString(), Is.EqualTo("plan_exit"));
+                Assert.That(gateRoot.GetProperty("planPath").GetString(),
+                    Does.StartWith(".openwebui/plans/"));
+                Assert.That(gatePayload, Does.Not.Contain("1. Ler"),
+                    "conteúdo do plano vazou no evento durável");
+                Assert.That(gatePayload, Does.Not.Contain("argumentsJson"));
+            });
+        }
 
         var planDir = Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
             "..", "src", "OpenWebUI.Api", "data", "workspaces", _userId,

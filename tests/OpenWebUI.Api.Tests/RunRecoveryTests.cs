@@ -263,7 +263,7 @@ public class RunRecoveryTests
             db.ChatRunEvents.Add(new ChatRunEvent
             {
                 RunId = runId, Seq = seq, Type = type,
-                PayloadJson = payload, CreatedAt = agora - 1800,
+                PayloadJson = payload, CreatedAt = agora,
             });
         }
         await db.SaveChangesAsync();
@@ -286,9 +286,10 @@ public class RunRecoveryTests
         await db.SaveChangesAsync();
     }
 
-    private async Task<ChatRunResponse> AguardarFinalAsync(string chatId, string runId)
+    private async Task<ChatRunResponse> AguardarFinalAsync(
+        string chatId, string runId, int timeoutSeconds = 60)
     {
-        var limite = DateTime.UtcNow.AddSeconds(60);
+        var limite = DateTime.UtcNow.AddSeconds(timeoutSeconds);
         while (DateTime.UtcNow < limite)
         {
             var run = await _client.GetFromJsonAsync<ChatRunResponse>(
@@ -300,7 +301,7 @@ public class RunRecoveryTests
             }
             await Task.Delay(150);
         }
-        Assert.Fail($"Run {runId} não finalizou em 60s.");
+        Assert.Fail($"Run {runId} não finalizou em {timeoutSeconds}s.");
         return null!;
     }
 
@@ -309,6 +310,73 @@ public class RunRecoveryTests
         IReadOnlyList<ChatCompletionMessage> toolMessages, int stepCount) =>
         RunRecoveryPlanner.SerializeCheckpoint(new RunLoopCheckpoint(
             round, messages, toolMessages, stepCount, [], 0, 0, ""));
+
+    /// <summary>Covers RF-002/AC-03: GET/polling projeta gate durável mesmo
+    /// quando a memória do processo foi perdida.</summary>
+    [Test]
+    public async Task GetRun_GateDuravelSemMemoria_ProjetaPendencia()
+    {
+        UseToken(_adminToken);
+        var chat = await CriarChatAsync();
+        var run = await SemearRunMortaAsync(chat.Id, null,
+            owner: "instancia-restart", heartbeatAgeSeconds: 5);
+        var asked = new RunApprovalAskedEvent("call-rehydrate", "eco", "http", null, true);
+        var payload = JsonSerializer.Serialize(new
+        {
+            callId = "call-rehydrate",
+            gate = "tool",
+            toolName = "eco",
+            argPattern = "*",
+            canRemember = true,
+            asked,
+        }, JsonOptions);
+        await SemearEventosAsync(run.Id,
+            (1, RunEventWriter.Types.ApprovalGateOpened, payload));
+
+        var response = await _client.GetFromJsonAsync<ChatRunResponse>(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}");
+
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.PendingApproval, Is.Not.Null,
+            "gate durável íntegro não foi projetado após perda de memória");
+        Assert.That(response.PendingApproval!.CallId, Is.EqualTo("call-rehydrate"));
+    }
+
+    /// <summary>Covers RF-002/AC-02: endpoint de decisão reidrata a pendência
+    /// cross-process, aplica a decisão e grava auditoria exatamente uma vez.</summary>
+    [Test]
+    public async Task DecideApproval_GateDuravelSemMemoria_ReidrataEDecide()
+    {
+        UseToken(_adminToken);
+        var chat = await CriarChatAsync();
+        var run = await SemearRunMortaAsync(chat.Id, null,
+            owner: "instancia-restart", heartbeatAgeSeconds: 5);
+        var asked = new RunApprovalAskedEvent("call-decide", "eco", "http", null, true);
+        var payload = JsonSerializer.Serialize(new
+        {
+            callId = "call-decide",
+            gate = "tool",
+            toolName = "eco",
+            argPattern = "*",
+            canRemember = true,
+            asked,
+        }, JsonOptions);
+        await SemearEventosAsync(run.Id,
+            (1, RunEventWriter.Types.ApprovalGateOpened, payload));
+
+        var decision = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-decide",
+            new RunApprovalDecisionRequest("approve"));
+
+        Assert.That(decision.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await decision.Content.ReadAsStringAsync());
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var decisions = db.ChatRunEvents.Where(e => e.RunId == run.Id
+            && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType).ToList();
+        Assert.That(decisions, Has.Count.EqualTo(1));
+        Assert.That(decisions[0].PayloadJson, Does.Contain("\"approved\":true"));
+    }
 
     // ---- RF-003/004: retomada com liquidação de órfãs ----
 
@@ -782,6 +850,201 @@ public class RunRecoveryTests
         Assert.That(final.Error, Does.Contain("corrompido"));
     }
 
+    /// <summary>Covers RF-003/RF-004/AC-06: decisão aprovada durável de
+    /// ask_user vira o output semântico uma única vez, sem nova pergunta.</summary>
+    [Test]
+    public async Task Sweep_AskUserComDecisaoDuravel_UsaRespostaSemReperguntar()
+    {
+        UseToken(_adminToken);
+        var chat = await CriarChatAsync();
+        var run = await SemearRunMortaAsync(chat.Id, "builtin:ask_user");
+        var eventos = EventosAskUserGate("q1", (true, "prod"));
+        await SemearEventosAsync(run.Id, eventos.ToArray());
+
+        var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
+        await dispatcher.SweepOrphansAsync(default);
+        var final = await AguardarFinalAsync(chat.Id, run.Id, timeoutSeconds: 12);
+
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var result = db.ChatRunEvents
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .AsEnumerable()
+            .FirstOrDefault(e => e.PayloadJson.Contains("\"callId\":\"q1\""));
+        var reopened = db.ChatRunEvents.Count(e => e.RunId == run.Id
+            && e.Type == RunEventWriter.Types.ApprovalGateOpened && e.Seq > 4);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Not.Null, "decisão durável não virou tool_result");
+            Assert.That(result!.PayloadJson, Does.Contain("prod"));
+            Assert.That(result.PayloadJson, Does.Not.Contain("interrupted"));
+            Assert.That(reopened, Is.EqualTo(0), "gate foi perguntado de novo");
+        });
+    }
+
+    /// <summary>Covers RF-004/AC-07: decisão durável negada/vazia de
+    /// ask_user segue o output normal de recusa, sem efeito externo.</summary>
+    [Test]
+    public async Task Sweep_AskUserComDecisaoNegada_UsaRecusaSemReperguntar()
+    {
+        UseToken(_adminToken);
+        var chat = await CriarChatAsync();
+        var run = await SemearRunMortaAsync(chat.Id, "builtin:ask_user");
+        var eventos = EventosAskUserGate("qdeny", (false, null));
+        await SemearEventosAsync(run.Id, eventos.ToArray());
+
+        var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
+        await dispatcher.SweepOrphansAsync(default);
+        var final = await AguardarFinalAsync(chat.Id, run.Id, timeoutSeconds: 12);
+
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var result = db.ChatRunEvents
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .AsEnumerable()
+            .FirstOrDefault(e => e.PayloadJson.Contains("\"callId\":\"qdeny\""));
+        var reopened = db.ChatRunEvents.Count(e => e.RunId == run.Id
+            && e.Type == RunEventWriter.Types.ApprovalGateOpened && e.Seq > 4);
+        Assert.That(result, Is.Not.Null, "recusa durável não virou tool_result");
+        using var resultPayload = JsonDocument.Parse(result!.PayloadJson);
+        var output = resultPayload.RootElement.GetProperty("output").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Is.EqualTo("O usuário não respondeu."));
+            Assert.That(reopened, Is.EqualTo(0), "gate negado foi perguntado de novo");
+        });
+    }
+
+    /// <summary>Covers RF-004/AC-08: sem decisão durável o ask_user volta a
+    /// perguntar/anexar antes de continuar; a projeção não espera o worker.</summary>
+    [Test]
+    public async Task Sweep_AskUserSemDecisao_ReprojetaPerguntaEContinuaAposResposta()
+    {
+        UseToken(_adminToken);
+        var chat = await CriarChatAsync();
+        var run = await SemearRunMortaAsync(chat.Id, "builtin:ask_user");
+        var eventos = EventosAskUserGate("q2");
+        await SemearEventosAsync(run.Id, eventos.ToArray());
+
+        var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
+        await dispatcher.SweepOrphansAsync(default);
+        ChatRunResponse? projected = null;
+        var limite = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < limite && projected?.PendingQuestion is null)
+        {
+            projected = await _client.GetFromJsonAsync<ChatRunResponse>(
+                $"/api/v1/chats/{chat.Id}/runs/{run.Id}");
+            if (projected?.PendingQuestion is null)
+            {
+                await Task.Delay(100);
+            }
+        }
+        Assert.That(projected?.PendingQuestion?.CallId, Is.EqualTo("q2"),
+            "gate durável não foi projetado/reaberto após restart");
+
+        var decision = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/q2",
+            new RunApprovalDecisionRequest("approve", Message: "prod"));
+        Assert.That(decision.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await decision.Content.ReadAsStringAsync());
+        var final = await AguardarFinalAsync(chat.Id, run.Id, timeoutSeconds: 12);
+
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var result = db.ChatRunEvents
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .AsEnumerable()
+            .FirstOrDefault(e => e.PayloadJson.Contains("\"callId\":\"q2\""));
+        Assert.That(result, Is.Not.Null, "resposta do gate não virou tool_result");
+        Assert.That(result!.PayloadJson, Does.Contain("prod"));
+    }
+
+    /// <summary>Covers RF-004/AC-09: plan_exit aprovado antes do restart usa
+    /// metadata do artifact e não reescreve o arquivo do plano.</summary>
+    [Test]
+    public async Task Sweep_PlanExitComDecisaoDuravel_NaoReescrevePlano()
+    {
+        UseToken(_adminToken);
+        var chat = await CriarChatAsync();
+        var patch = await _client.PatchAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}", new ChatPatchRequest(null, Mode: "plan"));
+        Assert.That(patch.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await patch.Content.ReadAsStringAsync());
+        var run = await SemearRunMortaAsync(chat.Id, "builtin:plan_exit");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+            var workdir = await repos.ResolveWorkdirAsync(_adminId, chat.Id, default);
+            var full = Path.Join(workdir, ".openwebui", "plans", $"{run.Id}.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            await File.WriteAllTextAsync(full, "PLANO-ORIGINAL-NAO-REESCREVER");
+        }
+        var planPath = $".openwebui/plans/{run.Id}.md";
+        var argumentsJson = JsonSerializer.Serialize(new
+        {
+            title = "Plano",
+            plan = "# SPEC\n\n## Metadata\n\n teste\n\n## User Story\n\nteste\n\n## Scope\n\nteste\n\n## Requirements\n\nRF-001 teste\n\n## Acceptance Criteria\n\n- critério\n\n## Task Plan\n\n- tarefa\n\n## Definition of Done\n\n- verde",
+        }, JsonOptions);
+        var toolCallsJson = JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                id = "p1", type = "function",
+                function = new { name = "builtin:plan_exit", arguments = argumentsJson },
+            },
+        }, JsonOptions);
+        var assistant = new ChatCompletionMessage("assistant", "",
+            ToolCallsJson: toolCallsJson);
+        var eventos = EventosBaseCall("p1", assistant)
+            .Select(e => ((int)e.Seq, e.Type, e.PayloadJson)).ToList();
+        eventos.Add((4, RunEventWriter.Types.ApprovalGateOpened,
+            JsonSerializer.Serialize(new
+            {
+                callId = "p1",
+                gate = "plan_exit",
+                toolName = "builtin:plan_exit",
+                argPattern = "*",
+                canRemember = false,
+                asked = new RunQuestionAskedEvent(
+                    "p1", "Executar este plano?", ["Executar o plano"], false),
+                planPath,
+                sessionPlanPath = (string?)null,
+            }, JsonOptions)));
+        eventos.Add((5, PermissionPromptSuggestionService.ApprovalDecisionType,
+            JsonSerializer.Serialize(new
+            {
+                callId = "p1",
+                approved = true,
+                message = "Executar o plano",
+            }, JsonOptions)));
+        await SemearEventosAsync(run.Id, eventos.ToArray());
+
+        var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
+        await dispatcher.SweepOrphansAsync(default);
+        var final = await AguardarFinalAsync(chat.Id, run.Id, timeoutSeconds: 12);
+
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+        using var verifyScope = _factory.Services.CreateScope();
+        var reposVerify = verifyScope.ServiceProvider
+            .GetRequiredService<WorkspaceRepoService>();
+        var workdirVerify = await reposVerify.ResolveWorkdirAsync(
+            _adminId, chat.Id, default);
+        var fullVerify = Path.Join(
+            workdirVerify, ".openwebui", "plans", $"{run.Id}.md");
+        var content = await File.ReadAllTextAsync(fullVerify);
+        var reloadedChat = await _client.GetFromJsonAsync<ChatResponse>(
+            $"/api/v1/chats/{chat.Id}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(content, Is.EqualTo("PLANO-ORIGINAL-NAO-REESCREVER"),
+                "recovery reescreveu o artifact em vez de reusar metadata");
+            Assert.That(reloadedChat?.Mode, Is.EqualTo("build"));
+        });
+    }
+
     // ---- P2: ciclo completo pause → resume → restart ----
 
     [Test]
@@ -903,6 +1166,206 @@ public class RunRecoveryTests
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"), Is.False,
                 "call recuperável não pode ganhar resultado sintético");
         });
+    }
+
+    /// <summary>Covers RF-004/AC-08: ask_user completo antes da execução e
+    /// com gate durável íntegro volta ao gate em vez de virar interrupted.</summary>
+    [Test]
+    public void Replay_AskUserComGateDuravel_VoltaComoPendente()
+    {
+        var argumentsJson = JsonSerializer.Serialize(
+            new { question = "Ambiente?" }, JsonOptions);
+        var toolCallsJson = JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                id = "q1", type = "function",
+                function = new { name = "builtin:ask_user", arguments = argumentsJson },
+            },
+        }, JsonOptions);
+        var assistant = new ChatCompletionMessage("assistant", "",
+            ToolCallsJson: toolCallsJson);
+        var events = EventosBaseCall("q1", assistant).ToList();
+        events.Add(new ChatRunEvent
+        {
+            RunId = "r", Seq = 4, Type = RunEventWriter.Types.ApprovalGateOpened,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                callId = "q1",
+                gate = "ask_user",
+                toolName = "builtin:ask_user",
+                argPattern = "*",
+                canRemember = false,
+                asked = new RunQuestionAskedEvent(
+                    "q1", "Ambiente?", ["prod"], false, Tool: "builtin:ask_user"),
+            }, JsonOptions),
+        });
+
+        events.Add(new ChatRunEvent
+        {
+            RunId = "r", Seq = 5,
+            Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                callId = "q1", approved = true, message = "prod",
+            }, JsonOptions),
+        });
+        var plan = RunRecoveryPlanner.Replay(events)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.PendingToolCalls!.Select(c => c.Id),
+                Is.EqualTo((string[])["q1"]));
+            Assert.That(plan.RecoveredTools, Is.EqualTo(0));
+            Assert.That(plan.Messages.Any(m => m.ToolCallId == "q1"), Is.False);
+        });
+    }
+
+    /// <summary>Covers RF-004 edge: sem gate durável o comportamento legado
+    /// conservador de ask_user permanece interrupted.</summary>
+    [Test]
+    public void Replay_AskUserSemGateDuravel_SegueInterrompido()
+    {
+        var argumentsJson = JsonSerializer.Serialize(
+            new { question = "Ambiente?" }, JsonOptions);
+        var toolCallsJson = JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                id = "q1", type = "function",
+                function = new { name = "builtin:ask_user", arguments = argumentsJson },
+            },
+        }, JsonOptions);
+        var assistant = new ChatCompletionMessage("assistant", "",
+            ToolCallsJson: toolCallsJson);
+        var plan = RunRecoveryPlanner.Replay(EventosBaseCall("q1", assistant).ToList())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.PendingToolCalls, Is.Empty);
+            Assert.That(plan.RecoveredTools, Is.EqualTo(1));
+            Assert.That(plan.Messages.Last().Content, Does.Contain("interrupted"));
+        });
+    }
+
+    /// <summary>Covers RF-004/AC-10: plan_exit só volta quando o artifact
+    /// estrutural durável é válido; metadata inválida permanece conservadora.</summary>
+    [Test]
+    public void Replay_PlanExit_ValidaArtifactOuCaiConservador()
+    {
+        foreach (var (path, esperadoPendente) in new (string? Path, bool Expected)[]
+        {
+            (".openwebui/plans/run-1.md", true),
+            (null, false),
+            ("../plan.md", false),
+        })
+        {
+            var argumentsJson = JsonSerializer.Serialize(
+                new { plan = "## Objetivo\nexecutar" }, JsonOptions);
+            var toolCallsJson = JsonSerializer.Serialize(new[]
+            {
+                new
+                {
+                    id = "p1", type = "function",
+                    function = new { name = "builtin:plan_exit", arguments = argumentsJson },
+                },
+            }, JsonOptions);
+            var assistant = new ChatCompletionMessage("assistant", "",
+                ToolCallsJson: toolCallsJson);
+            var events = EventosBaseCall("p1", assistant).ToList();
+            events.Add(new ChatRunEvent
+            {
+                RunId = "r", Seq = 4, Type = RunEventWriter.Types.ApprovalGateOpened,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    callId = "p1",
+                    gate = "plan_exit",
+                    toolName = "builtin:plan_exit",
+                    argPattern = "*",
+                    canRemember = false,
+                    asked = new RunQuestionAskedEvent(
+                        "p1", "Executar este plano?", ["Executar o plano"], false),
+                    planPath = path,
+                    sessionPlanPath = (string?)null,
+                }, JsonOptions),
+            });
+
+            var plan = RunRecoveryPlanner.Replay(events)!;
+
+            Assert.That(plan.PendingToolCalls!.Any(c => c.Id == "p1"),
+                Is.EqualTo(esperadoPendente), $"path={path ?? "<null>"}");
+        }
+    }
+
+    static IEnumerable<ChatRunEvent> EventosBaseCall(
+        string callId, ChatCompletionMessage assistant)
+    {
+        yield return new ChatRunEvent
+        {
+            RunId = "r", Seq = 1, Type = RunEventWriter.Types.Snapshot,
+            PayloadJson = SnapshotJson(1, [new ChatCompletionMessage("user", "oi")], [], 0),
+        };
+        yield return new ChatRunEvent
+        {
+            RunId = "r", Seq = 2, Type = RunEventWriter.Types.StepFinished,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                round = 1,
+                calls = new[] { callId },
+                callDetails = new[] { new { id = callId, outputTruncated = false } },
+            }, JsonOptions),
+        };
+        yield return new ChatRunEvent
+        {
+            RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                messages = new[] { assistant }, toolMessages = new[] { assistant },
+            }, JsonOptions),
+        };
+    }
+
+    /// <summary>Seed completo de uma pergunta ask_user aberta antes do
+    /// restart, com decisão durável opcional já respondida pelo dono.</summary>
+    static List<(int Seq, string Type, string PayloadJson)> EventosAskUserGate(
+        string callId, (bool Approved, string? Message)? decision = null)
+    {
+        var argumentsJson = JsonSerializer.Serialize(
+            new { question = "Ambiente?" }, JsonOptions);
+        var toolCallsJson = JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                id = callId, type = "function",
+                function = new { name = "builtin:ask_user", arguments = argumentsJson },
+            },
+        }, JsonOptions);
+        var assistant = new ChatCompletionMessage("assistant", "",
+            ToolCallsJson: toolCallsJson);
+        var eventos = EventosBaseCall(callId, assistant)
+            .Select(e => ((int)e.Seq, e.Type, e.PayloadJson)).ToList();
+        eventos.Add((4, RunEventWriter.Types.ApprovalGateOpened,
+            JsonSerializer.Serialize(new
+            {
+                callId,
+                gate = "ask_user",
+                toolName = "builtin:ask_user",
+                argPattern = "*",
+                canRemember = false,
+                asked = new RunQuestionAskedEvent(
+                    callId, "Ambiente?", ["prod"], false, Tool: "builtin:ask_user"),
+            }, JsonOptions)));
+        if (decision is { } answered)
+        {
+            eventos.Add((5, PermissionPromptSuggestionService.ApprovalDecisionType,
+                JsonSerializer.Serialize(new
+                {
+                    callId,
+                    approved = answered.Approved,
+                    message = answered.Message,
+                }, JsonOptions)));
+        }
+        return eventos;
     }
 
     [Test]

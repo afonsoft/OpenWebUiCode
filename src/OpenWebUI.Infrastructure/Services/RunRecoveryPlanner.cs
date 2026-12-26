@@ -78,7 +78,7 @@ public static class RunRecoveryPlanner
         var unfinished = new List<PendingToolCallState>();
         foreach (var pending in state.PendingCalls)
         {
-            if (!state.ExecutionBoundaryCompromised && IsRecoverable(pending))
+            if (!state.ExecutionBoundaryCompromised && IsRecoverable(pending, events))
             {
                 recovered.Add(new RecoveredToolCall(
                     pending.Id, pending.Name!, pending.ArgumentsJson!));
@@ -122,19 +122,40 @@ public static class RunRecoveryPlanner
             recovered);
     }
 
-    private static bool IsRecoverable(PendingToolCallState pending) =>
-        pending is
+    private static bool IsRecoverable(
+        PendingToolCallState pending, IReadOnlyList<ChatRunEvent> events)
+    {
+        if (pending is not
+            {
+                ExecutionStarted: false,
+                Unrecoverable: false,
+                OutputTruncated: false,
+                Name: { Length: > 0 } name,
+                ArgumentsJson: not null,
+            })
         {
-            ExecutionStarted: false,
-            Unrecoverable: false,
-            OutputTruncated: false,
-            Name: { Length: > 0 } name,
-            ArgumentsJson: not null,
+            return false;
         }
-        && !IsAnswerBearingGate(name);
+        return !IsAnswerBearingGate(name)
+            || HasValidAnswerGate(events, pending.Id, name);
+    }
 
-    /// <summary>ask_user/plan_exit carregam a decisão como output semântico;
-    /// sem a mensagem durável da resposta não são reconstruíveis nesta fatia.</summary>
+    /// <summary>ask_user/plan_exit carregam a decisão como output semântico.
+    /// Eles só são recuperáveis quando o fato durável do gate comprova o tipo
+    /// esperado — e, no plan_exit, um artifact estrutural válido que evita
+    /// reescrever o plano.</summary>
+    private static bool HasValidAnswerGate(
+        IReadOnlyList<ChatRunEvent> events, string callId, string toolName)
+    {
+        var expectedGate = toolName.Contains("plan_exit", StringComparison.OrdinalIgnoreCase)
+            ? "plan_exit"
+            : "ask_user";
+        return ApprovalGateRecovery.LatestGate(events, callId) is { } gate
+            && gate.Gate == expectedGate
+            && string.Equals(gate.ToolName, toolName, StringComparison.OrdinalIgnoreCase)
+            && ApprovalGateRecovery.HasValidArtifact(gate);
+    }
+
     private static bool IsAnswerBearingGate(string name) =>
         name.Contains("ask_user", StringComparison.OrdinalIgnoreCase)
         || name.Contains("plan_exit", StringComparison.OrdinalIgnoreCase);
