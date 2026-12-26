@@ -213,6 +213,31 @@ public class PromptBudgeterTests
         });
     }
 
+    // Covers SPEC-20261226-project-instruction-budget-sections RF-001/AC-01:
+    // em mesma prioridade, trust maior recebe orçamento antes de externo.
+    [Test]
+    public void Allocate_MesmaPrioridade_TrustMaiorExpandeAntes()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("external-first", 10, PromptPriority.ProjectContext,
+                    new string('E', 10), eviction: PromptEvictionPolicy.TruncateTail)
+                    with { Trust = PromptTrustLevel.External },
+                Section("workspace-later", 20, PromptPriority.ProjectContext,
+                    new string('W', 10), eviction: PromptEvictionPolicy.TruncateTail)
+                    with { Trust = PromptTrustLevel.WorkspaceTrusted },
+            ],
+            budgetChars: 15);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Sections.Single(s => s.ContributorId == "workspace-later")
+                .AllocatedChars, Is.EqualTo(10));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "external-first")
+                .AllocatedChars, Is.EqualTo(5));
+        });
+    }
+
     // Covers edge case: ids duplicados continuam determinísticos por índice.
     [Test]
     public void Allocate_IdsDuplicados_ResultadoEstavelPorIndice()

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using OpenWebUI.Api.Completions;
 using OpenWebUI.Api.Completions.Contributors;
 using OpenWebUI.Application.Contracts;
@@ -217,6 +219,80 @@ public class PromptBudgetEnforcementTests
             Assert.That(system, Does.Not.Contain(optional));
             Assert.That(system.Length, Is.LessThanOrEqualTo(6_400));
         });
+    }
+
+
+    // Covers SPEC-20261226-project-instruction-budget-sections RF-003/AC-06:
+    // enforcement decide truncamento/omissão por arquivo de instrução, não por bundle.
+    [Test]
+    public async Task Pipeline_BudgetApertado_InstrucoesProjetoSaoDecididasPorArquivo()
+    {
+        var root = Path.Join(Path.GetTempPath(), $"owui-instr-budget-{Guid.NewGuid():N}");
+        try
+        {
+            var repoDir = Path.Join(root, "data", "workspaces", Usuario.Id,
+                "repos", "o__b");
+            Directory.CreateDirectory(Path.Join(repoDir, ".git"));
+            File.WriteAllText(Path.Join(repoDir, "AGENTS.md"), new string('A', 7_000));
+            File.WriteAllText(Path.Join(repoDir, "CLAUDE.md"), new string('C', 5_000));
+            var repos = new WorkspaceRepoService(_config, new StubEnv(root));
+            await _config.SetAsync($"u:{Usuario.Id}:workspace.repo",
+                new WorkspaceRepoBinding("o/b", "main", "repos/o__b"));
+            await _config.SetAsync("context_window:fake:1:tokens", 128_000L);
+            await _config.SetAsync("prompt_budget:max_share_percent", 25);
+            var request = new ChatCompletionRequest(
+                "fake:1", [new ChatCompletionMessage("user", "oi")]);
+            var deps = new ChatPipeline.EnrichDeps(_db, _config, null!, null!, repos,
+                [new RepoBindingContributor()]);
+
+            var adequateFirst = await ChatPipeline.EnrichRequestAsync(
+                request, Usuario, deps, CancellationToken.None);
+            var adequateSecond = await ChatPipeline.EnrichRequestAsync(
+                request, Usuario, deps, CancellationToken.None);
+            var adequateSystem = adequateFirst.Messages.Single(m => m.Role == "system").Content;
+            Assert.Multiple(() =>
+            {
+                Assert.That(adequateSystem, Is.EqualTo(
+                    adequateSecond.Messages.Single(m => m.Role == "system").Content));
+                Assert.That(adequateSystem.IndexOf("Repositório vinculado", StringComparison.Ordinal),
+                    Is.LessThan(adequateSystem.IndexOf("source=\"AGENTS.md\"", StringComparison.Ordinal)));
+                Assert.That(adequateSystem.IndexOf("source=\"AGENTS.md\"", StringComparison.Ordinal),
+                    Is.LessThan(adequateSystem.IndexOf("source=\"CLAUDE.md\"", StringComparison.Ordinal)));
+            });
+
+            await _config.SetAsync("context_window:fake:1:tokens", 32_000L);
+            await _config.SetAsync("prompt_budget:max_share_percent", 5);
+            PromptCompositionDiagnostics? diagnostics = null;
+
+            var effective = await ChatPipeline.EnrichRequestAsync(
+                request, Usuario, deps,
+                CancellationToken.None,
+                compositionDiagnostics: d => diagnostics = d);
+
+            var repoSections = diagnostics!.Sections
+                .Where(s => s.ContributorId == "repo-binding-orientation")
+                .OrderBy(s => s.SectionIndex)
+                .ToList();
+            var system = effective.Messages.Single(m => m.Role == "system").Content;
+            Assert.Multiple(() =>
+            {
+                Assert.That(repoSections, Has.Count.EqualTo(3));
+                Assert.That(repoSections[0].Decision, Is.EqualTo(PromptAllocationDecision.Included));
+                Assert.That(repoSections[1].Decision, Is.EqualTo(PromptAllocationDecision.TruncatedTail));
+                Assert.That(repoSections[2].Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
+                Assert.That(system, Does.Contain("<project_instructions source=\"AGENTS.md\">"));
+                Assert.That(system, Does.Not.Contain("<project_instructions source=\"CLAUDE.md\">"));
+                Assert.That(System.Text.Json.JsonSerializer.Serialize(repoSections),
+                    Does.Not.Contain("AGENTS.md").And.Not.Contain("CLAUDE.md"));
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
     }
 
     // Covers RF-002 edge: seção vazia não produz heading nem whitespace extra.
@@ -772,6 +848,15 @@ public class PromptBudgetEnforcementTests
 
     private ChatPipeline.EnrichDeps Deps(params ISystemPromptContributor[] contributors) =>
         new(_db, _config, null!, null!, null!, contributors);
+
+
+    private sealed class StubEnv(string contentRoot) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Test";
+        public string ApplicationName { get; set; } = "tests";
+        public string ContentRootPath { get; set; } = contentRoot;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
 
     private sealed class InvalidMetadataContributor : ISystemPromptContributor
     {

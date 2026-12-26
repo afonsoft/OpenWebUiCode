@@ -34,6 +34,7 @@ public static class PromptBudgeter
 
         var ordered = sections
             .OrderBy(s => (int)s.Priority)
+            .ThenBy(s => (int)s.Trust)
             .ThenBy(s => s.Order)
             .ThenBy(s => s.ContributorId, StringComparer.Ordinal)
             .ThenBy(s => s.SectionIndex)

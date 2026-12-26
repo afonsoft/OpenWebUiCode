@@ -446,12 +446,21 @@ public class SkillDiscoveryTests
     [Test]
     public void Instructions_BudgetEsgotado_PulaCursorRules()
     {
-        WriteFile("AGENTS.md", new string('a', SkillDiscoveryService.MaxInstructionsBytes));
+        // Caps individuais impedem um único arquivo de consumir o agregado;
+        // três arquivos elegíveis de 16 KiB esgotam o budget antes de r1.
+        WriteFile("AGENTS.md", new string('a',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile("CLAUDE.md", new string('c',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile(".cursor/rules/a.md", new string('x',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
         WriteFile(".cursor/rules/r1.md", "regra um");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
         Assert.Multiple(() =>
         {
             Assert.That(text, Is.Not.Null);
+            Assert.That(text, Does.Contain(".cursor/rules/a.md"));
+            Assert.That(text, Does.Contain("[…truncated]"));
             Assert.That(text, Does.Not.Contain("regra um"));
         });
     }
@@ -480,34 +489,32 @@ public class SkillDiscoveryTests
     }
 
     [Test]
-    public void Instructions_BudgetInsuficientePraCriarNada()
+    public void Instructions_BudgetAgregadoOmiteCauda()
     {
-        // AGENTS deixa budget residual (9) menor que rel.Length+16 (35) →
-        // AppendFile do cursor rules com take <= 0.
-        var take = SkillDiscoveryService.MaxInstructionsBytes - 26 - 9;
-        WriteFile("AGENTS.md", new string('a', take));
-        WriteFile(".cursor/rules/r1.md", "regra um");
+        WriteFile("AGENTS.md", new string('a', 10_000));
+        WriteFile("CLAUDE.md", new string('c', 10_000));
+        WriteFile(".cursor/rules/a.md", new string('x', 10_000));
+        WriteFile(".cursor/rules/b.md", new string('y', 10_000));
+        WriteFile(".agents/CONTEXT.md", new string('h', 10_000));
+        WriteFile("README.md", "readme tail");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
         Assert.Multiple(() =>
         {
             Assert.That(text, Does.Contain("AGENTS.md"));
-            Assert.That(text, Does.Not.Contain("regra um"));
+            Assert.That(text, Does.Not.Contain("readme tail"));
         });
     }
 
     [Test]
     public void Instructions_ArquivoTruncadoMarcaReticencias()
     {
-        // Residual 36 → take = 36 - ".cursor/rules/r1.md"(19) - 16 = 1 char.
-        var take = SkillDiscoveryService.MaxInstructionsBytes - 26 - 36;
-        WriteFile("AGENTS.md", new string('a', take));
-        WriteFile(".cursor/rules/r1.md", "regra um");
+        WriteFile("AGENTS.md", new string('a',
+            SkillDiscoveryService.MaxProjectInstructionFileChars + 10));
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
         Assert.Multiple(() =>
         {
-            Assert.That(text, Does.Contain(".cursor/rules/r1.md"));
+            Assert.That(text, Does.Contain("AGENTS.md"));
             Assert.That(text, Does.Contain("[…truncated]"));
-            Assert.That(text, Does.Not.Contain("regra um"));
         });
     }
 

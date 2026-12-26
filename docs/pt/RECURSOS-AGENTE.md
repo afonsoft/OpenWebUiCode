@@ -304,6 +304,17 @@ removidas parcialmente. Se excederem o orçamento efetivo, a composição falha
 fechada com o erro tipado `prompt_budget_mandatory_overflow` em vez de enviar
 instruções parciais de segurança.
 
+Arquivos de instrução do workspace são carregados apenas dentro de um
+repositório explicitamente vinculado. Na mesma prioridade, orçamento escasso é
+alocado na ordem de confiança: sistema/runtime, admin/org, usuário, workspace
+confiável, workspace não confiável e então conteúdo externo/tool; essa
+precedência de alocação não reordena o prompt emitido. Instruções eager do
+workspace preservam ordem determinística de origem, têm cap de 16 KiB por
+arquivo e 48 KiB agregado, e cada arquivo vira sua própria seção de orçamento
+para que o alocador central possa truncar ou omitir arquivos independentemente.
+Regras com frontmatter `paths:` ficam fora desse canal eager e são injetadas
+lazily apenas quando correspondem ao contexto de tool/arquivo.
+
 A primeira mensagem `system` fornecida no request é tratada como instrução de
 usuário dinâmica budgeted e pode ser truncada quando necessário. Mensagens
 `system` adicionais do request preservam o comportamento atual de merge. A

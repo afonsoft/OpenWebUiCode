@@ -661,6 +661,9 @@ public sealed class RepoBindingContributor : ISystemPromptContributor
     /// <inheritdoc />
     public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceTrusted;
 
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -681,11 +684,14 @@ public sealed class RepoBindingContributor : ISystemPromptContributor
         };
 
         var workdir = await ctx.GetWorkdirAsync();
-        var instructions = SkillDiscoveryService.LoadProjectInstructions(workdir);
-        if (!string.IsNullOrWhiteSpace(instructions))
+        foreach (var entry in SkillDiscoveryService.LoadProjectInstructionFiles(workdir))
         {
+            var source = System.Security.SecurityElement.Escape(entry.RelativePath);
             parts.Add(
-                "<project_instructions>\n" + instructions + "\n</project_instructions>");
+                $"<project_instructions source=\"{source}\">\n" +
+                entry.Content +
+                (entry.Truncated ? "\n[…truncated]" : string.Empty) +
+                "\n</project_instructions>");
         }
 
         return parts;

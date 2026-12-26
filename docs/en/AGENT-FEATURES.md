@@ -302,6 +302,16 @@ the effective budget, composition fails closed with the typed
 `prompt_budget_mandatory_overflow` error instead of sending partial safety
 instructions.
 
+Workspace instruction files are loaded only inside an explicitly bound
+repository. Within the same priority, scarce budget is allocated in trust
+order: system/runtime, admin/org, user, trusted workspace, untrusted
+workspace, then external/tool content; this allocation precedence does not
+reorder the emitted prompt. Eager workspace instructions keep deterministic
+source order, are capped at 16 KiB per file and 48 KiB in aggregate, and each
+file becomes its own budget section so the central allocator can truncate or
+omit files independently. Rules with `paths:` frontmatter remain outside this
+eager channel and are injected lazily only when matching tool/file context.
+
 The first request-supplied system message is treated as a budgeted dynamic
 user instruction and can be truncated when necessary. Additional request
 system messages keep the existing merge behavior. Allocation output contains
