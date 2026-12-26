@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798278000-lazy-instruction-budget` |
 | Ticket | `roadmap phase 2 residual / spec-02 RF-007` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -150,7 +150,7 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 - [x] **T3 — Implementation:** inject optional config, resolve clamped caps, allocate/materialize through the central budgeter and correct ordering.
 - [x] **T4 — Documentation:** update pt-BR/en-US lazy instruction docs.
 - [x] **T5 — Verification:** run focused tests, broad hierarchical/tool/prompt regression, Release build and guards; fix regressions.
-- [ ] **T6 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T6 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -167,15 +167,23 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled or explicitly mapped to existing coverage.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs/telemetry contain no PII/tokens/secrets/instruction bodies/tool output.
-- [ ] pt-BR and en-US documentation are updated consistently.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled or explicitly mapped to existing coverage.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Guardrails in section 8 respected.
+- [x] Logs/telemetry contain no PII/tokens/secrets/instruction bodies/tool output.
+- [x] pt-BR and en-US documentation are updated consistently.
 
-**Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+**Next action after DoD is complete:** delivered; see below.
+
+
+## Delivered
+
+- Implementation PR: [#1115](https://github.com/afonsoft/OpenWebUiCode/pull/1115), squash-merged as `fa198f5e04af0563df7d91859cd365f81473611c`.
+- Final PR evidence before merge: 23 checks passing, 0 failing, 1 expected skip, with only the NUnit coverage gate still running at the externally observed merge point; Qodana and automated review were clean after the final fix commit `14ef092a`.
+- Post-merge integrated `main` evidence at `fa198f5e04af0563df7d91859cd365f81473611c`: 26 checks passing, 0 failing, 1 expected skip (`PR test policy`); Qodana, NUnit/coverage, security, build, E2E, accessibility and workflow-quality gates green.
+- Independent child review remained unavailable because of org billing/quota; automated Devin Review ran on the implementation PR.
 
 ## Open Questions / Pending Ambiguity
 
