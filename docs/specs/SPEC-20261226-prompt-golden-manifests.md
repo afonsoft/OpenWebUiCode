@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798272000-prompt-golden-manifests` |
 | Ticket | `roadmap phase 2 item #17 / spec-02 RF-010` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -117,12 +117,12 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** the fixed ample-budget synthetic fixture **when** composition runs **then** the exact golden allocation tuple, stable/dynamic hashes, counts and emission order match.
-- [ ] **Given** the same fixed fixture run twice **when** diagnostics are compared **then** prompt text, hashes, allocation order and decisions are identical.
-- [ ] **Given** the baseline fixture plus a low-priority dynamic contributor **when** composition runs **then** stable text/hash and unrelated emission order remain unchanged and the added section appears only at its deterministic dynamic position.
-- [ ] **Given** an exact-budget boundary fixture **when** allocation runs **then** the exact included decision and allocated counts match the golden tuple.
-- [ ] **Given** a scarce-budget fixture **when** allocation runs **then** exact truncation/omission decisions/reasons match the golden tuple and never expose content.
-- [ ] **Given** serialized golden diagnostics **when** inspected **then** no contributor content, user text, workspace instruction body, secret sentinel or binary payload appears.
+- [x] **Given** the fixed ample-budget synthetic fixture **when** composition runs **then** the exact golden allocation tuple, stable/dynamic hashes, counts and emission order match.
+- [x] **Given** the same fixed fixture run twice **when** diagnostics are compared **then** prompt text, hashes, allocation order and decisions are identical.
+- [x] **Given** the baseline fixture plus a low-priority dynamic contributor **when** composition runs **then** stable text/hash and unrelated emission order remain unchanged and the added section appears only at its deterministic dynamic position.
+- [x] **Given** an exact-budget boundary fixture **when** allocation runs **then** the exact included decision and allocated counts match the golden tuple.
+- [x] **Given** a scarce-budget fixture **when** allocation runs **then** exact truncation/omission decisions/reasons match the golden tuple and never expose content.
+- [x] **Given** serialized golden diagnostics **when** inspected **then** no contributor content, user text, workspace instruction body, secret sentinel or binary payload appears.
 
 **Edge cases:**
 
@@ -140,7 +140,7 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 - [x] **T2 — Golden tests red:** add the ample/repeated/plus-one/exact/scarce golden tests with independently calculated expectations.
 - [x] **T3 — Minimal correction:** fix only objective nondeterminism/metadata defects exposed by the golden tests, if any.
 - [x] **T4 — Verification:** run focused tests, broad prompt regression, Release build and guards; fix regressions.
-- [ ] **T5 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T5 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -165,7 +165,15 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 - [x] Logs/telemetry contain no PII/tokens/secrets/prompt bodies.
 - [x] pt-BR and en-US documentation are updated consistently when user/operator-facing behavior changes; otherwise the test-only nature is explicit in the PR.
 
-**Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+**Next action after DoD is complete:** delivered; see below.
+
+
+## Delivered
+
+- Implementation PR: [#1113](https://github.com/afonsoft/OpenWebUiCode/pull/1113), squash-merged as `4ee61e09528f96c2db4d224f7a76ab55ded61249`.
+- Final PR evidence before merge: NUnit/coverage, Qodana, security, build, E2E and review gates green; merge was performed only after the green PR snapshot.
+- Post-merge integrated `main` evidence at `fa198f5e04af0563df7d91859cd365f81473611c`: 26 checks passing, 0 failing, 1 expected skip (`PR test policy`); Qodana, NUnit/coverage, security, build, E2E, accessibility and workflow-quality gates green.
+- Independent child review remained unavailable because of org billing/quota; automated Devin Review ran on the implementation PR.
 
 ## Open Questions / Pending Ambiguity
 
