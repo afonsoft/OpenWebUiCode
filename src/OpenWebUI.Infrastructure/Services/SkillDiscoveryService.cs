@@ -39,6 +39,13 @@ public sealed record AgentsMcpConfig(
 public sealed record RepoScanResult(
     IReadOnlyList<RepoEntry> Skills, IReadOnlyList<RepoEntry> Commands);
 
+/// <summary>Arquivo eager de instrução do projeto já limitado e ordenado.</summary>
+/// <param name="RelativePath">Path POSIX relativo ao workspace.</param>
+/// <param name="Content">Conteúdo markdown limitado, sem cabeçalho XML.</param>
+/// <param name="Truncated">True quando o arquivo excedeu o cap individual/agregado.</param>
+public sealed record ProjectInstructionFile(
+    string RelativePath, string Content, bool Truncated);
+
 /// <summary>
 /// Descobre skills (<c>SKILL.md</c>) e commands markdown do repositório
 /// vinculado — equivalente ao <c>src/skill/discovery.ts</c> e
@@ -66,6 +73,9 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     /// prompt — inclui rules/harness/memórias dos dirs .agents/.claude
     /// carregados por <see cref="LoadProjectInstructions"/>.</summary>
     public const int MaxInstructionsBytes = 48 * 1024;
+
+    /// <summary>Teto individual de cada arquivo eager de instrução do projeto.</summary>
+    public const int MaxProjectInstructionFileChars = 16 * 1024;
 
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);
     private static readonly ConcurrentDictionary<string, (DateTimeOffset At, RepoScanResult Result)> Cache =
@@ -169,13 +179,42 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     /// </summary>
     public static string? LoadProjectInstructions(string workdir)
     {
+        var entries = LoadProjectInstructionFiles(workdir);
+        if (entries.Count == 0)
+        {
+            return null;
+        }
+
         var sb = new StringBuilder();
+        foreach (var entry in entries)
+        {
+            sb.Append("--- ").Append(entry.RelativePath).Append(" ---\n");
+            sb.Append(entry.Content);
+            if (entry.Truncated)
+            {
+                sb.Append("\n[…truncated]");
+            }
+            sb.Append("\n\n");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Lê instruções eager como entradas estruturadas e individualmente
+    /// limitadas. A ordem documentada é preservada; arquivos com frontmatter
+    /// <c>paths:</c> ficam fora porque pertencem ao canal lazy/path-scoped.
+    /// </summary>
+    /// <param name="workdir">Raiz do workspace/repo vinculado.</param>
+    /// <returns>Entradas ordenadas; vazio quando nenhuma existe.</returns>
+    public static IReadOnlyList<ProjectInstructionFile> LoadProjectInstructionFiles(string workdir)
+    {
+        var entries = new List<ProjectInstructionFile>();
         var budget = MaxInstructionsBytes;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var rel in new[] { "AGENTS.md", "CLAUDE.md" })
         {
             var full = Path.Join(workdir, rel);
-            budget -= AppendFile(sb, full, rel, budget);
+            budget -= AppendInstruction(entries, full, rel, budget);
             seen.Add(full);
         }
 
@@ -184,7 +223,7 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         // output das tools que tocam arquivos correspondentes.
         foreach (var rulesDir in new[] { ".cursor/rules", ".claude/rules" })
         {
-            budget = AppendDirMarkdown(sb, workdir, rulesDir, budget, seen,
+            budget = AppendDirMarkdown(entries, workdir, rulesDir, budget, seen,
                 skipPathScoped: true);
         }
 
@@ -193,7 +232,7 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         // de instrução (AGENTS.md/CLAUDE.md) do layout .agents/.claude.
         foreach (var relDir in new[] { ".agents", ".claude" })
         {
-            budget = AppendDirMarkdown(sb, workdir, relDir, budget, seen);
+            budget = AppendDirMarkdown(entries, workdir, relDir, budget, seen);
         }
 
         // .agents/memory e .claude/memory não entram mais em massa aqui:
@@ -202,18 +241,18 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
 
         if (budget > 0)
         {
-            AppendFile(sb, Path.Join(workdir, "README.md"), "README.md", budget);
+            AppendInstruction(entries, Path.Join(workdir, "README.md"), "README.md", budget);
         }
 
-        return sb.Length == 0 ? null : sb.ToString();
+        return entries;
     }
 
     /// <summary>Anexa os <c>*.md</c> top-level de um dir do workdir (ordem
     /// estável, dir symlink ignorado, dedup por caminho resolvido — layout
     /// skills.sh pode linkar <c>.claude/x → .agents/x</c>).</summary>
     private static int AppendDirMarkdown(
-        StringBuilder sb, string workdir, string relDir, int budget,
-        HashSet<string> seen, bool skipPathScoped = false)
+        List<ProjectInstructionFile> entries, string workdir, string relDir,
+        int budget, HashSet<string> seen, bool skipPathScoped = false)
     {
         var dir = Path.Join(workdir, relDir);
         if (!Directory.Exists(dir) || IsReparsePoint(dir))
@@ -239,7 +278,7 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
             {
                 continue;
             }
-            budget -= AppendFile(sb, file, Relative(workdir, file), budget,
+            budget -= AppendInstruction(entries, file, Relative(workdir, file), budget,
                 include: !skipPathScoped
                     ? null
                     : text => HierarchicalContextService.ParsePathScopes(text).Count == 0);
@@ -674,10 +713,10 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
     }
 
     /// <summary>
-    /// Acrescenta arquivo.
+    /// Acrescenta arquivo estruturado respeitando cap individual e agregado.
     /// </summary>
-    private static int AppendFile(
-        StringBuilder sb, string full, string rel, int budget,
+    private static int AppendInstruction(
+        List<ProjectInstructionFile> entries, string full, string rel, int budget,
         Func<string, bool>? include = null)
     {
         FileInfo info;
@@ -699,25 +738,21 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
         catch (IOException) { return 0; }
         catch (UnauthorizedAccessException) { return 0; }
 
-        if (include?.Invoke(text) == false)
+        if (include?.Invoke(text) == false || string.IsNullOrWhiteSpace(text))
         {
             return 0;
         }
 
-        var take = Math.Min(text.Length, Math.Max(0, budget - rel.Length - 16));
+        var take = Math.Min(
+            Math.Min(text.Length, MaxProjectInstructionFileChars),
+            Math.Max(0, budget - rel.Length - 16));
         if (take <= 0)
         {
             return 0;
         }
 
-        sb.Append("--- ").Append(rel).Append(" ---\n");
-        sb.Append(text.AsSpan(0, take));
-        if (take < text.Length)
-        {
-            sb.Append("\n[…truncated]");
-        }
-
-        sb.Append("\n\n");
+        entries.Add(new ProjectInstructionFile(
+            rel, text[..take], take < text.Length));
         return take + rel.Length + 16;
     }
 
