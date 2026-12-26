@@ -78,7 +78,7 @@ public static class RunRecoveryPlanner
         var unfinished = new List<PendingToolCallState>();
         foreach (var pending in state.PendingCalls)
         {
-            if (IsRecoverable(pending))
+            if (!state.ExecutionBoundaryCompromised && IsRecoverable(pending))
             {
                 recovered.Add(new RecoveredToolCall(
                     pending.Id, pending.Name!, pending.ArgumentsJson!));
@@ -149,6 +149,7 @@ public static class RunRecoveryPlanner
         public List<PendingToolCallState> PendingCalls { get; } = [];
         public HashSet<string> StartedCallIds { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ResultCallIds { get; } = new(StringComparer.Ordinal);
+        public bool ExecutionBoundaryCompromised { get; set; }
         public int? LastFinishedRound { get; set; }
     }
 
@@ -158,6 +159,7 @@ public static class RunRecoveryPlanner
         public bool? OutputTruncated { get; } = outputTruncated;
         public string? Name { get; set; }
         public string? ArgumentsJson { get; set; }
+        public int MetadataMentions { get; set; }
         public bool ExecutionStarted { get; set; }
         public bool Unrecoverable { get; set; }
     }
@@ -192,6 +194,12 @@ public static class RunRecoveryPlanner
                         pending.ExecutionStarted = true;
                     }
                 }
+                else
+                {
+                    // Payload corrompido pode esconder a fronteira real de uma
+                    // call mutável; neste delta nenhuma recuperação é segura.
+                    state.ExecutionBoundaryCompromised = true;
+                }
                 break;
             case RunEventWriter.Types.ToolResult:
                 if (TryRead<ToolResultPayload>(ev.PayloadJson) is { CallId: { } callId } result)
@@ -221,11 +229,6 @@ public static class RunRecoveryPlanner
         {
             ids.AddRange(finished.Calls.Where(id => !string.IsNullOrWhiteSpace(id)));
         }
-        foreach (var id in details.Keys.Where(id => !ids.Contains(id)))
-        {
-            ids.Add(id);
-        }
-
         foreach (var id in ids)
         {
             if (state.ResultCallIds.Contains(id))
@@ -302,6 +305,12 @@ public static class RunRecoveryPlanner
                 foreach (var pending in state.PendingCalls.Where(
                     p => p.Id == call.Id))
                 {
+                    pending.MetadataMentions++;
+                    if (pending.MetadataMentions > 1)
+                    {
+                        pending.Unrecoverable = true;
+                        continue;
+                    }
                     pending.Name = call.Name;
                     pending.ArgumentsJson = call.ArgumentsJson;
                 }

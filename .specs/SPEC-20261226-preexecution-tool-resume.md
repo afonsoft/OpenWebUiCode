@@ -165,6 +165,7 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 | Malformed ToolCallsJson | assistant message cannot parse | synthetic interrupted fallback |
 | Duplicate/missing call id | metadata inconsistent | synthetic interrupted fallback, no throw |
 | Out-of-order/corrupted execution markers | started/result event appears before the step metadata | marker/result is still treated as already crossed/completed; no re-execution |
+| Malformed execution-start marker | payload cannot be tied to a call | no pending call in the delta is recovered; synthetic fallback only |
 | Approval decided then crash before execution | latest decision exists | decision honored exactly once |
 | Approval never decided | no decision event | prompt re-created before side effect |
 | Restart during recovered execution | partial new events | same started/never-started partition applies recursively |

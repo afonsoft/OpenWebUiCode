@@ -1167,6 +1167,130 @@ public class RunRecoveryTests
     }
 
     [Test]
+    public void Replay_ExecutionStartedMalformedo_NaoReexecutaNada()
+    {
+        // Um marker started corrompido pode esconder a fronteira real de uma
+        // call mutável. Na dúvida, nenhuma call pendente do delta é recuperada.
+        const string callsJson = "["
+            + "{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"eco\",\"arguments\":\"{}\"}}]";
+        var assistant = new ChatCompletionMessage(
+            "assistant", "", ToolCallsJson: callsJson);
+        var events = new List<ChatRunEvent>
+        {
+            new() { RunId = "r", Seq = 1, Type = RunEventWriter.Types.Snapshot,
+                PayloadJson = SnapshotJson(1, [new ChatCompletionMessage("user", "oi")], [], 0) },
+            new() { RunId = "r", Seq = 2, Type = RunEventWriter.Types.StepFinished,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    round = 1,
+                    calls = new[] { "c1" },
+                    callDetails = new[] { new { id = "c1", outputTruncated = false } },
+                }, JsonOptions) },
+            new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    messages = new[] { assistant }, toolMessages = new[] { assistant },
+                }, JsonOptions) },
+            new() { RunId = "r", Seq = 4, Type = RunEventWriter.Types.ToolExecutionStarted,
+                PayloadJson = "not-json" },
+        };
+
+        var plan = RunRecoveryPlanner.Replay(events)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.PendingToolCalls, Is.Empty);
+            Assert.That(plan.RecoveredTools, Is.EqualTo(1));
+            Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"
+                && m.Content.Contains("interrupted")), Is.True);
+        });
+    }
+
+    [Test]
+    public void Replay_MetadataDuplicadaMesmoId_NaoReexecutaPorAmbiguidade()
+    {
+        // A mesma call id não pode aparecer em dois assistant ToolCallsJson
+        // com argumentos distintos; escolher um deles reexecutaria uma ação
+        // que pode não ser a despachada.
+        const string callsJsonA = "["
+            + "{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"eco\",\"arguments\":\"{\\\"a\\\":1}\"}}]";
+        const string callsJsonB = "["
+            + "{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"eco\",\"arguments\":\"{\\\"a\\\":2}\"}}]";
+        var assistantA = new ChatCompletionMessage(
+            "assistant", "", ToolCallsJson: callsJsonA);
+        var assistantB = new ChatCompletionMessage(
+            "assistant", "", ToolCallsJson: callsJsonB);
+        var events = new List<ChatRunEvent>
+        {
+            new() { RunId = "r", Seq = 1, Type = RunEventWriter.Types.Snapshot,
+                PayloadJson = SnapshotJson(1, [new ChatCompletionMessage("user", "oi")], [], 0) },
+            new() { RunId = "r", Seq = 2, Type = RunEventWriter.Types.StepFinished,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    round = 1,
+                    calls = new[] { "c1" },
+                    callDetails = new[] { new { id = "c1", outputTruncated = false } },
+                }, JsonOptions) },
+            new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    messages = new[] { assistantA }, toolMessages = new[] { assistantA },
+                }, JsonOptions) },
+            new() { RunId = "r", Seq = 4, Type = RunEventWriter.Types.MessagesAdded,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    messages = new[] { assistantB }, toolMessages = new[] { assistantB },
+                }, JsonOptions) },
+        };
+
+        var plan = RunRecoveryPlanner.Replay(events)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.PendingToolCalls, Is.Empty);
+            Assert.That(plan.RecoveredTools, Is.EqualTo(1));
+            Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"
+                && m.Content.Contains("interrupted")), Is.True);
+        });
+    }
+
+    [Test]
+    public void Replay_CallApenasEmDetails_CaiEmInterrompido()
+    {
+        // callDetails complementa calls com outputTruncated, mas não substitui
+        // a ordem provider-facing de calls; metadata sem essa ordem é legado/
+        // inconsistente e não volta para execução.
+        const string callsJson = "["
+            + "{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"eco\",\"arguments\":\"{}\"}}]";
+        var assistant = new ChatCompletionMessage(
+            "assistant", "", ToolCallsJson: callsJson);
+        var events = new List<ChatRunEvent>
+        {
+            new() { RunId = "r", Seq = 1, Type = RunEventWriter.Types.Snapshot,
+                PayloadJson = SnapshotJson(1, [new ChatCompletionMessage("user", "oi")], [], 0) },
+            new() { RunId = "r", Seq = 2, Type = RunEventWriter.Types.StepFinished,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    round = 1,
+                    callDetails = new[] { new { id = "c1", outputTruncated = false } },
+                }, JsonOptions) },
+            new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    messages = new[] { assistant }, toolMessages = new[] { assistant },
+                }, JsonOptions) },
+        };
+
+        var plan = RunRecoveryPlanner.Replay(events)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.PendingToolCalls, Is.Empty);
+            Assert.That(plan.RecoveredTools, Is.Zero);
+        });
+    }
+
+    [Test]
     public void Replay_OutputTruncatedOuGateComResposta_NaoReexecuta()
     {
         // SPEC-20261226-preexecution-tool-resume RF-002/AC: output truncado
