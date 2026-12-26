@@ -50,10 +50,14 @@ public sealed class SubagentLifecycleService(
     /// explicit same-team overlay, in deterministic bounded order.
     /// </summary>
     public async Task<IReadOnlyList<SubagentLifecycleItem>> ListAsync(
-        string userId, string callerRunId, string callerChatId,
+        string userId, string? callerRunId, string? callerChatId,
         string scope, int? limit, CancellationToken ct)
     {
         var effectiveLimit = NormalizeLimit(limit);
+        if (string.IsNullOrWhiteSpace(callerRunId) || string.IsNullOrWhiteSpace(callerChatId))
+        {
+            return [];
+        }
         return scope == "team"
             ? await ListTeamAsync(userId, callerChatId, effectiveLimit, ct)
             : await ListChildrenAsync(userId, callerRunId, effectiveLimit, ct);
@@ -61,7 +65,7 @@ public sealed class SubagentLifecycleService(
 
     /// <summary>Returns the authorized structural projection of one target run.</summary>
     public async Task<SubagentLifecycleItem?> StatusAsync(
-        string userId, string callerRunId, string callerChatId,
+        string userId, string? callerRunId, string? callerChatId,
         string targetRunId, CancellationToken ct)
     {
         var target = await LoadAuthorizedRunAsync(
@@ -75,10 +79,13 @@ public sealed class SubagentLifecycleService(
     /// null so callers do not leak existence across scope boundaries.
     /// </summary>
     private async Task<ChatRun?> LoadAuthorizedRunAsync(
-        string userId, string callerRunId, string callerChatId,
+        string userId, string? callerRunId, string? callerChatId,
         string targetRunId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(targetRunId) || targetRunId == callerRunId)
+        if (string.IsNullOrWhiteSpace(callerRunId)
+            || string.IsNullOrWhiteSpace(callerChatId)
+            || string.IsNullOrWhiteSpace(targetRunId)
+            || targetRunId == callerRunId)
         {
             return null;
         }
@@ -162,7 +169,7 @@ public sealed class SubagentLifecycleService(
     /// id is structural; message content is never copied into the result.
     /// </summary>
     public async Task<SubagentLifecycleActionResult?> MessageAsync(
-        string userId, string callerRunId, string callerChatId,
+        string userId, string? callerRunId, string? callerChatId,
         string targetRunId, string message, CancellationToken ct)
     {
         var target = await LoadAuthorizedRunAsync(
@@ -284,7 +291,7 @@ public sealed class SubagentLifecycleService(
 
     /// <summary>Cancels an authorized active child through canonical stop semantics.</summary>
     public async Task<SubagentLifecycleActionResult?> CancelAsync(
-        string userId, string callerRunId, string callerChatId,
+        string userId, string? callerRunId, string? callerChatId,
         string targetRunId, CancellationToken ct)
     {
         var target = await LoadAuthorizedRunAsync(
@@ -314,7 +321,7 @@ public sealed class SubagentLifecycleService(
 
     /// <summary>Resumes an authorized paused child through canonical semantics.</summary>
     public async Task<SubagentLifecycleActionResult?> ResumeAsync(
-        string userId, string callerRunId, string callerChatId,
+        string userId, string? callerRunId, string? callerChatId,
         string targetRunId, CancellationToken ct)
     {
         var target = await LoadAuthorizedRunAsync(

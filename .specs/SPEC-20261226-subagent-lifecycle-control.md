@@ -256,8 +256,8 @@ Internal additive telemetry:
 - [x] **T5 — Message/cancel/resume:** implement mutations using canonical services and existing permission gates.
 - [x] **T6 — Parent parking:** implement narrow terminal interruption hook and durable child parking.
 - [x] **T7 — Dynamic read gate:** allow list/status without prompts while preserving write/exec gating.
-- [ ] **T8 — Regression/docs:** focused lifecycle/delegate/team/control tests, broader regression, bilingual docs.
-- [ ] **T9 — Verification:** Release build, focused/broad tests, repository guards.
+- [x] **T8 — Regression/docs:** focused lifecycle/delegate/team/control tests, broader regression, bilingual docs.
+- [x] **T9 — Verification:** Release build, focused/broad tests, repository guards.
 - [ ] **T10 — Done + PR:** complete DoD, open PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
