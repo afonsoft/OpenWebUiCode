@@ -606,6 +606,11 @@ public class SubagentLifecycleControlTests
             Assert.That(result.Refused, Is.False);
             Assert.That(payload, Does.Contain("r-child"));
             Assert.That(payload, Does.Contain("\"operation\":\"list\""));
+            Assert.That(payload, Does.Contain("\"ChatId\":\"c-child\""));
+            Assert.That(payload, Does.Contain("\"CreatedAt\""));
+            Assert.That(payload, Does.Contain("\"CompletedAt\""));
+            Assert.That(payload, Does.Contain("\"TeamId\""));
+            Assert.That(payload, Does.Contain("\"IsolationKind\""));
             Assert.That(payload, Does.Not.Contain("child title"));
             Assert.That(result.Text, Does.Not.Contain("child title"));
         });

@@ -194,17 +194,17 @@ public sealed class SubagentManageBuiltinTool(
 
     private static object PayloadOf(SubagentLifecycleItem item) => new
     {
-        RunId = item.RunId,
-        ChatId = item.ChatId,
-        ParentRunId = item.ParentRunId,
-        Status = item.Status,
-        Lifecycle = item.Lifecycle,
-        CreatedAt = item.CreatedAt,
-        StartedAt = item.StartedAt,
-        CompletedAt = item.CompletedAt,
-        TeamId = item.TeamId,
-        TeamRole = item.TeamRole,
-        IsolationKind = item.IsolationKind,
+        item.RunId,
+        item.ChatId,
+        item.ParentRunId,
+        item.Status,
+        item.Lifecycle,
+        item.CreatedAt,
+        item.StartedAt,
+        item.CompletedAt,
+        item.TeamId,
+        item.TeamRole,
+        item.IsolationKind,
     };
 
     private static BuiltinToolResult MutationResult(
