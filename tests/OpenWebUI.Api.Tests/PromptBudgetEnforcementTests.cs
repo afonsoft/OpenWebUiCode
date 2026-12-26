@@ -204,13 +204,11 @@ public class PromptBudgetEnforcementTests
         var effective = await ChatPipeline.EnrichRequestAsync(
             request, Usuario,
             Deps(
-                new ConfigurableContributor(1, optional,
-                    PromptPriority.OptionalHeuristics,
-                    PromptEvictionPolicy.OmitWholeSection),
+                new ConfigurableContributor(1, optional),
                 new ConfigurableContributor(2, userInstruction,
                     PromptPriority.UserInstruction,
                     PromptEvictionPolicy.TruncateTail)),
-            default);
+            CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system").Content;
         Assert.Multiple(() =>
@@ -233,7 +231,7 @@ public class PromptBudgetEnforcementTests
             Deps(
                 new ConfigurableContributor(1, ""),
                 new ConfigurableContributor(2, "CONTEUDO")),
-            default);
+            CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system").Content;
         Assert.That(system, Is.EqualTo("CONTEUDO"));
@@ -258,7 +256,7 @@ public class PromptBudgetEnforcementTests
                 new ConfigurableContributor(2, new string('O', 1_000),
                     PromptPriority.OptionalHeuristics,
                     PromptEvictionPolicy.TruncateTail)),
-            default);
+            CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system").Content;
         Assert.That(system.Length, Is.EqualTo(6_400));
@@ -277,7 +275,7 @@ public class PromptBudgetEnforcementTests
             Deps(
                 new ConfigurableContributor(1, "DYNAMIC", tier: PromptCacheTier.Dynamic),
                 new ConfigurableContributor(2, "STATIC", tier: PromptCacheTier.Static)),
-            default);
+            CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>
@@ -298,7 +296,7 @@ public class PromptBudgetEnforcementTests
 
         PromptCompositionDiagnostics? diagnostics = null;
         await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(), default,
+            request, Usuario, Deps(), CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
         Assert.Multiple(() =>
@@ -324,7 +322,7 @@ public class PromptBudgetEnforcementTests
             request, Usuario,
             Deps(new ConfigurableContributor(0, content,
                 eviction: PromptEvictionPolicy.TruncateTail)),
-            default);
+            CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system");
         Assert.Multiple(() =>
@@ -356,7 +354,7 @@ public class PromptBudgetEnforcementTests
                 new ConfigurableContributor(1, full,
                     eviction: PromptEvictionPolicy.DegradeToCatalogOnly,
                     catalog: [catalog])),
-            default);
+            CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system");
         Assert.Multiple(() =>
@@ -383,7 +381,7 @@ public class PromptBudgetEnforcementTests
             ]);
 
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(), default);
+            request, Usuario, Deps(), CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         var dynamic = systems[^1].Content;
@@ -414,7 +412,7 @@ public class PromptBudgetEnforcementTests
             ]);
 
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(), default);
+            request, Usuario, Deps(), CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         Assert.Multiple(() =>
@@ -483,7 +481,7 @@ public class PromptBudgetEnforcementTests
 
         PromptCompositionDiagnostics? diagnostics = null;
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default,
+            request, Usuario, Deps(contributor), CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
         var total = effective.Messages.Where(m => m.Role == "system")
@@ -517,7 +515,7 @@ public class PromptBudgetEnforcementTests
             "fake:1", [new ChatCompletionMessage("user", "oi")], Tools: [tool]);
 
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default);
+            request, Usuario, Deps(contributor), CancellationToken.None);
 
         var total = effective.Messages.Where(m => m.Role == "system")
             .Sum(m => m.Content.Length);
@@ -540,7 +538,7 @@ public class PromptBudgetEnforcementTests
             Params: new Dictionary<string, object> { ["max_tokens"] = 18_000 });
 
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default);
+            request, Usuario, Deps(contributor), CancellationToken.None);
 
         var total = effective.Messages.Where(m => m.Role == "system")
             .Sum(m => m.Content.Length);
@@ -561,10 +559,10 @@ public class PromptBudgetEnforcementTests
             "fake:1", [new ChatCompletionMessage("user", "oi")], Stream: true);
 
         var tight = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default);
+            request, Usuario, Deps(contributor), CancellationToken.None);
         await _config.SetAsync("context_window:fake:1:tokens", 128_000L);
         var wide = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default);
+            request, Usuario, Deps(contributor), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -590,7 +588,7 @@ public class PromptBudgetEnforcementTests
 
         PromptCompositionDiagnostics? diagnostics = null;
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default,
+            request, Usuario, Deps(contributor), CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
         Assert.Multiple(() =>
@@ -617,15 +615,15 @@ public class PromptBudgetEnforcementTests
         PromptCompositionDiagnostics? firstDiagnostics = null;
         PromptCompositionDiagnostics? secondDiagnostics = null;
         var first = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default,
+            request, Usuario, Deps(contributor), CancellationToken.None,
             compositionDiagnostics: d => firstDiagnostics = d);
         var second = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default,
+            request, Usuario, Deps(contributor), CancellationToken.None,
             compositionDiagnostics: d => secondDiagnostics = d);
 
         await _config.SetAsync("prompt_budget:enabled", false);
         var rollback = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(contributor), default);
+            request, Usuario, Deps(contributor), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -659,16 +657,14 @@ public class PromptBudgetEnforcementTests
         PromptCompositionDiagnostics? before = null;
         PromptCompositionDiagnostics? after = null;
         await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(staticContributor), default,
+            request, Usuario, Deps(staticContributor), CancellationToken.None,
             compositionDiagnostics: d => before = d);
         await ChatPipeline.EnrichRequestAsync(
             request, Usuario,
             Deps(staticContributor,
                 new ConfigurableContributor(99, "NEW-OPTIONAL",
-                    PromptPriority.OptionalHeuristics,
-                    PromptEvictionPolicy.OmitWholeSection,
                     tier: PromptCacheTier.Dynamic)),
-            default, compositionDiagnostics: d => after = d);
+            CancellationToken.None, compositionDiagnostics: d => after = d);
 
         Assert.Multiple(() =>
         {
@@ -689,7 +685,7 @@ public class PromptBudgetEnforcementTests
             "fake:1", [new ChatCompletionMessage("user", "oi")]);
 
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, Usuario, Deps(new InvalidMetadataContributor()), default);
+            request, Usuario, Deps(new InvalidMetadataContributor()), CancellationToken.None);
 
         Assert.That(effective.Messages
             .Where(m => m.Role == "system")
@@ -713,10 +709,8 @@ public class PromptBudgetEnforcementTests
                 new ConfigurableContributor(1, mandatory,
                     PromptPriority.SafetyInvariant,
                     PromptEvictionPolicy.NeverEvict, mandatory: true),
-                new ConfigurableContributor(2, new string('O', 100),
-                    PromptPriority.OptionalHeuristics,
-                    PromptEvictionPolicy.OmitWholeSection)),
-            default);
+                new ConfigurableContributor(2, new string('O', 100))),
+            CancellationToken.None);
 
         Assert.That(effective.Messages
             .Where(m => m.Role == "system")
@@ -739,7 +733,7 @@ public class PromptBudgetEnforcementTests
             "fake:1", [new ChatCompletionMessage("user", "oi")], Stream: true);
 
         var ex = await Assert.ThrowsAsync<PromptBudgetException>(() =>
-            ChatPipeline.EnrichRequestAsync(request, Usuario, Deps(contributor), default));
+            ChatPipeline.EnrichRequestAsync(request, Usuario, Deps(contributor), CancellationToken.None));
 
         Assert.Multiple(() =>
         {
@@ -807,7 +801,7 @@ public class PromptBudgetEnforcementTests
         public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
             Task.FromResult<IReadOnlyList<string>>([content]);
         public Task<IReadOnlyList<string?>> ContributeCatalogAsync(PromptContext ctx) =>
-            Task.FromResult<IReadOnlyList<string?>>(catalog ?? [null]);
+            Task.FromResult(catalog ?? [null]);
     }
 
     private static PromptBudgetSection Section(

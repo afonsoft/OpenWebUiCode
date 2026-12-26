@@ -783,13 +783,13 @@ public class AgentPolishTests
         var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
         var contributor = new Completions.Contributors.AutoinvokeSkillsContributor(
             new SkillDiscoveryService(catalog), catalog, overlay, config);
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
             User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
             LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
-            WorkdirFactory = _ => Task.FromResult(_root!),
+            WorkdirFactory = _ => Task.FromResult(_root),
         };
 
         var sections = await contributor.ContributeAsync(ctx);
@@ -817,13 +817,13 @@ public class AgentPolishTests
         var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
         var contributor = new Completions.Contributors.AutoinvokeSkillsContributor(
             new SkillDiscoveryService(catalog), catalog, overlay, config);
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
             User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
             LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
-            WorkdirFactory = _ => Task.FromResult(_root!),
+            WorkdirFactory = _ => Task.FromResult(_root),
         };
 
         var full = await contributor.ContributeAsync(ctx);
@@ -859,7 +859,7 @@ public class AgentPolishTests
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
             User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
             LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
-            WorkdirFactory = _ => Task.FromResult(_root!),
+            WorkdirFactory = _ => Task.FromResult(_root),
         };
 
     [Test]
@@ -902,7 +902,7 @@ public class AgentPolishTests
         // Modo build não tinha bloco próprio — o agente parava a cada etapa
         // pedindo permissão para commit/push/PR (o usuário cobrava a mão).
         var contributor = new Completions.Contributors.AgentModeContributor();
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
@@ -938,7 +938,7 @@ public class AgentPolishTests
         // não sabia que devia chamá-lo e a conversa ficava presa em plan
         // mesmo com o usuário aprovando ("eu aprovo e ele continua plano").
         var contributor = new Completions.Contributors.AgentModeContributor();
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
@@ -965,7 +965,7 @@ public class AgentPolishTests
         // RF-003/006: chat orienta a tool mode_switch — pedido de plano →
         // plan; implementação direta → build.
         var contributor = new Completions.Contributors.AgentModeContributor();
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
@@ -1482,13 +1482,13 @@ public class AgentPolishTests
         var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
         var contributor = new Completions.Contributors.AutoinvokeSkillsContributor(
             new SkillDiscoveryService(catalog), catalog, overlay, config);
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
             User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
             LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
-            WorkdirFactory = _ => Task.FromResult(_root!),
+            WorkdirFactory = _ => Task.FromResult(_root),
         };
 
         // Usuário desligou a skill → não injeta.
@@ -1505,7 +1505,7 @@ public class AgentPolishTests
     public async Task NativeCompactor_FalhaNoProvider_RetornaNull()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("connections",
             new ConnectionsConfig(["http://ollama.test"], [], []));

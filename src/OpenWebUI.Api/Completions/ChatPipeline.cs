@@ -7,7 +7,6 @@ using OpenWebUI.Api.Endpoints;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
-using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 using OpenWebUI.Infrastructure.SystemPrompt;

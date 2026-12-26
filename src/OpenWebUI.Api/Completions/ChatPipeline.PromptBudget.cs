@@ -1,4 +1,4 @@
-using OpenWebUI.Api.Endpoints;
+using Microsoft.Extensions.Logging;
 using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Services;
 using OpenWebUI.Infrastructure.SystemPrompt;
@@ -33,7 +33,7 @@ public static partial class ChatPipeline
             PromptBudgetResult? Budget, PromptBudgetInput BudgetInput)>
         CollectSystemPartsAsync(
         PromptContext pctx,
-        EnrichDeps deps, Microsoft.Extensions.Logging.ILogger? log)
+        EnrichDeps deps, ILogger? log)
     {
         var entries = new List<CollectedPromptSection>();
         var orderedContributors = deps.PromptContributors.OrderBy(c => c.Order).ToList();
@@ -148,7 +148,7 @@ public static partial class ChatPipeline
     private static async Task<IReadOnlyList<string?>> CatalogFallbacksAsync(
         ISystemPromptContributor contributor,
         PromptContext pctx,
-        Microsoft.Extensions.Logging.ILogger? log)
+        ILogger? log)
     {
         if (contributor.Eviction is not PromptEvictionPolicy.DegradeToCatalogOnly
             || contributor is not ISystemPromptCatalogFallbackContributor fallback)
@@ -262,7 +262,7 @@ public static partial class ChatPipeline
     private static PromptBudgetResult? EvaluatePromptBudget(
         IReadOnlyList<PromptBudgetSection> sections,
         int budgetChars,
-        Microsoft.Extensions.Logging.ILogger? log)
+        ILogger? log)
     {
         if (sections.Count == 0)
         {

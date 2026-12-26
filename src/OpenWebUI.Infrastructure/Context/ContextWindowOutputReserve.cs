@@ -18,7 +18,7 @@ public static class ContextWindowOutputReserve
         return raw switch
         {
             int i when i > 0 => i,
-            long l when l > 0 && l <= int.MaxValue => (int)l,
+            long l and > 0 and <= int.MaxValue => (int)l,
             JsonElement { ValueKind: JsonValueKind.Number } el
                 when el.TryGetInt32(out var parsed) && parsed > 0 => parsed,
             string text when int.TryParse(text, out var parsed) && parsed > 0 => parsed,

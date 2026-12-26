@@ -249,7 +249,7 @@ public static class PromptBudgeter
             && section.Content.Length <= section.MaxChars;
         var decision = included
             ? PromptAllocationDecision.Included
-            : state.UsesCatalog && state.Allocated > 0
+            : state is { UsesCatalog: true, Allocated: > 0 }
                 ? PromptAllocationDecision.DegradedToCatalogOnly
                 : state.Allocated > 0
                     ? section.Eviction is PromptEvictionPolicy.TruncateMiddle

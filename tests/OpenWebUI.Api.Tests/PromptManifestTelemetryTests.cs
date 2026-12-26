@@ -110,10 +110,11 @@ public class PromptManifestTelemetryTests
             PromptRunTelemetryPayloads.Manifest(diagnostics));
         using var doc = JsonDocument.Parse(serialized);
         var budget = doc.RootElement.GetProperty("budget");
+        var version = doc.RootElement.GetProperty("version").GetInt32();
 
         Assert.Multiple(() =>
         {
-            Assert.That(doc.RootElement.GetProperty("version").GetInt32(), Is.EqualTo(2));
+            Assert.That(version, Is.EqualTo(2));
             Assert.That(budget.GetProperty("enforced").GetBoolean(), Is.True);
             Assert.That(budget.GetProperty("contextWindowTokens").GetInt32(), Is.EqualTo(32_000));
             Assert.That(budget.GetProperty("modelWindowKnown").GetBoolean(), Is.True);
