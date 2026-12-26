@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -150,7 +151,7 @@ public class RunAuditEndpointsTests
         Assert.Multiple(() =>
         {
             Assert.That(decision.Payload.GetProperty("message").GetString(),
-                Is.EqualTo(OpenWebUI.Infrastructure.ChatTools.SecretScrubber.Redacted));
+                Is.EqualTo(SecretScrubber.Redacted));
             Assert.That(decision.Payload.GetRawText(),
                 Does.Not.Contain("senha-do-dono"));
         });
