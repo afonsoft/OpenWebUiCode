@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798261347-dynamic-context-dedupe` |
 | Ticket | `roadmap phase 2 item #11 / spec-02 RF-008` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -151,7 +151,7 @@ Not applicable. No public API, endpoint, migration or environment variable chang
 - [x] **T4 — Composition integration regression:** add enforced-composition coverage proving materialization/emission behavior.
 - [x] **T5 — Documentation:** update pt-BR/en-US operator docs.
 - [x] **T6 — Verification:** run focused tests, broad affected regression, Release build, docs/client/spec guards; fix regressions.
-- [ ] **T7 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T7 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -171,12 +171,20 @@ Not applicable. No public API, endpoint, migration or environment variable chang
 - [x] All requirements (section 4) implemented.
 - [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
 - [x] Edge cases handled.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
 - [x] Guardrails in section 8 respected.
 - [x] Logs/telemetry contain no PII/tokens/secrets/prompt bodies.
 - [x] pt-BR and en-US documentation are updated consistently.
 
 **Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+
+## Delivered
+
+Implemented in PR [#1110](https://github.com/afonsoft/OpenWebUiCode/pull/1110), squash-merged as `c03d7ed2f1ee512280c4736fb2e8991624a88bb7` (`feat: dedupe exact dynamic prompt context`). The first Qodana round found two test-only redundant-default-argument findings; they were corrected in the same PR before merge, after which Qodana and Devin Review were clean.
+
+Local validation before the implementation PR: Release `--no-incremental` build clean with 0 warnings/0 errors; prompt/SkillDiscovery regression 311/311 green; documentation/client/SPEC guards green.
+
+Authoritative post-merge validation of integrated `main` commit `c03d7ed2f1ee512280c4736fb2e8991624a88bb7` completed with 26 checks passing, 0 failing and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
 
 ## Open Questions / Pending Ambiguity
 
