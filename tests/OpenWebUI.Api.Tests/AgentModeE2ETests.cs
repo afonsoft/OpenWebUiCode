@@ -160,6 +160,8 @@ public class AgentModeE2ETests
                         // válida (SPEC-20261015-plan-spec-sdd RF-002).
                         "file_write" =>
                             "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-fw\",\"function\":{\"name\":\"builtin:file_write\",\"arguments\":{\"path\":\"x.txt\",\"content\":\"v\"}}}]}}",
+                        "subagent_manage_list" =>
+                            "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-sm\",\"function\":{\"name\":\"builtin:subagent_manage\",\"arguments\":{\"operation\":\"list\"}}}]}}",
                         _ =>
                             "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-pe\",\"function\":{\"name\":\"builtin:plan_exit\",\"arguments\":{\"plan\":\"# SPEC-20261015-x\\n## 0. Metadata\\nStatus: Draft\\n## 1. User Story\\nx\\n## 2. Scope\\nx\\n## 4. Requirements\\nRF-001 1. Ler\\n## 6. Acceptance Criteria\\nx\\n## 7. Task Plan\\nx\",\"title\":\"T\"}}}]}}",
                     };
@@ -644,6 +646,46 @@ public class AgentModeE2ETests
         finally
         {
             await SetOverrideAsync("file_write", null);
+            _emit = "plan_exit";
+        }
+    }
+
+
+    /// <summary>Regression for SEC-1125-0002/RF-003: list é read-only e não
+    /// pede aprovação, mas override deny do dono continua sendo um bloqueio
+    /// duro anterior ao bypass estreito de approval.</summary>
+    [Test]
+    public async Task OverrideDeny_SubagentManageList_ErroSemPrompt()
+    {
+        _emit = "subagent_manage_list";
+        try
+        {
+            var chat = await CriarChatBuildAsync();
+            await SetOverrideAsync("subagent_manage", "deny");
+
+            var run = await EnfileirarAsync(chat.Id, ["builtin:subagent_manage"]);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, false, cts.Token);
+
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result"
+                && e.Data.Contains("bloqueada pelo dono")).Data;
+            Assert.That(payload, Is.Not.Null,
+                "override deny deve bloquear até operações read-only de subagent_manage");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
+            Assert.Multiple(() =>
+            {
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("tool_override_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+                Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
+                Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
+            });
+        }
+        finally
+        {
+            await SetOverrideAsync("subagent_manage", null);
             _emit = "plan_exit";
         }
     }
