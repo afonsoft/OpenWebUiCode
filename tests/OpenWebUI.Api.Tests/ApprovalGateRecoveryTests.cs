@@ -1,5 +1,4 @@
 using System.Text.Json;
-using NUnit.Framework;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
@@ -28,7 +27,7 @@ public class ApprovalGateRecoveryTests
         };
 
     private static RunApprovalAskedEvent ApprovalAsked(string callId) =>
-        new(callId, "shell", "exec", "{}", true);
+        new(callId, "shell", "exec", "{}");
 
     private static object OpenPayload(
         string callId, string gate = "tool", string tool = "shell",
@@ -263,7 +262,7 @@ public class ApprovalGateRecoveryTests
             Event(1, RunEventWriter.Types.ApprovalGateOpened,
                 OpenPayload("c1", tool: "shell",
                     asked: new RunApprovalAskedEvent(
-                        "c1", "eco", "exec", null, true))),
+                        "c1", "eco", "exec", null))),
         };
 
         Assert.That(ApprovalGateRecovery.PendingGate(events, "c1"), Is.Null);
@@ -319,7 +318,7 @@ public class ApprovalGateRecoveryTests
             toolName = "eco",
             argPattern = "*",
             canRemember = true,
-            asked = new RunApprovalAskedEvent(callId, "eco", "exec", null, true),
+            asked = new RunApprovalAskedEvent(callId, "eco", "exec", null),
         };
         static object Decision(string callId, bool approved) =>
             new { callId, approved };

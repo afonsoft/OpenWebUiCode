@@ -1009,14 +1009,18 @@ public class ToolStreamingTests
             Assert.That(opened, Is.Not.Null, "faltou approval_gate_opened do ask_user");
             Assert.That(decision, Is.Not.Null, "faltou approval_decision do ask_user");
         });
-        using var openedPayload = JsonDocument.Parse(opened!.PayloadJson);
-        using var decisionPayload = JsonDocument.Parse(decision!.PayloadJson);
+        string? gate;
+        string? message;
+        using (var openedPayload = JsonDocument.Parse(opened!.PayloadJson))
+        using (var decisionPayload = JsonDocument.Parse(decision!.PayloadJson))
+        {
+            gate = openedPayload.RootElement.GetProperty("gate").GetString();
+            message = decisionPayload.RootElement.GetProperty("message").GetString();
+        }
         Assert.Multiple(() =>
         {
-            Assert.That(openedPayload.RootElement.GetProperty("gate").GetString(),
-                Is.EqualTo("ask_user"));
-            Assert.That(decisionPayload.RootElement.GetProperty("message").GetString(),
-                Is.EqualTo("prod"));
+            Assert.That(gate, Is.EqualTo("ask_user"));
+            Assert.That(message, Is.EqualTo("prod"));
         });
     }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
@@ -121,7 +122,7 @@ public static class ApprovalGateRecovery
         gate.Gate != "plan_exit" || IsValidPlanPath(gate.PlanPath);
 
     /// <summary>Valida path relativo do artifact de plano dentro de .openwebui/plans.</summary>
-    public static bool IsValidPlanPath(string? path) =>
+    private static bool IsValidPlanPath(string? path) =>
         path is not null
         && path.StartsWith(".openwebui/plans/", StringComparison.Ordinal)
         && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
@@ -146,7 +147,7 @@ public static class ApprovalGateRecovery
                 || canRememberElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                 || !root.TryGetProperty("asked", out var asked)
                 || asked.ValueKind != JsonValueKind.Object
-                || !HasValidAskedPayload(gate!, callId!, toolName!, asked))
+                || !HasValidAskedPayload(gate, callId, toolName, asked))
             {
                 return null;
             }
@@ -157,7 +158,7 @@ public static class ApprovalGateRecovery
                 return null;
             }
             return new ApprovalGateOpen(
-                callId!, gate!, toolName!, argPattern!,
+                callId, gate, toolName, argPattern,
                 canRememberElement.GetBoolean(), asked.Clone(),
                 planPath, sessionPlanPath, 0, 0);
         }
@@ -200,7 +201,8 @@ public static class ApprovalGateRecovery
         && !path.Contains('\\', StringComparison.Ordinal)
         && !path.Any(char.IsControl);
 
-    private static bool TryString(JsonElement root, string name, out string? value)
+    private static bool TryString(
+        JsonElement root, string name, [NotNullWhen(true)] out string? value)
     {
         value = root.TryGetProperty(name, out var element)
             && element.ValueKind == JsonValueKind.String

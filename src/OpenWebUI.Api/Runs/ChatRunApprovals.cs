@@ -337,7 +337,7 @@ public sealed class ChatRunApprovals
         foreach (var pending in _pending.Values)
         {
             if (pending.ChatId == chatId
-                && pending.AskedPayload is Application.Contracts.RunApprovalAskedEvent)
+                && pending.AskedPayload is RunApprovalAskedEvent)
             {
                 pending.Completion.TrySetResult(new ApprovalResult(
                     false, null, ApprovalDenialReason.Rejected));

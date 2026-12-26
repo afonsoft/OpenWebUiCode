@@ -320,7 +320,7 @@ public class RunRecoveryTests
         var chat = await CriarChatAsync();
         var run = await SemearRunMortaAsync(chat.Id, null,
             owner: "instancia-restart", heartbeatAgeSeconds: 5);
-        var asked = new RunApprovalAskedEvent("call-rehydrate", "eco", "http", null, true);
+        var asked = new RunApprovalAskedEvent("call-rehydrate", "eco", "http", null);
         var payload = JsonSerializer.Serialize(new
         {
             callId = "call-rehydrate",
@@ -351,7 +351,7 @@ public class RunRecoveryTests
         var chat = await CriarChatAsync();
         var run = await SemearRunMortaAsync(chat.Id, null,
             owner: "instancia-restart", heartbeatAgeSeconds: 5);
-        var asked = new RunApprovalAskedEvent("call-decide", "eco", "http", null, true);
+        var asked = new RunApprovalAskedEvent("call-decide", "eco", "http", null);
         var payload = JsonSerializer.Serialize(new
         {
             callId = "call-decide",
@@ -409,7 +409,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new { id = "c2", name = "eco" }, JsonOptions)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"),
@@ -493,7 +493,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new { id = "c1", name = "eco" }, JsonOptions)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"),
@@ -549,7 +549,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new { callId = "c1", approved = true }, JsonOptions)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         using var scope = _factory.Services.CreateScope();
@@ -597,7 +597,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new { callId = "c1", approved = false }, JsonOptions)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         using var scope = _factory.Services.CreateScope();
@@ -659,7 +659,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new { messages = new[] { assistant }, toolMessages = new[] { assistant } }, JsonOptions)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var approvalsSvc = _factory.Services.GetRequiredService<ChatRunApprovals>();
         var reasked = false;
         for (var attempt = 0; attempt < 50; attempt++)
@@ -705,7 +705,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new { delta = "texto parcial perdido" }, JsonOptions)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"));
@@ -733,7 +733,7 @@ public class RunRecoveryTests
                 [new ChatCompletionMessage("user", "oi")], [], 0)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var primeiro = await AguardarFinalAsync(chat.Id, run.Id);
         Assert.That(primeiro.Status, Is.EqualTo("completed"));
 
@@ -749,7 +749,7 @@ public class RunRecoveryTests
             tracked.HeartbeatAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 3600;
             await db.SaveChangesAsync();
         }
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var segundo = await AguardarFinalAsync(chat.Id, run.Id);
         Assert.That(segundo.Status, Is.EqualTo("completed"));
         Assert.That(segundo.Meta?.TryGetProperty("resumedCount", out var rc) == true
@@ -766,7 +766,7 @@ public class RunRecoveryTests
         var run = await SemearRunMortaAsync(chat.Id, null);
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var atual = await CarregarRunAsync(run.Id);
         Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Interrupted));
@@ -810,7 +810,7 @@ public class RunRecoveryTests
                 [new ChatCompletionMessage("user", "oi")], [], 0)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var atual = await CarregarRunAsync(run.Id);
         Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Running));
@@ -828,7 +828,7 @@ public class RunRecoveryTests
                 [new ChatCompletionMessage("user", "oi")], [], 0)));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var atual = await CarregarRunAsync(run.Id);
         Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Paused));
@@ -843,7 +843,7 @@ public class RunRecoveryTests
             (1, RunEventWriter.Types.Snapshot, "{isto nao é json válido"));
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("interrupted"));
@@ -862,7 +862,7 @@ public class RunRecoveryTests
         await SemearEventosAsync(run.Id, eventos.ToArray());
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var final = await AguardarFinalAsync(chat.Id, run.Id, timeoutSeconds: 12);
 
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -895,7 +895,7 @@ public class RunRecoveryTests
         await SemearEventosAsync(run.Id, eventos.ToArray());
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var final = await AguardarFinalAsync(chat.Id, run.Id, timeoutSeconds: 12);
 
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -929,7 +929,7 @@ public class RunRecoveryTests
         await SemearEventosAsync(run.Id, eventos.ToArray());
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         ChatRunResponse? projected = null;
         var limite = DateTime.UtcNow.AddSeconds(10);
         while (DateTime.UtcNow < limite && projected?.PendingQuestion is null)
@@ -1023,7 +1023,7 @@ public class RunRecoveryTests
         await SemearEventosAsync(run.Id, eventos.ToArray());
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var final = await AguardarFinalAsync(chat.Id, run.Id, timeoutSeconds: 12);
 
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -1064,7 +1064,7 @@ public class RunRecoveryTests
 
         // Restart 1: sweep não toca run pausada.
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         Assert.That((await CarregarRunAsync(run.Id)).Status,
             Is.EqualTo(ChatRunStatus.Paused));
 
@@ -1079,7 +1079,7 @@ public class RunRecoveryTests
 
         // Restart 2: dono morto + heartbeat velho → sweep reivindica,
         // faz replay do snapshot e conclui com o mock.
-        await dispatcher.SweepOrphansAsync(default);
+        await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"),
             $"run pausada→resumida→restarting não concluiu: {final.Status}");
@@ -1875,7 +1875,7 @@ public class RunRecoveryTests
             for (var i = 0; i < 3; i++)
             {
                 await dispatcher.SweepOrphansAsync(
-                    default, includeQueued: false);
+                    CancellationToken.None, includeQueued: false);
             }
 
             var atual = await CarregarRunAsync(run.Id);
