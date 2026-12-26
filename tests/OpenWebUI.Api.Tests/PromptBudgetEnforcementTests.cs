@@ -678,6 +678,25 @@ public class PromptBudgetEnforcementTests
         Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(1_000));
     }
 
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-001/RF-002 edge:
+    // id ausente duplicado na mesma mensagem usa fallback uma única vez.
+    [Test]
+    public async Task Pipeline_AnexoAusenteDuplicado_FallbackContaUmaVez()
+    {
+        await _config.SetAsync("prompt_budget:media_reserve_tokens", 0);
+        var request = new ChatCompletionRequest(
+            "fake:1",
+            [new ChatCompletionMessage("user", new string('x', 4_000),
+                FileIds: ["missing-file", "missing-file"])]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(1_000));
+    }
+
     // Covers SPEC-20261226-media-aware-prompt-reserve RF-002 edge:
     // sem mensagem de usuário, ids do request usam projeção só de estimativa.
     [Test]

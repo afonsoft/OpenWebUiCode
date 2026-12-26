@@ -1176,11 +1176,19 @@ public sealed class ContextCompactionService(
             bytes += Math.Max(0L, f.Size);
             foundIds.Add(f.Id);
         }
-        // Arquivo sem registro cai na estimativa chars×0.75 da mensagem.
-        bytes += history
-            .Where(m => m.FileIds is { Count: > 0 })
-            .Sum(m => m.FileIds!.Count(id => !foundIds.Contains(id))
-                * (long)((m.Content?.Length ?? 0) * 0.75));
+        // Arquivo sem registro cai na estimativa chars×0.75 do primeiro dono
+        // lógico; ids repetidos não dobram a pressão estrutural.
+        var countedMissingIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var message in history.Where(m => m.FileIds is { Count: > 0 }))
+        {
+            foreach (var id in message.FileIds!)
+            {
+                if (!foundIds.Contains(id) && countedMissingIds.Add(id))
+                {
+                    bytes += (long)((message.Content?.Length ?? 0) * 0.75);
+                }
+            }
+        }
         return bytes;
     }
 
