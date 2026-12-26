@@ -6,7 +6,7 @@
 
 This document is the living operational map of delivered architectural slices and the work that remains. It exists to guide maintenance and planning; it does not replace the architectural blueprints in `docs/sdd/specs/` or the terminal delivery history in `docs/specs/`.
 
-Cut-off date: **2026-12-26**, on integrated `main` commit `ea6b8d3094989fccf4c8f7b123bac2bcb4e132e4`, validated with 26 green checks, 0 failures and 1 expected skip. Update this file in pt-BR and en-US whenever an architectural slice is merged, rescoped, or explicitly deferred.
+Cut-off date: **2026-12-26**, on integrated `main` commit `af0b67fa0b1953433d8d29dd0dd07dc495fb2919`, validated with 26 green checks, 0 failures and 1 expected skip. Update this file in pt-BR and en-US whenever an architectural slice is merged, rescoped, or explicitly deferred.
 
 ## Implemented and validated
 
@@ -25,6 +25,7 @@ The rows below group operational capabilities already merged and validated on `m
 | Stream finish/malformed contract | Raw `finish_reason` is preserved while the loop uses structural classification; malformed tool calls have a safe `ParseKind`. |
 | Delegate overrides | `delegate_task` accepts auditable model/effort overrides within allowed bounds. |
 | Pre-execution recovery | Complete calls that never started executing can resume after restart; calls already started are never re-executed. |
+| Approval/recovery hardening | Approval/question gates write sanitized durable facts, rehydrate after restart, and resume `ask_user`/`plan_exit` exactly once without re-executing started calls. |
 
 ### Prompt, context, and providers
 
@@ -54,27 +55,26 @@ The rows below group operational capabilities already merged and validated on `m
 | Gateways and automations | Slack/Teams/commands, external triggers, PR review/security review, and inline comments operate through auditable surfaces. |
 | Bilingual documentation | Living pt-BR/en-US docs have parity, link, and staleness checkers to reduce operational drift. |
 
-## Pending: 11 core slices
+## Pending: 10 core slices
 
 The count uses the small granularity adopted by recent implementations. It may change if a slice is split for risk reasons, but not merely to fit a convenient PR.
 
 | Suggested order | Pending slice | Expected exit criterion |
 |---:|---|---|
-| 1 | Remaining approval/recovery hardening | Cross-process rehydration of pending approvals and safe reconstruction of question/plan approvals without improper re-execution. |
-| 2 | Formal subagent isolation/inheritance matrix | Explicit policy for context, secrets, tools, runtime, workspace, and inherited/non-inherited boundaries. |
-| 3 | Subagent lifecycle control plane | `subagent_manage` with auditable `list`, `status`, `message`, `cancel`, and `resume`. |
-| 4 | MCP resource templates | `resources/templates/list` and controlled expansion with structural caps and sanitization. |
-| 5 | MCP elicitation bridge | MCP servers can request structured input through the canonical gate without bypassing approval/question flow. |
-| 6 | MCP roots/sampling policy | Explicit roots and sampling policy, disabled by default until a safe boundary exists. |
-| 7 | ACP: new machine/canonical events | Additive consumption of run-state, structured output, and other representable canonical events without breaking v1 goldens. |
-| 8 | `event_monitor` shell/WebSocket | Scoped primitive for observing operational events without becoming a generic exfiltration channel. |
-| 9 | Unified envelope for remaining tools | Migrate remaining producers to the `runtime` envelope while preserving additive compatibility. |
-| 10 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
-| 11 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
+| 1 | Formal subagent isolation/inheritance matrix | Explicit policy for context, secrets, tools, runtime, workspace, and inherited/non-inherited boundaries. |
+| 2 | Subagent lifecycle control plane | `subagent_manage` with auditable `list`, `status`, `message`, `cancel`, and `resume`. |
+| 3 | MCP resource templates | `resources/templates/list` and controlled expansion with structural caps and sanitization. |
+| 4 | MCP elicitation bridge | MCP servers can request structured input through the canonical gate without bypassing approval/question flow. |
+| 5 | MCP roots/sampling policy | Explicit roots and sampling policy, disabled by default until a safe boundary exists. |
+| 6 | ACP: new machine/canonical events | Additive consumption of run-state, structured output, and other representable canonical events without breaking v1 goldens. |
+| 7 | `event_monitor` shell/WebSocket | Scoped primitive for observing operational events without becoming a generic exfiltration channel. |
+| 8 | Unified envelope for remaining tools | Migrate remaining producers to the `runtime` envelope while preserving additive compatibility. |
+| 9 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
+| 10 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
 
 ## Deferred or conditional
 
-These items are not included in the 11-slice count because they remain outside the currently approved scope or require a separate threat decision.
+These items are not included in the 10-slice count because they remain outside the currently approved scope or require a separate threat decision.
 
 | Item | State |
 |---|---|

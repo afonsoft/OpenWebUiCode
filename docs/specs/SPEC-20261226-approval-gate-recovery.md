@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798298012-approval-recovery-hardening` |
 | Ticket | `roadmap phase 3 item #20 / spec-03 RF-004 second slice` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -176,7 +176,7 @@ No new endpoint. Existing endpoints keep their shapes:
 - [x] **T5 — Decision answers/planner recovery:** persist conditional answer messages, parse them safely, and recover valid `ask_user`/`plan_exit` gates.
 - [x] **T6 — Documentation:** update pt-BR/en-US operator docs that currently describe answer-bearing gates as always interrupted.
 - [x] **T7 — Verification:** focused tests, broad recovery/tool regression, Release build and guards; fix regressions.
-- [ ] **T8 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T8 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -195,15 +195,25 @@ No new endpoint. Existing endpoints keep their shapes:
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled or explicitly mapped to existing coverage.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs/telemetry contain no PII/tokens/secrets/raw arguments/plan content/command text/URLs/unbounded tool output.
-- [ ] pt-BR and en-US documentation are updated consistently.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled or explicitly mapped to existing coverage.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Guardrails in section 8 respected.
+- [x] Logs/telemetry contain no PII/tokens/secrets/raw arguments/plan content/command text/URLs/unbounded tool output.
+- [x] pt-BR and en-US documentation are updated consistently.
 
 **Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+
+## Delivered
+
+- Implementation PR: [#1122](https://github.com/afonsoft/OpenWebUiCode/pull/1122), squash-merged as `af0b67fa0b1953433d8d29dd0dd07dc495fb2919`.
+- Final PR evidence before merge: 26 checks passing, 0 failing, 2 expected skips; NUnit/coverage, Qodana, security, build, Docker, E2E, accessibility and workflow-quality gates green.
+- Automated Devin Review initially found one cross-user audit-exposure security issue; it was fixed in the PR by redacting answer-bearing `approval_decision.message` for admins auditing another user's run, with owner/admin regression coverage. Follow-up reviews completed with no new findings.
+- Qodana initially reported 15 style/test findings and then 1 residual qualifier finding; all were fixed in the PR before merge.
+- Local final evidence before the fix-forward round: Release build clean with 0 warnings/errors, 24/24 focused tests and repository SPEC/docs guards green.
+- Post-merge integrated `main` evidence at `af0b67fa0b1953433d8d29dd0dd07dc495fb2919`: 26 checks passing, 0 failing, 1 expected skip (`PR test policy`), including NUnit/coverage, Qodana, security, build, Docker, E2E, accessibility and workflow-quality gates.
+- Independent child review remained unavailable because of org billing/quota; automated Devin Review ran on the implementation PR.
 
 ## Open Questions / Pending Ambiguity
 
