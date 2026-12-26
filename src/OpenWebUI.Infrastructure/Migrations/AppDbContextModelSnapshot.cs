@@ -2199,6 +2199,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<string>("ArgsJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CapabilitiesJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Command")
                         .HasColumnType("TEXT");
 

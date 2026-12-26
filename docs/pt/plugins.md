@@ -25,6 +25,14 @@ Seed de conexões acontece apenas no primeiro boot (env → tabela de conexões)
 | Skills/plugins | catálogo de skills, functions/pipelines declarativas e imports admin |
 | Jupyter/terminal | servidores terminal/Jupyter por proxy, spawn local configurável e PTY embutido |
 
+## MCP: matriz de capacidades e discovery
+
+- Após o `initialize`, o refresh persiste uma matriz sanitizada com versão de protocolo, suporte estrutural a tools/resources/prompts/logging/completions, flags `listChanged`/`subscribe`, contagem de capacidades experimentais e timestamp de captura.
+- A matriz aparece como campo aditivo `capabilities` nas respostas admin/usuário de servidores MCP. Ela é autodeclarada pelo servidor e serve para diagnóstico/compatibilidade — nunca é prova de autorização nem fronteira de segurança.
+- Se a matriz diz que resources ou prompts não existem, o discovery não chama `resources/list`/`prompts/list` e a tool virtual `read_resource` não é materializada por ausência de resources. Servidores legados sem matriz continuam no comportamento de probe tolerante até serem refreshed.
+- Notificações MCP de mudança de lista invalidam caches de discovery best-effort enquanto a conexão curta está viva; listeners persistentes ficam fora desta fatia.
+- A matriz nunca persiste headers, valores de env, instructions do servidor, argumentos/URLs, secrets ou texto livre experimental. Sampling, roots, elicitation e resource templates continuam fora do escopo.
+
 ## Auth corporativa e mídia
 
 - OAuth/OIDC: Google, GitHub, Microsoft e OIDC genérico.

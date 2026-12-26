@@ -5,8 +5,11 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using OpenWebUI.Domain;
+using OpenWebUI.Application.Contracts;
+using McpNotificationMethods = ModelContextProtocol.Protocol.NotificationMethods;
 using McpTool = ModelContextProtocol.Client.McpClientTool;
 using TextContentBlock = ModelContextProtocol.Protocol.TextContentBlock;
 using OpenWebUI.Infrastructure.Data;
@@ -88,49 +91,67 @@ public partial class McpClientService(
             timeout.CancelAfter(Timeout);
 
             await using var client = await ConnectAsync(server, timeout.Token);
-            var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
+            var capabilities = CaptureCapabilities(client);
+            var capabilitiesJson = JsonSerializer.Serialize(capabilities, JsonOptions);
+            var tools = capabilities.Tools
+                ? await client.ListToolsAsync(cancellationToken: timeout.Token)
+                : [];
 
             // RF-003 (SPEC-20261018-agent-polish): servers com resources
             // ganham a tool virtual read-only `read_resource`
             // (mcp_{server}_read_resource) — o modelo lê qualquer URI do
-            // resources/list sem tool específica por recurso.
+            // resources/list sem tool específica por recurso. A matriz
+            // negociada evita probe de uma capacidade não anunciada.
             List<McpResourceDescriptor>? resources = null;
-            try
+            if (capabilities.Resources)
             {
-                var listed = await client.ListResourcesAsync(
-                    cancellationToken: timeout.Token);
-                if (listed.Count > 0)
+                try
                 {
-                    resources = listed
-                        .Select(r => new McpResourceDescriptor(
-                            r.Name, r.Uri, r.MimeType, r.Description))
-                        .ToList();
+                    var listed = await client.ListResourcesAsync(
+                        cancellationToken: timeout.Token);
+                    if (listed.Count > 0)
+                    {
+                        resources = listed
+                            .Select(r => new McpResourceDescriptor(
+                                r.Name, r.Uri, r.MimeType, r.Description))
+                            .ToList();
+                    }
                 }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger?.LogDebug(ex,
-                    "Server {Server}: resources/list falhou — sem read_resource.", server.Name);
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: resources/list falhou — sem read_resource.", server.Name);
+                }
             }
 
             // Prompts expostos via slash `{server}:{prompt}` (RF-003) —
-            // cache paralelo ao de tools.
-            try
+            // cache paralelo ao de tools; capacidade ausente → cache vazio
+            // sem probe obrigatório.
+            if (capabilities.Prompts)
             {
-                var prompts = await client.ListPromptsAsync(
-                    cancellationToken: timeout.Token);
-                await cache.SetAsync(PromptsCacheKey(server.Id),
-                    prompts.Select(p => new McpPromptDescriptor(
-                        p.Name, p.Description,
-                        p.ProtocolPrompt.Arguments?
-                            .Select(a => a.Name ?? "").ToList() ?? []))
-                        .ToList(),
-                    CacheOptions, tags: ["mcp"], cancellationToken: timeout.Token);
+                try
+                {
+                    var prompts = await client.ListPromptsAsync(
+                        cancellationToken: timeout.Token);
+                    await cache.SetAsync(PromptsCacheKey(server.Id),
+                        prompts.Select(p => new McpPromptDescriptor(
+                            p.Name, p.Description,
+                            p.ProtocolPrompt.Arguments?
+                                .Select(a => a.Name ?? "").ToList() ?? []))
+                            .ToList(),
+                        CacheOptions, tags: ["mcp"], cancellationToken: timeout.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: prompts/list falhou — sem slash prompts.", server.Name);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            else
             {
-                logger?.LogDebug(ex,
-                    "Server {Server}: prompts/list falhou — sem slash prompts.", server.Name);
+                await cache.SetAsync(PromptsCacheKey(server.Id),
+                    new List<McpPromptDescriptor>(), CacheOptions,
+                    tags: ["mcp"], cancellationToken: timeout.Token);
             }
 
             var stale = await db.Tools
@@ -153,12 +174,13 @@ public partial class McpClientService(
                 CreatedAt = now,
                 UpdatedAt = now,
             }).ToList();
-            if (resources is not null)
+            if (capabilities.Tools && resources is not null)
             {
                 virtualTools.Add(BuildReadResourceTool(server, now));
             }
             db.Tools.AddRange(virtualTools);
 
+            server.CapabilitiesJson = capabilitiesJson;
             server.LastError = null;
             server.UpdatedAt = now;
             await db.SaveChangesAsync(timeout.Token);
@@ -296,7 +318,7 @@ public partial class McpClientService(
         }
         catch (Exception ex) when (ex is JsonException
             or InvalidOperationException
-            or ModelContextProtocol.McpException)
+            or McpException)
         {
             return ToolTextOutcome.Complete(
                 $"Erro ao executar a tool MCP '{toolName}': {ex.Message}",
@@ -315,6 +337,10 @@ public partial class McpClientService(
         McpServer server, CancellationToken ct = default)
     {
         if (!server.Enabled)
+        {
+            return [];
+        }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Resources == false)
         {
             return [];
         }
@@ -349,6 +375,10 @@ public partial class McpClientService(
         {
             return $"Erro: servidor MCP '{server.Name}' está desabilitado.";
         }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Resources == false)
+        {
+            return $"Erro: servidor MCP '{server.Name}' não anunciou resources.";
+        }
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -361,7 +391,7 @@ public partial class McpClientService(
             return $"Erro: timeout de {Timeout.TotalSeconds}s ao ler o resource no servidor MCP.";
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
-            or InvalidOperationException or ModelContextProtocol.McpException)
+            or InvalidOperationException or McpException)
         {
             return $"Erro ao ler o resource '{uri}' no servidor MCP: {ex.Message}";
         }
@@ -410,6 +440,10 @@ public partial class McpClientService(
         {
             return [];
         }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Prompts == false)
+        {
+            return [];
+        }
         var cached = await cache.GetOrCreateAsync(
             PromptsCacheKey(server.Id),
             async cancel =>
@@ -450,6 +484,10 @@ public partial class McpClientService(
         {
             return null;
         }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Prompts == false)
+        {
+            return null;
+        }
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -468,7 +506,7 @@ public partial class McpClientService(
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
-            or InvalidOperationException or ModelContextProtocol.McpException)
+            or InvalidOperationException or McpException)
         {
             logger?.LogDebug(ex, "Server {Server}: prompts/get falhou.", server.Name);
             return null;
@@ -522,6 +560,97 @@ public partial class McpClientService(
         return slash <= 0 ? null : (rest[..slash], rest[(slash + 1)..]);
     }
 
+    /// <summary>Captura somente metadata estrutural das capacidades
+    /// negociadas; instructions/valores experimentais nunca entram.</summary>
+    private static McpServerCapabilitiesResponse CaptureCapabilities(McpClient client)
+    {
+        var caps = client.ServerCapabilities;
+        return new McpServerCapabilitiesResponse(
+            NormalizeProtocolVersion(client.NegotiatedProtocolVersion),
+            caps.Tools is not null,
+            caps.Tools?.ListChanged == true,
+            caps.Resources is not null,
+            caps.Resources?.ListChanged == true,
+            caps.Resources?.Subscribe == true,
+            caps.Prompts is not null,
+            caps.Prompts?.ListChanged == true,
+            IsLoggingSupported(caps),
+            caps.Completions is not null,
+            Math.Min(caps.Experimental?.Count ?? 0, 1024),
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+    }
+
+    private static bool IsLoggingSupported(
+        ModelContextProtocol.Protocol.ServerCapabilities capabilities)
+    {
+#pragma warning disable MCP9005 // matriz diagnostica capacidades anunciadas, inclusive legadas
+        return capabilities.Logging is not null;
+#pragma warning restore MCP9005
+    }
+
+    /// <summary>Protocolo MCP persistido só no formato de data da especificação;
+    /// qualquer valor ausente/malformado vira null.</summary>
+    internal static string? NormalizeProtocolVersion(string? value) =>
+        value is not null && ProtocolVersionRegex().IsMatch(value) ? value : null;
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
+    private static partial Regex ProtocolVersionRegex();
+
+    /// <summary>Parse tolerante da matriz persistida; JSON legado/corrompido
+    /// vira null e nunca derruba leitura de endpoints.</summary>
+    public static McpServerCapabilitiesResponse? ParseCapabilities(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<McpServerCapabilitiesResponse>(json, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Cria opções do client com invalidação best-effort de caches
+    /// quando o server anuncia mudanças de listas. O payload da notificação
+    /// nunca é copiado; persistent listeners continuam fora do escopo.</summary>
+    internal McpClientOptions CreateClientOptions(McpServer server)
+    {
+        async ValueTask InvalidateDiscoveryCache(
+            ModelContextProtocol.Protocol.JsonRpcNotification notification, CancellationToken cancellationToken)
+        {
+            _ = notification;
+            try
+            {
+                await cache.RemoveAsync(ToolsCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync(PromptsCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync($"mcp-server:{server.Id}", cancellationToken);
+                await cache.RemoveByTagAsync("mcp", cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex,
+                    "Invalidação best-effort do discovery MCP falhou para {ServerId}.", server.Id);
+            }
+        }
+
+        return new McpClientOptions
+        {
+            Handlers = new McpClientHandlers
+            {
+                NotificationHandlers = new Dictionary<string, Func<ModelContextProtocol.Protocol.JsonRpcNotification, CancellationToken, ValueTask>>
+                {
+                    [McpNotificationMethods.ToolListChangedNotification] = InvalidateDiscoveryCache,
+                    [McpNotificationMethods.PromptListChangedNotification] = InvalidateDiscoveryCache,
+                    [McpNotificationMethods.ResourceListChangedNotification] = InvalidateDiscoveryCache,
+                },
+            },
+        };
+    }
+
     /// <summary>
     /// Abre o transporte (stdio ou streamable HTTP). Servers HTTP do
     /// usuário ganham <c>Authorization: Bearer</c> via
@@ -550,7 +679,7 @@ public partial class McpClientService(
 
         try
         {
-            return await McpClient.CreateAsync(transport, null, null, ct);
+            return await McpClient.CreateAsync(transport, CreateClientOptions(server), null, ct);
         }
         catch (Exception ex) when (oauth is not null
             && server.UserId is not null

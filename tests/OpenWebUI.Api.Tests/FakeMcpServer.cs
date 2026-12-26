@@ -16,13 +16,46 @@ internal sealed class FakeMcpServer : IDisposable
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly bool _toolsOnly;
+    private int _resourcesListRequests;
+    private int _resourcesReadRequests;
+    private int _promptsListRequests;
+    private int _promptsGetRequests;
+
+    /// <summary>Quantas chamadas resources/list o server recebeu.</summary>
+    public int ResourcesListRequests => Volatile.Read(ref _resourcesListRequests);
+
+    /// <summary>Quantas chamadas resources/read o server recebeu.</summary>
+    public int ResourcesReadRequests => Volatile.Read(ref _resourcesReadRequests);
+
+    /// <summary>Quantas chamadas prompts/list o server recebeu.</summary>
+    public int PromptsListRequests => Volatile.Read(ref _promptsListRequests);
+
+    /// <summary>Quantas chamadas prompts/get o server recebeu.</summary>
+    public int PromptsGetRequests => Volatile.Read(ref _promptsGetRequests);
 
     /// <param name="toolsOnly">
     /// Server "capado": initialize anuncia só <c>tools</c> e os métodos
     /// resources/prompts retornam erro JSON-RPC — cobre os braços de
     /// fallback do client quando o server não tem essas capacidades.
     /// </param>
-    public FakeMcpServer(bool toolsOnly = false) => _toolsOnly = toolsOnly;
+    public FakeMcpServer(bool toolsOnly = false)
+    {
+        _toolsOnly = toolsOnly;
+        AdvertiseResources = !toolsOnly;
+        AdvertisePrompts = !toolsOnly;
+    }
+
+    /// <summary>Se initialize anuncia tools nesta instância mutável de teste.</summary>
+    public bool AdvertiseTools { get; set; } = true;
+
+    /// <summary>Se initialize anuncia resources nesta instância mutável de teste.</summary>
+    public bool AdvertiseResources { get; set; }
+
+    /// <summary>Se initialize anuncia prompts nesta instância mutável de teste.</summary>
+    public bool AdvertisePrompts { get; set; }
+
+    /// <summary>Quando true, tools/list falha depois do initialize.</summary>
+    public bool FailToolsList { get; set; }
 
     public string Url { get; private set; } = "";
 
@@ -102,14 +135,47 @@ internal sealed class FakeMcpServer : IDisposable
             }
             else
             {
+                if (method == "resources/list")
+                {
+                    Interlocked.Increment(ref _resourcesListRequests);
+                }
+                if (method == "resources/read")
+                {
+                    Interlocked.Increment(ref _resourcesReadRequests);
+                }
+                if (method == "prompts/list")
+                {
+                    Interlocked.Increment(ref _promptsListRequests);
+                }
+                if (method == "prompts/get")
+                {
+                    Interlocked.Increment(ref _promptsGetRequests);
+                }
+
                 switch (method)
                 {
                     case "initialize":
-                        var caps = new JsonObject { ["tools"] = new JsonObject() };
-                        if (!_toolsOnly)
+                        var caps = new JsonObject
                         {
-                            caps["resources"] = new JsonObject();
-                            caps["prompts"] = new JsonObject();
+                            ["experimental"] = new JsonObject
+                            {
+                                ["vendor-probe"] = new JsonObject
+                                {
+                                    ["freeText"] = "texto livre que não pode entrar na matriz",
+                                },
+                            },
+                        };
+                        if (AdvertiseTools)
+                        {
+                            caps["tools"] = new JsonObject { ["listChanged"] = true };
+                        }
+                        if (AdvertiseResources)
+                        {
+                            caps["resources"] = new JsonObject { ["listChanged"] = true };
+                        }
+                        if (AdvertisePrompts)
+                        {
+                            caps["prompts"] = new JsonObject { ["listChanged"] = true };
                         }
                         response["result"] = new JsonObject
                         {
@@ -200,6 +266,12 @@ internal sealed class FakeMcpServer : IDisposable
                                     },
                                 },
                             },
+                        };
+                        break;
+                    case "tools/list" when FailToolsList:
+                        response["error"] = new JsonObject
+                        {
+                            ["code"] = -32001, ["message"] = "tools/list forced failure",
                         };
                         break;
                     case "tools/list":
