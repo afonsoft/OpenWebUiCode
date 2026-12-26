@@ -58,11 +58,12 @@ public class PromptGoldenManifestTests
 
         var (effective, diagnostics) = await RunAsync(AmpleContributors());
 
+        string[] expectedSystems = ["SAFE\n\nORIENT", "USER\n\nOPTIONAL"];
         var systems = effective.Messages
             .Where(m => m.Role == "system").Select(m => m.Content).ToArray();
         Assert.Multiple(() =>
         {
-            Assert.That(systems, Is.EqualTo(new[] { "SAFE\n\nORIENT", "USER\n\nOPTIONAL" }));
+            Assert.That(systems, Is.EqualTo(expectedSystems));
             Assert.That(ManifestLines(diagnostics), Is.EqualTo(ExpectedAmpleLines()));
             Assert.That(diagnostics.BudgetChars, Is.EqualTo(128_000));
             Assert.That(diagnostics.BudgetStatus, Is.EqualTo(PromptBudgetStatus.Ok));
@@ -176,6 +177,11 @@ public class PromptGoldenManifestTests
 
         var (effective, diagnostics) = await RunAsync(contributors);
 
+        string[] expectedLines =
+        [
+            $"golden-mandatory|10|0|SafetyInvariant|System|Static|Included|Included|6000|6000|{MandatoryHash}",
+            $"golden-scarce|20|0|OptionalHeuristics|System|Static|TruncatedTail|BudgetExhausted|500|398|{ScarceHash}",
+        ];
         var system = effective.Messages.Single(m => m.Role == "system").Content;
         Assert.Multiple(() =>
         {
@@ -184,11 +190,7 @@ public class PromptGoldenManifestTests
             Assert.That(diagnostics.BudgetChars, Is.EqualTo(6_400));
             Assert.That(diagnostics.OriginalChars, Is.EqualTo(6_500));
             Assert.That(diagnostics.AllocatedChars, Is.EqualTo(6_398));
-            Assert.That(ManifestLines(diagnostics), Is.EqualTo(new[]
-            {
-                $"golden-mandatory|10|0|SafetyInvariant|System|Static|Included|Included|6000|6000|{MandatoryHash}",
-                $"golden-scarce|20|0|OptionalHeuristics|System|Static|TruncatedTail|BudgetExhausted|500|398|{ScarceHash}",
-            }));
+            Assert.That(ManifestLines(diagnostics), Is.EqualTo(expectedLines));
             Assert.That(System.Text.Json.JsonSerializer.Serialize(diagnostics),
                 Does.Not.Contain(new string('M', 32)).And.Not.Contain(new string('O', 32)));
         });
