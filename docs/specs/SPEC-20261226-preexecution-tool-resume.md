@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798281000-resume-preexecution-tools` |
 | Ticket | `roadmap phase 3 item #20 / spec-03 RF-004 first slice` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -179,7 +179,7 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 - [x] **T5 — Approval decision integration:** consume latest durable decision in the normal approval gate with regression coverage.
 - [x] **T6 — Documentation:** update pt-BR/en-US operator docs if behavior is operator-visible.
 - [x] **T7 — Verification:** run focused tests, broad run/tool regression, Release build and guards; fix regressions.
-- [ ] **T8 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T8 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -197,15 +197,23 @@ Not applicable. No public endpoint, migration, provider wire or environment vari
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled or explicitly mapped to existing coverage.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs/telemetry contain no PII/tokens/secrets/tool output/approval messages.
-- [ ] pt-BR and en-US documentation are updated consistently when user/operator-facing behavior changes; otherwise the internal-recovery nature is explicit in the PR.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled or explicitly mapped to existing coverage.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Guardrails in section 8 respected.
+- [x] Logs/telemetry contain no PII/tokens/secrets/tool output/approval messages.
+- [x] pt-BR and en-US documentation are updated consistently when user/operator-facing behavior changes; otherwise the internal-recovery nature is explicit in the PR.
 
 **Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+
+## Delivered
+
+- Implementation PR: [#1118](https://github.com/afonsoft/OpenWebUiCode/pull/1118), squash-merged as `2d62acdc94ac9d7a10b69f67bbe79e2ffbfe384b`.
+- Final PR evidence before merge: 26 checks passing, 0 failing, 2 expected skips; NUnit/coverage, Qodana, security, build, E2E and workflow-quality gates green; automated Devin Review completed with no new findings.
+- Local final evidence before PR: Release `--no-incremental` clean with 0 warnings/errors, focused/broad recovery-streaming-provider regression 250/250 and repository guards green.
+- Post-merge integrated `main` evidence at `2d62acdc94ac9d7a10b69f67bbe79e2ffbfe384b`: 26 checks passing, 0 failing, 1 expected skip (`PR test policy`), including NUnit/coverage, Qodana, security, build, E2E, accessibility and workflow-quality gates.
+- Independent child review remained unavailable because of org billing/quota; automated Devin Review ran on the implementation PR.
 
 ## Open Questions / Pending Ambiguity
 
