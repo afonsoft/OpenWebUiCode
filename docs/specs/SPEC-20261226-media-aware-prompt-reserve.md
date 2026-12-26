@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798265066-media-aware-prompt-reserve` |
 | Ticket | `roadmap phase 2 item #11 / spec-02 RF-009` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -146,7 +146,7 @@ Not applicable. No endpoint, migration, environment variable or provider wire co
 - [x] **T4 — Budget integration:** wire floor-plus-measured media pressure into prompt-budget input and composition diagnostics.
 - [x] **T5 — Documentation:** update pt-BR/en-US operator docs.
 - [x] **T6 — Verification:** run focused tests, broad affected regression, Release build, docs/client/spec guards; fix regressions.
-- [ ] **T7 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T7 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -171,7 +171,14 @@ Not applicable. No endpoint, migration, environment variable or provider wire co
 - [x] Logs/telemetry contain no PII/tokens/secrets/prompt bodies/attachment bytes.
 - [x] pt-BR and en-US documentation are updated consistently.
 
-**Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+**Next action after DoD is complete:** delivered; see below.
+
+## Delivered
+
+- Implementation PR: [#1112](https://github.com/afonsoft/OpenWebUiCode/pull/1112), squash-merged as `b3eb75b37637a1e73b661b9400bc20bab2078496`.
+- Final PR evidence before merge: 24 checks passing, 0 failing, 1 expected skip (`Trivy`); Qodana, coverage/NUnit, security, build, E2E and review gates green.
+- Post-merge integrated `main` evidence at `b3eb75b37637a1e73b661b9400bc20bab2078496`: Build/OpenSSF/security/accessibility/code-quality/Chat E2E/dependency validation green; NUnit coverage gate completed successfully at `2026-12-26T08:25:29Z`; 0 failing checks observed.
+- Independent child review remained unavailable because of org billing/quota; automated Devin Review findings were triaged and the ownership-isolation security finding was fixed before merge.
 
 ## Open Questions / Pending Ambiguity
 
