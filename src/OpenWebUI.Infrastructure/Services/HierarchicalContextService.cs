@@ -366,11 +366,11 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
             dirs.Add(current);
         }
 
-        for (var i = 0; i < dirs.Count; i++)
+        foreach (var dir in dirs)
         {
             foreach (var name in (string[])["AGENTS.md", "CLAUDE.md"])
             {
-                var candidate = Path.Join(dirs[i].FullName, name);
+                var candidate = Path.Join(dir.FullName, name);
                 if (IsRegularNonLinkFile(candidate))
                 {
                     yield return candidate;
