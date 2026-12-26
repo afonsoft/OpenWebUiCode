@@ -312,6 +312,17 @@ file becomes its own budget section so the central allocator can truncate or
 omit files independently. Rules with `paths:` frontmatter remain outside this
 eager channel and are injected lazily only when matching tool/file context.
 
+Dynamic sections are also deduplicated by exact canonical content before
+budget allocation: line endings are normalized to `LF` and leading/trailing
+whitespace is trimmed, while comparison remains ordinal and case-sensitive and
+preserves internal whitespace and punctuation. Dedupe can apply even when the
+budget is ample. The survivor follows deterministic allocation precedence;
+mandatory/`NeverEvict` copies always survive, optional losers receive zero
+allocation with the structural reason `DuplicateContext`, and emitted prompt
+order is otherwise unchanged. Static sections, request attachments, and
+provider conversation history are outside this slice; there is no fuzzy,
+semantic, embedding-based, or approximate matching.
+
 The first request-supplied system message is treated as a budgeted dynamic
 user instruction and can be truncated when necessary. Additional request
 system messages keep the existing merge behavior. Allocation output contains

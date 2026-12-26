@@ -87,6 +87,8 @@ public enum PromptAllocationReason
     SemanticFallbackUnavailable,
     /// <summary>Fallback compacto de catálogo foi alocado no lugar do corpo completo.</summary>
     CatalogFallback,
+    /// <summary>Seção omitida porque outra cópia dinâmica canônica idêntica sobreviveu.</summary>
+    DuplicateContext,
     /// <summary>Seção obrigatória excedeu o orçamento.</summary>
     MandatoryOverflow,
 }

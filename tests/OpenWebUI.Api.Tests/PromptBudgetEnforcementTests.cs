@@ -750,6 +750,46 @@ public class PromptBudgetEnforcementTests
         });
     }
 
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/AC-07/AC-08:
+    // composição enforced materializa só o survivor e registra metadata sem conteúdo.
+    [Test]
+    public async Task Pipeline_DuplicataDinamicaExata_MaterializaSomenteSurvivor()
+    {
+        const string duplicate = "duplicate canonical memory";
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(
+                new ConfigurableContributor(10, duplicate,
+                    PromptPriority.Orientation, tier: PromptCacheTier.Dynamic),
+                new ConfigurableContributor(20, duplicate,
+                    PromptPriority.UserInstruction, tier: PromptCacheTier.Dynamic),
+                new ConfigurableContributor(30, "UNIQUE-FOLLOWING-CONTEXT",
+                    tier: PromptCacheTier.Dynamic)),
+            CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        var system = effective.Messages.Single(m => m.Role == "system").Content;
+        var loser = diagnostics!.Sections.Single(s => s.ContributorId == "test-10");
+        var survivor = diagnostics.Sections.Single(s => s.ContributorId == "test-20");
+        Assert.Multiple(() =>
+        {
+            Assert.That(system.Split(duplicate).Length - 1,
+                Is.EqualTo(1));
+            Assert.That(system, Does.Contain("UNIQUE-FOLLOWING-CONTEXT"));
+            Assert.That(system.IndexOf(duplicate, StringComparison.Ordinal),
+                Is.LessThan(system.IndexOf("UNIQUE-FOLLOWING-CONTEXT", StringComparison.Ordinal)));
+            Assert.That(survivor.Decision, Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(loser.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
+            Assert.That(loser.Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
+            Assert.That(System.Text.Json.JsonSerializer.Serialize(diagnostics.Sections),
+                Does.Not.Contain(duplicate).And.Not.Contain("UNIQUE-FOLLOWING-CONTEXT"));
+        });
+    }
+
     // Covers RF-005 edge: metadata inválida de contributor mantém fallback
     // shadow-unavailable sem derrubar a composição.
     [Test]
