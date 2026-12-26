@@ -214,7 +214,7 @@ chat dono.
   com frontmatter `paths:` deixam de ser carregadas eager; elas entram apenas
   quando uma tool do workspace toca um path correspondente.
 - `AGENTS.md`/`CLAUDE.md` aninhados são descobertos lazy nos diretórios
-  ancestrais do path tocado, do mais externo para o mais interno. A raiz do
+  ancestrais do path tocado, do mais próximo para o mais externo. A raiz do
   workspace não é repetida porque já está no prompt estático.
 - As formas suportadas são lista YAML simples ou lista inline separada por
   vírgula:
@@ -236,8 +236,14 @@ chat dono.
 - O injetor lazy lê argumentos `path`/`paths` e paths embutidos em patches do
   `apply_patch`. Pseudo-paths (`history://`, `ref://`), traversal e paths fora
   do workspace são ignorados; symlinks não são seguidos como arquivos de
-  instrução. Cada arquivo entra no máximo uma vez por run, com cap de 4 KiB
-  por arquivo e 8 KiB por output de tool.
+  instrução. Cada arquivo entra no máximo uma vez por run. O cap de leitura
+  por arquivo usa default de 4 KiB e o orçamento agregado por output de tool
+  usa default de 8 KiB; ambos são ajustáveis por
+  `prompt_budget:instruction_file_max_chars` (`512..32768`) e
+  `prompt_budget:lazy_instruction_chars` (`1024..65536`). Os blocos candidatos
+  passam pelo mesmo alocador central de system prompt, incluindo contagem dos
+  separadores em branco, truncamento/omissão determinística e metadata de
+  alocação livre de conteúdo.
 - A v1 não varre diretórios de regras aninhados e não implementa YAML completo,
   globs negados, imports ou mudanças de permissão. O conteúdo injetado é texto
   do repositório para orientação do modelo — nunca é executado.

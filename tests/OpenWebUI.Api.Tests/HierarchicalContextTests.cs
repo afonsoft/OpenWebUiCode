@@ -96,7 +96,7 @@ public class HierarchicalContextTests
     }
 
     [Test]
-    public async Task BuildInjection_CarregaHierarquiaExternoParaInternoUmaVez()
+    public async Task BuildInjection_CarregaHierarquiaMaisProximaPrimeiroUmaVez()
     {
         WriteWorkspaceFile("src/AGENTS.md", "regra src");
         WriteWorkspaceFile("src/api/CLAUDE.md", "regra api");
@@ -109,8 +109,9 @@ public class HierarchicalContextTests
         Assert.Multiple(() =>
         {
             Assert.That(first, Does.Contain("<path_scoped_instructions>"));
-            Assert.That(first!.IndexOf("regra src", StringComparison.Ordinal),
-                Is.LessThan(first.IndexOf("regra api", StringComparison.Ordinal)));
+            Assert.That(first!.IndexOf("regra api", StringComparison.Ordinal),
+                Is.LessThan(first.IndexOf("regra src", StringComparison.Ordinal)),
+                "especificidade nearest-first exigida pelo spec-02 RF-007");
             Assert.That(second, Is.Null, "dedupe por arquivo no executor/run");
         });
     }
@@ -211,6 +212,178 @@ public class HierarchicalContextTests
                 Is.LessThan(HierarchicalContextService.MaxInjectionChars + 90));
         });
     }
+
+    // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/AC-04:
+    // cap por arquivo vem da config persistida e repetição é determinística.
+    [Test]
+    public async Task BuildInjection_CapPorArquivoConfigurado_AplicaDeterministicamente()
+    {
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("prompt_budget:instruction_file_max_chars", 512);
+        WriteWorkspaceFile("src/AGENTS.md", new string('x', 2_000));
+        WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
+
+        var first = await new HierarchicalContextService(config)
+            .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+        var second = await new HierarchicalContextService(config)
+            .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second, Is.EqualTo(first));
+            Assert.That(first!.Count(c => c == 'x'), Is.EqualTo(512));
+            Assert.That(first, Does.Contain("[…truncated]"));
+        });
+    }
+
+    // Covers SPEC-20261226-lazy-instruction-central-budget RF-001/RF-003/AC-03:
+    // agregado usa alocação/materialização central, inclusive boundary de linha.
+    [Test]
+    public async Task BuildInjection_AgregadoConfigurado_UsaTruncamentoCentralDeterministico()
+    {
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("prompt_budget:instruction_file_max_chars", 4_096);
+        await config.SetAsync("prompt_budget:lazy_instruction_chars", 1_024);
+        WriteWorkspaceFile("src/AGENTS.md", new string('z', 460) + "\n" + new string('b', 39));
+        WriteWorkspaceFile("src/api/AGENTS.md", new string('u', 500));
+        WriteWorkspaceFile("src/api/Foo.cs", "class Foo {}");
+
+        var first = await new HierarchicalContextService(config)
+            .BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
+        var second = await new HierarchicalContextService(config)
+            .BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second, Is.EqualTo(first));
+            Assert.That(first!.IndexOf('u'), Is.LessThan(first.IndexOf('z')),
+                "o arquivo mais próximo continua antes do pai");
+            Assert.That(InjectionInnerLength(first), Is.LessThan(1_024),
+                "materialização central prefere boundary de linha em vez do corte ad-hoc exato");
+            Assert.That(first, Does.Contain(new string('z', 460)));
+            Assert.That(first, Does.Not.Contain("bbbb"));
+        });
+    }
+
+    // Covers SPEC-20261226-lazy-instruction-central-budget RF-001/edge exact:
+    // boundary exata do primeiro bloco esgota o agregado e omite o seguinte.
+    [Test]
+    public async Task BuildInjection_BoundaryExataDoPrimeiroBloco_OmitePosterior()
+    {
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("prompt_budget:lazy_instruction_chars", 1_024);
+        WriteWorkspaceFile("src/AGENTS.md", new string('z', 100));
+        WriteWorkspaceFile("src/api/AGENTS.md", new string('u', 998));
+        WriteWorkspaceFile("src/api/Foo.cs", "class Foo {}");
+
+        var injection = await new HierarchicalContextService(config)
+            .BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(injection, Does.Contain(new string('u', 998)));
+            Assert.That(injection, Does.Not.Contain(new string('u', 999)));
+            Assert.That(injection, Does.Not.Contain("zzzz"));
+            Assert.That(InjectionInnerLength(injection!), Is.EqualTo(1_024));
+        });
+    }
+
+    // Covers SPEC-20261226-lazy-instruction-central-budget RF-004/AC-06:
+    // mesmo omitido por budget, o arquivo não é reemitido em toque posterior.
+    [Test]
+    public async Task BuildInjection_BlocoOmitidoPorBudget_NaoRepeteEmToquePosterior()
+    {
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("prompt_budget:lazy_instruction_chars", 1_024);
+        WriteWorkspaceFile("src/AGENTS.md", new string('z', 100));
+        WriteWorkspaceFile("src/api/AGENTS.md", new string('u', 998));
+        WriteWorkspaceFile("src/api/Foo.cs", "class Foo {}");
+        WriteWorkspaceFile("src/api/Bar.cs", "class Bar {}");
+        var svc = new HierarchicalContextService(config);
+
+        var first = await svc.BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
+        var second = await svc.BuildInjectionAsync(_workspace, ["src/api/Bar.cs"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Does.Contain(new string('u', 998)));
+            Assert.That(first, Does.Not.Contain("zzzz"));
+            Assert.That(second, Is.Null);
+        });
+    }
+
+    // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/edge exact:
+    // arquivo exatamente no cap não recebe marcador falso de truncamento.
+    [Test]
+    public async Task BuildInjection_ArquivoExatamenteNoCap_NaoMarcaTruncamento()
+    {
+        WriteWorkspaceFile("src/AGENTS.md", new string('x', 4_096));
+        WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
+
+        var injection = await new HierarchicalContextService()
+            .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(injection!.Count(c => c == 'x'), Is.EqualTo(4_096));
+            Assert.That(injection, Does.Not.Contain("[…truncated]"));
+        });
+    }
+
+    // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/edge clamp:
+    // valores abaixo do mínimo sobem para os clamps seguros documentados.
+    [Test]
+    public async Task BuildInjection_CapsAbaixoDoMinimo_SaoClampeados()
+    {
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("prompt_budget:instruction_file_max_chars", 1);
+        await config.SetAsync("prompt_budget:lazy_instruction_chars", 1);
+        WriteWorkspaceFile("src/AGENTS.md", new string('x', 600));
+        WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
+
+        var injection = await new HierarchicalContextService(config)
+            .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(injection!.Count(c => c == 'x'), Is.EqualTo(512));
+            Assert.That(injection, Does.Contain("[…truncated]"));
+            Assert.That(InjectionInnerLength(injection!), Is.LessThanOrEqualTo(1_024));
+        });
+    }
+
+    // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/edge clamp:
+    // valores acima do máximo descem para os clamps seguros documentados.
+    [Test]
+    public async Task BuildInjection_CapsAcimaDoMaximo_SaoClampeados()
+    {
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("prompt_budget:instruction_file_max_chars", 999_999);
+        await config.SetAsync("prompt_budget:lazy_instruction_chars", 999_999);
+        WriteWorkspaceFile("src/AGENTS.md", new string('x', 33_000));
+        WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
+
+        var injection = await new HierarchicalContextService(config)
+            .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(injection!.Count(c => c == 'x'), Is.EqualTo(32_768));
+            Assert.That(injection, Does.Contain("[…truncated]"));
+            Assert.That(InjectionInnerLength(injection!), Is.LessThanOrEqualTo(65_536));
+        });
+    }
+
+    private static int InjectionInnerLength(string injection) =>
+        injection.Length
+            - "<path_scoped_instructions>\n".Length
+            - "\n</path_scoped_instructions>".Length;
 
     [Test]
     public async Task BuildInjection_Paralelo_InjetaArquivoUmaUnicaVez()

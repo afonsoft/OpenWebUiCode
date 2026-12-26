@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.SystemPrompt;
 
 namespace OpenWebUI.Infrastructure.Services;
 
@@ -12,7 +13,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// subdiretórios são injetadas quando uma tool de workspace toca um path
 /// correspondente, evitando contexto eager irrelevante em monorepos.
 /// </summary>
-public sealed class HierarchicalContextService
+public sealed class HierarchicalContextService(ConfigService? config = null)
 {
     /// <summary>Cap de caracteres lidos de cada arquivo de instrução.</summary>
     private const int MaxInstructionFileChars = 4 * 1024;
@@ -20,10 +21,16 @@ public sealed class HierarchicalContextService
     /// <summary>Cap total do bloco lazy adicionado a um output.</summary>
     public const int MaxInjectionChars = 8 * 1024;
 
+    private const string InstructionFileMaxCharsKey =
+        "prompt_budget:instruction_file_max_chars";
+    private const string LazyInstructionCharsKey =
+        "prompt_budget:lazy_instruction_chars";
+
     private static readonly TimeSpan GlobMatchTimeout = TimeSpan.FromMilliseconds(100);
     private static readonly ConcurrentDictionary<string, Regex> GlobCache = new();
     private readonly ConcurrentDictionary<string, byte> _injectedFiles =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _configLock = new(1, 1);
 
     /// <summary>
     /// Extrai os padrões de um frontmatter YAML simples <c>paths:</c>.
@@ -181,6 +188,7 @@ public sealed class HierarchicalContextService
             return null;
         }
 
+        var (fileChars, aggregateChars) = await BudgetCharsAsync(ct);
         var candidates = new List<string>();
         var candidateSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in normalized)
@@ -193,7 +201,8 @@ public sealed class HierarchicalContextService
 
         foreach (var path in normalized)
         {
-            foreach (var file in await MatchingScopedRulesAsync(workspace, path.RelativePath, ct))
+            foreach (var file in await MatchingScopedRulesAsync(
+                workspace, path.RelativePath, fileChars, ct))
             {
                 AddCandidate(file);
             }
@@ -204,7 +213,7 @@ public sealed class HierarchicalContextService
             return null;
         }
 
-        var inner = new StringBuilder();
+        var sections = new List<PromptBudgetSection>();
         foreach (var file in candidates)
         {
             var full = Path.GetFullPath(file);
@@ -213,39 +222,48 @@ public sealed class HierarchicalContextService
                 continue;
             }
 
-            var readFile = await TryReadLimitedAsync(full, MaxInstructionFileChars, ct);
+            var readFile = await TryReadLimitedAsync(full, fileChars, ct);
             if (!readFile.Success || string.IsNullOrWhiteSpace(readFile.Content))
             {
                 continue;
             }
-            var content = readFile.Content;
-            var truncated = readFile.Truncated;
 
             var rel = Path.GetRelativePath(Path.GetFullPath(workspace), full)
                 .Replace(Path.DirectorySeparatorChar, '/');
-            inner.Append("--- ").Append(rel).Append(" ---\n");
-            inner.Append(content.Trim());
-            if (truncated)
-            {
-                inner.Append("\n[…truncated]");
-            }
-            inner.Append("\n\n");
+            var truncationSuffix = readFile.Truncated ? "\n[…truncated]" : string.Empty;
+            var block = "--- " + rel + " ---\n"
+                + readFile.Content.Trim()
+                + truncationSuffix;
+            var blockCap = fileChars + rel.Length
+                + "---  ---\n".Length + truncationSuffix.Length;
+            sections.Add(new PromptBudgetSection(
+                "lazy-workspace-instruction", sections.Count, 0,
+                PromptPriority.WorkspaceInstruction,
+                PromptTrustLevel.WorkspaceUntrusted,
+                PromptCacheTier.Dynamic, 0, blockCap,
+                PromptEvictionPolicy.TruncateTail, false, block));
         }
 
-        if (inner.Length == 0)
+        if (sections.Count == 0)
         {
             return null;
         }
 
-        var innerText = inner.ToString().TrimEnd();
-        if (innerText.Length > MaxInjectionChars)
+        var allocation = PromptBudgeter.Allocate(
+            sections, aggregateChars, accountTierSeparators: true);
+        var sectionsByKey = sections.ToDictionary(s => (s.Order, s.SectionIndex));
+        var parts = allocation.Sections
+            .Select(decision => PromptBudgetMaterializer.Materialize(
+                sectionsByKey[(decision.Order, decision.SectionIndex)], decision))
+            .Where(part => !string.IsNullOrEmpty(part))
+            .ToList();
+        if (parts.Count == 0)
         {
-            innerText = innerText[..Math.Max(0, MaxInjectionChars - 24)]
-                + "\n[…truncated]";
+            return null;
         }
 
         return "<path_scoped_instructions>\n"
-            + innerText
+            + string.Join("\n\n", parts)
             + "\n</path_scoped_instructions>";
 
         void AddCandidate(string file)
@@ -254,6 +272,31 @@ public sealed class HierarchicalContextService
             {
                 candidates.Add(file);
             }
+        }
+    }
+
+    /// <summary>Resolve caps por chamada, preservando defaults compatíveis e clamps seguros.</summary>
+    private async Task<(int FileChars, int AggregateChars)> BudgetCharsAsync(
+        CancellationToken ct)
+    {
+        if (config is null)
+        {
+            return (MaxInstructionFileChars, MaxInjectionChars);
+        }
+
+        await _configLock.WaitAsync(ct);
+        try
+        {
+            var fileChars = await config.GetAsync(
+                InstructionFileMaxCharsKey, MaxInstructionFileChars, ct);
+            var aggregateChars = await config.GetAsync(
+                LazyInstructionCharsKey, MaxInjectionChars, ct);
+            return (Math.Clamp(fileChars, 512, 32_768),
+                Math.Clamp(aggregateChars, 1_024, 65_536));
+        }
+        finally
+        {
+            _configLock.Release();
         }
     }
 
@@ -323,7 +366,7 @@ public sealed class HierarchicalContextService
             dirs.Add(current);
         }
 
-        for (var i = dirs.Count - 1; i >= 0; i--)
+        for (var i = 0; i < dirs.Count; i++)
         {
             foreach (var name in (string[])["AGENTS.md", "CLAUDE.md"])
             {
@@ -337,7 +380,7 @@ public sealed class HierarchicalContextService
     }
 
     private static async Task<List<string>> MatchingScopedRulesAsync(
-        string workspace, string relativePath, CancellationToken ct)
+        string workspace, string relativePath, int fileChars, CancellationToken ct)
     {
         var matches = new List<string>();
         foreach (var relDir in (string[])[".cursor/rules", ".claude/rules"])
@@ -364,7 +407,7 @@ public sealed class HierarchicalContextService
                     continue;
                 }
 
-                var read = await TryReadLimitedAsync(file, MaxInstructionFileChars, ct);
+                var read = await TryReadLimitedAsync(file, fileChars, ct);
                 if (!read.Success)
                 {
                     continue;
