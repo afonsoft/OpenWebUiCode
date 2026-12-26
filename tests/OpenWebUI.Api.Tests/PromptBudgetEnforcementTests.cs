@@ -221,7 +221,6 @@ public class PromptBudgetEnforcementTests
         });
     }
 
-
     // Covers SPEC-20261226-project-instruction-budget-sections RF-003/AC-06:
     // enforcement decide truncamento/omissão por arquivo de instrução, não por bundle.
     [Test]
@@ -847,7 +846,6 @@ public class PromptBudgetEnforcementTests
 
     private ChatPipeline.EnrichDeps Deps(params ISystemPromptContributor[] contributors) =>
         new(_db, _config, null!, null!, null!, contributors);
-
 
     private sealed class StubEnv(string contentRoot) : IHostEnvironment
     {

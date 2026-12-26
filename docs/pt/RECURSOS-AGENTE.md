@@ -313,7 +313,7 @@ workspace preservam ordem determinística de origem, têm cap de 16 KiB por
 arquivo e 48 KiB agregado, e cada arquivo vira sua própria seção de orçamento
 para que o alocador central possa truncar ou omitir arquivos independentemente.
 Regras com frontmatter `paths:` ficam fora desse canal eager e são injetadas
-lazily apenas quando correspondem ao contexto de tool/arquivo.
+sob demanda apenas quando correspondem ao contexto de tool/arquivo.
 
 A primeira mensagem `system` fornecida no request é tratada como instrução de
 usuário dinâmica budgeted e pode ser truncada quando necessário. Mensagens

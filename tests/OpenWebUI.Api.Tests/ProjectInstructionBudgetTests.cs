@@ -91,7 +91,6 @@ public class ProjectInstructionBudgetTests
         finally { Directory.Delete(dir, true); }
     }
 
-
     // Covers RF-003/AC-05: contributor emite orientação + cada instrução como
     // seção independente, truncável e deterministicamente ordenada.
     [Test]
@@ -120,12 +119,13 @@ public class ProjectInstructionBudgetTests
                 Assert.That(first[1], Does.Contain("agents-body"));
                 Assert.That(first[2], Does.Contain("<project_instructions source=\"CLAUDE.md\">"));
                 Assert.That(first[3], Does.Contain("<project_instructions source=\"README.md\">"));
-                Assert.That(string.Join("\n\n", first), Does.Not.Contain("</project_instructions>\n\n<project_instructions>"));
+                Assert.That(first.Count(section =>
+                    section.Contains("<project_instructions", StringComparison.Ordinal)),
+                    Is.EqualTo(3));
             });
         }
         finally { Directory.Delete(dir, true); }
     }
-
 
     // Covers RF-002 edge: arquivo exatamente no cap individual não é marcado.
     [Test]
@@ -208,7 +208,6 @@ public class ProjectInstructionBudgetTests
         }
         finally { Directory.Delete(dir, true); }
     }
-
 
     private static PromptContext Ctx(string workdir) =>
         new()
