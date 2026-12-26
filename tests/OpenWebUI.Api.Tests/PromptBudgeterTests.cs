@@ -238,6 +238,269 @@ public class PromptBudgeterTests
         });
     }
 
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/AC-01:
+    // duplicata dinâmica exata não consome budget mesmo quando cabe.
+    [Test]
+    public void Allocate_DuplicataDinamicaExata_OmiteComDuplicateContext()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("orientation", 10, PromptPriority.Orientation, "same context")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("memory", 20, PromptPriority.MemoryAndSkills, "same context")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ],
+            budgetChars: 100);
+
+        Assert.Multiple(() =>
+        {
+            var survivor = result.Sections.Single(s => s.ContributorId == "memory");
+            var loser = result.Sections.Single(s => s.ContributorId == "orientation");
+            Assert.That(survivor.Decision, Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(survivor.AllocatedChars, Is.EqualTo("same context".Length));
+            Assert.That(loser.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
+            Assert.That(loser.Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
+            Assert.That(loser.AllocatedChars, Is.Zero);
+            Assert.That(result.AllocatedChars, Is.EqualTo("same context".Length));
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-001/AC-02:
+    // apenas line endings/trim canonizam; case e whitespace interno não.
+    [Test]
+    public void Allocate_CanonicalizacaoDinamica_NaoConfundeConteudoDistinto()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("canonical-a", 10, PromptPriority.MemoryAndSkills,
+                    " same\r\ncontext ")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("canonical-b", 20, PromptPriority.MemoryAndSkills,
+                    "same\ncontext")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("case-diff", 30, PromptPriority.MemoryAndSkills,
+                    "Same\ncontext")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("internal-space", 40, PromptPriority.MemoryAndSkills,
+                    "same  \ncontext")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ],
+            budgetChars: 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Sections.Single(s => s.ContributorId == "canonical-b").Reason,
+                Is.EqualTo(PromptAllocationReason.DuplicateContext));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "canonical-a").Decision,
+                Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "case-diff").Decision,
+                Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "internal-space").Decision,
+                Is.EqualTo(PromptAllocationDecision.Included));
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/AC-03/AC-04:
+    // mandatory nunca é removido e vence duplicata opcional.
+    [Test]
+    public void Allocate_DuplicataMandatory_SobreviveEOpcionalEhOmitida()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("optional", 10, PromptPriority.UserInstruction, "contract")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("mandatory", 20, PromptPriority.Orientation, "contract",
+                    eviction: PromptEvictionPolicy.NeverEvict, mandatory: true)
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("mandatory-second", 30, PromptPriority.OptionalHeuristics, "contract",
+                    eviction: PromptEvictionPolicy.NeverEvict, mandatory: true)
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ],
+            budgetChars: 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Sections.Single(s => s.ContributorId == "mandatory").Decision,
+                Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "mandatory-second").Decision,
+                Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "optional").Reason,
+                Is.EqualTo(PromptAllocationReason.DuplicateContext));
+            Assert.That(result.AllocatedChars, Is.EqualTo("contract".Length * 2));
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-001/AC-05:
+    // tier static fica fora deste slice de dedupe.
+    [Test]
+    public void Allocate_DuplicataStatic_NaoEhDeduplicada()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("static-a", 10, PromptPriority.ProjectContext, "same"),
+                Section("static-b", 20, PromptPriority.ProjectContext, "same"),
+            ],
+            budgetChars: 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Sections.Select(s => s.Decision),
+                Is.All.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(result.AllocatedChars, Is.EqualTo("same".Length * 2));
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002 edge:
+    // loser truncável/fallback não volta para mínimo, expansão ou catálogo.
+    [Test]
+    public void Allocate_DuplicataComMinimoEFallback_NaoConsomeBudget()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("survivor", 10, PromptPriority.MemoryAndSkills, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("loser", 20, PromptPriority.Orientation, "same",
+                    minChars: 2, eviction: PromptEvictionPolicy.TruncateTail)
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("catalog-loser", 30, PromptPriority.Orientation, "same",
+                    eviction: PromptEvictionPolicy.DegradeToCatalogOnly)
+                    with { CacheTier = PromptCacheTier.Dynamic, CatalogContent = "catalog" },
+            ],
+            budgetChars: 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Sections.Single(s => s.ContributorId == "loser")
+                .AllocatedChars, Is.Zero);
+            Assert.That(result.Sections.Single(s => s.ContributorId == "catalog-loser")
+                .AllocatedChars, Is.Zero);
+            Assert.That(result.Sections.Single(s => s.ContributorId == "catalog-loser")
+                .Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
+            Assert.That(result.Sections.Single(s => s.ContributorId == "catalog-loser")
+                .Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
+            Assert.That(result.AllocatedChars, Is.EqualTo("same".Length));
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-001 edge:
+    // conteúdo canonicamente vazio não participa de dedupe.
+    [Test]
+    public void Allocate_ConteudoCanonicoVazio_NaoEhDeduplicado()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("empty-a", 10, PromptPriority.ProjectContext, "  \r\n")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("empty-b", 20, PromptPriority.ProjectContext, "\n")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ],
+            budgetChars: 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Sections.Select(s => s.Decision),
+                Is.All.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(result.Sections.Select(s => s.Reason),
+                Is.All.Not.EqualTo(PromptAllocationReason.DuplicateContext));
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe edge:
+    // winner e contexto único cabem exatamente após dedupe, sem overflow artificial.
+    [Test]
+    public void Allocate_LimiteExatoAposDedupe_IncluiSemOverflow()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("winner", 10, PromptPriority.ProjectContext, "12345")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("loser", 20, PromptPriority.Orientation, "12345")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("unique", 30, PromptPriority.MemoryAndSkills, "abc")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ],
+            budgetChars: 8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.Ok));
+            Assert.That(result.Sections.Select(s => s.Decision).Count(
+                d => d == PromptAllocationDecision.Included), Is.EqualTo(2));
+            Assert.That(result.AllocatedChars, Is.EqualTo(8));
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/RF-003 edge:
+    // motivo duplicate do loser é preservado mesmo em mandatory overflow.
+    [Test]
+    public void Allocate_MandatoryOverflow_PreservaDuplicateContextDoLoser()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("mandatory", 10, PromptPriority.SafetyInvariant, "123456",
+                    eviction: PromptEvictionPolicy.NeverEvict, mandatory: true),
+                Section("survivor", 20, PromptPriority.ProjectContext, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("loser", 30, PromptPriority.Orientation, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ],
+            budgetChars: 5);
+
+        var loser = result.Sections.Single(s => s.ContributorId == "loser");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.MandatoryOverflow));
+            Assert.That(loser.Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
+            Assert.That(loser.AllocatedChars, Is.Zero);
+        });
+    }
+
+    // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002:
+    // desempates de survivor seguem trust, ordem, id e índice.
+    [Test]
+    public void Allocate_Duplicatas_RespeitamDesempatesDeterministicos()
+    {
+        var byTrust = PromptBudgeter.Allocate(
+            [
+                Section("external-first", 1, PromptPriority.ProjectContext, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic, Trust = PromptTrustLevel.External },
+                Section("system-second", 2, PromptPriority.ProjectContext, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ], 100);
+        var byOrder = PromptBudgeter.Allocate(
+            [
+                Section("late-order", 20, PromptPriority.ProjectContext, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("early-order", 10, PromptPriority.ProjectContext, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ], 100);
+        var byId = PromptBudgeter.Allocate(
+            [
+                Section("zeta", 10, PromptPriority.ProjectContext, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+                Section("alpha", 10, PromptPriority.ProjectContext, "same")
+                    with { CacheTier = PromptCacheTier.Dynamic },
+            ], 100);
+        var firstIndex = Section("same-id", 10, PromptPriority.ProjectContext, "same")
+            with { CacheTier = PromptCacheTier.Dynamic };
+        var secondIndex = firstIndex with { SectionIndex = 1 };
+        var byIndex = PromptBudgeter.Allocate([secondIndex, firstIndex], 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byTrust.Sections.Single(s => s.ContributorId == "system-second")
+                .Decision, Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(byOrder.Sections.Single(s => s.ContributorId == "early-order")
+                .Decision, Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(byId.Sections.Single(s => s.ContributorId == "alpha")
+                .Decision, Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(byIndex.Sections.Single(s => s.SectionIndex == 0).Decision,
+                Is.EqualTo(PromptAllocationDecision.Included));
+            Assert.That(byIndex.Sections.Single(s => s.SectionIndex == 1).Reason,
+                Is.EqualTo(PromptAllocationReason.DuplicateContext));
+        });
+    }
+
     // Covers edge case: ids duplicados continuam determinísticos por índice.
     [Test]
     public void Allocate_IdsDuplicados_ResultadoEstavelPorIndice()

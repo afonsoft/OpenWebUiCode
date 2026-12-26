@@ -315,6 +315,18 @@ para que o alocador central possa truncar ou omitir arquivos independentemente.
 Regras com frontmatter `paths:` ficam fora desse canal eager e são injetadas
 sob demanda apenas quando correspondem ao contexto de tool/arquivo.
 
+Seções dinâmicas também passam por dedupe apenas por conteúdo canônico exato
+antes da alocação de orçamento: line endings são normalizados para `LF` e
+espaços no início/fim são removidos, enquanto a comparação permanece ordinal,
+case-sensitive e preserva whitespace interno e pontuação. O dedupe pode ocorrer
+mesmo quando o orçamento é suficiente. O survivor segue a precedência
+determinística de alocação; cópias obrigatórias/`NeverEvict` sempre sobrevivem,
+losers opcionais recebem zero alocação com o motivo estrutural
+`DuplicateContext`, e a ordem de emissão do prompt permanece inalterada. Seções
+estáticas, anexos do request e histórico de conversa do provider ficam fora
+desta fatia; não há correspondência fuzzy, semântica, por embeddings ou
+aproximada.
+
 A primeira mensagem `system` fornecida no request é tratada como instrução de
 usuário dinâmica budgeted e pode ser truncada quando necessário. Mensagens
 `system` adicionais do request preservam o comportamento atual de merge. A

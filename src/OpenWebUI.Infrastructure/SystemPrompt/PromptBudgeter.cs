@@ -45,7 +45,10 @@ public static class PromptBudgeter
         }
 
         var frame = new AllocationFrame(accountTierSeparators);
-        var mandatory = ordered.Where(IsMandatory).ToList();
+        var states = ordered.Select(s => new AllocationState(
+            s, IsMandatory(s) ? s.Content.Length : 0)).ToList();
+        MarkCanonicalDuplicates(states);
+        var mandatory = states.Select(s => s.Section).Where(IsMandatory).ToList();
         var mandatoryChars = mandatory.Sum(s => (long)s.Content.Length);
         var mandatorySeparators = accountTierSeparators
             ? mandatory.Where(s => s.Content.Length > 0)
@@ -55,11 +58,9 @@ public static class PromptBudgeter
         if (mandatoryChars + mandatorySeparators > budgetChars
             || mandatory.Any(s => s.Content.Length > s.MaxChars))
         {
-            return OverflowResult(ordered, budgetChars);
+            return OverflowResult(states, budgetChars);
         }
 
-        var states = ordered.Select(s => new AllocationState(
-            s, IsMandatory(s) ? s.Content.Length : 0)).ToList();
         foreach (var section in mandatory.Where(s => s.Content.Length > 0))
         {
             frame.MarkUsed(section.CacheTier);
@@ -100,33 +101,72 @@ public static class PromptBudgeter
     }
 
     private static PromptBudgetResult OverflowResult(
-        IReadOnlyList<PromptBudgetSection> ordered, int budgetChars)
+        IReadOnlyList<AllocationState> states, int budgetChars)
     {
-        var allocations = ordered.Select(s => new PromptSectionAllocation(
-            s.ContributorId,
-            s.Order,
-            s.SectionIndex,
-            s.Priority,
-            s.Trust,
-            s.CacheTier,
-            IsMandatory(s) ? PromptAllocationDecision.MandatoryOverflow
+        var allocations = states.Select(state => new PromptSectionAllocation(
+            state.Section.ContributorId,
+            state.Section.Order,
+            state.Section.SectionIndex,
+            state.Section.Priority,
+            state.Section.Trust,
+            state.Section.CacheTier,
+            IsMandatory(state.Section) ? PromptAllocationDecision.MandatoryOverflow
                 : PromptAllocationDecision.Omitted,
-            PromptAllocationReason.MandatoryOverflow,
-            s.Content.Length,
+            state.Reason ?? PromptAllocationReason.MandatoryOverflow,
+            state.Section.Content.Length,
             0,
-            Hash(s.Content))).ToList();
+            Hash(state.Section.Content))).ToList();
         return new PromptBudgetResult(
             PromptBudgetStatus.MandatoryOverflow,
             budgetChars,
-            ordered.Sum(s => (long)s.Content.Length),
+            states.Sum(s => (long)s.Section.Content.Length),
             0,
             allocations);
     }
 
+    /// <summary>Marca duplicatas dinâmicas canônicas sem copiar conteúdo para metadata.</summary>
+    private static void MarkCanonicalDuplicates(List<AllocationState> states)
+    {
+        var groups = new Dictionary<string, List<AllocationState>>(StringComparer.Ordinal);
+        foreach (var state in states.Where(s =>
+            s.Section.CacheTier is PromptCacheTier.Dynamic))
+        {
+            var canonical = CanonicalizeContent(state.Section.Content);
+            if (canonical.Length == 0)
+            {
+                continue;
+            }
+            if (!groups.TryGetValue(canonical, out var group))
+            {
+                group = [];
+                groups.Add(canonical, group);
+            }
+            group.Add(state);
+        }
+
+        foreach (var group in groups.Values.Where(g => g.Count > 1))
+        {
+            var survivor = group.FirstOrDefault(s => IsMandatory(s.Section)) ?? group[0];
+            foreach (var state in group)
+            {
+                if (!ReferenceEquals(state, survivor) && !IsMandatory(state.Section))
+                {
+                    state.Omitted = true;
+                    state.Reason = PromptAllocationReason.DuplicateContext;
+                }
+            }
+        }
+    }
+
+    private static string CanonicalizeContent(string content) =>
+        content.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Trim();
+
     private static void AllocateMinimums(
         List<AllocationState> states, AllocationFrame frame, ref int remaining)
     {
-        foreach (var state in states.Where(s => !IsMandatory(s.Section)
+        foreach (var state in states.Where(s => !s.Omitted && !IsMandatory(s.Section)
             && s.Section.Eviction is PromptEvictionPolicy.TruncateTail
                 or PromptEvictionPolicy.TruncateMiddle))
         {
