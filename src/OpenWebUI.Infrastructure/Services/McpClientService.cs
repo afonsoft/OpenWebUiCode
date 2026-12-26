@@ -318,7 +318,7 @@ public partial class McpClientService(
         }
         catch (Exception ex) when (ex is JsonException
             or InvalidOperationException
-            or ModelContextProtocol.McpException)
+            or McpException)
         {
             return ToolTextOutcome.Complete(
                 $"Erro ao executar a tool MCP '{toolName}': {ex.Message}",
@@ -391,7 +391,7 @@ public partial class McpClientService(
             return $"Erro: timeout de {Timeout.TotalSeconds}s ao ler o resource no servidor MCP.";
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
-            or InvalidOperationException or ModelContextProtocol.McpException)
+            or InvalidOperationException or McpException)
         {
             return $"Erro ao ler o resource '{uri}' no servidor MCP: {ex.Message}";
         }
@@ -506,7 +506,7 @@ public partial class McpClientService(
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
-            or InvalidOperationException or ModelContextProtocol.McpException)
+            or InvalidOperationException or McpException)
         {
             logger?.LogDebug(ex, "Server {Server}: prompts/get falhou.", server.Name);
             return null;

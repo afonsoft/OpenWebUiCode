@@ -257,6 +257,8 @@ public class McpTests
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
 
+        var resourcesListRequests = limited.ResourcesListRequests;
+        var promptsListRequests = limited.PromptsListRequests;
         Assert.Multiple(() =>
         {
             Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(4));
@@ -264,9 +266,9 @@ public class McpTests
             Assert.That(caps.GetProperty("resources").GetBoolean(), Is.False);
             Assert.That(caps.GetProperty("prompts").GetBoolean(), Is.False);
             Assert.That(tools!.Any(t => t.Name == "read_resource"), Is.False);
-            Assert.That(limited.ResourcesListRequests, Is.EqualTo(0),
+            Assert.That(resourcesListRequests, Is.EqualTo(0),
                 "resources ausente na matriz não pode ser probed mesmo assim");
-            Assert.That(limited.PromptsListRequests, Is.EqualTo(0),
+            Assert.That(promptsListRequests, Is.EqualTo(0),
                 "prompts ausente na matriz não pode ser probed mesmo assim");
         });
     }
@@ -353,16 +355,20 @@ public class McpTests
         var read = await service.ReadResourceAsync(row, "file:///a.txt");
         var prompt = await service.GetPromptAsync(row, "code_review", new Dictionary<string, object?>());
 
+        var resourcesListRequests = limited.ResourcesListRequests;
+        var promptsListRequests = limited.PromptsListRequests;
+        var resourcesReadRequests = limited.ResourcesReadRequests;
+        var promptsGetRequests = limited.PromptsGetRequests;
         Assert.Multiple(() =>
         {
             Assert.That(resources, Is.Empty);
             Assert.That(prompts, Is.Empty);
             Assert.That(read, Does.Contain("não anunciou resources"));
             Assert.That(prompt, Is.Null);
-            Assert.That(limited.ResourcesListRequests, Is.EqualTo(0));
-            Assert.That(limited.PromptsListRequests, Is.EqualTo(0));
-            Assert.That(limited.ResourcesReadRequests, Is.EqualTo(0));
-            Assert.That(limited.PromptsGetRequests, Is.EqualTo(0));
+            Assert.That(resourcesListRequests, Is.EqualTo(0));
+            Assert.That(promptsListRequests, Is.EqualTo(0));
+            Assert.That(resourcesReadRequests, Is.EqualTo(0));
+            Assert.That(promptsGetRequests, Is.EqualTo(0));
         });
     }
 
@@ -390,11 +396,13 @@ public class McpTests
         _ = await service.ListResourcesAsync(row);
         _ = await service.ListPromptsAsync(row);
 
+        var resourcesListRequests = legacy.ResourcesListRequests;
+        var promptsListRequests = legacy.PromptsListRequests;
         Assert.Multiple(() =>
         {
-            Assert.That(legacy.ResourcesListRequests, Is.EqualTo(1),
+            Assert.That(resourcesListRequests, Is.EqualTo(1),
                 "sem matriz persistida o comportamento legado continua probando resources");
-            Assert.That(legacy.PromptsListRequests, Is.EqualTo(1),
+            Assert.That(promptsListRequests, Is.EqualTo(1),
                 "sem matriz persistida o comportamento legado continua probando prompts");
         });
     }
