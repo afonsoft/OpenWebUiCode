@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
@@ -765,16 +766,32 @@ public static class ChatRunEndpoints
                 run.Id, run.ChatId, run.UserId, run.Status, run.Model,
                 run.CreatedAt, run.StartedAt, run.CompletedAt, run.Error),
             events.Select(e => new RunAuditEvent(
-                e.Seq, e.Type, e.CreatedAt, ParseAuditPayload(e.PayloadJson)))
+                e.Seq, e.Type, e.CreatedAt, ParseAuditPayload(
+                    e.PayloadJson,
+                    redactDecisionMessage: isAdmin && run.UserId != user.Id
+                        && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType)))
                 .ToList()));
     }
 
     /// <summary>Converte payload persistido em JSON sem executar nem alterar conteúdo.</summary>
-    private static JsonElement ParseAuditPayload(string payloadJson)
+    private static JsonElement ParseAuditPayload(
+        string payloadJson, bool redactDecisionMessage = false)
     {
         try
         {
-            return JsonDocument.Parse(payloadJson).RootElement.Clone();
+            if (!redactDecisionMessage)
+            {
+                using var doc = JsonDocument.Parse(payloadJson);
+                return doc.RootElement.Clone();
+            }
+            var node = JsonNode.Parse(payloadJson);
+            if (node is JsonObject obj && obj.ContainsKey("message"))
+            {
+                obj["message"] = SecretScrubber.Redacted;
+            }
+            return node is null
+                ? JsonSerializer.SerializeToElement(payloadJson)
+                : JsonSerializer.SerializeToElement(node);
         }
         catch (JsonException)
         {

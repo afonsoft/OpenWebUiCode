@@ -804,7 +804,9 @@ ou digitadas diretamente:
   durável de uma run para o dono ou admin: metadata da run e eventos
   persistidos em ordem de sequência. O endpoint não captura conteúdo novo;
   ele retorna os payloads já existentes, que são mascarados contra secrets
-  quando persistidos.
+  quando persistidos. Para admin auditando run de outro usuário, o campo
+  answer-bearing `message` de `approval_decision` é exportado como
+  `[REDACTED_SECRET]`; o dono da run mantém a própria resposta.
 - A v1 não exporta logs via OTel nem entrega dashboards/alertas específicos de
   backend. OTLP/gRPC é o caminho suportado; collectors podem encaminhar para
   Jaeger, Tempo, Prometheus ou outro backend.

@@ -778,6 +778,9 @@ or typed directly:
   audit trail for one run to its owner or an admin: run metadata plus persisted
   events ordered by sequence. It does not capture new content; it returns the
   existing event payloads, which are already secret-scrubbed when persisted.
+  When an admin audits another user's run, the answer-bearing `message` field
+  of `approval_decision` is exported as `[REDACTED_SECRET]`; the run owner
+  keeps their own answer.
 - v1 does not export logs through OTel and does not ship backend-specific
   dashboards or alerts. OTLP/gRPC is the supported exporter path; collectors
   can forward to Jaeger, Tempo, Prometheus or another vendor-specific backend.
