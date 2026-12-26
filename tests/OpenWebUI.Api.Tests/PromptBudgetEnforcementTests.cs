@@ -573,6 +573,212 @@ public class PromptBudgetEnforcementTests
         });
     }
 
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-003/AC-03:
+    // anexo grande usa estimativa medida acima do floor conservador.
+    [Test]
+    public async Task Pipeline_AnexoGrande_UsaEstimativaMediaAcimaDoFloor()
+    {
+        await _config.SetAsync("context_window:fake:1:tokens", 128_000L);
+        _db.Files.Add(new FileEntry
+        {
+            Id = "large-file", UserId = Usuario.Id,
+            Filename = "nome-secreto-do-anexo.bin", Size = 96_000,
+        });
+        await _db.SaveChangesAsync();
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")],
+            FileIds: ["large-file"]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(32_000));
+            Assert.That(System.Text.Json.JsonSerializer.Serialize(diagnostics),
+                Does.Not.Contain("large-file").And.Not.Contain("nome-secreto-do-anexo.bin"));
+        });
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-003/AC-01:
+    // sem anexo não há pressão de mídia.
+    [Test]
+    public async Task Pipeline_SemAnexo_MidiaZero()
+    {
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.Zero);
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-002/AC-05:
+    // id duplicado entre request e mensagem conta uma única vez.
+    [Test]
+    public async Task Pipeline_AnexoDuplicado_ContaUmaVez()
+    {
+        _db.Files.Add(new FileEntry
+        {
+            Id = "dup-file", UserId = Usuario.Id, Size = 60_000,
+        });
+        await _db.SaveChangesAsync();
+        var request = new ChatCompletionRequest(
+            "fake:1",
+            [new ChatCompletionMessage("user", "oi", FileIds: ["dup-file"])],
+            FileIds: ["dup-file"]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(20_000));
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-001/AC-06:
+    // imagem inline usa a estimativa determinística de bytes decodificados.
+    [Test]
+    public async Task Pipeline_ImagemInline_UsaEstimativaDeterministica()
+    {
+        var request = new ChatCompletionRequest(
+            "fake:1",
+            [new ChatCompletionMessage("user", "img",
+                Images: [new ChatImageData("image/png", new string('a', 20_000))])]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(5_000));
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-001/RF-003/AC-07:
+    // floor zero não desativa a medição; metadata ausente usa fallback de conteúdo.
+    [Test]
+    public async Task Pipeline_ArquivoAusenteComFloorZero_UsaFallbackConteudo()
+    {
+        await _config.SetAsync("prompt_budget:media_reserve_tokens", 0);
+        var request = new ChatCompletionRequest(
+            "fake:1",
+            [new ChatCompletionMessage("user", new string('x', 4_000))],
+            FileIds: ["missing-file"]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(1_000));
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-001/RF-004 security:
+    // arquivo de outro usuário não vira oráculo de existência/tamanho.
+    [Test]
+    public async Task Pipeline_AnexoDeOutroUsuario_NaoMedeTamanho()
+    {
+        await _config.SetAsync("prompt_budget:media_reserve_tokens", 0);
+        _db.Files.Add(new FileEntry
+        {
+            Id = "foreign-file", UserId = "other-user", Size = 96_000,
+        });
+        await _db.SaveChangesAsync();
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")],
+            FileIds: ["foreign-file"]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(1));
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-001/RF-002 edge:
+    // id ausente duplicado na mesma mensagem usa fallback uma única vez.
+    [Test]
+    public async Task Pipeline_AnexoAusenteDuplicado_FallbackContaUmaVez()
+    {
+        await _config.SetAsync("prompt_budget:media_reserve_tokens", 0);
+        var request = new ChatCompletionRequest(
+            "fake:1",
+            [new ChatCompletionMessage("user", new string('x', 4_000),
+                FileIds: ["missing-file", "missing-file"])]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(1_000));
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-002 edge:
+    // sem mensagem de usuário, ids do request usam projeção só de estimativa.
+    [Test]
+    public async Task Pipeline_RequestFileIdsSemUsuario_ProjetaSomenteParaEstimativa()
+    {
+        _db.Files.Add(new FileEntry
+        {
+            Id = "orphan-file", UserId = Usuario.Id, Size = 60_000,
+        });
+        await _db.SaveChangesAsync();
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("assistant", "contexto")],
+            FileIds: ["orphan-file"]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(20_000));
+            Assert.That(effective.Messages.Count(m =>
+                m is { Role: "user", Content: "" }), Is.Zero);
+        });
+    }
+
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-003/AC-08:
+    // mesma entrada de anexo produz medição e composição determinísticas.
+    [Test]
+    public async Task Pipeline_AnexoRepetido_MedicaoDeterministica()
+    {
+        _db.Files.Add(new FileEntry
+        {
+            Id = "repeat-file", UserId = Usuario.Id, Size = 60_000,
+        });
+        await _db.SaveChangesAsync();
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")],
+            FileIds: ["repeat-file"]);
+        PromptCompositionDiagnostics? firstDiagnostics = null;
+        PromptCompositionDiagnostics? secondDiagnostics = null;
+
+        var first = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => firstDiagnostics = d);
+        var second = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => secondDiagnostics = d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstDiagnostics!.BudgetMediaTokens, Is.EqualTo(20_000));
+            Assert.That(secondDiagnostics!.BudgetMediaTokens, Is.EqualTo(20_000));
+            Assert.That(first.Messages.Select(m => $"{m.Role}:{m.Content}").ToArray(),
+                Is.EqualTo(second.Messages.Select(m => $"{m.Role}:{m.Content}").ToArray()));
+        });
+    }
+
     // Covers RF-001/AC-02: schema de tools reservado reduz o budget efetivo.
     [Test]
     public async Task Pipeline_ComToolSchema_ReservaSchemaReduzBudget()
