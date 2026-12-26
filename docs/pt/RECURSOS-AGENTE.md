@@ -290,7 +290,19 @@ Chaves de configuração runtime:
 | `prompt_budget:enabled` | `true` | `false` restaura composição sem enforcement mantendo diagnósticos shadow |
 | `prompt_budget:max_share_percent` | `25` | percentual máximo da janela do modelo atribuível ao system prompt, limitado a `5..75` |
 | `prompt_budget:conversation_reserve_tokens` | `4096` | reserva de histórico/conversa protegida do crescimento do system prompt, limitada a `1024..32768` |
-| `prompt_budget:media_reserve_tokens` | `4096` | reserva de mídia usada quando há anexos de arquivo/imagem, limitada a `0..32768` |
+| `prompt_budget:media_reserve_tokens` | `4096` | piso mínimo de reserva de mídia usado quando há anexos de arquivo/imagem, limitado a `0..32768` |
+
+Quando há anexos, a pressão de mídia é o maior valor entre esse piso
+configurado e uma estimativa estrutural determinística. Imagens inline
+contribuem pela estimativa de bytes decodificados de base64, ids distintos de
+arquivo contribuem pela metadata persistida de tamanho, registros ausentes
+usam o fallback existente baseado no tamanho do conteúdo, e bytes viram tokens
+por `ceil(bytes / 3)`. FileIds no nível do request são contados como pertencentes
+à última mensagem do usuário apenas para essa medição. Configurar o piso como
+zero desativa o piso, mas não a pressão medida. Isso continua uma estimativa
+determinística conservadora, não precificação exata de imagem/documento por
+provider, e a medição nunca copia bytes de anexos, texto de arquivos, nomes de
+arquivos ou payloads binários para diagnósticos.
 
 As decisões de alocação são materializadas sem reordenar os tiers de cache:
 seções estáticas permanecem no prefixo cacheável e seções dinâmicas no sufixo.

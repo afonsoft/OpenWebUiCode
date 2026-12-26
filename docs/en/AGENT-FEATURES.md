@@ -288,7 +288,18 @@ Runtime config keys:
 | `prompt_budget:enabled` | `true` | `false` restores non-enforcing composition while keeping shadow diagnostics |
 | `prompt_budget:max_share_percent` | `25` | maximum percentage of the model window assignable to the system prompt, clamped to `5..75` |
 | `prompt_budget:conversation_reserve_tokens` | `4096` | history/conversation reserve protected from system-prompt growth, clamped to `1024..32768` |
-| `prompt_budget:media_reserve_tokens` | `4096` | media reserve used when file/image attachments are present, clamped to `0..32768` |
+| `prompt_budget:media_reserve_tokens` | `4096` | minimum media-reserve floor used when file/image attachments are present, clamped to `0..32768` |
+
+When attachments are present, media pressure is the larger of that configured
+floor and a deterministic structural estimate. Inline images contribute their
+base64-decoded byte estimate, distinct file ids contribute persisted file-size
+metadata, missing file records use the existing content-length fallback, and
+bytes convert to tokens as `ceil(bytes / 3)`. Request-level file ids are
+counted as owned by the last user message only for this measurement. Setting
+the floor to zero disables the floor but not measured pressure. This remains a
+conservative deterministic estimate, not provider-exact image/document
+pricing, and measurement never copies attachment bytes, file text, filenames,
+or binary payloads into diagnostics.
 
 Allocation decisions are materialized without reordering cache tiers: static
 sections remain the cacheable prefix and dynamic sections remain the suffix.

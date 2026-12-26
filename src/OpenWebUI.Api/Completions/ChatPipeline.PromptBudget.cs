@@ -1,3 +1,4 @@
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Services;
 using OpenWebUI.Infrastructure.SystemPrompt;
@@ -213,12 +214,17 @@ public static partial class ChatPipeline
         var hasMedia = pctx.Request.FileIds is { Count: > 0 }
             || pctx.Request.Messages.Any(m =>
                 m.FileIds is { Count: > 0 } || m.Images is { Count: > 0 });
-        var mediaReserve = hasMedia
+        var mediaFloor = hasMedia
             ? Math.Clamp(await deps.Config.GetAsync(
                 "prompt_budget:media_reserve_tokens",
                 SystemPromptBudgetCalculator.DefaultMediaReserveTokens, pctx.Ct),
                 0, 32_768)
             : 0;
+        var measuredMedia = hasMedia
+            ? await ContextCompactionService.EstimateWindowMediaTokensAsync(
+                deps.Db, MediaMeasurementMessages(pctx.Request), pctx.Ct)
+            : 0;
+        var mediaReserve = Math.Max(mediaFloor, measuredMedia);
         var toolSchemaTokens = pctx.Request.Tools is { } tools
             ? ContextTokens.Estimate(tools.Sum(tool => tool.GetRawText().Length))
             : (int?)null;
@@ -255,6 +261,32 @@ public static partial class ChatPipeline
             plan.SafetyMarginTokens,
             conversationReserve,
             share);
+    }
+
+    /// <summary>Projeta FileIds do request no dono lógico só para medição,
+    /// sem mutar nem emitir essas mensagens.</summary>
+    private static IReadOnlyList<ChatCompletionMessage> MediaMeasurementMessages(
+        ChatCompletionRequest request)
+    {
+        if (request.FileIds is not { Count: > 0 } requestIds)
+        {
+            return request.Messages;
+        }
+        var messages = request.Messages.ToList();
+        var distinctRequestIds = requestIds
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var lastUser = messages.FindLastIndex(m => m.Role == "user");
+        if (lastUser < 0)
+        {
+            messages.Add(new ChatCompletionMessage(
+                "user", "", FileIds: distinctRequestIds));
+            return messages;
+        }
+        var merged = (messages[lastUser].FileIds ?? [])
+            .Concat(distinctRequestIds)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        messages[lastUser] = messages[lastUser] with { FileIds = merged };
+        return messages;
     }
 
     /// <summary>Avalia o budget e emite só telemetria agregada, sem copiar conteúdo.</summary>

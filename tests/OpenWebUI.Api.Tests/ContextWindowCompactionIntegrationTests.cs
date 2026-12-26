@@ -86,6 +86,28 @@ public sealed class ContextWindowCompactionIntegrationTests
         Assert.That(tokens, Is.EqualTo(50));
     }
 
+    // Covers SPEC-20261226-media-aware-prompt-reserve edge: conversão de
+    // arquivo muito grande satura em int.MaxValue sem copiar conteúdo.
+    [Test]
+    public async Task EstimativaMidia_ArquivoMuitoGrande_SaturateIntMax()
+    {
+        await using var db = NewDb();
+        db.Files.Add(new OpenWebUI.Domain.FileEntry
+        {
+            Id = "huge-file", UserId = "u1", Size = long.MaxValue - 2,
+        });
+        await db.SaveChangesAsync();
+        var history = new List<ChatCompletionMessage>
+        {
+            new("user", "arquivo", FileIds: ["huge-file"]),
+        };
+
+        var tokens = await ContextCompactionService.EstimateWindowMediaTokensAsync(
+            db, history, TestContext.CurrentContext.CancellationToken);
+
+        Assert.That(tokens, Is.EqualTo(int.MaxValue));
+    }
+
     // Covers RF-004/RF-005/AC-03: budget efetivo reduz o limiar legado e o
     // resultado carrega causas estruturais de pressão.
     [Test]
