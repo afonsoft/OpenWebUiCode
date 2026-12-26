@@ -143,7 +143,7 @@ Not applicable. No endpoint, migration, environment variable or provider wire co
 - [x] **T3 — Estimator sharing:** extract/reuse the deterministic estimator with minimal production changes.
 - [x] **T4 — Budget integration:** wire floor-plus-measured media pressure into prompt-budget input and composition diagnostics.
 - [x] **T5 — Documentation:** update pt-BR/en-US operator docs.
-- [ ] **T6 — Verification:** run focused tests, broad affected regression, Release build, docs/client/spec guards; fix regressions.
+- [x] **T6 — Verification:** run focused tests, broad affected regression, Release build, docs/client/spec guards; fix regressions.
 - [ ] **T7 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
@@ -164,7 +164,7 @@ Not applicable. No endpoint, migration, environment variable or provider wire co
 - [x] All requirements (section 4) implemented.
 - [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
 - [x] Edge cases handled.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
 - [x] Guardrails in section 8 respected.
 - [x] Logs/telemetry contain no PII/tokens/secrets/prompt bodies/attachment bytes.
 - [x] pt-BR and en-US documentation are updated consistently.
