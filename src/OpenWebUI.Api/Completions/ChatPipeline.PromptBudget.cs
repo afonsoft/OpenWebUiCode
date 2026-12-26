@@ -222,7 +222,8 @@ public static partial class ChatPipeline
             : 0;
         var measuredMedia = hasMedia
             ? await ContextCompactionService.EstimateWindowMediaTokensAsync(
-                deps.Db, MediaMeasurementMessages(pctx.Request), pctx.Ct)
+                deps.Db, MediaMeasurementMessages(pctx.Request),
+                pctx.User.Id, pctx.Ct)
             : 0;
         var mediaReserve = Math.Max(mediaFloor, measuredMedia);
         var toolSchemaTokens = pctx.Request.Tools is { } tools

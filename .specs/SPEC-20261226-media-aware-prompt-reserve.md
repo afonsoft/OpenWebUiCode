@@ -81,6 +81,7 @@ docs/pt/RECURSOS-AGENTE.md
 - **Rules:**
   - Inline image base64 payload contributes the existing decoded-byte estimate (`base64 length × 3/4`) before byte→token conversion.
   - Distinct `FileIds` resolve file sizes from `FileEntry.Size` in one EF query; missing file records keep the existing fallback based on the owning message content length.
+  - Prompt-budget measurement scopes file metadata to the requesting user; unowned ids follow the same missing-record fallback as unknown ids and must not become cross-user existence/size oracles.
   - Byte→token conversion remains deterministic `ceil(bytes / 3)` and never copies content.
   - The existing compaction instance behavior remains compatible.
 
@@ -108,6 +109,7 @@ docs/pt/RECURSOS-AGENTE.md
 - **Description:** Operators must understand that media budget pressure is deterministic and content-free.
 - **Rules:**
   - Diagnostics/manifests continue exposing numeric `MediaTokens` and no filenames, file text, binary payload, URLs or secrets.
+  - Numeric pressure must not reveal whether a file id exists under another user's ownership.
   - English and Portuguese docs explain the floor-plus-measured-estimate behavior and its non-provider-exact boundary.
 
 ## 5. API Contract (if applicable)

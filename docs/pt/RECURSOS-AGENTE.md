@@ -298,7 +298,10 @@ contribuem pela estimativa de bytes decodificados de base64, ids distintos de
 arquivo contribuem pela metadata persistida de tamanho, registros ausentes
 usam o fallback existente baseado no tamanho do conteúdo, e bytes viram tokens
 por `ceil(bytes / 3)`. FileIds no nível do request são contados como pertencentes
-à última mensagem do usuário apenas para essa medição. Configurar o piso como
+à última mensagem do usuário apenas para essa medição. Metadata de arquivo só
+é medida quando o arquivo pertence ao usuário do request; um id de outro dono
+segue o mesmo fallback de registro ausente que um id desconhecido, sem virar
+oráculo cross-user de existência ou tamanho. Configurar o piso como
 zero desativa o piso, mas não a pressão medida. Isso continua uma estimativa
 determinística conservadora, não precificação exata de imagem/documento por
 provider, e a medição nunca copia bytes de anexos, texto de arquivos, nomes de

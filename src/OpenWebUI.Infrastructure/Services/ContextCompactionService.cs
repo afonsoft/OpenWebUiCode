@@ -613,7 +613,7 @@ public sealed class ContextCompactionService(
         try
         {
             var mediaBytes = HasAttachments(history)
-                ? await AttachmentBytesAsync(db, history, ct)
+                ? await AttachmentBytesAsync(db, history, null, ct)
                 : 0L;
             var t = await ScaledThresholdsAsync(
                 tailScale, model, ct, windowMeasurement, mediaBytes);
@@ -662,12 +662,20 @@ public sealed class ContextCompactionService(
 
     /// <summary>Estimativa estática reutilizável da mesma janela, sem copiar
     /// conteúdo nem expor metadata além de números.</summary>
+    public static Task<int> EstimateWindowMediaTokensAsync(
+        AppDbContext db, IReadOnlyList<ChatCompletionMessage> history,
+        CancellationToken ct) =>
+        EstimateWindowMediaTokensAsync(db, history, ownerUserId: null, ct);
+
+    /// <summary>Estimativa estática com escopo opcional de dono: quando
+    /// <paramref name="ownerUserId"/> é informado, metadata de arquivo de
+    /// outro usuário não é medida nem vira oráculo de existência/tamanho.</summary>
     public static async Task<int> EstimateWindowMediaTokensAsync(
         AppDbContext db, IReadOnlyList<ChatCompletionMessage> history,
-        CancellationToken ct)
+        string? ownerUserId, CancellationToken ct)
     {
         var bytes = HasAttachments(history)
-            ? await AttachmentBytesAsync(db, history, ct)
+            ? await AttachmentBytesAsync(db, history, ownerUserId, ct)
             : 0L;
         return MediaBytesToTokens(bytes);
     }
@@ -1102,7 +1110,7 @@ public sealed class ContextCompactionService(
             // abaixo do spawn-ratio (Claude: "accumulated images and
             // attachments pushed the request over the limit").
             var attachBytes = HasAttachments(history)
-                ? await AttachmentBytesAsync(db, history, ct)
+                ? await AttachmentBytesAsync(db, history, null, ct)
                 : 0L;
             var t = await ThresholdsAsync(
                 model, ct, windowMeasurement, attachBytes);
@@ -1159,15 +1167,20 @@ public sealed class ContextCompactionService(
     /// </summary>
     private static async Task<long> AttachmentBytesAsync(
         AppDbContext db, IReadOnlyList<ChatCompletionMessage> history,
-        CancellationToken ct)
+        string? ownerUserId, CancellationToken ct)
     {
         var (bytes, fileIds) = CollectAttachmentInfo(history);
         if (fileIds is null || fileIds.Count == 0)
         {
             return bytes;
         }
-        var found = await db.Files.AsNoTracking()
-            .Where(f => fileIds.Contains(f.Id))
+        var files = db.Files.AsNoTracking()
+            .Where(f => fileIds.Contains(f.Id));
+        if (ownerUserId is not null)
+        {
+            files = files.Where(f => f.UserId == ownerUserId);
+        }
+        var found = await files
             .Select(f => new { f.Id, f.Size })
             .ToListAsync(ct);
         var foundIds = new HashSet<string>(StringComparer.Ordinal);
@@ -1355,7 +1368,7 @@ public sealed class ContextCompactionService(
             return messages;
         }
         var attachBytes = HasAttachments(messages)
-            ? await AttachmentBytesAsync(db, messages, ct)
+            ? await AttachmentBytesAsync(db, messages, null, ct)
             : 0L;
         var t = await ThresholdsAsync(
             model, ct, windowMeasurement, attachBytes);
@@ -1401,7 +1414,7 @@ public sealed class ContextCompactionService(
         try
         {
             var attachBytes = HasAttachments(history)
-                ? await AttachmentBytesAsync(db, history, ct)
+                ? await AttachmentBytesAsync(db, history, null, ct)
                 : 0L;
             var t = await ThresholdsAsync(
                 model, ct, windowMeasurement, attachBytes);

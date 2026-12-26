@@ -678,6 +678,29 @@ public class PromptBudgetEnforcementTests
         Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(1_000));
     }
 
+    // Covers SPEC-20261226-media-aware-prompt-reserve RF-001/RF-004 security:
+    // arquivo de outro usuário não vira oráculo de existência/tamanho.
+    [Test]
+    public async Task Pipeline_AnexoDeOutroUsuario_NaoMedeTamanho()
+    {
+        await _config.SetAsync("prompt_budget:media_reserve_tokens", 0);
+        _db.Files.Add(new FileEntry
+        {
+            Id = "foreign-file", UserId = "other-user", Size = 96_000,
+        });
+        await _db.SaveChangesAsync();
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")],
+            FileIds: ["foreign-file"]);
+        PromptCompositionDiagnostics? diagnostics = null;
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario, Deps(), CancellationToken.None,
+            compositionDiagnostics: d => diagnostics = d);
+
+        Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(1));
+    }
+
     // Covers SPEC-20261226-media-aware-prompt-reserve RF-001/RF-002 edge:
     // id ausente duplicado na mesma mensagem usa fallback uma única vez.
     [Test]

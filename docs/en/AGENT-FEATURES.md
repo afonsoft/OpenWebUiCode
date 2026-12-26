@@ -295,7 +295,10 @@ floor and a deterministic structural estimate. Inline images contribute their
 base64-decoded byte estimate, distinct file ids contribute persisted file-size
 metadata, missing file records use the existing content-length fallback, and
 bytes convert to tokens as `ceil(bytes / 3)`. Request-level file ids are
-counted as owned by the last user message only for this measurement. Setting
+counted as owned by the last user message only for this measurement. File
+metadata is measured only when the file belongs to the requesting user; an
+unowned id follows the same missing-record fallback as an unknown id, so it
+cannot act as a cross-user existence or size oracle. Setting
 the floor to zero disables the floor but not measured pressure. This remains a
 conservative deterministic estimate, not provider-exact image/document
 pricing, and measurement never copies attachment bytes, file text, filenames,
