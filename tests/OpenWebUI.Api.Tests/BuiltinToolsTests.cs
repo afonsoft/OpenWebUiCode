@@ -93,6 +93,13 @@ public class BuiltinToolsTests
     private static JsonElement Args(string json) =>
         JsonDocument.Parse(json).RootElement;
 
+    // Extrai metadata estrutural da matriz sem vazar conteúdo do transcript.
+    private static JsonElement SubagentIsolationOf(ChatRun run)
+    {
+        using var doc = JsonDocument.Parse(run.MetaJson!);
+        return doc.RootElement.GetProperty("subagentIsolation").Clone();
+    }
+
     // ---------------- Classifier ----------------
 
     [Test]
@@ -3697,6 +3704,20 @@ public class BuiltinToolsTests
             Assert.That(joined, Does.Not.Contain("TOOL-OUT-SEGREDO"));
             Assert.That(joined, Does.Contain("continue o trabalho"));
         });
+        var iso = SubagentIsolationOf(filha);
+        Assert.Multiple(() =>
+        {
+            Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fork"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("filtered-parent-transcript"));
+            Assert.That(iso.GetProperty("filtersInheritedToolOutput").GetBoolean(), Is.True);
+            Assert.That(iso.GetProperty("depthCeiling").GetInt32(), Is.EqualTo(3));
+            Assert.That(iso.GetProperty("toolPermissionEnvelope").GetString(),
+                Is.EqualTo("parent-intersection-agent-allowlist"));
+            Assert.That(iso.GetProperty("teamSharedState").GetString(), Is.EqualTo("none"));
+            Assert.That(iso.GetRawText(), Does.Not.Contain("PEDIDO-INICIAL"));
+            Assert.That(iso.GetRawText(), Does.Not.Contain("continue o trabalho"));
+        });
         // O kv marca o filho como fork (RF-003).
         using var scope = _provider.CreateScope();
         var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
@@ -3719,10 +3740,15 @@ public class BuiltinToolsTests
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        var iso = SubagentIsolationOf(filha);
         Assert.Multiple(() =>
         {
             Assert.That(req.Messages, Has.Count.EqualTo(1));
             Assert.That(req.Messages[0].Content, Is.EqualTo("x"));
+            Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fresh"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("explicit-only"));
+            Assert.That(iso.GetProperty("filtersInheritedToolOutput").GetBoolean(), Is.False);
         });
     }
 
@@ -3793,7 +3819,34 @@ public class BuiltinToolsTests
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.That(req.Messages.Any(m => m.Content.Contains("[fork of")), Is.True);
+        var iso = SubagentIsolationOf(filha);
+        Assert.Multiple(() =>
+        {
+            Assert.That(req.Messages.Any(m => m.Content.Contains("[fork of")), Is.True);
+            Assert.That(iso.GetProperty("kind").GetString(),
+                Is.EqualTo("fork-background"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("filtered-parent-transcript"));
+            Assert.That(iso.GetProperty("backgroundPermissionConstraints").GetBoolean(),
+                Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_ExtComFork_MantemDenialExistente()
+    {
+        // Covers RF-002/AC-08: ext:* continua explicit-serialized-only —
+        // fork não cria herança escondida nem run filha local.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"agent":"ext:claude","prompt":"x","subagent_type":"fork","wait":false}"""),
+            Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("não se aplica a agentes ext"));
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
     }
 
     // RF-001: subagent_type inválido → erro claro, sem enfileirar.
@@ -3849,12 +3902,19 @@ public class BuiltinToolsTests
         using var db = NewDb();
         var root = db.Chats.Find("c1")!;
         var child = db.Chats.Single(c => c.ParentChatId == "c1");
+        var childRun = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        var iso = SubagentIsolationOf(childRun);
         Assert.Multiple(() =>
         {
             Assert.That(root.TeamId, Is.EqualTo("c1"));
             Assert.That(root.TeamRole, Is.EqualTo("leader"));
             Assert.That(child.TeamId, Is.EqualTo("c1"));
             Assert.That(child.TeamRole, Is.EqualTo("member"));
+            Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fresh"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("explicit-only"));
+            Assert.That(iso.GetProperty("teamSharedState").GetString(),
+                Is.EqualTo("explicit-task-inbox-roster"));
         });
     }
 
@@ -5785,6 +5845,16 @@ public class BuiltinToolsTests
         using var meta = JsonDocument.Parse(runs[1].MetaJson!);
         Assert.That(meta.RootElement.GetProperty("delegationOverrides")
             .GetProperty("requestedEffort").GetString(), Is.EqualTo("high"));
+        var firstIsolation = SubagentIsolationOf(runs[0]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstIsolation.GetProperty("kind").GetString(),
+                Is.EqualTo("persistent"));
+            Assert.That(firstIsolation.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("scoped-stable-memory"));
+            Assert.That(firstIsolation.GetProperty("stableScopedMemory").GetBoolean(),
+                Is.True);
+        });
     }
 
     [Test]
