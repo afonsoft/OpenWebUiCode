@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798305000-instruction-trust-precedence` |
 | Ticket | `roadmap phase 2 item #11 / spec-02 RF-007` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -165,7 +165,7 @@ Not applicable. No public API, endpoint, migration or environment variable chang
 - [x] **T4 — Contributor emission:** add failing pipeline tests for independent sections and deterministic ordering, implement `RepoBindingContributor` emission and `TruncateTail` metadata.
 - [x] **T5 — Documentation:** update pt-BR/en-US operator docs with precedence, caps and trust boundary.
 - [x] **T6 — Verification:** run focused tests, broad affected regression, Release build, docs/client/spec guards; fix regressions.
-- [ ] **T7 — Done + PR:** complete DoD, set implementation bookkeeping state appropriately, open the PR and merge only when green.
+- [x] **T7 — Done + PR:** complete DoD, set implementation bookkeeping state appropriately, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -185,12 +185,20 @@ Not applicable. No public API, endpoint, migration or environment variable chang
 - [x] All requirements (section 4) implemented.
 - [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
 - [x] Edge cases handled.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
-- [ ] Guardrails in section 8 respected.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Guardrails in section 8 respected.
 - [x] Logs/telemetry contain no PII/tokens/secrets/prompt bodies.
 - [x] pt-BR and en-US documentation are updated consistently.
 
 **Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+
+## Delivered
+
+Implemented in PR [#1108](https://github.com/afonsoft/OpenWebUiCode/pull/1108), squash-merged as `09db8ad97b516672a90b72eab553692f8e4e3788` (`feat: budget project instruction sections`). The first Qodana round found eight test-only findings; they were corrected in the same PR before merge, after which Qodana and Devin Review were clean.
+
+Local validation before the implementation PR: Release `--no-incremental` build clean with 0 warnings/0 errors; prompt/SkillDiscovery regression 301/301 green; focused instruction/budget regression 12/12 green; after the Qodana test-only cleanup, the affected focused regression remained green (10/10); documentation/client/SPEC guards green.
+
+Authoritative post-merge validation of integrated `main` commit `09db8ad97b516672a90b72eab553692f8e4e3788` completed with 26 checks passing, 0 failing and only the expected `PR test policy` skipped, including `Tests + Coverage Gate (NUnit)`, `Gate / CI`, `Coverage Baseline Ratchet`, Qodana, CodeQL, Trivy, SonarQube, secret scan, client validation, visual smoke, axe-core and real-provider chat E2E. Independent Devin Review/child review remained unavailable because prior attempts in this organization returned HTTP 402 trial/quota exhaustion; this is recorded as an availability limitation, not as a review pass.
 
 ## Open Questions / Pending Ambiguity
 
