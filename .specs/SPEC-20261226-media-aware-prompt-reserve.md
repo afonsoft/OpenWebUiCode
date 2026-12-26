@@ -68,6 +68,7 @@ The implementation should extract the existing instance estimator into a static/
 src/OpenWebUI.Infrastructure/Services/ContextCompactionService.cs
 src/OpenWebUI.Api/Completions/ChatPipeline.PromptBudget.cs
 tests/OpenWebUI.Api.Tests/PromptBudgetEnforcementTests.cs
+tests/OpenWebUI.Api.Tests/ContextWindowCompactionIntegrationTests.cs
 docs/en/AGENT-FEATURES.md
 docs/pt/RECURSOS-AGENTE.md
 ```

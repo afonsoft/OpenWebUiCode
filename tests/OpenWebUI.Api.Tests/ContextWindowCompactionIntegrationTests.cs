@@ -89,7 +89,7 @@ public sealed class ContextWindowCompactionIntegrationTests
     // Covers SPEC-20261226-media-aware-prompt-reserve edge: conversão de
     // arquivo muito grande satura em int.MaxValue sem copiar conteúdo.
     [Test]
-    public async Task EstimativaMidia_ArquivoMuitoGrande_SaturateIntMax()
+    public async Task EstimativaMidia_ArquivoMuitoGrande_SaturaEmIntMax()
     {
         await using var db = NewDb();
         db.Files.Add(new OpenWebUI.Domain.FileEntry
