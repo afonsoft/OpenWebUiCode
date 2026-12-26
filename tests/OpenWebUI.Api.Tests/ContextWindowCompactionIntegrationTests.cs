@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -92,7 +93,7 @@ public sealed class ContextWindowCompactionIntegrationTests
     public async Task EstimativaMidia_ArquivoMuitoGrande_SaturaEmIntMax()
     {
         await using var db = NewDb();
-        db.Files.Add(new OpenWebUI.Domain.FileEntry
+        db.Files.Add(new FileEntry
         {
             Id = "huge-file", UserId = "u1", Size = long.MaxValue - 2,
         });
