@@ -684,6 +684,17 @@ ou digitadas diretamente:
 - **Eventos duráveis de run** — eventos persistidos; **replay de checkpoint**
   reconstrói o estado do stream e **heartbeat ownership** permite que uma API
   reiniciada adote runs órfãs em vez de abandoná-las (`run-recovery`).
+- **Retomada de tools antes da execução** — a fronteira durável
+  `tool_execution_started` separa uma tool call apenas despachada de uma
+  execução real. Após restart, calls completas que não cruzaram essa fronteira
+  voltam pelo fluxo central de gates e executam antes do próximo round do
+  provider; calls já iniciadas, truncadas, legadas/incompletas ou gates com
+  resposta (`ask_user`/`plan_exit`) recebem o fallback seguro `interrupted`
+  e nunca são reexecutadas. A decisão durável mais recente
+  `approval_decision` é honrada para aprovações normais: aprovada segue sem
+  repetir a pergunta, negada bloqueia sem side effect e ausência de decisão
+  volta a perguntar. Os novos metadados ficam limitados a ids estruturais,
+  nome da tool e flags — sem argumentos, comandos, URLs, outputs ou secrets.
 - **Resiliência de provider** — retry com backoff em falhas transientes,
   continuação automática em `finish_reason=length` e recuperação de
   context-overflow (encolher e retentar) dentro do pipeline da run. O cap de

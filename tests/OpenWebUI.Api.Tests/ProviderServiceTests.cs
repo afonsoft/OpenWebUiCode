@@ -3083,6 +3083,113 @@ public class ProviderServiceTests
     }
 
     [Test]
+    public async Task RunToolLoop_ResumeComCallPreExecucao_ExecutaAntesDoProximoRound()
+    {
+        // SPEC-20261226-preexecution-tool-resume RF-003: a call recuperada
+        // entra no caminho normal de tools antes do próximo completion.
+        _routes["/chat/completions"] = (200, Sse("final"), 0);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+        var order = new List<string>();
+        var toolA = new FakeMutatingTool("tool_a", order);
+        var toolB = new FakeMutatingTool("tool_b", order);
+        var (executor, tools) = NewExecutorWith([toolA, toolB]);
+        const string toolCallsJson = "["
+            + "{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"tool_a\",\"arguments\":\"{}\"}},"
+            + "{\"id\":\"c2\",\"type\":\"function\",\"function\":{\"name\":\"tool_b\",\"arguments\":\"{}\"}}]";
+        var assistant = new ChatCompletionMessage(
+            "assistant", "", ToolCallsJson: toolCallsJson);
+        var resume = new RunLoopCheckpoint(
+            1,
+            [new ChatCompletionMessage("user", "oi"), assistant],
+            [assistant],
+            1, [], 0, 0, "",
+            PendingToolCalls:
+            [
+                new RecoveredToolCall("c1", "tool_a", "{}"),
+                new RecoveredToolCall("c2", "tool_b", "{}"),
+            ]);
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(
+                new ChatPipeline.ToolLoopCallbacks(), TestCtx(),
+                UserId: "u1", Log: NullLogger.Instance, Resume: resume));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(toolA.Calls, Is.EqualTo(1),
+                "primeira call pendente de pré-execução deve executar uma vez");
+            Assert.That(toolB.Calls, Is.EqualTo(1),
+                "segunda call pendente de pré-execução deve executar uma vez");
+            Assert.That(order, Is.EqualTo(new[] { "tool_a", "tool_b" }),
+                "calls recuperadas devem seguir a ordem original do provider");
+            Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
+            Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
+                Is.EqualTo(1), "depois da call recuperada só pode haver o completion seguinte");
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_ExecucaoReal_EmiteExecutionStartedAntesDaTool()
+    {
+        // SPEC-20261226-preexecution-tool-resume RF-001: a fronteira durável
+        // acontece uma vez por invocação, antes do side effect real.
+        _routes["/chat/completions"] = (200, SseCalls("minha_tool") + "__NEXT__" + Sse("final"), 0);
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("minha_tool"), 0), (200, Sse("final"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+        var tool = new FakeMutatingTool("minha_tool");
+        var (executor, tools) = NewExecutorWith([tool]);
+        var started = new List<string?>();
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(
+                new ChatPipeline.ToolLoopCallbacks(
+                    OnExecutionStartedAsync: (call, _) =>
+                    {
+                        started.Add(call.InvocationId);
+                        return Task.CompletedTask;
+                    }),
+                TestCtx(), UserId: "u1", Log: NullLogger.Instance));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tool.Calls, Is.EqualTo(1));
+            Assert.That(started, Has.Count.EqualTo(1));
+            Assert.That(started[0], Does.StartWith("inv-"));
+            Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
+        });
+    }
+
+    [Test]
+    public async Task RunToolLoop_FalhaExecutionStarted_NaoExecutaTool()
+    {
+        // SPEC-20261226-preexecution-tool-resume RF-001: a fronteira é
+        // obrigatória; se ela não persistiu, o side effect não pode começar.
+        _routeQueues["/chat/completions"] = new(
+            [(200, SseCalls("minha_tool"), 0), (200, Sse("final"), 0)]);
+        await SetConnectionsAsync([], [_mockUrl], ["k"]);
+        var tool = new FakeMutatingTool("minha_tool");
+        var (executor, tools) = NewExecutorWith([tool]);
+
+        var outcome = await ChatPipeline.RunToolLoopAsync(
+            ToolReq(), tools, executor, NewService(), default,
+            new ChatPipeline.ToolLoopOptions(
+                new ChatPipeline.ToolLoopCallbacks(
+                    OnExecutionStartedAsync: (_, _) =>
+                        throw new InvalidOperationException("falha de persistência")),
+                TestCtx(), UserId: "u1", Log: NullLogger.Instance));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tool.Calls, Is.Zero,
+                "side effect não pode começar sem fronteira durável");
+            Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
+        });
+    }
+
+    [Test]
     public void ChatPipeline_CanonicalizeToolInvocationId_PreservaValidoESubstituiInvalido()
     {
         // Covers SPEC-20261224-tool-invocation-identity edge cases.
@@ -3338,7 +3445,8 @@ public class ProviderServiceTests
         }
     }
 
-    private sealed class FakeMutatingTool(string name) : IBuiltinChatTool
+    private sealed class FakeMutatingTool(
+        string name, List<string>? order = null) : IBuiltinChatTool
     {
         public string Name => name;
         public string Description => "fake write";
@@ -3349,6 +3457,7 @@ public class ProviderServiceTests
             JsonElement args, BuiltinToolContext context, CancellationToken ct)
         {
             Calls++;
+            order?.Add(name);
             return Task.FromResult(new BuiltinToolResult($"mut-{name}"));
         }
     }
@@ -3986,7 +4095,7 @@ public class ProviderServiceTests
             Assert.That(published, Has.Count.EqualTo(3));
             Assert.That(published.Select(p =>
                 p!.Value.GetProperty("runtime").GetProperty("tool").GetString()),
-                Is.EqualTo(new[] { "builtin_t1", "builtin_t2", "builtin_t3" }));
+                Is.EqualTo((string[])["builtin_t1", "builtin_t2", "builtin_t3"]));
             Assert.That(published.Select(p =>
                 p!.Value.GetProperty("errorCode").GetString()),
                 Is.All.EqualTo("tool_cancelled"));

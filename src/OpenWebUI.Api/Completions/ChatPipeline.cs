@@ -492,9 +492,15 @@ public static partial class ChatPipeline
     /// antes de injetar a continuação ou de falhar com output-limit;
     /// o payload é apenas metadata, nunca conteúdo do modelo.
     /// </param>
+    /// <param name="OnExecutionStartedAsync">
+    /// Fronteira imediatamente anterior à execução real da tool
+    /// (SPEC-20261226-preexecution-tool-resume RF-001): usada pelo
+    /// executor para persistir metadata estrutural antes de side effects.
+    /// </param>
     public sealed record ToolLoopCallbacks(
         Func<string, string?, CancellationToken, Task>? OnPhaseAsync = null,
         Func<ProviderToolCall, CancellationToken, Task>? OnCallAsync = null,
+        Func<ProviderToolCall, CancellationToken, Task>? OnExecutionStartedAsync = null,
         Func<ProviderToolCall, CancellationToken, Task<ToolGateDecision>>? GateAsync = null,
         Func<ProviderToolCall, string, JsonElement?, bool, CancellationToken, Task>? OnResultAsync = null,
         Func<string, CancellationToken, Task>? OnDeltaAsync = null,
@@ -654,6 +660,22 @@ public static partial class ChatPipeline
         // janela, o tail de tools e os contadores vêm do estado reconstruído
         // — o turno entra direto no round indicado pelo planner.
         var state = BuildLoopState(effective, resume);
+        if (resume?.PendingToolCalls is { Count: > 0 } pendingToolCalls)
+        {
+            var recoveredCalls = pendingToolCalls
+                .Select(call => new ProviderToolCall(
+                    call.Id, call.Name, call.ArgumentsJson))
+                .ToArray();
+            await RunToolCallsAsync(
+                new ToolCallLoopCtx(state, tools, toolExecutor,
+                    builtinContext, maxParallelTools, callbacks, log,
+                    options?.ToolProgressInterval,
+                    options?.UnifiedToolResultEnvelope == true),
+                recoveredCalls, ct);
+            await InjectLintDiagnosticsAsync(
+                state, builtinContext, callbacks, log, ct);
+            state.Round++;
+        }
 
         // SPEC-20261016-provider-resilience: retry com backoff nas chamadas
         // de completion (RF-001/005), continuação em finish=length (RF-003,
@@ -1630,6 +1652,31 @@ public static partial class ChatPipeline
                     InvocationId = call.InvocationId,
                     ProviderCallId = call.Id,
                 };
+            if (ctx.Callbacks?.OnExecutionStartedAsync is not null)
+            {
+                try
+                {
+                    await ctx.Callbacks.OnExecutionStartedAsync(call, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return CancelledToolOutcome();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log?.LogWarning(ex,
+                        "Tool {Name} ({Id}) bloqueada: fronteira de execução não persistiu.",
+                        call.Name, call.Id);
+                    return new ToolExecutionOutcome(
+                        "Erro: execução não iniciada porque a fronteira durável não persistiu.",
+                        Result: JsonSerializer.SerializeToElement(new
+                        {
+                            errorCode = "tool_execution_start_unpersisted",
+                            errorRetryable = true,
+                        }),
+                        OutputTruncated: false);
+                }
+            }
             for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 try

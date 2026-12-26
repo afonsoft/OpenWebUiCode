@@ -665,9 +665,17 @@ or typed directly:
 
 ## 17. Run durability, resilience & throughput
 
-- **Durable run events** — run events are persisted; **checkpoint replay**
-  rebuilds stream state and **heartbeat ownership** lets a restarted API
-  adopt orphan runs instead of abandoning them (`run-recovery`).
+- **Pre-execution tool resume** — the durable `tool_execution_started`
+  boundary separates a merely dispatched tool call from real execution. After
+  a restart, complete calls that never crossed that boundary return through
+  the central gate flow and execute before the next provider round; calls
+  already started, truncated, legacy/incomplete or answer-bearing gates
+  (`ask_user`/`plan_exit`) receive the safe `interrupted` fallback and are
+  never re-executed. The latest durable `approval_decision` is honored for
+  normal approvals: approved continues without repeating the prompt, denied
+  blocks without side effects, and a missing decision asks again. New
+  metadata is limited to structural ids, tool names and flags — never
+  arguments, commands, URLs, outputs or secrets.
 - **Provider resilience** — retry with backoff on transient failures,
   automatic continuation on `finish_reason=length`, and context-overflow
   recovery (shrink-and-retry) inside the run pipeline. The consecutive

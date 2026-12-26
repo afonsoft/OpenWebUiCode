@@ -9,10 +9,10 @@ namespace OpenWebUI.Infrastructure.Services;
 /// (SPEC-20261016-run-recovery RF-003/004): o último <c>snapshot</c> é a
 /// base; eventos posteriores são re-aplicados (<c>step_finished</c> abre o
 /// conjunto de calls do round, <c>messages_added</c> repõe mensagens,
-/// <c>tool_result</c> repõe resultados) e toda call que ficou sem
-/// <c>tool_result</c> recebe um resultado sintético
-/// <c>interrupted/server restarted</c> — ferramentas potencialmente
-/// mutáveis nunca são re-executadas.
+/// <c>tool_result</c> repõe resultados). Calls completas que não cruzaram
+/// a fronteira <c>tool_execution_started</c> voltam como pendentes de
+/// pré-execução; calls iniciadas/legadas/incompletas recebem resultado
+/// sintético <c>interrupted/server restarted</c> e nunca são re-executadas.
 /// </summary>
 public static class RunRecoveryPlanner
 {
@@ -36,7 +36,8 @@ public static class RunRecoveryPlanner
 
     private sealed record StepFinishedPayload(
         int Round,
-        List<string>? Calls);
+        List<string>? Calls,
+        List<JsonElement>? CallDetails = null);
 
     private sealed record MessagesAddedPayload(
         List<ChatCompletionMessage>? Messages,
@@ -73,22 +74,37 @@ public static class RunRecoveryPlanner
             ApplyEvent(ev, state);
         }
 
-        // RF-004: calls registradas pelo step_finished sem tool_result —
-        // nunca re-executar; fecha com resultado sintético interrupted.
-        var synthetics = state.PendingCalls
-            .Select(callId => new ChatCompletionMessage(
-                "tool", InterruptedToolResult, ToolCallId: callId))
+        var recovered = new List<RecoveredToolCall>();
+        var unfinished = new List<PendingToolCallState>();
+        foreach (var pending in state.PendingCalls)
+        {
+            if (!state.ExecutionBoundaryCompromised && IsRecoverable(pending))
+            {
+                recovered.Add(new RecoveredToolCall(
+                    pending.Id, pending.Name!, pending.ArgumentsJson!));
+            }
+            else
+            {
+                unfinished.Add(pending);
+            }
+        }
+
+        // RF-004: calls iniciadas, legadas ou sem metadata completa nunca
+        // são re-executadas; fecha com resultado sintético interrupted.
+        var synthetics = unfinished
+            .Select(pending => new ChatCompletionMessage(
+                "tool", InterruptedToolResult, ToolCallId: pending.Id))
             .ToList();
         state.Messages.AddRange(synthetics);
         state.ToolMessages.AddRange(synthetics);
 
         // Snapshot do topo do round R captura o estado pré-round: se o
         // completion de R terminou (step_finished), as mensagens já foram
-        // re-aplicadas e o loop entra no round seguinte ao último
-        // step_finished; se não, o texto parcial é descartado e o round do
-        // snapshot refaz o call ao modelo.
+        // re-aplicadas. Com calls pré-execução recuperáveis, o loop entra
+        // no próprio round para completá-las antes do próximo completion;
+        // sem elas, segue no round seguinte ao último step_finished.
         var resumeRound = state.LastFinishedRound is { } finishedRound
-            ? finishedRound + 1
+            ? recovered.Count > 0 ? finishedRound : finishedRound + 1
             : Math.Max(baseState.Round, 0);
 
         return new RunResumePlan(
@@ -102,8 +118,26 @@ public static class RunRecoveryPlanner
             baseState.ContinuedAnswer ?? string.Empty,
             synthetics.Count,
             lastSeq,
-            baseState.PendingTodos);
+            baseState.PendingTodos,
+            recovered);
     }
+
+    private static bool IsRecoverable(PendingToolCallState pending) =>
+        pending is
+        {
+            ExecutionStarted: false,
+            Unrecoverable: false,
+            OutputTruncated: false,
+            Name: { Length: > 0 } name,
+            ArgumentsJson: not null,
+        }
+        && !IsAnswerBearingGate(name);
+
+    /// <summary>ask_user/plan_exit carregam a decisão como output semântico;
+    /// sem a mensagem durável da resposta não são reconstruíveis nesta fatia.</summary>
+    private static bool IsAnswerBearingGate(string name) =>
+        name.Contains("ask_user", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("plan_exit", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Estado mutável acumulado pelo replay pós-snapshot.</summary>
     private sealed class ReplayState(SnapshotPayload baseState)
@@ -112,8 +146,22 @@ public static class RunRecoveryPlanner
             baseState.Messages!.ToList();
         public List<ChatCompletionMessage> ToolMessages { get; } =
             (baseState.ToolMessages ?? []).ToList();
-        public List<string> PendingCalls { get; } = [];
+        public List<PendingToolCallState> PendingCalls { get; } = [];
+        public HashSet<string> StartedCallIds { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> ResultCallIds { get; } = new(StringComparer.Ordinal);
+        public bool ExecutionBoundaryCompromised { get; set; }
         public int? LastFinishedRound { get; set; }
+    }
+
+    private sealed class PendingToolCallState(string id, bool? outputTruncated)
+    {
+        public string Id { get; } = id;
+        public bool? OutputTruncated { get; } = outputTruncated;
+        public string? Name { get; set; }
+        public string? ArgumentsJson { get; set; }
+        public int MetadataMentions { get; set; }
+        public bool ExecutionStarted { get; set; }
+        public bool Unrecoverable { get; set; }
     }
 
     /// <summary>Aplica um evento pós-snapshot ao estado do replay.</summary>
@@ -125,7 +173,7 @@ public static class RunRecoveryPlanner
                 if (TryRead<StepFinishedPayload>(ev.PayloadJson) is { } finished)
                 {
                     state.LastFinishedRound = finished.Round;
-                    state.PendingCalls.AddRange(finished.Calls ?? []);
+                    ApplyStepFinished(finished, state);
                 }
                 break;
             case RunEventWriter.Types.MessagesAdded:
@@ -133,19 +181,186 @@ public static class RunRecoveryPlanner
                 {
                     state.Messages.AddRange(added.Messages ?? []);
                     state.ToolMessages.AddRange(added.ToolMessages ?? []);
+                    ApplyToolCallMetadata(added.Messages ?? [], state);
+                }
+                break;
+            case RunEventWriter.Types.ToolExecutionStarted:
+                if (ReadCallId(ev.PayloadJson) is { } startedId)
+                {
+                    state.StartedCallIds.Add(startedId);
+                    foreach (var pending in state.PendingCalls.Where(
+                        p => p.Id == startedId))
+                    {
+                        pending.ExecutionStarted = true;
+                    }
+                }
+                else
+                {
+                    // Payload corrompido pode esconder a fronteira real de uma
+                    // call mutável; neste delta nenhuma recuperação é segura.
+                    state.ExecutionBoundaryCompromised = true;
                 }
                 break;
             case RunEventWriter.Types.ToolResult:
                 if (TryRead<ToolResultPayload>(ev.PayloadJson) is { CallId: { } callId } result)
                 {
+                    state.ResultCallIds.Add(callId);
                     var tool = new ChatCompletionMessage(
                         "tool", result.Output ?? string.Empty,
                         ToolCallId: callId);
                     state.Messages.Add(tool);
                     state.ToolMessages.Add(tool);
-                    state.PendingCalls.Remove(callId);
+                    state.PendingCalls.RemoveAll(p => p.Id == callId);
                 }
                 break;
+        }
+    }
+
+    private static void ApplyStepFinished(
+        StepFinishedPayload finished, ReplayState state)
+    {
+        var details = (finished.CallDetails ?? [])
+            .Select(ReadStepFinishedCall)
+            .Where(d => d.Id is { Length: > 0 })
+            .GroupBy(d => d.Id!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        var ids = new List<string>();
+        if (finished.Calls is { Count: > 0 })
+        {
+            ids.AddRange(finished.Calls.Where(id => !string.IsNullOrWhiteSpace(id)));
+        }
+        foreach (var id in ids)
+        {
+            if (state.ResultCallIds.Contains(id))
+            {
+                continue;
+            }
+            if (state.PendingCalls.Any(p => p.Id == id))
+            {
+                // Ids duplicados tornam a fronteira ambígua; conservadoramente
+                // cai no resultado sintético em vez de arriscar side effect.
+                state.PendingCalls.First(p => p.Id == id).Unrecoverable = true;
+                continue;
+            }
+            state.PendingCalls.Add(new PendingToolCallState(
+                id, details.TryGetValue(id, out var detail)
+                    ? detail.OutputTruncated
+                    : null)
+            {
+                ExecutionStarted = state.StartedCallIds.Contains(id),
+            });
+        }
+    }
+
+    private static (string? Id, bool? OutputTruncated) ReadStepFinishedCall(
+        JsonElement detail)
+    {
+        if (detail.ValueKind != JsonValueKind.Object)
+        {
+            return (null, null);
+        }
+        var id = detail.TryGetProperty("id", out var idElement)
+            && idElement.ValueKind == JsonValueKind.String
+                ? idElement.GetString()
+                : null;
+        bool? outputTruncated = detail.TryGetProperty("outputTruncated", out var truncatedElement)
+            && truncatedElement.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? truncatedElement.GetBoolean()
+                : null;
+        return (id, outputTruncated);
+    }
+
+    private static string? ReadCallId(string payloadJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("callId", out var idElement)
+                && idElement.ValueKind == JsonValueKind.String
+                    ? idElement.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void ApplyToolCallMetadata(
+        IReadOnlyList<ChatCompletionMessage> messages, ReplayState state)
+    {
+        if (state.PendingCalls.Count == 0)
+        {
+            return;
+        }
+        foreach (var message in messages)
+        {
+            if (string.IsNullOrWhiteSpace(message.ToolCallsJson))
+            {
+                continue;
+            }
+            foreach (var call in ParseToolCalls(message.ToolCallsJson))
+            {
+                foreach (var pending in state.PendingCalls.Where(
+                    p => p.Id == call.Id))
+                {
+                    pending.MetadataMentions++;
+                    if (pending.MetadataMentions > 1)
+                    {
+                        pending.Unrecoverable = true;
+                        continue;
+                    }
+                    pending.Name = call.Name;
+                    pending.ArgumentsJson = call.ArgumentsJson;
+                }
+            }
+        }
+    }
+
+    private sealed record ParsedProviderCall(
+        string Id, string Name, string ArgumentsJson);
+
+    private static List<ParsedProviderCall> ParseToolCalls(string toolCallsJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(toolCallsJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+            var calls = new List<ParsedProviderCall>();
+            foreach (var element in doc.RootElement.EnumerateArray())
+            {
+                if (!element.TryGetProperty("id", out var idElement)
+                    || idElement.ValueKind != JsonValueKind.String
+                    || !element.TryGetProperty("function", out var function)
+                    || function.ValueKind != JsonValueKind.Object
+                    || !function.TryGetProperty("name", out var nameElement)
+                    || nameElement.ValueKind != JsonValueKind.String
+                    || !function.TryGetProperty("arguments", out var arguments))
+                {
+                    continue;
+                }
+                var argumentsJson = arguments.ValueKind switch
+                {
+                    JsonValueKind.String => arguments.GetString(),
+                    JsonValueKind.Object or JsonValueKind.Array => arguments.GetRawText(),
+                    _ => null,
+                };
+                if (idElement.GetString() is { Length: > 0 } id
+                    && nameElement.GetString() is { Length: > 0 } name
+                    && argumentsJson is not null)
+                {
+                    calls.Add(new ParsedProviderCall(id, name, argumentsJson));
+                }
+            }
+            return calls;
+        }
+        catch (JsonException)
+        {
+            return [];
         }
     }
 

@@ -559,6 +559,49 @@ public class ToolStreamingTests
     }
 
     [Test]
+    public void DurableApprovalDecision_UsaUltimaDecisaoDaCall()
+    {
+        // SPEC-20261226-preexecution-tool-resume RF-004: apenas a decisão
+        // mais recente da mesma run/call governa a retomada; evento de
+        // outra call ou payload corrompido não vale.
+        static string Payload(string callId, bool approved) =>
+            JsonSerializer.Serialize(new { callId, approved });
+        var events = new List<ChatRunEvent>
+        {
+            new() { RunId = "r", Seq = 1,
+                Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                PayloadJson = Payload("call-1", false) },
+            new() { RunId = "r", Seq = 2,
+                Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                PayloadJson = Payload("call-2", false) },
+            new() { RunId = "r", Seq = 3,
+                Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                PayloadJson = Payload("call-1", true) },
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-1"), Is.True);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-2"), Is.False);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-3"), Is.Null);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(
+                [new ChatRunEvent
+                {
+                    RunId = "r", Seq = 1,
+                    Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                    PayloadJson = "{ inválido",
+                }], "call-1"), Is.Null);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(
+                [new ChatRunEvent
+                {
+                    RunId = "r", Seq = 1,
+                    Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                    PayloadJson = "{\"callId\":42,\"approved\":true}",
+                }], "42"), Is.Null);
+        });
+    }
+
+    [Test]
     public async Task Approval_Aprova_ExecutaTool()
     {
         var auth = await SignUpAsync("GateA", "gatea@tools.local");
@@ -620,6 +663,35 @@ public class ToolStreamingTests
             Assert.That(root.TryGetProperty("argumentsJson", out _), Is.False);
             Assert.That(root.TryGetProperty("arguments", out _), Is.False);
             Assert.That(audit.PayloadJson, Does.Not.Contain("texto"));
+        });
+
+        var started = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
+            && e.Type == RunEventWriter.Types.ToolExecutionStarted);
+        Assert.That(started, Is.Not.Null, "faltou fronteira durável tool_execution_started");
+        using var startedPayload = JsonDocument.Parse(started!.PayloadJson);
+        var startedCallId = startedPayload.RootElement.GetProperty("callId").GetString();
+        var startedTool = startedPayload.RootElement.GetProperty("tool").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(startedCallId, Is.EqualTo("call-1"));
+            Assert.That(startedTool, Is.EqualTo("eco"));
+            Assert.That(started.PayloadJson, Does.Not.Contain("arguments"));
+            Assert.That(started.PayloadJson, Does.Not.Contain("texto"));
+        });
+
+        var stepFinished = db.ChatRunEvents
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.StepFinished)
+            .OrderByDescending(e => e.Seq)
+            .AsEnumerable()
+            .FirstOrDefault(e => e.PayloadJson.Contains("\"calls\":[\""));
+        Assert.That(stepFinished, Is.Not.Null, "faltou step_finished durável");
+        Assert.Multiple(() =>
+        {
+            Assert.That(stepFinished!.PayloadJson, Does.Contain("callDetails"));
+            Assert.That(stepFinished.PayloadJson, Does.Contain("outputTruncated"));
+            Assert.That(stepFinished.PayloadJson, Does.Not.Contain("arguments"));
+            Assert.That(stepFinished.PayloadJson, Does.Not.Contain("texto"));
         });
 
         var saved = db.SavedApprovals.SingleOrDefault(s =>
