@@ -675,6 +675,214 @@ public class SubagentLifecycleControlTests
         });
     }
 
+    /// <summary>Covers RF-001: argumentos inválidos da tool falham fechado
+    /// com código estrutural antes de qualquer mutação lifecycle.</summary>
+    [Test]
+    public async Task Tool_InvalidArgs_FalhamFechadoSemExecutarOperacao()
+    {
+        await using var db = NewDb();
+        var service = NewService(db, new FakeSubagentRunControl());
+        var tool = new SubagentManageBuiltinTool(service);
+        var context = new BuiltinToolContext("u1", "c-parent", "r-parent", "/tmp/w", "/tmp/u");
+        string[] cases =
+        [
+            """{}""",
+            """{"operation":"bad"}""",
+            """{"operation":"list","scope":"bad"}""",
+            """{"operation":"status"}""",
+            """{"operation":"message","run_id":"r-child"}""",
+            """{"operation":"message","run_id":"r-child","message":" "}""",
+            """{"operation":"cancel"}""",
+            """{"operation":"resume"}""",
+        ];
+
+        foreach (var arguments in cases)
+        {
+            using var doc = JsonDocument.Parse(arguments);
+            var result = await tool.ExecuteAsync(
+                doc.RootElement, context, CancellationToken.None);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Refused, Is.True, arguments);
+                Assert.That(result.ErrorCode, Is.EqualTo("subagent_invalid_args"), arguments);
+                Assert.That(result.ErrorRetryable, Is.False, arguments);
+            });
+        }
+    }
+
+    /// <summary>Covers RF-005/RF-006: a tool despacha cancel/resume canônicos
+    /// e mantém forbidden estrutural para alvos fora de escopo.</summary>
+    [Test]
+    public async Task Tool_CancelEResume_ExecutamEFalhamFechado()
+    {
+        await using var db = NewDb();
+        await SeedBaseAsync(db);
+        db.ChatRuns.AddRange(
+            Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
+            Run("r-cancel", "c-child", ChatRunStatus.Running, "r-parent", createdAt: 2, startedAt: 3),
+            Run("r-resume", "c-grand", ChatRunStatus.Paused, "r-parent", createdAt: 3),
+            Run("r-other", "c-other", ChatRunStatus.Running, createdAt: 4, startedAt: 5));
+        await db.SaveChangesAsync();
+        var control = new FakeSubagentRunControl();
+        var tool = new SubagentManageBuiltinTool(NewService(db, control));
+        var context = new BuiltinToolContext("u1", "c-parent", "r-parent", "/tmp/w", "/tmp/u");
+
+        using var cancelArgs = JsonDocument.Parse(
+            """{"operation":"cancel","run_id":"r-cancel"}""");
+        var cancel = await tool.ExecuteAsync(cancelArgs.RootElement, context, CancellationToken.None);
+        using var resumeArgs = JsonDocument.Parse(
+            """{"operation":"resume","run_id":"r-resume"}""");
+        var resume = await tool.ExecuteAsync(resumeArgs.RootElement, context, CancellationToken.None);
+        using var forbiddenCancelArgs = JsonDocument.Parse(
+            """{"operation":"cancel","run_id":"r-other"}""");
+        var forbiddenCancel = await tool.ExecuteAsync(
+            forbiddenCancelArgs.RootElement, context, CancellationToken.None);
+        using var forbiddenResumeArgs = JsonDocument.Parse(
+            """{"operation":"resume","run_id":"r-other"}""");
+        var forbiddenResume = await tool.ExecuteAsync(
+            forbiddenResumeArgs.RootElement, context, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cancel.Refused, Is.False);
+            Assert.That(JsonSerializer.Serialize(cancel.Result), Does.Contain("stop_requested"));
+            Assert.That(resume.Refused, Is.False);
+            Assert.That(JsonSerializer.Serialize(resume.Result), Does.Contain("queued"));
+            Assert.That(forbiddenCancel.ErrorCode, Is.EqualTo("subagent_forbidden"));
+            Assert.That(forbiddenResume.ErrorCode, Is.EqualTo("subagent_forbidden"));
+            Assert.That(control.Stopped, Is.EqualTo(["r-cancel"]));
+            Assert.That(control.Enqueued, Is.EqualTo(["r-resume"]));
+        });
+    }
+
+    /// <summary>Covers RF-002: ids ausentes, target igual ao caller, target
+    /// inexistente e team inexistente colapsam em fail-closed estrutural.</summary>
+    [Test]
+    public async Task Lifecycle_EntradasInvalidasOuForaDeEscopo_FalhamFechado()
+    {
+        await using var db = NewDb();
+        await SeedBaseAsync(db);
+        db.ChatRuns.AddRange(
+            Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
+            Run("r-other", "c-other", ChatRunStatus.Running, createdAt: 2, startedAt: 3));
+        await db.SaveChangesAsync();
+        var service = NewService(db, new FakeSubagentRunControl());
+
+        var withoutRun = await service.ListAsync(
+            "u1", null, "c-parent", "children", null, CancellationToken.None);
+        var withoutChat = await service.ListAsync(
+            "u1", "r-parent", null, "children", null, CancellationToken.None);
+        var withoutTeam = await service.ListAsync(
+            "u1", "r-parent", "c-parent", "team", null, CancellationToken.None);
+        var nullCaller = await service.StatusAsync(
+            "u1", null, "c-parent", "r-other", CancellationToken.None);
+        var sameRun = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-parent", CancellationToken.None);
+        var missing = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-missing", CancellationToken.None);
+        var message = await service.MessageAsync(
+            "u1", "r-parent", "c-parent", "r-other", "x", CancellationToken.None);
+        var cancel = await service.CancelAsync(
+            "u1", "r-parent", "c-parent", "r-other", CancellationToken.None);
+        var resume = await service.ResumeAsync(
+            "u1", "r-parent", "c-parent", "r-other", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutRun, Is.Empty);
+            Assert.That(withoutChat, Is.Empty);
+            Assert.That(withoutTeam, Is.Empty);
+            Assert.That(nullCaller, Is.Null);
+            Assert.That(sameRun, Is.Null);
+            Assert.That(missing, Is.Null);
+            Assert.That(message, Is.Null);
+            Assert.That(cancel, Is.Null);
+            Assert.That(resume, Is.Null);
+        });
+    }
+
+    /// <summary>Covers RF-006: resume é idempotente para run ativa e não
+    /// ressuscita run terminal.</summary>
+    [Test]
+    public async Task Resume_ActiveETerminal_RetornaOutcomesSemMutar()
+    {
+        await using var db = NewDb();
+        await SeedBaseAsync(db);
+        db.ChatRuns.AddRange(
+            Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
+            Run("r-active", "c-child", ChatRunStatus.Running, "r-parent", createdAt: 2, startedAt: 3),
+            Run("r-done", "c-grand", ChatRunStatus.Completed, "r-parent", createdAt: 3, startedAt: 4));
+        await db.SaveChangesAsync();
+        var service = NewService(db, new FakeSubagentRunControl());
+
+        var active = await service.ResumeAsync(
+            "u1", "r-parent", "c-parent", "r-active", CancellationToken.None);
+        var terminal = await service.ResumeAsync(
+            "u1", "r-parent", "c-parent", "r-done", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(active?.Outcome, Is.EqualTo("already_active"));
+            Assert.That(terminal?.Outcome, Is.EqualTo("terminal"));
+        });
+    }
+
+    /// <summary>Covers RF-002: ciclos de parentesco são cortados pelo
+    /// traversal bounded e falham fechado.</summary>
+    [Test]
+    public async Task Status_CicloDeLinhagem_FalhaFechado()
+    {
+        await using var db = NewDb();
+        await SeedBaseAsync(db);
+        db.ChatRuns.AddRange(
+            Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
+            Run("r-a", "c-child", ChatRunStatus.Running, "r-b", createdAt: 2, startedAt: 3),
+            Run("r-b", "c-grand", ChatRunStatus.Running, "r-a", createdAt: 3, startedAt: 4));
+        await db.SaveChangesAsync();
+        var service = NewService(db, new FakeSubagentRunControl());
+
+        var item = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-a", CancellationToken.None);
+
+        Assert.That(item, Is.Null);
+    }
+
+    /// <summary>Covers RF-003: metadata de isolamento inválida ou desconhecida
+    /// é omitida; apenas kinds da matriz formal são projetados.</summary>
+    [Test]
+    public async Task Status_MetaJsonVariantes_ProjetaApenasKindValido()
+    {
+        await using var db = NewDb();
+        await SeedBaseAsync(db);
+        var valid = Run("r-valid", "c-child", ChatRunStatus.Running, "r-parent", createdAt: 2, startedAt: 3);
+        valid.MetaJson = """{"subagentIsolation":{"kind":"fork"}}""";
+        var unknown = Run("r-unknown", "c-grand", ChatRunStatus.Running, "r-parent", createdAt: 3, startedAt: 4);
+        unknown.MetaJson = """{"subagentIsolation":{"kind":"unknown"}}""";
+        var missing = Run("r-missing", "c-other", ChatRunStatus.Completed, "r-parent", createdAt: 4, startedAt: 5);
+        missing.MetaJson = """{"subagentIsolation":{}}""";
+        db.ChatRuns.AddRange(
+            Run("r-parent", "c-parent", ChatRunStatus.Running, createdAt: 1, startedAt: 2),
+            valid, unknown, missing);
+        await db.SaveChangesAsync();
+        var service = NewService(db, new FakeSubagentRunControl());
+
+        var validItem = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-valid", CancellationToken.None);
+        var unknownItem = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-unknown", CancellationToken.None);
+        var missingItem = await service.StatusAsync(
+            "u1", "r-parent", "c-parent", "r-missing", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(validItem?.IsolationKind, Is.EqualTo("fork"));
+            Assert.That(unknownItem?.IsolationKind, Is.Null);
+            Assert.That(missingItem?.IsolationKind, Is.Null);
+            Assert.That(missingItem?.Lifecycle, Is.EqualTo("terminal"));
+        });
+    }
+
     /// <summary>Covers RF-003/RF-007: helper do gate dinâmico reconhece somente
     /// list/status como leitura; mutações seguem o pipeline normal de aprovação.</summary>
     [Test]
