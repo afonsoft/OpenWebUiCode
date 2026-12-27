@@ -28,6 +28,16 @@ Recent hardening focused on the inner coding loop rather than adding more tools:
 - **Persistent eval kernel** — the eval kernel keeps a supervised Python process across
   calls, captures stdout/stderr through an NDJSON protocol, snapshots child processes for
   cleanup and records best-effort cleanup failures instead of silently swallowing them.
+- **Scoped event monitor** — `event_monitor` (feature flag `EventMonitor:Enabled`, off by
+  default) observes a shell command's stdout lines as bounded structured observations: each
+  monitor has an owner (run/chat/user), a deadline with a 10-minute hard ceiling, memory caps
+  (event/buffer/total) with an explicit drop marker, and dies automatically when the run ends.
+  Content is untrusted — scrubbed like shell output and never interpreted as instructions.
+  Exec-tier with the same risk classification as `shell_exec`, inheriting the same
+  pre-execution policies (git secret-file guard and protected branches). With the sandbox
+  enabled, start is refused fail-closed: monitors are long-lived host processes without
+  streaming confinement, so they require explicit exclusion in `Sandbox:ExcludedTools`
+  (operator-acknowledged host execution). WebSocket sources remain out of scope.
 - **Deterministic stream correction** — malformed or partial patch/tool text can be
   corrected during streaming without waiting for a failed post-processing pass.
 - **Deferred tools with bounded reissue** — when the `BuiltinTools:Deferred` index is

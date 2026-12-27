@@ -326,6 +326,12 @@ builder.Services.AddScoped<IBuiltinChatTool>(sp =>
     sp.GetRequiredService<ScmLoopBuiltinTool>());
 builder.Services.AddScoped<IBuiltinChatTool, DeliveryScmBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobListBuiltinTool>();
+// SPEC-20261227-event-monitor RF-003: o monitor só entra no catálogo com
+// a feature flag explícita — off por padrão até a threat review amadurecer.
+if (builder.Configuration.GetValue<bool>("EventMonitor:Enabled"))
+{
+    builder.Services.AddScoped<IBuiltinChatTool, EventMonitorBuiltinTool>();
+}
 builder.Services.AddScoped<IBuiltinChatTool, JobOutputBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobKillBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, FetchUrlBuiltinTool>();

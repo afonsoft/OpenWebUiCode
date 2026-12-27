@@ -352,6 +352,9 @@ public sealed class ChatRunExecutor(
                 deferred.Clear(run.Id, run.ChatId);
             SmartPermissionClassifier.Clear(run.Id);
             OpenWebUI.Infrastructure.Sandbox.SandboxScope.ClearSession(run.Id);
+            // SPEC-20261227-event-monitor RF-001: monitores morrem com a
+            // run — nunca órfãos além do fim da execução.
+            EventMonitorRegistry.StopAllForRun(run.Id);
             }
 
             return;
