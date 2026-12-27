@@ -202,7 +202,8 @@ public class ToolExecutor(
             }
             var mcpOutcome = await mcp.CallToolDetailedCoreAsync(
                 server, mcpTarget.ToolName, argumentsJson,
-                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct);
+                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct,
+                elicitationBridge: builtinContext?.ElicitationBridge);
             return await ApplyTransportOutputPolicyAsync(
                 mcpOutcome.Text, OutcomeErrorMetadata(mcpOutcome), mcpOutcome.OutputTruncated,
                 mcpOutcome.OriginalOutputChars, functionName, builtinContext, ct);

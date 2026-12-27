@@ -31,10 +31,18 @@ Connection seeding happens only on first boot (env → connections table). After
 - The matrix appears as the additive `capabilities` field in admin/user MCP server responses. It is self-reported by the server and is diagnostic/compatibility metadata — never authorization evidence or a security boundary.
 - When the matrix says resources or prompts are unsupported, discovery does not call `resources/list`/`prompts/list`, and the virtual `read_resource` tool is not materialized merely from that server. Legacy servers without a matrix keep the tolerant probe behavior until refreshed.
 - MCP list-change notifications invalidate discovery caches best-effort while the short-lived connection is alive; persistent listeners are outside this slice.
-- The matrix never persists headers, env values, server instructions, command arguments/URLs, secrets, or experimental free text. Sampling, roots, and elicitation remain out of scope.
+- The matrix never persists headers, env values, server instructions, command arguments/URLs, secrets, or experimental free text. Sampling and roots remain out of scope; elicitation is now served by the bridge described below.
 - Concrete resources and resource templates use separate caches (`resources/list` vs `resources/templates/list`) and best-effort list-change invalidation. The virtual `read_resource` tool is only for a concrete URI already listed; `read_resource_template` is distinct, expands only discovered templates, and summarizes name/URI/variables in model-facing form without copying free-form server descriptions.
 - Template expansion is validated client-side before any `resources/read`: template length up to 512 chars, at most 8 variables, variable names up to 64 chars, strings up to 256 chars, and final URI up to 2048 chars. Missing/extra variables, composite types, control characters, malformed braces, reserved/explode/prefix-modifier operators, and invalid names return `mcp_resource_template_invalid` without executing a read.
 - Only scalar string/number/boolean values are supported; arrays/objects and composite RFC 6570 shapes remain outside this slice. The read is always mediated by the MCP server that owns the template — OpenWebUiCode never fetches the expanded URI directly.
+
+### Elicitation bridge
+
+- When an MCP tool executes inside a chat run, the client advertises the `elicitation` capability in form mode only — never url mode — and the server may request structured input from the owner mid-call. Discovery, refresh, resource/prompt reads, and non-run callers never advertise the capability.
+- The request becomes the same canonical question gate as `ask_user` (durable fact, `question_asked`, bounded owner wait) — no new UI surface and no approval bypass. Server text is treated as untrusted (same scrub/truncate as `ask_user`).
+- Schema scope: flat objects with up to 5 properties of types string, number/integer, boolean, or single-select enum. Multi-select, nested objects, arrays, url mode, and larger schemas are declined before any interaction.
+- Answers are validated against the server-provided schema before returning: type, required-ness, length, numeric range, and enum membership. Violations, refusal, cancellation, timeout, or restart become `decline`/`cancel` with no content — never affirmative, never malformed data.
+- Secrets are never auto-filled and autonomous presets never answer elicitations: content always originates from explicit owner input. Calls with a live bridge use a bounded extended timeout covering the interaction window; all other calls keep the 30s ceiling.
 
 ## Enterprise auth and media
 

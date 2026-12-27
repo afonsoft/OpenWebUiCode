@@ -2927,7 +2927,8 @@ public sealed class ChatRunExecutor(
             isolated ?? workdir,
             Path.Join(DataPaths.Root(env.ContentRootPath), "uploads", user.Id),
             Model: run.Model,
-            AttachedRefs: ExtractAttachedRefs(run.RequestJson));
+            AttachedRefs: ExtractAttachedRefs(run.RequestJson),
+            ElicitationBridge: new RunMcpElicitationBridge(this, run));
     }
 
     /// <summary>
@@ -4740,6 +4741,87 @@ public sealed class ChatRunExecutor(
             $"{writeText}\n\nPlano aprovado — execute o plano agora. "
                 + "O modo build está ativo: tools de escrita/execução liberadas "
                 + "nesta run (o gate de aprovação do preset segue valendo).");
+    }
+
+    /// <summary>
+    /// Adapter da ponte de elicitation MCP para o gate canônico de perguntas
+    /// da run (SPEC-20261227-mcp-elicitation-bridge RF-002/004): publica o
+    /// mesmo fato durável + question_asked do ask_user com gate
+    /// <c>mcp_elicitation</c>, espera a decisão do dono pelo mesmo mecanismo
+    /// bounded e devolve as respostas cruas por índice — a validação contra
+    /// o schema acontece na camada de protocolo. Recusa/timeout/cancelamento
+    /// nunca viram resposta afirmativa e nunca carregam conteúdo. Sem
+    /// auto-pick de preset autônomo nesta fatia: respostas de elicitation
+    /// vão para um server externo, então são sempre decisão do dono.
+    /// </summary>
+    private sealed class RunMcpElicitationBridge(
+        ChatRunExecutor executor, ChatRun run) : IMcpElicitationBridge
+    {
+        public async Task<McpElicitationReply> ElicitAsync(
+            McpElicitationForm form, CancellationToken ct)
+        {
+            var items = McpElicitationQuestionMapper.ToItems(form);
+            if (items.Count == 0)
+            {
+                return new McpElicitationReply(McpElicitationReplyKind.Declined);
+            }
+            // callId sintético por pedido — correlação entre fato durável,
+            // evento e endpoint de resolução; o recovery conservador de
+            // restart trata gates órfãos como cancelamento (fail-closed).
+            var callId = "mcpelicit-" + Guid.NewGuid().ToString("N")[..16];
+            var single = items.Count == 1;
+            var first = items[0];
+            var asked = new RunQuestionAskedEvent(
+                callId,
+                Scrub(Truncate(first.Question, PreviewChars)),
+                first.Options, first.Multiple,
+                single ? null : items.Select(i => i with
+                {
+                    Question = Scrub(Truncate(i.Question, PreviewChars))
+                }).ToArray(),
+                "mcp:elicitation");
+            await executor.runEvents.AppendRequiredAsync(run.Id,
+                RunEventWriter.Types.ApprovalGateOpened,
+                new
+                {
+                    callId,
+                    gate = "mcp_elicitation",
+                    toolName = "mcp:elicitation",
+                    argPattern = "*",
+                    canRemember = false,
+                    asked = SanitizeDurableQuestionPayload(asked),
+                }, ct);
+            var wait = executor.WaitApprovalAsync(
+                new ApprovalWait(run.Id, run.ChatId, callId, "mcp:elicitation",
+                    "*", asked, run.UserId, CanRemember: false), ct);
+            executor.broadcaster.Publish(run.Id,
+                $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", "mcp:elicitation"), JsonOptions)}");
+            executor.broadcaster.Publish(run.Id,
+                $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
+            await executor.runBus.PublishAsync(
+                new AgentRunEvent(
+                    run.Id, run.ChatId, run.UserId, "run.question_asked",
+                    JsonSerializer.Serialize(asked, JsonOptions)),
+                ct);
+            var result = await wait;
+
+            if (!result.Approved)
+            {
+                return new McpElicitationReply(
+                    result.DenialReason is ChatRunApprovals.ApprovalDenialReason.Rejected
+                        ? McpElicitationReplyKind.Declined
+                        : McpElicitationReplyKind.Cancelled);
+            }
+            if (string.IsNullOrWhiteSpace(result.Message)
+                || !McpElicitationQuestionMapper.TryExtractAnswers(
+                    result.Message, items.Count, out var answers))
+            {
+                // Resposta fora do contrato do form não vira conteúdo — o
+                // server recebe decline, nunca dado malformado.
+                return new McpElicitationReply(McpElicitationReplyKind.Declined);
+            }
+            return new McpElicitationReply(McpElicitationReplyKind.Answered, answers);
+        }
     }
 
     /// <summary>

@@ -28,6 +28,10 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// presente apenas no snapshot imutável por call — nunca no contexto base da run.</param>
 /// <param name="ProviderCallId">Id original da chamada emitido pelo provider,
 /// preservado só para correlação; não é a identidade canônica da invocação.</param>
+/// <param name="ElicitationBridge">Ponte de elicitation MCP viva apenas em
+/// execuções mediadas por run (SPEC-20261227-mcp-elicitation-bridge RF-001):
+/// construída pelo executor com o gate canônico da run; null em qualquer
+/// outro caller — e então a capacidade elicitation nem é anunciada.</param>
 public sealed record BuiltinToolContext(
     string UserId,
     string? ChatId,
@@ -38,4 +42,5 @@ public sealed record BuiltinToolContext(
     IReadOnlyList<string>? AttachedRefs = null,
     WorkspaceEditWatcher? EditWatcher = null,
     string? InvocationId = null,
-    string? ProviderCallId = null);
+    string? ProviderCallId = null,
+    OpenWebUI.Infrastructure.Services.IMcpElicitationBridge? ElicitationBridge = null);

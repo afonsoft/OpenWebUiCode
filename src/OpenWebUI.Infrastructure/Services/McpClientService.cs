@@ -44,6 +44,14 @@ public partial class McpClientService(
     private const string FunctionType = "function";
 
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Teto estendido de chamadas com ponte de elicitation viva
+    /// (SPEC-20261227 RF-005): cobre a janela limitada de interação do dono
+    /// (mesmo teto das aprovações) mais margem de transporte. Só se aplica
+    /// quando a ponte existe — chamadas comuns seguem nos 30s.
+    /// </summary>
+    private static readonly TimeSpan ElicitationCallTimeout = TimeSpan.FromMinutes(6);
     private readonly TimeSpan? _operationTimeout;
 
     private TimeSpan Timeout => _operationTimeout ?? DefaultTimeout;
@@ -268,7 +276,8 @@ public partial class McpClientService(
     /// </summary>
     internal async Task<ToolTextOutcome> CallToolDetailedCoreAsync(
         McpServer server, string toolName, string argumentsJson,
-        bool applyLegacyOutputCap, CancellationToken ct)
+        bool applyLegacyOutputCap, CancellationToken ct,
+        IMcpElicitationBridge? elicitationBridge = null)
     {
         if (!server.Enabled)
         {
@@ -290,9 +299,12 @@ public partial class McpClientService(
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
+            // RF-005: a interação do dono tem teto de minutos, então a
+            // chamada com ponte viva usa timeout estendido limitado; sem
+            // ponte o teto normal de operação segue valendo.
+            timeout.CancelAfter(elicitationBridge is null ? Timeout : ElicitationCallTimeout);
 
-            await using var client = await ConnectAsync(server, timeout.Token);
+            await using var client = await ConnectAsync(server, timeout.Token, elicitationBridge);
             var args = ParseArguments(argumentsJson);
 
             // Tool virtual read-only (RF-003): lê um resource do server.
@@ -1120,7 +1132,8 @@ public partial class McpClientService(
     /// <summary>Cria opções do client com invalidação best-effort de caches
     /// quando o server anuncia mudanças de listas. O payload da notificação
     /// nunca é copiado; persistent listeners continuam fora do escopo.</summary>
-    internal McpClientOptions CreateClientOptions(McpServer server)
+    internal McpClientOptions CreateClientOptions(
+        McpServer server, IMcpElicitationBridge? elicitationBridge = null)
     {
         async ValueTask InvalidateDiscoveryCache(
             ModelContextProtocol.Protocol.JsonRpcNotification notification, CancellationToken cancellationToken)
@@ -1142,17 +1155,37 @@ public partial class McpClientService(
             }
         }
 
+        // SPEC-20261227-mcp-elicitation-bridge RF-001: a capacidade
+        // elicitation (form mode apenas) só é anunciada quando a conexão
+        // serve uma execução mediada por run com a ponte viva — discovery,
+        // refresh, reads e callers não-run nunca a anunciam. Capacidade e
+        // handler sempre juntos: sem handler o server não teria quem
+        // atendesse o pedido; sem capacidade o server nem o enviaria.
+        var handlers = new McpClientHandlers
+        {
+            NotificationHandlers = new Dictionary<string, Func<ModelContextProtocol.Protocol.JsonRpcNotification, CancellationToken, ValueTask>>
+            {
+                [McpNotificationMethods.ToolListChangedNotification] = InvalidateDiscoveryCache,
+                [McpNotificationMethods.PromptListChangedNotification] = InvalidateDiscoveryCache,
+                [McpNotificationMethods.ResourceListChangedNotification] = InvalidateDiscoveryCache,
+            },
+        };
+        if (elicitationBridge is not null)
+        {
+            handlers.ElicitationHandler = (request, cancellationToken) =>
+                McpElicitationHandler.HandleAsync(
+                    server.Name, elicitationBridge, request, cancellationToken);
+        }
         return new McpClientOptions
         {
-            Handlers = new McpClientHandlers
+            Capabilities = elicitationBridge is null ? null : new ModelContextProtocol.Protocol.ClientCapabilities
             {
-                NotificationHandlers = new Dictionary<string, Func<ModelContextProtocol.Protocol.JsonRpcNotification, CancellationToken, ValueTask>>
+                Elicitation = new ModelContextProtocol.Protocol.ElicitationCapability
                 {
-                    [McpNotificationMethods.ToolListChangedNotification] = InvalidateDiscoveryCache,
-                    [McpNotificationMethods.PromptListChangedNotification] = InvalidateDiscoveryCache,
-                    [McpNotificationMethods.ResourceListChangedNotification] = InvalidateDiscoveryCache,
+                    Form = new ModelContextProtocol.Protocol.FormElicitationCapability(),
                 },
             },
+            Handlers = handlers,
         };
     }
 
@@ -1163,7 +1196,9 @@ public partial class McpClientService(
     /// mcp-oauth RF-004); falha 401 marca o server como
     /// <c>authState=required</c> e repropaga o erro original.
     /// </summary>
-    private async Task<McpClient> ConnectAsync(McpServer server, CancellationToken ct)
+    private async Task<McpClient> ConnectAsync(
+        McpServer server, CancellationToken ct,
+        IMcpElicitationBridge? elicitationBridge = null)
     {
         IClientTransport transport = server.Transport == "stdio"
             ? new StdioClientTransport(new StdioClientTransportOptions
@@ -1184,7 +1219,8 @@ public partial class McpClientService(
 
         try
         {
-            return await McpClient.CreateAsync(transport, CreateClientOptions(server), null, ct);
+            return await McpClient.CreateAsync(
+                transport, CreateClientOptions(server, elicitationBridge), null, ct);
         }
         catch (Exception ex) when (oauth is not null
             && server.UserId is not null
