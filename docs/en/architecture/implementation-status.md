@@ -51,6 +51,8 @@ The rows below group operational capabilities already merged and validated on `m
 |---|---|
 | MCP capability matrix | Refresh persists a sanitized capability matrix, skips optional discovery that was not advertised, and best-effort invalidates cache on list-change notifications. |
 | MCP resource templates | `resources/templates/list` is cached separately from concrete resources; `read_resource_template` validates scalar variables client-side with structural caps and never executes a read after invalid validation. |
+| MCP elicitation bridge | MCP servers request structured input through the canonical question gate — fail-closed form mode, sanitized answers never persisted in audit, full decline/cancel matrix. |
+| ACP canonical events | `question_asked` round-trips via `session/request_permission` (selection becomes approve+message, cancel becomes deny, free text degrades into an honest note) and auto-approvals surface as transparency notes; machine-only events stay intentionally off the v1 wire. |
 | Subagent isolation matrix | Context, secrets, tools, runtime, workspace, and inherited/non-inherited boundaries have explicit central policy for fresh/fork/background/persistent/external/team. |
 | Subagent lifecycle | `subagent_manage` provides `list`, `status`, `message`, `cancel`, and `resume` with owner/lineage/team scoping, structural payloads, and best-effort parking of active children when a parent is interrupted. |
 | ACP v1 | The stdio relay consumes existing canonical events and translates approvals/tool calls into `session/update`. |
@@ -58,19 +60,17 @@ The rows below group operational capabilities already merged and validated on `m
 | Gateways and automations | Slack/Teams/commands, external triggers, PR review/security review, and inline comments operate through auditable surfaces. |
 | Bilingual documentation | Living pt-BR/en-US docs have parity, link, and staleness checkers to reduce operational drift. |
 
-## Pending: 7 core slices
+## Pending: 5 core slices
 
 The count uses the small granularity adopted by recent implementations. It may change if a slice is split for risk reasons, but not merely to fit a convenient PR.
 
 | Suggested order | Pending slice | Expected exit criterion |
 |---:|---|---|
-| 1 | MCP elicitation bridge | MCP servers can request structured input through the canonical gate without bypassing approval/question flow. |
-| 2 | MCP roots/sampling policy | Explicit roots and sampling policy, disabled by default until a safe boundary exists. |
-| 3 | ACP: new machine/canonical events | Additive consumption of run-state, structured output, and other representable canonical events without breaking v1 goldens. |
-| 4 | `event_monitor` shell/WebSocket | Scoped primitive for observing operational events without becoming a generic exfiltration channel. |
-| 5 | Unified envelope for remaining tools | Migrate remaining producers to the `runtime` envelope while preserving additive compatibility. |
-| 6 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
-| 7 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
+| 1 | MCP roots/sampling policy | Explicit roots and sampling policy, disabled by default until a safe boundary exists. |
+| 2 | `event_monitor` shell/WebSocket | Scoped primitive for observing operational events without becoming a generic exfiltration channel. |
+| 3 | Unified envelope for remaining tools | Migrate remaining producers to the `runtime` envelope while preserving additive compatibility. |
+| 4 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
+| 5 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
 
 ## Deferred or conditional
 

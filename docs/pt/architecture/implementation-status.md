@@ -6,7 +6,7 @@
 
 Este documento é o mapa operacional vivo das fatias arquiteturais entregues e das que ainda faltam. Ele existe para orientar manutenção e planejamento; não substitui os blueprints arquiteturais em `docs/sdd/specs/`, nem o histórico terminal em `docs/specs/`.
 
-Data de corte: **2026-12-26**, na `main` integrada `af0b67fa0b1953433d8d29dd0dd07dc495fb2919`, validada com 26 checks verdes, 0 falhas e 1 skip esperado. Atualize este arquivo em pt-BR e en-US sempre que uma fatia arquitetural for mergeada, reescopada ou explicitamente deferida.
+Data de corte: **2026-12-27**, na `main` integrada `0fbfc3e5` (pós-merge das fatias MCP elicitation bridge e ACP eventos canônicos), validada com os gates verdes do pipeline completo. Atualize este arquivo em pt-BR e en-US sempre que uma fatia arquitetural for mergeada, reescopada ou explicitamente deferida.
 
 ## Implementado e validado
 
@@ -51,6 +51,8 @@ As linhas abaixo agrupam capacidades operacionais já mergeadas e validadas na `
 |---|---|
 | MCP capability matrix | Refresh persiste matriz sanitizada de capacidades, usa capabilities para pular discovery opcional não anunciado e invalida cache em list-change best-effort. |
 | MCP resource templates | `resources/templates/list` tem cache separado dos resources concretos; `read_resource_template` valida variáveis escalares client-side com limites estruturais e nunca executa read após validação inválida. |
+| MCP elicitation bridge | Servidores MCP pedem input estruturado pelo gate canônico de perguntas — form mode fail-closed, respostas sanitizadas sem persistência em auditoria, matriz completa de decline/cancel. |
+| ACP eventos canônicos | `question_asked` faz roundtrip via `session/request_permission` (seleção vira approve+message, cancel vira deny, texto livre degrada em nota honesta) e auto-aprovações viram nota de transparência; eventos machine-only seguem intencionalmente fora do wire v1. |
 | Matriz de isolamento de subagents | Contexto, secrets, tools, runtime, workspace e limites herdados/não herdados têm política central explícita para fresh/fork/background/persistent/external/team. |
 | Lifecycle de subagents | `subagent_manage` oferece `list`, `status`, `message`, `cancel` e `resume` com escopo owner/lineage/team, payloads estruturais e parking best-effort de filhos ativos em interrupção do pai. |
 | ACP v1 | O relay stdio consome eventos canônicos já existentes e traduz aprovações/tool calls para `session/update`. |
@@ -58,19 +60,17 @@ As linhas abaixo agrupam capacidades operacionais já mergeadas e validadas na `
 | Gateways e automações | Slack/Teams/comandos, triggers externos, PR review/security review e inline comments operam por superfícies auditáveis. |
 | Documentação bilíngue | Docs vivos pt-BR/en-US têm checker de paridade, links e staleness para reduzir drift operacional. |
 
-## Pendente: 7 fatias centrais
+## Pendente: 5 fatias centrais
 
 A contagem usa a granularidade pequena adotada nas implementações recentes. Ela pode mudar se uma fatia for dividida por risco, mas não deve mudar por conveniência de PR.
 
 | Ordem sugerida | Fatia pendente | Critério de saída esperado |
 |---:|---|---|
-| 1 | MCP elicitation bridge | Servidores MCP podem pedir input estruturado pelo gate canônico, sem bypass de aprovação/pergunta. |
-| 2 | MCP roots/sampling policy | Política explícita de roots e sampling, desligada por padrão até haver boundary segura. |
-| 3 | ACP: novos eventos machine/canônicos | Consumo aditivo de run-state, structured output e demais eventos canônicos representáveis sem quebrar goldens v1. |
-| 4 | `event_monitor` shell/WebSocket | Primitiva scoped para observar eventos operacionais sem virar canal genérico de exfiltração. |
-| 5 | Envelope unificado nas tools restantes | Migrar os produtores restantes para o envelope `runtime`, preservando compatibilidade aditiva. |
-| 6 | Observabilidade operacional | Dashboards/runbooks para runs, approvals, cache, compactação, MCP e recovery. |
-| 7 | Chaos/resume matrix | Validação sistemática de restart em runs longas, parallel groups, teams, worktrees e recovery boundaries. |
+| 1 | MCP roots/sampling policy | Política explícita de roots e sampling, desligada por padrão até haver boundary segura. |
+| 2 | `event_monitor` shell/WebSocket | Primitiva scoped para observar eventos operacionais sem virar canal genérico de exfiltração. |
+| 3 | Envelope unificado nas tools restantes | Migrar os produtores restantes para o envelope `runtime`, preservando compatibilidade aditiva. |
+| 4 | Observabilidade operacional | Dashboards/runbooks para runs, approvals, cache, compactação, MCP e recovery. |
+| 5 | Chaos/resume matrix | Validação sistemática de restart em runs longas, parallel groups, teams, worktrees e recovery boundaries. |
 
 ## Deferido ou condicional
 
