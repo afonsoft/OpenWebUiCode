@@ -35,7 +35,7 @@ Base: `/api/v1` — Minimal APIs em `src/OpenWebUI.Api/Endpoints/`. Auth: `Autho
 | `KnowledgeEndpoints` / `RetrievalEndpoints` | coleções, embeddings, retrieval (RAG) |
 | `EvaluationEndpoints` | feedback 👍/👎 de mensagens |
 | `TaskEndpoints` | título, follow-ups, tags via LLM |
-| `AnalyticsEndpoints` | tokens/custos/runs, leaderboard (admin) |
+| `AnalyticsEndpoints` | tokens/custos/runs, leaderboard (admin); observabilidade operacional de runs agentic em `GET /analytics/agentic` — ver [runbook](runbooks/agentic-observability.md) |
 | `IdeEndpoints` | backend da Web IDE (`/ide`) |
 | `LspEndpoints` | status, sync de doc, diagnósticos, hover |
 | `TerminalEndpoints` / `TerminalPtyEndpoints` | config + sessões PTY (WS) |
