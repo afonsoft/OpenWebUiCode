@@ -1848,7 +1848,6 @@ public class AcpV1ContractTests
     [Test]
     public async Task QuestionFlow_TextoLivre_DegradaSemPermissao()
     {
-        var eventsCalls = 0;
         var questionPayload = "event: question_asked\ndata: {\"callId\":\"qf\",\"question\":\"Descreva o objetivo\",\"options\":[],\"multiple\":false}";
         var handler = new ScriptHttpHandler((req, body, _) =>
         {
@@ -1867,7 +1866,6 @@ public class AcpV1ContractTests
             }
             if (path.EndsWith("/events", StringComparison.Ordinal))
             {
-                eventsCalls++;
                 return Task.FromResult(JsonResponse(EventsResponse("completed", true, 2, questionPayload)));
             }
             return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));

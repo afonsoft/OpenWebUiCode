@@ -916,7 +916,7 @@ internal sealed class AcpHost
             ["status"] = "pending",
         };
 
-        string? answer = null;
+        string? answer;
         try
         {
             using var permissionTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

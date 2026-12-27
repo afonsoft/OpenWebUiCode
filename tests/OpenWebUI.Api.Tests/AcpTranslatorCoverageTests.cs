@@ -284,7 +284,7 @@ public class AcpTranslatorCoverageTests
             Assert.That(result.Question, Is.Not.Null);
             Assert.That(result.Question!.CallId, Is.EqualTo("q1"));
             Assert.That(result.Question.Question, Is.EqualTo("Escolha a cor"));
-            Assert.That(result.Question.Options, Is.EqualTo(new[] { "red", "blue" }));
+            Assert.That(result.Question.Options, Is.EqualTo((string[])["red", "blue"]));
             Assert.That(result.Question.Tool, Is.EqualTo("builtin:ask_user"));
             Assert.That(result.Notifications, Is.Empty,
                 "roundtrip não emite nota de degradação");
@@ -303,7 +303,7 @@ public class AcpTranslatorCoverageTests
         {
             Assert.That(result.Question, Is.Not.Null);
             Assert.That(result.Question!.Question, Is.EqualTo("Qual?"));
-            Assert.That(result.Question.Options, Is.EqualTo(new[] { "a", "b" }));
+            Assert.That(result.Question.Options, Is.EqualTo((string[])["a", "b"]));
         });
     }
 
