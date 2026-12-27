@@ -471,7 +471,7 @@ public class McpElicitationTests
         await using var db = CreateContext();
         var service = new McpClientService(db, TestCache.Create());
         var bridge = new ScriptedBridge(new McpElicitationReply(
-            McpElicitationReplyKind.Answered, null));
+            McpElicitationReplyKind.Answered));
 
         await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None,
