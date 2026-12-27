@@ -258,6 +258,125 @@ public sealed class EventMonitorTests
         return new ConfigService(db, TestCache.Create());
     }
 
+    // RF-002: metadata de catálogo — contrato de descoberta da tool.
+    [Test]
+    public void Metadata_CatalogoCompleto()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tool.Name, Is.EqualTo("event_monitor"));
+            Assert.That(_tool.Description, Does.Contain("stdout"));
+            Assert.That(_tool.ParametersJson, Does.Contain("start").And.Contains("poll").And.Contains("stop"));
+            Assert.That(_tool.Tier, Is.EqualTo(ApprovalTier.Exec));
+            Assert.That(_tool.SafeInParallel, Is.True);
+        });
+    }
+
+    // RF-003: evento acima do cap de bytes é truncado com marcador explícito
+    // — nunca buffer ilimitado nem corte invisível.
+    [Test]
+    public async Task EventoLongo_TruncaComMarcador()
+    {
+        var longLine = new string('x', 3_000);
+        var start = await _tool.ExecuteAsync(
+            Args($$"""{"op":"start","command":"echo {{longLine}}","deadline_seconds":30}"""),
+            Contexto(), CancellationToken.None);
+        var monitorId = StructOf(start).GetProperty("monitorId").GetString()!;
+
+        var texto = await EspereEventoAsync(_tool, monitorId, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(texto, Does.Contain("[truncated]"));
+            Assert.That(texto, Does.Not.Contain(new string('x', 2_100)),
+                "linha truncada no cap de bytes por evento");
+        });
+    }
+
+    // RF-003: cap total de bytes encerra o monitor com marcador terminal —
+    // exfiltração por volume vira status explícito.
+    [Test]
+    public async Task CapTotal_MataMonitorComMarcador()
+    {
+        // ~35 linhas de 2KB estouram o cap total de 64KB.
+        var spam = "i=0; while [ $i -lt 60 ]; do printf '=%.0s' $(seq 1 2000); echo; i=$((i+1)); done";
+        var start = await _tool.ExecuteAsync(
+            Args($$"""{"op":"start","command":"{{spam}}","deadline_seconds":60}"""),
+            Contexto(), CancellationToken.None);
+        var monitorId = StructOf(start).GetProperty("monitorId").GetString()!;
+
+        var texto = string.Empty;
+        for (var i = 0; i < 60 && !texto.Contains("total byte cap reached"); i++)
+        {
+            var poll = await _tool.ExecuteAsync(
+                Args($$"""{"op":"poll","monitor_id":"{{monitorId}}","cursor":0}"""),
+                Contexto(), CancellationToken.None);
+            texto = poll.Text;
+            if (!texto.Contains("total byte cap reached"))
+            {
+                await Task.Delay(200);
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(texto, Does.Contain("total byte cap reached"));
+            Assert.That(texto, Does.Contain("totalCap=hit"));
+        });
+    }
+
+    // RF-002: teto de monitores simultâneos por run — o quinto é recusado.
+    [Test]
+    public async Task LimitePorRun_QuintoMonitorRecusado()
+    {
+        string? ultimoErro = null;
+        var iniciados = 0;
+        for (var i = 0; i < 5; i++)
+        {
+            var start = await _tool.ExecuteAsync(
+                Args("""{"op":"start","command":"sleep 20","deadline_seconds":30}"""),
+                Contexto(), CancellationToken.None);
+            if (start.Text.Contains("iniciado"))
+            {
+                iniciados++;
+            }
+            else
+            {
+                ultimoErro = start.Text;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(iniciados, Is.EqualTo(4));
+            Assert.That(ultimoErro, Does.Contain("limite"));
+        });
+    }
+
+    // RF-001: stop idempotente falha honesto — segunda parada reporta
+    // inexistência em vez de fingir sucesso.
+    [Test]
+    public async Task StopDuplo_SegundaVezInexistente()
+    {
+        var start = await _tool.ExecuteAsync(
+            Args("""{"op":"start","command":"sleep 30","deadline_seconds":60}"""),
+            Contexto(), CancellationToken.None);
+        var monitorId = StructOf(start).GetProperty("monitorId").GetString()!;
+
+        var primeiro = await _tool.ExecuteAsync(
+            Args($$"""{"op":"stop","monitor_id":"{{monitorId}}"}"""),
+            Contexto(), CancellationToken.None);
+        var segundo = await _tool.ExecuteAsync(
+            Args($$"""{"op":"stop","monitor_id":"{{monitorId}}"}"""),
+            Contexto(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(primeiro.Text, Does.Contain("encerrado"));
+            Assert.That(segundo.Text, Does.Contain("inexistente"));
+        });
+    }
+
     // RF-005 (review SEC-1): com sandbox ativa e sem exclusão explícita do
     // admin, o monitor é recusado — processo de host de vida longa não
     // pode fingir confinamento que não existe.
