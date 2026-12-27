@@ -85,10 +85,16 @@ internal static class McpElicitationQuestionMapper
         {
             using var doc = JsonDocument.Parse(message);
             if (doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("answers", out var array)
-                && array.ValueKind == JsonValueKind.Array
-                && array.GetArrayLength() == count)
+                && doc.RootElement.TryGetProperty("answers", out var array))
             {
+                // Envelope estruturado é estrito: contagem divergente ou
+                // item não-string/null é violação de contrato — nunca cai
+                // no fallback de texto livre fingindo ser resposta válida.
+                if (array.ValueKind != JsonValueKind.Array
+                    || array.GetArrayLength() != count)
+                {
+                    return false;
+                }
                 var i = 0;
                 foreach (var item in array.EnumerateArray())
                 {

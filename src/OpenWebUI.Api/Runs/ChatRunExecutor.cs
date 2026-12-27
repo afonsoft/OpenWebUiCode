@@ -130,7 +130,7 @@ public sealed class ChatRunExecutor(
     private const string SseDoneLine = "data: [DONE]";
 
     /// <summary>Tamanho máximo do preview de args/resultado publicado no SSE.</summary>
-    private const int PreviewChars = 2048;
+    internal const int PreviewChars = 2048;
 
     // Acumuladores de tokens da run para o veto de budget por rodada
     // (SPEC-20261023-run-cost-budgets): alimentados por OnStepFinished e
@@ -2928,7 +2928,12 @@ public sealed class ChatRunExecutor(
             Path.Join(DataPaths.Root(env.ContentRootPath), "uploads", user.Id),
             Model: run.Model,
             AttachedRefs: ExtractAttachedRefs(run.RequestJson),
-            ElicitationBridge: new RunMcpElicitationBridge(this, run));
+            ElicitationBridge: new McpElicitationRunBridge(
+                runEvents, broadcaster, runBus,
+                (callId, asked, token) => WaitApprovalAsync(
+                    new ApprovalWait(run.Id, run.ChatId, callId, "mcp:elicitation",
+                        "*", asked, run.UserId, CanRemember: false), token),
+                run));
     }
 
     /// <summary>
@@ -4744,91 +4749,6 @@ public sealed class ChatRunExecutor(
     }
 
     /// <summary>
-    /// Adapter da ponte de elicitation MCP para o gate canônico de perguntas
-    /// da run (SPEC-20261227-mcp-elicitation-bridge RF-002/004): publica o
-    /// mesmo fato durável + question_asked do ask_user com gate
-    /// <c>mcp_elicitation</c>, espera a decisão do dono pelo mesmo mecanismo
-    /// bounded e devolve as respostas cruas por índice — a validação contra
-    /// o schema acontece na camada de protocolo. Recusa/timeout/cancelamento
-    /// nunca viram resposta afirmativa e nunca carregam conteúdo. Sem
-    /// auto-pick de preset autônomo nesta fatia: respostas de elicitation
-    /// vão para um server externo, então são sempre decisão do dono.
-    /// </summary>
-    private sealed class RunMcpElicitationBridge(
-        ChatRunExecutor executor, ChatRun run) : IMcpElicitationBridge
-    {
-        public async Task<McpElicitationReply> ElicitAsync(
-            McpElicitationForm form, CancellationToken ct)
-        {
-            var items = McpElicitationQuestionMapper.ToItems(form);
-            if (items.Count == 0)
-            {
-                return new McpElicitationReply(McpElicitationReplyKind.Declined);
-            }
-            // SEC: opções/headers também são texto não-confiável do server —
-            // o payload vivo recebe o mesmo tratamento da pergunta.
-            items = [.. McpElicitationQuestionMapper.SanitizeItems(
-                items, Scrub, PreviewChars)];
-            // callId sintético por pedido — correlação entre fato durável,
-            // evento e endpoint de resolução; o recovery conservador de
-            // restart trata gates órfãos como cancelamento (fail-closed).
-            var callId = "mcpelicit-" + Guid.NewGuid().ToString("N")[..16];
-            var single = items.Count == 1;
-            var first = items[0];
-            var asked = new RunQuestionAskedEvent(
-                callId,
-                Scrub(Truncate(first.Question, PreviewChars)),
-                first.Options, first.Multiple,
-                single ? null : items.Select(i => i with
-                {
-                    Question = Scrub(Truncate(i.Question, PreviewChars))
-                }).ToArray(),
-                "mcp:elicitation");
-            await executor.runEvents.AppendRequiredAsync(run.Id,
-                RunEventWriter.Types.ApprovalGateOpened,
-                new
-                {
-                    callId,
-                    gate = "mcp_elicitation",
-                    toolName = "mcp:elicitation",
-                    argPattern = "*",
-                    canRemember = false,
-                    asked = SanitizeDurableQuestionPayload(asked),
-                }, ct);
-            var wait = executor.WaitApprovalAsync(
-                new ApprovalWait(run.Id, run.ChatId, callId, "mcp:elicitation",
-                    "*", asked, run.UserId, CanRemember: false), ct);
-            executor.broadcaster.Publish(run.Id,
-                $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", "mcp:elicitation"), JsonOptions)}");
-            executor.broadcaster.Publish(run.Id,
-                $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
-            await executor.runBus.PublishAsync(
-                new AgentRunEvent(
-                    run.Id, run.ChatId, run.UserId, "run.question_asked",
-                    JsonSerializer.Serialize(asked, JsonOptions)),
-                ct);
-            var result = await wait;
-
-            if (!result.Approved)
-            {
-                return new McpElicitationReply(
-                    result.DenialReason is ChatRunApprovals.ApprovalDenialReason.Rejected
-                        ? McpElicitationReplyKind.Declined
-                        : McpElicitationReplyKind.Cancelled);
-            }
-            if (string.IsNullOrWhiteSpace(result.Message)
-                || !McpElicitationQuestionMapper.TryExtractAnswers(
-                    result.Message, items.Count, out var answers))
-            {
-                // Resposta fora do contrato do form não vira conteúdo — o
-                // server recebe decline, nunca dado malformado.
-                return new McpElicitationReply(McpElicitationReplyKind.Declined);
-            }
-            return new McpElicitationReply(McpElicitationReplyKind.Answered, answers);
-        }
-    }
-
-    /// <summary>
     /// Gate do <c>builtin:ask_user</c> (RF-005): publica
     /// <c>question_asked</c> com a pergunta e opções dos args, espera a
     /// decisão do dono pelo mesmo mecanismo de aprovação e devolve a
@@ -5153,7 +5073,7 @@ public sealed class ChatRunExecutor(
             $"event: decision_auto\ndata: {JsonSerializer.Serialize(new RunDecisionAutoEvent(callId, source, Scrub(Truncate(chosen, PreviewChars)), "recommended_option"), JsonOptions)}");
 
     /// <summary>Esconde padrões óbvios de secret antes de publicar no SSE.</summary>
-    private static string Scrub(string value)
+    internal static string Scrub(string value)
     {
         var scrubbed = SecretPattern.Replace(value, m
             => m.Value.StartsWith("Bearer", StringComparison.Ordinal)
@@ -5841,7 +5761,7 @@ public sealed class ChatRunExecutor(
     /// <summary>
     /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
     /// </summary>
-    private static string Truncate(string value, int max) =>
+    internal static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
