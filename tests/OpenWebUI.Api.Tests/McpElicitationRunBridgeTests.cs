@@ -60,7 +60,7 @@ public sealed class McpElicitationRunBridgeTests
     private static McpElicitationForm FormularioSimples() => new(
         "fake-server", "Preciso de dados",
         [new McpElicitationField("nome", McpElicitationFieldKind.Text,
-            "Nome", null, true, null, null, 40, null, null)]);
+            "Nome", null, true, MaxLength: 40)]);
 
     private McpElicitationRunBridge CriarPonte(
         ChatRunBroadcaster broadcaster,
@@ -88,7 +88,7 @@ public sealed class McpElicitationRunBridgeTests
     {
         var broadcaster = new ChatRunBroadcaster();
         string? callIdObservado = null;
-        var ponte = CriarPonte(broadcaster, (callId, asked, ct) =>
+        var ponte = CriarPonte(broadcaster, (callId, _, _) =>
         {
             callIdObservado = callId;
             return Task.FromResult(Aprovado("""{"answers":["afonso"]}"""));
@@ -99,7 +99,7 @@ public sealed class McpElicitationRunBridgeTests
         Assert.Multiple(() =>
         {
             Assert.That(reply.Kind, Is.EqualTo(McpElicitationReplyKind.Answered));
-            Assert.That(reply.Answers, Is.EqualTo(new[] { "afonso" }));
+            Assert.That(reply.Answers, Is.EqualTo((string?[])["afonso"]));
             Assert.That(callIdObservado, Does.StartWith("mcpelicit-"));
         });
         await using var db = CreateContext();
@@ -107,12 +107,17 @@ public sealed class McpElicitationRunBridgeTests
             .Where(e => e.RunId == "run1" && e.Type == "approval_gate_opened")
             .ToListAsync();
         Assert.That(fatos, Has.Count.EqualTo(1), "fato durável do gate");
-        using var doc = JsonDocument.Parse(fatos[0].PayloadJson);
+        string? gate;
+        bool canRemember;
+        using (var doc = JsonDocument.Parse(fatos[0].PayloadJson))
+        {
+            gate = doc.RootElement.GetProperty("gate").GetString();
+            canRemember = doc.RootElement.GetProperty("canRemember").GetBoolean();
+        }
         Assert.Multiple(() =>
         {
-            Assert.That(doc.RootElement.GetProperty("gate").GetString(),
-                Is.EqualTo("mcp_elicitation"));
-            Assert.That(doc.RootElement.GetProperty("canRemember").GetBoolean(), Is.False);
+            Assert.That(gate, Is.EqualTo("mcp_elicitation"));
+            Assert.That(canRemember, Is.False);
         });
         var (backlog, _) = broadcaster.GetEventsSince("run1", 0);
         var payloads = string.Join("\n", backlog.Select(e => e.Payload));
@@ -135,7 +140,7 @@ public sealed class McpElicitationRunBridgeTests
         Assert.Multiple(() =>
         {
             Assert.That(reply.Kind, Is.EqualTo(McpElicitationReplyKind.Answered));
-            Assert.That(reply.Answers, Is.EqualTo(new[] { "resposta livre" }));
+            Assert.That(reply.Answers, Is.EqualTo((string?[])["resposta livre"]));
         });
     }
 
@@ -207,7 +212,7 @@ public sealed class McpElicitationRunBridgeTests
         var segredo = "sk-abcdefgh12345678";
         var form = new McpElicitationForm("fake", "informe " + segredo,
             [new McpElicitationField("nome", McpElicitationFieldKind.Text,
-                "Nome", null, true, null, null, 40, null, null)]);
+                "Nome", null, true, MaxLength: 40)]);
         RunQuestionAskedEvent? askedObservado = null;
         var ponte = CriarPonte(new ChatRunBroadcaster(), (_, asked, _) =>
         {
