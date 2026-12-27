@@ -109,6 +109,9 @@ while True:
         continue
     if "method" not in msg:
         rid = msg.get("id")
+        if rid == "srv-roots-1":
+            log("roots_result", msg.get("result", msg.get("error")))
+            continue
         if rid in pending:
             log("elicit_result", msg.get("result", msg.get("error")))
             original = pending.pop(rid)
@@ -127,6 +130,10 @@ while True:
             "protocolVersion": msg["params"]["protocolVersion"],
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "fake", "version": "0"}}})
+    elif method == "notifications/initialized":
+        # Após o handshake, o server consulta as roots do client — a
+        # resposta chega como mensagem sem method e é capturada acima.
+        send({"jsonrpc": "2.0", "id": "srv-roots-1", "method": "roots/list"})
     elif method.startswith("notifications/"):
         continue
     elif method == "tools/list":
