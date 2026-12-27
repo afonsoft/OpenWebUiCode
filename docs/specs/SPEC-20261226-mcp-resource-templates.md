@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798410000-mcp-resource-templates` |
 | Ticket | `roadmap phase 3 / spec-04 RF-008` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -197,7 +197,7 @@ No new HTTP endpoint is required. The additive contract is the virtual MCP tool 
 - [x] **T4 — Green focused tests:** make fake-MCP and AgentPolish/MCP regressions pass.
 - [x] **T5 — Docs:** update pt-BR/en-US plugin/operator docs.
 - [x] **T6 — Verification:** Release build, focused regression, docs/SPEC/client guards; fix regressions/Qodana coverage if needed.
-- [ ] **T7 — Done + PR:** complete DoD, open PR, merge only when green, validate post-merge `main` before archival.
+- [x] **T7 — Done + PR:** complete DoD, open PR, merge only when green, validate post-merge `main` before archival.
 
 **7.1 Validation strategy by type/stack**
 
@@ -221,5 +221,17 @@ No new HTTP endpoint is required. The additive contract is the virtual MCP tool 
 - [x] Release build has zero warnings/errors.
 - [x] Focused MCP/AgentPolish regression is green.
 - [x] Bilingual docs and SPEC/docs drift guards are green.
-- [ ] PR opened with validation evidence and merged only when CI/Qodana/review gates are green.
-- [ ] Post-merge integrated `main` validated before this SPEC is archived to `docs/specs/`.
+- [x] PR opened with validation evidence and merged only when CI/Qodana/review gates are green.
+- [x] Post-merge integrated `main` validated before this SPEC is archived to `docs/specs/`.
+
+## Delivered
+
+- Implementation PR: [#1130](https://github.com/afonsoft/OpenWebUiCode/pull/1130), squash-merged as `dfa0c6aa6ab561c0524053b39cc5bf2e4dee81bc`.
+- Final PR evidence before merge: 26 checks passing, 0 failing, 2 expected skips; NUnit/coverage, Qodana, security, build, E2E and workflow-quality gates green; automated Devin Review completed with no new findings.
+- Local final evidence before PR: Release `--no-incremental` clean with 0 warnings/errors, focused MCP/AgentPolish regression 93/93 and repository guards green.
+- Post-merge integrated `main` evidence at `dfa0c6aa6ab561c0524053b39cc5bf2e4dee81bc`: 26 checks passing, 0 failing, 1 expected skip (`PR test policy`), including NUnit/coverage, coverage ratchet, Qodana, security, build, E2E, accessibility and workflow-quality gates.
+- Independent child review remained unavailable because of org billing/quota; automated Devin Review ran on the implementation PR.
+
+## Open Questions / Pending Ambiguity
+
+- None.
