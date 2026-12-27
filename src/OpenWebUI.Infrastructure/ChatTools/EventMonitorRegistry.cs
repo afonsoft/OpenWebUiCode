@@ -21,16 +21,15 @@ public static class EventMonitorRegistry
     public static readonly TimeSpan HardDeadlineCeiling = TimeSpan.FromMinutes(10);
 
     /// <summary>Máximo de monitores simultâneos por run.</summary>
-    public const int MaxMonitorsPerRun = 4;
+    private const int MaxMonitorsPerRun = 4;
 
     /// <summary>Caps de observação — bytes por evento, eventos bufferizados e bytes totais.</summary>
-    public const int MaxEventBytes = 2048;
+    private const int MaxEventBytes = 2048;
     public const int MaxBufferedEvents = 200;
-    public const int MaxTotalBytes = 64 * 1024;
+    private const int MaxTotalBytes = 64 * 1024;
 
     private sealed class MonitorState
     {
-        public required string Id { get; init; }
         public required string UserId { get; init; }
         public required string ChatId { get; init; }
         public required string RunId { get; init; }
@@ -95,7 +94,6 @@ public static class EventMonitorRegistry
 
         var state = new MonitorState
         {
-            Id = id,
             UserId = userId,
             ChatId = chatId,
             RunId = runId,
@@ -267,8 +265,16 @@ public static class EventMonitorRegistry
         }
         try { state.Lifetime.Cancel(); } catch (ObjectDisposedException) { }
         KillQuietly(state);
-        try { state.Lifetime.Dispose(); } catch (Exception) { }
-        try { state.Process.Dispose(); } catch (Exception) { }
+        try { state.Lifetime.Dispose(); }
+        catch (Exception)
+        {
+            // Dispose best-effort no encerramento do monitor.
+        }
+        try { state.Process.Dispose(); }
+        catch (Exception)
+        {
+            // Dispose best-effort no encerramento do monitor.
+        }
         return true;
     }
 

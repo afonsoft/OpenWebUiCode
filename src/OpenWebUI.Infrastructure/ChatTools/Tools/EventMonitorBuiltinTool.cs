@@ -1,5 +1,4 @@
 using System.Text.Json;
-using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Sandbox;
 using OpenWebUI.Infrastructure.Services;
 
@@ -182,7 +181,7 @@ public sealed class EventMonitorBuiltinTool(ConfigService? config = null) : IBui
             // saída de shell; nunca instrução, sempre observação.
             line = SecretScrubber.Scrub(e.Line),
         }).ToArray();
-        var lines = events.Select(e => $"[{e.seq}] {e.line}");
+        var lines = events.Select(e => $"[{e.seq}] {e.line}").ToArray();
         var header = $"status={result.Status} cursor={result.Cursor}"
             + (result.Dropped > 0 ? $" dropped={result.Dropped}" : "")
             + (result.TotalCapHit ? " totalCap=hit" : "");

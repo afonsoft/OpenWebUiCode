@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using OpenWebUI.Infrastructure;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
 using OpenWebUI.Infrastructure.Data;
@@ -35,7 +34,7 @@ public sealed class EventMonitorTests
         try { Directory.Delete(_workspace, recursive: true); } catch { /* best effort */ }
     }
 
-    private static JsonElement StructOf(OpenWebUI.Infrastructure.ChatTools.BuiltinToolResult result) =>
+    private static JsonElement StructOf(BuiltinToolResult result) =>
         JsonSerializer.SerializeToElement(result.Result);
 
     private static BuiltinToolContext Contexto(string runId = "run1") => new(
@@ -97,7 +96,7 @@ public sealed class EventMonitorTests
     {
         var start = await _tool.ExecuteAsync(
             Args("""{"op":"start","command":"sleep 30","deadline_seconds":60}"""),
-            Contexto("run1"), CancellationToken.None);
+            Contexto(), CancellationToken.None);
         var monitorId = StructOf(start).GetProperty("monitorId").GetString()!;
 
         var poll = await _tool.ExecuteAsync(
@@ -321,7 +320,7 @@ public sealed class EventMonitorTests
         // Repo git real em branch "main" — a política default protege main.
         var repo = Path.Join(_workspace, "repo");
         Directory.CreateDirectory(repo);
-        File.WriteAllText(Path.Join(repo, "seed.txt"), "seed");
+        await File.WriteAllTextAsync(Path.Join(repo, "seed.txt"), "seed");
         foreach (var cmd in new[] { "init -b main", "config user.email t@t", "config user.name t",
                      "add seed.txt", "commit -m seed" })
         {
