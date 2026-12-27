@@ -31,7 +31,10 @@ Seed de conexões acontece apenas no primeiro boot (env → tabela de conexões)
 - A matriz aparece como campo aditivo `capabilities` nas respostas admin/usuário de servidores MCP. Ela é autodeclarada pelo servidor e serve para diagnóstico/compatibilidade — nunca é prova de autorização nem fronteira de segurança.
 - Se a matriz diz que resources ou prompts não existem, o discovery não chama `resources/list`/`prompts/list` e a tool virtual `read_resource` não é materializada por ausência de resources. Servidores legados sem matriz continuam no comportamento de probe tolerante até serem refreshed.
 - Notificações MCP de mudança de lista invalidam caches de discovery best-effort enquanto a conexão curta está viva; listeners persistentes ficam fora desta fatia.
-- A matriz nunca persiste headers, valores de env, instructions do servidor, argumentos/URLs, secrets ou texto livre experimental. Sampling, roots, elicitation e resource templates continuam fora do escopo.
+- A matriz nunca persiste headers, valores de env, instructions do servidor, argumentos/URLs, secrets ou texto livre experimental. Sampling, roots e elicitation continuam fora do escopo.
+- Resources concretos e resource templates têm caches separados (`resources/list` vs `resources/templates/list`) e invalidação best-effort em list-change. A tool virtual `read_resource` serve apenas para URI concreta já listada; `read_resource_template` é distinta, expande somente templates descobertos e resume nome/URI/variáveis no formato model-facing sem copiar descriptions livres do servidor.
+- Expansão de templates é validada client-side antes de qualquer `resources/read`: template máximo de 512 chars, até 8 variáveis, nomes até 64 chars, strings até 256 chars e URI final até 2048 chars. Variáveis ausentes/extras, tipos compostos, caracteres de controle, malformed braces, operadores reservados/explode/prefix modifiers e nomes inválidos retornam `mcp_resource_template_invalid` sem executar leitura.
+- Apenas valores escalares string/number/boolean são suportados; arrays/objects e formas compostas de RFC 6570 ficam fora desta fatia. A leitura sempre é mediada pelo servidor MCP dono do template — OpenWebUiCode não busca a URI expandida diretamente.
 
 ## Auth corporativa e mídia
 

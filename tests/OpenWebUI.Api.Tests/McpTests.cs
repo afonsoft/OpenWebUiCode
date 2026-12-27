@@ -218,21 +218,21 @@ public class McpTests
     {
         var server = await CreateServerAsync();
         var refresh = await RefreshAsync(server.Id);
-        // 4 tools do FakeMcpServer + read_resource (RF-003: o server
-        // anuncia resources).
-        Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(5));
+        // 4 tools do FakeMcpServer + read_resource/read_resource_template
+        // (o server anuncia resources concretos e um template).
+        Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(6));
 
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
         Assert.That(tools!.Select(t => t.Name), Is.EquivalentTo(
-            new[] { "echo", "boom", "long", "mixed", "read_resource" }));
+            new[] { "echo", "boom", "long", "mixed", "read_resource", "read_resource_template" }));
         Assert.That(tools!.All(t => t.Enabled), Is.True);
         Assert.That(tools!.All(t => t.FunctionName.StartsWith("mcp_")), Is.True);
 
         // Tools virtuais aparecem no catálogo geral (seletor do chat) com Source=mcp.
         var all = await _client.GetFromJsonAsync<List<ToolResponse>>("/api/v1/tools/");
         var virtuais = all!.Where(t => t.Source == "mcp" && (t.Url ?? "").StartsWith($"mcp://{server.Id}/")).ToList();
-        Assert.That(virtuais, Has.Count.EqualTo(5));
+        Assert.That(virtuais, Has.Count.EqualTo(6));
         Assert.That(virtuais.First(t => t.Name == "echo").SpecJson, Does.Contain("\"msg\""),
             "spec materializada do inputSchema do server");
     }
@@ -475,6 +475,10 @@ public class McpTests
             new List<McpToolDescriptor> { new("t", "d") }, tags: ["mcp"]);
         await cache.SetAsync($"mcp-prompts:{server.Id}",
             new List<McpPromptDescriptor> { new("p", null, []) }, tags: ["mcp"]);
+        await cache.SetAsync($"mcp-resources:{server.Id}",
+            new List<McpResourceDescriptor> { new("r", "memo://alpha", null, null) }, tags: ["mcp"]);
+        await cache.SetAsync($"mcp-resource-templates:{server.Id}",
+            new List<McpResourceTemplateDescriptor> { new("t", "memo://notes/{noteId}", null, null) }, tags: ["mcp"]);
         await cache.SetAsync($"mcp-server:{server.Id}", row, tags: ["mcp"]);
 
         var handlers = options.Handlers.NotificationHandlers!.ToDictionary();
@@ -495,6 +499,10 @@ public class McpTests
             _ => ValueTask.FromResult<List<McpToolDescriptor>?>(null));
         var prompts = await cache.GetOrCreateAsync($"mcp-prompts:{server.Id}",
             _ => ValueTask.FromResult<List<McpPromptDescriptor>?>(null));
+        var resources = await cache.GetOrCreateAsync($"mcp-resources:{server.Id}",
+            _ => ValueTask.FromResult<List<McpResourceDescriptor>?>(null));
+        var templates = await cache.GetOrCreateAsync($"mcp-resource-templates:{server.Id}",
+            _ => ValueTask.FromResult<List<McpResourceTemplateDescriptor>?>(null));
         var cachedServer = await cache.GetOrCreateAsync($"mcp-server:{server.Id}",
             _ => ValueTask.FromResult<McpServer?>(null));
 
@@ -502,6 +510,8 @@ public class McpTests
         {
             Assert.That(tools, Is.Null);
             Assert.That(prompts, Is.Null);
+            Assert.That(resources, Is.Null);
+            Assert.That(templates, Is.Null);
             Assert.That(cachedServer, Is.Null);
         });
     }
@@ -541,7 +551,7 @@ public class McpTests
         // Tools continuam existindo (não deletadas) mas fora do catálogo do chat.
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
-        Assert.That(tools, Has.Count.EqualTo(5));
+        Assert.That(tools, Has.Count.EqualTo(6));
         Assert.That(tools!.All(t => !t.Enabled), Is.True);
 
         var all = await _client.GetFromJsonAsync<List<ToolResponse>>("/api/v1/tools/");

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -103,6 +104,7 @@ public partial class McpClientService(
             // resources/list sem tool específica por recurso. A matriz
             // negociada evita probe de uma capacidade não anunciada.
             List<McpResourceDescriptor>? resources = null;
+            List<McpResourceTemplateDescriptor>? templates = null;
             if (capabilities.Resources)
             {
                 try
@@ -122,6 +124,31 @@ public partial class McpClientService(
                     logger?.LogDebug(ex,
                         "Server {Server}: resources/list falhou — sem read_resource.", server.Name);
                 }
+
+                try
+                {
+                    var listedTemplates = await client.ListResourceTemplatesAsync(
+                        cancellationToken: timeout.Token);
+                    if (listedTemplates.Count > 0)
+                    {
+                        templates = listedTemplates
+                            .Select(r => new McpResourceTemplateDescriptor(
+                                r.Name, r.UriTemplate, r.MimeType, r.Description))
+                            .ToList();
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: resources/templates/list falhou — sem read_resource_template.", server.Name);
+                }
+
+                await cache.SetAsync(ResourcesCacheKey(server.Id),
+                    resources ?? [], CacheOptions,
+                    tags: ["mcp"], cancellationToken: timeout.Token);
+                await cache.SetAsync(ResourceTemplatesCacheKey(server.Id),
+                    templates ?? [], CacheOptions,
+                    tags: ["mcp"], cancellationToken: timeout.Token);
             }
 
             // Prompts expostos via slash `{server}:{prompt}` (RF-003) —
@@ -177,6 +204,10 @@ public partial class McpClientService(
             if (capabilities.Tools && resources is not null)
             {
                 virtualTools.Add(BuildReadResourceTool(server, now));
+            }
+            if (capabilities.Tools && templates is not null)
+            {
+                virtualTools.Add(BuildReadResourceTemplateTool(server, now, templates));
             }
             db.Tools.AddRange(virtualTools);
 
@@ -276,6 +307,12 @@ public partial class McpClientService(
                         client, uri, timeout.Token, applyLegacyOutputCap);
             }
 
+            if (toolName.Equals(ReadResourceTemplateToolName, StringComparison.OrdinalIgnoreCase))
+            {
+                return await ReadResourceTemplateCoreAsync(
+                    server, client, args, timeout.Token, applyLegacyOutputCap);
+            }
+
             // Lê o resultado como JSON leniente: blocos de versões futuras do
             // protocolo não podem derrubar a desserialização da chamada inteira.
             var raw = await client.SendRequestAsync<Dictionary<string, object?>, JsonElement>(
@@ -329,6 +366,9 @@ public partial class McpClientService(
     /// <summary>Nome da tool virtual de leitura de resources (RF-003).</summary>
     public const string ReadResourceToolName = "read_resource";
 
+    /// <summary>Nome da tool virtual de leitura controlada de resource templates.</summary>
+    private const string ReadResourceTemplateToolName = "read_resource_template";
+
     /// <summary>
     /// Lista os resources do server (<c>resources/list</c>) — RF-003.
     /// Falha → lista vazia (resources não derrubam a run).
@@ -344,23 +384,422 @@ public partial class McpClientService(
         {
             return [];
         }
+        var cached = await cache.GetOrCreateAsync(
+            ResourcesCacheKey(server.Id),
+            async cancel =>
+            {
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                    timeout.CancelAfter(Timeout);
+                    await using var client = await ConnectAsync(server, timeout.Token);
+                    var resources = await client.ListResourcesAsync(
+                        cancellationToken: timeout.Token);
+                    return resources
+                        .Select(r => new McpResourceDescriptor(
+                            r.Name, r.Uri, r.MimeType, r.Description))
+                        .ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex, "Server {Server}: resources/list falhou.", server.Name);
+                    return new List<McpResourceDescriptor>();
+                }
+            },
+            CacheOptions, tags: ["mcp"], cancellationToken: ct);
+        return [.. cached];
+    }
+
+    /// <summary>
+    /// Valida um template descoberto, expande as variáveis client-side dentro
+    /// de limites estruturais e só então executa resources/read no server dono.
+    /// </summary>
+    private async Task<ToolTextOutcome> ReadResourceTemplateCoreAsync(
+        McpServer server,
+        McpClient client,
+        IReadOnlyDictionary<string, object?> args,
+        CancellationToken ct,
+        bool applyLegacyOutputCap)
+    {
+        var templateKey = args.TryGetValue("template", out var templateValue)
+            ? templateValue?.ToString()
+            : null;
+        if (string.IsNullOrWhiteSpace(templateKey) || templateKey.Length > 512)
+        {
+            return InvalidResourceTemplate("template_invalid");
+        }
+
+        var templates = await ResourceTemplatesForClientAsync(server, client, ct);
+        var matches = templates.Where(t =>
+                string.Equals(t.Name, templateKey, StringComparison.Ordinal)
+                || string.Equals(t.UriTemplate, templateKey, StringComparison.Ordinal))
+            .ToList();
+        if (matches.Count != 1)
+        {
+            return InvalidResourceTemplate("template_unknown_or_ambiguous");
+        }
+
+        var selected = matches[0];
+        if (!TryParseResourceTemplate(selected.UriTemplate, out var segments, out var required)
+            || !TryReadTemplateVariables(args, required, out var values)
+            || !TryExpandResourceTemplate(segments, values, out var expandedUri))
+        {
+            return InvalidResourceTemplate("template_or_variables_invalid");
+        }
+
+        return await ReadResourceCoreAsync(client, expandedUri, ct, applyLegacyOutputCap);
+    }
+
+    private static ToolTextOutcome InvalidResourceTemplate(string reason) =>
+        ToolTextOutcome.Complete(
+            "Erro: resource template inválido ou variáveis ausentes/fora dos limites; nenhuma leitura foi executada.",
+            "mcp_resource_template_invalid",
+            errorRetryable: true,
+            result: JsonSerializer.SerializeToElement(new { reason }, JsonOptions));
+
+    /// <summary>Carrega templates pelo cache separado; uma falha de discovery
+    /// degrada para conjunto vazio e fecha a validação sem executar read.</summary>
+    private async Task<List<McpResourceTemplateDescriptor>> ResourceTemplatesForClientAsync(
+        McpServer server, McpClient client, CancellationToken ct)
+    {
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
-            await using var client = await ConnectAsync(server, timeout.Token);
-            var resources = await client.ListResourcesAsync(
-                cancellationToken: timeout.Token);
-            return resources
-                .Select(r => new McpResourceDescriptor(
-                    r.Name, r.Uri, r.MimeType, r.Description))
-                .ToList();
+            var cached = await cache.GetOrCreateAsync(
+                ResourceTemplatesCacheKey(server.Id),
+                async cancel =>
+                {
+                    var listed = await client.ListResourceTemplatesAsync(
+                        cancellationToken: cancel);
+                    return listed
+                        .Select(r => new McpResourceTemplateDescriptor(
+                            r.Name, r.UriTemplate, r.MimeType, r.Description))
+                        .ToList();
+                },
+                CacheOptions, tags: ["mcp"], cancellationToken: ct);
+            return [.. cached];
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger?.LogDebug(ex, "Server {Server}: resources/list falhou.", server.Name);
+            logger?.LogDebug(ex,
+                "Server {Server}: resources/templates/list falhou durante execução.", server.Name);
             return [];
         }
+    }
+
+    private sealed record TemplateSegment(
+        string? Literal, char Operator, IReadOnlyList<string> Variables);
+
+    /// <summary>Faz parse de um subconjunto conservador de RFC 6570. Operadores
+    /// reservados para uso futuro, explode e prefix modifiers são rejeitados em
+    /// vez de parcialmente expandidos.</summary>
+    private static bool TryParseResourceTemplate(
+        string uriTemplate,
+        out List<TemplateSegment> segments,
+        out HashSet<string> variables)
+    {
+        segments = [];
+        variables = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(uriTemplate)
+            || uriTemplate.Length > 512
+            || uriTemplate.Any(char.IsWhiteSpace)
+            || uriTemplate.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        var literalStart = 0;
+        var index = 0;
+        while (index < uriTemplate.Length)
+        {
+            var open = uriTemplate.IndexOf('{', index);
+            var closeBeforeOpen = uriTemplate.IndexOf('}', index);
+            if (closeBeforeOpen >= 0 && (open < 0 || closeBeforeOpen < open))
+            {
+                return false;
+            }
+            if (open < 0)
+            {
+                break;
+            }
+
+            var close = uriTemplate.IndexOf('}', open + 1);
+            if (close < 0 || close == open + 1)
+            {
+                return false;
+            }
+
+            var expression = uriTemplate[(open + 1)..close];
+            if (expression.Contains('{')
+                || !TryParseTemplateExpression(expression, out var op, out var names))
+            {
+                return false;
+            }
+
+            if (open > literalStart)
+            {
+                segments.Add(new TemplateSegment(
+                    uriTemplate[literalStart..open], '\0', []));
+            }
+            foreach (var name in names)
+            {
+                variables.Add(name);
+            }
+            segments.Add(new TemplateSegment(null, op, names));
+            index = close + 1;
+            literalStart = index;
+        }
+
+        if (literalStart < uriTemplate.Length)
+        {
+            segments.Add(new TemplateSegment(uriTemplate[literalStart..], '\0', []));
+        }
+        return variables.Count <= 8;
+    }
+
+    private static bool TryParseTemplateExpression(
+        string expression, out char op, out List<string> names)
+    {
+        op = '\0';
+        names = [];
+        if ("=,!@|".Contains(expression[0]))
+        {
+            return false;
+        }
+        if ("+#./;?&".Contains(expression[0]))
+        {
+            op = expression[0];
+            expression = expression[1..];
+        }
+        if (expression.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var varspec in expression.Split(','))
+        {
+            if (varspec.Length is < 1 or > 64
+                || varspec.Contains('*')
+                || varspec.Contains(':')
+                || !TemplateVariableNameRegex().IsMatch(varspec))
+            {
+                return false;
+            }
+            names.Add(varspec);
+        }
+
+        return names.Count > 0;
+    }
+
+    /// <summary>Lê somente variáveis escalares exatas; valores nunca entram
+    /// em erros/telemetria e tipos compostos são rejeitados antes do read.</summary>
+    private static bool TryReadTemplateVariables(
+        IReadOnlyDictionary<string, object?> args,
+        HashSet<string> required,
+        out Dictionary<string, object> values)
+    {
+        values = new Dictionary<string, object>(StringComparer.Ordinal);
+        if (!args.TryGetValue("variables", out var raw)
+            || raw is not JsonElement variablesElement
+            || variablesElement.ValueKind != JsonValueKind.Object)
+        {
+            return required.Count == 0;
+        }
+
+        var supplied = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in variablesElement.EnumerateObject())
+        {
+            if (!supplied.Add(property.Name) || property.Name.Length > 64)
+            {
+                return false;
+            }
+
+            switch (property.Value.ValueKind)
+            {
+                case JsonValueKind.String:
+                    var text = property.Value.GetString();
+                    if (text is null || text.Length > 256 || text.Any(char.IsControl))
+                    {
+                        return false;
+                    }
+                    values[property.Name] = text;
+                    break;
+                case JsonValueKind.Number:
+                    if (property.Value.TryGetInt64(out var integer))
+                    {
+                        values[property.Name] = integer;
+                    }
+                    else if (property.Value.TryGetDouble(out var number)
+                        && double.IsFinite(number))
+                    {
+                        values[property.Name] = number;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                    break;
+                case JsonValueKind.True:
+                    values[property.Name] = true;
+                    break;
+                case JsonValueKind.False:
+                    values[property.Name] = false;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        return supplied.SetEquals(required);
+    }
+
+    private static bool TryExpandResourceTemplate(
+        IReadOnlyList<TemplateSegment> segments,
+        IReadOnlyDictionary<string, object> values,
+        out string expandedUri)
+    {
+        var output = new StringBuilder();
+        foreach (var segment in segments)
+        {
+            if (segment.Literal is not null)
+            {
+                output.Append(segment.Literal);
+            }
+            else
+            {
+                var parts = segment.Variables.Select(name =>
+                    ExpandTemplateVariable(segment.Operator, name, values[name])).ToList();
+                output.Append(TemplateOperatorPrefix(segment.Operator));
+                output.Append(string.Join(TemplateOperatorSeparator(segment.Operator), parts));
+            }
+
+            if (output.Length > 2048)
+            {
+                expandedUri = "";
+                return false;
+            }
+        }
+
+        expandedUri = output.ToString();
+        return expandedUri.Length <= 2048
+            && !expandedUri.Any(char.IsControl)
+            && Uri.TryCreate(expandedUri, UriKind.Absolute, out _);
+    }
+
+    private static string ExpandTemplateVariable(char op, string name, object value)
+    {
+        var scalar = TemplateScalar(value);
+        if (op is ';' or '?' or '&')
+        {
+            var encodedName = EncodeTemplateValue(name, allowReserved: false);
+            if (scalar.Length == 0)
+            {
+                return op == ';' ? encodedName : encodedName + "=";
+            }
+            return encodedName + "=" + EncodeTemplateValue(scalar, allowReserved: false);
+        }
+
+        return EncodeTemplateValue(scalar, allowReserved: op is '+' or '#');
+    }
+
+    private static string TemplateScalar(object value) => value switch
+    {
+        string text => text,
+        long integer => integer.ToString(CultureInfo.InvariantCulture),
+        double number => number.ToString("R", CultureInfo.InvariantCulture),
+        bool flag => flag ? "true" : "false",
+        _ => "",
+    };
+
+    private static string TemplateOperatorPrefix(char op) => op switch
+    {
+        '#' => "#",
+        '.' => ".",
+        '/' => "/",
+        ';' => ";",
+        '?' => "?",
+        '&' => "&",
+        _ => "",
+    };
+
+    private static string TemplateOperatorSeparator(char op) => op switch
+    {
+        '.' => ".",
+        '/' => "/",
+        ';' => ";",
+        '?' or '&' => "&",
+        _ => ",",
+    };
+
+    private static string EncodeTemplateValue(string value, bool allowReserved)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        var encoded = new StringBuilder(bytes.Length);
+        const string hex = "0123456789ABCDEF";
+        foreach (var b in bytes)
+        {
+            if (IsUnreservedByte(b) || (allowReserved && IsReservedByte(b)))
+            {
+                encoded.Append((char)b);
+            }
+            else
+            {
+                encoded.Append('%').Append(hex[b >> 4]).Append(hex[b & 0x0F]);
+            }
+        }
+        return encoded.ToString();
+    }
+
+    private const string UnreservedCharacters =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+    private const string ReservedCharacters = ":/?#[]@!$&'()*+,;=";
+
+    private static bool IsUnreservedByte(byte value) =>
+        value < 128 && UnreservedCharacters.Contains((char)value);
+
+    private static bool IsReservedByte(byte value) =>
+        value < 128 && ReservedCharacters.Contains((char)value);
+
+    /// <summary>
+    /// Lista os resource templates do server (<c>resources/templates/list</c>).
+    /// Cache separado dos resources concretos; falha → lista vazia porque
+    /// templates são opcionais.
+    /// </summary>
+    public async Task<List<McpResourceTemplateDescriptor>> ListResourceTemplatesAsync(
+        McpServer server, CancellationToken ct = default)
+    {
+        if (!server.Enabled)
+        {
+            return [];
+        }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Resources == false)
+        {
+            return [];
+        }
+        var cached = await cache.GetOrCreateAsync(
+            ResourceTemplatesCacheKey(server.Id),
+            async cancel =>
+            {
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                    timeout.CancelAfter(Timeout);
+                    await using var client = await ConnectAsync(server, timeout.Token);
+                    var templates = await client.ListResourceTemplatesAsync(
+                        cancellationToken: timeout.Token);
+                    return templates
+                        .Select(r => new McpResourceTemplateDescriptor(
+                            r.Name, r.UriTemplate, r.MimeType, r.Description))
+                        .ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: resources/templates/list falhou.", server.Name);
+                    return new List<McpResourceTemplateDescriptor>();
+                }
+            },
+            CacheOptions, tags: ["mcp"], cancellationToken: ct);
+        return [.. cached];
     }
 
     /// <summary>
@@ -532,9 +971,70 @@ public partial class McpClientService(
         {
             UserId = server.UserId,
             Name = ReadResourceToolName,
-            Description = $"Lê resources do servidor MCP {server.Name}.",
+            Description = $"Lê resources concretos do servidor MCP {server.Name}; não expande templates — use read_resource_template para isso.",
             SpecJson = JsonSerializer.Serialize(spec, JsonOptions),
             Url = $"{VirtualUrlPrefix}{server.Id}/{ReadResourceToolName}",
+            Enabled = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
+    /// <summary>Resume templates descobertos para o modelo sem copiar descriptions
+    /// livres do servidor; nomes/URI templates são limitados e caracteres de controle viram espaço.</summary>
+    private static string ResourceTemplateModelDescription(
+        McpServer server, IReadOnlyList<McpResourceTemplateDescriptor> templates)
+    {
+        var entries = templates.Take(4)
+            .Select(t =>
+            {
+                var variables = TryParseResourceTemplate(t.UriTemplate, out _, out var required)
+                    ? string.Join(",", required.OrderBy(v => v, StringComparer.Ordinal))
+                    : "unsupported";
+                return $"{SanitizeTemplateMetadata(t.Name)} = {SanitizeTemplateMetadata(t.UriTemplate)} (variables: {variables})";
+            })
+            .ToList();
+        if (templates.Count > 4)
+        {
+            entries.Add($"+{templates.Count - 4} more");
+        }
+
+        var description = $"Expande resource templates descobertos do servidor MCP {server.Name} com variáveis escalares limitadas. Templates: {string.Join("; ", entries)}. Resources concretos usam read_resource, não esta tool.";
+        return description.Length <= 1000 ? description : description[..999] + "…";
+    }
+
+    private static string SanitizeTemplateMetadata(string? value)
+    {
+        var cleaned = new string((value ?? "")
+            .Select(c => char.IsControl(c) ? ' ' : c)
+            .ToArray());
+        return cleaned.Length <= 160 ? cleaned : cleaned[..160];
+    }
+
+    /// <summary>Spec JSON da tool virtual read_resource_template (SPEC-20261226-mcp-resource-templates).</summary>
+    private static Tool BuildReadResourceTemplateTool(
+        McpServer server, long now, IReadOnlyList<McpResourceTemplateDescriptor> templates)
+    {
+        var modelDescription = ResourceTemplateModelDescription(server, templates);
+        var spec = new Dictionary<string, object?>
+        {
+            ["type"] = FunctionType,
+            [FunctionType] = new Dictionary<string, object?>
+            {
+                ["name"] = VirtualFunctionName(server, ReadResourceTemplateToolName),
+                ["description"] = modelDescription,
+                ["parameters"] = JsonDocument.Parse("""
+                    {"type":"object","properties":{"template":{"type":"string","description":"Nome exato ou URI template exata descoberta"},"variables":{"type":"object","description":"Variáveis escalares para expansão RFC 6570 controlada"}},"required":["template"]}
+                    """).RootElement,
+            },
+        };
+        return new Tool
+        {
+            UserId = server.UserId,
+            Name = ReadResourceTemplateToolName,
+            Description = modelDescription,
+            SpecJson = JsonSerializer.Serialize(spec, JsonOptions),
+            Url = $"{VirtualUrlPrefix}{server.Id}/{ReadResourceTemplateToolName}",
             Enabled = true,
             CreatedAt = now,
             UpdatedAt = now,
@@ -593,6 +1093,9 @@ public partial class McpClientService(
     internal static string? NormalizeProtocolVersion(string? value) =>
         value is not null && ProtocolVersionRegex().IsMatch(value) ? value : null;
 
+    [GeneratedRegex(@"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$")]
+    private static partial Regex TemplateVariableNameRegex();
+
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
     private static partial Regex ProtocolVersionRegex();
 
@@ -627,6 +1130,8 @@ public partial class McpClientService(
             {
                 await cache.RemoveAsync(ToolsCacheKey(server.Id), cancellationToken);
                 await cache.RemoveAsync(PromptsCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync(ResourcesCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync(ResourceTemplatesCacheKey(server.Id), cancellationToken);
                 await cache.RemoveAsync($"mcp-server:{server.Id}", cancellationToken);
                 await cache.RemoveByTagAsync("mcp", cancellationToken);
             }
@@ -960,6 +1465,16 @@ public partial class McpClientService(
     private static string PromptsCacheKey(string serverId) => $"mcp-prompts:{serverId}";
 
     /// <summary>
+    /// Retorna a chave de cache dos resources concretos descobertos.
+    /// </summary>
+    private static string ResourcesCacheKey(string serverId) => $"mcp-resources:{serverId}";
+
+    /// <summary>
+    /// Retorna a chave de cache dos resource templates descobertos.
+    /// </summary>
+    private static string ResourceTemplatesCacheKey(string serverId) => $"mcp-resource-templates:{serverId}";
+
+    /// <summary>
     /// Gera um identificador textual normalizado.
     /// </summary>
     private static string Slug(string value)
@@ -985,3 +1500,6 @@ public sealed record McpPromptDescriptor(
 /// <summary>Descrição serializável de um resource MCP (RF-003).</summary>
 public sealed record McpResourceDescriptor(
     string Name, string Uri, string? MimeType, string? Description);
+/// <summary>Descrição serializável de um resource template MCP (SPEC-20261226-mcp-resource-templates).</summary>
+public sealed record McpResourceTemplateDescriptor(
+    string Name, string UriTemplate, string? MimeType, string? Description);
