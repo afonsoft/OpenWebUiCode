@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798348900-mcp-roots-policy` |
 | Ticket | `roadmap phase 3 / spec-04 RF-010` |
-| Status | `In implementation` |
+| Status | `Implemented` (merge #1135) |
 
 ## 1. User Story
 
