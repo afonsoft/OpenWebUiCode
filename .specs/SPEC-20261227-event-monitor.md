@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798351000-event-monitor` |
 | Ticket | `spec-03 RF-012 / spec-05 phase-4 item 27` |
-| Status | `Draft` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -97,9 +97,9 @@
 ## 6. Task Plan
 
 - [ ] T1 threat-model sign-off in PR review (this SPEC section 2).
-- [ ] T2 red tests (lifecycle/caps/scrub).
-- [ ] T3 implementation.
-- [ ] T4 green + regression; docs pt/en.
+- [x] T2 red tests (lifecycle/caps/scrub).
+- [x] T3 implementation.
+- [x] T4 green + regression; docs pt/en.
 - [ ] T5 validation, PR, merge-green, post-merge validation, archival.
 
 ## 7. Organization Guardrails / DoD

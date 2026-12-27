@@ -27,6 +27,13 @@ O hardening recente focou o loop interno de codificação, e não apenas a adiç
 - **Kernel persistente de eval** — o kernel de eval mantém um processo Python supervisionado
   entre chamadas, captura stdout/stderr por protocolo NDJSON, faz snapshot de processos filhos
   para cleanup e registra falhas best-effort de cleanup em vez de engolir exceções.
+- **Monitor de eventos scoped** — `event_monitor` (feature flag `EventMonitor:Enabled`, off
+  por padrão) observa linhas de stdout de um comando shell como observações estruturadas
+  limitadas: cada monitor tem dono (run/chat/user), deadline com teto absoluto de 10min,
+  caps de memória (evento/buffer/total) com marcador explícito de descarte, e morre
+  automaticamente no fim da run. Conteúdo é não-confiável — scrubbed como saída de shell e
+  nunca interpretado como instrução. Exec-tier com a mesma classificação de risco do
+  `shell_exec`; fontes WebSocket seguem fora do escopo.
 - **Correção determinística durante stream** — texto parcial ou malformado de patch/tool pode
   ser corrigido durante o streaming sem esperar uma falha de pós-processamento.
 - **Tools deferidas com reemissão bounded** — quando o índice `BuiltinTools:Deferred`
