@@ -367,7 +367,7 @@ public partial class McpClientService(
     public const string ReadResourceToolName = "read_resource";
 
     /// <summary>Nome da tool virtual de leitura controlada de resource templates.</summary>
-    public const string ReadResourceTemplateToolName = "read_resource_template";
+    private const string ReadResourceTemplateToolName = "read_resource_template";
 
     /// <summary>
     /// Lista os resources do server (<c>resources/list</c>) — RF-003.

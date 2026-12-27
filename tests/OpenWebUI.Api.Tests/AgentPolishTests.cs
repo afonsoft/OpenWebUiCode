@@ -186,11 +186,11 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(1));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
         Assert.That(handler.ChatCalls, Is.EqualTo(1));
 
         // Dentro do intervalo — nada novo.
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.ChatCalls, Is.EqualTo(1));
     }
 
@@ -203,7 +203,7 @@ public class AgentPolishTests
         // Último uso há 20min — fora da janela de 3×5min.
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 1200);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.ChatCalls, Is.EqualTo(0));
     }
 
@@ -215,7 +215,7 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
     }
 
@@ -227,7 +227,7 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(1));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
     }
 
@@ -239,7 +239,7 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
     }
 
@@ -265,7 +265,7 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(1));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
     }
 
@@ -281,7 +281,7 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
     }
 
@@ -369,7 +369,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(1));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
         var entries = catalog.Entries;
         Assert.Multiple(() =>
         {
@@ -389,17 +389,17 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(handler.IndexCalls, Is.EqualTo(1));
 
         // Dentro do TTL — sem novo fetch.
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(handler.IndexCalls, Is.EqualTo(1));
 
         // Após 24h — rebusca (e o SKILL.md via ETag 304 reusa o corpo).
         var start = DateTimeOffset.UtcNow;
         RemoteSkillCatalog.Now = () => start.AddHours(25);
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(handler.IndexCalls, Is.EqualTo(2));
         Assert.That(handler.LastIfNoneMatch, Is.EqualTo("\"v1\""));
         Assert.That(catalog.Entries[0].Body, Does.Contain("Corpo remoto"));
@@ -412,7 +412,7 @@ public class AgentPolishTests
         var catalog = NewCatalog(handler);
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
 
         // Mesmo nome no projeto — a entrada local tem precedência.
         var dir = Path.Join(_root, ".agents", "skills", "alpha");
@@ -437,7 +437,7 @@ public class AgentPolishTests
         // http:// não é https — ignorada; URL quebrada idem.
         await config.SetAsync(RemoteSkillCatalog.ConfigKey,
             new List<string> { "http://inseguro.test", "not-a-url" });
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.IndexCalls, Is.EqualTo(0));
     }
 
@@ -499,6 +499,8 @@ public class AgentPolishTests
             Assert.That(templates, Has.Count.EqualTo(1));
             Assert.That(templates[0].Name, Is.EqualTo("note-by-id"));
             Assert.That(templates[0].UriTemplate, Is.EqualTo("memo://notes/{noteId}"));
+            Assert.That(templates[0].MimeType, Is.EqualTo("text/plain"));
+            Assert.That(templates[0].Description, Is.EqualTo("Nota por id"));
             Assert.That(tool, Is.Not.Null);
             Assert.That(tool!.SpecJson, Does.Contain("mcp_fake_read_resource_template"));
             Assert.That(tool.SpecJson, Does.Contain("memo://notes/{noteId}"),
@@ -535,12 +537,14 @@ public class AgentPolishTests
 
             var count = await mcp.RefreshToolsAsync(server, default);
 
+            var hasReadResource = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource");
+            var hasReadTemplate = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource_template");
             Assert.Multiple(() =>
             {
                 Assert.That(count, Is.EqualTo(5),
                     "quatro tools reais + read_resource concreto permanecem disponíveis");
-                Assert.That(db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource"), Is.True);
-                Assert.That(db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource_template"), Is.False);
+                Assert.That(hasReadResource, Is.True);
+                Assert.That(hasReadTemplate, Is.False);
             });
         }
     }
@@ -601,7 +605,7 @@ public class AgentPolishTests
 
         var text = await mcp.CallToolAsync(
             server, "read_resource_template",
-            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
 
         Assert.Multiple(() =>
         {
@@ -653,7 +657,7 @@ public class AgentPolishTests
         {
             var readsBefore = _mcp.ResourcesReadRequests;
             var outcome = await mcp.CallToolDetailedAsync(
-                server, "read_resource_template", payload, default);
+                server, "read_resource_template", payload);
 
             Assert.Multiple(() =>
             {
@@ -697,7 +701,7 @@ public class AgentPolishTests
 
                 var outcome = await mcp.CallToolDetailedAsync(
                     server, "read_resource_template",
-                    """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+                    """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
 
                 Assert.Multiple(() =>
                 {
@@ -743,7 +747,7 @@ public class AgentPolishTests
 
             _ = await queryMcp.CallToolAsync(
                 queryServer, "read_resource_template",
-                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
 
             Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes?noteId=alpha"));
         }
@@ -769,7 +773,7 @@ public class AgentPolishTests
             var server = HttpServer();
             var mcp = NewMcpDb(db);
             var nineVariables = nineNames.ToDictionary(
-                n => n, n => (object?)"x");
+                n => n, _ => (object?)"x");
             var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
             {
                 ["template"] = "note-by-id",
@@ -778,12 +782,9 @@ public class AgentPolishTests
             var readsBefore = _mcp.ResourcesReadRequests;
 
             var outcome = await mcp.CallToolDetailedAsync(
-                server, "read_resource_template", payload, default);
-            Assert.Multiple(() =>
-            {
-                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
-                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
-            });
+                server, "read_resource_template", payload);
+            Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
 
             _mcp.TemplateUriTemplate = "memo://notes/{a}/{b}/{c}";
             await using var capDb = Db();
@@ -804,13 +805,10 @@ public class AgentPolishTests
             readsBefore = _mcp.ResourcesReadRequests;
 
             outcome = await capMcp.CallToolDetailedAsync(
-                capServer, "read_resource_template", payload, default);
-            Assert.Multiple(() =>
-            {
-                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
-                Assert.That(outcome.Text, Does.Not.Contain("ç"));
-                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
-            });
+                capServer, "read_resource_template", payload);
+            Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+            Assert.That(outcome.Text, Does.Not.Contain("ç"));
+            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
 
             _mcp.TemplateUriTemplate = "memo://notes/{noteId}";
             _mcp.DuplicateTemplateNames = true;
@@ -822,7 +820,7 @@ public class AgentPolishTests
 
             outcome = await duplicateMcp.CallToolDetailedAsync(
                 duplicateServer, "read_resource_template",
-                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
             Assert.Multiple(() =>
             {
                 Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
@@ -831,7 +829,7 @@ public class AgentPolishTests
 
             _ = await duplicateMcp.CallToolAsync(
                 duplicateServer, "read_resource_template",
-                """{"template":"memo://notes/{noteId}","variables":{"noteId":"alpha"}}""", default);
+                """{"template":"memo://notes/{noteId}","variables":{"noteId":"alpha"}}""");
             Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/alpha"),
                 "a URI template exata ainda pode desambiguar nomes duplicados");
         }
@@ -867,7 +865,7 @@ public class AgentPolishTests
                 });
 
                 _ = await mcp.CallToolAsync(
-                    server, "read_resource_template", payload, default);
+                    server, "read_resource_template", payload);
                 Assert.That(_mcp.LastResourceUri, Is.EqualTo(expected), uriTemplate);
             }
 
@@ -946,7 +944,7 @@ public class AgentPolishTests
 
         var outcome = await mcp.CallToolDetailedAsync(
             server, "read_resource_template",
-            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
 
         Assert.Multiple(() =>
         {
@@ -965,7 +963,7 @@ public class AgentPolishTests
         var server = HttpServer();
         var mcp = NewMcpDb(db);
 
-        var prompts = await mcp.ListPromptsAsync(server, default);
+        var prompts = await mcp.ListPromptsAsync(server);
         Assert.Multiple(() =>
         {
             Assert.That(prompts, Has.Count.EqualTo(1));
@@ -974,7 +972,7 @@ public class AgentPolishTests
         });
 
         var text = await mcp.GetPromptAsync(server, "revisao",
-            new Dictionary<string, object?> { ["arquivo"] = "a.cs" }, default);
+            new Dictionary<string, object?> { ["arquivo"] = "a.cs" });
         Assert.That(text, Is.EqualTo("revise:a.cs"));
     }
 
@@ -1000,7 +998,7 @@ public class AgentPolishTests
             NewMcpDb(db), db);
 
         var (result, error) = await svc.ExpandAsync(
-            "u1", null, "fake:revisao", "a.cs", default);
+            "u1", null, "fake:revisao", "a.cs", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(error, Is.Null);
@@ -1493,7 +1491,7 @@ public class AgentPolishTests
     public async Task Warming_SemConfig_NadaAFazer()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         var providers = new ProviderService(
             new StubFactory(new ProviderHandler()), config,
@@ -1501,7 +1499,7 @@ public class AgentPolishTests
             TestCache.Create(), new ConfigurationBuilder().Build());
 
         Assert.That(await new ModelWarmer(db, config, providers)
-            .RunOnceAsync(default), Is.EqualTo(0));
+            .RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
@@ -1513,7 +1511,7 @@ public class AgentPolishTests
         await SeedRunAsync("ghost-model", now.ToUnixTimeSeconds() - 60);
 
         // Modelo configurado mas ausente do catálogo do provider → skip.
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.ChatCalls, Is.EqualTo(0));
     }
 
@@ -1527,7 +1525,7 @@ public class AgentPolishTests
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
         // Ping falha → log interno, nunca lança, sent=0.
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
@@ -1540,7 +1538,7 @@ public class AgentPolishTests
         try
         {
             var db = Db();
-            db.Database.EnsureCreated();
+            await db.Database.EnsureCreatedAsync();
             var config = new ConfigService(db, TestCache.Create());
             // Config malformada → RunOnceAsync lança → o scheduler engole
             // e segue o loop (braço catch + while + delay).
@@ -1598,7 +1596,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
         Assert.That(catalog.Entries, Is.Empty);
     }
 
@@ -1614,7 +1612,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(1));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
         Assert.That(catalog.Entries.Select(e => e.Name), Does.Contain("arr1"));
     }
 
@@ -1626,7 +1624,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(1));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
         Assert.That(catalog.Entries, Is.Empty);
     }
 
@@ -1639,7 +1637,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(catalog.Entries, Is.Empty);
     }
 
@@ -1655,7 +1653,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(catalog.Entries, Has.Count.EqualTo(1));
         Assert.That(catalog.Entries[0].Body.Length, Is.EqualTo(64 * 1024));
     }
@@ -1669,7 +1667,7 @@ public class AgentPolishTests
         // Tipo errado no kv → GetAsync<List<string>> lança → catálogo ignora.
         await config.SetAsync(RemoteSkillCatalog.ConfigKey, 42);
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
@@ -1680,38 +1678,38 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
     public async Task Mcp_ListResources_PublicoEDesabilitado()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
 
-        var list = await mcp.ListResourcesAsync(HttpServer(), default);
+        var list = await mcp.ListResourcesAsync(HttpServer());
         Assert.That(list, Has.Count.EqualTo(1));
         Assert.That(list[0].Uri, Is.EqualTo("memo://alpha"));
 
         var disabled = HttpServer();
         disabled.Enabled = false;
-        Assert.That(await mcp.ListResourcesAsync(disabled, default), Is.Empty);
+        Assert.That(await mcp.ListResourcesAsync(disabled), Is.Empty);
     }
 
     [Test]
     public async Task Mcp_ReadResource_PublicoEDesabilitado()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
 
-        var text = await mcp.ReadResourceAsync(HttpServer(), "memo://alpha", default);
+        var text = await mcp.ReadResourceAsync(HttpServer(), "memo://alpha");
         Assert.That(text, Does.Contain("conteudo-do-resource"));
 
         var disabled = HttpServer();
         disabled.Enabled = false;
-        Assert.That(await mcp.ReadResourceAsync(disabled, "memo://alpha", default),
+        Assert.That(await mcp.ReadResourceAsync(disabled, "memo://alpha"),
             Does.Contain("desabilitado"));
     }
 
@@ -1719,11 +1717,11 @@ public class AgentPolishTests
     public async Task Mcp_ReadResourceTool_SemUri_ErroAmigavel()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
 
         var text = await mcp.CallToolAsync(
-            HttpServer(), "read_resource", "{}", default);
+            HttpServer(), "read_resource", "{}");
         Assert.That(text, Does.Contain("argumento 'uri'"));
     }
 
@@ -1731,11 +1729,11 @@ public class AgentPolishTests
     public async Task Mcp_ReadResourceLongo_OutcomeDetalhadoContabilizaCorte()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
 
         var outcome = await mcp.CallToolDetailedAsync(
-            HttpServer(), "read_resource", """{"uri":"memo://long"}""", default);
+            HttpServer(), "read_resource", """{"uri":"memo://long"}""");
         Assert.Multiple(() =>
         {
             Assert.That(outcome.Text, Has.Length.EqualTo(4000));
@@ -1744,7 +1742,7 @@ public class AgentPolishTests
         });
 
         var wrapper = await mcp.CallToolAsync(
-            HttpServer(), "read_resource", """{"uri":"memo://long"}""", default);
+            HttpServer(), "read_resource", """{"uri":"memo://long"}""");
         Assert.That(wrapper, Is.EqualTo(outcome.Text));
     }
 
@@ -1752,19 +1750,19 @@ public class AgentPolishTests
     public async Task Mcp_GetPrompt_ServidorMorto_RetornaNull()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
         var dead = HttpServer();
         dead.Url = "http://127.0.0.1:1/mcp";
 
         Assert.That(await mcp.GetPromptAsync(dead, "revisao",
-            new Dictionary<string, object?>(), default), Is.Null);
+            new Dictionary<string, object?>()), Is.Null);
 
         var disabled = HttpServer();
         disabled.Enabled = false;
         Assert.That(await mcp.GetPromptAsync(disabled, "revisao",
-            new Dictionary<string, object?>(), default), Is.Null);
-        Assert.That(await mcp.ListPromptsAsync(disabled, default), Is.Empty);
+            new Dictionary<string, object?>()), Is.Null);
+        Assert.That(await mcp.ListPromptsAsync(disabled), Is.Empty);
     }
 
     [Test]
@@ -1773,7 +1771,7 @@ public class AgentPolishTests
         using var toolsOnly = new FakeMcpServer(toolsOnly: true);
         toolsOnly.Start();
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var server = HttpServer();
         server.Url = toolsOnly.Url;
         db.McpServers.Add(server);
@@ -1796,19 +1794,19 @@ public class AgentPolishTests
     public async Task ExpandMcp_SemServerOuPrompt_RetornaNull()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var server = HttpServer();
         db.McpServers.Add(server);
         await db.SaveChangesAsync();
 
         var svc = NewRepoCommandService(db);
-        var (r1, e1) = await svc.ExpandAsync("u1", null, "ghost:revisao", null, default);
+        var (r1, e1) = await svc.ExpandAsync("u1", null, "ghost:revisao", null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r1, Is.Null);
             Assert.That(e1, Is.Null, "server desconhecido não é comando — sem erro");
         });
-        var (r2, e2) = await svc.ExpandAsync("u1", null, "fake:naoexiste", null, default);
+        var (r2, e2) = await svc.ExpandAsync("u1", null, "fake:naoexiste", null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r2, Is.Null);
@@ -1820,7 +1818,7 @@ public class AgentPolishTests
     public async Task ExpandMcp_GetFalha_RetornaErro()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var server = HttpServer();
         db.McpServers.Add(server);
         await db.SaveChangesAsync();
@@ -1828,14 +1826,14 @@ public class AgentPolishTests
 
         // Prime o cache de prompts com o server vivo, depois mata a URL —
         // o get falha mas a listagem sai do cache.
-        var (ok, _) = await svc.ExpandAsync("u1", null, "fake:revisao", "a.cs", default);
+        var (ok, _) = await svc.ExpandAsync("u1", null, "fake:revisao", "a.cs", CancellationToken.None);
         Assert.That(ok, Is.Not.Null);
         db.McpServers.Update(server);
         server.Url = "http://127.0.0.1:1/mcp";
         await db.SaveChangesAsync();
 
         var (result, error) = await svc.ExpandAsync(
-            "u1", null, "fake:revisao", "a.cs", default);
+            "u1", null, "fake:revisao", "a.cs", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.Null);
@@ -1865,7 +1863,7 @@ public class AgentPolishTests
             new ContextSummary("resumo interno", [], [], []));
         var native = new StubNative("não deve ser chamado");
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("compaction:native", true);
         var roles = new ModelRoleResolver(db, config,
@@ -1911,7 +1909,7 @@ public class AgentPolishTests
     public async Task Compact_NativeLanca_RetornaFalhou()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("compaction:native", true);
         await config.SetAsync("models:capability-overrides",
@@ -1950,7 +1948,7 @@ public class AgentPolishTests
         await File.WriteAllTextAsync(Path.Join(dir, "SKILL.md"),
             "---\nname: auto1\ndescription: auto\nautoinvoke: true\n---\nCorpo da auto1.");
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         var overlay = new UserConfigOverlayService(db, config);
         var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));

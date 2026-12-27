@@ -66,10 +66,10 @@ internal sealed class FakeMcpServer : IDisposable
     public bool FailToolsList { get; set; }
 
     /// <summary>Quando true, resources/templates/list falha depois do initialize.</summary>
-    public bool FailResourceTemplatesList { get; set; }
+    public bool FailResourceTemplatesList { get; init; }
 
     /// <summary>Quando false, resources/templates/list devolve conjunto vazio.</summary>
-    public bool EmitResourceTemplates { get; set; } = true;
+    public bool EmitResourceTemplates { get; init; } = true;
 
     /// <summary>Quando true, anuncia um segundo template com o mesmo nome.</summary>
     public bool DuplicateTemplateNames { get; set; }
