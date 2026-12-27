@@ -57,6 +57,7 @@ REQUIRED_PAIRS: tuple[tuple[str, str], ...] = (
     ("architecture/implementation-status.md", "architecture/implementation-status.md"),
     ("architecture/chaos-resume-matrix.md", "architecture/chaos-resume-matrix.md"),
     ("runbooks/agentic-observability.md", "runbooks/agentic-observability.md"),
+    ("ANALISE-AGENTES-CODING-20261128.md", "ANALYSIS-CODING-AGENTS-20261128.md"),
 )
 
 REQUIRED_MERMAID: tuple[str, ...] = (

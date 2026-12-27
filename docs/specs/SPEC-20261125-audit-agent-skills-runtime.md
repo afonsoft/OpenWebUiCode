@@ -2,7 +2,7 @@
 
 **Status**: Done — implementação/decisão entregue na `main`; bookkeeping reconciliado em 2026-12-21.
 - **Branch:** `feature/Devin-20261125-audit-agent-skills-runtime`
-- **Auditoria:** `AUDIT.md` (Fase A, evidências sanitizadas)
+- **Auditoria:** `docs/audits/AUDIT-20261125-agent-skills-runtime.md` (Fase A, evidências sanitizadas)
 
 ## Escopo aprovado
 
@@ -22,7 +22,7 @@
 
 ## Critérios de aceite
 
-Mapeados em CA-001..012 na SPEC original — ver `AUDIT.md` §8 para mapeamento fix→arquivo.
+Mapeados em CA-001..012 na SPEC original — ver `docs/audits/AUDIT-20261125-agent-skills-runtime.md` §8 para mapeamento fix→arquivo.
 
 ## Delivered
 
