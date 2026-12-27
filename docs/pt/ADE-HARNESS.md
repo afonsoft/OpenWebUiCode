@@ -452,7 +452,17 @@ destacada, `session/cancel`/`session/close` interrompem trabalho em modo
 fail-closed e eventos duráveis da run viram notifications `session/update`.
 Aprovações de tools sensíveis usam o round-trip oficial
 `session/request_permission`; timeout, desconexão ou erro do cliente nunca
-aprovam. Bearer via `OPENWEBUI_ACP_TOKEN`, URL via `OPENWEBUI_URL`. O ACP v1
+aprovam. Perguntas canônicas da run (`question_asked` do `ask_user`, saída
+de plano e elicitation MCP) trafegam pelo mesmo round-trip quando são
+single-select com opções — a escolha volta como `decision=approve` +
+`message` no endpoint canônico. Formas que o ACP v1 não representa
+(multi-pergunta, multi-seleção, texto livre) degradam em nota visível
+apontando a UI web — nunca viram permissão fabricada nem resposta
+inventada. Auto-aprovações por regra lembrada/preset emitem nota de
+transparência na tool call. Eventos machine-internos (`decision_auto`,
+`mode`, `checkpoint`, `combo`, `steer`, `changes`) são intencionalmente
+não encaminhados: não têm representação no ACP v1 e o status final já
+carrega os resultados visíveis. Bearer via `OPENWEBUI_ACP_TOKEN`, URL via `OPENWEBUI_URL`. O ACP v1
 não tem seletor padrão de modelo: o campo legado top-level `model` é
 respeitado quando presente; caso contrário, usa-se o
 primeiro modelo efetivo do catálogo backend. `_meta` nunca é interpretado
