@@ -138,7 +138,15 @@ metadata already proven by the runtime.
 `output.truncated` is tri-state: `true` when the transport/runtime proves
 truncation, `false` when it proves no truncation happened, and `null` with
 `truncationKnown=false` when the implementation does not know yet. Consumers
-must not treat `null` as false. When present in legacy metadata, `outputHandle`,
+must not treat `null` as false. Producer migration status
+(2026-12-27 audit): MCP, python/HTTP and the file/search tools declare proven
+truncation end-to-end; builtins under the central output policy emit explicit
+`false` when nothing was cut; `debug_session` declares
+`truncated`/`originalOutputChars` when the 4000-char model-text cap fires. Known
+residual gaps without their own declaration: the DOM element cap in
+`browser_observe`/`browser_act` (ocr_text at 2000 chars) and the `.Take(80)`
+variables-per-frame cap in `debug_session` — indirectly covered by the text cap
+whenever they affect the visible output. When present in legacy metadata, `outputHandle`,
 `totalLines`, and `totalBytes` are also mirrored under `runtime.output`; legacy
 `outputPath` values remain mirrored only for pre-existing historical payloads;
 `originalChars` appears when the pre-truncation size is known. Primitive/array

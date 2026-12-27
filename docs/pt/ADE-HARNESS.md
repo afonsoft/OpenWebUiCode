@@ -137,7 +137,15 @@ identificadores e metadata de truncamento já comprovada.
 `output.truncated` é tri-state: `true` quando o transporte/runtime comprova
 corte, `false` quando comprova que não houve corte e `null` com
 `truncationKnown=false` quando a implementação ainda não sabe. Consumidores
-não devem tratar `null` como false. Quando presentes no metadata legado,
+não devem tratar `null` como false. Estado da migração
+por produtor (auditoria 2026-12-27): MCP, python/HTTP e as tools de file/search
+declaram truncamento comprovado end-to-end; builtins com política central de output
+emitem `false` explícito quando nada cortou; `debug_session` declara
+`truncated`/`originalOutputChars` quando o cap de 4000 chars do texto do modelo
+dispara. Resíduos conhecidos sem declaração própria: cap de elementos do DOM em
+`browser_observe`/`browser_act` (ocr_text em 2000 chars) e o `.Take(80)` de
+variáveis por frame no `debug_session` — cobertos indiretamente pelo cap de texto
+quando afetam o output visível. Quando presentes no metadata legado,
 `outputHandle`, `totalLines` e `totalBytes` também são espelhados em
 `runtime.output`; valores legados `outputPath` continuam espelhados apenas
 em payloads históricos preexistentes; `originalChars` aparece quando o tamanho original antes do

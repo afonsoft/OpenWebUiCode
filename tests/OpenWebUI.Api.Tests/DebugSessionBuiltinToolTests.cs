@@ -58,6 +58,12 @@ public class DebugSessionBuiltinToolTests
         Assert.That(varsJson, Does.Contain("token").And.Contain("[REDACTED_SECRET]"));
         Assert.That(varsJson, Does.Not.Contain("sk-debugsecret1234567890"));
         Assert.That(varsJson, Does.Not.Contain("ENDLONGSHOULDNOTAPPEAR"));
+        // SPEC-20261227-envelope-producers-migration RF-002: o cap de 4000
+        // chars aplicado ao texto do modelo declara truncamento no resultado
+        // estruturado — nunca corte silencioso.
+        var varsMeta = Meta(vars);
+        Assert.That(varsMeta.GetProperty("truncated").GetBoolean(), Is.True);
+        Assert.That(varsMeta.GetProperty("originalOutputChars").GetInt32(), Is.GreaterThan(4_000));
 
         var eval = await tool.ExecuteAsync(Args("""{"action":"evaluate","expression":"1+1"}"""), Ctx(), default);
         Assert.That(JsonSerializer.Serialize(eval.Result), Does.Contain("\"result\":\"2\""));
