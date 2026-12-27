@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798316548-subagent-isolation-matrix` |
 | Ticket | `roadmap phase 3 item #21 / spec-03 RF-009 first slice` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -171,7 +171,7 @@ Internal child-run metadata addition:
 - [x] **T5 — Regression:** run focused delegate/fork tests and broaden to builtin/tool regression; fix regressions.
 - [x] **T6 — Documentation:** update pt-BR/en-US operator docs with the formal matrix.
 - [x] **T7 — Verification:** Release build, focused/broad tests and repository guards.
-- [ ] **T8 — Done + PR:** complete DoD, open the PR and merge only when green.
+- [x] **T8 — Done + PR:** complete DoD, open the PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -189,15 +189,19 @@ Internal child-run metadata addition:
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled or explicitly mapped to existing coverage.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs/telemetry/metadata contain no PII/tokens/secrets/prompt/transcript/tool output/commands/URLs/free-form args.
-- [ ] pt-BR and en-US documentation are updated consistently.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled or explicitly mapped to existing coverage.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Guardrails in section 8 respected.
+- [x] Logs/telemetry/metadata contain no PII/tokens/secrets/prompt/transcript/tool output/commands/URLs/free-form args.
+- [x] pt-BR and en-US documentation are updated consistently.
 
 **Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+
+## Implementation History
+
+Implementation merged in PR #1124; integrated `main` validation completed green at `78d3f2d0` after later lifecycle fix-forward slices.
 
 ## Open Questions / Pending Ambiguity
 
