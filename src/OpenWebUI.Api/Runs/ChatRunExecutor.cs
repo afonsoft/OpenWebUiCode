@@ -130,7 +130,7 @@ public sealed class ChatRunExecutor(
     private const string SseDoneLine = "data: [DONE]";
 
     /// <summary>Tamanho máximo do preview de args/resultado publicado no SSE.</summary>
-    private const int PreviewChars = 2048;
+    internal const int PreviewChars = 2048;
 
     // Acumuladores de tokens da run para o veto de budget por rodada
     // (SPEC-20261023-run-cost-budgets): alimentados por OnStepFinished e
@@ -2927,7 +2927,13 @@ public sealed class ChatRunExecutor(
             isolated ?? workdir,
             Path.Join(DataPaths.Root(env.ContentRootPath), "uploads", user.Id),
             Model: run.Model,
-            AttachedRefs: ExtractAttachedRefs(run.RequestJson));
+            AttachedRefs: ExtractAttachedRefs(run.RequestJson),
+            ElicitationBridge: new McpElicitationRunBridge(
+                runEvents, broadcaster, runBus,
+                (callId, asked, token) => WaitApprovalAsync(
+                    new ApprovalWait(run.Id, run.ChatId, callId, "mcp:elicitation",
+                        "*", asked, run.UserId, CanRemember: false), token),
+                run));
     }
 
     /// <summary>
@@ -5067,7 +5073,7 @@ public sealed class ChatRunExecutor(
             $"event: decision_auto\ndata: {JsonSerializer.Serialize(new RunDecisionAutoEvent(callId, source, Scrub(Truncate(chosen, PreviewChars)), "recommended_option"), JsonOptions)}");
 
     /// <summary>Esconde padrões óbvios de secret antes de publicar no SSE.</summary>
-    private static string Scrub(string value)
+    internal static string Scrub(string value)
     {
         var scrubbed = SecretPattern.Replace(value, m
             => m.Value.StartsWith("Bearer", StringComparison.Ordinal)
@@ -5755,7 +5761,7 @@ public sealed class ChatRunExecutor(
     /// <summary>
     /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
     /// </summary>
-    private static string Truncate(string value, int max) =>
+    internal static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
