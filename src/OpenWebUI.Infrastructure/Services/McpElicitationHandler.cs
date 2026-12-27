@@ -98,11 +98,11 @@ internal static class McpElicitationHandler
                     return false;
             }
         }
-        if (fields.Any(f => f.Kind == McpElicitationFieldKind.Choice && f.Choices is not { Count: > 0 }))
+        if (fields.Any(f => f is { Kind: McpElicitationFieldKind.Choice, Choices: not { Count: > 0 } }))
         {
             return false;
         }
-        form = new McpElicitationForm(serverName, request.Message ?? "", fields);
+        form = new McpElicitationForm(serverName, request.Message, fields);
         return true;
     }
 
