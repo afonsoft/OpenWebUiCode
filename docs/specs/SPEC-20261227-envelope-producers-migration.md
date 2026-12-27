@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | `In implementation` |
+| Status | `Implemented` (merge #1136) |
 | Criada | 2026-12-27 |
 | Fatia | #116 — completar migração do envelope unificado nas tools restantes |
 | Blueprint | `docs/sdd/specs/spec-01-unified-tool-runtime.md` RF-002/RF-006; `spec-05` |

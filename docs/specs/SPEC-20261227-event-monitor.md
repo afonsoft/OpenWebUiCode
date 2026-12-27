@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798351000-event-monitor` |
 | Ticket | `spec-03 RF-012 / spec-05 phase-4 item 27` |
-| Status | `In implementation` |
+| Status | `Implemented` (merge #1134) |
 
 ## 1. User Story
 
