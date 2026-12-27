@@ -39,10 +39,9 @@ public class McpRootsTests
     {
         var (script, capture) = FakeMcpStdioServer.Materialize();
         var launcher = script + ".sh";
-        File.WriteAllText(launcher,
+        await File.WriteAllTextAsync(launcher,
             "#!/bin/sh\n"
             + $"FAKE_MCP_BEHAVIOR=plain FAKE_MCP_CAPTURE={capture} exec python3 {script}\n");
-        await Task.CompletedTask;
         return (new McpServer
         {
             Name = "fake-stdio",
