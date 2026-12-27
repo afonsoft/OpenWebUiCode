@@ -1,5 +1,7 @@
 # Agentic run chaos/resume matrix
 
+
+> 🇧🇷 [Versão em português](../../pt/architecture/chaos-resume-matrix.md)
 Executable matrix of process death at each persistence boundary of the
 agentic pipeline. Every cell is pinned by a test in
 `tests/OpenWebUI.Api.Tests/ChaosResumeMatrixTests.cs` and carries the

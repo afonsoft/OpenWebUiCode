@@ -1,5 +1,7 @@
 # Runbook — Observabilidade de runs agentic
 
+
+> 🇺🇸 [English version](../../en/runbooks/agentic-observability.md)
 Endpoint admin: `GET /api/v1/analytics/agentic?days=N` (N de 1 a 90, padrão 7).
 A resposta contém **apenas contagens agregadas** — nunca conteúdo de payload:
 

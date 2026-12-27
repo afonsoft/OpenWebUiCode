@@ -55,6 +55,8 @@ REQUIRED_PAIRS: tuple[tuple[str, str], ...] = (
     ("architecture/AD-0005-client-side-media-exec.md", "architecture/AD-0005-client-side-media-exec.md"),
     ("architecture/AD-0006-run-failure-visibility.md", "architecture/AD-0006-run-failure-visibility.md"),
     ("architecture/implementation-status.md", "architecture/implementation-status.md"),
+    ("architecture/chaos-resume-matrix.md", "architecture/chaos-resume-matrix.md"),
+    ("runbooks/agentic-observability.md", "runbooks/agentic-observability.md"),
 )
 
 REQUIRED_MERMAID: tuple[str, ...] = (

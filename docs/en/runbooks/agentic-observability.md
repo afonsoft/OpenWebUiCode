@@ -1,5 +1,7 @@
 # Runbook — Agentic run observability
 
+
+> 🇧🇷 [Versão em português](../../pt/runbooks/agentic-observability.md)
 Admin endpoint: `GET /api/v1/analytics/agentic?days=N` (N from 1 to 90, default 7).
 The response contains **aggregate counts only** — never payload content:
 
