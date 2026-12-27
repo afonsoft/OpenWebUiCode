@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798350000-acp-run-events` |
 | Ticket | `roadmap / consumo aditivo ACP dos eventos canônicos` |
-| Status | `Draft` |
+| Status | `In implementation` |
 
 ## 1. User Story
 
@@ -87,10 +87,10 @@ Without `question_asked` consumption, any run that asks the user (ask_user, plan
 
 ## 6. Task Plan
 
-- [ ] T1 red translator tests.
-- [ ] T2 translator + relay + host implementation.
-- [ ] T3 green + regression.
-- [ ] T4 docs pt/en.
+- [x] T1 red translator tests.
+- [x] T2 translator + relay + host implementation.
+- [x] T3 green + regression (91/91 ACP, 14/14 question-focused).
+- [x] T4 docs pt/en.
 - [ ] T5 validation, PR, merge-green, post-merge validation, archival.
 
 ## 7. Organization Guardrails / DoD

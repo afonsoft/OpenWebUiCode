@@ -270,4 +270,76 @@ public class AcpTranslatorCoverageTests
     {
         Assert.That(AcpRunTranslator.SanitizeError("falha comum"), Is.EqualTo("falha comum"));
     }
+
+    /// <summary>RF-001: pergunta single-select com opções vira record de roundtrip.</summary>
+    [Test]
+    public void Translate_QuestionSingleSelect_ViraRoundtrip()
+    {
+        var payload = """{"callId":"q1","question":"Escolha a cor","options":["red","blue"],"multiple":false,"tool":"builtin:ask_user"}""";
+
+        var result = AcpRunTranslator.Translate("question_asked", payload, "s");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Question, Is.Not.Null);
+            Assert.That(result.Question!.CallId, Is.EqualTo("q1"));
+            Assert.That(result.Question.Question, Is.EqualTo("Escolha a cor"));
+            Assert.That(result.Question.Options, Is.EqualTo(new[] { "red", "blue" }));
+            Assert.That(result.Question.Tool, Is.EqualTo("builtin:ask_user"));
+            Assert.That(result.Notifications, Is.Empty,
+                "roundtrip não emite nota de degradação");
+        });
+    }
+
+    /// <summary>RF-001: form de item único usa o item efetivo como fonte.</summary>
+    [Test]
+    public void Translate_QuestionFormItemUnico_ViraRoundtrip()
+    {
+        var payload = """{"callId":"q2","question":"top","options":[],"multiple":false,"questions":[{"question":"Qual?","header":null,"options":["a","b"],"multiple":false,"required":true}]}""";
+
+        var result = AcpRunTranslator.Translate("question_asked", payload, "s");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Question, Is.Not.Null);
+            Assert.That(result.Question!.Question, Is.EqualTo("Qual?"));
+            Assert.That(result.Question.Options, Is.EqualTo(new[] { "a", "b" }));
+        });
+    }
+
+    /// <summary>RF-002: formas não representáveis degradam em nota visível, nunca permissão fabricada.</summary>
+    [TestCase("""{"callId":"q3","question":"Texto livre?","options":[],"multiple":false}""", "texto livre")]
+    [TestCase("""{"callId":"q4","question":"Multi?","options":["a","b"],"multiple":true}""", "multi")]
+    [TestCase("""{"callId":"q5","question":"Form?","options":[],"multiple":false,"questions":[{"question":"p1","header":null,"options":["a"],"multiple":false,"required":true},{"question":"p2","header":null,"options":["b"],"multiple":false,"required":true}]}""", "formulário")]
+    public void Translate_QuestionNaoRepresentavel_DegradaComNota(string payload, string cenario)
+    {
+        var result = AcpRunTranslator.Translate("question_asked", payload, "s");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Question, Is.Null, cenario);
+            Assert.That(result.Notifications, Has.Count.EqualTo(1), cenario);
+            var json = JsonSerializer.Serialize(result.Notifications[0]);
+            Assert.That(json, Does.Contain("web UI"), cenario);
+        });
+    }
+
+    /// <summary>RF-003: auto-aprovação vira nota de transparência no update da tool call.</summary>
+    [Test]
+    public void Translate_ApprovalAutoGranted_EmiteNota()
+    {
+        var payload = """{"callId":"c1","tool":"shell","signature":"sig","source":"rule"}""";
+
+        var result = AcpRunTranslator.Translate("approval_auto_granted", payload, "s");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Notifications, Has.Count.EqualTo(1));
+            var json = JsonSerializer.Serialize(result.Notifications[0]);
+            Assert.That(json, Does.Contain("auto-approved"));
+            Assert.That(json, Does.Contain("c1"));
+            Assert.That(json, Does.Not.Contain("sig"),
+                "assinatura da regra não é copiada");
+        });
+    }
 }

@@ -444,7 +444,17 @@ baseline: `initialize` negotiates protocol version 1 and honest capabilities,
 `session/cancel`/`session/close` stop work fail-closed, and durable run events
 become `session/update` notifications. Sensitive tool approvals use the
 official `session/request_permission` round-trip; timeout, disconnect or
-client errors never approve. Bearer via `OPENWEBUI_ACP_TOKEN`, URL via
+client errors never approve. Canonical run questions (`question_asked`
+from `ask_user`, plan exit and MCP elicitation) travel the same round-trip
+when single-select with options — the choice returns as
+`decision=approve` + `message` on the canonical endpoint. Shapes ACP v1
+cannot represent (multi-question forms, multi-select, free text) degrade
+into a visible note pointing at the web UI — never a fabricated
+permission or invented answer. Auto-approvals via remembered rule/preset
+emit a transparency note on the tool call. Machine-internal events
+(`decision_auto`, `mode`, `checkpoint`, `combo`, `steer`, `changes`) are
+intentionally not forwarded: they have no ACP v1 representation and the
+final status already carries visible outcomes. Bearer via `OPENWEBUI_ACP_TOKEN`, URL via
 `OPENWEBUI_URL`. ACP v1 has no standard model selector: the legacy top-level
 `model` field is honored when present, otherwise the first effective backend
 catalog model is used; `_meta` is never interpreted as a model channel.
