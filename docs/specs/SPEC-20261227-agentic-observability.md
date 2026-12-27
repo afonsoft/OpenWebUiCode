@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | `In implementation` |
+| Status | `Implemented` (merge #1137) |
 | Criada | 2026-12-27 |
 | Fatia | #117 — observabilidade operacional e runbooks |
 | Blueprint | `docs/sdd/specs/spec-05` (observabilidade operacional) |

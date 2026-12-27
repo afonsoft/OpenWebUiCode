@@ -6,7 +6,7 @@
 
 Este documento é o mapa operacional vivo das fatias arquiteturais entregues e das que ainda faltam. Ele existe para orientar manutenção e planejamento; não substitui os blueprints arquiteturais em `docs/sdd/specs/`, nem o histórico terminal em `docs/specs/`.
 
-Data de corte: **2026-12-27**, na `main` integrada `97de78be` (pós-merge das fatias MCP elicitation bridge e ACP eventos canônicos), validada com os gates verdes do pipeline completo. Atualize este arquivo em pt-BR e en-US sempre que uma fatia arquitetural for mergeada, reescopada ou explicitamente deferida.
+Data de corte: **2026-12-27**, na `main` integrada `ea80334e` (pós-merge das fatias MCP elicitation bridge e ACP eventos canônicos), validada com os gates verdes do pipeline completo. Atualize este arquivo em pt-BR e en-US sempre que uma fatia arquitetural for mergeada, reescopada ou explicitamente deferida.
 
 ## Implementado e validado
 
@@ -52,6 +52,8 @@ As linhas abaixo agrupam capacidades operacionais já mergeadas e validadas na `
 | MCP capability matrix | Refresh persiste matriz sanitizada de capacidades, usa capabilities para pular discovery opcional não anunciado e invalida cache em list-change best-effort. |
 | MCP resource templates | `resources/templates/list` tem cache separado dos resources concretos; `read_resource_template` valida variáveis escalares client-side com limites estruturais e nunca executa read após validação inválida. |
 | MCP elicitation bridge | Servidores MCP pedem input estruturado pelo gate canônico de perguntas — form mode fail-closed, respostas sanitizadas sem persistência em auditoria, matriz completa de decline/cancel. |
+| Observabilidade operacional | Endpoint admin `/api/v1/analytics/agentic` com contagens agregadas de runs/eventos/approvals/compactions/recovery/probes — nunca payload — mais runbooks bilíngues dos 5 cenários operacionais. |
+| Chaos/resume matrix | Matriz executável pinando exactly-once, append-only e ausência de zumbi nas fronteiras de morte do processo, com documentação célula a célula. |
 | `event_monitor` shell | Primitiva scoped de monitor de eventos (fonte shell): dono por run/chat/user, deadline com teto, caps com marcador de descarte, kill coletivo no fim da run, fail-closed com sandbox ativa, feature flag off por padrão. |
 | Envelope unificado completo | Todos os produtores de output declaram truncamento/erro no envelope estruturado — `debug_session` era o último produtor silencioso e agora declara cap de 4000 chars com contadores. |
 | MCP roots/sampling policy | Roots (depreciado upstream em SEP-2577) e sampling nunca são anunciados — política de não-anúncio pinada end-to-end; `roots/list` não-conforme recebe method-not-found sem vazar filesystem. |
@@ -63,18 +65,13 @@ As linhas abaixo agrupam capacidades operacionais já mergeadas e validadas na `
 | Gateways e automações | Slack/Teams/comandos, triggers externos, PR review/security review e inline comments operam por superfícies auditáveis. |
 | Documentação bilíngue | Docs vivos pt-BR/en-US têm checker de paridade, links e staleness para reduzir drift operacional. |
 
-## Pendente: 2 fatias centrais
+## Pendente: nenhuma fatia central
 
-A contagem usa a granularidade pequena adotada nas implementações recentes. Ela pode mudar se uma fatia for dividida por risco, mas não deve mudar por conveniência de PR.
-
-| Ordem sugerida | Fatia pendente | Critério de saída esperado |
-|---:|---|---|
-| 1 | Observabilidade operacional | Dashboards/runbooks para runs, approvals, cache, compactação, MCP e recovery. |
-| 2 | Chaos/resume matrix | Validação sistemática de restart em runs longas, parallel groups, teams, worktrees e recovery boundaries. |
+Todas as fatias centrais dos blueprints arquiteturais foram implementadas e arquivadas. Resíduos conhecidos estão documentados como follow-ups nas SPECs arquivadas correspondentes (ex.: caps residuais de browser/variables no envelope).
 
 ## Deferido ou condicional
 
-Estes itens não entram na contagem das 2 fatias porque continuam fora do escopo aprovado atual ou exigem decisão de ameaça separada.
+Estes itens não entram na contagem porque continuam fora do escopo aprovado atual ou exigem decisão de ameaça separada.
 
 | Item | Estado |
 |---|---|

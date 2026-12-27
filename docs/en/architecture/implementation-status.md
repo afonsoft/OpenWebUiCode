@@ -52,6 +52,8 @@ The rows below group operational capabilities already merged and validated on `m
 | MCP capability matrix | Refresh persists a sanitized capability matrix, skips optional discovery that was not advertised, and best-effort invalidates cache on list-change notifications. |
 | MCP resource templates | `resources/templates/list` is cached separately from concrete resources; `read_resource_template` validates scalar variables client-side with structural caps and never executes a read after invalid validation. |
 | MCP elicitation bridge | MCP servers request structured input through the canonical question gate — fail-closed form mode, sanitized answers never persisted in audit, full decline/cancel matrix. |
+| Operational observability | Admin endpoint `/api/v1/analytics/agentic` with aggregate counts of runs/events/approvals/compactions/recovery/probes — never payload — plus bilingual runbooks for the 5 operational scenarios. |
+| Chaos/resume matrix | Executable matrix pinning exactly-once, append-only, and no-zombie invariants across process-death boundaries, documented cell by cell. |
 | Shell `event_monitor` | Scoped event-monitor primitive (shell source): per-run/chat/user ownership, capped deadline, byte caps with drop markers, collective kill at run end, fail-closed under sandbox, feature flag off by default. |
 | Unified envelope complete | All output producers declare truncation/error in the structured envelope — `debug_session` was the last silent producer and now declares the 4000-char cap with counters. |
 | MCP roots/sampling policy | Roots (deprecated upstream in SEP-2577) and sampling are never advertised — the non-advertisement policy is pinned end-to-end; non-conformant `roots/list` gets method-not-found with no filesystem leakage. |
@@ -63,18 +65,13 @@ The rows below group operational capabilities already merged and validated on `m
 | Gateways and automations | Slack/Teams/commands, external triggers, PR review/security review, and inline comments operate through auditable surfaces. |
 | Bilingual documentation | Living pt-BR/en-US docs have parity, link, and staleness checkers to reduce operational drift. |
 
-## Pending: 5 core slices
+## Pending: no central slices
 
-The count uses the small granularity adopted by recent implementations. It may change if a slice is split for risk reasons, but not merely to fit a convenient PR.
-
-| Suggested order | Pending slice | Expected exit criterion |
-|---:|---|---|
-| 1 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
-| 2 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
+All central slices of the architectural blueprints have been implemented and archived. Known residuals are documented as follow-ups in the corresponding archived SPECs (e.g. residual browser/variables caps in the envelope).
 
 ## Deferred or conditional
 
-These items are not included in the 7-slice count because they remain outside the currently approved scope or require a separate threat decision.
+These items are not counted because they remain outside the currently approved scope or require a separate threat decision.
 
 | Item | State |
 |---|---|
