@@ -1843,6 +1843,94 @@ public class AcpV1ContractTests
         });
     }
 
+    private static async Task<(string? ApprovalBody, List<object> Sent)> ExecutaFluxoPerguntaAsync(
+        string outcomeJson)
+    {
+        var eventsCalls = 0;
+        string? approvalBody = null;
+        var questionPayload = "event: question_asked\ndata: {\"callId\":\"qx\",\"question\":\"Escolha\",\"options\":[\"a\",\"b\"],\"multiple\":false}";
+        var handler = new ScriptHttpHandler((req, body, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}")));
+            }
+            if (path == "/api/v1/rpc" && body?.Contains("runs.start") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"runId\":\"run-1\"}")));
+            }
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                eventsCalls++;
+                return Task.FromResult(JsonResponse(eventsCalls == 1
+                    ? EventsResponse("running", false, 2, questionPayload)
+                    : EventsResponse("completed", true, 2)));
+            }
+            if (path.EndsWith("/approvals/qx", StringComparison.Ordinal))
+            {
+                approvalBody = body;
+                return Task.FromResult(JsonResponse("{}"));
+            }
+            return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
+        });
+        var sent = new List<object>();
+        var host = NewHost(handler, sent);
+
+        await host.HandleMessageAsync(Frame(
+            """{"id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","model":"gpt-test","prompt":[{"type":"text","text":"pergunta"}]}}"""));
+
+        await WaitForAsync(() => sent.Select(Wire).Any(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
+            "session/request_permission");
+        var permission = sent.Select(Wire).First(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission");
+        var permissionId = permission.GetProperty("id");
+        await host.HandleMessageAsync(Frame(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":" + outcomeJson + "}"));
+        await host.WaitForBackgroundAsync();
+        return (approvalBody, sent);
+    }
+
+    /// <summary>RF-001: outcome com índice fora do range das opções não é resposta
+    /// válida — vira deny, nunca approve fabricado.</summary>
+    [Test]
+    public async Task QuestionFlow_IndiceForaDoRange_PostDeny()
+    {
+        var (approvalBody, _) = await ExecutaFluxoPerguntaAsync(
+            "{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"answer-9\"}}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approvalBody, Is.Not.Null);
+            Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
+        });
+    }
+
+    /// <summary>RF-001: outcome malformado (sem optionId) também vira deny —
+    /// a cadeia de validação estrita não admite ambiguidade.</summary>
+    [Test]
+    public async Task QuestionFlow_OutcomeSemOptionId_PostDeny()
+    {
+        var (approvalBody, _) = await ExecutaFluxoPerguntaAsync(
+            "{\"outcome\":{\"outcome\":\"selected\"}}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approvalBody, Is.Not.Null);
+            Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
+        });
+    }
+
     /// <summary>RF-002: pergunta de texto livre degrada em nota visível — nenhum
     /// request_permission é fabricado para forma que o ACP v1 não representa.</summary>
     [Test]
