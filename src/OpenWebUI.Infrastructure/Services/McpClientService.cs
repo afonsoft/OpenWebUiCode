@@ -207,7 +207,7 @@ public partial class McpClientService(
             }
             if (capabilities.Tools && templates is not null)
             {
-                virtualTools.Add(BuildReadResourceTemplateTool(server, now));
+                virtualTools.Add(BuildReadResourceTemplateTool(server, now, templates));
             }
             db.Tools.AddRange(virtualTools);
 
@@ -971,7 +971,7 @@ public partial class McpClientService(
         {
             UserId = server.UserId,
             Name = ReadResourceToolName,
-            Description = $"Lê resources do servidor MCP {server.Name}.",
+            Description = $"Lê resources concretos do servidor MCP {server.Name}; não expande templates — use read_resource_template para isso.",
             SpecJson = JsonSerializer.Serialize(spec, JsonOptions),
             Url = $"{VirtualUrlPrefix}{server.Id}/{ReadResourceToolName}",
             Enabled = true,
@@ -980,16 +980,49 @@ public partial class McpClientService(
         };
     }
 
-    /// <summary>Spec JSON da tool virtual read_resource_template (SPEC-20261226-mcp-resource-templates).</summary>
-    private static Tool BuildReadResourceTemplateTool(McpServer server, long now)
+    /// <summary>Resume templates descobertos para o modelo sem copiar descriptions
+    /// livres do servidor; nomes/URI templates são limitados e caracteres de controle viram espaço.</summary>
+    private static string ResourceTemplateModelDescription(
+        McpServer server, IReadOnlyList<McpResourceTemplateDescriptor> templates)
     {
+        var entries = templates.Take(4)
+            .Select(t =>
+            {
+                var variables = TryParseResourceTemplate(t.UriTemplate, out _, out var required)
+                    ? string.Join(",", required.OrderBy(v => v, StringComparer.Ordinal))
+                    : "unsupported";
+                return $"{SanitizeTemplateMetadata(t.Name)} = {SanitizeTemplateMetadata(t.UriTemplate)} (variables: {variables})";
+            })
+            .ToList();
+        if (templates.Count > 4)
+        {
+            entries.Add($"+{templates.Count - 4} more");
+        }
+
+        var description = $"Expande resource templates descobertos do servidor MCP {server.Name} com variáveis escalares limitadas. Templates: {string.Join("; ", entries)}. Resources concretos usam read_resource, não esta tool.";
+        return description.Length <= 1000 ? description : description[..999] + "…";
+    }
+
+    private static string SanitizeTemplateMetadata(string? value)
+    {
+        var cleaned = new string((value ?? "")
+            .Select(c => char.IsControl(c) ? ' ' : c)
+            .ToArray());
+        return cleaned.Length <= 160 ? cleaned : cleaned[..160];
+    }
+
+    /// <summary>Spec JSON da tool virtual read_resource_template (SPEC-20261226-mcp-resource-templates).</summary>
+    private static Tool BuildReadResourceTemplateTool(
+        McpServer server, long now, IReadOnlyList<McpResourceTemplateDescriptor> templates)
+    {
+        var modelDescription = ResourceTemplateModelDescription(server, templates);
         var spec = new Dictionary<string, object?>
         {
             ["type"] = FunctionType,
             [FunctionType] = new Dictionary<string, object?>
             {
                 ["name"] = VirtualFunctionName(server, ReadResourceTemplateToolName),
-                ["description"] = $"Expande um resource template descoberto do servidor MCP {server.Name} com variáveis escalares limitadas e lê o resultado.",
+                ["description"] = modelDescription,
                 ["parameters"] = JsonDocument.Parse("""
                     {"type":"object","properties":{"template":{"type":"string","description":"Nome exato ou URI template exata descoberta"},"variables":{"type":"object","description":"Variáveis escalares para expansão RFC 6570 controlada"}},"required":["template"]}
                     """).RootElement,
@@ -999,7 +1032,7 @@ public partial class McpClientService(
         {
             UserId = server.UserId,
             Name = ReadResourceTemplateToolName,
-            Description = $"Lê resource templates do servidor MCP {server.Name} com expansão controlada.",
+            Description = modelDescription,
             SpecJson = JsonSerializer.Serialize(spec, JsonOptions),
             Url = $"{VirtualUrlPrefix}{server.Id}/{ReadResourceTemplateToolName}",
             Enabled = true,

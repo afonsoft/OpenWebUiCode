@@ -491,6 +491,8 @@ public class AgentPolishTests
         var templates = await mcp.ListResourceTemplatesAsync(server, default);
         var tool = db.Tools.SingleOrDefault(
             t => t.Url == $"mcp://{server.Id}/read_resource_template");
+        var concreteTool = db.Tools.SingleOrDefault(
+            t => t.Url == $"mcp://{server.Id}/read_resource");
 
         Assert.Multiple(() =>
         {
@@ -499,8 +501,15 @@ public class AgentPolishTests
             Assert.That(templates[0].UriTemplate, Is.EqualTo("memo://notes/{noteId}"));
             Assert.That(tool, Is.Not.Null);
             Assert.That(tool!.SpecJson, Does.Contain("mcp_fake_read_resource_template"));
+            Assert.That(tool.SpecJson, Does.Contain("memo://notes/{noteId}"),
+                "o modelo precisa ver quais templates descobertos pode expandir");
+            Assert.That(tool.SpecJson, Does.Contain("noteId"),
+                "a descrição model-facing precisa distinguir as variáveis escalares esperadas");
             Assert.That(tool.Description, Does.Contain("template"));
             Assert.That(tool.UserId, Is.EqualTo("u-owner"));
+            Assert.That(concreteTool, Is.Not.Null);
+            Assert.That(concreteTool!.Description, Does.Contain("concreto"));
+            Assert.That(concreteTool.Description, Does.Contain("read_resource_template"));
         });
     }
 

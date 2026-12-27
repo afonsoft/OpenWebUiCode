@@ -97,7 +97,7 @@ docs/en/plugins.md
 - **Rules:**
   - The tool exists only when the server has at least one discovered template and the existing virtual MCP tool path is available.
   - `read_resource` remains for concrete resource URIs; its description must not invite template expansion.
-  - `read_resource_template` accepts `template` and `variables`; its description/schema clearly state that it expands a discovered RFC 6570 template with bounded scalar variables.
+  - `read_resource_template` accepts `template` and `variables`; its description/schema clearly state that it expands a discovered RFC 6570 template with bounded scalar variables. The provider-facing description includes a bounded summary of discovered template names/URI templates/variable names, but never copies free-form template descriptions.
   - Virtual tools inherit the MCP server owner exactly like existing MCP virtual tools.
 - **Input → Output:** discovered templates → distinct virtual template-read tool.
 
@@ -184,7 +184,7 @@ No new HTTP endpoint is required. The additive contract is the virtual MCP tool 
 | --- | --- | --- |
 | Server has resources but zero templates | empty `resourceTemplates` | no `read_resource_template`; no discovery failure |
 | Duplicate template names | two templates same name | name-only selection is ambiguous/fail-closed; exact URI template may disambiguate |
-| Template variable needs escaping | spaces/slashes/unicode scalar | MCP SDK RFC 6570 escaping applies after validation |
+| Template variable needs escaping | spaces/slashes/unicode scalar | controlled local RFC 6570 scalar-subset escaping applies after validation |
 | Server does not advertise resources | capability false | no resources/templates probes from explicit matrix |
 | Legacy row without matrix | no capability JSON | existing backward-compatible probe behavior remains |
 | Variable value contains secret-looking text | scalar input | value is not copied to validation errors/telemetry; server-mediated read proceeds only if otherwise valid |
@@ -196,7 +196,7 @@ No new HTTP endpoint is required. The additive contract is the virtual MCP tool 
 - [x] **T3 — Controlled expansion:** implement validation/expansion helpers plus `read_resource_template` dispatch and virtual tool materialization.
 - [x] **T4 — Green focused tests:** make fake-MCP and AgentPolish/MCP regressions pass.
 - [x] **T5 — Docs:** update pt-BR/en-US plugin/operator docs.
-- [ ] **T6 — Verification:** Release build, focused regression, docs/SPEC/client guards; fix regressions/Qodana coverage if needed.
+- [x] **T6 — Verification:** Release build, focused regression, docs/SPEC/client guards; fix regressions/Qodana coverage if needed.
 - [ ] **T7 — Done + PR:** complete DoD, open PR, merge only when green, validate post-merge `main` before archival.
 
 **7.1 Validation strategy by type/stack**
@@ -215,11 +215,11 @@ No new HTTP endpoint is required. The additive contract is the virtual MCP tool 
 
 ## 9. Definition of Done
 
-- [ ] All RF-001 through RF-006 implemented and covered by focused tests.
-- [ ] Acceptance criteria checked with test references.
-- [ ] Fake-MCP integration tests prove no `resources/read` occurs after validation failure.
-- [ ] Release build has zero warnings/errors.
-- [ ] Focused MCP/AgentPolish regression is green.
-- [ ] Bilingual docs and SPEC/docs drift guards are green.
+- [x] All RF-001 through RF-006 implemented and covered by focused tests.
+- [x] Acceptance criteria checked with test references.
+- [x] Fake-MCP integration tests prove no `resources/read` occurs after validation failure.
+- [x] Release build has zero warnings/errors.
+- [x] Focused MCP/AgentPolish regression is green.
+- [x] Bilingual docs and SPEC/docs drift guards are green.
 - [ ] PR opened with validation evidence and merged only when CI/Qodana/review gates are green.
 - [ ] Post-merge integrated `main` validated before this SPEC is archived to `docs/specs/`.
