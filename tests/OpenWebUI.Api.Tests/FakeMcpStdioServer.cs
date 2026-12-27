@@ -81,6 +81,18 @@ def elicit_params():
     elif behavior == "boolean":
         schema["properties"] = {"confirm": {"type": "boolean"}}
         schema["required"] = ["confirm"]
+    elif behavior == "titledenum":
+        schema["properties"] = {"color": {"type": "string",
+            "oneOf": [{"const": "red", "title": "Red"},
+                      {"const": "blue", "title": "Blue"}]}}
+        schema["required"] = ["color"]
+    elif behavior == "legacyenum":
+        schema["properties"] = {"color": {"type": "string",
+            "enum": ["red", "blue"], "enumNames": ["Red", "Blue"]}}
+        schema["required"] = ["color"]
+    elif behavior == "textcap":
+        schema["properties"] = {"tag": {"type": "string", "maxLength": 5}}
+        schema["required"] = ["tag"]
     return {"message": "server needs input", "requestedSchema": schema}
 
 pending = {}

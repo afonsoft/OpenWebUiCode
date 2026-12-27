@@ -365,4 +365,142 @@ public class McpElicitationTests
             server, "echo_elicit", "{}", true, CancellationToken.None);
         Assert.That(unbridged.Text, Does.Contain("timeout"), unbridged.Text);
     }
+
+    // RF-003: enum intitulado (oneOf const/title) é suportado — o valor bruto
+    // const validado vai ao server.
+    [Test]
+    public async Task EnumIntitulado_AceitoComConstValidado()
+    {
+        var (server, capture) = await SetupFakeAsync("titledenum");
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+        var bridge = new ScriptedBridge(new McpElicitationReply(
+            McpElicitationReplyKind.Answered, ["blue"]));
+
+        var outcome = await service.CallToolDetailedCoreAsync(
+            server, "echo_elicit", "{}", true, CancellationToken.None,
+            elicitationBridge: bridge);
+
+        Assert.That(outcome.Text, Does.Contain("action=accept"), outcome.Text);
+        Assert.That(ElicitResult(capture).GetProperty("content")
+            .GetProperty("color").GetString(), Is.EqualTo("blue"));
+    }
+
+    // RF-003: enum legado (enum+enumNames) ainda emitido por servers antigos
+    // é suportado defensivamente.
+    [Test]
+    public async Task EnumLegado_AceitoComValorValidado()
+    {
+        var (server, capture) = await SetupFakeAsync("legacyenum");
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+        var bridge = new ScriptedBridge(new McpElicitationReply(
+            McpElicitationReplyKind.Answered, ["red"]));
+
+        var outcome = await service.CallToolDetailedCoreAsync(
+            server, "echo_elicit", "{}", true, CancellationToken.None,
+            elicitationBridge: bridge);
+
+        Assert.That(outcome.Text, Does.Contain("action=accept"), outcome.Text);
+        Assert.That(ElicitResult(capture).GetProperty("content")
+            .GetProperty("color").GetString(), Is.EqualTo("red"));
+    }
+
+    // RF-003: string acima do maxLength vira decline sem content.
+    [Test]
+    public async Task TextoAcimaDoMaxLength_ViraDecline()
+    {
+        var (server, capture) = await SetupFakeAsync("textcap");
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+        var bridge = new ScriptedBridge(new McpElicitationReply(
+            McpElicitationReplyKind.Answered, ["mais-de-cinco-chars"]));
+
+        await service.CallToolDetailedCoreAsync(
+            server, "echo_elicit", "{}", true, CancellationToken.None,
+            elicitationBridge: bridge);
+
+        Assert.That(ElicitResult(capture).GetProperty("action").GetString(),
+            Is.EqualTo("decline"));
+    }
+
+    // RF-003: boolean não-parseável vira decline.
+    [Test]
+    public async Task BooleanoInvalido_ViraDecline()
+    {
+        var (server, capture) = await SetupFakeAsync("boolean");
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+        var bridge = new ScriptedBridge(new McpElicitationReply(
+            McpElicitationReplyKind.Answered, ["talvez"]));
+
+        await service.CallToolDetailedCoreAsync(
+            server, "echo_elicit", "{}", true, CancellationToken.None,
+            elicitationBridge: bridge);
+
+        Assert.That(ElicitResult(capture).GetProperty("action").GetString(),
+            Is.EqualTo("decline"));
+    }
+
+    // RF-003/004: respostas em quantidade divergente dos campos ou nulas
+    // nunca viram content — o desalinhamento é tratado como inválido.
+    [TestCase(2, "menos respostas que campos")]
+    [TestCase(4, "mais respostas que campos")]
+    public async Task QuantidadeDivergenteDeRespostas_ViraDecline(int count, string cenario)
+    {
+        var (server, capture) = await SetupFakeAsync("accept");
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+        var answers = Enumerable.Repeat<string?>("x", count).ToArray();
+        var bridge = new ScriptedBridge(new McpElicitationReply(
+            McpElicitationReplyKind.Answered, answers));
+
+        await service.CallToolDetailedCoreAsync(
+            server, "echo_elicit", "{}", true, CancellationToken.None,
+            elicitationBridge: bridge);
+
+        Assert.That(ElicitResult(capture).GetProperty("action").GetString(),
+            Is.EqualTo("decline"), cenario);
+    }
+
+    // RF-004: Answered sem lista de respostas vira decline.
+    [Test]
+    public async Task AnsweredSemRespostas_ViraDecline()
+    {
+        var (server, capture) = await SetupFakeAsync("accept");
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+        var bridge = new ScriptedBridge(new McpElicitationReply(
+            McpElicitationReplyKind.Answered, null));
+
+        await service.CallToolDetailedCoreAsync(
+            server, "echo_elicit", "{}", true, CancellationToken.None,
+            elicitationBridge: bridge);
+
+        Assert.That(ElicitResult(capture).GetProperty("action").GetString(),
+            Is.EqualTo("decline"));
+    }
+
+    // RF-004: OperationCanceledException da bridge vira cancel sem escapar.
+    [Test]
+    public async Task CancelamentoNaBridge_ViraCancelSemEscapar()
+    {
+        var (server, capture) = await SetupFakeAsync("accept");
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create());
+
+        var outcome = await service.CallToolDetailedCoreAsync(
+            server, "echo_elicit", "{}", true, CancellationToken.None,
+            elicitationBridge: new CancellingBridge());
+
+        Assert.That(outcome, Is.Not.Null);
+        Assert.That(ElicitResult(capture).GetProperty("action").GetString(),
+            Is.EqualTo("cancel"));
+    }
+
+    private sealed class CancellingBridge : IMcpElicitationBridge
+    {
+        public Task<McpElicitationReply> ElicitAsync(McpElicitationForm form, CancellationToken ct) =>
+            throw new OperationCanceledException("cancelamento sintético do gate");
+    }
 }
