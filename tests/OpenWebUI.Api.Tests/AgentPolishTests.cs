@@ -470,6 +470,72 @@ public class AgentPolishTests
         Assert.That(tool!.SpecJson, Does.Contain("mcp_fake_read_resource"));
     }
 
+    /// <summary>Covers RF-001/RF-003: templates são descobertos em cache
+    /// separado e materializam uma tool virtual distinta do read_resource concreto.</summary>
+    [Test]
+    public async Task Mcp_ResourceTemplates_MaterializamReadTemplate()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        db.Users.Add(new User
+        {
+            Id = "u-owner", Name = "Owner", Email = "owner@t.local", Role = "user",
+        });
+        var server = HttpServer();
+        server.UserId = "u-owner";
+        db.McpServers.Add(server);
+        await db.SaveChangesAsync();
+        var mcp = NewMcpDb(db);
+
+        await mcp.RefreshToolsAsync(server, default);
+        var templates = await mcp.ListResourceTemplatesAsync(server, default);
+        var tool = db.Tools.SingleOrDefault(
+            t => t.Url == $"mcp://{server.Id}/read_resource_template");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(templates, Has.Count.EqualTo(1));
+            Assert.That(templates[0].Name, Is.EqualTo("note-by-id"));
+            Assert.That(templates[0].UriTemplate, Is.EqualTo("memo://notes/{noteId}"));
+            Assert.That(tool, Is.Not.Null);
+            Assert.That(tool!.SpecJson, Does.Contain("mcp_fake_read_resource_template"));
+            Assert.That(tool.Description, Does.Contain("template"));
+            Assert.That(tool.UserId, Is.EqualTo("u-owner"));
+        });
+    }
+
+    /// <summary>Covers RF-001/AC-02: templates/list vazio ou falho degrada
+    /// sem quebrar resources concretos e sem materializar a tool de template.</summary>
+    [Test]
+    public async Task Mcp_ResourceTemplates_AusenteOuFalho_DegradaSemTool()
+    {
+        using var empty = new FakeMcpServer { EmitResourceTemplates = false };
+        empty.Start();
+        using var failing = new FakeMcpServer { FailResourceTemplatesList = true };
+        failing.Start();
+
+        foreach (var fake in new[] { empty, failing })
+        {
+            await using var db = Db();
+            db.Database.EnsureCreated();
+            var server = HttpServer();
+            server.Url = fake.Url;
+            db.McpServers.Add(server);
+            await db.SaveChangesAsync();
+            var mcp = NewMcpDb(db);
+
+            var count = await mcp.RefreshToolsAsync(server, default);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(count, Is.EqualTo(5),
+                    "quatro tools reais + read_resource concreto permanecem disponíveis");
+                Assert.That(db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource"), Is.True);
+                Assert.That(db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource_template"), Is.False);
+            });
+        }
+    }
+
     [Test]
     public async Task Mcp_ReadResource_DevolveTexto()
     {
@@ -481,6 +547,405 @@ public class AgentPolishTests
         var text = await mcp.CallToolAsync(
             server, "read_resource", """{"uri":"memo://alpha"}""", default);
         Assert.That(text, Does.Contain("conteudo-do-resource"));
+    }
+
+    /// <summary>Covers RF-004/RF-005/AC-03: variáveis válidas expandem
+    /// client-side e o read acontece somente no server dono do template.</summary>
+    /// <summary>Covers RF-001/AC-01: resources concretos e templates usam
+    /// caches separados; refresh povoa ambos sem probes repetidos.</summary>
+    [Test]
+    public async Task Mcp_ResourcesETemplates_UsamCachesSeparados()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        db.McpServers.Add(server);
+        await db.SaveChangesAsync();
+        var mcp = NewMcpDb(db);
+        var resourcesBefore = _mcp.ResourcesListRequests;
+        var templatesBefore = _mcp.ResourceTemplatesListRequests;
+
+        await mcp.RefreshToolsAsync(server, default);
+        var resources = await mcp.ListResourcesAsync(server, default);
+        var resourcesAgain = await mcp.ListResourcesAsync(server, default);
+        var templates = await mcp.ListResourceTemplatesAsync(server, default);
+        var templatesAgain = await mcp.ListResourceTemplatesAsync(server, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resources, Has.Count.EqualTo(1));
+            Assert.That(resourcesAgain, Has.Count.EqualTo(1));
+            Assert.That(templates, Has.Count.EqualTo(1));
+            Assert.That(templatesAgain, Has.Count.EqualTo(1));
+            Assert.That(_mcp.ResourcesListRequests - resourcesBefore, Is.EqualTo(1));
+            Assert.That(_mcp.ResourceTemplatesListRequests - templatesBefore, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_Valido_ExpandeELe()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        var mcp = NewMcpDb(db);
+
+        var text = await mcp.CallToolAsync(
+            server, "read_resource_template",
+            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/alpha"));
+            Assert.That(text, Does.Contain("conteudo-do-resource"));
+            Assert.That(text, Does.Not.Contain("mcp_resource_template_invalid"));
+        });
+    }
+
+    /// <summary>Covers RF-004/AC-04/AC-05: qualquer variável inválida,
+    /// desconhecida ou fora dos limites fecha antes de resources/read.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_Invalido_NaoExecutaRead()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        var mcp = NewMcpDb(db);
+        string[] payloads =
+        [
+            """{}""",
+            """{"template":"note-by-id"}""",
+            """{"template":"note-by-id","variables":{}}""",
+            """{"template":"note-by-id","variables":{"noteId":"alpha","extra":"x"}}""",
+            """{"template":"note-by-id","variables":{"noteId":null}}""",
+            """{"template":"note-by-id","variables":{"noteId":[]}}""",
+            """{"template":"note-by-id","variables":{"noteId":{}}}""",
+            """{"template":"note-by-id","variables":[]}""",
+            """{"template":"desconhecido","variables":{"noteId":"alpha"}}""",
+            JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = new Dictionary<string, object?>
+                {
+                    ["noteId"] = new string('a', 257),
+                },
+            }),
+            JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = new Dictionary<string, object?>
+                {
+                    ["noteId"] = "linhacontrol",
+                },
+            }),
+        ];
+
+        foreach (var payload in payloads)
+        {
+            var readsBefore = _mcp.ResourcesReadRequests;
+            var outcome = await mcp.CallToolDetailedAsync(
+                server, "read_resource_template", payload, default);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"), payload);
+                Assert.That(outcome.ErrorRetryable, Is.True, payload);
+                Assert.That(outcome.Text, Does.Not.Contain("linhacontrol"));
+                Assert.That(outcome.Text, Does.Not.Contain(new string('a', 257)));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore), payload);
+            });
+        }
+    }
+
+    /// <summary>Covers RF-004/AC-05: templates malformed, com operadores
+    /// reservados/explode/prefix modifiers ou nomes inválidos falham fechado.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_TemplateNaoSuportado_NaoExecutaRead()
+    {
+        string[] uriTemplates =
+        [
+            "memo://notes/{noteId*",
+            "memo://notes/{noteId*}",
+            "memo://notes/{=noteId}",
+            "memo://notes/{noteId:2}",
+            "memo://notes/{note-id}",
+            "memo://notes/{noteId",
+            "memo://notes space/{noteId}",
+            "memo://notes/{+}",
+            "memo://notes/{abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl}",
+        ];
+        var original = _mcp.TemplateUriTemplate;
+        try
+        {
+            foreach (var uriTemplate in uriTemplates)
+            {
+                _mcp.TemplateUriTemplate = uriTemplate;
+                await using var db = Db();
+                db.Database.EnsureCreated();
+                var server = HttpServer();
+                var mcp = NewMcpDb(db);
+                var readsBefore = _mcp.ResourcesReadRequests;
+
+                var outcome = await mcp.CallToolDetailedAsync(
+                    server, "read_resource_template",
+                    """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"), uriTemplate);
+                    Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore), uriTemplate);
+                });
+            }
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+        }
+    }
+
+    /// <summary>Covers RF-004 edge: escaping RFC 6570 acontece localmente e
+    /// operadores nomeados simples permanecem controlados.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_EscapaVariaveisEOperadorQuery()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        var mcp = NewMcpDb(db);
+
+        var text = await mcp.CallToolAsync(
+            server, "read_resource_template",
+            """{"template":"note-by-id","variables":{"noteId":"a b/ç"}}""", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/a%20b%2F%C3%A7"));
+            Assert.That(text, Does.Contain("conteudo-do-resource"));
+        });
+
+        var original = _mcp.TemplateUriTemplate;
+        try
+        {
+            _mcp.TemplateUriTemplate = "memo://notes{?noteId}";
+            await using var queryDb = Db();
+            queryDb.Database.EnsureCreated();
+            var queryServer = HttpServer();
+            var queryMcp = NewMcpDb(queryDb);
+
+            _ = await queryMcp.CallToolAsync(
+                queryServer, "read_resource_template",
+                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes?noteId=alpha"));
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+        }
+    }
+
+    /// <summary>Covers RF-004/AC-07 e edge cases: limites de variáveis/URI
+    /// final e seleção ambígua fecham antes de resources/read.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_LimitesEAmbiguidade_NaoExecutamRead()
+    {
+        var original = _mcp.TemplateUriTemplate;
+        var originalDuplicate = _mcp.DuplicateTemplateNames;
+        try
+        {
+            var nineNames = Enumerable.Range(1, 9).Select(i => $"v{i}").ToArray();
+            _mcp.TemplateUriTemplate = "memo://notes/" + string.Join("/", nineNames.Select(n => $"{{{n}}}"));
+            await using var db = Db();
+            db.Database.EnsureCreated();
+            var server = HttpServer();
+            var mcp = NewMcpDb(db);
+            var nineVariables = nineNames.ToDictionary(
+                n => n, n => (object?)"x");
+            var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = nineVariables,
+            });
+            var readsBefore = _mcp.ResourcesReadRequests;
+
+            var outcome = await mcp.CallToolDetailedAsync(
+                server, "read_resource_template", payload, default);
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            });
+
+            _mcp.TemplateUriTemplate = "memo://notes/{a}/{b}/{c}";
+            await using var capDb = Db();
+            capDb.Database.EnsureCreated();
+            var capServer = HttpServer();
+            var capMcp = NewMcpDb(capDb);
+            var largeVariables = new Dictionary<string, object?>
+            {
+                ["a"] = new string('ç', 256),
+                ["b"] = new string('ç', 256),
+                ["c"] = new string('ç', 256),
+            };
+            payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = largeVariables,
+            });
+            readsBefore = _mcp.ResourcesReadRequests;
+
+            outcome = await capMcp.CallToolDetailedAsync(
+                capServer, "read_resource_template", payload, default);
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+                Assert.That(outcome.Text, Does.Not.Contain("ç"));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            });
+
+            _mcp.TemplateUriTemplate = "memo://notes/{noteId}";
+            _mcp.DuplicateTemplateNames = true;
+            await using var duplicateDb = Db();
+            duplicateDb.Database.EnsureCreated();
+            var duplicateServer = HttpServer();
+            var duplicateMcp = NewMcpDb(duplicateDb);
+            readsBefore = _mcp.ResourcesReadRequests;
+
+            outcome = await duplicateMcp.CallToolDetailedAsync(
+                duplicateServer, "read_resource_template",
+                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            });
+
+            _ = await duplicateMcp.CallToolAsync(
+                duplicateServer, "read_resource_template",
+                """{"template":"memo://notes/{noteId}","variables":{"noteId":"alpha"}}""", default);
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/alpha"),
+                "a URI template exata ainda pode desambiguar nomes duplicados");
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+            _mcp.DuplicateTemplateNames = originalDuplicate;
+        }
+    }
+
+    /// <summary>Covers RF-004 edge: operadores RFC 6570 escalares suportados
+    /// expandem deterministicamente e tipos primitivos usam formato invariante.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_OperadoresEscalares_ExpandemCorretamente()
+    {
+        var original = _mcp.TemplateUriTemplate;
+        try
+        {
+            async Task AssertExpansionAsync(
+                string uriTemplate,
+                IReadOnlyDictionary<string, object?> variables,
+                string expected)
+            {
+                _mcp.TemplateUriTemplate = uriTemplate;
+                await using var db = Db();
+                db.Database.EnsureCreated();
+                var server = HttpServer();
+                var mcp = NewMcpDb(db);
+                var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+                {
+                    ["template"] = "note-by-id",
+                    ["variables"] = variables,
+                });
+
+                _ = await mcp.CallToolAsync(
+                    server, "read_resource_template", payload, default);
+                Assert.That(_mcp.LastResourceUri, Is.EqualTo(expected), uriTemplate);
+            }
+
+            await AssertExpansionAsync(
+                "memo://x/{a,b}",
+                new Dictionary<string, object?> { ["a"] = "x", ["b"] = "y" },
+                "memo://x/x,y");
+            await AssertExpansionAsync(
+                "memo://x/{+path}",
+                new Dictionary<string, object?> { ["path"] = "a/b?c" },
+                "memo://x/a/b?c");
+            await AssertExpansionAsync(
+                "memo://x/{#frag}",
+                new Dictionary<string, object?> { ["frag"] = "a b" },
+                "memo://x/#a%20b");
+            await AssertExpansionAsync(
+                "memo://x{.a}",
+                new Dictionary<string, object?> { ["a"] = "one" },
+                "memo://x.one");
+            await AssertExpansionAsync(
+                "memo://x{/a}",
+                new Dictionary<string, object?> { ["a"] = "one" },
+                "memo://x/one");
+            await AssertExpansionAsync(
+                "memo://x/{;a}",
+                new Dictionary<string, object?> { ["a"] = "" },
+                "memo://x/;a");
+            await AssertExpansionAsync(
+                "memo://x/{;a}",
+                new Dictionary<string, object?> { ["a"] = "one" },
+                "memo://x/;a=one");
+            await AssertExpansionAsync(
+                "memo://x{?a}",
+                new Dictionary<string, object?> { ["a"] = "" },
+                "memo://x?a=");
+            await AssertExpansionAsync(
+                "memo://x?fixed=1{&a}",
+                new Dictionary<string, object?> { ["a"] = "a b" },
+                "memo://x?fixed=1&a=a%20b");
+            await AssertExpansionAsync(
+                "memo://x/{i}/{d}/{b}",
+                new Dictionary<string, object?> { ["i"] = 42, ["d"] = 1.5, ["b"] = true },
+                "memo://x/42/1.5/true");
+            await AssertExpansionAsync(
+                "memo://x/{a}",
+                new Dictionary<string, object?> { ["a"] = "100%" },
+                "memo://x/100%25");
+            await AssertExpansionAsync(
+                "memo://static",
+                new Dictionary<string, object?>(),
+                "memo://static");
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+        }
+    }
+
+    /// <summary>Covers RF-005: hard deny admin de integration.use acontece
+    /// antes de conectar/listar/ler, como nas demais tools MCP.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_PolicyDeny_NaoConectaNemLe()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        db.AdminPolicyStatements.Add(new AdminPolicyStatement
+        {
+            Action = PolicyService.ActionIntegrationUse,
+            Resource = "mcp:fake",
+        });
+        await db.SaveChangesAsync();
+        var mcp = new McpClientService(db, TestCache.Create(), new PolicyService(db));
+        var readsBefore = _mcp.ResourcesReadRequests;
+        var listsBefore = _mcp.ResourceTemplatesListRequests;
+
+        var outcome = await mcp.CallToolDetailedAsync(
+            server, "read_resource_template",
+            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("política").Or.Contain("policy"));
+            Assert.That(outcome.ErrorCode, Is.Not.EqualTo("mcp_resource_template_invalid"));
+            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            Assert.That(_mcp.ResourceTemplatesListRequests, Is.EqualTo(listsBefore));
+        });
     }
 
     [Test]

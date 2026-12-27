@@ -18,6 +18,8 @@ internal sealed class FakeMcpServer : IDisposable
     private readonly bool _toolsOnly;
     private int _resourcesListRequests;
     private int _resourcesReadRequests;
+    private int _resourceTemplatesListRequests;
+    private string? _lastResourceUri;
     private int _promptsListRequests;
     private int _promptsGetRequests;
 
@@ -26,6 +28,12 @@ internal sealed class FakeMcpServer : IDisposable
 
     /// <summary>Quantas chamadas resources/read o server recebeu.</summary>
     public int ResourcesReadRequests => Volatile.Read(ref _resourcesReadRequests);
+
+    /// <summary>Quantas chamadas resources/templates/list o server recebeu.</summary>
+    public int ResourceTemplatesListRequests => Volatile.Read(ref _resourceTemplatesListRequests);
+
+    /// <summary>Última URI recebida em resources/read.</summary>
+    public string? LastResourceUri => Volatile.Read(ref _lastResourceUri);
 
     /// <summary>Quantas chamadas prompts/list o server recebeu.</summary>
     public int PromptsListRequests => Volatile.Read(ref _promptsListRequests);
@@ -56,6 +64,18 @@ internal sealed class FakeMcpServer : IDisposable
 
     /// <summary>Quando true, tools/list falha depois do initialize.</summary>
     public bool FailToolsList { get; set; }
+
+    /// <summary>Quando true, resources/templates/list falha depois do initialize.</summary>
+    public bool FailResourceTemplatesList { get; set; }
+
+    /// <summary>Quando false, resources/templates/list devolve conjunto vazio.</summary>
+    public bool EmitResourceTemplates { get; set; } = true;
+
+    /// <summary>Quando true, anuncia um segundo template com o mesmo nome.</summary>
+    public bool DuplicateTemplateNames { get; set; }
+
+    /// <summary>URI template anunciado pela instância de teste.</summary>
+    public string TemplateUriTemplate { get; set; } = "memo://notes/{noteId}";
 
     public string Url { get; private set; } = "";
 
@@ -143,6 +163,10 @@ internal sealed class FakeMcpServer : IDisposable
                 {
                     Interlocked.Increment(ref _resourcesReadRequests);
                 }
+                if (method == "resources/templates/list")
+                {
+                    Interlocked.Increment(ref _resourceTemplatesListRequests);
+                }
                 if (method == "prompts/list")
                 {
                     Interlocked.Increment(ref _promptsListRequests);
@@ -186,6 +210,7 @@ internal sealed class FakeMcpServer : IDisposable
                         break;
                     case "resources/list" when _toolsOnly:
                     case "resources/read" when _toolsOnly:
+                    case "resources/templates/list" when _toolsOnly:
                     case "prompts/list" when _toolsOnly:
                     case "prompts/get" when _toolsOnly:
                         response["error"] = new JsonObject
@@ -207,8 +232,42 @@ internal sealed class FakeMcpServer : IDisposable
                             },
                         };
                         break;
+                    case "resources/templates/list" when FailResourceTemplatesList:
+                        response["error"] = new JsonObject
+                        {
+                            ["code"] = -32002, ["message"] = "templates/list forced failure",
+                        };
+                        break;
+                    case "resources/templates/list":
+                        var templateArray = new JsonArray();
+                        if (EmitResourceTemplates)
+                        {
+                            templateArray.Add(new JsonObject
+                            {
+                                ["uriTemplate"] = TemplateUriTemplate,
+                                ["name"] = "note-by-id",
+                                ["mimeType"] = "text/plain",
+                                ["description"] = "Nota por id",
+                            });
+                            if (DuplicateTemplateNames)
+                            {
+                                templateArray.Add(new JsonObject
+                                {
+                                    ["uriTemplate"] = "memo://other/{noteId}",
+                                    ["name"] = "note-by-id",
+                                    ["mimeType"] = "text/plain",
+                                    ["description"] = "Nome duplicado",
+                                });
+                            }
+                        }
+                        response["result"] = new JsonObject
+                        {
+                            ["resourceTemplates"] = templateArray,
+                        };
+                        break;
                     case "resources/read":
                         var resourceUri = root.GetProperty("params").GetProperty("uri").GetString();
+                        Volatile.Write(ref _lastResourceUri, resourceUri);
                         response["result"] = new JsonObject
                         {
                             ["contents"] = new JsonArray
