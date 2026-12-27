@@ -15,7 +15,7 @@ namespace OpenWebUI.Infrastructure.Services;
 internal static class McpElicitationHandler
 {
     /// <summary>Cap de campos por form — alinhado ao cap do ask_user (RF-003).</summary>
-    internal const int MaxFields = 5;
+    private const int MaxFields = 5;
 
     /// <summary>
     /// Traduz <see cref="ElicitRequestParams"/> para o form neutro ou
@@ -24,7 +24,7 @@ internal static class McpElicitationHandler
     /// do cap, tipos fora do subset primitivo (multi-select, nested,
     /// array) ou enum sem valores.
     /// </summary>
-    internal static bool TryMapForm(
+    private static bool TryMapForm(
         string serverName, ElicitRequestParams request, out McpElicitationForm? form)
     {
         form = null;
@@ -42,14 +42,12 @@ internal static class McpElicitationHandler
         }
         var required = schema.Required is null
             ? new HashSet<string>(StringComparer.Ordinal)
-            : new HashSet<string>(
-                schema.Required.OfType<object>().Select(r => r?.ToString() ?? ""),
-                StringComparer.Ordinal);
+            : new HashSet<string>(schema.Required, StringComparer.Ordinal);
 
         var fields = new List<McpElicitationField>(properties.Count);
         foreach (var pair in properties)
         {
-            if (pair.Value is not ElicitRequestParams.PrimitiveSchemaDefinition definition)
+            if (pair.Value is not { } definition)
             {
                 return false;
             }
@@ -74,30 +72,24 @@ internal static class McpElicitationHandler
                         definition.Title, definition.Description, isRequired,
                         Choices: ["true", "false"]));
                     break;
-                case ElicitRequestParams.UntitledSingleSelectEnumSchema untitled
-                    when untitled.Enum is { Count: > 0 } enumValues:
+                case ElicitRequestParams.UntitledSingleSelectEnumSchema { Enum: { Count: > 0 } enumValues }:
                     fields.Add(new McpElicitationField(
                         pair.Key, McpElicitationFieldKind.Choice,
                         definition.Title, definition.Description, isRequired,
-                        Choices: [.. enumValues.OfType<object>()
-                            .Select(v => v?.ToString() ?? "").Where(v => v.Length > 0)]));
+                        Choices: [.. enumValues.Where(v => v.Length > 0)]));
                     break;
-                case ElicitRequestParams.TitledSingleSelectEnumSchema titled
-                    when titled.OneOf is { Count: > 0 } options:
+                case ElicitRequestParams.TitledSingleSelectEnumSchema { OneOf: { Count: > 0 } options }:
                     fields.Add(new McpElicitationField(
                         pair.Key, McpElicitationFieldKind.Choice,
                         definition.Title, definition.Description, isRequired,
-                        Choices: [.. options.OfType<ElicitRequestParams.EnumSchemaOption>()
-                            .Select(o => o.Const ?? "").Where(v => v.Length > 0)]));
+                        Choices: [.. options.Select(o => o.Const).Where(v => v.Length > 0)]));
                     break;
 #pragma warning disable MCP9001 // schema legacy depreciado na spec 2025-11-25, mas ainda emitido por servers antigos — suporte defensivo de leitura.
-                case ElicitRequestParams.LegacyTitledEnumSchema legacy
-                    when legacy.Enum is { Count: > 0 } legacyValues:
+                case ElicitRequestParams.LegacyTitledEnumSchema { Enum: { Count: > 0 } legacyValues }:
                     fields.Add(new McpElicitationField(
                         pair.Key, McpElicitationFieldKind.Choice,
                         definition.Title, definition.Description, isRequired,
-                        Choices: [.. legacyValues.OfType<object>()
-                            .Select(v => v?.ToString() ?? "").Where(v => v.Length > 0)]));
+                        Choices: [.. legacyValues.Where(v => v.Length > 0)]));
                     break;
 #pragma warning restore MCP9001
                 default:
@@ -120,7 +112,7 @@ internal static class McpElicitationHandler
     /// (required em branco, tipo inválido, fora de faixa/comprimento,
     /// fora do enum). Campos opcionais em branco são omitidos, nunca null.
     /// </summary>
-    internal static bool TryBuildContent(
+    private static bool TryBuildContent(
         McpElicitationForm form, IReadOnlyList<string?>? answers,
         out Dictionary<string, JsonElement>? content)
     {

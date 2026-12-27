@@ -12,19 +12,6 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 internal static class FakeMcpStdioServer
 {
-    /// <summary>Comportamentos suportados pelo script fake.</summary>
-    public enum Behavior
-    {
-        Accept,
-        Url,
-        MultiSelect,
-        Nested,
-        Oversized,
-        BooleanOnly,
-        Plain,
-        Slow,
-    }
-
     /// <summary>Materializa o script e devolve (scriptPath, capturePath).</summary>
     public static (string ScriptPath, string CapturePath) Materialize()
     {

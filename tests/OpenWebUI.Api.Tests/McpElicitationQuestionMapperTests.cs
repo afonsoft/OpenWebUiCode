@@ -1,4 +1,4 @@
-using NUnit.Framework;
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Infrastructure.Services;
 
@@ -30,8 +30,8 @@ public class McpElicitationQuestionMapperTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(items[0].Options, Is.EqualTo(new[] { "red", "blue" }));
-            Assert.That(items[1].Options, Is.EqualTo(new[] { "true", "false" }));
+            Assert.That(string.Join(",", items[0].Options), Is.EqualTo("red,blue"));
+            Assert.That(string.Join(",", items[1].Options), Is.EqualTo("true,false"));
             Assert.That(items[2].Options, Is.Empty);
             Assert.That(items[0].Required, Is.True);
             Assert.That(items[2].Required, Is.False);
@@ -67,7 +67,12 @@ public class McpElicitationQuestionMapperTests
             """{"answers":["afonso",null,"red"]}""", 3, out var answers);
 
         Assert.That(ok, Is.True);
-        Assert.That(answers, Is.EqualTo(new string?[] { "afonso", null, "red" }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(answers[0], Is.EqualTo("afonso"));
+            Assert.That(answers[1], Is.Null);
+            Assert.That(answers[2], Is.EqualTo("red"));
+        });
     }
 
     // Pergunta única chega como texto solto — é a resposta do único campo.
@@ -97,7 +102,7 @@ public class McpElicitationQuestionMapperTests
     [Test]
     public void SanitizeItems_OpcoesEHeadersRecebemScrubEBound()
     {
-        var items = new List<OpenWebUI.Application.Contracts.RunQuestionItem>
+        var items = new List<RunQuestionItem>
         {
             new("pergunta sk-abcdefgh1234", "header sk-abcdefgh1234",
                 ["opção sk-abcdefgh1234"], false, true),

@@ -1,8 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Hybrid;
-using Microsoft.Extensions.DependencyInjection;
-using NUnit.Framework;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
@@ -36,18 +33,6 @@ public class McpElicitationTests
 
     private AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={_dbPath}").Options);
-
-    private static McpServer StdioRow(string scriptPath, string capturePath, string behavior,
-        Dictionary<string, string?>? extraEnv = null) =>
-        new()
-        {
-            Name = "fake-stdio",
-            Transport = "stdio",
-            Command = "python3",
-            ArgsJson = JsonSerializer.Serialize(new[] { scriptPath }),
-            EnvJson = JsonSerializer.Serialize(new[] { "FAKE_MCP_BEHAVIOR", "FAKE_MCP_CAPTURE", "FAKE_MCP_DELAY" }),
-            Enabled = true,
-        };
 
     private static void WriteEnvLauncher(string scriptPath, string capturePath, string behavior,
         string launcherPath, string? delay = null)
@@ -146,7 +131,7 @@ public class McpElicitationTests
         var bridge = new ScriptedBridge(new McpElicitationReply(
             McpElicitationReplyKind.Answered, ["afonso", "3", "red"]));
 
-        var outcome = await service.CallToolDetailedCoreAsync(
+        await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None,
             elicitationBridge: bridge);
 
@@ -195,7 +180,7 @@ public class McpElicitationTests
     [Test]
     public async Task ModoUrl_RecusadoAntesDeQualquerInteracao()
     {
-        var (server, capture) = await SetupFakeAsync("url");
+        var (server, _) = await SetupFakeAsync("url");
         await using var db = CreateContext();
         var service = new McpClientService(db, TestCache.Create());
         var bridge = new ScriptedBridge(new McpElicitationReply(
@@ -216,7 +201,7 @@ public class McpElicitationTests
     [TestCase("oversized")]
     public async Task SchemaNaoSuportado_RecusadoAntesDeInteracao(string behavior)
     {
-        var (server, capture) = await SetupFakeAsync(behavior);
+        var (server, _) = await SetupFakeAsync(behavior);
         await using var db = CreateContext();
         var service = new McpClientService(db, TestCache.Create());
         var bridge = new ScriptedBridge(new McpElicitationReply(
@@ -226,22 +211,27 @@ public class McpElicitationTests
             server, "echo_elicit", "{}", true, CancellationToken.None,
             elicitationBridge: bridge);
 
-        Assert.That(outcome.Text, Does.Contain("action=decline"), outcome.Text);
-        Assert.That(bridge.Invocations, Is.Zero, $"{behavior} não pode abrir interação");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("action=decline"), outcome.Text);
+            Assert.That(bridge.Invocations, Is.Zero, $"{behavior} não pode abrir interação");
+        });
     }
 
     // RF-003/AC5: respostas que violam o schema não voltam ao server —
     // viram decline sem content.
-    [TestCase(new string?[] { null, "3", "red" }, "required em branco")]
-    [TestCase(new string?[] { "afonso", "99", "red" }, "número acima do máximo")]
-    [TestCase(new string?[] { "afonso", "0", "red" }, "número abaixo do mínimo")]
-    [TestCase(new string?[] { "afonso", "abc", "red" }, "número não-parseável")]
-    [TestCase(new string?[] { "afonso", "3", "yellow" }, "enum fora do conjunto")]
-    public async Task RespostaInvalida_ViraDeclineSemConteudo(string?[] answers, string cenario)
+    [TestCase("|3|red", "required em branco")]
+    [TestCase("afonso|99|red", "número acima do máximo")]
+    [TestCase("afonso|0|red", "número abaixo do mínimo")]
+    [TestCase("afonso|abc|red", "número não-parseável")]
+    [TestCase("afonso|3|yellow", "enum fora do conjunto")]
+    public async Task RespostaInvalida_ViraDeclineSemConteudo(string answersPipe, string cenario)
     {
         var (server, capture) = await SetupFakeAsync("accept");
         await using var db = CreateContext();
         var service = new McpClientService(db, TestCache.Create());
+        // Posições vazias no pipe representam resposta em branco (null).
+        var answers = answersPipe.Split('|').Select(a => a.Length == 0 ? null : a).ToArray();
         var bridge = new ScriptedBridge(new McpElicitationReply(
             McpElicitationReplyKind.Answered, answers));
 

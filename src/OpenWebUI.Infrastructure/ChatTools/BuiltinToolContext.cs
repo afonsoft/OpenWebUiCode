@@ -1,3 +1,5 @@
+using OpenWebUI.Infrastructure.Services;
+
 namespace OpenWebUI.Infrastructure.ChatTools;
 
 /// <summary>
@@ -43,4 +45,4 @@ public sealed record BuiltinToolContext(
     WorkspaceEditWatcher? EditWatcher = null,
     string? InvocationId = null,
     string? ProviderCallId = null,
-    OpenWebUI.Infrastructure.Services.IMcpElicitationBridge? ElicitationBridge = null);
+    IMcpElicitationBridge? ElicitationBridge = null);

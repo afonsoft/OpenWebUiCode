@@ -31,9 +31,15 @@ internal static class McpElicitationQuestionMapper
             {
                 label += " — " + field.Description;
             }
-            if (i == 0 && !string.IsNullOrWhiteSpace(form.Message))
+            if (i == 0)
             {
-                label = form.Message + "\n\n" + label;
+                // O nome do server dá contexto de confiança sobre QUEM pede
+                // os dados — texto de registro local, não do server.
+                label = $"[{form.ServerName}] " + label;
+                if (!string.IsNullOrWhiteSpace(form.Message))
+                {
+                    label = form.Message + "\n\n" + label;
+                }
             }
             var options = field.Kind is McpElicitationFieldKind.Choice or McpElicitationFieldKind.Boolean
                 ? field.Choices?.ToArray() ?? []
