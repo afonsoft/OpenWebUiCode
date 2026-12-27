@@ -31,7 +31,7 @@ Seed de conexões acontece apenas no primeiro boot (env → tabela de conexões)
 - A matriz aparece como campo aditivo `capabilities` nas respostas admin/usuário de servidores MCP. Ela é autodeclarada pelo servidor e serve para diagnóstico/compatibilidade — nunca é prova de autorização nem fronteira de segurança.
 - Se a matriz diz que resources ou prompts não existem, o discovery não chama `resources/list`/`prompts/list` e a tool virtual `read_resource` não é materializada por ausência de resources. Servidores legados sem matriz continuam no comportamento de probe tolerante até serem refreshed.
 - Notificações MCP de mudança de lista invalidam caches de discovery best-effort enquanto a conexão curta está viva; listeners persistentes ficam fora desta fatia.
-- A matriz nunca persiste headers, valores de env, instructions do servidor, argumentos/URLs, secrets ou texto livre experimental. Sampling e roots continuam fora do escopo; elicitation passa a ser atendida pela ponte descrita abaixo.
+- A matriz nunca persiste headers, valores de env, instructions do servidor, argumentos/URLs, secrets ou texto livre experimental. Sampling e roots continuam fora do escopo (política abaixo); elicitation passa a ser atendida pela ponte descrita abaixo.
 - Resources concretos e resource templates têm caches separados (`resources/list` vs `resources/templates/list`) e invalidação best-effort em list-change. A tool virtual `read_resource` serve apenas para URI concreta já listada; `read_resource_template` é distinta, expande somente templates descobertos e resume nome/URI/variáveis no formato model-facing sem copiar descriptions livres do servidor.
 - Expansão de templates é validada client-side antes de qualquer `resources/read`: template máximo de 512 chars, até 8 variáveis, nomes até 64 chars, strings até 256 chars e URI final até 2048 chars. Variáveis ausentes/extras, tipos compostos, caracteres de controle, malformed braces, operadores reservados/explode/prefix modifiers e nomes inválidos retornam `mcp_resource_template_invalid` sem executar leitura.
 - Apenas valores escalares string/number/boolean são suportados; arrays/objects e formas compostas de RFC 6570 ficam fora desta fatia. A leitura sempre é mediada pelo servidor MCP dono do template — OpenWebUiCode não busca a URI expandida diretamente.
@@ -43,6 +43,11 @@ Seed de conexões acontece apenas no primeiro boot (env → tabela de conexões)
 - Escopo de schema: objeto plano com até 5 propriedades dos tipos string, number/integer, boolean ou enum de escolha única. Multi-select, objetos aninhados, arrays, url mode e schemas maiores são recusados antes de qualquer interação.
 - As respostas são validadas contra o schema do servidor antes de voltar: tipo, obrigatoriedade, comprimento, faixa numérica e pertencimento ao enum. Violação, recusa, cancelamento, timeout ou reinício viram `decline`/`cancel` sem conteúdo — nunca resposta afirmativa nem dado malformado.
 - Secrets nunca são preenchidos automaticamente e presets autônomos não respondem elicitation: o conteúdo sempre vem de input explícito do dono. Chamadas com a ponte viva usam timeout estendido limitado para cobrir a janela de interação; as demais seguem nos 30s.
+
+### Roots e sampling
+
+- Roots **nunca** é anunciado nem atendido: a capacidade foi depreciada na especificação MCP 2026-07-28 (SEP-2577) e implementá-la adicionaria superfície de ataque sem futuro. Se um servidor pedir `roots/list` mesmo assim, recebe erro de método não suportado — nenhuma URI `file://` ou caminho do host sai do client.
+- Sampling permanece desabilitado e nunca é anunciado nem tratado: habilitá-lo exige opt-in explícito de admin/usuário, tetos de custo, restrição de modelos e threat review próprios (spec-04 RF-010).
 
 ## Auth corporativa e mídia
 
