@@ -1,6 +1,6 @@
 # SPEC — Matriz chaos/resume de runs agentic
 
-Status: In implementation
+Status: Implemented (merge #1138)
 Criada: 2026-12-27
 
 ## Contexto e problema

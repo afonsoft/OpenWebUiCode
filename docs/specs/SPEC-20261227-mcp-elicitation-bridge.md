@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798341320-mcp-elicitation-bridge` |
 | Ticket | `roadmap phase 3 / spec-04 RF-009` |
-| Status | `In implementation` |
+| Status | `Implemented` (merge #1132, validação pós-merge na mesma main verde) |
 
 ## 1. User Story
 

@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798350000-acp-run-events` |
 | Ticket | `roadmap / consumo aditivo ACP dos eventos canônicos` |
-| Status | `In implementation` |
+| Status | `Implemented` (merge #1133, validação pós-merge na mesma main verde) |
 
 ## 1. User Story
 
