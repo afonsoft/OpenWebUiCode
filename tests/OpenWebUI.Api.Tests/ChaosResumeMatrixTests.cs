@@ -9,7 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
-using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -180,8 +179,8 @@ public class ChaosResumeMatrixTests
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
         await config.SetAsync(
             $"chat:{chat.Id}:workspace.repo",
-            new WorkspaceRepoBinding("a/b", "main", "repos/a__b", null, null),
-            default);
+            new WorkspaceRepoBinding("a/b", "main", "repos/a__b"),
+            CancellationToken.None);
         var patch = await _client.PatchAsJsonAsync(
             $"/api/v1/chats/{chat.Id}", new ChatPatchRequest(null, Mode: "build"));
         Assert.That(patch.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -364,8 +363,8 @@ public class ChaosResumeMatrixTests
         var run = await SemearRunMortaAsync(chat.Id, toolId);
         var assistant = AssistantComCall("c1");
         var hitsAntes = Volatile.Read(ref _ecoHits);
-        var cena = new (int, string, string)[]
-        {
+        (int, string, string)[] cena =
+        [
             (1, RunEventWriter.Types.Snapshot, SnapshotJson(2,
                 [new ChatCompletionMessage("user", "oi")], [], 1)),
             (2, RunEventWriter.Types.StepFinished,
@@ -379,7 +378,7 @@ public class ChaosResumeMatrixTests
                 JsonSerializer.Serialize(new { messages = new[] { assistant }, toolMessages = new[] { assistant } }, JsonOptions)),
             (4, PermissionPromptSuggestionService.ApprovalDecisionType,
                 JsonSerializer.Serialize(new { callId = "c1", approved = true }, JsonOptions)),
-        };
+        ];
         await SemearEventosAsync(run.Id, cena);
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
@@ -406,8 +405,8 @@ public class ChaosResumeMatrixTests
         var run = await SemearRunMortaAsync(chat.Id, toolId);
         var assistant = AssistantComCall("c1");
         var hitsAntes = Volatile.Read(ref _ecoHits);
-        var cena = new (int, string, string)[]
-        {
+        (int, string, string)[] cena =
+        [
             (1, RunEventWriter.Types.Snapshot, SnapshotJson(2,
                 [new ChatCompletionMessage("user", "oi")], [], 1)),
             (2, RunEventWriter.Types.StepFinished,
@@ -421,7 +420,7 @@ public class ChaosResumeMatrixTests
                 JsonSerializer.Serialize(new { messages = new[] { assistant }, toolMessages = new[] { assistant } }, JsonOptions)),
             (4, PermissionPromptSuggestionService.ApprovalDecisionType,
                 JsonSerializer.Serialize(new { callId = "c1", approved = false }, JsonOptions)),
-        };
+        ];
         await SemearEventosAsync(run.Id, cena);
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
@@ -448,8 +447,8 @@ public class ChaosResumeMatrixTests
         var toolId = await CriarToolAsync();
         var run = await SemearRunMortaAsync(chat.Id, toolId);
         var assistant = AssistantComCall("c1");
-        var cena = new (int, string, string)[]
-        {
+        (int, string, string)[] cena =
+        [
             (1, RunEventWriter.Types.Snapshot, SnapshotJson(2,
                 [new ChatCompletionMessage("user", "oi")], [], 1)),
             (2, RunEventWriter.Types.StepFinished,
@@ -461,7 +460,7 @@ public class ChaosResumeMatrixTests
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,
                 JsonSerializer.Serialize(new { messages = new[] { assistant }, toolMessages = new[] { assistant } }, JsonOptions)),
-        };
+        ];
         await SemearEventosAsync(run.Id, cena);
 
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
