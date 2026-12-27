@@ -273,4 +273,32 @@ public class ChatRunApprovalsTests
         approvals.Cancel("r1");
         await t2;
     }
+
+    // Covers SPEC-20261227-mcp-elicitation-bridge RF-004: gate de elicitation
+    // é classificado distinto de ask_user para que a resposta do dono nunca
+    // seja persistida na auditoria da run (vai apenas ao server MCP).
+    [Test]
+    public async Task PendingInfo_ElicitationGate_ClassificadoDistintoDeAskUser()
+    {
+        var approvals = new ChatRunApprovals();
+
+        var elicitWait = approvals.WaitAsync("r1", "c1", "e1", "mcp:elicitation",
+            CancellationToken.None, askedPayload: Question("e1"));
+        var askWait = approvals.WaitAsync("r1", "c1", "a1", "builtin:ask_user",
+            CancellationToken.None, askedPayload: Question("a1"));
+        await Task.Delay(50);
+
+        var elicit = await approvals.PendingInfoAsync("r1", "e1");
+        var ask = await approvals.PendingInfoAsync("r1", "a1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(elicit!.Value.Gate, Is.EqualTo("mcp_elicitation"));
+            Assert.That(ask!.Value.Gate, Is.EqualTo("ask_user"));
+        });
+
+        approvals.Resolve("r1", "c1", "e1", approved: false, remember: false);
+        approvals.Resolve("r1", "c1", "a1", approved: false, remember: false);
+        await elicitWait;
+        await askWait;
+    }
 }

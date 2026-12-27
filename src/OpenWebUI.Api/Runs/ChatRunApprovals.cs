@@ -217,7 +217,12 @@ public sealed class ChatRunApprovals
             ? "tool"
             : toolName.Contains("plan_exit", StringComparison.OrdinalIgnoreCase)
                 ? "plan_exit"
-                : "ask_user";
+                // SPEC-20261227 RF-004: a resposta de elicitation vai só ao
+                // server MCP — nunca é persistida na auditoria da run, então
+                // o gate precisa ser distinto de ask_user.
+                : toolName.StartsWith("mcp:elicitation", StringComparison.Ordinal)
+                    ? "mcp_elicitation"
+                    : "ask_user";
 
     /// <summary>Se a varredura durável de pendências da run já ocorreu neste processo.</summary>
     public bool HasRehydrationScan(string runId) =>
