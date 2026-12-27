@@ -1,6 +1,10 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OpenWebUI.Infrastructure;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
+using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
 
@@ -244,5 +248,104 @@ public sealed class EventMonitorTests
             contextoSemRun, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("escopo de run"));
+    }
+
+    private async Task<ConfigService> CriarConfigAsync()
+    {
+        var dbPath = Path.Join(_workspace, "cfg-" + Guid.NewGuid().ToString("N")[..6] + ".db");
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={dbPath}").Options);
+        await DatabaseMigrator.MigrateAsync(db);
+        return new ConfigService(db, TestCache.Create());
+    }
+
+    // RF-005 (review SEC-1): com sandbox ativa e sem exclusão explícita do
+    // admin, o monitor é recusado — processo de host de vida longa não
+    // pode fingir confinamento que não existe.
+    [Test]
+    public async Task SandboxAtiva_SemExclusao_StartRecusado()
+    {
+        var config = await CriarConfigAsync();
+        await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
+        var tool = new EventMonitorBuiltinTool(config);
+
+        var result = await tool.ExecuteAsync(
+            Args("""{"op":"start","command":"echo x","deadline_seconds":60}"""),
+            Contexto(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("sandbox"));
+        });
+    }
+
+    // RF-005: admin que exclui event_monitor explicitamente aceita a
+    // execução host — mesmo escape hatch documentado das demais tools.
+    [Test]
+    public async Task SandboxAtiva_ComExclusao_StartPermitido()
+    {
+        var config = await CriarConfigAsync();
+        await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
+        await config.SetAsync("Sandbox:ExcludedTools", new[] { "event_monitor" }, CancellationToken.None);
+        var tool = new EventMonitorBuiltinTool(config);
+
+        var result = await tool.ExecuteAsync(
+            Args("""{"op":"start","command":"echo ok","deadline_seconds":30}"""),
+            Contexto(), CancellationToken.None);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+    }
+
+    // RF-005 (review SEC-2): git add/commit com arquivo de credenciais é
+    // barrado pelo mesmo secret-file-guard do shell_exec.
+    [Test]
+    public async Task GitAddArquivoSecreto_Recusado()
+    {
+        var result = await _tool.ExecuteAsync(
+            Args("""{"op":"start","command":"git add .env","deadline_seconds":30}"""),
+            Contexto(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("secret").Or.Contains("credenciais").Or.Contains(".env"));
+        });
+    }
+
+    // RF-005 (review SEC-3): commit em branch protegida é barrado pela
+    // mesma política do shell_exec.
+    [Test]
+    public async Task GitCommitBranchProtegida_Recusado()
+    {
+        // Repo git real em branch "main" — a política default protege main.
+        var repo = Path.Join(_workspace, "repo");
+        Directory.CreateDirectory(repo);
+        File.WriteAllText(Path.Join(repo, "seed.txt"), "seed");
+        foreach (var cmd in new[] { "init -b main", "config user.email t@t", "config user.name t",
+                     "add seed.txt", "commit -m seed" })
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("git", cmd)
+            {
+                WorkingDirectory = repo,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var proc = System.Diagnostics.Process.Start(psi)!;
+            await proc.WaitForExitAsync();
+        }
+        var config = await CriarConfigAsync();
+        var tool = new EventMonitorBuiltinTool(config);
+        var contextoRepo = new BuiltinToolContext("u1", "c1", "run1", repo, repo);
+
+        var result = await tool.ExecuteAsync(
+            Args("""{"op":"start","command":"git commit -m x","deadline_seconds":30}"""),
+            contextoRepo, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("protegida").Or.Contains("protected"));
+        });
     }
 }

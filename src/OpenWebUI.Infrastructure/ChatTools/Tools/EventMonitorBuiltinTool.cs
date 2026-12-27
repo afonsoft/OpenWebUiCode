@@ -1,5 +1,7 @@
 using System.Text.Json;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.Sandbox;
+using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 
@@ -14,7 +16,7 @@ namespace OpenWebUI.Infrastructure.ChatTools.Tools;
 /// novo é concedido. Registro no catálogo só com
 /// <c>EventMonitor:Enabled</c> (off por padrão).
 /// </summary>
-public sealed class EventMonitorBuiltinTool : IBuiltinChatTool
+public sealed class EventMonitorBuiltinTool(ConfigService? config = null) : IBuiltinChatTool
 {
     /// <inheritdoc />
     public string Name => "event_monitor";
@@ -63,20 +65,21 @@ public sealed class EventMonitorBuiltinTool : IBuiltinChatTool
     public bool SafeInParallel => true;
 
     /// <summary>Executa a operação principal de forma assíncrona.</summary>
-    public Task<BuiltinToolResult> ExecuteAsync(
+    public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var op = args.TryGetProperty("op", out var opEl) ? opEl.GetString() : null;
-        return Task.FromResult(op switch
+        return op switch
         {
-            "start" => Start(args, context),
+            "start" => await StartAsync(args, context, ct),
             "poll" => Poll(args, context),
             "stop" => Stop(args, context),
             _ => new BuiltinToolResult("op deve ser start|poll|stop."),
-        });
+        };
     }
 
-    private static BuiltinToolResult Start(JsonElement args, BuiltinToolContext context)
+    private async Task<BuiltinToolResult> StartAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var command = args.TryGetProperty("command", out var c) ? c.GetString() : null;
         if (string.IsNullOrWhiteSpace(command))
@@ -90,6 +93,45 @@ public sealed class EventMonitorBuiltinTool : IBuiltinChatTool
         {
             return new BuiltinToolResult(
                 $"Comando negado pela classificação de risco: {assessment.Reason}");
+        }
+        // Paridade com shell_exec: o monitor executa o comando no host,
+        // então herda integralmente as mesmas políticas pré-execução —
+        // secret-file-guard do git e política de branches protegidas.
+        if (await ShellExecBuiltinTool.GitSecretStagingCheckAsync(
+                command, context.WorkspacePath, ct)
+            is { } gitRefuse)
+        {
+            return gitRefuse;
+        }
+        var protectedCsv = config is null
+            ? null
+            : await config.GetAsync<string?>("git.protectedBranches", null, ct);
+        if (await ShellExecBuiltinTool.GitProtectedBranchCheckAsync(
+                command, context.WorkspacePath, protectedCsv, ct)
+            is { } branchRefuse)
+        {
+            return branchRefuse;
+        }
+        // Sandbox: monitors são processos host de vida longa com stdout
+        // streamado — o runner sandboxed atual é run-to-completion, não
+        // há confinamento streaming. Fail-closed: com sandbox ativa, o
+        // start só é permitido quando o admin exclui explicitamente
+        // event_monitor em Sandbox:ExcludedTools (execução host
+        // reconhecida pelo operador, mesmo escape hatch das demais tools).
+        if (config is not null && await SandboxExec.EnabledAsync(config, ct))
+        {
+            var sessionKey = context.RunId ?? context.ChatId ?? context.UserId;
+            var scope = await SandboxScope.LoadAsync(config, sessionKey, ct);
+            if (!scope.IsExcluded(Name))
+            {
+                const string reason =
+                    "Monitores executam no host sem confinamento streaming — com a "
+                    + "sandbox ativa, o start exige exclusão explícita de "
+                    + "'event_monitor' em Sandbox:ExcludedTools pelo administrador.";
+                return new BuiltinToolResult(
+                    reason, Refused: true, RefuseReason: reason,
+                    ErrorCode: "sandbox_confinement_unavailable");
+            }
         }
         if (context.RunId is null || context.ChatId is null)
         {

@@ -33,7 +33,11 @@ O hardening recente focou o loop interno de codificação, e não apenas a adiç
   caps de memória (evento/buffer/total) com marcador explícito de descarte, e morre
   automaticamente no fim da run. Conteúdo é não-confiável — scrubbed como saída de shell e
   nunca interpretado como instrução. Exec-tier com a mesma classificação de risco do
-  `shell_exec`; fontes WebSocket seguem fora do escopo.
+  `shell_exec`, herdando as mesmas políticas pré-execução (secret-file-guard do git e
+  branches protegidas). Com a sandbox ativa, o start é recusado fail-closed: monitores
+  são processos host de vida longa sem confinamento streaming, então exigem exclusão
+  explícita em `Sandbox:ExcludedTools` (execução host reconhecida pelo operador).
+  Fontes WebSocket seguem fora do escopo.
 - **Correção determinística durante stream** — texto parcial ou malformado de patch/tool pode
   ser corrigido durante o streaming sem esperar uma falha de pós-processamento.
 - **Tools deferidas com reemissão bounded** — quando o índice `BuiltinTools:Deferred`
