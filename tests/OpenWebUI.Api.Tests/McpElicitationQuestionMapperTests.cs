@@ -91,4 +91,32 @@ public class McpElicitationQuestionMapperTests
         var ok = McpElicitationQuestionMapper.TryExtractAnswers(message, count, out _);
         Assert.That(ok, Is.False, cenario);
     }
+
+    // RF-002/SEC: sanitização live trata opções e headers como texto
+    // não-confiável do server — scrub aplicado em tudo, tamanho bounded.
+    [Test]
+    public void SanitizeItems_OpcoesEHeadersRecebemScrubEBound()
+    {
+        var items = new List<OpenWebUI.Application.Contracts.RunQuestionItem>
+        {
+            new("pergunta sk-abcdefgh1234", "header sk-abcdefgh1234",
+                ["opção sk-abcdefgh1234"], false, true),
+            new(new string('x', 100), null, [new string('y', 100)], false, false),
+        };
+
+        var sanitized = McpElicitationQuestionMapper.SanitizeItems(
+            items, v => v.Replace("sk-abcdefgh1234", "sk-***"), 40);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sanitized[0].Question, Does.Not.Contain("sk-abcdefgh1234"));
+            Assert.That(sanitized[0].Header, Does.Not.Contain("sk-abcdefgh1234"));
+            Assert.That(sanitized[0].Options[0], Does.Not.Contain("sk-abcdefgh1234"));
+            Assert.That(sanitized[1].Question.Length, Is.EqualTo(40));
+            Assert.That(sanitized[1].Options[0].Length, Is.EqualTo(40));
+            Assert.That(sanitized[1].Header, Is.Null);
+            Assert.That(sanitized[0].Required, Is.True,
+                "flags estruturais não são tocadas");
+        });
+    }
 }

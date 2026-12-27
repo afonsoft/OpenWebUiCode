@@ -4765,6 +4765,10 @@ public sealed class ChatRunExecutor(
             {
                 return new McpElicitationReply(McpElicitationReplyKind.Declined);
             }
+            // SEC: opções/headers também são texto não-confiável do server —
+            // o payload vivo recebe o mesmo tratamento da pergunta.
+            items = [.. McpElicitationQuestionMapper.SanitizeItems(
+                items, Scrub, PreviewChars)];
             // callId sintético por pedido — correlação entre fato durável,
             // evento e endpoint de resolução; o recovery conservador de
             // restart trata gates órfãos como cancelamento (fail-closed).

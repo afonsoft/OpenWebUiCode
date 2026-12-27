@@ -45,6 +45,28 @@ internal static class McpElicitationQuestionMapper
     }
 
     /// <summary>
+    /// Sanitiza o payload vivo do gate: opções e headers também são texto
+    /// não-confiável do server MCP (não só a pergunta), então recebem o
+    /// mesmo scrub/truncate antes de ir ao SSE/bus — sem cap de contagem
+    /// de opções (restrição só do payload durável).
+    /// </summary>
+    public static IReadOnlyList<RunQuestionItem> SanitizeItems(
+        IReadOnlyList<RunQuestionItem> items, Func<string, string> scrub, int textChars)
+    {
+        string Bound(string value)
+        {
+            var scrubbed = scrub(value);
+            return scrubbed.Length <= textChars ? scrubbed : scrubbed[..textChars];
+        }
+        return items.Select(item => item with
+        {
+            Question = Bound(item.Question),
+            Header = item.Header is null ? null : Bound(item.Header),
+            Options = item.Options.Select(Bound).ToArray(),
+        }).ToArray();
+    }
+
+    /// <summary>
     /// Extrai as respostas cruas por índice: form multi chega como JSON
     /// <c>{answers:[...]}</c> (string/null por posição — arrays não existem
     /// nesta fatia porque multi-select é recusado antes); pergunta única
