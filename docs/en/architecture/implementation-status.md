@@ -50,31 +50,31 @@ The rows below group operational capabilities already merged and validated on `m
 | Capability | Operational result |
 |---|---|
 | MCP capability matrix | Refresh persists a sanitized capability matrix, skips optional discovery that was not advertised, and best-effort invalidates cache on list-change notifications. |
+| Subagent isolation matrix | Context, secrets, tools, runtime, workspace, and inherited/non-inherited boundaries have explicit central policy for fresh/fork/background/persistent/external/team. |
+| Subagent lifecycle | `subagent_manage` provides `list`, `status`, `message`, `cancel`, and `resume` with owner/lineage/team scoping, structural payloads, and best-effort parking of active children when a parent is interrupted. |
 | ACP v1 | The stdio relay consumes existing canonical events and translates approvals/tool calls into `session/update`. |
 | Server-only secrets | Sensitive credentials stay in the server-side vault/broker and are not exposed to clients or injected into agent processes. |
 | Gateways and automations | Slack/Teams/commands, external triggers, PR review/security review, and inline comments operate through auditable surfaces. |
 | Bilingual documentation | Living pt-BR/en-US docs have parity, link, and staleness checkers to reduce operational drift. |
 
-## Pending: 10 core slices
+## Pending: 8 core slices
 
 The count uses the small granularity adopted by recent implementations. It may change if a slice is split for risk reasons, but not merely to fit a convenient PR.
 
 | Suggested order | Pending slice | Expected exit criterion |
 |---:|---|---|
-| 1 | Formal subagent isolation/inheritance matrix | Explicit policy for context, secrets, tools, runtime, workspace, and inherited/non-inherited boundaries. |
-| 2 | Subagent lifecycle control plane | `subagent_manage` with auditable `list`, `status`, `message`, `cancel`, and `resume`. |
-| 3 | MCP resource templates | `resources/templates/list` and controlled expansion with structural caps and sanitization. |
-| 4 | MCP elicitation bridge | MCP servers can request structured input through the canonical gate without bypassing approval/question flow. |
-| 5 | MCP roots/sampling policy | Explicit roots and sampling policy, disabled by default until a safe boundary exists. |
-| 6 | ACP: new machine/canonical events | Additive consumption of run-state, structured output, and other representable canonical events without breaking v1 goldens. |
-| 7 | `event_monitor` shell/WebSocket | Scoped primitive for observing operational events without becoming a generic exfiltration channel. |
-| 8 | Unified envelope for remaining tools | Migrate remaining producers to the `runtime` envelope while preserving additive compatibility. |
-| 9 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
-| 10 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
+| 1 | MCP resource templates | `resources/templates/list` and controlled expansion with structural caps and sanitization. |
+| 2 | MCP elicitation bridge | MCP servers can request structured input through the canonical gate without bypassing approval/question flow. |
+| 3 | MCP roots/sampling policy | Explicit roots and sampling policy, disabled by default until a safe boundary exists. |
+| 4 | ACP: new machine/canonical events | Additive consumption of run-state, structured output, and other representable canonical events without breaking v1 goldens. |
+| 5 | `event_monitor` shell/WebSocket | Scoped primitive for observing operational events without becoming a generic exfiltration channel. |
+| 6 | Unified envelope for remaining tools | Migrate remaining producers to the `runtime` envelope while preserving additive compatibility. |
+| 7 | Operational observability | Dashboards/runbooks for runs, approvals, cache, compaction, MCP, and recovery. |
+| 8 | Chaos/resume matrix | Systematic restart validation for long-running runs, parallel groups, teams, worktrees, and recovery boundaries. |
 
 ## Deferred or conditional
 
-These items are not included in the 10-slice count because they remain outside the currently approved scope or require a separate threat decision.
+These items are not included in the 8-slice count because they remain outside the currently approved scope or require a separate threat decision.
 
 | Item | State |
 |---|---|

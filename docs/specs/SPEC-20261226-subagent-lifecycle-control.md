@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `devin/1798319297-subagent-lifecycle-control` |
 | Ticket | `roadmap phase 3 item #22 / spec-03 RF-010` |
-| Status | `In implementation` |
+| Status | `Done` |
 
 ## 1. User Story
 
@@ -214,23 +214,23 @@ Internal additive telemetry:
 
 ## 6. Acceptance Criteria
 
-- [ ] **Given** a parent with two delegated children **when** `subagent_manage list` runs **then** both child run ids appear in deterministic bounded order without result content.
-- [ ] **Given** `scope=team` in an explicit team **when** list runs **then** same-team member runs appear and unrelated non-team runs do not.
-- [ ] **Given** a child run id **when** `status` runs **then** stable run/chat/parent ids and lifecycle state are returned without partial content.
-- [ ] **Given** an unrelated same-user run id **when** any lifecycle operation targets it **then** it fails closed and does not mutate that run.
-- [ ] **Given** a running authorized child **when** `message` runs **then** exactly one pending steer row is created and no permission/tool/model metadata changes.
-- [ ] **Given** a queued or paused authorized child **when** `message` runs **then** queue-mode delivery is used consistently with existing semantics.
-- [ ] **Given** an idle non-terminal authorized child chat **when** `message` runs **then** one bounded durable user message is created for the next continuation and the result does not echo its content.
-- [ ] **Given** a terminal child **when** `message` runs **then** no steer or durable message is written.
-- [ ] **Given** a running authorized child **when** `cancel` runs **then** dispatcher cancellation is requested and the eventual terminal state remains governed by existing cancellation semantics.
-- [ ] **Given** a queued authorized child **when** `cancel` runs **then** it transitions once to stopped and is not dispatched.
-- [ ] **Given** a terminal child **when** `cancel` runs **then** the outcome is already-terminal/idempotent and no duplicate transition is written.
-- [ ] **Given** a paused-not-started child **when** `resume` runs **then** it transitions once to queued and is enqueued once.
-- [ ] **Given** a paused-started child **when** `resume` runs **then** it transitions to running and the pause gate is released.
-- [ ] **Given** a parent that is stopped/failed with active direct children **when** the parent terminal transition completes **then** those children are paused with durable actor/reason evidence and can later resume.
-- [ ] **Given** a parent that completes normally with detached background children **when** completion finishes **then** those children are not parked merely because the parent completed.
-- [ ] **Given** `list` or `status` under an approval-gated preset **when** executed **then** no approval prompt is created; mutating operations still follow the existing approval pipeline.
-- [ ] **Given** any lifecycle telemetry produced by this slice **when** inspected **then** it contains no message content, prompt/transcript, tool output, commands, URLs, secrets, or free-form args.
+- [x] **Given** a parent with two delegated children **when** `subagent_manage list` runs **then** both child run ids appear in deterministic bounded order without result content.
+- [x] **Given** `scope=team` in an explicit team **when** list runs **then** same-team member runs appear and unrelated non-team runs do not.
+- [x] **Given** a child run id **when** `status` runs **then** stable run/chat/parent ids and lifecycle state are returned without partial content.
+- [x] **Given** an unrelated same-user run id **when** any lifecycle operation targets it **then** it fails closed and does not mutate that run.
+- [x] **Given** a running authorized child **when** `message` runs **then** exactly one pending steer row is created and no permission/tool/model metadata changes.
+- [x] **Given** a queued or paused authorized child **when** `message` runs **then** queue-mode delivery is used consistently with existing semantics.
+- [x] **Given** an idle non-terminal authorized child chat **when** `message` runs **then** one bounded durable user message is created for the next continuation and the result does not echo its content.
+- [x] **Given** a terminal child **when** `message` runs **then** no steer or durable message is written.
+- [x] **Given** a running authorized child **when** `cancel` runs **then** dispatcher cancellation is requested and the eventual terminal state remains governed by existing cancellation semantics.
+- [x] **Given** a queued authorized child **when** `cancel` runs **then** it transitions once to stopped and is not dispatched.
+- [x] **Given** a terminal child **when** `cancel` runs **then** the outcome is already-terminal/idempotent and no duplicate transition is written.
+- [x] **Given** a paused-not-started child **when** `resume` runs **then** it transitions once to queued and is enqueued once.
+- [x] **Given** a paused-started child **when** `resume` runs **then** it transitions to running and the pause gate is released.
+- [x] **Given** a parent that is stopped/failed with active direct children **when** the parent terminal transition completes **then** those children are paused with durable actor/reason evidence and can later resume.
+- [x] **Given** a parent that completes normally with detached background children **when** completion finishes **then** those children are not parked merely because the parent completed.
+- [x] **Given** `list` or `status` under an approval-gated preset **when** executed **then** no approval prompt is created; mutating operations still follow the existing approval pipeline.
+- [x] **Given** any lifecycle telemetry produced by this slice **when** inspected **then** it contains no message content, prompt/transcript, tool output, commands, URLs, secrets, or free-form args.
 
 **Edge cases:**
 
@@ -258,7 +258,7 @@ Internal additive telemetry:
 - [x] **T7 — Dynamic read gate:** allow list/status without prompts while preserving write/exec gating.
 - [x] **T8 — Regression/docs:** focused lifecycle/delegate/team/control tests, broader regression, bilingual docs.
 - [x] **T9 — Verification:** Release build, focused/broad tests, repository guards.
-- [ ] **T10 — Done + PR:** complete DoD, open PR and merge only when green.
+- [x] **T10 — Done + PR:** complete DoD, open PR and merge only when green.
 
 **7.1 Validation strategy by type/stack**
 
@@ -277,15 +277,19 @@ Internal additive telemetry:
 
 ## 9. Definition of Done
 
-- [ ] All requirements (section 4) implemented.
-- [ ] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
-- [ ] Edge cases handled or explicitly mapped to existing coverage.
-- [ ] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
-- [ ] Guardrails in section 8 respected.
-- [ ] Logs/telemetry/metadata contain no PII/tokens/secrets/prompt/transcript/message content/tool output/commands/URLs/free-form args.
-- [ ] pt-BR and en-US documentation are updated consistently.
+- [x] All requirements (section 4) implemented.
+- [x] All acceptance criteria (section 6) covered by passing tests or equivalent validation evidence.
+- [x] Edge cases handled or explicitly mapped to existing coverage.
+- [x] Release build and focused/broad tests pass locally; CI/coverage/Qodana are green before merge or post-merge fix-forward is opened.
+- [x] Guardrails in section 8 respected.
+- [x] Logs/telemetry/metadata contain no PII/tokens/secrets/prompt/transcript/message content/tool output/commands/URLs/free-form args.
+- [x] pt-BR and en-US documentation are updated consistently.
 
 **Next action after DoD is complete:** open the PR, merge only when green, validate integrated `main`, then archive this SPEC in a separate bookkeeping PR.
+
+## Implementation History
+
+Implementation merged in PR #1125 and hardened through fix-forward PRs #1126, #1127 and #1128; integrated `main` validation completed green at `78d3f2d0`.
 
 ## Open Questions / Pending Ambiguity
 
