@@ -383,8 +383,8 @@ public static partial class ChatPipeline
             return fileIds;
         }
 
-        var tokens = System.Text.RegularExpressions.Regex
-            .Matches(text, @"#([\w.\-]+)", System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout)
+        var tokens = Regex
+            .Matches(text, @"#([\w.\-]+)", RegexOptions.None, RegexDefaults.MatchTimeout)
             .Select(m => m.Groups[1].Value)
             .Distinct()
             .ToList();
