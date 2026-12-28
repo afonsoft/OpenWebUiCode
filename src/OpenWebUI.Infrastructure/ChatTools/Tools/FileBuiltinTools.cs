@@ -61,8 +61,8 @@ public sealed class FileListBuiltinTool(ExternalAccessRegistry? external = null)
 
         var recursive = args.TryGetProperty("recursive", out var r)
             && r.ValueKind is JsonValueKind.True;
-        var (text, count) = CollectEntries(full, recursive);
-        if (count >= WorkspaceEntriesCap)
+        var (text, count, truncated) = CollectEntries(full, recursive);
+        if (truncated)
         {
             text += $"\n[listagem truncada em {WorkspaceEntriesCap} entradas]";
         }
@@ -72,14 +72,17 @@ public sealed class FileListBuiltinTool(ExternalAccessRegistry? external = null)
             path = WorkspaceFiles.RelativeOf(
                 Path.GetFullPath(context.WorkspacePath), full),
             entries = count,
+            truncated,
+            partialResult = true,
         }));
     }
 
     /// <summary>Varredura BFS do diretório até o cap de entradas.</summary>
-    private static (string Text, int Count) CollectEntries(string full, bool recursive)
+    private static (string Text, int Count, bool Truncated) CollectEntries(string full, bool recursive)
     {
         var sb = new StringBuilder();
         var count = 0;
+        var truncated = false;
         var pending = new Queue<(string Dir, int Depth)>();
         pending.Enqueue((full, 0));
         while (pending.Count > 0 && count < WorkspaceFiles.MaxEntries)
@@ -100,6 +103,7 @@ public sealed class FileListBuiltinTool(ExternalAccessRegistry? external = null)
             {
                 if (count >= WorkspaceFiles.MaxEntries)
                 {
+                    truncated = true;
                     break;
                 }
 
@@ -108,7 +112,22 @@ public sealed class FileListBuiltinTool(ExternalAccessRegistry? external = null)
             }
         }
 
-        return (sb.Length == 0 ? "(diretório vazio)" : sb.ToString().TrimEnd(), count);
+        if (!truncated && recursive)
+        {
+            truncated = pending.Any(dir => HasAnyEntry(dir.Dir));
+        }
+        return (sb.Length == 0 ? "(diretório vazio)" : sb.ToString().TrimEnd(), count, truncated);
+    }
+
+    /// <summary>Detecta entradas adicionais sem materializar a listagem.</summary>
+    private static bool HasAnyEntry(string dir)
+    {
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(dir).Any();
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>Formata uma entrada (dir ou arquivo) e enfileira sub-dirs.</summary>
@@ -165,14 +184,15 @@ public sealed class FileReadBuiltinTool(
         "Read a file (numbered, paged) — call to inspect code/text. "
         + "Also accepts history://{chatId|current}[/tail:{n}|/msg:{id}|/call:{id}] "
         + "to read the persisted chat transcript (including messages compacted "
-        + "out of the context window).";
+        + "out of the context window), or a scoped tool-output:// handle returned "
+        + "when a large tool output is truncated.";
 
     /// <inheritdoc />
     public string ParametersJson => """
         {
           "type": "object",
           "properties": {
-            "path": { "type": "string", "description": "Path relative to the workspace, or a history:// URI." },
+            "path": { "type": "string", "description": "Path relative to the workspace, a history:// URI, or a scoped tool-output:// handle." },
             "paths": {
               "type": "array",
               "maxItems": 20,
@@ -253,6 +273,7 @@ public sealed class FileReadBuiltinTool(
         var sb = new StringBuilder();
         var results = new List<object>();
         var usedChars = 0;
+        var truncated = false;
         var inheritedHashline = args.TryGetProperty("hashline", out var ghl)
             && ghl.ValueKind is JsonValueKind.True;
         foreach (var item in pathsElem.EnumerateArray())
@@ -265,9 +286,10 @@ public sealed class FileReadBuiltinTool(
             sb.AppendLine($"=== {display} ===");
             if (usedChars >= MaxBatchChars)
             {
+                truncated = true;
                 sb.AppendLine("ERRO: budget_exceeded — cap agregado do lote atingido; "
                     + "continue numa nova chamada.");
-                results.Add(new { path = display, error = "budget_exceeded" });
+                results.Add(new { path = display, error = "budget_exceeded", truncated = true });
                 continue;
             }
 
@@ -278,11 +300,32 @@ public sealed class FileReadBuiltinTool(
             sb.AppendLine(one.Text);
             sb.AppendLine();
             usedChars += one.Text.Length;
+            var itemTruncated = MetadataTruncated(one.Result);
+            truncated |= itemTruncated;
             results.Add(ok
-                ? (object)new { path = display }
-                : new { path = display, error = "read_failed" });
+                ? (object)new { path = display, truncated = itemTruncated }
+                : new { path = display, error = "read_failed", truncated = itemTruncated });
         }
-        return new BuiltinToolResult(sb.ToString().TrimEnd(), new { results });
+        return new BuiltinToolResult(sb.ToString().TrimEnd(), new
+        {
+            results,
+            truncated,
+            partialResult = true,
+        });
+    }
+
+    /// <summary>Extrai o flag estrutural de truncamento do metadata de uma leitura.</summary>
+    private static bool MetadataTruncated(object? result)
+    {
+        if (result is null)
+        {
+            return false;
+        }
+
+        var element = JsonSerializer.SerializeToElement(result);
+        return element.ValueKind == JsonValueKind.Object
+            && element.TryGetProperty("truncated", out var truncated)
+            && truncated.ValueKind == JsonValueKind.True;
     }
 
     /// <summary>Lê um path único (workspace/managed/ref/history) — o mesmo
@@ -297,12 +340,32 @@ public sealed class FileReadBuiltinTool(
             return await ReadHistoryAsync(path!, args, context, ct);
         }
 
-        // Allowlist (RF-005 SPEC-20261016-tool-output-bounding): path
-        // absoluto sob {data}/tool-output/tool_*.txt é lido direto — é o
-        // arquivo gerenciado devolvido pelo marcador de truncamento.
-        if (Path.IsPathRooted(path) && toolOutputs.TryResolveManaged(path) is { } managed)
+        // Handles novos (SPEC-20261224-output-handle-ownership): resolvem
+        // somente quando o sidecar de ownership confere com user/chat atuais;
+        // o texto de erro não revela path, owner ou existência do artifact.
+        if (ToolOutputService.IsHandleUri(path))
         {
-            return await ReadFileAsync(managed, managed, args, ct, inheritedHashline);
+            var scoped = await toolOutputs.TryResolveHandleAsync(
+                path, new ToolOutputOwnerScope(
+                    context.UserId, context.ChatId, context.RunId), ct);
+            return scoped is null
+                ? (new BuiltinToolResult(
+                    "Handle de output inválido, expirado ou fora do escopo."), false)
+                : await ReadFileAsync(scoped, path!, args, ct, inheritedHashline);
+        }
+
+        // Allowlist legacy (RF-005 SPEC-20261016-tool-output-bounding): path
+        // absoluto antigo sob {data}/tool-output/tool_*.txt continua lido só
+        // durante a retenção. Outputs novos não expõem mais esse path.
+        if (Path.IsPathRooted(path) && toolOutputs.TryResolveManaged(path) is not null)
+        {
+            var scoped = await toolOutputs.TryResolveOwnedManagedAsync(
+                path, new ToolOutputOwnerScope(
+                    context.UserId, context.ChatId, context.RunId), ct);
+            return scoped is null
+                ? (new BuiltinToolResult(
+                    "Handle de output inválido, expirado ou fora do escopo."), false)
+                : await ReadFileAsync(scoped, scoped, args, ct, inheritedHashline);
         }
 
         // ref://alias/path — referência anexada (somente-leitura; RF-003).
@@ -353,12 +416,21 @@ public sealed class FileReadBuiltinTool(
         {
             hsb.Append($"{i + 1,6}: {histLines[i]}\n");
         }
-        if (hOffset - 1 + hLimit < histLines.Length)
+        var historyTruncated = hOffset - 1 + hLimit < histLines.Length;
+        if (historyTruncated)
         {
             hsb.Append($"[truncado — restam {histLines.Length - (hOffset - 1 + hLimit)} linhas; "
                 + "use offset para continuar]");
         }
-        return (new BuiltinToolResult(hsb.ToString().TrimEnd()), true);
+        return (new BuiltinToolResult(hsb.ToString().TrimEnd(), new
+        {
+            path,
+            totalLines = histLines.Length,
+            offset = hOffset,
+            limit = hLimit,
+            truncated = historyTruncated,
+            partialResult = true,
+        }), true);
     }
 
     /// <summary>Leitura paginada comum (workspace ou arquivo gerenciado allowlisted).</summary>
@@ -413,7 +485,8 @@ public sealed class FileReadBuiltinTool(
             sb.Append($"{i + 1,6}: {lines[i]}\n");
         }
 
-        if (offset - 1 + limit < lines.Length)
+        var truncated = offset - 1 + limit < lines.Length;
+        if (truncated)
         {
             sb.Append($"[truncado — restam {lines.Length - (offset - 1 + limit)} linhas; "
                 + $"continue com offset={offset + limit}]");
@@ -426,6 +499,8 @@ public sealed class FileReadBuiltinTool(
             totalLines = lines.Length,
             offset,
             limit,
+            truncated,
+            partialResult = true,
         }), true);
     }
 }
@@ -511,7 +586,7 @@ public sealed class FileGrepBuiltinTool(
         root = Path.GetFullPath(root);
         var files = EnumerateGrepFiles(root, full, args);
         var sb = new StringBuilder();
-        var (matches, scanned) = await CollectMatchesAsync(
+        var (matches, scanned, truncated) = await CollectMatchesAsync(
             files, regex, root, max, sb, ct);
 
         string text;
@@ -522,12 +597,19 @@ public sealed class FileGrepBuiltinTool(
         else
         {
             text = sb.ToString().TrimEnd();
-            if (matches >= max)
+            if (truncated)
             {
                 text += $"\n[truncado em {max} matches]";
             }
         }
-        return new BuiltinToolResult(text, new { pattern, matches, scanned });
+        return new BuiltinToolResult(text, new
+        {
+            pattern,
+            matches,
+            scanned,
+            truncated,
+            partialResult = true,
+        });
     }
 
     /// <summary>Ramo history:// — casa a regex linha a linha no transcript.</summary>
@@ -543,11 +625,14 @@ public sealed class FileGrepBuiltinTool(
         }
         var hits = transcript.Split('\n')
             .Where(line => regex.IsMatch(line))
-            .Take(max)
+            .Take(max + 1)
             .ToList();
-        return new BuiltinToolResult(hits.Count == 0
+        var truncated = hits.Count > max;
+        var shown = hits.Take(max).ToList();
+        return new BuiltinToolResult(shown.Count == 0
             ? "Sem matches no histórico."
-            : string.Join('\n', hits.Select(h => $"history: {h}")));
+            : string.Join('\n', shown.Select(h => $"history: {h}")),
+            new { matches = shown.Count, truncated, partialResult = true });
     }
 
     /// <summary>Resolve raiz+alvo do grep — ref:// usa a raiz da referência
@@ -607,15 +692,16 @@ public sealed class FileGrepBuiltinTool(
     }
 
     /// <summary>Varre os arquivos acumulando matches até o cap.</summary>
-    private static async Task<(int Matches, int Scanned)> CollectMatchesAsync(
+    private static async Task<(int Matches, int Scanned, bool Truncated)> CollectMatchesAsync(
         IEnumerable<string> files, Regex regex, string root, int max,
         StringBuilder sb, CancellationToken ct)
     {
         var matches = 0;
         var scanned = 0;
+        var truncated = false;
         foreach (var file in files)
         {
-            if (matches >= max)
+            if (truncated)
             {
                 break;
             }
@@ -632,17 +718,21 @@ public sealed class FileGrepBuiltinTool(
             await foreach (var line in ReadLinesAsync(file, ct))
             {
                 lineNo++;
-                if (regex.IsMatch(line))
+                if (!regex.IsMatch(line))
                 {
-                    sb.Append(rel).Append(':').Append(lineNo).Append(": ").Append(line).Append('\n');
-                    if (++matches >= max)
-                    {
-                        break;
-                    }
+                    continue;
                 }
+
+                if (matches >= max)
+                {
+                    truncated = true;
+                    break;
+                }
+                sb.Append(rel).Append(':').Append(lineNo).Append(": ").Append(line).Append('\n');
+                matches++;
             }
         }
-        return (matches, scanned);
+        return (matches, scanned, truncated);
     }
 
     /// <summary>
@@ -738,7 +828,10 @@ public sealed class FileGlobBuiltinTool(ReferenceService? refs = null,
         }
 
         var regex = WorkspaceFiles.GlobToRegex(pattern);
-        var matches = WorkspaceFiles.EnumerateFiles(full)
+        var enumerated = WorkspaceFiles.EnumerateFiles(
+            full, maxEntries: WorkspaceFiles.MaxEntries + 1).ToList();
+        var truncated = enumerated.Count > WorkspaceFiles.MaxEntries;
+        var matches = enumerated.Take(WorkspaceFiles.MaxEntries)
             .Select(f => WorkspaceFiles.RelativeOf(root, f))
             .Where(rel => regex.IsMatch(rel))
             .OrderBy(rel => rel, StringComparer.OrdinalIgnoreCase)
@@ -753,6 +846,8 @@ public sealed class FileGlobBuiltinTool(ReferenceService? refs = null,
             pattern,
             matches = matches.Count,
             files = matches,
+            truncated,
+            partialResult = true,
         });
     }
 }

@@ -1674,10 +1674,18 @@ public sealed class DevPipelineService(
         var stalled = await db.ChatRuns.FirstOrDefaultAsync(r => r.Id == runId, ct);
         if (stalled is { Status: ChatRunStatus.Running or ChatRunStatus.Queued })
         {
+            var fromStatus = stalled.Status;
             stalled.Status = ChatRunStatus.Stopped;
             stalled.Error = "dev_pipeline: sem heartbeat — substituída.";
             stalled.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             await db.SaveChangesAsync(ct);
+            var events = scope.ServiceProvider.GetService<RunEventWriter>();
+            if (events is not null)
+            {
+                await events.AppendRunStateAsync(
+                    stalled.Id, fromStatus, ChatRunStatus.Stopped,
+                    "system", "dev_pipeline_stall_replace", CancellationToken.None);
+            }
         }
         var resumePrompt = prompt + "\n\n[dev_pipeline — RETOMADA] A run "
             + "anterior desta fase travou e foi substituída; o workdir pode "

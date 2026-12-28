@@ -96,6 +96,7 @@ public sealed class GatewayPairingService(AppDbContext db, ConfigService config)
         peer.PairingExpiresAt = null;
         peer.PairedUserId = userId;
         peer.PairedAt = now;
+        peer.PairingRevoked = false;
         await db.SaveChangesAsync(ct);
         return (GatewayPairResult.Ok, peer);
     }

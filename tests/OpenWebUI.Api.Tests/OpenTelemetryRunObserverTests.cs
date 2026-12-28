@@ -96,6 +96,30 @@ public class OpenTelemetryRunObserverTests
     }
 
     [Test]
+    public async Task Observer_ToolResultCancelado_PropagaOutcomeCancelado()
+    {
+        // SPEC-20261224-tool-cancellation-terminal RF-004: telemetria não
+        // pode confundir cancelamento terminal com completion comum.
+        var stopped = new List<Activity>();
+        using var listener = new ActivityListener();
+        listener.ShouldListenTo = static source => source.Name == AgentTelemetry.ActivitySourceName;
+        listener.Sample = SampleAllDataAndRecorded;
+        listener.ActivityStopped = stopped.Add;
+        ActivitySource.AddActivityListener(listener);
+        var observer = new OpenTelemetryRunObserver();
+
+        await PublishAsync(observer, "run.started", "{}");
+        await PublishAsync(observer, "tool_call",
+            """{"id":"call-cancel","name":"builtin_file_read"}""");
+        await PublishAsync(observer, "tool_result",
+            """{"callId":"call-cancel","denied":false,"result":{"errorCode":"tool_cancelled","errorRetryable":false,"runtime":{"status":"cancelled"}}}""");
+        await PublishAsync(observer, "run.stopped", "{}");
+
+        var tool = stopped.Single(a => a.OperationName == "agent.tool");
+        Assert.That(tool.GetTagItem("outcome"), Is.EqualTo("cancelled"));
+    }
+
+    [Test]
     public async Task Observer_EventosSeguranca_ContaTiposConhecidosEIgnotaPayloadInvalido()
     {
         var measurements = new List<(string Instrument, Dictionary<string, string?> Tags)>();

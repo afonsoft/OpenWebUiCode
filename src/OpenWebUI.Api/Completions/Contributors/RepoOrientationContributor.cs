@@ -16,6 +16,18 @@ public sealed class RepoOrientationContributor(RepoOrientationService orientatio
     public int Order => 72;
 
     /// <inheritdoc />
+    public string ContributorId => "repo-orientation";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.Orientation;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceUntrusted;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
     public PromptCacheTier CacheTier => PromptCacheTier.Dynamic;
 
     /// <summary>

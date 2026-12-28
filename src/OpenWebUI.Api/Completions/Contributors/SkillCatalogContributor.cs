@@ -20,6 +20,21 @@ public sealed class SkillCatalogContributor(
     /// <inheritdoc />
     public int Order => 71;
 
+    /// <inheritdoc />
+    public string ContributorId => "skill-catalog";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceUntrusted;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
+    public int MaxChars => MaxBlockChars;
+
     /// <summary>Teto do bloco de catálogo (chars) — mantém o prompt enxuto.</summary>
     public const int MaxBlockChars = 2000;
 
