@@ -7,6 +7,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
@@ -159,6 +160,8 @@ public class AgentModeE2ETests
                         // válida (SPEC-20261015-plan-spec-sdd RF-002).
                         "file_write" =>
                             "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-fw\",\"function\":{\"name\":\"builtin:file_write\",\"arguments\":{\"path\":\"x.txt\",\"content\":\"v\"}}}]}}",
+                        "subagent_manage_list" =>
+                            "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-sm\",\"function\":{\"name\":\"builtin:subagent_manage\",\"arguments\":{\"operation\":\"list\"}}}]}}",
                         _ =>
                             "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-pe\",\"function\":{\"name\":\"builtin:plan_exit\",\"arguments\":{\"plan\":\"# SPEC-20261015-x\\n## 0. Metadata\\nStatus: Draft\\n## 1. User Story\\nx\\n## 2. Scope\\nx\\n## 4. Requirements\\nRF-001 1. Ler\\n## 6. Acceptance Criteria\\nx\\n## 7. Task Plan\\nx\",\"title\":\"T\"}}}]}}",
                     };
@@ -221,7 +224,8 @@ public class AgentModeE2ETests
 
     /// <summary>Lê o stream da run; ao ver <c>question_asked</c> aprova.</summary>
     private async Task<List<(string Event, string Data)>> LerStreamAteFecharAsync(
-        string chatId, string runId, bool aprovarPergunta, CancellationToken ct)
+        string chatId, string runId, bool aprovarPergunta, CancellationToken ct,
+        string decision = "approve")
     {
         var eventos = new List<(string, string)>();
         using var request = new HttpRequestMessage(
@@ -249,7 +253,7 @@ public class AgentModeE2ETests
                         .GetProperty("callId").GetString()!;
                     var decide = await _client.PostAsJsonAsync(
                         $"/api/v1/chats/{chatId}/runs/{runId}/approvals/{callId}",
-                        new RunApprovalDecisionRequest("approve", false, "Executar o plano"), ct);
+                        new RunApprovalDecisionRequest(decision, false, "Executar o plano"), ct);
                     Assert.That(decide.StatusCode, Is.EqualTo(HttpStatusCode.OK),
                         await decide.Content.ReadAsStringAsync(ct));
                 }
@@ -344,6 +348,32 @@ public class AgentModeE2ETests
         // 5. Chat persistiu a promoção; plano gravado no workdir.
         var reload = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
         Assert.That(reload!.Mode, Is.EqualTo("build"));
+
+        // 6. O fato durável do gate tem só metadata estrutural do artifact —
+        // nunca o conteúdo do plano nem os arguments brutos da call.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var gatePayload = db.ChatRunEvents
+                .Where(e => e.RunId == run.Id
+                    && e.Type == RunEventWriter.Types.ApprovalGateOpened)
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .AsEnumerable()
+                .FirstOrDefault(e => e.Contains("\"callId\":\"call-pe\""));
+            Assert.That(gatePayload, Is.Not.Null, "faltou approval_gate_opened do plan_exit");
+            using var gateDoc = JsonDocument.Parse(gatePayload!);
+            var gateRoot = gateDoc.RootElement;
+            Assert.Multiple(() =>
+            {
+                Assert.That(gateRoot.GetProperty("gate").GetString(), Is.EqualTo("plan_exit"));
+                Assert.That(gateRoot.GetProperty("planPath").GetString(),
+                    Does.StartWith(".openwebui/plans/"));
+                Assert.That(gatePayload, Does.Not.Contain("1. Ler"),
+                    "conteúdo do plano vazou no evento durável");
+                Assert.That(gatePayload, Does.Not.Contain("argumentsJson"));
+            });
+        }
 
         var planDir = Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
             "..", "src", "OpenWebUI.Api", "data", "workspaces", _userId,
@@ -444,13 +474,21 @@ public class AgentModeE2ETests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, false, cts.Token);
 
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result"
+                && e.Data.Contains("bloqueada")).Data;
+            Assert.That(payload, Is.Not.Null,
+                "esperava erro estruturado do ruleset no tool_result");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
             Assert.Multiple(() =>
             {
-                // Call não anunciada que escapa devolve erro estruturado
-                // (tool_result com ok=false, texto "Erro: ... bloqueada").
-                Assert.That(eventos.Any(e => e.Event == "tool_result"
-                    && e.Data.Contains("bloqueada")), Is.True,
-                    "esperava erro estruturado do ruleset no tool_result");
+                // Covers RF-003/AC-04: negação do modo tem taxonomia segura.
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("permission_mode_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 // Sem prompt de aprovação — a negação do modo é direta.
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
@@ -498,6 +536,82 @@ public class AgentModeE2ETests
     }
 
     [Test]
+    public async Task ApprovalRejeitada_FileWriteCall_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-05: rejeição explícita vira runtime.error
+        // machine-readable no envelope, sem mudar o texto visível ao modelo.
+        _emit = "file_write";
+        try
+        {
+            var chat = await CriarChatBuildAsync("approve-mutations");
+            var run = await EnfileirarAsync(chat.Id, ["builtin:file_write"]);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var eventos = await LerStreamAteFecharAsync(
+                chat.Id, run.Id, true, cts.Token, decision: "deny");
+
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result").Data;
+            Assert.That(payload, Is.Not.Null, "faltou tool_result da negação");
+            using var doc = JsonDocument.Parse(payload!);
+            var result = doc.RootElement.GetProperty("result");
+            var error = result.GetProperty("runtime").GetProperty("error");
+            var preview = doc.RootElement.GetProperty("preview").GetString();
+            Assert.Multiple(() =>
+            {
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("approval_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+                Assert.That(error.GetRawText(), Does.Not.Contain("Executar o plano"));
+                Assert.That(preview,
+                    Does.Contain("execução negada pelo usuário"));
+            });
+        }
+        finally
+        {
+            _emit = "plan_exit";
+        }
+    }
+
+    [Test]
+    public async Task AllowReadonly_FileWriteCall_ExpoePresetNegadoNoEnvelope()
+    {
+        // Covers RF-003/AC-06: negação determinística do preset allow-readonly
+        // vira permission_preset_denied no runtime.error.
+        _emit = "file_write";
+        try
+        {
+            var chat = await CriarChatBuildAsync("allow-readonly");
+            var run = await EnfileirarAsync(chat.Id, ["builtin:file_write"]);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var eventos = await LerStreamAteFecharAsync(
+                chat.Id, run.Id, false, cts.Token);
+
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result").Data;
+            Assert.That(payload, Is.Not.Null, "faltou tool_result do preset");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
+            Assert.Multiple(() =>
+            {
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("permission_preset_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+                Assert.That(error.GetRawText(), Does.Not.Contain("x.txt"));
+                Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
+            });
+        }
+        finally
+        {
+            _emit = "plan_exit";
+        }
+    }
+
+    [Test]
     public async Task OverrideDeny_FileWriteCall_ErroSemPrompt()
     {
         _emit = "file_write";
@@ -510,12 +624,21 @@ public class AgentModeE2ETests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, false, cts.Token);
 
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result"
+                && e.Data.Contains("bloqueada pelo dono")).Data;
+            Assert.That(payload, Is.Not.Null,
+                "esperava erro estruturado do override deny");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
             Assert.Multiple(() =>
             {
-                // O override deny vira tool_result estruturado, sem prompt.
-                Assert.That(eventos.Any(e => e.Event == "tool_result"
-                    && e.Data.Contains("bloqueada pelo dono")), Is.True,
-                    "esperava erro estruturado do override deny");
+                // Covers RF-003/AC-08: override deny tem taxonomia segura.
+                Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                    Is.EquivalentTo(["code", "retryable"]));
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("tool_override_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
             });
@@ -523,6 +646,46 @@ public class AgentModeE2ETests
         finally
         {
             await SetOverrideAsync("file_write", null);
+            _emit = "plan_exit";
+        }
+    }
+
+
+    /// <summary>Regression for SEC-1125-0002/RF-003: list é read-only e não
+    /// pede aprovação, mas override deny do dono continua sendo um bloqueio
+    /// duro anterior ao bypass estreito de approval.</summary>
+    [Test]
+    public async Task OverrideDeny_SubagentManageList_ErroSemPrompt()
+    {
+        _emit = "subagent_manage_list";
+        try
+        {
+            var chat = await CriarChatBuildAsync();
+            await SetOverrideAsync("subagent_manage", "deny");
+
+            var run = await EnfileirarAsync(chat.Id, ["builtin:subagent_manage"]);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, false, cts.Token);
+
+            var payload = eventos.FirstOrDefault(e => e.Event == "tool_result"
+                && e.Data.Contains("bloqueada pelo dono")).Data;
+            Assert.That(payload, Is.Not.Null,
+                "override deny deve bloquear até operações read-only de subagent_manage");
+            using var doc = JsonDocument.Parse(payload!);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
+            Assert.Multiple(() =>
+            {
+                Assert.That(error.GetProperty("code").GetString(),
+                    Is.EqualTo("tool_override_denied"));
+                Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+                Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
+                Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
+            });
+        }
+        finally
+        {
+            await SetOverrideAsync("subagent_manage", null);
             _emit = "plan_exit";
         }
     }

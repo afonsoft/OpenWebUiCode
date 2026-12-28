@@ -19,7 +19,17 @@ namespace OpenWebUI.Infrastructure.Services;
 /// </summary>
 public class PythonToolExecutor(IConfiguration configuration)
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
+    private readonly TimeSpan? _operationTimeout;
+
+    private TimeSpan Timeout => _operationTimeout ?? DefaultTimeout;
+
+    /// <summary>Construtor com timeout curto para testes internos do comportamento local.</summary>
+    internal PythonToolExecutor(IConfiguration configuration, TimeSpan operationTimeout)
+        : this(configuration)
+    {
+        _operationTimeout = operationTimeout;
+    }
     private const int MaxOutputChars = 4000;
     private const string Marker = "__OWUI_RESULT__";
 
@@ -28,7 +38,24 @@ public class PythonToolExecutor(IConfiguration configuration)
     /// retorna o resultado serializado ou mensagem de erro para o modelo.
     /// </summary>
     public async Task<string> ExecuteAsync(
-        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default)
+        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default) =>
+        (await ExecuteDetailedAsync(tool, functionName, argumentsJson, ct)).Text;
+
+    /// <summary>
+    /// Executa a tool Python preservando a contabilidade do cap aplicado ao
+    /// texto final visível ao modelo.
+    /// </summary>
+    public Task<ToolTextOutcome> ExecuteDetailedAsync(
+        Tool tool, string functionName, string argumentsJson, CancellationToken ct = default) =>
+        ExecuteDetailedCoreAsync(tool, functionName, argumentsJson, true, ct);
+
+    /// <summary>
+    /// Executa a tool permitindo que o executor central desligue o cap legado
+    /// somente quando ele próprio aplicará o bound owner-scoped.
+    /// </summary>
+    internal async Task<ToolTextOutcome> ExecuteDetailedCoreAsync(
+        Tool tool, string functionName, string argumentsJson,
+        bool applyLegacyOutputCap, CancellationToken ct)
     {
         var workDir = Path.Join(Path.GetTempPath(), "openwebui-tools");
         Directory.CreateDirectory(workDir);
@@ -36,7 +63,8 @@ public class PythonToolExecutor(IConfiguration configuration)
         try
         {
             await File.WriteAllTextAsync(scriptPath, BuildScript(tool.Code ?? string.Empty), ct);
-            return await RunAsync(scriptPath, functionName, argumentsJson, workDir, ct);
+            return await RunAsync(
+                scriptPath, functionName, argumentsJson, workDir, ct, applyLegacyOutputCap);
         }
         finally
         {
@@ -78,9 +106,9 @@ __owui_main__()
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
-    private async Task<string> RunAsync(
+    private async Task<ToolTextOutcome> RunAsync(
         string scriptPath, string functionName, string argumentsJson,
-        string workDir, CancellationToken ct)
+        string workDir, CancellationToken ct, bool applyLegacyOutputCap)
     {
         JsonElement arguments;
         try
@@ -110,7 +138,9 @@ __owui_main__()
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
         {
-            return $"Erro: interpretador Python '{PythonPath()}' não encontrado.";
+            return ToolTextOutcome.Complete(
+                $"Erro: interpretador Python '{PythonPath()}' não encontrado.",
+                "python_interpreter_missing");
         }
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
@@ -136,7 +166,9 @@ __owui_main__()
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             KillTree(process);
-            return $"Erro: tool '{functionName}' excedeu o tempo limite de {Timeout.TotalSeconds}s.";
+            return ToolTextOutcome.Complete(
+                $"Erro: tool '{functionName}' excedeu o tempo limite de {Timeout.TotalSeconds}s.",
+                "tool_timeout", errorRetryable: true);
         }
         catch (OperationCanceledException)
         {
@@ -146,11 +178,14 @@ __owui_main__()
 
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
-        return ParseResult(functionName, stdout, stderr, process.ExitCode);
+        var parsed = ParseResult(functionName, stdout, stderr, process.ExitCode);
+        return applyLegacyOutputCap
+            ? ToolTextOutcome.Bounded(parsed.Text, MaxOutputChars, parsed.ErrorCode)
+            : ToolTextOutcome.Complete(parsed.Text, parsed.ErrorCode);
     }
 
     /// <summary>Extrai a linha marcada do stdout e interpreta o resultado.</summary>
-    private static string ParseResult(string functionName, string stdout, string stderr, int exitCode)
+    private static ParsedResult ParseResult(string functionName, string stdout, string stderr, int exitCode)
     {
         var marked = stdout.Split('\n')
             .Select(l => l.TrimEnd('\r'))
@@ -158,13 +193,10 @@ __owui_main__()
         if (marked is null)
         {
             var detail = stderr.Trim();
-            if (detail.Length > MaxOutputChars)
-            {
-                detail = detail[..MaxOutputChars];
-            }
-            return string.IsNullOrEmpty(detail)
+            var text = string.IsNullOrEmpty(detail)
                 ? $"Erro: tool '{functionName}' terminou com código {exitCode} sem resultado."
                 : $"Erro na tool '{functionName}': {detail}";
+            return new ParsedResult(text, "python_tool_error");
         }
 
         try
@@ -173,19 +205,25 @@ __owui_main__()
             var root = doc.RootElement;
             if (root.TryGetProperty("error", out var error))
             {
-                return $"Erro na tool '{functionName}': {error.GetString()}";
+                return new ParsedResult(
+                    $"Erro na tool '{functionName}': {error.GetString()}",
+                    "python_tool_error");
             }
             var result = root.GetProperty("result");
             var text = result.ValueKind == JsonValueKind.String
                 ? result.GetString() ?? string.Empty
                 : result.GetRawText();
-            return text.Length > MaxOutputChars ? text[..MaxOutputChars] : text;
+            return new ParsedResult(text);
         }
         catch (JsonException)
         {
-            return $"Erro: resultado inválido da tool '{functionName}'.";
+            return new ParsedResult(
+                $"Erro: resultado inválido da tool '{functionName}'.",
+                "python_invalid_result");
         }
     }
+
+    private sealed record ParsedResult(string Text, string? ErrorCode = null);
 
     /// <summary>
     /// Interrompe tree.

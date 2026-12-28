@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
@@ -144,6 +145,16 @@ public static class ChatRunEndpoints
         {
             return Results.BadRequest(new { detail = "model é obrigatório." });
         }
+        if (!StructuredOutput.TryReadRunContract(
+                request.OutputSchema, request.SchemaMode,
+                out var outputContract, out _))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "output_schema_invalid",
+                error_code = "output_schema_invalid",
+            });
+        }
 
         var chat = await deps.Db.Chats.Include(c => c.Messages)
             .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user.Id, ct);
@@ -273,6 +284,10 @@ public static class ChatRunEndpoints
             RequestJson = JsonSerializer.Serialize(completionRequest, JsonOptions),
             CreatedAt = now,
         };
+        if (outputContract is not null)
+        {
+            StructuredOutput.AttachContract(run, outputContract);
+        }
         deps.Db.ChatRuns.Add(run);
         await deps.Db.SaveChangesAsync(ct);
 
@@ -707,6 +722,7 @@ public static class ChatRunEndpoints
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
+        await RehydratePendingApprovalGatesAsync(run, db, approvals, null, ct);
         var asked = approvals.PendingAsked(runId);
         return Results.Ok(ToResponse(run) with
         {
@@ -750,16 +766,32 @@ public static class ChatRunEndpoints
                 run.Id, run.ChatId, run.UserId, run.Status, run.Model,
                 run.CreatedAt, run.StartedAt, run.CompletedAt, run.Error),
             events.Select(e => new RunAuditEvent(
-                e.Seq, e.Type, e.CreatedAt, ParseAuditPayload(e.PayloadJson)))
+                e.Seq, e.Type, e.CreatedAt, ParseAuditPayload(
+                    e.PayloadJson,
+                    redactDecisionMessage: isAdmin && run.UserId != user.Id
+                        && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType)))
                 .ToList()));
     }
 
     /// <summary>Converte payload persistido em JSON sem executar nem alterar conteúdo.</summary>
-    private static JsonElement ParseAuditPayload(string payloadJson)
+    private static JsonElement ParseAuditPayload(
+        string payloadJson, bool redactDecisionMessage = false)
     {
         try
         {
-            return JsonDocument.Parse(payloadJson).RootElement.Clone();
+            if (!redactDecisionMessage)
+            {
+                using var doc = JsonDocument.Parse(payloadJson);
+                return doc.RootElement.Clone();
+            }
+            var node = JsonNode.Parse(payloadJson);
+            if (node is JsonObject obj && obj.ContainsKey("message"))
+            {
+                obj["message"] = SecretScrubber.Redacted;
+            }
+            return node is null
+                ? JsonSerializer.SerializeToElement(payloadJson)
+                : JsonSerializer.SerializeToElement(node);
         }
         catch (JsonException)
         {
@@ -804,6 +836,7 @@ public static class ChatRunEndpoints
 
         var since = q.LastSeq ?? 0;
         var (events, closed) = broadcaster.GetEventsSince(q.RunId, since);
+        await RehydratePendingApprovalGatesAsync(run, db, approvals, null, ct);
         var asked = approvals.PendingAsked(q.RunId);
         return Results.Ok(new RunEventsResponse(
             run.Status, closed,
@@ -1021,7 +1054,7 @@ public static class ChatRunEndpoints
         string runId,
         HttpContext http,
         AppDbContext db,
-        ChatRunDispatcher dispatcher,
+        ChatRunControlService runControl,
         CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, db, ct);
@@ -1038,37 +1071,10 @@ public static class ChatRunEndpoints
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
 
-        if (run is { Status: ChatRunStatus.Queued }
-            or { Status: ChatRunStatus.Paused, StartedAt: null })
-        {
-            // Ainda não iniciou: cancela direto. O update é condicional para
-            // resolver a corrida com a reivindicação atômica do dispatcher —
-            // se o worker vencer, a run segue pelo fluxo de stop gracioso.
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var stopped = await db.ChatRuns
-                .Where(r => r.Id == run.Id
-                    && (r.Status == ChatRunStatus.Queued
-                        || (r.Status == ChatRunStatus.Paused && r.StartedAt == null)))
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.Status, ChatRunStatus.Stopped)
-                    .SetProperty(r => r.CompletedAt, now),
-                    ct);
-            if (stopped == 1)
-            {
-                run.Status = ChatRunStatus.Stopped;
-                run.CompletedAt = now;
-                return Results.Ok(ToResponse(run));
-            }
-            await db.Entry(run).ReloadAsync(ct);
-        }
-
-        if (run.Status is ChatRunStatus.Running or ChatRunStatus.Paused)
-        {
-            dispatcher.TryStop(run.Id);
-            return Results.Ok(ToResponse(run));
-        }
-
-        return Results.Conflict(new { detail = $"Run já finalizada ({run.Status})." });
+        var stop = await runControl.StopAsync(run, ct);
+        return stop == ChatRunStopResult.AlreadyFinished
+            ? Results.Conflict(new { detail = $"Run já finalizada ({run.Status})." })
+            : Results.Ok(ToResponse(run));
     }
 
     /// <summary>
@@ -1164,7 +1170,7 @@ public static class ChatRunEndpoints
         string runId,
         HttpContext http,
         AppDbContext db,
-        ChatRunPauses pauses,
+        ChatRunControlService runControl,
         ChatRunBroadcaster broadcaster,
         CancellationToken ct)
     {
@@ -1181,27 +1187,18 @@ public static class ChatRunEndpoints
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
-        if (run.Status is not (ChatRunStatus.Queued or ChatRunStatus.Running))
+        var pause = await runControl.PauseAsync(run, ct);
+        if (pause == ChatRunPauseResult.InvalidState)
         {
             return Results.Conflict(
                 new { detail = $"Run não está ativa ({run.Status})." });
         }
-
-        var flipped = await db.ChatRuns
-            .Where(r => r.Id == run.Id && r.Status == run.Status)
-            .ExecuteUpdateAsync(
-                s => s.SetProperty(r => r.Status, ChatRunStatus.Paused), ct);
-        if (flipped == 0)
+        if (pause == ChatRunPauseResult.Conflict)
         {
             return Results.Conflict(
                 new { detail = "Run mudou de estado durante a pausa." });
         }
 
-        if (run.Status == ChatRunStatus.Running)
-        {
-            pauses.Pause(run.Id);
-        }
-        run.Status = ChatRunStatus.Paused;
         broadcaster.Publish(run.Id,
             $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("paused", null), JsonOptions)}");
         return Results.Ok(ToResponse(run));
@@ -1232,32 +1229,20 @@ public static class ChatRunEndpoints
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
         }
-        if (run.Status != ChatRunStatus.Paused)
+        var resume = await deps.RunControl.ResumeAsync(run, ct);
+        if (resume == ChatRunResumeResult.InvalidState)
         {
             return Results.Conflict(
                 new { detail = $"Run não está pausada ({run.Status})." });
         }
-
-        var wasQueued = run.StartedAt is null;
-        var next = wasQueued ? ChatRunStatus.Queued : ChatRunStatus.Running;
-        var flipped = await deps.Db.ChatRuns
-            .Where(r => r.Id == run.Id && r.Status == ChatRunStatus.Paused)
-            .ExecuteUpdateAsync(
-                s => s.SetProperty(r => r.Status, next), ct);
-        if (flipped == 0)
+        if (resume == ChatRunResumeResult.Conflict)
         {
             return Results.Conflict(
                 new { detail = "Run mudou de estado durante o resume." });
         }
 
-        run.Status = next;
-        if (wasQueued)
+        if (resume == ChatRunResumeResult.Running)
         {
-            deps.Dispatcher.Enqueue(run.Id);
-        }
-        else
-        {
-            deps.Pauses.Resume(run.Id);
             deps.Broadcaster.Publish(run.Id,
                 $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("resumed", null), JsonOptions)}");
         }
@@ -1310,6 +1295,8 @@ public static class ChatRunEndpoints
         }
 
         var approved = request.Decision == "approve";
+        await RehydratePendingApprovalGatesAsync(
+            run, deps.Db, deps.Approvals, callId, ct);
         var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
         var canRemember = pending?.CanRemember != false;
         var effectiveRemember = request.Remember && canRemember;
@@ -1370,23 +1357,76 @@ public static class ChatRunEndpoints
         {
             var tool = PermissionRuleset.BuiltinName(info.ToolName);
             var action = PermissionRuleEvaluator.ActionOf(info.ToolName);
+            var payload = new Dictionary<string, object?>
+            {
+                ["callId"] = callId,
+                ["tool"] = tool,
+                ["argPattern"] = info.ArgPattern,
+                ["approved"] = approved,
+                ["remember"] = effectiveRemember,
+                ["rememberPersist"] = effectiveRememberPersist,
+                ["workdir"] = decisionWorkdir,
+                ["action"] = action,
+                ["resource"] = $"{tool}:{info.ArgPattern}",
+            };
+            // RF-003 SPEC-20261226: somente gates cujo output semântico é a
+            // resposta precisam persistir message; aprovação comum continua
+            // estrutural e sem nota do dono.
+            if (info.Gate is "ask_user" or "plan_exit")
+            {
+                payload["message"] = request.Message;
+            }
             await deps.Events.AppendAsync(
                 run.Id,
                 PermissionPromptSuggestionService.ApprovalDecisionType,
-                new
-                {
-                    callId,
-                    tool,
-                    argPattern = info.ArgPattern,
-                    approved,
-                    remember = effectiveRemember,
-                    rememberPersist = effectiveRememberPersist,
-                    workdir = decisionWorkdir,
-                    action,
-                    resource = $"{tool}:{info.ArgPattern}",
-                }, CancellationToken.None);
+                payload, CancellationToken.None);
         }
         return Results.Ok(new StatusResponse(true));
+    }
+
+    /// <summary>
+    /// Reidrata pendências ainda abertas a partir dos eventos duráveis após
+    /// perda de memória do processo. O parser conservador falha fechado:
+    /// fatos legados/corrompidos ou já fechados nunca viram pendência.
+    /// </summary>
+    private static async Task RehydratePendingApprovalGatesAsync(
+        ChatRun run, AppDbContext db, ChatRunApprovals approvals,
+        string? callId, CancellationToken ct)
+    {
+        if (run.Status is not (ChatRunStatus.Queued or ChatRunStatus.Running
+            or ChatRunStatus.Paused))
+        {
+            return;
+        }
+        if (approvals.HasRehydrationScan(run.Id))
+        {
+            return;
+        }
+        var durableEvents = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && (e.Type == RunEventWriter.Types.ApprovalGateOpened
+                    || e.Type == PermissionPromptSuggestionService.ApprovalDecisionType
+                    || e.Type == RunEventWriter.Types.ToolExecutionStarted
+                    || e.Type == RunEventWriter.Types.ToolResult))
+            .OrderBy(e => e.Seq)
+            .ToListAsync(ct);
+        IEnumerable<ApprovalGateOpen> gates = callId is null
+            ? ApprovalGateRecovery.PendingGates(durableEvents)
+            : ApprovalGateRecovery.PendingGate(durableEvents, callId) is { } one
+                ? [one]
+                : [];
+        foreach (var gate in gates)
+        {
+            if (ApprovalGateRecovery.AskedPayload(gate) is not { } asked)
+            {
+                continue;
+            }
+            approvals.TryRehydrate(
+                run.Id, run.ChatId, gate.CallId, gate.ToolName,
+                gate.ArgPattern, asked,
+                gate.CanRemember, gate.Gate, gate.CreatedAt);
+        }
+        approvals.MarkRehydrationScan(run.Id);
     }
 
     /// <summary>RF-002 "Sempre": upsert da SavedApproval durável por
@@ -1530,8 +1570,8 @@ public static class ChatRunEndpoints
 
     /// <summary>Bundle DI do resume de run (S107).</summary>
     internal sealed record ResumeRunDeps(
-        AppDbContext Db, ChatRunDispatcher Dispatcher,
-        ChatRunPauses Pauses, ChatRunBroadcaster Broadcaster);
+        AppDbContext Db, ChatRunControlService RunControl,
+        ChatRunBroadcaster Broadcaster);
 
     /// <summary>Bundle DI da decisão de aprovação (S107).</summary>
     internal sealed record ApprovalDeps(

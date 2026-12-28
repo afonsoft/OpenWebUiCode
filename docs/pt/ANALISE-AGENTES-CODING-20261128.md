@@ -1,5 +1,7 @@
 # Análise comparativa de coding agents — OpenWebUiCode vs Claude Code, Devin, OpenCode, Cursor, Antigravity e CLIs open-source
 
+
+> 🇺🇸 [English version](../en/ANALYSIS-CODING-AGENTS-20261128.md)
 **Data:** 2026-11-28  
 **Autor:** Devin  
 **Escopo:** tools, system prompt/harness, permissões, contexto, memória, subagentes, verificação e UX de colaboração.  

@@ -1,5 +1,7 @@
 # Variantes de system prompt por modelo
 
+> 🇺🇸 [English version](../en/PROMPT-VARIANTS.md)
+
 `SPEC-20261128-model-prompt-variants` introduz perfis pequenos e composicionais para adaptar o estilo de execução do agente por família/modelo. Eles são inspirados em padrões públicos de harnesses open-source e documentação de ferramentas de coding agents; **não copiam prompts proprietários verbatim**.
 
 ## Governança

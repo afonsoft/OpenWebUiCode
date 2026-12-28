@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -31,6 +32,9 @@ internal sealed class PrReviewRunNotifier(
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex MarkerTimestamp = new(
         @"\bat:(\d+)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex InlineFingerprint = new(
+        @"openwebui-pr-review-inline\s+hook:(?<hook>\S+)\s+fingerprint:(?<fp>[A-Za-z0-9_.-]+)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <inheritdoc />
     public async Task RunCompletedAsync(ChatRunFinished run, CancellationToken cancellationToken)
@@ -99,11 +103,21 @@ internal sealed class PrReviewRunNotifier(
             var publication = await PublishCommentAsync(
                 run.UserId, owner, repo, meta.Number, hook.Id,
                 runCreatedAt, body, cancellationToken);
+            var inlinePublication = await PublishInlineCommentsAsync(
+                hook.InlineComments, run.UserId, owner, repo, meta.Number,
+                hook.Id, hook.InlineMaxPerReview, hook.InlineMaxPerFile,
+                meta.HeadSha, parsed, diff?.Files, cancellationToken);
 
             var counts = SeverityCounts(parsed.Output);
+            var content = RenderArtifactContent(
+                artifactKey, run, meta, parsed, parseStatus,
+                coverageUnavailable, diffTruncated, publication.Status, runError);
+            var artifactSha256 = Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
             var metadata = new
             {
                 schemaVersion = 1,
+                artifactSha256,
                 hookId = hook.Id,
                 deliveryId = delivery.Id,
                 repo = meta.Repo,
@@ -124,10 +138,20 @@ internal sealed class PrReviewRunNotifier(
                 runError,
                 publicationStatus = publication.Status,
                 publicationError = SecretScrubber.Scrub(publication.Error),
+                inlineComments = new
+                {
+                    enabled = hook.InlineComments,
+                    status = inlinePublication.Status,
+                    error = SecretScrubber.Scrub(inlinePublication.Error),
+                    eligible = inlinePublication.Eligible,
+                    invalid = inlinePublication.Invalid,
+                    invalidPositions = inlinePublication.InvalidPositions,
+                    omitted = inlinePublication.Omitted,
+                    published = inlinePublication.Published,
+                    skippedExisting = inlinePublication.SkippedExisting,
+                    reviewId = inlinePublication.ReviewId,
+                },
             };
-            var content = RenderArtifactContent(
-                artifactKey, run, meta, parsed, parseStatus,
-                coverageUnavailable, diffTruncated, publication.Status, runError);
             await artifacts.UpsertAsync(
                 run.UserId, run.ChatId, run.RunId, artifactKey,
                 "pr-review", $"PR review #{meta.Number} — {meta.HeadSha[..Math.Min(7, meta.HeadSha.Length)]}",
@@ -190,6 +214,7 @@ internal sealed class PrReviewRunNotifier(
             Evidence = SecretScrubber.Scrub(f.Evidence) ?? string.Empty,
             Impact = SecretScrubber.Scrub(f.Impact) ?? string.Empty,
             Recommendation = SecretScrubber.Scrub(f.Recommendation) ?? string.Empty,
+            Body = SecretScrubber.Scrub(f.Body),
         }).ToArray();
         return result with
         {
@@ -242,6 +267,115 @@ internal sealed class PrReviewRunNotifier(
             ? new PublicationResult("updated", null)
             : new PublicationResult("failed",
                 updated.NeedsToken ? "github token ausente/expirado" : "github update comment falhou");
+    }
+
+    /// <summary>Resultado auditável da publicação inline opcional.</summary>
+    private sealed record InlinePublicationResult(
+        string Status, string? Error, int Eligible, int Invalid,
+        int InvalidPositions, int Omitted, int Published, int SkippedExisting,
+        long? ReviewId = null)
+    {
+        /// <summary>Resultado para opt-in desabilitado.</summary>
+        public static InlinePublicationResult Disabled { get; } =
+            new("disabled", null, 0, 0, 0, 0, 0, 0);
+    }
+
+    /// <summary>
+    /// Publica inline review comments validados em uma Pull Request Review formal
+    /// exclusivamente com event COMMENT. Falha da API nunca altera artifact/run.
+    /// </summary>
+    private async Task<InlinePublicationResult> PublishInlineCommentsAsync(
+        bool enabled, string userId, string owner, string repo, int number,
+        string hookId, int? inlineMaxPerReview, int? inlineMaxPerFile,
+        string headSha, PrReviewOutputParseResult parsed,
+        IReadOnlyList<GitHubPullFile>? files, CancellationToken ct)
+    {
+        if (!enabled)
+        {
+            return InlinePublicationResult.Disabled;
+        }
+        if (parsed.Output is null)
+        {
+            return new InlinePublicationResult(
+                "summary-only", "structured output indisponível", 0, 0, 0, 0, 0, 0);
+        }
+        if (files is null)
+        {
+            return new InlinePublicationResult(
+                "summary-only", "diff estruturado indisponível", 0, 0, 0, 0, 0, 0);
+        }
+
+        var candidates = parsed.Output.Findings.Select(f => new PrReviewInlineCandidate(
+            f.Severity, f.Path, f.Line, f.Side ?? string.Empty,
+            f.Confidence ?? string.Empty, f.Title, f.Evidence, f.Impact,
+            f.Recommendation, f.Fingerprint ?? string.Empty,
+            f.Body ?? string.Empty)).ToArray();
+        var selection = PrReviewInlineCommentService.Select(
+            candidates, files, hookId, $"{owner}/{repo}#{number}",
+            maxPerReview: inlineMaxPerReview ?? PrReviewInlineCommentService.MaxPerReview,
+            maxPerFile: inlineMaxPerFile ?? PrReviewInlineCommentService.MaxPerFile);
+        if (selection.Comments.Count == 0)
+        {
+            return new InlinePublicationResult(
+                "summary-only", null, selection.EligibleCount, selection.InvalidCount,
+                selection.InvalidPositionCount, selection.OmittedCount, 0, 0);
+        }
+
+        var existing = await github.ListPullReviewCommentsAsync(userId, owner, repo, number, ct);
+        if (!existing.Github)
+        {
+            return new InlinePublicationResult(
+                "failed",
+                existing.NeedsToken ? "github token ausente/expirado" : "github list review comments falhou",
+                selection.EligibleCount, selection.InvalidCount,
+                selection.InvalidPositionCount, selection.OmittedCount, 0, 0);
+        }
+        var expectedAuthor = await github.GetEffectiveLoginAsync(userId, ct);
+        if (string.IsNullOrWhiteSpace(expectedAuthor))
+        {
+            return new InlinePublicationResult(
+                "failed", "github login indisponível", selection.EligibleCount,
+                selection.InvalidCount, selection.InvalidPositionCount,
+                selection.OmittedCount, 0, 0);
+        }
+        var covered = existing.Comments
+            .Where(c => c.IsActive is not false
+                && string.Equals(c.Author, expectedAuthor, StringComparison.OrdinalIgnoreCase))
+            .Select(c => InlineFingerprint.Match(c.Body ?? string.Empty))
+            .Where(m => m.Success
+                && string.Equals(m.Groups["hook"].Value, hookId, StringComparison.Ordinal))
+            .Select(m => m.Groups["fp"].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        var fresh = selection.Comments
+            .Where(c => !covered.Contains(c.Fingerprint))
+            .ToArray();
+        var skippedExisting = selection.Comments.Count - fresh.Length;
+        if (fresh.Length == 0)
+        {
+            return new InlinePublicationResult(
+                "skipped-existing", null, selection.EligibleCount, selection.InvalidCount,
+                selection.InvalidPositionCount, selection.OmittedCount, 0, skippedExisting);
+        }
+
+        var reviewBody = "Automated PR review inline comments; details are in the pull request summary comment. "
+            + $"<!-- openwebui-pr-review-inline-review hook:{hookId} -->";
+        var created = await github.CreatePullReviewAsync(
+            userId, owner, repo, number, headSha, reviewBody, fresh, ct);
+        if (!created.Success)
+        {
+            var status = created.StatusCode is { } code ? $" ({code})" : string.Empty;
+            return new InlinePublicationResult(
+                "failed",
+                created.NeedsToken
+                    ? "github token ausente/expirado"
+                    : $"github create review falhou{status}",
+                selection.EligibleCount, selection.InvalidCount,
+                selection.InvalidPositionCount, selection.OmittedCount, 0, skippedExisting);
+        }
+        return new InlinePublicationResult(
+            "published", null, selection.EligibleCount, selection.InvalidCount,
+            selection.InvalidPositionCount, selection.OmittedCount,
+            fresh.Length, skippedExisting, created.Id);
     }
 
     /// <summary>Timestamp embutido no marcador; zero trata comentários antigos sem timestamp como atualizáveis.</summary>

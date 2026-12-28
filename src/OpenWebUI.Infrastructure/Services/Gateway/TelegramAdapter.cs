@@ -29,22 +29,29 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
     /// <inheritdoc />
     public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
 
+    /// <inheritdoc />
+    public string? TimestampHeader => null;
+
     /// <summary>
     /// Retorna assinatura de verify.
     /// </summary>
-    public bool VerifySignature(
-        GatewayChannel channel, string? headerValue, string rawBody)
+    public Task<bool> VerifySignatureAsync(
+        GatewayChannel channel, string? signatureValue, string? timestampValue,
+        string? verificationSecret, string rawBody)
     {
         if (string.IsNullOrEmpty(channel.WebhookSecret)
-            || string.IsNullOrEmpty(headerValue))
+            || string.IsNullOrEmpty(signatureValue))
         {
-            return false;
+            return Task.FromResult(false);
         }
         var expected = Encoding.UTF8.GetBytes(channel.WebhookSecret);
-        var actual = Encoding.UTF8.GetBytes(headerValue);
-        return expected.Length == actual.Length
-            && CryptographicOperations.FixedTimeEquals(expected, actual);
+        var actual = Encoding.UTF8.GetBytes(signatureValue);
+        return Task.FromResult(expected.Length == actual.Length
+            && CryptographicOperations.FixedTimeEquals(expected, actual));
     }
+
+    /// <inheritdoc />
+    public string? ParseUrlVerificationChallenge(string rawBody) => null;
 
     /// <summary>
     /// Analisa os dados de inbound.
@@ -75,8 +82,10 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
             var name = ReadSenderName(msg);
             var messageId = msg.TryGetProperty("message_id", out var mid)
                 ? mid.ToString() : null;
+            var eventId = root.TryGetProperty("update_id", out var updateId)
+                ? updateId.ToString() : null;
             return new GatewayInboundMessage(
-                chatId, userId, name, text, messageId);
+                chatId, userId, name, text, messageId, eventId);
         }
         catch (JsonException)
         {
@@ -115,7 +124,7 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
     /// Envia resposta de forma assíncrona.
     /// </summary>
     public async Task<GatewaySendResult> SendReplyAsync(
-        GatewayChannel channel, GatewayPeer peer, string text,
+        GatewayChannel channel, GatewayReplyTarget target, string text,
         string botToken, CancellationToken ct)
     {
         if (await SsrfGuard.IsBlockedAsync(ApiHost, allowLoopback: false, ct))
@@ -129,12 +138,12 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
         foreach (var chunk in chunks)
         {
             var (ok, error) = await SendChunkAsync(
-                client, url, peer.ExternalChatId, chunk, useMarkdown: true, ct);
+                client, url, target.ExternalChatId, chunk, useMarkdown: true, ct);
             if (!ok)
             {
                 // Markup rejeitado (entidade markdown inválida) → texto puro.
                 (ok, error) = await SendChunkAsync(
-                    client, url, peer.ExternalChatId, chunk,
+                    client, url, target.ExternalChatId, chunk,
                     useMarkdown: false, ct);
             }
             if (!ok)
@@ -145,7 +154,7 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
         }
         return lastError is null
             ? new GatewaySendResult(true, null)
-            : new GatewaySendResult(false, lastError);
+            : new GatewaySendResult(false, ScrubError(lastError, botToken));
     }
 
     /// <summary>
@@ -177,6 +186,9 @@ public sealed class TelegramAdapter(IHttpClientFactory httpFactory) : IGatewayAd
             return (false, $"telegram send: {ex.Message}");
         }
     }
+
+    private static string ScrubError(string error, string secret) =>
+        SecretScrubber.Scrub(error, [secret]) ?? error;
 
     /// <summary>Divide o texto em blocos ≤ <paramref name="size"/> sem cortar palavras quando possível.</summary>
     internal static IReadOnlyList<string> Chunk(string text, int size)

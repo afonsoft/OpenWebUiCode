@@ -22,6 +22,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class UserSecretsTests
 {
+    private static readonly string[] ExpectedServerScope = ["server"];
+    private static readonly string[][] ForbiddenServerScopes = [["server"], ["server", "shell"]];
     private static readonly string[] ExpectedEvalScope = ["eval"];
     private static readonly string[] ExpectedTerminalScmScopes = ["terminal", "scm"];
 
@@ -160,6 +162,37 @@ public class UserSecretsTests
 
         var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
         Assert.That(list!.Any(s => s.Name == "BAD_SCOPE"), Is.False);
+    }
+
+    [Test]
+    public async Task Secrets_ServerScopeEhInterno_APIRejeitaMasListaMetadataSemValor()
+    {
+        var user = await SignUpAsync("SSRV", "ssrv@sec.local");
+        UseToken(user.Token);
+
+        foreach (var scopes in ForbiddenServerScopes)
+        {
+            var resp = await _client.PutAsJsonAsync(
+                "/api/v1/secrets/USER_SERVER",
+                new SecretUpsertRequest("user-controlled-server-secret", scopes));
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+                string.Join(',', scopes));
+        }
+
+        const string managed = "managed-server-secret-123";
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
+            Assert.That(await secrets.SetUserAsync(
+                user.User.Id, "GATEWAY_BOT_MANAGED", managed,
+                ["server"], CancellationToken.None), Is.Null);
+        }
+
+        var list = await _client.GetFromJsonAsync<List<SecretEntryResponse>>("/api/v1/secrets");
+        var entry = list!.Single(s => s.Name == "GATEWAY_BOT_MANAGED");
+        Assert.That(entry.Scopes, Is.EqualTo(ExpectedServerScope));
+        var raw = await (await _client.GetAsync("/api/v1/secrets")).Content.ReadAsStringAsync();
+        Assert.That(raw, Does.Not.Contain(managed));
     }
 
     [Test]
@@ -353,6 +386,43 @@ public class UserSecretsTests
         var admin = await _client.GetAsync("/api/v1/configs/secrets/audit");
         Assert.That(admin.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await admin.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Secrets_AuditEndpoints_ExpoeMetadataServerResolveSemValor()
+    {
+        var user = await SignUpAsync("SRVAUDT", "srvaudt@sec.local");
+        const string plaintext = "server-audit-plaintext-123";
+        const string secretRef = "HOOK_SIGN_AUDIT01";
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
+            var error = await secrets.SetUserAsync(
+                user.User.Id, secretRef, plaintext,
+                [UserSecretsService.ServerScope], CancellationToken.None);
+            Assert.That(error, Is.Null);
+            var resolver = scope.ServiceProvider.GetRequiredService<ServerSecretResolver>();
+            Assert.That(await resolver.ResolveAsync(
+                ServerSecretConsumers.AutomationHook, user.User.Id, secretRef,
+                CancellationToken.None), Is.EqualTo(plaintext));
+        }
+
+        UseToken(user.Token);
+        var own = await _client.GetAsync("/api/v1/secrets/audit");
+        Assert.That(own.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await own.Content.ReadAsStringAsync());
+        var body = await own.Content.ReadAsStringAsync();
+        Assert.That(body, Does.Not.Contain(plaintext));
+        var items = await own.Content.ReadFromJsonAsync<List<SecretAccessAuditResponse>>();
+        var audit = items?.FirstOrDefault(e => e.Action == "server-resolve");
+        Assert.That(audit, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(audit!.Consumer, Is.EqualTo(ServerSecretConsumers.AutomationHook));
+            Assert.That(audit.SecretRef, Is.EqualTo(secretRef));
+            Assert.That(audit.Result, Is.EqualTo("resolved"));
+        });
     }
 
     // ---------------- Env + scrub ----------------

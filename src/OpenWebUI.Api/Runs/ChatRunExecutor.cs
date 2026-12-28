@@ -5,10 +5,13 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Api.Completions;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
+using OpenWebUI.Infrastructure.Context;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
+using OpenWebUI.Infrastructure.SystemPrompt;
 
 namespace OpenWebUI.Api.Runs;
 
@@ -25,8 +28,9 @@ public sealed record ChatRunPipelineDeps(
     RagService Rag, ToolExecutor ToolExecutor, PipelineClientService Pipelines,
     WebSearchService WebSearch, WorkspaceRepoService Repos,
     IWebHostEnvironment Env,
-    IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors,
-    PromptInjectionProbeFeatureService PromptInjectionProbe);
+    IEnumerable<ISystemPromptContributor> PromptContributors,
+    PromptInjectionProbeFeatureService PromptInjectionProbe,
+    ContextWindowCoordinator Window);
 
 public sealed record ChatRunToolsDeps(
     WorktreeService Worktrees, BuiltinToolRegistry Builtins,
@@ -34,8 +38,8 @@ public sealed record ChatRunToolsDeps(
     ComboService Combos, ContextBoundaryService Boundaries,
     IServiceScopeFactory Scopes, PermissionRuleEvaluator Rules,
     ExternalAccessRegistry ExternalAccess, IConfiguration Cfg,
-    OpenWebUI.Infrastructure.Context.StallWatchdog StallWatch,
-    OpenWebUI.Infrastructure.Context.ExtendContextBudget ExtendContext,
+    StallWatchdog StallWatch,
+    ExtendContextBudget ExtendContext,
     DeferredToolState Deferred, ToolIndexService ToolIndex,
     SkillToolRestrictionService SkillRestrictions);
 
@@ -65,10 +69,11 @@ public sealed class ChatRunExecutor(
     private readonly WebSearchService webSearch = pipeline.WebSearch;
     private readonly WorkspaceRepoService repos = pipeline.Repos;
     private readonly IWebHostEnvironment env = pipeline.Env;
-    private readonly IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> promptContributors
+    private readonly IEnumerable<ISystemPromptContributor> promptContributors
         = pipeline.PromptContributors;
     private readonly PromptInjectionProbeFeatureService _promptInjectionProbe
         = pipeline.PromptInjectionProbe;
+    private readonly ContextWindowCoordinator _windowCoordinator = pipeline.Window;
     private readonly WorktreeService worktrees = tools.Worktrees;
     private readonly BuiltinToolRegistry builtins = tools.Builtins;
     private readonly ToolApprovalOverrideService toolOverrides = tools.ToolOverrides;
@@ -84,8 +89,8 @@ public sealed class ChatRunExecutor(
     private readonly ExternalAccessRegistry externalAccess = tools.ExternalAccess;
     private readonly IConfiguration cfg = tools.Cfg;
     private readonly SmartPermissionClassifier smartJudge = lifecycle.SmartJudge;
-    private readonly OpenWebUI.Infrastructure.Context.StallWatchdog stallWatch = tools.StallWatch;
-    private readonly OpenWebUI.Infrastructure.Context.ExtendContextBudget extendContext = tools.ExtendContext;
+    private readonly StallWatchdog stallWatch = tools.StallWatch;
+    private readonly ExtendContextBudget extendContext = tools.ExtendContext;
     private readonly ChatRunBroadcaster broadcaster = lifecycle.Broadcaster;
     private readonly ChatRunApprovals approvals = lifecycle.Approvals;
     private readonly ChatRunPauses pauses = lifecycle.Pauses;
@@ -100,6 +105,13 @@ public sealed class ChatRunExecutor(
     /// (mode_switch/typed slash/PATCH) publica o evento <c>mode</c> para o
     /// chip do cliente atualizar ao vivo (RF-003).</summary>
     private string? _lastGateMode;
+
+    /// <summary>Ids recuperados de pré-execução nesta retomada. O consumo
+    /// remove o id: uma decisão durável nunca vira grant implícito para uma
+    /// call futura que reutilize o mesmo providerCallId.</summary>
+    private readonly HashSet<string> _resumedPreExecutionCallIds =
+        new(StringComparer.Ordinal);
+
     private readonly OpenWebUI.Infrastructure.Runs.RunInterceptorRunner interceptors = lifecycle.Interceptors;
     private readonly PolicyService? policies = lifecycle.Policies;
     private readonly RunUsageLedgerService usageLedger = lifecycle.UsageLedger;
@@ -118,7 +130,7 @@ public sealed class ChatRunExecutor(
     private const string SseDoneLine = "data: [DONE]";
 
     /// <summary>Tamanho máximo do preview de args/resultado publicado no SSE.</summary>
-    private const int PreviewChars = 2048;
+    internal const int PreviewChars = 2048;
 
     // Acumuladores de tokens da run para o veto de budget por rodada
     // (SPEC-20261023-run-cost-budgets): alimentados por OnStepFinished e
@@ -126,6 +138,9 @@ public sealed class ChatRunExecutor(
     private long _runPromptTokens;
     private long _runCompletionTokens;
     private bool _budgetWarned;
+    private PromptCompositionDiagnostics? _promptCompositionDiagnostics;
+    private int? _systemPromptTokens;
+    private int? _toolSchemaTokens;
 
     /// <summary>Tamanho máximo de um diff publicado no evento <c>changes</c>.</summary>
     private const int ChangeDiffChars = 8192;
@@ -185,7 +200,7 @@ public sealed class ChatRunExecutor(
         string? ComboRef, IReadOnlyList<string>? FusionChain,
         IReadOnlyList<string>? PlainChain, IReadOnlyList<string>? AdaptivePool,
         IReadOnlyList<string>? ModelChain, AdaptivePoolState? AdaptiveState,
-        int StartPos);
+        int StartPos, ModelRoutingPlan Routing);
 
     /// <summary>combo:{id|nome} (SPEC-20261016-model-combos RF-003): cada
     /// tentativa resolve o modelo efetivo; falha transitória ANTES do
@@ -239,8 +254,11 @@ public sealed class ChatRunExecutor(
                     + "o preferido acumulou falhas consecutivas");
             }
         }
+        var routing = ModelRoutingPolicy.Parse(
+            request.Model, providers.RetryOptions,
+            providers.RequestTimeout, providers.StreamIdleTimeout);
         return new ExecutionPlan(comboRef, fusionChain, plainChain,
-            adaptivePool, modelChain, adaptiveState, startPos);
+            adaptivePool, modelChain, adaptiveState, startPos, routing);
     }
 
     /// <summary>Loop de tentativas com fallback de cadeia: resolve o
@@ -256,6 +274,12 @@ public sealed class ChatRunExecutor(
         // de cadeia só o trecho NOVO vira contexto (evita duplicar a parte
         // que a tentativa anterior já escreveu no histórico).
         var injectedContentLen = 0;
+        if (plan.PlainChain is not null
+            && !await CheckModelChainBudgetAsync(
+                run, prelude.User.Id, plan.PlainChain, ct))
+        {
+            return;
+        }
         while (true)
         {
             if (plan.ComboRef is not null)
@@ -272,6 +296,14 @@ public sealed class ChatRunExecutor(
             else if (plan.PlainChain is not null)
             {
                 request = request with { Model = plan.PlainChain[chainPos] };
+            }
+
+            if (plan.ModelChain is not null)
+            {
+                await PublishRoutingDecisionAsync(
+                    run, plan.Routing, "start_candidate", chainPos,
+                    nextPosition: null, failure: null, sideEffectFree: true,
+                    CancellationToken.None);
             }
 
             try
@@ -298,7 +330,8 @@ public sealed class ChatRunExecutor(
                 var decision = await HandleRunFailureAsync(
                     new RunFailure(run, ex, state.Content.ToString(),
                         state.ToolMessages, plan.ComboRef, request.Model,
-                        plan.ModelChain, chainPos, sw, comboAttemptsLeft));
+                        plan.ModelChain, chainPos, sw, comboAttemptsLeft,
+                        plan.Routing));
                 if (decision.Retry)
                 {
                     comboAttemptsLeft = decision.ComboAttemptsLeft;
@@ -319,6 +352,9 @@ public sealed class ChatRunExecutor(
                 deferred.Clear(run.Id, run.ChatId);
             SmartPermissionClassifier.Clear(run.Id);
             OpenWebUI.Infrastructure.Sandbox.SandboxScope.ClearSession(run.Id);
+            // SPEC-20261227-event-monitor RF-001: monitores morrem com a
+            // run — nunca órfãos além do fim da execução.
+            EventMonitorRegistry.StopAllForRun(run.Id);
             }
 
             return;
@@ -476,6 +512,7 @@ public sealed class ChatRunExecutor(
         // para completed.
         if (run.Status != ChatRunStatus.Failed)
         {
+            await ApplyStructuredOutputAsync(run, effective, state, ct);
             await CompleteRunAsync(
                 new RunCompletion(run, request, user, state.Content,
                     state.LoopOutcome, state.ToolMessages, comboRef, sw),
@@ -688,7 +725,7 @@ public sealed class ChatRunExecutor(
         // RF-A1 harness-seams: ciclo de vida no barramento interno —
         // observers recebem run.started antes do primeiro round.
         await runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId, "run.started",
                 JsonSerializer.Serialize(
                     new { model = run.Model, resumed = resumePlan is not null },
@@ -708,6 +745,28 @@ public sealed class ChatRunExecutor(
         request = overridden;
 
         return new RunPrelude(request, user, budgetLimits, resumePlan, commandMode);
+    }
+
+    /// <summary>Aplica o gate de budget a todas as folhas de uma ref
+    /// composta, propagando o tier herdado já normalizado no kv da run.
+    /// </summary>
+    private async Task<bool> CheckModelChainBudgetAsync(
+        ChatRun run, string userId, IReadOnlyList<string> candidates,
+        CancellationToken ct)
+    {
+        var inheritedTier = await config.GetAsync<int?>(
+            $"r:{run.Id}:agent.maxtier", null, ct);
+        foreach (var candidate in candidates)
+        {
+            var gate = await budgets.CheckStartAsync(
+                userId, candidate, ct, inheritedTier);
+            if (!gate.Allowed)
+            {
+                await FailAsync(run, $"{gate.Code}: {gate.Detail}");
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>Gate de budget pré-run (RF-002/004) + normalização do tier
@@ -757,10 +816,14 @@ public sealed class ChatRunExecutor(
         {
             return (resumePlan, false);
         }
+        var fromStatus = run.Status;
         run.Status = ChatRunStatus.Interrupted;
         run.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         run.Error ??= "Estado de retomada corrompido (snapshot ilegível).";
         await db.SaveChangesAsync(CancellationToken.None);
+        await runEvents.AppendRunStateAsync(
+            run.Id, fromStatus, ChatRunStatus.Interrupted,
+            "system", "resume_snapshot_corrupted", CancellationToken.None);
         broadcaster.Publish(run.Id,
             $"data: {JsonSerializer.Serialize(new { error = run.Error })}");
         broadcaster.Publish(run.Id, SseDoneLine);
@@ -921,14 +984,9 @@ public sealed class ChatRunExecutor(
 
         // Gate de budget em TODOS os candidatos — run.Model composto tem
         // tier desconhecido e atravessaria o gate do prelúdio sem checagem.
-        foreach (var paired in chain)
+        if (!await CheckModelChainBudgetAsync(run, user.Id, chain, ct))
         {
-            var gate = await budgets.CheckStartAsync(user.Id, paired, ct);
-            if (!gate.Allowed)
-            {
-                await FailAsync(run, $"{gate.Code}: {gate.Detail}");
-                return null;
-            }
+            return null;
         }
 
         var leader = leaders[0];
@@ -977,9 +1035,11 @@ public sealed class ChatRunExecutor(
     private sealed class AdaptivePoolState
     {
         /// <summary>Falhas consecutivas como start antes do sticky (K).</summary>
-        public const int StickyThreshold = 3;
+        public const int StickyThreshold =
+            ModelRoutingPolicy.AdaptiveStickyFailureThreshold;
 
-        private static readonly TimeSpan ProbeInterval = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan ProbeInterval =
+            TimeSpan.FromSeconds(ModelRoutingPolicy.AdaptiveProbeSeconds);
 
         /// <summary>Índice do último candidato que completou uma run.</summary>
         public int Sticky { get; private set; }
@@ -1116,14 +1176,9 @@ public sealed class ChatRunExecutor(
 
         // Gate de budget em TODOS os candidatos — o ref composto não tem
         // tier próprio e atravessaria o gate do prelúdio sem checagem.
-        foreach (var candidate in pool)
+        if (!await CheckModelChainBudgetAsync(run, user.Id, pool, ct))
         {
-            var gate = await budgets.CheckStartAsync(user.Id, candidate, ct);
-            if (!gate.Allowed)
-            {
-                await FailAsync(run, $"{gate.Code}: {gate.Detail}");
-                return null;
-            }
+            return null;
         }
 
         var pos = Math.Clamp(chainPos, 0, pool.Count - 1);
@@ -1169,6 +1224,21 @@ public sealed class ChatRunExecutor(
           review are yours; the answer to the user is written by you.
         """;
 
+    /// <summary>Medição segura corrente da janela: somente estimativas
+    /// numéricas de system/tools/reserva; conteúdo nunca entra.</summary>
+    private ContextWindowMeasurement CurrentWindowMeasurement(
+        ChatCompletionRequest request) => new(
+            _systemPromptTokens,
+            _toolSchemaTokens,
+            MediaTokens: null,
+            OutputReserveTokens: ContextWindowOutputReserve.FromRequest(request));
+
+    /// <summary>Estimativa de schemas serializados anunciados ao provider.</summary>
+    private static int ToolSchemaTokens(
+        IReadOnlyList<JsonElement>? tools) =>
+        ContextTokens.Estimate(
+            tools?.Sum(tool => tool.GetRawText().Length) ?? 0);
+
     /// <summary>Prepara o contexto da run — compactação, modo do agente,
     /// fases de busca/memória, enrich, notebook persistente e seed de
     /// retomada (ou snapshot inicial).</summary>
@@ -1202,9 +1272,10 @@ public sealed class ChatRunExecutor(
                 }, ct);
         }
         var hooksWorkdir = await repos.ResolveWorkdirAsync(user.Id, run.ChatId, ct);
+        var initialWindowMeasurement = CurrentWindowMeasurement(request);
         var spawn = await compaction.MaybeSpawnAsync(
             run.ChatId, request.Messages, request.Model, run.UserId, ct,
-            hooksWorkdir);
+            hooksWorkdir, initialWindowMeasurement);
         if (spawn.Spawned)
         {
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
@@ -1213,6 +1284,16 @@ public sealed class ChatRunExecutor(
                     status = "compaction_spawned",
                     tokens = spawn.EstimateTokens,
                     trigger = spawn.Trigger,
+                    effectiveHistoryBudgetTokens =
+                        spawn.WindowPlan?.EffectiveHistoryBudgetTokens,
+                    contextWindowTokens = spawn.WindowPlan?.ContextWindowTokens,
+                    systemPromptTokens = spawn.WindowPlan?.SystemPromptTokens,
+                    toolSchemaTokens = spawn.WindowPlan?.ToolSchemaTokens,
+                    mediaTokens = spawn.WindowPlan?.MediaTokens,
+                    outputReserveTokens = spawn.WindowPlan?.OutputReserveTokens,
+                    safetyMarginTokens = spawn.WindowPlan?.SafetyMarginTokens,
+                    modelWindowKnown = spawn.WindowPlan?.ModelWindowKnown,
+                    pressureCauses = spawn.PressureCauses,
                 }, ct);
         }
         if (spawn.FailedStage is not null)
@@ -1221,7 +1302,8 @@ public sealed class ChatRunExecutor(
                 new { status = "compaction_failed", stage = spawn.FailedStage }, ct);
         }
         var hardWait = await compaction.HardWaitAsync(
-            run.ChatId, request.Messages, request.Model, ct);
+            run.ChatId, request.Messages, request.Model, ct,
+            initialWindowMeasurement);
         if (hardWait.Waited)
         {
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
@@ -1259,7 +1341,8 @@ public sealed class ChatRunExecutor(
         {
             await compaction.MaybeCompactAsync(
                 run.ChatId, request.Messages, request.Model, ct, run.UserId,
-                workdir: hooksWorkdir);
+                workdir: hooksWorkdir,
+                windowMeasurement: initialWindowMeasurement);
         }
         var compacted = await compaction.ApplyAsync(
             run.ChatId, request.Messages, ct, user.Id, hooksWorkdir);
@@ -1301,10 +1384,35 @@ public sealed class ChatRunExecutor(
             await PublishPhaseAsync(run, "consulting_memory", null);
         }
 
+        var requestForEnrich = request;
+        if (StructuredOutput.ReadContract(run.MetaJson) is { } outputContract)
+        {
+            requestForEnrich = requestForEnrich with
+            {
+                StructuredOutputSchemaJson = outputContract.SchemaJson,
+                StructuredOutputSchemaMode = outputContract.Mode,
+                Messages = [new ChatCompletionMessage(
+                    RoleSystem,
+                    StructuredOutput.BuildPromptContract(outputContract.SchemaJson)),
+                    .. requestForEnrich.Messages],
+            };
+        }
         var effective = await ChatPipeline.EnrichRequestAsync(
-            request, user,
+            requestForEnrich, user,
             new ChatPipeline.EnrichDeps(db, config, rag, webSearch, repos,
-                promptContributors), ct, chatMode, run.ChatId, logger);
+                promptContributors), ct, chatMode, run.ChatId, logger,
+            compositionDiagnostics: d =>
+            {
+                _promptCompositionDiagnostics = d;
+                _systemPromptTokens = d.EstimatedSystemPromptTokens;
+            });
+        if (_promptCompositionDiagnostics is { } promptDiagnostics)
+        {
+            await runEvents.AppendAsync(run.Id,
+                RunEventWriter.Types.PromptManifest,
+                PromptRunTelemetryPayloads.Manifest(promptDiagnostics), ct);
+            _promptCompositionDiagnostics = null;
+        }
 
         // Notebook persistente do chat (SPEC-20261013-agent-context-
         // management RF-003): injetado como system na entrada de toda
@@ -1332,12 +1440,18 @@ public sealed class ChatRunExecutor(
                 $"[run resumed after restart — {resumePlan.RecoveredTools} "
                 + "tool results recovered]"));
             effective = effective with { Messages = resumePlan.Messages };
+            _resumedPreExecutionCallIds.Clear();
+            foreach (var recovered in resumePlan.PendingToolCalls ?? [])
+            {
+                _resumedPreExecutionCallIds.Add(recovered.Id);
+            }
             resumeSeed = new RunLoopCheckpoint(
                 resumePlan.Round, resumePlan.Messages,
                 resumePlan.ToolMessages, resumePlan.StepCount,
                 resumePlan.StepUsages, resumePlan.EmptyRounds,
                 resumePlan.LengthContinuations,
-                resumePlan.ContinuedAnswer, resumePlan.PendingTodos);
+                resumePlan.ContinuedAnswer, resumePlan.PendingTodos,
+                resumePlan.PendingToolCalls);
             await BumpResumeMetaAsync(run, resumePlan.LastSeq, ct);
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
                 new
@@ -1507,14 +1621,13 @@ public sealed class ChatRunExecutor(
         }
         // Spec da primeira rodada já filtrado pelo modo (RF-002) —
         // as próximas passam pelo AnnounceToolsAsync do callback.
-        effective = effective with
-        {
-            Tools = loopTools
-                .Where(t => PermissionRuleset.ShouldAnnounce(chatMode, t)
-                    && !deferred.IsDeferredOnly(run.Id, t))
-                .Select(t => JsonSerializer.Deserialize<JsonElement>(t.SpecJson))
-                .ToList(),
-        };
+        var initialAnnouncedTools = loopTools
+            .Where(t => PermissionRuleset.ShouldAnnounce(chatMode, t)
+                && !deferred.IsDeferredOnly(run.Id, t))
+            .Select(t => JsonSerializer.Deserialize<JsonElement>(t.SpecJson))
+            .ToList();
+        effective = effective with { Tools = initialAnnouncedTools };
+        _toolSchemaTokens = ToolSchemaTokens(initialAnnouncedTools);
         // Teto de steps da run (SPEC-20261016-agent-steps-usage
         // RF-001): o mínimo entre agent.steps (kv da sub-run) e
         // agentLoop.maxRounds — override por usuário
@@ -1532,6 +1645,13 @@ public sealed class ChatRunExecutor(
         var toolProgressSec = await config.GetAsync<int?>(
             $"u:{run.UserId}:agentLoop.toolProgressSeconds", null, ct)
             ?? await config.GetAsync("agentLoop.toolProgressSeconds", 15, ct);
+        var maxLengthContinuations =
+            int.TryParse(cfg["AgentLoop:MaxLengthContinuations"], out var parsedMaxLength)
+                ? parsedMaxLength
+                : (int?)null;
+        var unifiedEnvelope = await config.GetAsync<bool?>(
+            $"u:{run.UserId}:agentRuntime.unifiedEnvelope", null, ct)
+            ?? await config.GetAsync("agentRuntime.unifiedEnvelope", true, ct);
         var callbacks = BuildToolLoopCallbacks(
             new CallbackDeps(run, commandMode, effective, loopTools,
                 budgetLimits, outletRules, builtinContext, state));
@@ -1542,7 +1662,8 @@ public sealed class ChatRunExecutor(
                 toolExecutor.MaxParallel, resumeSeed,
                 toolProgressSec > 0
                     ? TimeSpan.FromSeconds(toolProgressSec)
-                    : null));
+                    : null,
+                maxLengthContinuations, unifiedEnvelope));
         if (outcome is not null)
         {
             await ApplyUsageMetaAsync(run, outcome, ct);
@@ -1668,6 +1789,15 @@ public sealed class ChatRunExecutor(
                             call.ArgumentsJson ?? "", PreviewChars)),
                     }, t);
             },
+            OnExecutionStartedAsync: (call, t) =>
+                runEvents.AppendRequiredAsync(run.Id,
+                    RunEventWriter.Types.ToolExecutionStarted,
+                    new
+                    {
+                        callId = call.Id,
+                        invocationId = call.InvocationId,
+                        tool = call.Name,
+                    }, t),
             // RF-002 run-recovery: estado do loop por fronteira.
             OnCheckpointAsync: (checkpoint, t) =>
                 runEvents.AppendAsync(run.Id,
@@ -1684,6 +1814,9 @@ public sealed class ChatRunExecutor(
                     _runPromptTokens += stepUsage.PromptTokens;
                     _runCompletionTokens += stepUsage.CompletionTokens;
                 }
+                await runEvents.AppendAsync(run.Id,
+                    RunEventWriter.Types.PromptCacheTelemetry,
+                    PromptRunTelemetryPayloads.CacheTelemetry(round, step.Usage), t);
                 if (step.StreamInterventions is { Count: > 0 })
                 {
                     foreach (var intervention in step.StreamInterventions)
@@ -1708,12 +1841,30 @@ public sealed class ChatRunExecutor(
                     {
                         round,
                         calls = step.ToolCalls.Select(c => c.Id),
+                        callDetails = step.ToolCalls.Select(c => new
+                        {
+                            id = c.Id,
+                            outputTruncated = c.OutputTruncated,
+                        }),
                     }, t);
             },
             OnMessagesAddedAsync: (added, toolAdded, t) =>
                 runEvents.AppendAsync(run.Id,
                     RunEventWriter.Types.MessagesAdded,
                     new { messages = added, toolMessages = toolAdded }, t),
+            OnOutputTruncationAsync: (notice, t) =>
+                runEvents.AppendAsync(run.Id,
+                    notice.WillContinue
+                        ? RunEventWriter.Types.OutputTruncationContinued
+                        : RunEventWriter.Types.OutputTruncationExhausted,
+                    new
+                    {
+                        round = notice.Round,
+                        continuation = notice.Continuation,
+                        maxContinuations = notice.MaxContinuations,
+                        finishReason = notice.FinishReason,
+                        contentChars = notice.ContentChars,
+                    }, t),
             // Veto de budget por rodada (SPEC-20261023-run-cost-
             // budgets RF-002/003): o próximo provider step só sai
             // se os caps da política ainda tiverem folga.
@@ -1723,7 +1874,8 @@ public sealed class ChatRunExecutor(
             // nota de orçamento efêmera, recomputada na janela real.
             OnContextUsageAsync: (msgs, t) =>
                 compaction.WithContextUsageAsync(
-                    run.ChatId, msgs, run.Model, t),
+                    run.ChatId, msgs, effective.Model, t,
+                    CurrentWindowMeasurement(effective)),
             // SPEC-20261103-agent-turn-guard RF-001: plano/promessa sem
             // tool-call → reminder; run filha viva → turn_end_wait.
             OnTurnEndGuardAsync: (text, t) =>
@@ -1736,11 +1888,13 @@ public sealed class ChatRunExecutor(
             {
                 var mode = await EffectiveModeAsync(
                     run.ChatId, commandMode, t);
-                return cbTools
+                var announced = cbTools
                     .Where(tool => PermissionRuleset.ShouldAnnounce(mode, tool)
                         && !deferred.IsDeferredOnly(run.Id, tool))
                     .Select(tool => JsonSerializer.Deserialize<JsonElement>(tool.SpecJson))
                     .ToList();
+                _toolSchemaTokens = ToolSchemaTokens(announced);
+                return announced;
             },
             // Steer/queue (SPEC-20261010): steer na fronteira de
             // rodada; queued só quando a run ficaria ociosa.
@@ -1844,12 +1998,37 @@ public sealed class ChatRunExecutor(
         IReadOnlyList<ChatCompletionMessage> history, double tailScale,
         string? workdir, CancellationToken t)
     {
-        if (extendContext.TryConsume(run.Id))
+        var windowMeasurement = CurrentWindowMeasurement(effective);
+        if (extendContext.Pending(run.Id) > 0)
         {
-            await runEvents.AppendAsync(run.Id,
-                RunEventWriter.Types.Note,
-                new { status = "context_extended" }, t);
-            return history;
+            var mediaTokens = await compaction.EstimateWindowMediaTokensAsync(
+                history, t);
+            var guardedMeasurement = windowMeasurement with
+            {
+                MediaTokens = mediaTokens,
+            };
+            var plan = await _windowCoordinator.PlanAsync(
+                effective.Model, guardedMeasurement, t);
+            var estimateTokens = ContextTokens.Estimate(history.Sum(m =>
+                (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0)));
+            if (ContextExtensionGuard.TryConsumeWithinWindow(
+                    extendContext, run.Id, estimateTokens, plan))
+            {
+                await runEvents.AppendAsync(run.Id,
+                    RunEventWriter.Types.Note,
+                    new
+                    {
+                        status = "context_extended",
+                        model = plan.Model,
+                        contextWindowTokens = plan.ContextWindowTokens,
+                        outputReserveTokens = plan.OutputReserveTokens,
+                        safetyMarginTokens = plan.SafetyMarginTokens,
+                        allowanceTokens = plan.HardInWindowAllowanceTokens,
+                        effectiveHistoryBudgetTokens =
+                            plan.EffectiveHistoryBudgetTokens,
+                    }, t);
+                return history;
+            }
         }
         // Fronteira pós-overflow (SPEC-20261102 RF-003): resumo pendente
         // pronto cobre o overflow sem pagar outra compactação síncrona.
@@ -1872,7 +2051,8 @@ public sealed class ChatRunExecutor(
         }
         var didCompact = await compaction.MaybeCompactAsync(
             run.ChatId, history, effective.Model, t, run.UserId,
-            force: true, tailScale: tailScale, workdir: workdir);
+            force: true, tailScale: tailScale, workdir: workdir,
+            windowMeasurement: windowMeasurement);
         if (!didCompact)
         {
             // Observabilidade (RF-004): falha de compactação no overflow
@@ -1898,7 +2078,7 @@ public sealed class ChatRunExecutor(
             return claimed;
         }
         var outcome = await interceptors.RunPreStepAsync(
-            new OpenWebUI.Application.Interfaces.PreStepContext(
+            new PreStepContext(
                 run.Id, run.ChatId, run.UserId,
                 state.CurrentStep, claimed), t);
         if (!outcome.Rejected)
@@ -2075,6 +2255,178 @@ public sealed class ChatRunExecutor(
         }
     }
 
+    /// <summary>
+    /// Valida o contrato estruturado de uma run top-level. Em strict, a
+    /// correção é uma completion plain interna sem tools — efeitos colaterais
+    /// nunca são reexecutados por causa de formatação da resposta final.
+    /// </summary>
+    private async Task ApplyStructuredOutputAsync(
+        ChatRun run, ChatCompletionRequest effective,
+        RunStreamState state, CancellationToken ct)
+    {
+        if (StructuredOutput.ReadContract(run.MetaJson) is not { } contract)
+        {
+            return;
+        }
+
+        var original = ReasoningMarkupFilter.Strip(state.Content.ToString());
+        var negotiation = await ResolveStructuredOutputNegotiationSafelyAsync(
+            run, effective, ct);
+        var validation = StructuredOutput.Validate(original, contract.SchemaJson);
+        var corrected = false;
+        string? validationError = validation.Error;
+        var errorCode = "structured_output_validation_failed";
+        if (!validation.IsValid && contract.Mode == StructuredOutput.Strict)
+        {
+            corrected = true;
+            await PublishPhaseAsync(run, "correcting_structured_output", null);
+            try
+            {
+                var correctionPrompt = StructuredOutput.BuildCorrectionPrompt(
+                    contract.SchemaJson, validation.Error ?? "output inválido", original);
+                var messages = effective.Messages.ToList();
+                if (original.Length > 0)
+                {
+                    messages.Add(new ChatCompletionMessage("assistant", original));
+                }
+                messages.Add(new ChatCompletionMessage("user", correctionPrompt));
+                var correctionRequest = effective with
+                {
+                    Messages = messages,
+                    ToolIds = [],
+                    Tools = null,
+                    Stream = false,
+                };
+                var correction = ReasoningMarkupFilter.Strip(
+                    await providers.CompleteAsync(correctionRequest, run.UserId, ct));
+                var retryValidation = StructuredOutput.Validate(
+                    correction, contract.SchemaJson);
+                validationError = retryValidation.Error;
+                if (retryValidation.IsValid)
+                {
+                    validation = retryValidation;
+                    state.Content.Clear();
+                    state.Content.Append(correction);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                validationError = null;
+                errorCode = "structured_output_correction_failed";
+                validation = new StructuredValidation(false, null, errorCode, null);
+            }
+        }
+
+        if (validation.IsValid)
+        {
+            await PublishStructuredOutputEventAsync(
+                run, RunEventWriter.Types.StructuredOutput,
+                new
+                {
+                    type = RunEventWriter.Types.StructuredOutput,
+                    runId = run.Id,
+                    valid = true,
+                    schemaMode = contract.Mode,
+                    validationMode = "local",
+                    providerMode = negotiation.ProviderMode,
+                    negotiationReason = negotiation.Reason,
+                    capabilitySource = negotiation.CapabilitySource,
+                    corrected,
+                    output = validation.Output,
+                }, ct);
+            return;
+        }
+
+        await PublishStructuredOutputEventAsync(
+            run, RunEventWriter.Types.StructuredOutputError,
+            new
+            {
+                type = RunEventWriter.Types.StructuredOutputError,
+                runId = run.Id,
+                valid = false,
+                schemaMode = contract.Mode,
+                validationMode = "local",
+                providerMode = negotiation.ProviderMode,
+                negotiationReason = negotiation.Reason,
+                capabilitySource = negotiation.CapabilitySource,
+                corrected,
+                error = errorCode,
+                validationError,
+            }, ct);
+    }
+
+    /// <summary>Resolve negociação sem transformar falha de metadados em falha da run.</summary>
+    private async Task<StructuredOutputNegotiation> ResolveStructuredOutputNegotiationSafelyAsync(
+        ChatRun run, ChatCompletionRequest effective, CancellationToken ct)
+    {
+        try
+        {
+            return await providers.NegotiateStructuredOutputAsync(
+                effective, run.UserId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex,
+                "Run {RunId}: structured-output negotiation metadata unavailable; using local fallback.",
+                run.Id);
+            return new StructuredOutputNegotiation(
+                null, StructuredOutputNegotiationPolicy.ProviderModeLocalFallback,
+                "negotiation_unavailable", "unavailable");
+        }
+    }
+
+    /// <summary>
+    /// Publica decisão tipada de roteamento no log durável e no SSE vivo.
+    /// O payload é estritamente estrutural: nunca mensagens de exceção,
+    /// corpos de provider, prompts, conteúdo, argumentos, comandos ou URLs.
+    /// </summary>
+    private async Task PublishRoutingDecisionAsync(
+        ChatRun run, ModelRoutingPlan plan, string action, int position,
+        int? nextPosition, RoutingFailureAssessment? failure,
+        bool sideEffectFree, CancellationToken ct)
+    {
+        string? CandidateAt(int pos) =>
+            pos >= 0 && pos < plan.Candidates.Count
+                ? plan.Candidates[pos].ModelId
+                : null;
+        var payload = new Dictionary<string, object?>
+        {
+            ["type"] = RunEventWriter.Types.RoutingDecision,
+            ["runId"] = run.Id,
+            ["kind"] = ModelRoutingPolicy.KindToken(plan.Kind),
+            ["action"] = action,
+            ["candidate"] = CandidateAt(position),
+            ["nextCandidate"] = nextPosition is { } next ? CandidateAt(next) : null,
+            ["position"] = position,
+            ["nextPosition"] = nextPosition,
+            ["candidateCount"] = plan.Candidates.Count,
+            ["failureClass"] = failure is null
+                ? null : ModelRoutingPolicy.FailureToken(failure.Class),
+            ["retryable"] = failure?.Retryable,
+            ["sideEffectFree"] = sideEffectFree,
+            ["costPolicy"] = plan.CostPolicy,
+            ["qualityPolicy"] = plan.QualityPolicy,
+            ["maxAttemptsPerCandidate"] = plan.MaxAttemptsPerCandidate,
+            ["maxConsecutiveTimeoutsPerCandidate"] = plan.MaxConsecutiveTimeoutsPerCandidate,
+            ["requestTimeoutSeconds"] = plan.RequestTimeoutSeconds,
+            ["streamIdleTimeoutSeconds"] = plan.StreamIdleTimeoutSeconds,
+        };
+        var payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
+        await runEvents.AppendAsync(
+            run.Id, RunEventWriter.Types.RoutingDecision, payloadJson, ct);
+        broadcaster.Publish(run.Id,
+            $"event: {RunEventWriter.Types.RoutingDecision}\ndata: {payloadJson}");
+    }
+
+    /// <summary>Publica o mesmo payload estruturado no log durável e no SSE vivo.</summary>
+    private async Task PublishStructuredOutputEventAsync(
+        ChatRun run, string type, object payload, CancellationToken ct)
+    {
+        var payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
+        await runEvents.AppendAsync(run.Id, type, payloadJson, ct);
+        broadcaster.Publish(run.Id, $"event: {type}\ndata: {payloadJson}");
+    }
+
     /// <summary>Fecha uma run bem-sucedida — ledger zerado quando não há
     /// tool loop, persistência, chain de continuação, [DONE], report de
     /// combo e log.</summary>
@@ -2134,7 +2486,8 @@ public sealed class ChatRunExecutor(
         IReadOnlyList<ChatCompletionMessage>? ToolMessages,
         string? ComboRef, string CurrentModel,
         IReadOnlyList<string>? ModelChain, int ChainPos,
-        Stopwatch Sw, int ComboAttemptsLeft);
+        Stopwatch Sw, int ComboAttemptsLeft,
+        ModelRoutingPlan RoutingPlan);
 
     /// <summary>Decisão do tratamento de falha (S107).</summary>
     private sealed record FailureDecision(
@@ -2147,12 +2500,13 @@ public sealed class ChatRunExecutor(
         RunFailure f)
     {
         var (run, ex, content, toolMessages, comboRef, currentModel,
-            modelChain, chainPos, sw, comboAttemptsLeft) = f;
+            modelChain, chainPos, sw, comboAttemptsLeft, routingPlan) = f;
+        var typedFailure = ModelRoutingPolicy.ClassifyFailure(ex);
         // Combo: falha transitória sem nenhum delta emitido → report e
         // retenta com o próximo candidato (content vazio garante que o
         // cliente ainda não viu resposta parcial).
         if (comboRef is not null
-            && ex is (HttpRequestException or TaskCanceledException)
+            && typedFailure.FallbackEligible
             && content.Length == 0)
         {
             await combos.ReportAsync(comboRef, currentModel, ok: false,
@@ -2171,16 +2525,38 @@ public sealed class ChatRunExecutor(
         // de segurança: ToolMessages vazio = nenhum side-effect de tool
         // foi executado pela posição que falhou; conteúdo parcial é
         // preservado e vira contexto da próxima tentativa.
-        if (modelChain is not null
-            && chainPos + 1 < modelChain.Count
-            && IsProviderFailure(ex)
-            && (toolMessages?.Count ?? 0) == 0)
+        RoutingFallbackDecision? fallbackDecision = null;
+        if (modelChain is not null)
         {
-            logger.LogWarning(
-                "Run {RunId}: modelo {Model} falhou ({Error}) — avançando para {Next} ({Pos}/{Total}).",
-                run.Id, modelChain[chainPos], ex.Message,
-                modelChain[chainPos + 1], chainPos + 2, modelChain.Count);
-            return new FailureDecision(true, comboAttemptsLeft, chainPos + 1);
+            fallbackDecision = ModelRoutingPolicy.EvaluateFallback(
+                routingPlan, chainPos, ex, (toolMessages?.Count ?? 0) != 0);
+            if (fallbackDecision.Action == RoutingFallbackAction.Advance
+                && fallbackDecision.NextPosition is { } nextPosition)
+            {
+                await PublishRoutingDecisionAsync(
+                    run, routingPlan, "advance_candidate", chainPos,
+                    nextPosition, fallbackDecision.Failure,
+                    fallbackDecision.SideEffectFree, CancellationToken.None);
+                logger.LogWarning(
+                    "Run {RunId}: modelo {Model} falhou ({Error}) — avançando para {Next} ({Pos}/{Total}).",
+                    run.Id, modelChain[chainPos], ex.Message,
+                    modelChain[nextPosition], nextPosition + 1, modelChain.Count);
+                return new FailureDecision(true, comboAttemptsLeft, nextPosition);
+            }
+        }
+
+        if (fallbackDecision is not null)
+        {
+            var terminalAction = fallbackDecision.Action switch
+            {
+                RoutingFallbackAction.Exhausted => "exhausted",
+                RoutingFallbackAction.BlockedBySideEffects => "blocked_side_effects",
+                _ => "permanent_failure",
+            };
+            await PublishRoutingDecisionAsync(
+                run, routingPlan, terminalAction, chainPos,
+                nextPosition: null, fallbackDecision.Failure,
+                fallbackDecision.SideEffectFree, CancellationToken.None);
         }
 
         // Qualquer falha fecha a run como failed — uma exceção que escapasse
@@ -2195,9 +2571,12 @@ public sealed class ChatRunExecutor(
                 run.Id, sw.ElapsedMilliseconds);
         }
 
-        var message = ex is HttpRequestException or TaskCanceledException
-            ? $"Falha ao contactar o provedor: {ex.Message}"
-            : ex.Message;
+        var promptBudget = ex as PromptBudgetException;
+        var message = promptBudget is not null
+            ? "Erro: system prompt obrigatório excede o orçamento de contexto."
+            : ex is HttpRequestException or TaskCanceledException
+                ? $"Falha ao contactar o provedor: {ex.Message}"
+                : ex.Message;
         // ProviderHttpException direta (falha não-retryable — ex.: 400 do
         // gateway) não passa pelo embrulho do retry loop: anexa o detalhe
         // upstream aqui para o erro real chegar ao chat, não só o status.
@@ -2206,7 +2585,15 @@ public sealed class ChatRunExecutor(
             message += UpstreamErrorFormatter.For(ex);
         }
         approvals.Cancel(run.Id);
-        broadcaster.Publish(run.Id, $"data: {JsonSerializer.Serialize(new { error = message })}");
+        var errorPayload = promptBudget is null
+            ? JsonSerializer.Serialize(new { error = message })
+            : JsonSerializer.Serialize(new
+            {
+                error = message,
+                errorCode = promptBudget.Code,
+                errorRetryable = false,
+            });
+        broadcaster.Publish(run.Id, $"data: {errorPayload}");
         run.Error = message;
         await FinishAsync(run, content, ChatRunStatus.Failed, toolMessages);
         broadcaster.Publish(run.Id, SseDoneLine);
@@ -2219,18 +2606,12 @@ public sealed class ChatRunExecutor(
     /// budget ou catálogo. Cancelamento do usuário não chega aqui
     /// (capturado como <see cref="OperationCanceledException"/> antes).
     /// </summary>
-    private static readonly string[] ProviderFailurePrefixes =
-        ["server-error:", "rate-limit:", "provider-timeout:", "context-overflow:"];
-
     /// <summary>
-    /// Verifica se provedor failure atende à condição esperada.
+    /// Compatibilidade de testes/consumidores internos: delega na taxonomia
+    /// tipada canônica em vez de aceitar qualquer erro HTTP indiscriminadamente.
     /// </summary>
     internal static bool IsProviderFailure(Exception ex) =>
-        ex is HttpRequestException or TaskCanceledException or TimeoutException
-            or ProviderHttpException
-        || (ex is InvalidOperationException ioe
-            && ProviderFailurePrefixes.Any(p =>
-                ioe.Message.StartsWith(p, StringComparison.Ordinal)));
+        ModelRoutingPolicy.ClassifyFailure(ex).FallbackEligible;
 
     /// <summary>Publica o evento <c>status</c> de fase no stream da run.</summary>
     private async Task PublishPhaseAsync(ChatRun run, string phase, string? label,
@@ -2294,7 +2675,7 @@ public sealed class ChatRunExecutor(
                 $"event: steer\ndata: {JsonSerializer.Serialize(new { mode = steer.Mode, content = steer.Content }, JsonOptions)}");
             // RF-A1: steer promovido vira evento interno para observers.
             await runBus.PublishAsync(
-                new OpenWebUI.Application.Interfaces.AgentRunEvent(
+                new AgentRunEvent(
                     run.Id, run.ChatId, run.UserId, "run.steer",
                     JsonSerializer.Serialize(new { mode = steer.Mode }, JsonOptions)),
                 ct);
@@ -2549,7 +2930,13 @@ public sealed class ChatRunExecutor(
             isolated ?? workdir,
             Path.Join(DataPaths.Root(env.ContentRootPath), "uploads", user.Id),
             Model: run.Model,
-            AttachedRefs: ExtractAttachedRefs(run.RequestJson));
+            AttachedRefs: ExtractAttachedRefs(run.RequestJson),
+            ElicitationBridge: new McpElicitationRunBridge(
+                runEvents, broadcaster, runBus,
+                (callId, asked, token) => WaitApprovalAsync(
+                    new ApprovalWait(run.Id, run.ChatId, callId, "mcp:elicitation",
+                        "*", asked, run.UserId, CanRemember: false), token),
+                run));
     }
 
     /// <summary>
@@ -2602,7 +2989,7 @@ public sealed class ChatRunExecutor(
         }
         if (v is not JsonElement je)
         {
-            return v?.ToString();
+            return v.ToString();
         }
         return je.ValueKind == JsonValueKind.String ? je.GetString() : null;
     }
@@ -3010,7 +3397,7 @@ public sealed class ChatRunExecutor(
     private bool AccumulateChanges(JsonElement? result)
     {
         var touched = false;
-        if (result is { } chg && chg.ValueKind == JsonValueKind.Object
+        if (result is { ValueKind: JsonValueKind.Object } chg
             && chg.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String
             && chg.TryGetProperty("added", out var a) && a.ValueKind == JsonValueKind.Number
             && chg.TryGetProperty("removed", out var r) && r.ValueKind == JsonValueKind.Number)
@@ -3018,7 +3405,7 @@ public sealed class ChatRunExecutor(
             TrackChange(p.GetString()!, a.GetInt32(), r.GetInt32(), ExtractDiff(chg));
             touched = true;
         }
-        if (result is { } chgFiles && chgFiles.ValueKind == JsonValueKind.Object
+        if (result is { ValueKind: JsonValueKind.Object } chgFiles
             && chgFiles.TryGetProperty("files", out var files)
             && files.ValueKind == JsonValueKind.Array)
         {
@@ -3083,15 +3470,17 @@ public sealed class ChatRunExecutor(
         if (preHook.Decision is HookDecision.Block or HookDecision.Ask)
         {
             return new ToolGateDecision(true, Output:
-                $"Blocked by hook {preHook.DecidedBy}: {preHook.Reason}");
+                $"Blocked by hook {preHook.DecidedBy}: {preHook.Reason}",
+                Result: ApprovalErrorMetadata(
+                    "hook_denied", retryable: false));
         }
         var hookRewritten = preHook.UpdatedInput;
         if (interceptors.HasInterceptors)
         {
             var outcome = await interceptors.RunToolCallAsync(
-                new OpenWebUI.Application.Interfaces.ToolCallContext(
+                new ToolCallContext(
                     run.Id, run.ChatId, run.UserId,
-                    call.Name, call.ArgumentsJson), ct);
+                    call.Name, call.ArgumentsJson, call.OutputTruncated), ct);
             if (outcome.Vetoed)
             {
                 await runEvents.AppendAsync(run.Id,
@@ -3105,18 +3494,20 @@ public sealed class ChatRunExecutor(
                     }, ct);
                 return new ToolGateDecision(
                     false, DenyMessage: outcome.Reason
-                        ?? "execução vetada por interceptor.");
+                        ?? "execução vetada por interceptor.",
+                    Result: ApprovalErrorMetadata(
+                        "interceptor_denied", retryable: false));
             }
 
             var gate = await GateToolCallAsync(
-                run, tools, call, builtinContext, ct);
+                run, tools, call, builtinContext, ct, outcome.ArgumentsJson);
             return outcome.ArgumentsJson is { } rewritten && gate.Approved
                 ? gate with { RewriteArgsJson = rewritten }
                 : gate;
         }
 
         var gated = await GateToolCallAsync(
-            run, tools, call, builtinContext, ct);
+            run, tools, call, builtinContext, ct, hookRewritten);
         return hookRewritten is not null && gated.Approved
             ? gated with { RewriteArgsJson = hookRewritten }
             : gated;
@@ -3127,7 +3518,8 @@ public sealed class ChatRunExecutor(
     /// </summary>
     private async Task<ToolGateDecision> GateToolCallAsync(
         ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
-        BuiltinToolContext builtinContext, CancellationToken ct)
+        BuiltinToolContext builtinContext, CancellationToken ct,
+        string? validationArgumentsJson)
     {
         // Checkpoint de pausa antes do gate (RF-013) — a call pendente
         // só resolve depois do resume.
@@ -3151,14 +3543,6 @@ public sealed class ChatRunExecutor(
         }
         _lastGateMode = mode;
 
-        // ask_user/plan_exit têm gates próprios (RF-005/RF-003).
-        if (await ChatToolGateAsync(
-                run, tools, call, builtinContext, mode,
-                gateInfo?.ApprovalPreset, ct) is { } chatTool)
-        {
-            return chatTool;
-        }
-
         var tool = ToolExecutor.FindTool(tools, call.Name);
 
         // REV-1 defesa em profundidade: em uma run de pr-review (inclusive
@@ -3170,17 +3554,44 @@ public sealed class ChatRunExecutor(
             && await PrReviewToolAccess.ResolveTargetNumberAsync(db, config, run, ct) is { } prReviewTarget
             && PrReviewToolAccess.Validate(call.Name, call.ArgumentsJson, prReviewTarget) is { } prReviewDenied)
         {
-            return new ToolGateDecision(true, Output: prReviewDenied);
+            return new ToolGateDecision(true, Output: prReviewDenied,
+                Result: ApprovalErrorMetadata(
+                    "pr_review_scope_denied", retryable: false));
         }
 
-        // RF-004/invariante: call direta em tool ainda deferida → erro
-        // didático, sem executar nem pedir aprovação.
-        if (tool is not null && deferred.IsDeferredOnly(run.Id, tool))
+        // RF-004/invariante: call direta em tool ainda deferida nunca
+        // executa nem pede aprovação. Quando os arguments são JSON válido,
+        // o schema já permitido é carregado e o modelo recebe uma
+        // observação estruturada para reemitir a mesma chamada.
+        if (tool is not null
+            && DeferredToolReissue.TryCreate(
+                deferred, run.Id, tool, call.Name, call.ArgumentsJson)
+                is { } reissue)
         {
-            return new ToolGateDecision(true, Output:
-                $"Erro: a tool '{call.Name}' não está carregada nesta run "
-                + "— chame builtin_tool_search com uma query para carregar "
-                + "o schema antes de usar.");
+            return new ToolGateDecision(
+                true, Output: reissue.Output, Result: reissue.Result);
+        }
+
+        // SPEC-20261223-tool-arguments-schema-validation: depois do
+        // confinamento de segurança e do schema-load deferred, antes de
+        // gates conversacionais/policy/permissão/aprovação. O JSON validado
+        // é o effective args do hook/interceptor aplicável; para builtins a
+        // normalização double-encoded é somente validation-only.
+        if (tool is not null
+            && ToolArgumentSchemaGate.Evaluate(
+                tool, call.Name, validationArgumentsJson ?? call.ArgumentsJson)
+                is { } schemaInvalid)
+        {
+            return new ToolGateDecision(
+                true, Output: schemaInvalid.Output, Result: schemaInvalid.Result);
+        }
+
+        // ask_user/plan_exit têm gates próprios (RF-005/RF-003).
+        if (await ChatToolGateAsync(
+                run, tools, call, builtinContext, mode,
+                gateInfo?.ApprovalPreset, ct) is { } chatTool)
+        {
+            return chatTool;
         }
 
         if (await PolicyDeniedAsync(run, call, ct) is { } policyDenied)
@@ -3200,7 +3611,9 @@ public sealed class ChatRunExecutor(
                 + "(planejamento: leitura livre; execução via aprovação; "
                 + "escrita só em planos/SPECs — *.md, .openwebui/plans/, "
                 + ".specs/ ou docs/specs/). Ajuste o plano e chame "
-                + "builtin_plan_exit quando terminar.");
+                + "builtin_plan_exit quando terminar.",
+                Result: ApprovalErrorMetadata(
+                    "permission_mode_denied", retryable: false));
         }
 
         // Regras ordenadas do usuário + aprovações duráveis
@@ -3225,6 +3638,15 @@ public sealed class ChatRunExecutor(
         if (overrideDecision is not null)
         {
             return overrideDecision;
+        }
+
+        // subagent_manage list/status bypassa somente a camada de aprovação,
+        // depois das negações duras de policy/mode/regras/override. Operações
+        // malformed ou mutantes seguem todo o pipeline normal.
+        if (string.Equals(call.Name, "builtin:subagent_manage", StringComparison.OrdinalIgnoreCase)
+            && SubagentManageBuiltinTool.IsReadOnlyOperation(call.ArgumentsJson))
+        {
+            return ToolGateDecision.Allow;
         }
 
         // Gasto cobrável/ação externa declarada pela própria built-in não pode
@@ -3346,7 +3768,9 @@ public sealed class ChatRunExecutor(
         {
             "allow" => ToolGateDecision.Allow,
             "deny" => new ToolGateDecision(true, Output:
-                $"Negado pelo juiz smart: {verdict.Reason}"),
+                $"Negado pelo juiz smart: {verdict.Reason}",
+                Result: ApprovalErrorMetadata(
+                    "smart_permission_denied", retryable: false)),
             _ => null,
         };
     }
@@ -3371,7 +3795,9 @@ public sealed class ChatRunExecutor(
                 run.UserId, ct) is { } denied)
         {
             return new ToolGateDecision(true, Output:
-                "Erro: " + PolicyService.DeniedMessage(denied, call.Name));
+                "Erro: " + PolicyService.DeniedMessage(denied, call.Name),
+                Result: ApprovalErrorMetadata(
+                    "admin_policy_denied", retryable: false));
         }
         return null;
     }
@@ -3411,7 +3837,9 @@ public sealed class ChatRunExecutor(
                 return (new ToolGateDecision(true, Output:
                     $"Erro: a call '{call.Name}' está bloqueada por regra de "
                     + $"permissão do usuário (deny {action}:{argPattern}). "
-                    + "Revogue ou ajuste a regra em Settings → Permissions."), false);
+                    + "Revogue ou ajuste a regra em Settings → Permissions.",
+                    Result: ApprovalErrorMetadata(
+                        "permission_rule_denied", retryable: false)), false);
             case "allow":
                 return suppressAllow ? (null, false) : (ToolGateDecision.Allow, false);
             case "ask":
@@ -3436,7 +3864,9 @@ public sealed class ChatRunExecutor(
             false => (new ToolGateDecision(true, Output:
                 $"Erro: a call '{call.Name}' foi rejeitada permanentemente "
                 + "pelo dono neste workdir (aprovação salva deny). "
-                + "Revogue em Settings → Permissions."), false),
+                + "Revogue em Settings → Permissions.",
+                Result: ApprovalErrorMetadata(
+                    "saved_approval_denied", retryable: false)), false),
             _ => (null, false),
         };
     }
@@ -3455,7 +3885,9 @@ public sealed class ChatRunExecutor(
         {
             return new ToolGateDecision(true, Output:
                 $"Erro: '{external}' está fora do workspace e a regra "
-                + "external_directory do usuário é deny.");
+                + "external_directory do usuário é deny.",
+                Result: ApprovalErrorMetadata(
+                    "external_directory_denied", retryable: false));
         }
         if (string.Equals(extEffect, "allow", StringComparison.OrdinalIgnoreCase))
         {
@@ -3647,7 +4079,9 @@ public sealed class ChatRunExecutor(
             ToolOverride.Deny => (new ToolGateDecision(true, Output:
                 $"Erro: a tool '{call.Name}' está bloqueada pelo dono "
                 + "(override deny nas aprovações por ferramenta). "
-                + "Escolha outra tool ou peça para o dono ajustar o override."), false),
+                + "Escolha outra tool ou peça para o dono ajustar o override.",
+                Result: ApprovalErrorMetadata(
+                    "tool_override_denied", retryable: false)), false),
             ToolOverride.Allow => (ToolGateDecision.Allow, false),
             ToolOverride.Prompt => (null, true),
             _ => (null, false),
@@ -3697,7 +4131,9 @@ public sealed class ChatRunExecutor(
             case "always-allow":
                 return ToolGateDecision.Allow;
             case "allow-readonly":
-                return ToolGateDecision.Deny;
+                return new ToolGateDecision(false,
+                    Result: ApprovalErrorMetadata(
+                        "permission_preset_denied", retryable: false));
             case "auto":
             case SmartPreset:
                 var workspace = Path.Join(
@@ -3738,21 +4174,27 @@ public sealed class ChatRunExecutor(
         bool CanRemember = true);
 
     /// <summary>
-    /// Aguarda approval de forma assíncrona.
+    /// Aguarda approval de forma assíncrona. A pendência é registrada antes da
+    /// task ser devolvida; gates iniciam esta espera antes de publicar o evento
+    /// observável para eliminar a janela de decisão rápida cair em 404.
     /// </summary>
-    private async Task<ChatRunApprovals.ApprovalResult> WaitApprovalAsync(
+    private Task<ChatRunApprovals.ApprovalResult> WaitApprovalAsync(
         ApprovalWait w, CancellationToken ct)
     {
         var interval = int.TryParse(cfg["AgentLoop:CacheKeepaliveSeconds"], out var ka) ? ka : 0;
-        if (interval <= 0)
-        {
-            return await approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
-                w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
-        }
         var wait = approvals.WaitAsync(w.RunId, w.ChatId, w.CallId,
             w.ToolName, ct, w.ArgPattern, w.AskedPayload, w.CanRemember);
+        return interval <= 0
+            ? wait
+            : WaitApprovalWithKeepaliveAsync(w, wait, interval, ct);
+    }
+
+    private async Task<ChatRunApprovals.ApprovalResult> WaitApprovalWithKeepaliveAsync(
+        ApprovalWait w, Task<ChatRunApprovals.ApprovalResult> wait,
+        int interval, CancellationToken ct)
+    {
         var delay = TimeSpan.FromSeconds(interval);
-        var model = w.RunId is null ? null : ModelOfRun(w.RunId);
+        var model = ModelOfRun(w.RunId);
         while (!wait.IsCompleted)
         {
             var done = await Task.WhenAny(wait, Task.Delay(delay, CancellationToken.None));
@@ -3870,6 +4312,28 @@ public sealed class ChatRunExecutor(
         ChatRun run, ProviderToolCall call, Tool tool,
         BuiltinToolContext builtinContext, CancellationToken ct)
     {
+        var useDurableDecision = _resumedPreExecutionCallIds.Remove(call.Id);
+        var approvalArgPattern = PermissionRuleset.ArgPattern(
+            call.Name, call.ArgumentsJson);
+        var durableDecision = useDurableDecision
+            ? RecoveredToolApprovalDecision(
+                await db.ChatRunEvents.AsNoTracking()
+                    .Where(e => e.RunId == run.Id
+                        && (e.Type == PermissionPromptSuggestionService.ApprovalDecisionType
+                            || e.Type == RunEventWriter.Types.ApprovalGateOpened))
+                    .ToListAsync(ct),
+                call.Id, call.Name, approvalArgPattern)
+            : null;
+        if (durableDecision == true)
+        {
+            return ToolGateDecision.Allow;
+        }
+        if (durableDecision == false)
+        {
+            return new ToolGateDecision(false,
+                Result: ApprovalErrorMetadata("approval_denied", false));
+        }
+
         var argsPreview = Scrub(Truncate(call.ArgumentsJson, PreviewChars));
         if (await builtins.ExplicitApprovalSummaryAsync(
                 tool, call.ArgumentsJson, builtinContext, ct) is { } explicitSummary)
@@ -3884,23 +4348,158 @@ public sealed class ChatRunExecutor(
                 StringComparison.Ordinal) => "mcp",
             _ => "http",
         };
-        broadcaster.Publish(run.Id,
-            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
         var canRemember = !builtins.RequiresExplicitApproval(tool, call.ArgumentsJson);
         var asked = new RunApprovalAskedEvent(
             call.Id, call.Name, kind, argsPreview, canRemember);
+        // RF-001 SPEC-20261226: o fato durável é obrigatório antes do
+        // prompt observável; sem ele um restart deixaria a pendência 404.
+        await runEvents.AppendRequiredAsync(run.Id,
+            RunEventWriter.Types.ApprovalGateOpened,
+            new
+            {
+                callId = call.Id,
+                gate = "tool",
+                toolName = call.Name,
+                argPattern = approvalArgPattern,
+                canRemember,
+                asked = asked with { ArgsPreview = null },
+            }, ct);
+        var wait = WaitApprovalAsync(
+            new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
+                approvalArgPattern,
+                asked, run.UserId, canRemember), ct);
+        broadcaster.Publish(run.Id,
+            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
         broadcaster.Publish(run.Id,
             $"event: approval_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
+        await runBus.PublishAsync(
+            new AgentRunEvent(
+                run.Id, run.ChatId, run.UserId, "run.approval_asked",
+                JsonSerializer.Serialize(asked, JsonOptions)),
+            ct);
         await KickAdvisorAsync(run, "pause", builtinContext, ct);
-        var result = await WaitApprovalAsync(
-            new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
-                PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
-                asked, run.UserId, canRemember), ct);
+        var result = await wait;
         var message = string.IsNullOrWhiteSpace(result.Message)
             ? null
             : Scrub(Truncate(result.Message, PreviewChars));
-        return new ToolGateDecision(result.Approved, message);
+        return new ToolGateDecision(result.Approved, message,
+            Result: ApprovalErrorMetadata(result));
     }
+
+    /// <summary>Decisão durável íntegra, incluindo a resposta somente quando
+    /// o gate semântico a persistiu dentro do limite operacional.</summary>
+    internal sealed record DurableApprovalDecisionValue(
+        bool Approved, string? Message);
+
+    /// <summary>Última decisão durável de aprovação da mesma call; null
+    /// quando não há decisão íntegra. Payload corrompido/outra call é ignorado.</summary>
+    internal static bool? DurableApprovalDecision(
+        IEnumerable<ChatRunEvent> events, string callId, long? afterSeq = null) =>
+        DurableApprovalDecisionDetails(events, callId, afterSeq)?.Approved;
+
+    /// <summary>Decisão durável de uma tool recuperada. Com um gate íntegro
+    /// desta invocação, decisões anteriores ao seq de abertura são stale;
+    /// sem gate (run legada), preserva o consumo histórico da última decisão.</summary>
+    internal static bool? RecoveredToolApprovalDecision(
+        IEnumerable<ChatRunEvent> events, string callId,
+        string toolName, string argPattern)
+    {
+        var materialized = events.ToList();
+        if (ApprovalGateRecovery.LatestGate(materialized, callId) is not { } gate)
+        {
+            return DurableApprovalDecision(materialized, callId);
+        }
+        if (gate.Gate != "tool"
+            || !string.Equals(gate.ToolName, toolName, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(gate.ArgPattern, argPattern, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return DurableApprovalDecision(
+            materialized, callId, afterSeq: gate.Seq);
+    }
+
+    /// <summary>Parser conservador da decisão durável. <c>message</c> é
+    /// opcional, string/null e limitado a 2KB; qualquer outra forma invalida
+    /// apenas aquele evento, permitindo uma decisão anterior íntegra.</summary>
+    internal static DurableApprovalDecisionValue? DurableApprovalDecisionDetails(
+        IEnumerable<ChatRunEvent> events, string callId, long? afterSeq = null)
+    {
+        foreach (var ev in events
+            .Where(e => e.Type == PermissionPromptSuggestionService.ApprovalDecisionType
+                && (!afterSeq.HasValue || e.Seq > afterSeq.Value))
+            .OrderByDescending(e => e.Seq))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(ev.PayloadJson);
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("callId", out var idElement)
+                    || idElement.ValueKind != JsonValueKind.String
+                    || idElement.GetString() != callId
+                    || !root.TryGetProperty("approved", out var approvedElement)
+                    || approvedElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    continue;
+                }
+                string? message = null;
+                if (root.TryGetProperty("message", out var messageElement))
+                {
+                    if (messageElement.ValueKind == JsonValueKind.Null)
+                    {
+                        message = null;
+                    }
+                    else if (messageElement.ValueKind == JsonValueKind.String
+                        && messageElement.GetString() is { Length: <= 2048 } text)
+                    {
+                        message = text;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+                return new DurableApprovalDecisionValue(
+                    approvedElement.GetBoolean(), message);
+            }
+            catch (JsonException)
+            {
+                // Evento corrompido não pode autorizar nem negar ação.
+            }
+        }
+        return null;
+    }
+
+    internal static JsonElement? ApprovalErrorMetadata(
+        ChatRunApprovals.ApprovalResult result)
+    {
+        if (result.Approved)
+        {
+            return null;
+        }
+        var (code, retryable) = result.DenialReason switch
+        {
+            ChatRunApprovals.ApprovalDenialReason.Rejected =>
+                ("approval_denied", false),
+            ChatRunApprovals.ApprovalDenialReason.Timeout =>
+                ("approval_timeout", true),
+            ChatRunApprovals.ApprovalDenialReason.Cancelled =>
+                ("approval_cancelled", false),
+            ChatRunApprovals.ApprovalDenialReason.Conflict =>
+                ("approval_conflict", false),
+            _ => (null, false),
+        };
+        return code is null
+            ? null
+            : ApprovalErrorMetadata(code, retryable);
+    }
+
+    private static JsonElement ApprovalErrorMetadata(string code, bool retryable) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            errorCode = code,
+            errorRetryable = retryable,
+        });
 
     /// <summary>
     /// SPEC-20261123-approval-grant-memory: a call liberada por grant
@@ -3915,6 +4514,85 @@ public sealed class ChatRunExecutor(
             $"event: approval_auto_granted\ndata: {JsonSerializer.Serialize(new { callId = call.Id, tool = call.Name, signature, source }, JsonOptions)}");
         return ToolGateDecision.Allow;
     }
+
+    /// <summary>Versão bounded do card de pergunta persistida no fato
+    /// durável. O card vivo segue intacto; o histórico recebe strings
+    /// truncadas/scrubbed e contagens limitadas para não virar blob.</summary>
+    internal static RunQuestionAskedEvent SanitizeDurableQuestionPayload(
+        RunQuestionAskedEvent asked)
+    {
+        const int textChars = 512;
+        const int headerChars = 128;
+        const int singleOptions = 20;
+        const int itemOptions = 4;
+        const int maxItems = 5;
+        string Bound(string? value, int max)
+        {
+            var scrubbed = Scrub(value ?? string.Empty);
+            return scrubbed.Length <= max
+                ? scrubbed
+                : Truncate(scrubbed, max - 1);
+        }
+        string[] BoundOptions(IEnumerable<string> options, int count) =>
+            options.Take(count).Select(o => Bound(o, textChars)).ToArray();
+        var items = asked.Questions?.Take(maxItems).Select(item =>
+            new RunQuestionItem(
+                Bound(item.Question, textChars),
+                item.Header is null ? null : Bound(item.Header, headerChars),
+                BoundOptions(item.Options, itemOptions),
+                item.Multiple, item.Required)).ToArray();
+        return asked with
+        {
+            Question = Bound(asked.Question, textChars),
+            Options = BoundOptions(asked.Options, singleOptions),
+            Questions = items,
+        };
+    }
+
+    private sealed record RecoveredApprovalGate(
+        ApprovalGateOpen Gate, DurableApprovalDecisionValue? Decision);
+
+    /// <summary>Valida o fato durável do gate answer-bearing recuperado e
+    /// lê a decisão durável da mesma invocação. Qualquer metadata ausente ou
+    /// divergente falha fechado para o fallback conservador.</summary>
+    private async Task<RecoveredApprovalGate?> ReadRecoveredApprovalGateAsync(
+        ChatRun run, ProviderToolCall call, string expectedGate,
+        CancellationToken ct)
+    {
+        var durableEvents = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && (e.Type == RunEventWriter.Types.ApprovalGateOpened
+                    || e.Type == PermissionPromptSuggestionService.ApprovalDecisionType))
+            .OrderBy(e => e.Seq)
+            .ToListAsync(ct);
+        if (ApprovalGateRecovery.LatestGate(durableEvents, call.Id) is not { } gate
+            || gate.Gate != expectedGate
+            || !string.Equals(gate.ToolName, call.Name, StringComparison.OrdinalIgnoreCase)
+            || !ApprovalGateRecovery.HasValidArtifact(gate))
+        {
+            return null;
+        }
+        return new RecoveredApprovalGate(
+            gate, DurableApprovalDecisionDetails(
+                durableEvents, call.Id, afterSeq: gate.Seq));
+    }
+
+    private static bool RecoveredPlanArtifactExists(
+        BuiltinToolContext context, string planPath)
+    {
+        var full = WorkspaceFiles.ResolveInside(
+            context.WorkspacePath, planPath, out _);
+        return full is not null && File.Exists(full);
+    }
+
+    private static string RecoveredPlanWriteText(ApprovalGateOpen gate) =>
+        $"Plano gravado em `{gate.PlanPath}`."
+        + (string.IsNullOrWhiteSpace(gate.SessionPlanPath)
+            ? string.Empty
+            : $" Plano da sessão em `{gate.SessionPlanPath}`.");
+
+    private static ToolGateDecision ConservativeInterruptedDecision() =>
+        new(true, Output: RunRecoveryPlanner.InterruptedToolResult);
 
     /// <summary>
     /// Gate do <c>builtin:plan_exit</c> (SPEC-20261009 RF-003): só existe
@@ -3935,12 +4613,35 @@ public sealed class ChatRunExecutor(
                 "Erro: plan_exit só existe no modo plan — a conversa já está em build.");
         }
 
-        // 1. Grava o plano no workdir jailed — mesmo negado, fica salvo.
-        var write = await toolExecutor.ExecuteAsync(
-            tools, call.Name, call.ArgumentsJson, builtinContext, ct);
-        if (write.Text.StartsWith("Erro", StringComparison.Ordinal))
+        var wasRecovered = _resumedPreExecutionCallIds.Remove(call.Id);
+        var recovered = wasRecovered
+            ? await ReadRecoveredApprovalGateAsync(run, call, "plan_exit", ct)
+            : null;
+        if (wasRecovered
+            && (recovered is null
+                || !RecoveredPlanArtifactExists(builtinContext, recovered.Gate.PlanPath!)))
         {
-            return new ToolGateDecision(true, Output: write.Text);
+            return ConservativeInterruptedDecision();
+        }
+
+        // 1. Grava o plano no workdir jailed — mesmo negado, fica salvo. Na
+        // retomada o artifact já gravado é obrigatório: reusamos somente os
+        // paths duráveis e nunca reescrevemos o arquivo.
+        ToolExecutionOutcome? write = null;
+        string writeText;
+        if (recovered is not null)
+        {
+            writeText = RecoveredPlanWriteText(recovered.Gate);
+        }
+        else
+        {
+            write = await toolExecutor.ExecuteAsync(
+                tools, call.Name, call.ArgumentsJson, builtinContext, ct);
+            writeText = write.Text;
+            if (write.Text.StartsWith("Erro", StringComparison.Ordinal))
+            {
+                return new ToolGateDecision(true, Output: write.Text);
+            }
         }
 
         // 2. Pergunta ao dono pelo mesmo mecanismo do ask_user — exceto
@@ -3949,17 +4650,57 @@ public sealed class ChatRunExecutor(
         //    autopick aqui (SPEC-20261122 RF-005): virou o preset padrão
         //    de plan/build e a aprovação do plano é o gate humano do modo
         //    — auto-responder esvaziaria o "aprovar → build".
-        if (preset is not ("always-allow" or "auto"))
+        var recoveredDecision = recovered?.Decision;
+        if (recoveredDecision is null && preset is not ("always-allow" or "auto"))
         {
-            broadcaster.Publish(run.Id,
-                $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
             var asked = new RunQuestionAskedEvent(call.Id, "Executar este plano?",
                 ["Executar o plano", "Continuar planejando"], false);
-            broadcaster.Publish(run.Id,
-                $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
-            var result = await WaitApprovalAsync(
+            string? planPath = recovered?.Gate.PlanPath;
+            string? sessionPlanPath = recovered?.Gate.SessionPlanPath;
+            if (write?.Result is { } nullableResult
+                && nullableResult.ValueKind == JsonValueKind.Object)
+            {
+                var structured = nullableResult;
+                if (structured.TryGetProperty("path", out var pathElement)
+                    && pathElement.ValueKind == JsonValueKind.String)
+                {
+                    planPath = pathElement.GetString();
+                }
+                if (structured.TryGetProperty("planPath", out var sessionElement)
+                    && sessionElement.ValueKind == JsonValueKind.String)
+                {
+                    sessionPlanPath = sessionElement.GetString();
+                }
+            }
+            // RF-001/RF-004 SPEC-20261226: metadata estrutural do artifact
+            // permite retomar a decisão sem reescrever o plano; o conteúdo
+            // do plano nunca entra no evento durável.
+            await runEvents.AppendRequiredAsync(run.Id,
+                RunEventWriter.Types.ApprovalGateOpened,
+                new
+                {
+                    callId = call.Id,
+                    gate = "plan_exit",
+                    toolName = call.Name,
+                    argPattern = "*",
+                    canRemember = false,
+                    asked = SanitizeDurableQuestionPayload(asked),
+                    planPath,
+                    sessionPlanPath,
+                }, ct);
+            var wait = WaitApprovalAsync(
                 new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
                     "*", asked, run.UserId), ct);
+            broadcaster.Publish(run.Id,
+                $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
+            broadcaster.Publish(run.Id,
+                $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
+            await runBus.PublishAsync(
+                new AgentRunEvent(
+                    run.Id, run.ChatId, run.UserId, "run.question_asked",
+                    JsonSerializer.Serialize(asked, JsonOptions)),
+                ct);
+            var result = await wait;
 
             if (!result.Approved)
             {
@@ -3967,11 +4708,20 @@ public sealed class ChatRunExecutor(
                     ? string.Empty
                     : $" (nota: {Scrub(Truncate(result.Message, PreviewChars))})";
                 return new ToolGateDecision(true, Output:
-                    $"{write.Text}\n\nPlano não aprovado{note} — ajuste o plano "
+                    $"{writeText}\n\nPlano não aprovado{note} — ajuste o plano "
                     + "com as tools de leitura e chame plan_exit de novo.");
             }
         }
-        else
+        else if (recoveredDecision is { Approved: false } denied)
+        {
+            var note = string.IsNullOrWhiteSpace(denied.Message)
+                ? string.Empty
+                : $" (nota: {Scrub(Truncate(denied.Message, PreviewChars))})";
+            return new ToolGateDecision(true, Output:
+                $"{writeText}\n\nPlano não aprovado{note} — ajuste o plano "
+                + "com as tools de leitura e chame plan_exit de novo.");
+        }
+        else if (recoveredDecision is null)
         {
             PublishDecisionAuto(run, call.Id, "plan_exit", "Executar o plano");
         }
@@ -3996,7 +4746,7 @@ public sealed class ChatRunExecutor(
         broadcaster.Publish(run.Id,
             $"event: mode\ndata: {JsonSerializer.Serialize(new RunModeEvent(target), JsonOptions)}");
         return new ToolGateDecision(true, Output:
-            $"{write.Text}\n\nPlano aprovado — execute o plano agora. "
+            $"{writeText}\n\nPlano aprovado — execute o plano agora. "
                 + "O modo build está ativo: tools de escrita/execução liberadas "
                 + "nesta run (o gate de aprovação do preset segue valendo).");
     }
@@ -4026,6 +4776,20 @@ public sealed class ChatRunExecutor(
 
         var first = items[0];
         var single = items.Count == 1;
+        if (_resumedPreExecutionCallIds.Remove(call.Id))
+        {
+            var recovered = await ReadRecoveredApprovalGateAsync(
+                run, call, "ask_user", ct);
+            if (recovered is null)
+            {
+                return ConservativeInterruptedDecision();
+            }
+            if (recovered.Decision is { } durableDecision)
+            {
+                return QuestionDecisionOutput(
+                    durableDecision.Approved, durableDecision.Message, items, single);
+            }
+        }
 
         // SPEC-15 RF-003: preset autônomo responde sozinho, sem pausar a
         // run — opções → a recomendada (marcada) ou a primeira; resposta
@@ -4039,8 +4803,6 @@ public sealed class ChatRunExecutor(
             return AutoPickAnswer(run, call.Id, items, single);
         }
 
-        broadcaster.Publish(run.Id,
-            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
         var asked = new RunQuestionAskedEvent(
             call.Id,
             Scrub(Truncate(first.Question, PreviewChars)),
@@ -4050,15 +4812,45 @@ public sealed class ChatRunExecutor(
                 Question = Scrub(Truncate(i.Question, PreviewChars))
             }).ToArray(),
             "builtin:ask_user");
-        broadcaster.Publish(run.Id,
-            $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
-
-        var result = await WaitApprovalAsync(
+        // RF-001 SPEC-20261226: question gates também precisam de fato
+        // durável antes da publicação para sobreviver a restart.
+        await runEvents.AppendRequiredAsync(run.Id,
+            RunEventWriter.Types.ApprovalGateOpened,
+            new
+            {
+                callId = call.Id,
+                gate = "ask_user",
+                toolName = call.Name,
+                argPattern = "*",
+                canRemember = false,
+                asked = SanitizeDurableQuestionPayload(asked),
+            }, ct);
+        var wait = WaitApprovalAsync(
             new ApprovalWait(run.Id, run.ChatId, call.Id, call.Name,
                 "*", asked, run.UserId), ct);
+        broadcaster.Publish(run.Id,
+            $"event: status\ndata: {JsonSerializer.Serialize(new RunPhaseEvent("awaiting_approval", call.Name), JsonOptions)}");
+        broadcaster.Publish(run.Id,
+            $"event: question_asked\ndata: {JsonSerializer.Serialize(asked, JsonOptions)}");
+        await runBus.PublishAsync(
+            new AgentRunEvent(
+                run.Id, run.ChatId, run.UserId, "run.question_asked",
+                JsonSerializer.Serialize(asked, JsonOptions)),
+            ct);
+        var result = await wait;
 
+        return QuestionDecisionOutput(
+            result.Approved, result.Message, items, single);
+    }
+
+    /// <summary>Output semântico único do ask_user para a decisão viva ou
+    /// recuperada: recusa vira não-resposta; forms multi preservam o JSON de
+    /// answers; texto simples segue scrubbed/truncado.</summary>
+    private static ToolGateDecision QuestionDecisionOutput(
+        bool approved, string? message, List<RunQuestionItem> items, bool single)
+    {
         // RF-004: deny/skip devolve recusa — a run segue, o modelo decide.
-        if (!result.Approved || string.IsNullOrWhiteSpace(result.Message))
+        if (!approved || string.IsNullOrWhiteSpace(message))
         {
             return new ToolGateDecision(true,
                 Output: single ? "O usuário não respondeu." : "usuário recusou responder");
@@ -4067,12 +4859,12 @@ public sealed class ChatRunExecutor(
         // RF-002/003: no form multi a resposta vem como JSON {answers:[..]}
         // alinhado por índice (string | string[] | null por item); texto
         // solto é tratado como resposta do item 0.
-        if (!single && TryParseAnswers(result.Message, items.Count, out var answers))
+        if (!single && TryParseAnswers(message, items.Count, out var answers))
         {
             return new ToolGateDecision(true, Output: Scrub(answers));
         }
         return new ToolGateDecision(true,
-            Output: Scrub(Truncate(result.Message, PreviewChars)));
+            Output: Scrub(Truncate(message, PreviewChars)));
     }
 
     /// <summary>
@@ -4284,7 +5076,7 @@ public sealed class ChatRunExecutor(
             $"event: decision_auto\ndata: {JsonSerializer.Serialize(new RunDecisionAutoEvent(callId, source, Scrub(Truncate(chosen, PreviewChars)), "recommended_option"), JsonOptions)}");
 
     /// <summary>Esconde padrões óbvios de secret antes de publicar no SSE.</summary>
-    private static string Scrub(string value)
+    internal static string Scrub(string value)
     {
         var scrubbed = SecretPattern.Replace(value, m
             => m.Value.StartsWith("Bearer", StringComparison.Ordinal)
@@ -4554,33 +5346,12 @@ public sealed class ChatRunExecutor(
         string model, string userId,
         int promptTokens, int completionTokens, CancellationToken ct)
     {
-        var metaJson = await db.ModelEntries.AsNoTracking()
-            .Where(m => (m.Id == model || m.Name == model || m.BaseModelId == model)
-                && (m.UserId == userId || m.UserId == "public"))
-            .Select(m => m.MetaJson)
-            .FirstOrDefaultAsync(ct);
-        if (metaJson is null)
+        if (await budgets.ModelCostRatesAsync(model, userId, ct) is not { } rates)
         {
             return null;
         }
-        try
-        {
-            var meta = JsonSerializer.Deserialize<JsonElement>(metaJson);
-            if (meta.TryGetProperty("cost", out var cost)
-                && cost.TryGetProperty("input", out var input)
-                && cost.TryGetProperty("output", out var output)
-                && input.TryGetDouble(out var inRate)
-                && output.TryGetDouble(out var outRate))
-            {
-                return promptTokens * inRate / 1_000_000d
-                    + completionTokens * outRate / 1_000_000d;
-            }
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-        return null;
+        return promptTokens * rates.Input / 1_000_000d
+            + completionTokens * rates.Output / 1_000_000d;
     }
 
     /// <summary>
@@ -4608,7 +5379,12 @@ public sealed class ChatRunExecutor(
         }
         catch (Exception) { /* hook de saída nunca derruba a run */ }
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        run.Status = status ?? ChatRunStatus.Completed;
+        var terminalStatus = status ?? ChatRunStatus.Completed;
+        var fromStatus = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.Status)
+            .FirstOrDefaultAsync(CancellationToken.None) ?? run.Status;
+        run.Status = terminalStatus;
         run.CompletedAt = now;
         // Run falha: o motivo antes ficava só em run.Error — a run morria
         // sem mensagem no chat e a UI recarregada não mostrava nada
@@ -4647,6 +5423,27 @@ public sealed class ChatRunExecutor(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
+        const string actor = "system";
+        var reason = terminalStatus switch
+        {
+            ChatRunStatus.Stopped => "executor_stopped",
+            ChatRunStatus.Failed => "executor_failure",
+            _ => "executor_completed",
+        };
+        await runEvents.AppendRunStateAsync(
+            run.Id, fromStatus, terminalStatus,
+            actor, reason, CancellationToken.None);
+        var terminalSeq = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id)
+            .Select(e => (long?)e.Seq)
+            .MaxAsync(CancellationToken.None);
+        if (terminalSeq is { } finalSeq && finalSeq != lastSeq)
+        {
+            var meta = ReadMetaDict(run.MetaJson);
+            meta["lastSeq"] = finalSeq;
+            run.MetaJson = JsonSerializer.Serialize(meta, JsonOptions);
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
         // Steers mode=queue ainda pendentes: o caminho "ficaria ociosa" do
         // tool loop nem sempre roda (teto de steps, veto de budget, falha)
         // — sem o drain elas morriam órfãs e eram expurgadas em silêncio.
@@ -4828,6 +5625,10 @@ public sealed class ChatRunExecutor(
     private async Task FailAsync(ChatRun run, string error)
     {
         logger.LogWarning("Run {RunId} falhou antes de executar: {Error}", run.Id, error);
+        var fromStatus = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id)
+            .Select(r => r.Status)
+            .FirstOrDefaultAsync(CancellationToken.None) ?? run.Status;
         run.Status = ChatRunStatus.Failed;
         run.Error = error;
         run.CompletedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -4841,13 +5642,16 @@ public sealed class ChatRunExecutor(
                 run, failChat, $"> ⚠️ {error}", null, run.CompletedAt.Value);
         }
         await db.SaveChangesAsync(CancellationToken.None);
+        await runEvents.AppendRunStateAsync(
+            run.Id, fromStatus, ChatRunStatus.Failed,
+            "system", "executor_preflight_failure", CancellationToken.None);
         // Falha pré-execução também drena steers queue órfãos — sem isso a
         // mensagem enfileirada sumia com a run (mesmo guard do FinishAsync).
         await DrainQueuedSteersAsync(run);
         broadcaster.Publish(run.Id, $"data: {JsonSerializer.Serialize(new { error })}");
         broadcaster.Publish(run.Id, SseDoneLine);
         await runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId, "run.failed",
                 JsonSerializer.Serialize(new { error }, JsonOptions)),
             CancellationToken.None);
@@ -4856,7 +5660,7 @@ public sealed class ChatRunExecutor(
     /// <summary>Publica o evento de término no barramento interno (RF-A1).</summary>
     private Task PublishRunFinishedAsync(ChatRun run) =>
         runBus.PublishAsync(
-            new OpenWebUI.Application.Interfaces.AgentRunEvent(
+            new AgentRunEvent(
                 run.Id, run.ChatId, run.UserId,
                 run.Status switch
                 {
@@ -4884,17 +5688,18 @@ public sealed class ChatRunExecutor(
     {
         var (run, evtTools, builtinContext, state, call, output, result,
             denied) = e;
+        // A decisão durável é da invocação recuperada, não de calls futuras
+        // com o mesmo providerCallId. Todo outcome terminal consome o id,
+        // inclusive auto-allow por regra/saved approval que não passa pelo ask.
+        _resumedPreExecutionCallIds.Remove(call.Id);
         await PublishToolResultAsync(run, call, output, result, denied);
         // RF-001: tool_result é o fato que liquida a call na
         // retomada — gravação mandatória (SPEC run-recovery).
+        object durablePayload = result is null
+            ? new { callId = call.Id, output, denied }
+            : new { callId = call.Id, output, result, denied };
         await runEvents.AppendAsync(run.Id,
-            RunEventWriter.Types.ToolResult,
-            new
-            {
-                callId = call.Id,
-                output,
-                denied,
-            }, t);
+            RunEventWriter.Types.ToolResult, durablePayload, t);
         lock (_recentTools)
         {
             _recentTools.Enqueue(
@@ -4959,7 +5764,7 @@ public sealed class ChatRunExecutor(
     /// <summary>
     /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
     /// </summary>
-    private static string Truncate(string value, int max) =>
+    internal static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

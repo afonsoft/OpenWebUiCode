@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Services.Gateway;
 
 namespace OpenWebUI.Api.Tests;
@@ -37,16 +38,16 @@ public class TelegramAdapterTests
     public void VerifySignature_Ok_When_Header_Equals_Secret()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.VerifySignature(Channel(), "sec", "{}"), Is.True);
+        Assert.That(a.VerifySignatureAsync(Channel(), "sec", null, null, "{}").GetAwaiter().GetResult(), Is.True);
     }
 
     [Test]
     public void VerifySignature_Rejeita_Errado_Nulo_E_Sem_Secret()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.VerifySignature(Channel(), "wrong", "{}"), Is.False);
-        Assert.That(a.VerifySignature(Channel(), null, "{}"), Is.False);
-        Assert.That(a.VerifySignature(Channel(secret: ""), "x", "{}"), Is.False);
+        Assert.That(a.VerifySignatureAsync(Channel(), "wrong", null, null, "{}").GetAwaiter().GetResult(), Is.False);
+        Assert.That(a.VerifySignatureAsync(Channel(), null, null, null, "{}").GetAwaiter().GetResult(), Is.False);
+        Assert.That(a.VerifySignatureAsync(Channel(secret: ""), "x", null, null, "{}").GetAwaiter().GetResult(), Is.False);
     }
 
     // ---------- parse ----------
@@ -122,7 +123,7 @@ public class TelegramAdapterTests
                     { Content = new StringContent("""{"ok":true}""") };
         });
         var a = new TelegramAdapter(factory);
-        var res = await a.SendReplyAsync(Channel(), Peer(), "oi", "tok", default);
+        var res = await a.SendReplyAsync(Channel(), new GatewayReplyTarget(Peer().ExternalChatId), "oi", "tok", default);
         Assert.That(res.Ok, Is.True);
         Assert.That(calls, Has.Count.EqualTo(2));
         Assert.That(calls[0], Does.Contain("MarkdownV2"));
@@ -138,9 +139,32 @@ public class TelegramAdapterTests
                 Content = new StringContent("""{"description":"unauthorized"}"""),
             }));
         var a = new TelegramAdapter(factory);
-        var res = await a.SendReplyAsync(Channel(), Peer(), "oi", "tok", default);
+        var res = await a.SendReplyAsync(Channel(), new GatewayReplyTarget(Peer().ExternalChatId), "oi", "tok", default);
         Assert.That(res.Ok, Is.False);
         Assert.That(res.Error, Does.Contain("401"));
+    }
+
+    [Test]
+    public async Task SendReply_ErroDaPlataforma_MascaraBotTokenServerOnly()
+    {
+        const string botToken = "123456:telegram-server-secret";
+        var factory = new StubFactory(_ => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent($"token revogado: {botToken}"),
+            }));
+        var adapter = new TelegramAdapter(factory);
+
+        var result = await adapter.SendReplyAsync(
+            Channel(), new GatewayReplyTarget(Peer().ExternalChatId),
+            "oi", botToken, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Not.Contain(botToken));
+            Assert.That(result.Error, Does.Contain(SecretScrubber.Redacted));
+        });
     }
 
     [Test]
@@ -155,7 +179,7 @@ public class TelegramAdapterTests
         });
         var a = new TelegramAdapter(factory);
         var res = await a.SendReplyAsync(
-            Channel(), Peer(), new string('a', 8100), "tok", default);
+            Channel(), new GatewayReplyTarget(Peer().ExternalChatId), new string('a', 8100), "tok", default);
         Assert.That(res.Ok, Is.True);
         Assert.That(calls, Is.EqualTo(3)); // 4000+4000+100
     }

@@ -15,6 +15,8 @@ namespace OpenWebUI.Application.Contracts;
 /// a nova mensagem pendura nesta mensagem em vez do leaf ativo — equivale a
 /// "ativar + enviar" num request só.
 /// </param>
+/// <param name="OutputSchema">JSON Schema opcional da resposta final estruturada (SPEC-20261225-run-structured-output).</param>
+/// <param name="SchemaMode"><c>permissive</c> (default) ou <c>strict</c>; exige <paramref name="OutputSchema"/>.</param>
 public sealed record EnqueueChatRunRequest(
     string? Content,
     string Model,
@@ -25,7 +27,9 @@ public sealed record EnqueueChatRunRequest(
     IReadOnlyList<string>? MentionPaths = null,
     string? ForkFromMessageId = null,
     string? Command = null,
-    string? CommandArgs = null);
+    string? CommandArgs = null,
+    JsonElement? OutputSchema = null,
+    string? SchemaMode = null);
 
 /// <summary>Payload do POST de steer/queue numa run viva (SPEC-20261010-steer-queue).</summary>
 /// <param name="Message">Texto injetado como mensagem do usuário na run.</param>
@@ -304,9 +308,12 @@ public sealed record RunApprovalDecisionRequest(
 /// não nulo substitui os argumentos da call na execução — emitido por
 /// interceptors <c>tool.call</c> de rewrite (SPEC-20261021-harness-seams).
 /// </summary>
+/// <param name="Result">Metadata estruturada opcional propagada para
+/// <c>tool_result.result</c> quando <paramref name="Output"/> faz shortcut da
+/// execução; nunca substitui o texto observável pelo modelo.</param>
 public sealed record ToolGateDecision(
     bool Approved, string? DenyMessage = null, string? Output = null,
-    string? RewriteArgsJson = null)
+    string? RewriteArgsJson = null, JsonElement? Result = null)
 {
     /// <summary>Aprovado.</summary>
     public static readonly ToolGateDecision Allow = new(true);

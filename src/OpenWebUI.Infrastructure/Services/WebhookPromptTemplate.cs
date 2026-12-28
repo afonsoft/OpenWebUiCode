@@ -51,15 +51,19 @@ public static partial class WebhookPromptTemplate
             var value = ResolveValue(path, payload);
             return source is null
                 ? value
-                : $"<untrusted_input source=\"{Attr(source)}\" "
-                    + $"field=\"{Attr(path)}\">"
-                    + EscapeUntrusted(value) + "</untrusted_input>";
+                : WrapUntrusted(source, path, value);
         });
 
         return rendered.Length <= MaxRenderedChars
             ? rendered
             : rendered[..MaxRenderedChars];
     }
+
+    /// <summary>Envolve um valor externo com proveniência explícita,
+    /// escapando atributos e neutralizando fechamento da tag no valor.</summary>
+    public static string WrapUntrusted(string source, string field, string value) =>
+        $"<untrusted_input source=\"{Attr(source)}\" field=\"{Attr(field)}\">"
+        + EscapeUntrusted(value) + "</untrusted_input>";
 
     /// <summary>Resolve um placeholder <c>{{path}}</c> do payload (escalar
     /// vira texto; objeto/array viram JSON compacto; <c>$raw</c> imprime o

@@ -335,7 +335,7 @@
       "dot": "emerald",
       "title": "Servidor",
       "items": [
-        "~30 grupos de Minimal APIs + SignalR /ws",
+        "70+ grupos de Minimal APIs + SignalR /ws",
         "Tool loop server-side (máx. 5 rodadas) — URLs de tools nunca voltam ao cliente",
         "SQLite + EF Core Migrations; baseline de bases legadas",
         "AutomationScheduler a cada 15s"
