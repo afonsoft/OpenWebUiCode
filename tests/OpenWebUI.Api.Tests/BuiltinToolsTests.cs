@@ -908,10 +908,12 @@ public class BuiltinToolsTests
         var next = await tool.ExecuteAsync(
             Args("{\"command\":\"echo shell-novo\"}"), Ctx(), default);
         var exitedMeta = JsonDocument.Parse(JsonSerializer.Serialize(exited.Result!)).RootElement;
+        var nextMeta = JsonDocument.Parse(JsonSerializer.Serialize(next.Result!)).RootElement;
         Assert.Multiple(() =>
         {
             Assert.That(exitedMeta.GetProperty("exitCode").GetInt32(), Is.EqualTo(7));
             Assert.That(exitedMeta.GetProperty("shellExited").GetBoolean(), Is.True);
+            Assert.That(nextMeta.GetProperty("shellReused").GetBoolean(), Is.False);
             Assert.That(next.Text, Does.Contain("shell-novo").And.Contain("exit 0"));
         });
     }

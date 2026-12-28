@@ -704,6 +704,10 @@ public class GitHubWorkspaceTests
             Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
                 "owner/repo", "https://github.com/owner/repo"), Is.True);
             Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "https://github.com:443/owner/repo.git"), Is.True);
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
+                "owner/repo", "https://github.com:8443/owner/repo.git"), Is.False);
+            Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
                 "owner/repo", "/tmp/repo"), Is.False);
             Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
                 "owner/repo", "https://github.com/owner/other.git"), Is.False);

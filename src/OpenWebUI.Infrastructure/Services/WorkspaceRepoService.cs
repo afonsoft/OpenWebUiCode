@@ -846,7 +846,7 @@ public sealed class WorkspaceRepoService(ConfigService config, IHostEnvironment 
             || uri.Scheme != Uri.UriSchemeHttps
             || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
             || !string.IsNullOrEmpty(uri.UserInfo)
-            || uri.IsDefaultPort is false)
+            || !uri.IsDefaultPort)
         {
             return false;
         }

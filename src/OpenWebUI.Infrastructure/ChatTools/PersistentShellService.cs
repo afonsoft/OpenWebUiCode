@@ -449,7 +449,7 @@ public sealed class PersistentShellService : IAsyncDisposable
                     {
                         return WithTelemetry(marked);
                     }
-                    if (IsAlive == false)
+                    if (!IsAlive)
                     {
                         await Task.Delay(100, CancellationToken.None);
                         return WithTelemetry(new RawCommandOutcome(
