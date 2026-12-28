@@ -4,7 +4,9 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
+using OpenWebUI.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace OpenWebUI.Api.Tests;
@@ -113,6 +115,54 @@ public class RunAuditEndpointsTests
             await response.Content.ReadAsStringAsync());
         var audit = await response.Content.ReadFromJsonAsync<RunAuditResponse>();
         Assert.That(audit!.Run.Id, Is.EqualTo(run.Id));
+    }
+
+    /// <summary>Covers RF-005/security: admin pode auditar a estrutura da
+    /// run de terceiro, mas resposta answer-bearing do dono é redigida —
+    /// o valor só precisa existir no durável para recovery, não na exportação
+    /// cross-user.</summary>
+    [Test]
+    public async Task AuditExport_AdminNaoDono_NaoRecebeMessageDeGate()
+    {
+        var owner = await SignUpAsync("AuditG", "auditg@audit.local");
+        UseToken(owner.Token);
+        var chat = await CriarChatAsync();
+        var run = await InsertRunWithEventsAsync(owner.User.Id, chat.Id);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ChatRunEvents.Add(new ChatRunEvent
+            {
+                RunId = run.Id,
+                Seq = 3,
+                Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                PayloadJson = """{"callId":"q1","approved":true,"message":"senha-do-dono"}""",
+                CreatedAt = 13,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        UseToken(_admin.Token);
+        var audit = await _client.GetFromJsonAsync<RunAuditResponse>(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/audit");
+
+        Assert.That(audit, Is.Not.Null);
+        var decision = audit!.Events.Single(e => e.Seq == 3);
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.Payload.GetProperty("message").GetString(),
+                Is.EqualTo(SecretScrubber.Redacted));
+            Assert.That(decision.Payload.GetRawText(),
+                Does.Not.Contain("senha-do-dono"));
+        });
+
+        UseToken(owner.Token);
+        var ownerAudit = await _client.GetFromJsonAsync<RunAuditResponse>(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/audit");
+        Assert.That(ownerAudit!.Events.Single(e => e.Seq == 3)
+            .Payload.GetProperty("message").GetString(),
+            Is.EqualTo("senha-do-dono"),
+            "o dono mantém a própria resposta na exportação");
     }
 
     [Test]

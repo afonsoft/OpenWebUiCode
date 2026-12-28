@@ -385,6 +385,18 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<string>("EventsJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("FiltersJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("InlineComments")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("InlineMaxPerFile")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("InlineMaxPerReview")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("LabelsJson")
                         .HasColumnType("TEXT");
 
@@ -417,8 +429,14 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.Property<string>("Secret")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SecretRef")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("SecurityReview")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("TemplateKey")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("UserId")
                         .IsRequired()
@@ -1765,6 +1783,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("VerificationSecretRef")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("WebhookSecret")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1818,6 +1839,33 @@ namespace OpenWebUI.Infrastructure.Migrations
                     b.ToTable("GatewayDeliveries");
                 });
 
+            modelBuilder.Entity("OpenWebUI.Domain.GatewayInboundEvent", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChannelId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EventId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId", "EventId")
+                        .IsUnique();
+
+                    b.ToTable("GatewayInboundEvents");
+                });
+
             modelBuilder.Entity("OpenWebUI.Domain.GatewayPeer", b =>
                 {
                     b.Property<string>("Id")
@@ -1857,6 +1905,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("PairingExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("PairingRevoked")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
@@ -2146,6 +2197,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ArgsJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CapabilitiesJson")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Command")
@@ -2959,6 +3013,9 @@ namespace OpenWebUI.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Consumer")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Count")
                         .HasColumnType("INTEGER");
 
@@ -2967,6 +3024,12 @@ namespace OpenWebUI.Infrastructure.Migrations
 
                     b.Property<string>("Level")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SecretRef")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Surface")

@@ -68,13 +68,20 @@ public sealed class UserSecretsService(
     /// <summary>Scope de operações SCM/dev pipeline.</summary>
     public const string ScmScope = "scm";
 
-    /// <summary>Scopes de processo suportados na v1.</summary>
-    private static IReadOnlyList<string> AllScopes { get; } =
+    /// <summary>Scope de credenciais resolvidas somente no processo servidor autorizado.</summary>
+    public const string ServerScope = "server";
+
+    /// <summary>Scopes de processo suportados.</summary>
+    private static IReadOnlyList<string> ProcessScopes { get; } =
         Array.AsReadOnly([ShellScope, TerminalScope, EvalScope, ScmScope]);
 
-    /// <summary>Scope efetivo: null legado significa todos os scopes.</summary>
+    /// <summary>Todos os scopes persistíveis, incluindo o escopo interno server-only.</summary>
+    private static IReadOnlyList<string> AllScopes { get; } =
+        Array.AsReadOnly([ServerScope, ShellScope, TerminalScope, EvalScope, ScmScope]);
+
+    /// <summary>Scope efetivo: null legado significa todos os scopes de processo, nunca server.</summary>
     public static IReadOnlyList<string> EffectiveScopes(IReadOnlyList<string>? scopes) =>
-        scopes is null ? AllScopes : NormalizeScopes(scopes);
+        scopes is null ? ProcessScopes : NormalizeScopes(scopes);
 
     /// <summary>Normaliza case/espaços e ordena no cânone estável da feature.</summary>
     public static IReadOnlyList<string> NormalizeScopes(IEnumerable<string> scopes)
@@ -109,8 +116,13 @@ public sealed class UserSecretsService(
         {
             return "Scope duplicado.";
         }
-        return normalized.Any(s => !AllScopes.Contains(s, StringComparer.OrdinalIgnoreCase))
-            ? "Scope desconhecido — use shell, terminal, eval ou scm."
+        if (normalized.Any(s => !AllScopes.Contains(s, StringComparer.OrdinalIgnoreCase)))
+        {
+            return "Scope desconhecido — use shell, terminal, eval ou scm.";
+        }
+        return normalized.Contains(ServerScope, StringComparer.OrdinalIgnoreCase)
+            && normalized.Count > 1
+            ? "Scope server não pode ser combinado com scopes de processo."
             : null;
     }
 
@@ -163,6 +175,11 @@ public sealed class UserSecretsService(
     public async Task<Dictionary<string, StoredSecret>> GetUserSecretsAsync(
         string userId, CancellationToken ct) =>
         await ReadDecryptedAsync(UserKey(userId), ct);
+
+    /// <summary>Secrets do usuário com JSON corrompido tratado como erro — uso server-side.</summary>
+    public async Task<Dictionary<string, StoredSecret>> GetUserSecretsStrictAsync(
+        string userId, CancellationToken ct) =>
+        await ReadDecryptedAsync(UserKey(userId), ct, strict: true);
 
     /// <summary>Secrets globais (descriptografados) — uso interno.</summary>
     public async Task<Dictionary<string, StoredSecret>> GetGlobalSecretsAsync(
@@ -229,10 +246,19 @@ public sealed class UserSecretsService(
         CancellationToken ct) =>
         await GetGlobalSecretsAsync(ct);
 
+    /// <summary>Se a entrada é server-only. Qualquer metadata contendo server falha fechado.</summary>
+    public static bool IsServerOnly(StoredSecret secret) =>
+        secret.Scopes?.Any(IsServerScope) == true;
+
+    private static bool IsServerScope(string? scope) =>
+        scope is not null
+        && string.Equals(scope.Trim(), ServerScope, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Se a entrada pode ser injetada na superfície solicitada.</summary>
     public static bool AllowsSurface(StoredSecret secret, string? surface) =>
-        surface is null
-        || EffectiveScopes(secret.Scopes).Contains(surface, StringComparer.Ordinal);
+        !IsServerOnly(secret)
+        && (surface is null
+            || EffectiveScopes(secret.Scopes).Contains(surface, StringComparer.Ordinal));
 
     /// <summary>
     /// Upsert de secret do usuário. Devolve mensagem de erro ou null.
@@ -248,6 +274,14 @@ public sealed class UserSecretsService(
         IReadOnlyList<string>? scopes, CancellationToken ct) =>
         SetAsync(UserKey(userId), name, value, scopes, ct);
 
+    /// <summary>
+    /// Upsert interno de secret server-only do usuário com leitura estrita:
+    /// vault corrompido falha sem sobrescrever entradas existentes.
+    /// </summary>
+    public Task<string?> SetUserServerAsync(
+        string userId, string name, string value, CancellationToken ct) =>
+        SetAsync(UserKey(userId), name, value, [ServerScope], ct, strict: true);
+
     /// <summary>Upsert de secret global (admin). Devolve mensagem de erro ou null.</summary>
     public Task<string?> SetGlobalAsync(
         string name, string value, CancellationToken ct) =>
@@ -259,6 +293,29 @@ public sealed class UserSecretsService(
         IReadOnlyList<string>? scopes, CancellationToken ct) =>
         SetAsync(GlobalKey, name, value, scopes, ct);
 
+    /// <summary>
+    /// Marca um secret existente do usuário como server-only preservando valor
+    /// e timestamps. Devolve false quando a chave não existe; entradas já
+    /// server-only são idempotentes.
+    /// </summary>
+    public async Task<bool> MarkUserServerOnlyAsync(
+        string userId, string name, CancellationToken ct)
+    {
+        var key = UserKey(userId);
+        var dict = await ReadDecryptedAsync(key, ct, strict: true);
+        if (!dict.TryGetValue(name, out var existing))
+        {
+            return false;
+        }
+        if (IsServerOnly(existing))
+        {
+            return true;
+        }
+        dict[name] = existing with { Scopes = [ServerScope] };
+        await config.SetAsync(key, ProtectDictionary(dict), ct);
+        return true;
+    }
+
     /// <summary>Remove secret do usuário (o global de mesmo nome volta a valer).</summary>
     public async Task DeleteUserAsync(string userId, string name, CancellationToken ct) =>
         await DeleteAsync(UserKey(userId), name, ct);
@@ -269,9 +326,11 @@ public sealed class UserSecretsService(
 
     /// <summary>Lê um nível do vault e devolve valores descriptografados em memória.</summary>
     private async Task<Dictionary<string, StoredSecret>> ReadDecryptedAsync(
-        string key, CancellationToken ct)
+        string key, CancellationToken ct, bool strict = false)
     {
-        var raw = await config.GetAsync<Dictionary<string, StoredSecret>?>(key, null, ct);
+        var raw = strict
+            ? await config.GetStrictAsync<Dictionary<string, StoredSecret>?>(key, null, ct)
+            : await config.GetAsync<Dictionary<string, StoredSecret>?>(key, null, ct);
         if (raw is null)
         {
             return [];
@@ -407,7 +466,8 @@ public sealed class UserSecretsService(
     /// </summary>
     private async Task<string?> SetAsync(
         string key, string name, string value,
-        IReadOnlyList<string>? scopes, CancellationToken ct)
+        IReadOnlyList<string>? scopes, CancellationToken ct,
+        bool strict = false)
     {
         if (ValidateName(name) is { } error)
         {
@@ -421,17 +481,25 @@ public sealed class UserSecretsService(
         {
             return scopeError;
         }
-        var dict = await ReadDecryptedAsync(key, ct);
+        var dict = await ReadDecryptedAsync(key, ct, strict);
         if (!dict.ContainsKey(name) && dict.Count >= MaxPerLevel)
         {
             return $"Limite de {MaxPerLevel} secrets por nível.";
         }
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var existing = dict.GetValueOrDefault(name);
+        var normalizedScopes = scopes is null ? null : NormalizeScopes(scopes);
+        if (existing is not null && IsServerOnly(existing)
+            && normalizedScopes is not null
+            && (normalizedScopes.Count != 1
+                || !string.Equals(normalizedScopes[0], ServerScope, StringComparison.Ordinal)))
+        {
+            return "Entradas server-only não podem ser convertidas para scopes de processo.";
+        }
         var created = existing?.CreatedAt ?? now;
         var effectiveScopes = scopes is null
             ? existing?.Scopes
-            : NormalizeScopes(scopes);
+            : normalizedScopes;
         dict[name] = new StoredSecret(value, created, now, effectiveScopes);
         await config.SetAsync(key, ProtectDictionary(dict), ct);
         return null;

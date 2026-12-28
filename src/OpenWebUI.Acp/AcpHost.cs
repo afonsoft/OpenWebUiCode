@@ -458,7 +458,9 @@ internal sealed class AcpHost
                 _http, Send,
                 (approval, relayCt) => HandleApprovalAsync(
                     session.SessionId, runId, approval, relayCt),
-                session.SessionId, runId, ct);
+                session.SessionId, runId, ct,
+                (question, relayCt) => HandleQuestionAsync(
+                    session.SessionId, runId, question, relayCt));
 
             if (IsCancelled(session) || relay.Status == "stopped")
             {
@@ -869,14 +871,112 @@ internal sealed class AcpHost
 
     private async Task PostApprovalAsync(
         string sessionId, string runId, string callId, string decision, bool remember,
-        CancellationToken ct)
+        CancellationToken ct, string? message = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         using var response = await _http.PostAsJsonAsync(
             $"/api/v1/chats/{Uri.EscapeDataString(sessionId)}/runs/{Uri.EscapeDataString(runId)}/approvals/{Uri.EscapeDataString(callId)}",
-            new { decision, remember }, _jsonOptions, timeout.Token);
+            new { decision, remember, message }, _jsonOptions, timeout.Token);
         response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>
+    /// SPEC-20261227-acp-run-events RF-001: pergunta canônica single-select
+    /// vira <c>session/request_permission</c> com uma opção por resposta
+    /// (kind neutro allow_once) mais uma opção de cancelamento. A seleção
+    /// volta como decision=approve + message no endpoint canônico; cancel,
+    /// timeout, dismissal ou qualquer falha viram deny — nunca resposta
+    /// afirmativa fabricada.
+    /// </summary>
+    private async Task HandleQuestionAsync(
+        string sessionId,
+        string runId,
+        AcpQuestionAsked question,
+        CancellationToken ct)
+    {
+        var options = new List<object>();
+        for (var i = 0; i < question.Options.Count; i++)
+        {
+            options.Add(new
+            {
+                optionId = $"answer-{i}",
+                name = question.Options[i],
+                kind = "allow_once",
+            });
+        }
+        options.Add(new { optionId = "cancel-question", name = "Cancel", kind = "reject_once" });
+
+        var toolCall = new Dictionary<string, object?>
+        {
+            ["toolCallId"] = question.CallId,
+            ["title"] = question.Question,
+            ["name"] = question.Tool ?? "ask_user",
+            ["kind"] = "think",
+            ["status"] = "pending",
+        };
+
+        string? answer;
+        try
+        {
+            using var permissionTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            permissionTimeout.CancelAfter(_permissionTimeout);
+            var result = await RequestClientAsync(
+                "session/request_permission",
+                new
+                {
+                    sessionId,
+                    toolCall,
+                    options,
+                },
+                sessionId,
+                permissionTimeout.Token);
+            answer = ParseQuestionOutcome(result, question.Options);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            answer = null;
+        }
+        catch (Exception)
+        {
+            answer = null;
+        }
+
+        try
+        {
+            await PostApprovalAsync(
+                sessionId, runId, question.CallId,
+                answer is not null ? "approve" : "deny",
+                remember: false, ct, message: answer);
+        }
+        catch (Exception)
+        {
+            // Falha do POST não pode escapar para o loop do relay; a run
+            // resolve pelo timeout canônico do gate.
+        }
+    }
+
+    /// <summary>Extrai a resposta selecionada; qualquer forma divergente vira null (sem resposta).</summary>
+    private static string? ParseQuestionOutcome(
+        JsonElement? result, IReadOnlyList<string> options)
+    {
+        if (result is not { ValueKind: JsonValueKind.Object } r
+            || !r.TryGetProperty("outcome", out var outcome)
+            || outcome.ValueKind != JsonValueKind.Object
+            || !outcome.TryGetProperty("outcome", out var kind)
+            || kind.ValueKind != JsonValueKind.String
+            || kind.GetString() != "selected"
+            || !outcome.TryGetProperty("optionId", out var option)
+            || option.ValueKind != JsonValueKind.String
+            || option.GetString() is not { } optionId
+            || !optionId.StartsWith("answer-", StringComparison.Ordinal)
+            || !int.TryParse(optionId["answer-".Length..], out var index)
+            || index < 0
+            || index >= options.Count)
+        {
+            return null;
+        }
+        return options[index];
     }
 
     private async Task StopRunBestEffortAsync(string sessionId, string runId)

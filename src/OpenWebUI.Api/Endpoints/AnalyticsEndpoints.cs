@@ -12,6 +12,7 @@ public static class AnalyticsEndpoints
     {
         var group = app.MapGroup("/api/v1/analytics").RequireAuthorization();
         group.MapGet("/", GetAsync);
+        group.MapGet("/agentic", GetAgenticAsync);
     }
 
     /// <summary>
@@ -69,6 +70,86 @@ public static class AnalyticsEndpoints
                 FillDays(chatBuckets.ToDictionary(b => b.Day, b => b.Count), days)),
             models,
             new AnalyticsEvaluations(positive, negative)));
+    }
+
+    /// <summary>
+    /// SPEC-20261227-agentic-observability RF-001..003: observabilidade
+    /// operacional das runs agentic — contagens agregadas por status/tipo/dia
+    /// derivadas de fatos duráveis. Nunca copia payload/conteúdo: só contagens.
+    /// </summary>
+    private static async Task<IResult> GetAgenticAsync(
+        HttpContext http, AppDbContext db, int days = 7, CancellationToken ct = default)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        if (user.Role != UserRoles.Admin)
+        {
+            return Results.Forbid();
+        }
+
+        days = Math.Clamp(days, 1, 90);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var since = now - (long)days * 86400;
+
+        var statusRows = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.CreatedAt >= since)
+            .GroupBy(r => r.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        var runsByStatus = statusRows.ToDictionary(r => r.Status, r => r.Count);
+
+        var dayRows = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.CreatedAt >= since)
+            .GroupBy(r => r.CreatedAt / 86400)
+            .Select(g => new { Day = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        var runsCreatedByDay = FillDays(dayRows.ToDictionary(b => b.Day, b => b.Count), days);
+
+        var typeRows = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.CreatedAt >= since)
+            .GroupBy(e => e.Type)
+            .Select(g => new { Type = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        var eventsByType = typeRows
+            .OrderByDescending(t => t.Count)
+            .Take(40)
+            .ToDictionary(t => t.Type, t => t.Count);
+
+        int CountOf(string type) =>
+            typeRows.FirstOrDefault(t => t.Type == type)?.Count ?? 0;
+
+        return Results.Ok(new
+        {
+            days,
+            runsByStatus,
+            runsCreatedByDay,
+            eventsByType,
+            approvalGatesOpened = CountOf("approval_gate_opened"),
+            compactions = new
+            {
+                applied = CountOf("compaction_applied"),
+                failed = CountOf("compaction_failed"),
+                spawned = CountOf("compaction_spawned"),
+                hardWait = CountOf("compaction_hard_wait"),
+            },
+            recovery = new
+            {
+                truncationContinued = CountOf("output_truncation_continued"),
+                truncationExhausted = CountOf("output_truncation_exhausted"),
+            },
+            securityProbes = new
+            {
+                promptInjection = CountOf("prompt_injection_probe"),
+                interceptorVetoes = CountOf("interceptor_veto"),
+            },
+            budgets = new
+            {
+                warnings = CountOf("budget_warning"),
+            },
+        });
     }
 
     /// <summary>Preenche dias sem dados com zero (série contínua).</summary>

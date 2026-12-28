@@ -15,39 +15,14 @@ entregues devem ter `Status: Completed` e morar em `docs/specs/` com seção
 Uso: python3 tools/check-spec-status.py  (exit 0 = OK, 1 = drift)
 """
 
-import re
 import sys
 from pathlib import Path
+
+from spec_status_inventory import SPEC_GLOB, is_terminal, read_status
 
 ROOT = Path(__file__).resolve().parent.parent
 ACTIVE = ROOT / ".specs"
 ARCHIVE = ROOT / "docs" / "specs"
-
-STATUS_RE = [
-    # python:S8786 — [^|]+ greedy bounded por '|' é linear; backticks
-    # saem no .strip() do read_status (antes: lazy +? + `? opcionais
-    # com backtracking super-linear).
-    re.compile(r"\|[ \t]*Status[ \t]*\|[ \t]*([^|]+)[ \t]*\|"),
-    re.compile(r"^[ \t]*Status[ \t]*:[ \t]*([^\n]+)", re.M),
-    re.compile(r"\*\*Status\*\*[ \t]*:[ \t]*([^\n]+)"),
-]
-TERMINAL = ("completed", "done", "implemented", "merged", "delivered")
-SPEC_GLOB = "SPEC-*.md"
-
-
-def read_status(path: Path) -> str | None:
-    text = path.read_text(encoding="utf-8")
-    for rx in STATUS_RE:
-        m = rx.search(text)
-        if m:
-            return m.group(1).strip().strip("`").strip("*").strip()
-    return None
-
-
-def is_terminal(status: str) -> bool:
-    return status.lower().split("(")[0].strip() in TERMINAL or any(
-        status.lower().startswith(t) for t in TERMINAL
-    )
 
 
 def main() -> int:

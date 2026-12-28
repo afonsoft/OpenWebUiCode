@@ -97,6 +97,11 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
         return synthetic;
     }
 
+    /// <summary>Se a URL built-in da tool resolve para uma implementação registrada/habilitada.</summary>
+    public bool IsRegistered(Tool tool) =>
+        tool.Url.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase)
+        && _byName.ContainsKey(tool.Url[UrlPrefix.Length..]);
+
     /// <summary>Converte uma built-in num <see cref="Tool"/> de catálogo (para o picker).</summary>
     /// <remarks>
     /// O nome da função anunciado ao provider usa <c>builtin_{name}</c>:
@@ -131,7 +136,7 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
     public async Task<BuiltinToolResult?> ExecuteAsync(
         Tool tool, string argumentsJson, BuiltinToolContext context, CancellationToken ct)
     {
-        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true)
+        if (!tool.Url.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -196,7 +201,7 @@ public sealed class BuiltinToolRegistry(IEnumerable<IBuiltinChatTool> tools, ICo
     /// </summary>
     public bool RequiresUnpreauthorizedExplicitApproval(Tool tool, string argumentsJson)
     {
-        if (tool.Url?.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase) != true
+        if (!tool.Url.StartsWith(UrlPrefix, StringComparison.OrdinalIgnoreCase)
             || !_byName.TryGetValue(tool.Url[UrlPrefix.Length..], out var builtin)
             || builtin is not IBuiltinExplicitApprovalTool explicitApproval)
         {

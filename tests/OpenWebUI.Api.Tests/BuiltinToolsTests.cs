@@ -93,6 +93,13 @@ public class BuiltinToolsTests
     private static JsonElement Args(string json) =>
         JsonDocument.Parse(json).RootElement;
 
+    // Extrai metadata estrutural da matriz sem vazar conteúdo do transcript.
+    private static JsonElement SubagentIsolationOf(ChatRun run)
+    {
+        using var doc = JsonDocument.Parse(run.MetaJson!);
+        return doc.RootElement.GetProperty("subagentIsolation").Clone();
+    }
+
     // ---------------- Classifier ----------------
 
     [Test]
@@ -232,6 +239,28 @@ public class BuiltinToolsTests
         {
             Assert.That(grande.Truncated, Is.True);
             Assert.That(grande.Output.Length, Is.LessThanOrEqualTo(1000));
+        });
+    }
+
+    [Test]
+    public async Task Runner_OutputTruncado_ContabilizaTamanhoOriginal()
+    {
+        var grande = await ChatProcessRunner.RunAsync(
+            "python3 -c \"import sys; sys.stdout.write('x' * 1500)\"",
+            _workspace, TimeSpan.FromSeconds(15),
+            new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
+        var exato = await ChatProcessRunner.RunAsync(
+            "python3 -c \"import sys; sys.stdout.write('x' * 1000)\"",
+            _workspace, TimeSpan.FromSeconds(15),
+            new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grande.Truncated, Is.True);
+            Assert.That(grande.Output, Has.Length.EqualTo(1000));
+            Assert.That(grande.OriginalOutputChars, Is.EqualTo(1500));
+            Assert.That(exato.Truncated, Is.False);
+            Assert.That(exato.OriginalOutputChars, Is.Null);
         });
     }
 
@@ -406,6 +435,7 @@ public class BuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(r.Refused, Is.True);
+            Assert.That(r.ErrorCode, Is.EqualTo("shell_command_denied"));
             Assert.That(r.RefuseReason, Is.Not.Null.And.Not.Empty);
             Assert.That(r.Text, Does.Contain("negado"));
         });
@@ -437,6 +467,50 @@ public class BuiltinToolsTests
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("oi-do-shell").And.Contain("exit 0"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_SaidaTruncada_ContabilizaTamanhoOriginal()
+    {
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var command = "python3 -c \"import sys; sys.stdout.write('x' * 17000)\"";
+        var persistente = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })),
+            Ctx(), default);
+        var oneShot = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command, persistent = false })),
+            Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var result in new[] { persistente, oneShot })
+            {
+                var meta = ResultMetadata(result);
+                Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+                Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
+                Assert.That(meta.TryGetProperty("outputHandle", out _), Is.False);
+            }
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_OutputExatamenteNoCapLegacy_NaoTrunca()
+    {
+        // Covers SPEC-20261224-shell-output-recovery edge de boundary:
+        // 16.000 chars exatos permanecem sem corte nem handle fabricado.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        const string command = "python3 -c \"import sys; sys.stdout.write('x' * 16000)\"";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
+            Assert.That(meta.TryGetProperty("outputHandle", out _), Is.False);
         });
     }
 
@@ -613,6 +687,143 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("<>").And.Not.Contain("cheio"));
             Assert.That(meta.GetProperty("shellReset").GetBoolean(), Is.True);
         });
+    }
+
+    [Test]
+    public async Task ShellExec_TelemetriaPersistente_SessaoEChunksSaoEstaveis()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-001/RF-002/RF-003/AC-01.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        var first = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo um\",\"session\":\"alpha\"}"), Ctx(), default);
+        var second = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo dois\",\"session\":\"alpha\"}"), Ctx(), default);
+        var meta1 = JsonSerializer.SerializeToElement(first.Result!);
+        var meta2 = JsonSerializer.SerializeToElement(second.Result!);
+        var sessionId = meta1.GetProperty("sessionId").GetString();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta1.GetProperty("shellMode").GetString(), Is.EqualTo("persistent"));
+            Assert.That(sessionId, Does.Match("^sh-[0-9a-f]{16}$"));
+            Assert.That(meta2.GetProperty("sessionId").GetString(), Is.EqualTo(sessionId));
+            Assert.That(meta1.GetProperty("chunkSequence").GetInt32(), Is.EqualTo(1));
+            Assert.That(meta2.GetProperty("chunkSequence").GetInt32(), Is.EqualTo(2));
+            Assert.That(meta1.GetProperty("chunkId").GetString(),
+                Does.Match("^chk-[0-9a-f]{12}-[0-9]{4}$"));
+            Assert.That(meta2.GetProperty("chunkId").GetString(),
+                Is.Not.EqualTo(meta1.GetProperty("chunkId").GetString()));
+            Assert.That(meta1.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(meta2.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TelemetriaPersistente_SessoesNomeadasTemIdsDistintos()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-001/AC-02.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        var alpha = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo a\",\"session\":\"alpha\"}"), Ctx(), default);
+        var beta = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo b\",\"session\":\"beta\"}"), Ctx(), default);
+        var metaAlpha = JsonSerializer.SerializeToElement(alpha.Result!);
+        var metaBeta = JsonSerializer.SerializeToElement(beta.Result!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metaAlpha.GetProperty("sessionId").GetString(),
+                Is.Not.EqualTo(metaBeta.GetProperty("sessionId").GetString()));
+            Assert.That(metaAlpha.GetProperty("sessionId").GetString(), Does.Not.Contain(_workspace));
+            Assert.That(metaBeta.GetProperty("sessionId").GetString(), Does.Not.Contain(_workspace));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TelemetriaOneShot_TemModoETempoSemSessaoFabricada()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-001/RF-003/AC-04.
+        var tool = new ShellExecBuiltinTool(NewJobService());
+        var result = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo one\",\"persistent\":false}"), Ctx(), default);
+        var meta = JsonSerializer.SerializeToElement(result.Result!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("shellMode").GetString(), Is.EqualTo("one-shot"));
+            Assert.That(meta.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(meta.TryGetProperty("sessionId", out _), Is.False);
+            Assert.That(meta.TryGetProperty("chunkId", out _), Is.False);
+            Assert.That(meta.TryGetProperty("chunkSequence", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TelemetriaReset_MantemChunkIdentityUnica()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-002/AC-03.
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(NewJobService(), shells: shells);
+        var first = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo antes\"}"), Ctx(), default);
+        var reset = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo depois\",\"reset\":true}"), Ctx(), default);
+        var meta1 = JsonSerializer.SerializeToElement(first.Result!);
+        var meta2 = JsonSerializer.SerializeToElement(reset.Result!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta2.GetProperty("shellReset").GetBoolean(), Is.True);
+            Assert.That(meta2.GetProperty("chunkId").GetString(),
+                Is.Not.EqualTo(meta1.GetProperty("chunkId").GetString()));
+            Assert.That(meta2.GetProperty("chunkSequence").GetInt32(),
+                Is.GreaterThanOrEqualTo(1));
+        });
+    }
+
+    [Test]
+    public void RuntimeEnvelope_TelemetriaShell_ProjetaSomenteCamposSeguros()
+    {
+        // Covers SPEC-20261224-shell-runtime-telemetry RF-004/AC-06/AC-07.
+        var result = JsonSerializer.SerializeToElement(new
+        {
+            shellMode = "persistent",
+            sessionId = "sh-0123456789abcdef",
+            chunkId = "chk-0123456789ab-0001",
+            chunkSequence = 1,
+            shellWallTimeMs = 42,
+            command = "echo segredo",
+            warning = "/tmp/workspace/output",
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            result, "inv-0123456789abcdef0123456789abcdef", "builtin_shell_exec",
+            "success", 50, "echo segredo", false, providerCallId: "call-shell");
+        var runtime = envelope.GetProperty("runtime");
+        var shell = runtime.GetProperty("shell");
+        var serialized = shell.GetRawText();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Is.EqualTo("inv-0123456789abcdef0123456789abcdef"));
+            Assert.That(runtime.GetProperty("providerCallId").GetString(),
+                Is.EqualTo("call-shell"));
+            Assert.That(shell.GetProperty("mode").GetString(), Is.EqualTo("persistent"));
+            Assert.That(shell.GetProperty("sessionId").GetString(), Is.EqualTo("sh-0123456789abcdef"));
+            Assert.That(shell.GetProperty("chunkId").GetString(), Is.EqualTo("chk-0123456789ab-0001"));
+            Assert.That(shell.GetProperty("chunkSequence").GetInt32(), Is.EqualTo(1));
+            Assert.That(shell.GetProperty("wallTimeMs").GetInt64(), Is.EqualTo(42));
+            Assert.That(serialized, Does.Not.Contain("echo segredo"));
+            Assert.That(serialized, Does.Not.Contain("/tmp/workspace"));
+        });
+
+        var nonShell = ToolResultRuntimeEnvelope.Apply(
+            JsonSerializer.SerializeToElement(new { exitCode = 0 }),
+            "call-other", "builtin_file_read", "success", 1, "ok", false);
+        Assert.That(nonShell.GetProperty("runtime").TryGetProperty("shell", out _), Is.False);
     }
 
     [Test]
@@ -806,6 +1017,369 @@ public class BuiltinToolsTests
             Assert.That(blocked.Text, Does.Contain("protegida"));
             Assert.That(count.Text, Does.Contain("exit 0"));
             Assert.That(count.Text, Does.Contain("\n1\n"));
+        });
+    }
+
+    [Test]
+    public async Task PersistentShell_OutputMaiorQueBuffer_PreservaInicioMeioEFim()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-001/AC-01:
+        // a captura persistente não pode perder o miolo quando passa de 64 KiB.
+        await using var shells = new PersistentShellService();
+        Task<PersistentShellLaunch> Launch(CancellationToken ct) => Task.FromResult(
+            new PersistentShellLaunch(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                WorkingDirectory = _workspace,
+            }));
+        const string command = "i=0; while [ $i -lt 5000 ]; do printf 'line-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var outcome = await shells.ExecuteAsync("capture-full", command, null,
+            TimeSpan.FromSeconds(20), null, null, Launch, false, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.ExitCode, Is.EqualTo(0));
+            Assert.That(outcome.Output, Does.Contain("line-0000-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(outcome.Output, Does.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(outcome.Output, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
+        });
+    }
+
+    [Test]
+    public async Task PersistentShell_Cancelamento_MataArvoreSemArtefatoNoWorkspace()
+    {
+        // Covers SPEC-20261224-shell-output-recovery edge de cancelamento:
+        // a árvore morre e nenhum artefato de captura aparece no workspace.
+        await using var shells = new PersistentShellService();
+        Task<PersistentShellLaunch> Launch(CancellationToken ct) => Task.FromResult(
+            new PersistentShellLaunch(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                WorkingDirectory = _workspace,
+            }));
+        var started = Path.Join(_workspace, $"cancel-started-{Guid.NewGuid():N}");
+        var survived = Path.Join(_workspace, $"cancel-survived-{Guid.NewGuid():N}");
+        var command = "echo started > " + started
+            + "; /bin/sh -c 'sleep 2; echo survived > " + survived + "' & wait";
+        using var cts = new CancellationTokenSource();
+
+        var run = shells.ExecuteAsync("cancel-full", command, null,
+            TimeSpan.FromSeconds(20), null, null, Launch, false, cts.Token);
+        for (var i = 0; i < 80 && !File.Exists(started); i++)
+        {
+            await Task.Delay(25, CancellationToken.None);
+        }
+        Assert.That(File.Exists(started), Is.True, "processo deveria ter iniciado");
+        await cts.CancelAsync();
+
+        var cancelled = Assert.CatchAsync<OperationCanceledException>(async () => await run);
+        Assert.That(cancelled, Is.Not.Null);
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(25, CancellationToken.None);
+            if (File.Exists(survived))
+            {
+                break;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.Exists(survived), Is.False);
+            Assert.That(Directory.GetFiles(_workspace, ".owui-shell-*.out"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_OutputGrandeComRecoveryCentral_EmiteHandleSemArtefatoNoWorkspace()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-001/RF-002/AC-02/AC-07.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(
+            NewJobService(), shells: shells, toolOutputs: outputs);
+        const string command = "i=0; while [ $i -lt 5000 ]; do printf 'line-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.False, result.Text);
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(),
+                Is.GreaterThan(64_000));
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(result.Text, Does.Contain("line-0000-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(result.Text, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(result.Text, Does.Not.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(result.Text, Does.Not.Contain(_workspace));
+        });
+
+        var handle = meta.GetProperty("outputHandle").GetString();
+        var wrongOwnerPath = await outputs.TryResolveHandleAsync(
+            handle, new ToolOutputOwnerScope("u2", "c2", "r2"));
+        var internalPath = await outputs.TryResolveHandleAsync(
+            handle, new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(wrongOwnerPath, Is.Null);
+            Assert.That(internalPath, Is.Not.Null);
+        });
+        var full = await File.ReadAllTextAsync(internalPath!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(full, Does.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(full, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(Directory.GetFiles(_workspace, ".owui-shell-*.out"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_OneShotOutputGrandeComRecoveryCentral_TambemEmiteHandle()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-002/AC-03.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var tool = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        const string command = "python3 -c \"import sys; sys.stdout.write('x' * 17000)\"";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command, persistent = false })),
+            Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17_000));
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(result.Text, Does.Not.Contain("saída truncada em 16KB"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_TimeoutComOutputGrande_PreservaParcialNoRecovery()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-001/RF-002/AC-04.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        await using var shells = new PersistentShellService();
+        var tool = new ShellExecBuiltinTool(
+            NewJobService(), shells: shells, toolOutputs: outputs);
+        const string command = "i=0; while [ $i -lt 3000 ]; do printf 'partial-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done; sleep 10";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command, timeout_seconds = 1 })),
+            Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("timeout"));
+            Assert.That(meta.GetProperty("timedOut").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+        });
+
+        var internalPath = await outputs.TryResolveHandleAsync(
+            meta.GetProperty("outputHandle").GetString(),
+            new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.That(internalPath, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(internalPath!);
+        Assert.That(full, Does.Contain("partial-2999-abcdefghijklmnopqrstuvwxyz"));
+    }
+
+    [Test]
+    public async Task ShellExec_RecoveryCentral_MascaraSegredoAntesDoArtifact()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-004/AC-06.
+        const string secret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var tool = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        var command = "i=0; while [ $i -lt 1000 ]; do printf 'secret-%04d-" + secret
+            + "\\n' $i; i=$((i+1)); done";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+        var internalPath = await outputs.TryResolveHandleAsync(
+            meta.GetProperty("outputHandle").GetString(),
+            new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.That(internalPath, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(internalPath!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Not.Contain(secret));
+            Assert.That(full, Does.Not.Contain(secret));
+            Assert.That(full, Does.Contain(SecretScrubber.Redacted));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_ExecutorRecoveryCentral_MantemEnvelopeSeguro()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-002/RF-004/AC-09.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var shell = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        var registry = new BuiltinToolRegistry(
+            [shell], new ConfigurationBuilder().Build());
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()),
+            registry, config, outputs);
+        const string command = "i=0; while [ $i -lt 1000 ]; do printf 'envelope-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var tools = await executor.LoadEnabledAsync("u1", ["builtin:shell_exec"]);
+        var outcome = await executor.ExecuteAsync(tools, "builtin_shell_exec",
+            JsonSerializer.Serialize(new { command }), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.GreaterThan(30_000));
+            Assert.That(outcome.Result!.Value.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-shell", "builtin_shell_exec", "success", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        var runtimeOutput = envelope.GetProperty("runtime").GetProperty("output");
+        var runtimeShell = envelope.GetProperty("runtime").GetProperty("shell");
+        var serialized = envelope.GetRawText();
+        var resultMetadata = outcome.Result!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtimeOutput.GetProperty("outputHandle").GetString(),
+                Is.EqualTo(resultMetadata.GetProperty("outputHandle").GetString()));
+            Assert.That(runtimeOutput.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(runtimeShell.GetProperty("mode").GetString(), Is.EqualTo("persistent"));
+            Assert.That(runtimeShell.GetProperty("sessionId").GetString(),
+                Is.EqualTo(resultMetadata.GetProperty("sessionId").GetString()));
+            Assert.That(runtimeShell.GetProperty("chunkId").GetString(),
+                Is.EqualTo(resultMetadata.GetProperty("chunkId").GetString()));
+            Assert.That(runtimeShell.GetProperty("wallTimeMs").GetInt64(),
+                Is.GreaterThanOrEqualTo(0));
+            Assert.That(serialized, Does.Not.Contain(command));
+            Assert.That(serialized, Does.Not.Contain("envelope-0500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(serialized, Does.Not.Contain(_workspace));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_RecoveryCentral_ComCompressao_PreservaHandleDoOutputBruto()
+    {
+        // Covers SPEC-20261224-shell-output-recovery RF-002/RF-004:
+        // compressão para o modelo não pode apagar o recovery do output bruto.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 4096);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var optimizerConfig = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["TokenOptimization:Rtk"] = "false" }).Build();
+        var runner = new FakeTokenOptimizerRunner(
+            new TokenOptimizerProcessResult(0, "{\"version\":\"5.1.0\"}", "", false),
+            new TokenOptimizerProcessResult(0, "compressed-output", "", false));
+        var optimizer = new TokenOptimizationService(
+            configuration: optimizerConfig, runner: runner);
+        var tool = new ShellExecBuiltinTool(
+            NewJobService(), tokenOptimizer: optimizer, toolOutputs: outputs);
+        const string command = "i=0; while [ $i -lt 1000 ]; do printf 'raw-%04d-abcdefghijklmnopqrstuvwxyz\\n' $i; i=$((i+1)); done";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("compressed-output"));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(result.Text, Does.Contain(
+                meta.GetProperty("outputHandle").GetString()!));
+        });
+        var internalPath = await outputs.TryResolveHandleAsync(
+            meta.GetProperty("outputHandle").GetString(),
+            new ToolOutputOwnerScope("u1", "c1", "r1"));
+        Assert.That(internalPath, Is.Not.Null);
+        var full = await File.ReadAllTextAsync(internalPath!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(full, Does.Contain("raw-0500-abcdefghijklmnopqrstuvwxyz"));
+            Assert.That(full, Does.Not.Contain("compressed-output"));
+        });
+    }
+
+    [Test]
+    public async Task ShellExec_RecoveryCentralUnicode_ContabilizaCharsEBytesDistintos()
+    {
+        // Covers SPEC-20261224-shell-output-recovery edge multibyte:
+        // originalOutputChars usa chars .NET e totalBytes usa UTF-8.
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("builtinTools.outputMaxLines", 100);
+        await config.SetAsync("builtinTools.outputMaxBytes", 1024);
+        var outputs = new ToolOutputService(
+            config, new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var tool = new ShellExecBuiltinTool(NewJobService(), toolOutputs: outputs);
+        const string command = "python3 -c \"import sys; sys.stdout.write('😀' * 1000)\"";
+
+        var result = await tool.ExecuteAsync(
+            Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
+        var meta = ResultMetadata(result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(2_000));
+            Assert.That(meta.GetProperty("totalBytes").GetInt32(), Is.EqualTo(4_000));
         });
     }
 
@@ -1380,6 +1954,22 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task CodeInterpreter_SaidaTruncada_ContabilizaTamanhoOriginal()
+    {
+        var tool = new CodeInterpreterBuiltinTool();
+        var r = await tool.ExecuteAsync(
+            Args("{\"language\":\"python3\",\"code\":\"import sys; sys.stdout.write('x' * 17000)\"}"),
+            Ctx(), default);
+
+        var meta = ResultMetadata(r);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
+        });
+    }
+
+    [Test]
     public async Task CodeInterpreter_LinguagemInvalidaEhErro()
     {
         var tool = new CodeInterpreterBuiltinTool();
@@ -1434,7 +2024,14 @@ public class BuiltinToolsTests
         var tool = new ShellExecBuiltinTool(NewJobService());
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"tail -f j.log\",\"timeout_seconds\":1}"), Ctx(), default);
-        Assert.That(r.Text, Does.Contain("timeout"));
+        var meta = JsonSerializer.SerializeToElement(r.Result!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Text, Does.Contain("timeout"));
+            Assert.That(meta.GetProperty("shellWallTimeMs").GetInt64(),
+                Is.GreaterThanOrEqualTo(500));
+            Assert.That(meta.GetProperty("chunkId").GetString(), Does.StartWith("chk-"));
+        });
     }
 
     // ---------------- GenerateImage / WebSearch ----------------
@@ -1628,6 +2225,25 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("truncado"));
             Assert.That(r.Text.Length, Is.LessThan(800));
+            Assert.That(ResultMetadata(r).GetProperty("originalOutputChars").GetInt32(),
+                Is.EqualTo(20_000));
+        });
+    }
+
+    [Test]
+    public async Task FetchUrl_CapExato_NaoMarcaTruncamentoNemOriginalChars()
+    {
+        var body = new string('x', 600);
+        var tool = new FetchUrlBuiltinTool(
+            new StubHttpClientFactory(new FakeHandler(HttpStatusCode.OK, body, "text/plain")));
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/exato.txt\",\"max_chars\":600}"), Ctx(), default);
+
+        var meta = ResultMetadata(r);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
         });
     }
 
@@ -1653,6 +2269,7 @@ public class BuiltinToolsTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(r.ErrorCode, Is.EqualTo("ssrf_guard_denied"));
             Assert.That(r.Text, Does.Contain("privado").Or.Contain("loopback"));
             Assert.That(handler.PrivateRequests, Is.EqualTo(0));
         });
@@ -1688,8 +2305,43 @@ public class BuiltinToolsTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(r.ErrorCode, Is.EqualTo("tls_downgrade_denied"));
             Assert.That(r.Text, Does.Contain("HTTPS").And.Contain("HTTP"));
             Assert.That(handler.FinalRequests, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Covers RF-002/AC-02: destino não http(s) é recusado com código seguro.</summary>
+    [Test]
+    public async Task FetchUrl_RedirectInvalido_ExpoeCodigoSeguro()
+    {
+        var handler = new RedirectHandler("ftp://93.184.216.34/arquivo", "não deve baixar");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Refused, Is.True);
+            Assert.That(r.ErrorCode, Is.EqualTo("invalid_redirect_denied"));
+        });
+    }
+
+    /// <summary>Covers RF-002/AC-02: excesso de redirects é recusado com código seguro.</summary>
+    [Test]
+    public async Task FetchUrl_LimiteDeRedirects_ExpoeCodigoSeguro()
+    {
+        var handler = new RedirectHandler("http://93.184.216.34/redir", "não deve baixar");
+        var tool = new FetchUrlBuiltinTool(new StubHttpClientFactory(handler));
+
+        var r = await tool.ExecuteAsync(
+            Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Refused, Is.True);
+            Assert.That(r.ErrorCode, Is.EqualTo("redirect_limit_denied"));
         });
     }
 
@@ -1873,6 +2525,29 @@ public class BuiltinToolsTests
                 new StubEnvLocal(_root),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolOutputService>.Instance));
 
+    private static JsonElement ResultMetadata(BuiltinToolResult result) =>
+        JsonSerializer.SerializeToElement(result.Result);
+
+    [Test]
+    public async Task FileRead_PaginacaoMarcaTruncamentoEstruturalVerdadeiro()
+    {
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "grande.txt"),
+            Enumerable.Range(1, 401).Select(i => $"linha {i}"));
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "exato.txt"),
+            Enumerable.Range(1, 400).Select(i => $"linha {i}"));
+
+        var truncado = await NewFileRead().ExecuteAsync(
+            Args("{\"path\":\"grande.txt\",\"limit\":400}"), Ctx(), default);
+        var exato = await NewFileRead().ExecuteAsync(
+            Args("{\"path\":\"exato.txt\",\"limit\":400}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ResultMetadata(truncado).GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(ResultMetadata(exato).GetProperty("truncated").GetBoolean(), Is.False);
+        });
+    }
+
     /// <summary>Covers RF-001: paths[] lê N arquivos ordenados numa só chamada.</summary>
     [Test]
     public async Task FileRead_Batch_LeVariosNaOrdem()
@@ -1973,7 +2648,7 @@ public class BuiltinToolsTests
     [Test]
     public async Task FileRead_SinglePath_BackCompat()
     {
-        File.WriteAllLines(Path.Join(_workspace, "s.txt"),
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "s.txt"),
             Enumerable.Range(1, 10).Select(i => $"l{i}"));
         var r = await NewFileRead().ExecuteAsync(
             Args("{\"path\":\"s.txt\",\"offset\":2,\"limit\":3}"),
@@ -2683,6 +3358,58 @@ public class BuiltinToolsTests
         Assert.That(l.Text, Does.Contain("sub/").And.Contain("um.cs").And.Contain("dois.md"));
     }
 
+    [Test]
+    public async Task FileGrep_CapDeMatchesMarcaTruncamentoReal()
+    {
+        File.WriteAllText(Path.Join(_workspace, "exato.txt"), "alvo\n");
+        File.WriteAllText(Path.Join(_workspace, "excedente.txt"), "alvo\nalvo\n");
+        var grep = new FileGrepBuiltinTool(new HistoryResourceService(NewDb()));
+
+        var exato = await grep.ExecuteAsync(
+            Args("{\"pattern\":\"alvo\",\"path\":\"exato.txt\",\"max_results\":1}"), Ctx(), default);
+        var excedente = await grep.ExecuteAsync(
+            Args("{\"pattern\":\"alvo\",\"path\":\"excedente.txt\",\"max_results\":1}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ResultMetadata(exato).GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(ResultMetadata(excedente).GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task FileGlobEFileList_CapDeEntradasMarcaTruncamentoReal()
+    {
+        foreach (var dir in new[] { "cap500", "cap501" })
+        {
+            Directory.CreateDirectory(Path.Join(_workspace, dir));
+            var total = dir == "cap500" ? 500 : 501;
+            for (var i = 0; i < total; i++)
+            {
+                File.WriteAllText(Path.Join(_workspace, dir, $"f{i:000}.txt"), "x");
+            }
+        }
+
+        var glob = new FileGlobBuiltinTool();
+        var globExato = await glob.ExecuteAsync(
+            Args("{\"pattern\":\"cap500/*.txt\",\"path\":\"cap500\"}"), Ctx(), default);
+        var globExcedente = await glob.ExecuteAsync(
+            Args("{\"pattern\":\"cap501/*.txt\",\"path\":\"cap501\"}"), Ctx(), default);
+        var list = new FileListBuiltinTool();
+        var listExato = await list.ExecuteAsync(
+            Args("{\"path\":\"cap500\"}"), Ctx(), default);
+        var listExcedente = await list.ExecuteAsync(
+            Args("{\"path\":\"cap501\"}"), Ctx(), default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ResultMetadata(globExato).GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(ResultMetadata(globExcedente).GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(ResultMetadata(listExato).GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(ResultMetadata(listExcedente).GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
+
     // ---------------- task tracker (P10) ----------------
 
     [Test]
@@ -2977,6 +3704,20 @@ public class BuiltinToolsTests
             Assert.That(joined, Does.Not.Contain("TOOL-OUT-SEGREDO"));
             Assert.That(joined, Does.Contain("continue o trabalho"));
         });
+        var iso = SubagentIsolationOf(filha);
+        Assert.Multiple(() =>
+        {
+            Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fork"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("filtered-parent-transcript"));
+            Assert.That(iso.GetProperty("filtersInheritedToolOutput").GetBoolean(), Is.True);
+            Assert.That(iso.GetProperty("depthCeiling").GetInt32(), Is.EqualTo(3));
+            Assert.That(iso.GetProperty("toolPermissionEnvelope").GetString(),
+                Is.EqualTo("parent-intersection-agent-allowlist"));
+            Assert.That(iso.GetProperty("teamSharedState").GetString(), Is.EqualTo("none"));
+            Assert.That(iso.GetRawText(), Does.Not.Contain("PEDIDO-INICIAL"));
+            Assert.That(iso.GetRawText(), Does.Not.Contain("continue o trabalho"));
+        });
         // O kv marca o filho como fork (RF-003).
         using var scope = _provider.CreateScope();
         var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
@@ -2999,10 +3740,15 @@ public class BuiltinToolsTests
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        var iso = SubagentIsolationOf(filha);
         Assert.Multiple(() =>
         {
             Assert.That(req.Messages, Has.Count.EqualTo(1));
             Assert.That(req.Messages[0].Content, Is.EqualTo("x"));
+            Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fresh"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("explicit-only"));
+            Assert.That(iso.GetProperty("filtersInheritedToolOutput").GetBoolean(), Is.False);
         });
     }
 
@@ -3073,7 +3819,34 @@ public class BuiltinToolsTests
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.That(req.Messages.Any(m => m.Content.Contains("[fork of")), Is.True);
+        var iso = SubagentIsolationOf(filha);
+        Assert.Multiple(() =>
+        {
+            Assert.That(req.Messages.Any(m => m.Content.Contains("[fork of")), Is.True);
+            Assert.That(iso.GetProperty("kind").GetString(),
+                Is.EqualTo("fork-background"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("filtered-parent-transcript"));
+            Assert.That(iso.GetProperty("backgroundPermissionConstraints").GetBoolean(),
+                Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_ExtComFork_MantemDenialExistente()
+    {
+        // Covers RF-002/AC-08: ext:* continua explicit-serialized-only —
+        // fork não cria herança escondida nem run filha local.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"agent":"ext:claude","prompt":"x","subagent_type":"fork","wait":false}"""),
+            Ctx(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("não se aplica a agentes ext"));
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
     }
 
     // RF-001: subagent_type inválido → erro claro, sem enfileirar.
@@ -3129,12 +3902,19 @@ public class BuiltinToolsTests
         using var db = NewDb();
         var root = db.Chats.Find("c1")!;
         var child = db.Chats.Single(c => c.ParentChatId == "c1");
+        var childRun = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        var iso = SubagentIsolationOf(childRun);
         Assert.Multiple(() =>
         {
             Assert.That(root.TeamId, Is.EqualTo("c1"));
             Assert.That(root.TeamRole, Is.EqualTo("leader"));
             Assert.That(child.TeamId, Is.EqualTo("c1"));
             Assert.That(child.TeamRole, Is.EqualTo("member"));
+            Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fresh"));
+            Assert.That(iso.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("explicit-only"));
+            Assert.That(iso.GetProperty("teamSharedState").GetString(),
+                Is.EqualTo("explicit-task-inbox-roster"));
         });
     }
 
@@ -3384,7 +4164,7 @@ public class BuiltinToolsTests
     public async Task WorktreeMerge_Discard_RemoveSemAplicar()
     {
         var (repo, wtDir, wt) = await PrepararWorktreeDeRun("r-wt3");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "descartado\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "descartado\n");
 
         using var scope = _provider.CreateScope();
         var repos = scope.ServiceProvider
@@ -3406,7 +4186,7 @@ public class BuiltinToolsTests
     public async Task RunResult_RunComWorktreeDirty_SinalizaRevisaoPendente()
     {
         var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt4");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "pendente\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "pendente\n");
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
@@ -3422,7 +4202,7 @@ public class BuiltinToolsTests
     public async Task RunResult_RunComWorktreeCommitado_SinalizaRevisaoPendente()
     {
         var (_, wtDir, wt) = await PrepararWorktreeDeRun("r-wt-commit-result");
-        File.WriteAllText(Path.Join(wtDir, "a.txt"), "commitado\n");
+        await File.WriteAllTextAsync(Path.Join(wtDir, "a.txt"), "commitado\n");
         GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t", "add", "a.txt");
         GitLocal(wtDir, "-c", "user.email=t@t", "-c", "user.name=t",
             "commit", "-m", "run changes");
@@ -3504,7 +4284,7 @@ public class BuiltinToolsTests
         }
 
         var tool = new MemorySearchBuiltinTool(NewDb(), Repos());
-        var def = await tool.ExecuteAsync(Args("{}"), Ctx(), default);
+        var def = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(def.Text, Does.Contain("fly deploy"));
@@ -3514,7 +4294,7 @@ public class BuiltinToolsTests
         });
 
         var filtered = await tool.ExecuteAsync(
-            Args("""{"query":"deploy"}"""), Ctx(), default);
+            Args("""{"query":"deploy"}"""), Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(filtered.Text, Does.Contain("fly deploy"));
@@ -3751,7 +4531,7 @@ public class BuiltinToolsTests
     {
         var run = await SeedRunAsync(ChatRunStatus.Completed, content: "resposta do filho");
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("resposta do filho"));
     }
 
@@ -3760,7 +4540,7 @@ public class BuiltinToolsTests
     {
         var run = await SeedRunAsync(ChatRunStatus.Completed, userId: "u2");
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("não encontrada"));
     }
 
@@ -3769,7 +4549,7 @@ public class BuiltinToolsTests
     {
         var run = await SeedRunAsync(ChatRunStatus.Running);
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("running"));
     }
 
@@ -3777,7 +4557,7 @@ public class BuiltinToolsTests
     public async Task RunResult_SemRunId_PedeParametro()
     {
         var result = await new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args("{}"), Ctx(), default);
+            .ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("run_id"));
     }
 
@@ -3792,7 +4572,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         var create = await tool.ExecuteAsync(
             Args("""{"action":"create","name":"job diário","prompt":"resuma","schedule_kind":"interval","interval_minutes":30,"model":"m1"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(create.Text, Does.Contain("Rotina"));
 
         await using var db = NewDb();
@@ -3806,7 +4586,7 @@ public class BuiltinToolsTests
                 Is.GreaterThan(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
         });
 
-        var list = await tool.ExecuteAsync(Args("""{"action":"list"}"""), Ctx(), default);
+        var list = await tool.ExecuteAsync(Args("""{"action":"list"}"""), Ctx(), CancellationToken.None);
         Assert.That(list.Text, Does.Contain("job diário"));
     }
 
@@ -3816,7 +4596,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         var create = await tool.ExecuteAsync(
             Args("""{"action":"create","name":"lem","prompt":"x","schedule_kind":"once","in_minutes":10,"model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(create.Text, Does.Contain("Rotina"));
 
         await using var db = NewDb();
@@ -3836,7 +4616,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         await tool.ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"interval","interval_minutes":5,"model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         string id;
         await using (var db = NewDb())
         {
@@ -3844,7 +4624,7 @@ public class BuiltinToolsTests
         }
 
         var disable = await tool.ExecuteAsync(
-            Args($$"""{"action":"disable","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"disable","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(disable.Text, Does.Contain("desabilitada"));
         await using (var db = NewDb())
         {
@@ -3857,7 +4637,7 @@ public class BuiltinToolsTests
         }
 
         var enable = await tool.ExecuteAsync(
-            Args($$"""{"action":"enable","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"enable","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(enable.Text, Does.Contain("habilitada"));
         await using (var db = NewDb())
         {
@@ -3872,7 +4652,7 @@ public class BuiltinToolsTests
         var tool = NovaRoutine();
         await tool.ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"daily","time_of_day":"10:00","model":"m"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         string id;
         await using (var db = NewDb())
         {
@@ -3880,7 +4660,7 @@ public class BuiltinToolsTests
         }
 
         var del = await tool.ExecuteAsync(
-            Args($$"""{"action":"delete","id":"{{id}}"}"""), Ctx(), default);
+            Args($$"""{"action":"delete","id":"{{id}}"}"""), Ctx(), CancellationToken.None);
         Assert.That(del.Text, Does.Contain("removida"));
         await using var db2 = NewDb();
         Assert.That(await db2.Automations.CountAsync(a => a.UserId == "u1"), Is.Zero);
@@ -3891,7 +4671,7 @@ public class BuiltinToolsTests
     {
         var result = await NovaRoutine().ExecuteAsync(
             Args("""{"action":"create","name":"r","prompt":"p","schedule_kind":"interval"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("model"));
     }
 
@@ -3909,7 +4689,7 @@ public class BuiltinToolsTests
         }
 
         var result = await new ReminderBuiltinTool(NewDb()).ExecuteAsync(
-            Args("""{"message":"revisar o PR","in_minutes":5}"""), Ctx(), default);
+            Args("""{"message":"revisar o PR","in_minutes":5}"""), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("Lembrete"));
 
         await using var check = NewDb();
@@ -3951,11 +4731,35 @@ public class BuiltinToolsTests
         public Task<BuiltinToolResult> ExecuteAsync(
             JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
             Task.FromResult(new BuiltinToolResult(
-                new string('y', 60_000), new { truncated = true, path = "x.txt" }));
+                new string('y', 60_000), new
+                {
+                    truncated = true,
+                    path = "x.txt",
+                    originalOutputChars = 123_456,
+                }));
+    }
+
+
+    /// <summary>Tool truncada com contador inválido — o executor ignora sem falhar.</summary>
+    private sealed class InvalidOriginalCharsTool(object originalOutputChars) : IBuiltinChatTool
+    {
+        public string Name => "invalid_original_chars";
+        public string Description => "d";
+        public string ParametersJson => "{\"type\":\"object\"}";
+        public ApprovalTier Tier => ApprovalTier.Read;
+
+        public Task<BuiltinToolResult> ExecuteAsync(
+            JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
+            Task.FromResult(new BuiltinToolResult(
+                "saida", new
+                {
+                    truncated = true,
+                    originalOutputChars,
+                }));
     }
 
     [Test]
-    public async Task Executor_OutputGrande_BoundComPathGerenciado()
+    public async Task Executor_OutputGrande_BoundComHandleOpaco()
     {
         using var db = NewDb();
         var registry = new BuiltinToolRegistry(
@@ -3972,7 +4776,7 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:big_output"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_big_output",
-            "{}", Ctx(), default);
+            "{}", Ctx());
 
         Assert.Multiple(() =>
         {
@@ -3986,8 +4790,23 @@ public class BuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
-            Assert.That(meta.GetProperty("outputPath").GetString(), Does.Contain("tool-output"));
-            Assert.That(File.Exists(meta.GetProperty("outputPath").GetString()), Is.True);
+            Assert.That(meta.GetProperty("totalLines").GetInt32(), Is.EqualTo(5000));
+            Assert.That(meta.GetProperty("totalBytes").GetInt32(), Is.GreaterThan(0));
+            Assert.That(meta.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(meta.TryGetProperty("outputPath", out _), Is.False);
+            Assert.That(outcome.Text, Does.Not.Contain(_root));
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-big", "builtin_big_output", "success", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        var runtimeOutput = envelope.GetProperty("runtime").GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtimeOutput.GetProperty("outputHandle").GetString(),
+                Is.EqualTo(meta.GetProperty("outputHandle").GetString()));
+            Assert.That(runtimeOutput.TryGetProperty("outputPath", out _), Is.False);
         });
     }
 
@@ -4009,15 +4828,162 @@ public class BuiltinToolsTests
 
         var tools = await executor.LoadEnabledAsync("u1", ["builtin:self_truncated"]);
         var outcome = await executor.ExecuteAsync(tools, "builtin_self_truncated",
-            "{}", Ctx(), default);
+            "{}", Ctx());
 
         // Result marcado truncated:true passa intacto (60KB ficam como estão).
         Assert.That(outcome.Text, Has.Length.EqualTo(60_000));
         Assert.Multiple(() =>
         {
             Assert.That(outcome.Text, Does.Not.Contain("output completo:"));
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.EqualTo(123_456));
             Assert.That(outcome.Result!.Value.GetProperty("path").GetString(),
                 Is.EqualTo("x.txt"));
+        });
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            outcome.Result, "call-self", "builtin_self_truncated", "success", 1,
+            outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
+        Assert.That(envelope.GetProperty("runtime").GetProperty("output")
+            .GetProperty("originalChars").GetInt32(), Is.EqualTo(123_456));
+    }
+
+    [Test]
+    public async Task Executor_OriginalCharsInvalido_EhIgnoradoSemFalhar()
+    {
+        foreach (var invalid in new object[] { "123", -1 })
+        {
+            using var db = NewDb();
+            var registry = new BuiltinToolRegistry(
+                [new InvalidOriginalCharsTool(invalid)], new ConfigurationBuilder().Build());
+            var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+                new PythonToolExecutor(new ConfigurationBuilder().Build()),
+                new McpClientService(db, TestCache.Create()),
+                registry, new ConfigService(db, TestCache.Create()));
+
+            var tools = await executor.LoadEnabledAsync("u1", ["builtin:invalid_original_chars"]);
+            var outcome = await executor.ExecuteAsync(tools, "builtin_invalid_original_chars",
+                "{}", Ctx());
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.Text, Is.EqualTo("saida"));
+                Assert.That(outcome.OutputTruncated, Is.True);
+                Assert.That(outcome.OriginalOutputChars, Is.Null);
+            });
+        }
+    }
+
+    /// <summary>Covers RF-002/AC-03/AC-04: file_read resolve handle só no escopo dono.</summary>
+    [Test]
+    public async Task FileRead_OutputHandle_ExigeDonoEChat()
+    {
+        using var db = NewDb();
+        var outputs = new ToolOutputService(
+            new ConfigService(db, TestCache.Create()),
+            new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var text = string.Join('\n',
+            Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
+        var bound = await outputs.BoundAsync(
+            text, "shell_exec", new ToolOutputOwnerScope("u1", "c1", "r-origem"));
+        Assert.That(bound.OutputHandle, Is.Not.Null);
+        var args = Args($"{{\"path\":\"{bound.OutputHandle}\",\"limit\":5}}");
+
+        var owner = await NewFileRead().ExecuteAsync(args, Ctx(), CancellationToken.None);
+        var laterRun = await NewFileRead().ExecuteAsync(
+            args, Ctx() with { RunId = "r-depois" }, CancellationToken.None);
+        var otherUser = await NewFileRead().ExecuteAsync(
+            args, Ctx() with { UserId = "u2" }, CancellationToken.None);
+        var otherChat = await NewFileRead().ExecuteAsync(
+            args, Ctx() with { ChatId = "c2" }, CancellationToken.None);
+        var batchArgs = Args(
+            $"{{\"paths\":[{{\"path\":\"{bound.OutputHandle}\",\"limit\":2}}]}}");
+        var batch = await NewFileRead().ExecuteAsync(
+            batchArgs, Ctx(), CancellationToken.None);
+        var malformed = await NewFileRead().ExecuteAsync(
+            Args("""{"path":"tool-output://nao-e-guid"}"""),
+            Ctx(), CancellationToken.None);
+        var internalPath = await outputs.TryResolveHandleAsync(
+            bound.OutputHandle, new ToolOutputOwnerScope("u1", "c1", "r-origem"));
+        Assert.That(internalPath, Is.Not.Null);
+        var absoluteArgs = Args($"{{\"path\":\"{internalPath}\",\"limit\":2}}");
+        var ownerAbsolute = await NewFileRead().ExecuteAsync(
+            absoluteArgs, Ctx(), CancellationToken.None);
+        var otherUserAbsolute = await NewFileRead().ExecuteAsync(
+            absoluteArgs, Ctx() with { UserId = "u2" }, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(owner.Text, Does.Contain("linha-00001"));
+            Assert.That(laterRun.Text, Does.Contain("linha-00001"));
+            Assert.That(batch.Text, Does.Contain("linha-00001"));
+            Assert.That(ownerAbsolute.Text, Does.Contain("linha-00001"));
+            Assert.That(otherUserAbsolute.Text, Does.Not.Contain("linha-00001"));
+            Assert.That(otherUserAbsolute.Text, Does.Not.Contain(_root));
+            Assert.That(malformed.Text, Does.Contain("Handle de output inválido"));
+            Assert.That(malformed.Text, Does.Not.Contain(_root));
+            Assert.That(otherUser.Text, Does.Contain("Handle de output inválido"));
+            Assert.That(otherChat.Text, Does.Contain("Handle de output inválido"));
+            Assert.That(owner.Text, Does.Not.Contain(_root));
+            Assert.That(laterRun.Text, Does.Not.Contain(_root));
+            Assert.That(batch.Text, Does.Not.Contain(_root));
+            Assert.That(otherUser.Text, Does.Not.Contain(_root));
+            Assert.That(otherChat.Text, Does.Not.Contain(_root));
+        });
+    }
+
+    [Test]
+    public async Task FileRead_LotePropagaTruncamentoDosItens()
+    {
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "lote-longo.txt"),
+            Enumerable.Range(1, 401).Select(i => $"L{i}"));
+        await File.WriteAllTextAsync(Path.Join(_workspace, "lote-curto.txt"), "ok\n");
+        var result = await NewFileRead().ExecuteAsync(
+            Args("""{"paths":[{"path":"lote-longo.txt","limit":400},{"path":"lote-curto.txt"}]}"""),
+            Ctx(), CancellationToken.None);
+
+        var meta = ResultMetadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+            var items = meta.GetProperty("results");
+            Assert.That(items[0].GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(items[1].GetProperty("truncated").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Executor_FileReadParcialGrande_AindaPassaPeloBoundCentral()
+    {
+        await File.WriteAllLinesAsync(Path.Join(_workspace, "parcial-grande.txt"),
+            Enumerable.Range(1, 401).Select(i => $"L{i:D4} " + new string('x', 180)));
+        using var db = NewDb();
+        var registry = new BuiltinToolRegistry(
+            [NewFileRead()], new ConfigurationBuilder().Build());
+        var outputs = new ToolOutputService(
+            new ConfigService(db, TestCache.Create()),
+            new StubEnvLocal(_root),
+            Microsoft.Extensions.Logging.Abstractions
+                .NullLogger<ToolOutputService>.Instance);
+        var executor = new ToolExecutor(db, new StubHttpClientFactory(),
+            new PythonToolExecutor(new ConfigurationBuilder().Build()),
+            new McpClientService(db, TestCache.Create()),
+            registry, new ConfigService(db, TestCache.Create()), outputs);
+
+        var tools = await executor.LoadEnabledAsync("u1", ["builtin:file_read"]);
+        var outcome = await executor.ExecuteAsync(tools, "builtin_file_read",
+            "{\"path\":\"parcial-grande.txt\",\"limit\":400}", Ctx());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("output completo:"));
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.Result!.Value.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(outcome.Result.Value.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://"));
+            Assert.That(outcome.Result.Value.TryGetProperty("outputPath", out _), Is.False);
         });
     }
 
@@ -4039,7 +5005,7 @@ public class BuiltinToolsTests
         }
         var tool = new MemoryReflectBuiltinTool(NewDb(), Repos());
         var r = await tool.ExecuteAsync(Args("""{"scope":"global"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r.Text, Does.Contain("2 entradas"));
@@ -4055,7 +5021,7 @@ public class BuiltinToolsTests
     {
         var tool = new MemoryReflectBuiltinTool(NewDb(), Repos());
         var r = await tool.ExecuteAsync(
-            Args("""{"scope":"repo"}"""), Ctx(), default);
+            Args("""{"scope":"repo"}"""), Ctx(), CancellationToken.None);
         Assert.That(r.Text, Does.Contain("nada a refletir"));
     }
 
@@ -4089,15 +5055,849 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public void Delegate_Schema_AnunciaModelEEffortSemEnumRestritivo()
+    {
+        // Covers RF-001/RF-002: o schema expõe os controles ao modelo, mas
+        // effort inválido chega à validação da tool para o erro específico
+        // delegate_effort_invalid em vez de virar tool_arguments_invalid.
+        var spec = NovaDelegateTool().ParametersJson;
+        Assert.Multiple(() =>
+        {
+            Assert.That(spec, Does.Contain("model"));
+            Assert.That(spec, Does.Contain("effort"));
+            Assert.That(spec, Does.Contain("low, medium, high, xhigh or max"));
+        });
+        using var doc = JsonDocument.Parse(spec);
+        var effort = doc.RootElement.GetProperty("properties").GetProperty("effort");
+        Assert.That(effort.TryGetProperty("enum", out _), Is.False);
+    }
+
+    [Test]
+    public async Task Delegate_ModelDireto_SubstituiModeloHerdadoEGravaMetadata()
+    {
+        // Covers RF-001/RF-004/AC-01: override direto vale só para a run
+        // filha criada e fica auditável no MetaJson sem alterar o pai.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+            });
+            seedDb.SaveChanges();
+        }
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/strong"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
+            filha.RequestJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(filha.Model, Is.EqualTo("m/strong"));
+            Assert.That(req.Model, Is.EqualTo("m/strong"));
+        });
+        using var meta = JsonDocument.Parse(filha.MetaJson!);
+        var overrides = meta.RootElement.GetProperty("delegationOverrides");
+        Assert.Multiple(() =>
+        {
+            Assert.That(overrides.GetProperty("requestedModel").GetString(),
+                Is.EqualTo("m/strong"));
+            Assert.That(overrides.GetProperty("effectiveModel").GetString(),
+                Is.EqualTo("m/strong"));
+            Assert.That(overrides.TryGetProperty("requestedEffort", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortDireto_NormalizaEAplicaVarianteAuditada()
+    {
+        // Covers RF-002/RF-004/AC-03: effort normaliza para lowercase,
+        // vira #variant somente quando a capability existe e é auditada.
+        SeedParentChatRun();
+        using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong",
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["low","medium","high","xhigh","max"]}}}""",
+                IsActive = true,
+            });
+            seedDb.SaveChanges();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/strong","effort":"HIGH"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        using var db = NewDb();
+        var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        Assert.That(filha.Model, Is.EqualTo("m/strong#high"));
+        using var meta = JsonDocument.Parse(filha.MetaJson!);
+        var overrides = meta.RootElement.GetProperty("delegationOverrides");
+        Assert.Multiple(() =>
+        {
+            Assert.That(overrides.GetProperty("requestedModel").GetString(),
+                Is.EqualTo("m/strong"));
+            Assert.That(overrides.GetProperty("requestedEffort").GetString(),
+                Is.EqualTo("high"));
+            Assert.That(overrides.GetProperty("effectiveModel").GetString(),
+                Is.EqualTo("m/strong#high"));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortInvalido_NaoCriaRunFilha()
+    {
+        // Covers RF-002/AC-05: valores fora da taxonomia falham antes de
+        // qualquer side effect, mesmo quando o modelo existe.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/strong","effort":"turbo"}"""),
+            Ctx(), CancellationToken.None);
+
+        using var db = NewDb();
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_invalid"));
+            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_ModelInvalido_NaoCriaRunFilha()
+    {
+        // Covers RF-001/AC-05: refs com whitespace/control, role: ou
+        // comprimento excessivo falham antes de criar chat/run filho.
+        SeedParentChatRun();
+        var invalidModels = new[]
+        {
+            "", "role:tasks", "modelo com espaco", " m/strong",
+            "modelo\ncom", new string('m', 257),
+        };
+        foreach (var model in invalidModels)
+        {
+            var json = JsonSerializer.Serialize(
+                new { prompt = "resuma", wait = false, model });
+            var res = await NovaDelegateTool().ExecuteAsync(
+                Args(json), Ctx(), CancellationToken.None);
+            Assert.That(res.Text, Does.Contain("delegate_model_invalid"), model);
+        }
+
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(childRunCount, Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_OverrideEmAgenteExterno_ERejeitado()
+    {
+        // Covers RF-003/AC-05: ext:* não aceita model/effort porque não há
+        // run filha nem roteamento interno onde aplicá-los.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"agent":"ext:claude","model":"m/strong"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_override_ext_unsupported"));
+    }
+
+    [Test]
+    public async Task Delegate_ModelSimplesSemEntryLocal_EAceitoParaFalhaDownstream()
+    {
+        // Covers RF-001: refs diretas sintaticamente válidas não exigem
+        // entry local ativa; provider/budget downstream mantém a falha
+        // de modelos indisponíveis sem bloquear refs plain legadas.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/inexistente"}"""),
+            Ctx(), CancellationToken.None);
+
+        await using var db = NewDb();
+        var childModel = db.ChatRuns.Single(r => r.ParentRunId == "r1").Model;
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Refused, Is.False, res.Text);
+            Assert.That(childModel, Is.EqualTo("m/inexistente"));
+            Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortSemCapability_NaoCriaRunFilha()
+    {
+        // Covers RF-002/AC-05: model sem effort declarado falha antes de
+        // chat/run/enqueue com erro model-correctable.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/plain", UserId = "u1", Name = "Plain", IsActive = true,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/plain","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
+        var childChatCount = db.Chats.Count(c => c.ParentChatId == "c1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+            Assert.That(childRunCount, Is.Zero);
+            Assert.That(childChatCount, Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortEmBaseModelIdNaoResolvivel_ENaoSuportado()
+    {
+        // Covers RF-002: capability só conta no ref que o mecanismo de
+        // variant resolve por Id/Name/alias; BaseModelId solto não basta.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "custom-strong", UserId = "u1", Name = "CustomStrong",
+                BaseModelId = "provider/x", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"provider/x","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Delegate_EffortEmAliasResolvivel_UsaVarianteExistente()
+    {
+        // Covers RF-002: aliases seguem o mesmo mecanismo de variant da
+        // pipeline — capability da entry visível habilita alias#effort.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "custom-strong", UserId = "u1", Name = "CustomStrong",
+                IsActive = true,
+                MetaJson = """{"aliases":["fast-alias"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"fast-alias","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+            Is.EqualTo("fast-alias#high"));
+    }
+
+    [Test]
+    public async Task Delegate_EffortEmModeloPrivadoCompartilhado_NaoResolveVariante()
+    {
+        // Covers RF-002/RF-004: grants de leitura não ampliam a visibilidade
+        // efetiva do seletor/variant pipeline, que continua owner/public.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/shared-private", UserId = "u2", Name = "m/shared-private",
+                IsActive = true,
+                AccessGrantsJson = AccessControlService.Serialize(
+                    [new AccessGrant("user", "u1", "read")]),
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/shared-private","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Delegate_EffortEmPublicComGrantRestritivo_NaoResolveVariante()
+    {
+        // Covers RF-002/RF-004: entry public com grants restritivos só
+        // habilita capability para principal autorizado — caso contrário a
+        // pipeline descartaria a variant e a metadata efetiva seria falsa.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/restricted", UserId = "public", Name = "Restricted",
+                IsActive = true,
+                AccessGrantsJson = """[{"principal_type":"user","principal_id":"u2","permission":"read"}]""",
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/restricted","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Delegate_EffortEmPublicComGrantDoUsuario_ResolveVariante()
+    {
+        // Covers RF-002: grants read/write válidos na entry public seguem
+        // a mesma superfície de acesso da pipeline de variants.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/granted", UserId = "public", Name = "Granted",
+                IsActive = true,
+                AccessGrantsJson = """[{"principal_type":"user","principal_id":"u1","permission":"read"}]""",
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/granted","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+            Is.EqualTo("m/granted#high"));
+    }
+
+    // Covers RF-002: a capability precisa vir da entry executável com
+    // precedência direta; um alias capaz não pode habilitar effort quando
+    // uma entry direta acessível sem a capability é quem resolve o ref.
+    [Test]
+    public async Task Delegate_EffortDiretoSombreiaAlias_ValidaEntryExecutavel()
+    {
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/direct", UserId = "u1", Name = "shadowed", IsActive = true,
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/alias-capable", UserId = "u1", Name = "AliasCapable",
+                IsActive = true,
+                MetaJson = """{"aliases":["shadowed"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"shadowed","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+            Assert.That(childRunCount, Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    // Covers RF-002: validação precisa resolver o ref efetivo completo —
+    // uma entry literal "foo#high" sombreia o alias "foo" na execução.
+    [Test]
+    public async Task Delegate_EffortFullRefDireto_SombreiaAliasCapaz()
+    {
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/alias-capable", UserId = "u1", Name = "AliasCapable",
+                IsActive = true,
+                MetaJson = """{"aliases":["foo"],"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/full-direct", UserId = "u1", Name = "foo#high",
+                IsActive = true,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"foo","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+            Assert.That(childRunCount, Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    // Covers RF-002: o valor já validado sem truncamento é o valor usado
+    // no dispatch; padding longo válido não pode virar string vazia/erro.
+    [Test]
+    public async Task Delegate_EffortComPaddingLongoValido_MantemValorNormalizado()
+    {
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+        var effort = new string(' ', 32) + "high";
+        var json = JsonSerializer.Serialize(new
+        {
+            prompt = "resuma", wait = false, model = "m/strong", effort,
+        });
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args(json), Ctx(), CancellationToken.None);
+
+        await using var db = NewDb();
+        var childModel = db.ChatRuns.Single(r => r.ParentRunId == "r1").Model;
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Refused, Is.False, res.Text);
+            Assert.That(childModel, Is.EqualTo("m/strong#high"));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortLongo_NaoTruncaParaValorValido()
+    {
+        // Covers RF-002/AC-05: validação usa a string original; padding
+        // longo não pode ser truncado até virar um effort válido.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+        var effort = "high" + new string(' ', 16) + "x";
+        var json = JsonSerializer.Serialize(new
+        {
+            prompt = "resuma", wait = false, model = "m/strong", effort,
+        });
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args(json), Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_invalid"));
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Delegate_Effort_NaoUsaMetadataDeModeloInacessivel()
+    {
+        // Covers RF-002/RF-004: a capability precisa vir da entry ativa e
+        // acessível — duplicata privada de outro usuário não habilita effort.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.AddRange(
+                new ModelEntry
+                {
+                    Id = "m/shared", UserId = "u1", Name = "Shared", IsActive = true,
+                },
+                new ModelEntry
+                {
+                    Id = "m/private-copy", UserId = "u2", Name = "m/shared", IsActive = true,
+                    MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+                });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/shared","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Delegate_EffortHerdado_AplicaVarianteSemRequestedModel()
+    {
+        // Covers RF-002/RF-003/AC-03: effort também vale para roteamento
+        // herdado; requestedModel fica ausente porque só effort foi pedido.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/x", UserId = "u1", Name = "X", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["low","high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"effort":"Low"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        await using var db = NewDb();
+        var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
+        Assert.That(filha.Model, Is.EqualTo("m/x#low"));
+        using var meta = JsonDocument.Parse(filha.MetaJson!);
+        var overrides = meta.RootElement.GetProperty("delegationOverrides");
+        Assert.Multiple(() =>
+        {
+            Assert.That(overrides.TryGetProperty("requestedModel", out _), Is.False);
+            Assert.That(overrides.GetProperty("requestedEffort").GetString(), Is.EqualTo("low"));
+            Assert.That(overrides.GetProperty("effectiveModel").GetString(), Is.EqualTo("m/x#low"));
+        });
+    }
+
+    [Test]
+    public async Task Delegate_CompositeValidoSemEffort_PassaSemResolverFolhas()
+    {
+        // Covers RF-001: refs fusion/chain/adaptive sintaticamente válidas
+        // são aceitas como override direto quando effort não está presente.
+        SeedParentChatRun();
+        var models = new[]
+        {
+            "fusion:m/a>m/b",
+            "chain:m/a,m/b",
+            "adaptive:m/a,m/b",
+        };
+        foreach (var model in models)
+        {
+            var json = JsonSerializer.Serialize(
+                new { prompt = "resuma", wait = false, model });
+            var res = await NovaDelegateTool().ExecuteAsync(
+                Args(json), Ctx(), CancellationToken.None);
+            Assert.That(res.Refused, Is.False, res.Text);
+        }
+
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Where(r => r.ParentRunId == "r1")
+            .Select(r => r.Model).ToList(),
+            Is.EquivalentTo(models));
+    }
+
+    [Test]
+    public async Task Delegate_VariantExplicitaSemEffort_PassaInalterada()
+    {
+        // Covers RF-002: sem effort, model#variant explícito segue para a
+        // resolução existente sem validação/capability adicional do delegate.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"custom#medium"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+            Is.EqualTo("custom#medium"));
+    }
+
+    [Test]
+    public async Task Delegate_EffortCompostoOuConflitante_NaoCriaRunFilha()
+    {
+        // Covers RF-002/RF-003/AC-05: composites não recebem effort parcial,
+        // variant existente conflitante falha e composite malformado é inválido.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.AddRange(
+                new ModelEntry { Id = "m/a", UserId = "u1", Name = "A", IsActive = true },
+                new ModelEntry { Id = "m/b", UserId = "u1", Name = "B", IsActive = true },
+                new ModelEntry
+                {
+                    Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                    MetaJson = """{"capabilities":{"reasoning":{"effort":["low","high"]}}}""",
+                });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var casos = new[]
+        {
+            ("""{"prompt":"x","wait":false,"model":"fusion:m/a>m/b","effort":"high"}""", "delegate_effort_composite_unsupported"),
+            ("""{"prompt":"x","wait":false,"model":"m/strong#low","effort":"high"}""", "delegate_model_effort_conflict"),
+            ("""{"prompt":"x","wait":false,"model":"fusion:m/a"}""", "delegate_model_invalid"),
+        };
+        foreach (var (json, code) in casos)
+        {
+            var res = await NovaDelegateTool().ExecuteAsync(Args(json), Ctx(), CancellationToken.None);
+            Assert.That(res.Text, Does.Contain(code), json);
+        }
+
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(childRunCount, Is.Zero);
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_EffortIdempotente_NaoDuplicaVariantExistente()
+    {
+        // Covers AC-03: model#high + effort high é idempotente, não vira
+        // m/model#high#high nem conflito.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"x","wait":false,"model":"m/strong#high","effort":"HIGH"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Single(r => r.ParentRunId == "r1").Model,
+            Is.EqualTo("m/strong#high"));
+    }
+
+    [Test]
+    public async Task Delegate_ResumeChatId_AplicaOverridesNaNovaRun()
+    {
+        // Covers RF-001/RF-002/AC-04: resume cria uma nova run no chat alvo;
+        // os overrides valem para essa run sem reescrever runs antigas.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-model", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-model","model":"m/strong","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        await using var db = NewDb();
+        var run = db.ChatRuns.Single(r => r.ChatId == "alvo-model");
+        Assert.That(run.Model, Is.EqualTo("m/strong#high"));
+        using var meta = JsonDocument.Parse(run.MetaJson!);
+        Assert.That(meta.RootElement.GetProperty("delegationOverrides")
+            .GetProperty("effectiveModel").GetString(), Is.EqualTo("m/strong#high"));
+    }
+
+    [Test]
+    public async Task Delegate_ResumeChatId_PreservaTierMaximoHerdado()
+    {
+        // Regressão de segurança: override de modelo na continuação não
+        // pode abandonar o teto de custo herdado da cadeia delegada.
+        SeedParentChatRun();
+        using (var scope = _provider.CreateScope())
+        {
+            var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await cfg.SetAsync("r:r1:agent.maxtier", 1);
+        }
+        await using (var seedDb = NewDb())
+        {
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-tier", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-tier","model":"m/direct"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        await using var db = NewDb();
+        var run = db.ChatRuns.Single(r => r.ChatId == "alvo-tier");
+        using var scope2 = _provider.CreateScope();
+        var cfg2 = scope2.ServiceProvider.GetRequiredService<ConfigService>();
+        Assert.That(await cfg2.GetAsync<int?>(
+            $"r:{run.Id}:agent.maxtier", null, CancellationToken.None), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Delegate_ResumeChatIdComFusionDireto_PreservaStrictTools()
+    {
+        // Regressão de segurança: trocar a continuação para fusion também
+        // não reabre tools quando a run pai tinha contrato strict.
+        SeedParentChatRun();
+        using (var scope = _provider.CreateScope())
+        {
+            var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await cfg.SetAsync("r:r1:agent.stricttools", true);
+        }
+        await using (var seedDb = NewDb())
+        {
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-strict", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-strict","model":"fusion:m/a>m/b"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Refused, Is.False, res.Text);
+
+        await using var db = NewDb();
+        var run = db.ChatRuns.Single(r => r.ChatId == "alvo-strict");
+        using var scope2 = _provider.CreateScope();
+        var cfg2 = scope2.ServiceProvider.GetRequiredService<ConfigService>();
+        Assert.That(await cfg2.GetAsync<bool?>(
+            $"r:{run.Id}:agent.stricttools", null, CancellationToken.None), Is.True);
+    }
+
+    [Test]
+    public async Task Delegate_Persistente_ContinuacaoAplicaOverridesNaNovaRun()
+    {
+        // Covers RF-003/AC-08: sidekick persistente reusa o chat, mas cada
+        // dispatch cria uma nova run que recebe os overrides daquele dispatch.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/strong", UserId = "u1", Name = "Strong", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var first = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"um","wait":false,"persistent":true,"sidekick_id":"sk-model"}"""),
+            Ctx(), CancellationToken.None);
+        await using (var finishDb = NewDb())
+        {
+            var firstRun = finishDb.ChatRuns.Single(r => r.ParentRunId == "r1");
+            firstRun.Status = ChatRunStatus.Completed;
+            await finishDb.SaveChangesAsync();
+        }
+        var second = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"dois","wait":false,"persistent":true,"sidekick_id":"sk-model","model":"m/strong","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Refused, Is.False, first.Text);
+            Assert.That(second.Refused, Is.False, second.Text);
+        });
+
+        await using var db = NewDb();
+        var runs = db.ChatRuns.Where(r => r.ParentRunId == "r1")
+            .OrderBy(r => r.CreatedAt).ToList();
+        Assert.That(runs, Has.Count.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(runs[0].ChatId, Is.EqualTo(runs[1].ChatId));
+            Assert.That(runs[1].Model, Is.EqualTo("m/strong#high"));
+        });
+        using var meta = JsonDocument.Parse(runs[1].MetaJson!);
+        Assert.That(meta.RootElement.GetProperty("delegationOverrides")
+            .GetProperty("requestedEffort").GetString(), Is.EqualTo("high"));
+        var firstIsolation = SubagentIsolationOf(runs[0]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstIsolation.GetProperty("kind").GetString(),
+                Is.EqualTo("persistent"));
+            Assert.That(firstIsolation.GetProperty("contextInheritance").GetString(),
+                Is.EqualTo("scoped-stable-memory"));
+            Assert.That(firstIsolation.GetProperty("stableScopedMemory").GetBoolean(),
+                Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Delegate_ResumeComPaiFusion_EffortFalhaComoComposite()
+    {
+        // Covers RF-002/RF-003: resume não re-resolve a herança fusion para
+        // uma folha; a ref efetiva legacy continua composta e effort falha.
+        SeedParentChatRun();
+        await using (var seedDb = NewDb())
+        {
+            var parentRun = await seedDb.ChatRuns.FindAsync("r1");
+            parentRun!.Model = "fusion:m/a>m/b";
+            seedDb.Chats.Add(new Chat
+            {
+                Id = "alvo-fusion", UserId = "u1", Title = "membro",
+                CreatedAt = 1, UpdatedAt = 1,
+            });
+            seedDb.ModelEntries.Add(new ModelEntry
+            {
+                Id = "m/a", UserId = "u1", Name = "A", IsActive = true,
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}}}""",
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-fusion","effort":"high"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("delegate_effort_composite_unsupported"));
+        await using var db = NewDb();
+        Assert.That(db.ChatRuns.Count(r => r.ChatId == "alvo-fusion"), Is.Zero);
+    }
+
+    [Test]
     public async Task Delegate_OutputSchemaValido_InjetaContratoNoPromptEMetadata()
     {
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
-            Args($$"""{"prompt":"resuma","wait":false,"output_schema":{{StructuredSchemaJson}},"schema_mode":"strict"}"""),
-            Ctx(), default);
+            Args($$"""{"prompt":"resuma","wait":false,"model":"m/structured","output_schema":{{StructuredSchemaJson}},"schema_mode":"strict"}"""),
+            Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
@@ -4112,6 +5912,10 @@ public class BuiltinToolsTests
             Assert.That(contract, Is.Not.Null);
             Assert.That(contract!.Mode, Is.EqualTo("strict"));
             Assert.That(contract.SchemaJson, Does.Contain("summary"));
+            Assert.That(JsonDocument.Parse(filha.MetaJson!).RootElement
+                .GetProperty("delegationOverrides")
+                .GetProperty("effectiveModel").GetString(),
+                Is.EqualTo("m/structured"));
         });
     }
 
@@ -4121,13 +5925,14 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"resuma","wait":false,"output_schema":{"type":"object","properties":{"x":{"const":1}}}}"""),
-            Ctx(), default);
-        using var db = NewDb();
+            Ctx(), CancellationToken.None);
+        await using var db = NewDb();
+        var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
         Assert.Multiple(() =>
         {
             Assert.That(res.Text, Does.Contain("fora do subconjunto"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-            Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.EqualTo(0));
+            Assert.That(childRunCount, Is.EqualTo(0));
         });
     }
 
@@ -4135,22 +5940,22 @@ public class BuiltinToolsTests
     public async Task Delegate_ResumeChatId_ComOutputSchema_AnexaContratoNaRunRetomada()
     {
         SeedParentChatRun();
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.Chats.Add(new Chat
             {
                 Id = "alvo-structured", UserId = "u1", Title = "membro",
                 CreatedAt = 1, UpdatedAt = 1,
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
 
         var res = await NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"continue","wait":false,"resume_chat_id":"alvo-structured","output_schema":{{StructuredSchemaJson}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(res.Refused, Is.False, res.Text);
 
-        using var db = NewDb();
+        await using var db = NewDb();
         var run = db.ChatRuns.Single(r => r.Id == _fakeDispatcher.Enqueued[0]);
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             run.RequestJson,
@@ -4171,7 +5976,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var pending = NovaDelegateTool().ExecuteAsync(
             Args($$"""{"prompt":"resuma","wait":true,"output_schema":{{StructuredSchemaJson}}}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
         while (!_fakeDispatcher.Enqueued.Any() && DateTimeOffset.UtcNow < deadline)
         {
@@ -4179,12 +5984,12 @@ public class BuiltinToolsTests
         }
         Assert.That(_fakeDispatcher.Enqueued, Is.Not.Empty);
 
-        using (var db = NewDb())
+        await using (var db = NewDb())
         {
             var filha = db.ChatRuns.Single(r => r.Id == _fakeDispatcher.Enqueued[0]);
             filha.Status = ChatRunStatus.Completed;
             filha.PartialContent = """{"summary":"ok"}""";
-            db.SaveChanges();
+            await db.SaveChangesAsync();
         }
 
         var res = await pending.WaitAsync(TimeSpan.FromSeconds(5));
@@ -4207,7 +6012,7 @@ public class BuiltinToolsTests
             "rs-valid", """{"summary":"ok"}""", "strict");
         var res = await new RunResultBuiltinTool(
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
@@ -4222,7 +6027,7 @@ public class BuiltinToolsTests
     public async Task RunResult_OutputInvalidoStrict_RetryFalhaObjetivamente()
     {
         var run = SeedStructuredRun("rs-invalid", "```json\n{}\n```", "strict");
-        using (var seedDb = NewDb())
+        await using (var seedDb = NewDb())
         {
             seedDb.ConfigEntries.Add(new ConfigEntry
             {
@@ -4232,12 +6037,12 @@ public class BuiltinToolsTests
             {
                 Key = "r:rs-invalid:agent.fork", ValueJson = "true", UpdatedAt = 1,
             });
-            seedDb.SaveChanges();
+            await seedDb.SaveChangesAsync();
         }
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
         var first = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var firstPayload = JsonSerializer.SerializeToElement(first.Result);
         Assert.Multiple(() =>
         {
@@ -4247,12 +6052,16 @@ public class BuiltinToolsTests
         });
 
         var retryId = _fakeDispatcher.Enqueued[0];
-        using (var db = NewDb())
+        await using (var db = NewDb())
         {
             var retry = db.ChatRuns.Single(r => r.Id == retryId);
             var retryRequest = JsonSerializer.Deserialize<ChatCompletionRequest>(
                 retry.RequestJson,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            var retryDepthPersisted = db.ConfigEntries.Any(e =>
+                e.Key == $"r:{retryId}:agent.depth" && e.ValueJson == "0");
+            var retryForkPersisted = db.ConfigEntries.Any(e =>
+                e.Key == $"r:{retryId}:agent.fork" && e.ValueJson == "true");
             Assert.Multiple(() =>
             {
                 Assert.That(retryRequest.Messages.Select(m => m.Role),
@@ -4264,18 +6073,16 @@ public class BuiltinToolsTests
                     Does.Contain("Return only corrected JSON"));
                 Assert.That(retryRequest.ToolIds, Is.Empty,
                     "retentativa corretiva não precisa de tools nem worktree novo");
-                Assert.That(db.ConfigEntries.Any(e =>
-                    e.Key == $"r:{retryId}:agent.depth" && e.ValueJson == "0"), Is.True);
-                Assert.That(db.ConfigEntries.Any(e =>
-                    e.Key == $"r:{retryId}:agent.fork" && e.ValueJson == "true"), Is.True);
+                Assert.That(retryDepthPersisted, Is.True);
+                Assert.That(retryForkPersisted, Is.True);
             });
             retry.Status = ChatRunStatus.Completed;
             retry.PartialContent = "ainda prosa";
-            db.SaveChanges();
+            await db.SaveChangesAsync();
         }
 
         var second = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(second.Result);
         Assert.Multiple(() =>
         {
@@ -4293,14 +6100,15 @@ public class BuiltinToolsTests
         var run = SeedStructuredRun("rs-race", "prosa inválida", "strict");
         var calls = Enumerable.Range(0, 2).Select(_ =>
             new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher)
-                .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default));
+                .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None));
         await Task.WhenAll(calls);
 
-        using var db = NewDb();
+        await using var db = NewDb();
+        var runCount = db.ChatRuns.Count();
         Assert.Multiple(() =>
         {
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
-            Assert.That(db.ChatRuns.Count(), Is.EqualTo(2),
+            Assert.That(runCount, Is.EqualTo(2),
                 "somente a run original + uma retentativa corretiva");
         });
     }
@@ -4312,18 +6120,18 @@ public class BuiltinToolsTests
         var tool = new RunResultBuiltinTool(
             NewDb(), NovaWorktreeService(), _fakeDispatcher);
         await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var retryId = _fakeDispatcher.Enqueued[0];
-        using (var db = NewDb())
+        await using (var db = NewDb())
         {
             var retry = db.ChatRuns.Single(r => r.Id == retryId);
             retry.Status = ChatRunStatus.Completed;
             retry.PartialContent = "retry inválido";
-            db.SaveChanges();
+            await db.SaveChangesAsync();
         }
 
         var res = await tool.ExecuteAsync(
-            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
@@ -4341,7 +6149,7 @@ public class BuiltinToolsTests
         var run = await SeedRunAsync(ChatRunStatus.Completed, content: "texto legado");
         var res = await new RunResultBuiltinTool(
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
-            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), default);
+            .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
         Assert.Multiple(() =>
         {
