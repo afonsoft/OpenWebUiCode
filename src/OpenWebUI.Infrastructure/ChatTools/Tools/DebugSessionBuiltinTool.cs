@@ -70,7 +70,7 @@ public sealed class DebugSessionBuiltinTool(
                 "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
         }
         var sessionName = ReadString(args, "session") ?? "default";
-        if (!Regex.IsMatch(sessionName, "^[A-Za-z0-9._-]{1,64}$"))
+        if (!Regex.IsMatch(sessionName, "^[A-Za-z0-9._-]{1,64}$", RegexOptions.None, RegexDefaults.MatchTimeout))
         {
             return new BuiltinToolResult(
                 "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");

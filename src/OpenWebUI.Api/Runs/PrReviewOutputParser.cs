@@ -33,7 +33,8 @@ internal static class PrReviewOutputParser
 
     private static readonly Regex SingleJsonFence = new(
         "^\\s*```(?:json)?\\s*\\r?\\n(?<json>.*?)\\r?\\n```\\s*$",
-        RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexDefaults.MatchTimeout);
 
     /// <summary>Interpreta o conteúdo terminal ou devolve erro estruturado.</summary>
     public static PrReviewOutputParseResult Parse(string? content)

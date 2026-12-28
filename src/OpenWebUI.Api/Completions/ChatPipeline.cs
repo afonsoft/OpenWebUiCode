@@ -62,7 +62,8 @@ public static partial class ChatPipeline
                 $"Prompt module '{file}' ausente do assembly.");
         using var reader = new StreamReader(stream);
         var text = System.Text.RegularExpressions.Regex
-            .Replace(reader.ReadToEnd(), @"\s+", " ")
+            .Replace(reader.ReadToEnd(), @"\s+", " ",
+                System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout)
             .TrimEnd();
         return text + " ";
     }

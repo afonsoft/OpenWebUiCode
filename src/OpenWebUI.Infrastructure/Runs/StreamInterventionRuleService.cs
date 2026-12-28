@@ -42,7 +42,7 @@ public static class StreamInterventionRuleService
 {
     private static readonly Regex RootDelete = new(
         @"\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*(?:\s+|$))+\s*(?:/|~)(?:\s|$|;|&|\*)",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexDefaults.MatchTimeout);
 
     /// <summary>Avalia arguments completos ou parciais sem executar nada.</summary>
     public static StreamInterventionDecision Evaluate(
@@ -155,7 +155,8 @@ public static class StreamInterventionRuleService
         }
         foreach (Match match in Regex.Matches(args,
             "\"(?:path|file|[^\"]+_path)\"\\s*:\\s*\"([^\"]+)",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            RegexDefaults.MatchTimeout))
         {
             var path = match.Groups[1].Value;
             if (SecretPathGuard.IsSecretPath(path))
