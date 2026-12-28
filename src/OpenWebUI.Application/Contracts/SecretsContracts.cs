@@ -28,14 +28,18 @@ public sealed record SecretUpsertResponse(string Name);
 public sealed record SecretReencryptResult(
     int Levels, int Migrated, int Reencrypted, int Failed);
 
-/// <summary>Evento de auditoria de acesso/injeção do vault — nunca contém nomes/valores.</summary>
+/// <summary>Evento de auditoria do vault — nunca contém valores; eventos server-only podem conter metadata da referência.</summary>
 /// <param name="Id">Identificador do evento.</param>
 /// <param name="UserId">Usuário afetado; null para processo global/manutenção sem usuário.</param>
-/// <param name="Level">Nível resolvido: merged, global, user ou all.</param>
-/// <param name="Action">Ação auditada: inject, resolve ou reencrypt.</param>
+/// <param name="Level">Nível resolvido: merged, global, user, all ou server.</param>
+/// <param name="Action">Ação auditada: inject, resolve, reencrypt, server-resolve ou server-backfill.</param>
 /// <param name="Surface">Superfície de processo ou maintenance.</param>
 /// <param name="Count">Contagem de variáveis injetadas/processadas.</param>
 /// <param name="CreatedAt">Epoch seconds do evento.</param>
+/// <param name="Consumer">Consumer servidor autorizado em eventos server-only.</param>
+/// <param name="SecretRef">Referência metadata-only do secret server-only; nunca o valor.</param>
+/// <param name="Result">Resultado da resolução/backfill server-only.</param>
 public sealed record SecretAccessAuditResponse(
     string Id, string? UserId, string Level, string Action,
-    string? Surface, int Count, long CreatedAt);
+    string? Surface, int Count, long CreatedAt,
+    string? Consumer = null, string? SecretRef = null, string? Result = null);

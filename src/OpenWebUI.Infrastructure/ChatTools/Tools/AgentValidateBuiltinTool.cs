@@ -76,7 +76,8 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
                     + "a suíte auto-detectada do workspace.",
                 new { validated = false, refused = true },
                 Refused: true,
-                RefuseReason: "custom validation command unavailable");
+                RefuseReason: "custom validation command unavailable",
+                ErrorCode: "custom_validation_command_denied");
         }
         var detected = command is null;
         command ??= ProjectValidation.Detect(context.WorkspacePath);
@@ -103,7 +104,8 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
                 return new BuiltinToolResult(
                     $"Comando negado: {assessment.Reason}",
                     new { validated = false, refused = true },
-                    Refused: true, RefuseReason: assessment.Reason);
+                    Refused: true, RefuseReason: assessment.Reason,
+                    ErrorCode: "shell_command_denied");
             }
         }
 

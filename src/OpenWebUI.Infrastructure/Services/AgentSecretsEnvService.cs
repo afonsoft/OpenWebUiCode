@@ -62,6 +62,13 @@ public sealed class AgentSecretsEnvService(
             var action = surface is null || vaultVarCount == 0 ? "resolve" : "inject";
             await TryRecordAuditAsync(
                 userId, "merged", action, surface, vaultVarCount, ct);
+            var omittedServerOnly = entries.Values.Count(UserSecretsService.IsServerOnly);
+            if (omittedServerOnly > 0)
+            {
+                await TryRecordAuditAsync(
+                    userId, "merged", "server-only-omitted", surface,
+                    omittedServerOnly, ct);
+            }
         }
 
         var pat = await github.GetTokenAsync(userId, ct);
@@ -108,6 +115,13 @@ public sealed class AgentSecretsEnvService(
             var action = surface is null || vaultVarCount == 0 ? "resolve" : "inject";
             await TryRecordAuditAsync(
                 null, "global", action, surface, vaultVarCount, ct);
+            var omittedServerOnly = entries.Values.Count(UserSecretsService.IsServerOnly);
+            if (omittedServerOnly > 0)
+            {
+                await TryRecordAuditAsync(
+                    null, "global", "server-only-omitted", surface,
+                    omittedServerOnly, ct);
+            }
         }
 
         if (await github.GetGlobalTokenAsync(ct) is { Length: > 0 } pat)

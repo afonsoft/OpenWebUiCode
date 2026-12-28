@@ -11,6 +11,18 @@ public sealed class RepoContextContributor(RepoContextService repoContext)
     public int Order => 74;
 
     /// <inheritdoc />
+    public string ContributorId => "repo-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ProjectContext;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.External;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
     public PromptCacheTier CacheTier => PromptCacheTier.Dynamic;
 
     /// <inheritdoc />

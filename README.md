@@ -227,6 +227,14 @@ context-tooling design shaped several features below.
   exit code = run status), `POST /api/v1/rpc` (JSON-RPC 2.0) and an ACP
   stdio host (`src/OpenWebUI.Acp`) for editor integration; webhook-triggered
   runs via provider-aware `AutomationHook` with HMAC verification.
+- **Automated pull request review** — provider-aware GitHub `pull_request`
+  automation hooks run read-only review orchestration, publish versioned
+  artifacts and one idempotent PR summary comment; dedicated security review
+  and versioned eval datasets/runner are available as an opt-in layer.
+- **Messaging gateway** — Telegram, Slack and Microsoft Teams channels with
+  signature/JWT validation, mandatory pairing, dedup, thread/conversation
+  replies, control-plane commands (`status`, `stop`/`cancel`, `respond`) and
+  attention notifications; mutable tool approvals stay web-authenticated only.
 - **Durable runs** — persisted run events, checkpoint replay and heartbeat
   ownership: a live run survives an API restart and resumes on drain.
 - **Run steps + usage/cost** — per-agent step feed, last-step wrap-up and
@@ -240,11 +248,12 @@ context-tooling design shaped several features below.
   (`builtin:big_output`) instead of flooding the context window.
 - **Markdown source view** — view/source toggle and copy on assistant
   messages.
-- **Agent secrets env** — key→value secrets (admin-global + per-user
-  overrides) injected into agent process surfaces, with optional per-secret
-  scopes (`shell`, `terminal`, `eval`, `scm`); unscoped legacy secrets keep
-  all scopes for compatibility. Scopes reduce exposure but are not a credential
-  proxy. The GitHub token from the integration is included by default.
+- **Encrypted agent secrets vault** — key→value secrets (admin-global + per-user
+  overrides) encrypted at rest with ASP.NET Core Data Protection and injected
+  into agent process surfaces, with optional per-secret scopes (`shell`,
+  `terminal`, `eval`, `scm`); unscoped legacy secrets keep all scopes for
+  compatibility. Scopes reduce exposure but are not a credential proxy. The
+  GitHub token from the integration is included by default.
 - **Browser visual loop** — Playwright browser tools
   (`browser_navigate`/`browser_observe`/`browser_act`/`browser_screenshot`)
   with local OCR for visual-reasoning loops.
@@ -407,8 +416,10 @@ Full pipeline & tooling map: [docs/en/CI-CD.md](docs/en/CI-CD.md) ·
 - [docs/pt/RECURSOS-AGENTE.md](docs/pt/RECURSOS-AGENTE.md) — detalhes do modo agente (PT-BR)
 - [docs/en/SLASH-COMMANDS.md](docs/en/SLASH-COMMANDS.md) — detailed slash command reference (EN)
 - [docs/pt/COMANDOS-SLASH.md](docs/pt/COMANDOS-SLASH.md) — referência detalhada dos comandos slash (PT-BR)
-- [docs/MIGRACAO-DOTNET.md](docs/MIGRACAO-DOTNET.md) — upstream → .NET parity map
-- [docs/architecture/architecture.md](docs/architecture/architecture.md) — architecture (Mermaid)
+- [docs/en/DOTNET-MIGRATION.md](docs/en/DOTNET-MIGRATION.md) — upstream → .NET parity map (EN) · [pt-BR](docs/pt/MIGRACAO-DOTNET.md)
+- [docs/en/architecture/architecture.md](docs/en/architecture/architecture.md) — architecture (Mermaid, EN) · [pt-BR](docs/pt/architecture/architecture.md)
+- [docs/en/architecture/implementation-status.md](docs/en/architecture/implementation-status.md) — implementation status of the architectural slices (EN) · [pt-BR](docs/pt/architecture/implementation-status.md)
+- [docs/en/runbooks/agentic-observability.md](docs/en/runbooks/agentic-observability.md) — operations runbook for agentic runs (EN) · [pt-BR](docs/pt/runbooks/agentic-observability.md)
 - [docs/analise-fork-alltomatos-opencode.md](docs/analise-fork-alltomatos-opencode.md) — opencode-fork analysis that drove the agent roadmap
 - `.specs/` — in-flight SPECs; `docs/specs/` — delivered SPECs
 - [CHANGELOG.md](CHANGELOG.md)

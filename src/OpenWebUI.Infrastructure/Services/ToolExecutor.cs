@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -9,7 +10,15 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <summary>Resultado detalhado de uma execução de tool.</summary>
 /// <param name="Text">Texto retornado ao modelo (já truncado/higienizado).</param>
 /// <param name="Result">Payload estruturado opcional para renderização no cliente.</param>
-public sealed record ToolExecutionOutcome(string Text, JsonElement? Result = null);
+/// <param name="OutputTruncated">Truncamento comprovado do output; null quando o transporte ainda não informa.</param>
+/// <param name="OriginalOutputChars">Tamanho original em chars quando um corte conhecido foi aplicado.</param>
+/// <param name="CancellationRequested">A execução terminou porque o token da run foi cancelado.</param>
+public sealed record ToolExecutionOutcome(
+    string Text,
+    JsonElement? Result = null,
+    bool? OutputTruncated = null,
+    int? OriginalOutputChars = null,
+    bool CancellationRequested = false);
 
 /// <summary>
 /// Executa tools registradas via HTTP POST server-side (URL nunca exposta
@@ -112,7 +121,7 @@ public class ToolExecutor(
 
         var bare = PermissionRuleset.BuiltinName(functionName);
         return tools.FirstOrDefault(t =>
-            t.Url?.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true
+            t.Url.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase)
             && string.Equals(t.Url[BuiltinToolRegistry.UrlPrefix.Length..], bare,
                 StringComparison.OrdinalIgnoreCase));
     }
@@ -131,11 +140,22 @@ public class ToolExecutor(
     public bool IsSafeInParallel(IReadOnlyList<Tool> tools, string functionName)
     {
         var tool = FindTool(tools, functionName);
-        return tool?.Url?.StartsWith(
-            BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true
+        return tool is not null
+            && tool.Url.StartsWith(
+                BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase)
             && builtins.IsSafeInParallel(
                 tool.Url[BuiltinToolRegistry.UrlPrefix.Length..]);
     }
+
+    /// <summary>Atalho sem contexto built-in (tools do banco/HTTP/MCP apenas).</summary>
+    /// <param name="tools">Tools habilitadas no contexto.</param>
+    /// <param name="functionName">Nome da função pedida.</param>
+    /// <param name="argumentsJson">Argumentos em JSON.</param>
+    /// <param name="ct">Cancelamento.</param>
+    public Task<ToolExecutionOutcome> ExecuteAsync(
+        IReadOnlyList<Tool> tools, string functionName, string argumentsJson,
+        CancellationToken ct) =>
+        ExecuteAsync(tools, functionName, argumentsJson, null, ct);
 
     /// <summary>
     /// Executa a tool pelo nome da função chamada e retorna o texto do
@@ -147,15 +167,6 @@ public class ToolExecutor(
     /// <param name="argumentsJson">Argumentos em JSON.</param>
     /// <param name="builtinContext">Contexto das tools built-in (workspace/dono); null desabilita.</param>
     /// <param name="ct">Cancelamento.</param>
-    /// <summary>Atalho sem contexto built-in (tools do banco/HTTP/MCP apenas).</summary>
-    public Task<ToolExecutionOutcome> ExecuteAsync(
-        IReadOnlyList<Tool> tools, string functionName, string argumentsJson,
-        CancellationToken ct) =>
-        ExecuteAsync(tools, functionName, argumentsJson, null, ct);
-
-    /// <summary>
-    /// Executa a operação principal de forma assíncrona.
-    /// </summary>
     public async Task<ToolExecutionOutcome> ExecuteAsync(
         IReadOnlyList<Tool> tools, string functionName, string argumentsJson,
         BuiltinToolContext? builtinContext = null,
@@ -164,29 +175,92 @@ public class ToolExecutor(
         var tool = FindTool(tools, functionName);
         if (tool is null)
         {
-            return new($"Erro: tool '{functionName}' não está habilitada neste chat.");
+            return new($"Erro: tool '{functionName}' não está habilitada neste chat.",
+                Result: ErrorMetadata("tool_not_found", retryable: false),
+                OutputTruncated: false);
         }
 
+        var useCentralOutputPolicy = toolOutputs is not null && builtinContext is not null;
         if (!string.IsNullOrWhiteSpace(tool.Code))
         {
-            return new(await pythonExecutor.ExecuteAsync(tool, functionName, argumentsJson, ct));
+            var python = await pythonExecutor.ExecuteDetailedCoreAsync(
+                tool, functionName, argumentsJson,
+                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct);
+            return await ApplyTransportOutputPolicyAsync(
+                python.Text, OutcomeErrorMetadata(python), python.OutputTruncated,
+                python.OriginalOutputChars, functionName, builtinContext, ct);
         }
 
         if (McpClientService.ParseVirtualUrl(tool.Url) is { } mcpTarget)
         {
             var server = await mcp.GetServerAsync(mcpTarget.ServerId, ct);
-            return new(server is null
-                ? $"Erro: servidor MCP da tool '{functionName}' não existe mais."
-                : await mcp.CallToolAsync(server, mcpTarget.ToolName, argumentsJson, ct));
+            if (server is null)
+            {
+                return new($"Erro: servidor MCP da tool '{functionName}' não existe mais.",
+                    Result: ErrorMetadata("mcp_server_missing", retryable: false),
+                    OutputTruncated: false);
+            }
+            var mcpOutcome = await mcp.CallToolDetailedCoreAsync(
+                server, mcpTarget.ToolName, argumentsJson,
+                applyLegacyOutputCap: !useCentralOutputPolicy, ct: ct,
+                elicitationBridge: builtinContext?.ElicitationBridge);
+            return await ApplyTransportOutputPolicyAsync(
+                mcpOutcome.Text, OutcomeErrorMetadata(mcpOutcome), mcpOutcome.OutputTruncated,
+                mcpOutcome.OriginalOutputChars, functionName, builtinContext, ct);
         }
 
-        if (tool.Url?.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase) == true)
+        if (tool.Url.StartsWith(BuiltinToolRegistry.UrlPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return await ExecuteBuiltinAsync(
                 tool, functionName, argumentsJson, builtinContext, ct);
         }
 
-        return await PostHttpAsync(tool, functionName, argumentsJson, ct);
+        var httpOutcome = await PostHttpAsync(
+            tool, functionName, argumentsJson, ct,
+            applyLegacyOutputCap: !useCentralOutputPolicy);
+        return await ApplyTransportOutputPolicyAsync(
+            httpOutcome.Text, httpOutcome.Result, httpOutcome.OutputTruncated is true,
+            httpOutcome.OriginalOutputChars, functionName, builtinContext, ct,
+            httpOutcome.CancellationRequested);
+    }
+
+    /// <summary>
+    /// Aplica a política central de output aos transportes quando há dono de
+    /// execução. Sem esse caminho, o texto já chegou com o fallback legado de
+    /// 4000 chars aplicado pelo transporte.
+    /// </summary>
+    private async Task<ToolExecutionOutcome> ApplyTransportOutputPolicyAsync(
+        string text, JsonElement? result, bool outputTruncated,
+        int? originalOutputChars, string functionName,
+        BuiltinToolContext? builtinContext, CancellationToken ct,
+        bool cancellationRequested = false)
+    {
+        if (cancellationRequested || toolOutputs is null || builtinContext is null)
+        {
+            return new(text, result, outputTruncated,
+                outputTruncated ? originalOutputChars : null,
+                CancellationRequested: cancellationRequested);
+        }
+
+        var preBoundChars = text.Length;
+        var bound = await toolOutputs.BoundAsync(
+            text, functionName,
+            new ToolOutputOwnerScope(
+                builtinContext.UserId, builtinContext.ChatId, builtinContext.RunId),
+            ct);
+        if (!bound.Truncated)
+        {
+            return new(text, result, outputTruncated,
+                outputTruncated ? originalOutputChars : null,
+                CancellationRequested: cancellationRequested);
+        }
+
+        return new(
+            bound.Text,
+            WithBoundMetadata(result, bound),
+            OutputTruncated: true,
+            OriginalOutputChars: preBoundChars,
+            CancellationRequested: cancellationRequested);
     }
 
     /// <summary>Caminho built-in: executa via
@@ -199,13 +273,25 @@ public class ToolExecutor(
     {
         if (builtinContext is null)
         {
-            return new($"Erro: tool '{functionName}' requer contexto de execução built-in.");
+            return new($"Erro: tool '{functionName}' requer contexto de execução built-in.",
+                Result: ErrorMetadata("missing_execution_context", retryable: false),
+                OutputTruncated: false);
+        }
+
+        if (!builtins.IsRegistered(tool))
+        {
+            var name = tool.Url[BuiltinToolRegistry.UrlPrefix.Length..];
+            return new($"Tool built-in '{name}' não existe ou está desabilitada.",
+                Result: ErrorMetadata("unknown_builtin_tool", retryable: false),
+                OutputTruncated: false);
         }
 
         var outcome = await builtins.ExecuteAsync(tool, argumentsJson, builtinContext, ct);
         if (outcome is null)
         {
-            return new($"Erro: tool '{functionName}' não é built-in registrada.");
+            return new($"Erro: tool '{functionName}' não é built-in registrada.",
+                Result: ErrorMetadata("unknown_builtin_tool", retryable: false),
+                OutputTruncated: false);
         }
 
         var text = outcome.Refused
@@ -214,18 +300,48 @@ public class ToolExecutor(
         JsonElement? result = outcome.Result is null
             ? null
             : JsonSerializer.SerializeToElement(outcome.Result);
-
-        if (!outcome.Refused
-            && toolOutputs is not null
-            && !AlreadyTruncated(result))
+        if (outcome.ErrorCode is not null)
         {
+            result = WithErrorMetadata(result, outcome.ErrorCode, outcome.ErrorRetryable);
+        }
+
+        var declaredTruncated = AlreadyTruncated(result);
+        var selfBounded = declaredTruncated && !IsPartialResult(result);
+        var metadataOriginalOutputChars = OriginalOutputChars(result);
+        bool? outputTruncated = outcome.Refused ? false : null;
+        int? originalOutputChars = null;
+        if (!outcome.Refused && selfBounded)
+        {
+            outputTruncated = true;
+            originalOutputChars = metadataOriginalOutputChars;
+        }
+        else if (!outcome.Refused && toolOutputs is not null)
+        {
+            var preBoundChars = text.Length;
             var bound = await toolOutputs.BoundAsync(
-                text, functionName, ct);
+                text, functionName,
+                new ToolOutputOwnerScope(
+                    builtinContext.UserId, builtinContext.ChatId, builtinContext.RunId),
+                ct);
+            outputTruncated = bound.Truncated || declaredTruncated;
             if (bound.Truncated)
             {
+                originalOutputChars = preBoundChars;
                 result = WithBoundMetadata(result, bound);
                 text = bound.Text;
             }
+        }
+        else if (!outcome.Refused && declaredTruncated)
+        {
+            outputTruncated = true;
+            originalOutputChars = metadataOriginalOutputChars;
+        }
+
+        if (!outcome.Refused
+            && outputTruncated is true
+            && originalOutputChars is null)
+        {
+            originalOutputChars = metadataOriginalOutputChars;
         }
 
         if (!outcome.Refused && hierarchicalContext is not null)
@@ -238,7 +354,8 @@ public class ToolExecutor(
             }
         }
 
-        return new(text, result);
+        return new(text, result, outputTruncated,
+            outputTruncated is true ? originalOutputChars : null);
     }
 
     /// <summary>Extrai paths conhecidos dos argumentos e resolve instruções
@@ -267,7 +384,7 @@ public class ToolExecutor(
     /// modelo, nunca exceção.</summary>
     private async Task<ToolExecutionOutcome> PostHttpAsync(
         Tool tool, string functionName, string argumentsJson,
-        CancellationToken ct)
+        CancellationToken ct, bool applyLegacyOutputCap = true)
     {
         try
         {
@@ -279,14 +396,76 @@ public class ToolExecutor(
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
-                return new($"Erro: tool '{functionName}' respondeu {(int)response.StatusCode}.");
+                var statusCode = (int)response.StatusCode;
+                var retryable = statusCode == 429 || statusCode >= 500;
+                return new($"Erro: tool '{functionName}' respondeu {statusCode}.",
+                    Result: ErrorMetadata("tool_upstream_error", retryable),
+                    OutputTruncated: false);
             }
-            return new(body.Length > MaxOutputChars ? body[..MaxOutputChars] : body);
+            var truncated = applyLegacyOutputCap && body.Length > MaxOutputChars;
+            return new(
+                truncated ? body[..MaxOutputChars] : body,
+                OutputTruncated: truncated,
+                OriginalOutputChars: truncated ? body.Length : null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return new($"Erro ao executar tool '{functionName}': {ex.Message}");
+            string code;
+            if (ex is not TaskCanceledException)
+            {
+                code = "tool_upstream_error";
+            }
+            else if (ct.IsCancellationRequested)
+            {
+                code = "tool_cancelled";
+            }
+            else
+            {
+                code = "tool_timeout";
+            }
+            var retryable = code is "tool_timeout" or "tool_upstream_error";
+            var cancelled = code is "tool_cancelled";
+            return new(
+                cancelled
+                    ? "Erro: execução cancelada."
+                    : $"Erro ao executar tool '{functionName}': {ex.Message}",
+                Result: ErrorMetadata(code, retryable),
+                OutputTruncated: false,
+                CancellationRequested: cancelled);
         }
+    }
+
+    private static JsonElement? OutcomeErrorMetadata(ToolTextOutcome outcome) =>
+        outcome.ErrorCode is null
+            ? outcome.Result
+            : WithErrorMetadata(outcome.Result, outcome.ErrorCode, outcome.ErrorRetryable);
+
+    private static JsonElement ErrorMetadata(string code, bool retryable) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            errorCode = code,
+            errorRetryable = retryable,
+        });
+
+    private static JsonElement WithErrorMetadata(
+        JsonElement? result, string code, bool retryable)
+    {
+        JsonObject node;
+        if (result is { ValueKind: JsonValueKind.Object } objectResult)
+        {
+            node = JsonObject.Create(objectResult)!;
+        }
+        else
+        {
+            node = new JsonObject();
+            if (result is { } legacy)
+            {
+                node["value"] = JsonNode.Parse(legacy.GetRawText());
+            }
+        }
+        node["errorCode"] = code;
+        node["errorRetryable"] = retryable;
+        return JsonSerializer.SerializeToElement(node);
     }
 
     /// <summary>
@@ -314,20 +493,48 @@ public class ToolExecutor(
             && t.ValueKind == JsonValueKind.True;
     }
 
+    /// <summary>Extrai o tamanho original estruturado somente quando inteiro não negativo.</summary>
+    private static int? OriginalOutputChars(JsonElement? result)
+    {
+        if (result is not { } el || el.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        return el.TryGetProperty("originalOutputChars", out var original)
+            && original.ValueKind == JsonValueKind.Number
+            && original.TryGetInt32(out var chars)
+            && chars >= 0
+                ? chars
+                : null;
+    }
+
+    /// <summary>Result paginado/limitado semanticamente que ainda precisa do bound central de bytes/linhas.</summary>
+    private static bool IsPartialResult(JsonElement? result)
+    {
+        if (result is not { } el || el.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        return el.TryGetProperty("partialResult", out var partial)
+            && partial.ValueKind == JsonValueKind.True;
+    }
+
     /// <summary>
-    /// Mescla os metadados do bound (<c>truncated</c>, <c>outputPath</c>,
+    /// Mescla os metadados do bound (<c>truncated</c>, <c>outputHandle</c>,
     /// <c>totalLines</c>, <c>totalBytes</c>) no Result existente.
     /// </summary>
     private static JsonElement WithBoundMetadata(
         JsonElement? result, ToolOutputService.BoundResult bound)
     {
         var node = result is { } el && el.ValueKind == JsonValueKind.Object
-            ? System.Text.Json.Nodes.JsonObject.Create(el)
-            : new System.Text.Json.Nodes.JsonObject();
+            ? JsonObject.Create(el)
+            : new JsonObject();
         node!["truncated"] = true;
-        if (bound.OutputPath is { } p)
+        if (bound.OutputHandle is { } handle)
         {
-            node["outputPath"] = p;
+            node["outputHandle"] = handle;
         }
 
         node["totalLines"] = bound.TotalLines;

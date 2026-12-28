@@ -18,7 +18,8 @@ internal static class AcpRunRelay
         Func<AcpApprovalAsked, CancellationToken, Task<bool>> approvalAsync,
         string sessionId,
         string runId,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<AcpQuestionAsked, CancellationToken, Task>? questionAsync = null)
     {
         var state = new RelayState();
 
@@ -64,6 +65,21 @@ internal static class AcpRunRelay
                 {
                     state.ApprovalsInFlight.Remove(approval.CallId);
                     state.ApprovalsRequested.Add(approval.CallId);
+                }
+            }
+
+            if (translation.Question is { } question
+                && questionAsync is not null
+                && state.QuestionsInFlight.Add(question.CallId))
+            {
+                try
+                {
+                    await questionAsync(question, ct);
+                }
+                finally
+                {
+                    state.QuestionsInFlight.Remove(question.CallId);
+                    state.QuestionsRequested.Add(question.CallId);
                 }
             }
 
@@ -216,6 +232,42 @@ internal static class AcpRunRelay
                 }
             }
 
+            if (questionAsync is not null
+                && root.TryGetProperty("pendingQuestion", out var pendingQuestionNode)
+                && pendingQuestionNode.ValueKind == JsonValueKind.Object)
+            {
+                var pendingCallId = pendingQuestionNode.TryGetProperty("callId", out var cid)
+                    && cid.ValueKind == JsonValueKind.String
+                    ? cid.GetString()
+                    : null;
+                // Dedup por callId cobre também a degradação (sem record de
+                // pergunta): a nota visível não pode repetir a cada poll.
+                if (pendingCallId is not null
+                    && !state.QuestionsRequested.Contains(pendingCallId)
+                    && !state.QuestionsInFlight.Contains(pendingCallId))
+                {
+                    var questionTranslation = AcpRunTranslator.Translate(
+                        "question_asked", pendingQuestionNode.GetRawText(), sessionId);
+                    if (questionTranslation.Question is null)
+                    {
+                        state.QuestionsInFlight.Add(pendingCallId);
+                        try
+                        {
+                            await ProcessTranslationAsync(questionTranslation);
+                        }
+                        finally
+                        {
+                            state.QuestionsInFlight.Remove(pendingCallId);
+                            state.QuestionsRequested.Add(pendingCallId);
+                        }
+                    }
+                    else
+                    {
+                        await ProcessTranslationAsync(questionTranslation);
+                    }
+                }
+            }
+
             if (root.TryGetProperty("status", out var statusNode)
                 && statusNode.ValueKind == JsonValueKind.String
                 && statusNode.GetString() is "completed" or "stopped" or "failed" or "interrupted")
@@ -253,5 +305,7 @@ internal static class AcpRunRelay
         public HashSet<string> InProgressTools { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ApprovalsInFlight { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ApprovalsRequested { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> QuestionsInFlight { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> QuestionsRequested { get; } = new(StringComparer.Ordinal);
     }
 }

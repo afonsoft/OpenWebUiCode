@@ -6,7 +6,9 @@ namespace OpenWebUI.Api.Runs;
 /// <summary>Finding machine-readable validado do pipeline pr-review.</summary>
 internal sealed record PrReviewFinding(
     string Severity, string Path, int Line, string Lens, string Title,
-    string Evidence, string Impact, string Recommendation, bool Regression);
+    string Evidence, string Impact, string Recommendation, bool Regression,
+    string? Side = null, string? Confidence = null, string? Fingerprint = null,
+    string? Body = null);
 
 /// <summary>Saída machine-readable validada do pipeline pr-review.</summary>
 internal sealed record PrReviewOutput(
@@ -99,7 +101,11 @@ internal static class PrReviewOutputParser
                 }
                 findings.Add(new PrReviewFinding(
                     severity.ToLowerInvariant(), path, line, lens, title,
-                    evidence, impact, recommendation, regressionEl.GetBoolean()));
+                    evidence, impact, recommendation, regressionEl.GetBoolean(),
+                    OptionalString(item, "side", 10),
+                    OptionalString(item, "confidence", 20),
+                    OptionalString(item, "fingerprint", 128),
+                    OptionalString(item, "body", MaxTextFieldChars)));
             }
 
             return new PrReviewOutputParseResult(
@@ -112,6 +118,18 @@ internal static class PrReviewOutputParser
 
         static PrReviewOutputParseResult Fail(string error) =>
             new(false, null, error);
+    }
+
+    /// <summary>Extrai campo inline opcional; tipo/cap inválido vira null para contagem posterior.</summary>
+    private static string? OptionalString(JsonElement obj, string property, int maxChars)
+    {
+        if (!obj.TryGetProperty(property, out var element)
+            || element.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+        var value = element.GetString();
+        return value is { Length: > 0 } && value.Length <= maxChars ? value : null;
     }
 
     /// <summary>Extrai string obrigatória com cap defensivo.</summary>

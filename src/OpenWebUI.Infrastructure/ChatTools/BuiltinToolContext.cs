@@ -1,3 +1,5 @@
+using OpenWebUI.Infrastructure.Services;
+
 namespace OpenWebUI.Infrastructure.ChatTools;
 
 /// <summary>
@@ -20,6 +22,18 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// (SPEC-20261018-references RF-003) — tools <c>ref://</c> só resolvem
 /// aliases presentes aqui; subagent herda o conjunto do chat pai.
 /// </param>
+/// <param name="EditWatcher">Watcher de edições externas no workdir
+/// (SPEC-20261124-devin-parity-batch2 RF-002) — criado por run pelo
+/// executor; o pipeline marca escritas das tools e drena o resto
+/// como nota <c>&lt;user_edits&gt;</c>.</param>
+/// <param name="InvocationId">Identidade canônica da invocação lógica,
+/// presente apenas no snapshot imutável por call — nunca no contexto base da run.</param>
+/// <param name="ProviderCallId">Id original da chamada emitido pelo provider,
+/// preservado só para correlação; não é a identidade canônica da invocação.</param>
+/// <param name="ElicitationBridge">Ponte de elicitation MCP viva apenas em
+/// execuções mediadas por run (SPEC-20261227-mcp-elicitation-bridge RF-001):
+/// construída pelo executor com o gate canônico da run; null em qualquer
+/// outro caller — e então a capacidade elicitation nem é anunciada.</param>
 public sealed record BuiltinToolContext(
     string UserId,
     string? ChatId,
@@ -28,8 +42,7 @@ public sealed record BuiltinToolContext(
     string UploadDir,
     string? Model = null,
     IReadOnlyList<string>? AttachedRefs = null,
-    /// <summary>Watcher de edições externas no workdir
-    /// (SPEC-20261124-devin-parity-batch2 RF-002) — criado por run pelo
-    /// executor; o pipeline marca escritas das tools e drena o resto
-    /// como nota <c>&lt;user_edits&gt;</c>.</summary>
-    WorkspaceEditWatcher? EditWatcher = null);
+    WorkspaceEditWatcher? EditWatcher = null,
+    string? InvocationId = null,
+    string? ProviderCallId = null,
+    IMcpElicitationBridge? ElicitationBridge = null);

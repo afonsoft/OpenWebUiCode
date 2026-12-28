@@ -509,27 +509,22 @@ public sealed class DebugSessionBuiltinTool(
         string action, string sessionName, DebugActionOutcome outcome,
         IReadOnlyCollection<string>? secrets)
     {
-        var payload = new
-        {
-            action,
-            session = sessionName,
-            state = outcome.State,
-            sessionReused = outcome.SessionReused,
-            threadId = outcome.ThreadId,
-            frameId = outcome.FrameId,
-            data = outcome.Data,
-            warning = outcome.Warning,
-            error = SecretScrubber.Scrub(outcome.Error, secrets),
-        };
         var text = outcome.Error is not null
             ? $"debug_session {action}: erro — {SecretScrubber.Scrub(outcome.Error, secrets)}"
             : $"debug_session {action}: {outcome.State}";
+        var truncated = false;
+        int? originalOutputChars = null;
         if (outcome.Data is not null)
         {
             var dataText = JsonSerializer.Serialize(outcome.Data);
             if (dataText.Length > 4_000)
             {
+                // SPEC-20261227-envelope-producers-migration RF-002: o cap
+                // do texto visível ao modelo declara truncamento no payload
+                // — o envelope reporta truncated:true em vez de unknown.
+                originalOutputChars = dataText.Length;
                 dataText = dataText[..4_000] + "…";
+                truncated = true;
             }
             text += "\n" + dataText;
         }
@@ -537,7 +532,24 @@ public sealed class DebugSessionBuiltinTool(
         {
             text += "\n" + outcome.Warning;
         }
-        return new BuiltinToolResult(text, payload, Refused: outcome.Error is not null);
+        var result = new Dictionary<string, object?>
+        {
+            ["action"] = action,
+            ["session"] = sessionName,
+            ["state"] = outcome.State,
+            ["sessionReused"] = outcome.SessionReused,
+            ["threadId"] = outcome.ThreadId,
+            ["frameId"] = outcome.FrameId,
+            ["data"] = outcome.Data,
+            ["warning"] = outcome.Warning,
+            ["error"] = SecretScrubber.Scrub(outcome.Error, secrets),
+            ["truncated"] = truncated,
+        };
+        if (originalOutputChars is not null)
+        {
+            result["originalOutputChars"] = originalOutputChars;
+        }
+        return new BuiltinToolResult(text, result, Refused: outcome.Error is not null);
     }
 
     /// <summary>

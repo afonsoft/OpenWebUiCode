@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using NUnit.Framework;
 using OpenWebUI.Infrastructure.Data;
 
@@ -61,18 +63,108 @@ public class MigrationsTests
     }
 
     [Test]
-    // Covers RF-002: base legada (schema atual sem histórico) é baselinada e dados preservados.
+    public async Task Migrate_BaseLegadaPreMigrations_AplicaMigracoesPosteriores()
+    {
+        const string initialMigration = "20261001211231_InitialSchema";
+        await using (var legacy = CreateContext())
+        {
+            await legacy.Database.GetService<IMigrator>()
+                .MigrateAsync(initialMigration);
+            await legacy.Database.ExecuteSqlRawAsync(
+                "DROP TABLE IF EXISTS \"__EFMigrationsHistory\"");
+        }
+
+        await using var db = CreateContext();
+        await DatabaseMigrator.MigrateAsync(db);
+
+        var pending = await db.Database.GetPendingMigrationsAsync();
+        var hasSecretRef = await ColumnExistsAsync(db, "AutomationHooks", "SecretRef");
+        var hasConsumer = await ColumnExistsAsync(db, "SecretAccessAudits", "Consumer");
+        Assert.Multiple(() =>
+        {
+            Assert.That(pending, Is.Empty);
+            Assert.That(hasSecretRef, Is.True);
+            Assert.That(hasConsumer, Is.True);
+        });
+    }
+
+    private static async Task<bool> ColumnExistsAsync(
+        AppDbContext db, string table, string column)
+    {
+        var connection = db.Database.GetDbConnection();
+        var wasOpen = connection.State == System.Data.ConnectionState.Open;
+        if (!wasOpen)
+        {
+            await connection.OpenAsync();
+        }
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name='{column}'";
+            return Convert.ToInt64(await command.ExecuteScalarAsync()) > 0;
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                await connection.CloseAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task Migrate_RollbackServerOnly_HookMigradoNaoViraWebhookSemAssinatura()
+    {
+        await using (var db = CreateContext())
+        {
+            await DatabaseMigrator.MigrateAsync(db);
+            var user = new Domain.User
+            {
+                Name = "Rollback", Email = "rollback@test.local",
+                PasswordHash = "x", Role = "admin",
+            };
+            var chat = new Domain.Chat { UserId = user.Id, Title = "rollback" };
+            db.Users.Add(user);
+            db.Chats.Add(chat);
+            db.AutomationHooks.Add(new Domain.AutomationHook
+            {
+                UserId = user.Id,
+                ChatId = chat.Id,
+                Name = "signed hook",
+                Secret = null,
+                SecretRef = "HOOK_SIGN_ROLLBACK",
+                CreatedAt = 1,
+            });
+            await db.SaveChangesAsync();
+
+            await db.Database.GetService<IMigrator>()
+                .MigrateAsync("20261221125455_SlackGatewayPairingRevoked");
+        }
+
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT \"Secret\" FROM \"AutomationHooks\" LIMIT 1";
+        var secret = await command.ExecuteScalarAsync() as string;
+        Assert.Multiple(() =>
+        {
+            Assert.That(secret, Is.Not.Null);
+            Assert.That(secret!.Length, Is.GreaterThanOrEqualTo(32));
+        });
+    }
+
+    [Test]
+    // Covers RF-002: base legada pré-migrations é baselinada em InitialSchema, migrada e preservada.
     public async Task Migrate_BancoLegado_FazBaselineSemRecriar()
     {
         await using (var legacy = CreateContext())
         {
-            await legacy.Database.EnsureCreatedAsync();
-            legacy.Users.Add(new Domain.User
-            {
-                Id = "u1", Name = "Legado", Email = "legado@test.local",
-                PasswordHash = "x", Role = "admin",
-            });
-            await legacy.SaveChangesAsync();
+            await legacy.Database.GetService<IMigrator>()
+                .MigrateAsync("20261001211231_InitialSchema");
+            await legacy.Database.ExecuteSqlRawAsync(
+                "DROP TABLE IF EXISTS \"__EFMigrationsHistory\"");
+            await legacy.Database.ExecuteSqlRawAsync(
+                "INSERT INTO \"Users\" (\"Id\",\"Name\",\"Email\",\"PasswordHash\",\"Role\",\"SettingsJson\",\"CreatedAt\",\"UpdatedAt\") VALUES ('u1','Legado','legado@test.local','x','admin','{{}}',1,1)");
         }
 
         await using var db = CreateContext();
@@ -80,11 +172,13 @@ public class MigrationsTests
         await DatabaseMigrator.MigrateAsync(db); // idempotente
 
         var tables = Tables(db);
-        Assert.Multiple(async () =>
+        var userCount = await db.Users.CountAsync();
+        var pending = await db.Database.GetPendingMigrationsAsync();
+        Assert.Multiple(() =>
         {
             Assert.That(tables, Does.Contain("__EFMigrationsHistory"));
-            Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
-            Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
+            Assert.That(userCount, Is.EqualTo(1));
+            Assert.That(pending, Is.Empty);
         });
     }
 }

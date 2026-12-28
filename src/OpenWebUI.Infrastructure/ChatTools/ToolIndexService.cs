@@ -118,7 +118,9 @@ public sealed class ToolIndexService(IConfiguration cfg)
         sb.AppendLine("## Available on demand");
         sb.AppendLine("More tools are deferred to save context — call "
             + "`builtin_tool_search` with a query to load a tool's schema "
-            + "before using it.");
+            + "before using it. If you already know the exact tool, a direct "
+            + "call with valid JSON loads the schema without executing and "
+            + "asks you to reissue the same call.");
         var shown = deferred.Take(MaxIndexLines).ToList();
         foreach (var tool in shown)
         {
