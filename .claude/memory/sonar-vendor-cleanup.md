@@ -11,6 +11,16 @@ O board caiu de 2391 para 98 issues abertas: `src/` 91, `tools/` 5 e
 `Dockerfile` 2. Não repetir o bulk cleanup cegamente; novas issues nesses
 paths devem indicar drift de exclusão ou análise fora do pipeline.
 
+## Triagem de vulnerabilidades concluída — 2026-12-28
+
+As 6 vulnerabilidades restantes foram resolvidas pela API com comentários
+rastreáveis: 4 como **False positive** (`csharpsquid:S5693`, com cap
+client/server de 100MB, e 3 `json:S2068` de labels i18n) e 2 como
+**Accepted** (`csharpsquid:S7039`, trade-off de CSP documentado, e
+`docker:S6471`, `USER root` por decisão de design single-tenant). O board
+ficou com 92 issues abertas, todas `CODE_SMELL`; bugs, vulnerabilidades e
+security hotspots ficaram em zero e o Quality Gate voltou para **OK**.
+
 ## Contexto
 
 O board tem ~2900 issues OPEN. **~2260 (78%) são de `docs/` e `skills/`** —
@@ -52,16 +62,14 @@ done
 ## Resultado esperado histórico
 
 A estimativa original era reduzir o board para as issues de produto. Na
-execução de 2026-12-28 o resultado real foi 98 issues abertas (`src/` 91,
-`tools/` 5, `Dockerfile` 2). Métricas de reliability/security/maintainability
-voltam a refletir o código real.
+execução de 2026-12-28 o resultado real inicial foi 98 issues abertas (`src/`
+91, `tools/` 5, `Dockerfile` 2); depois da triagem de vulnerabilidades no
+mesmo dia restaram 92 `CODE_SMELL`. Métricas de reliability/security/
+maintainability voltam a refletir o código real.
 
 ## Triagem das issues de produto (pós-cleanup)
 
-- **Já resolvido no repo**: S8949 ×2 (RequestAborted), S2699 ×2 (asserts em
-  testes), css:S8776 — PR #427 merged.
-- **Revisão real pendente**: S5693 (ChatView.razor:1818 — form sem CSRF?),
-  S7039 (Program.cs:333 — CSP incompleta).
-- **FP/won't-fix provável**: S6506 no workflow (o `--proto-redir =https` já
-  existe — FP do scanner), S7044/S2068/S5332/S6471/S2245 em contextos
-  controlados.
+- **Vulnerabilidades**: triagem concluída em 2026-12-28; não reabrir sem
+  evidência nova de regressão ou mudança de design.
+- **Restante**: 92 `CODE_SMELL` de produto/ferramentas. Tratar por grupos
+  pequenos e mecânicos, sem bulk cego e com testes focados.
