@@ -277,7 +277,7 @@ public sealed class RunWorkflowBuiltinTool(
             using var s = scopes.CreateScope();
             await s.ServiceProvider.GetRequiredService<DevPipelineService>()
                 .RunAsync(state.Id);
-        });
+        }, CancellationToken.None);
 
         var link = $"/c/{state.ChildChatId}";
         return new BuiltinToolResult(

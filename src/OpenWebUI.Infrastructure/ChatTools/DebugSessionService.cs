@@ -42,7 +42,7 @@ public sealed class DebugSessionService : IAsyncDisposable
     {
         _requestTimeout = requestTimeout ?? DefaultRequestTimeout;
         _maxSessions = Math.Max(1, maxSessions);
-        _cleanupLoop = Task.Run(CleanupLoopAsync);
+        _cleanupLoop = Task.Run(CleanupLoopAsync, _cleanupCts.Token);
     }
 
     /// <summary>

@@ -181,7 +181,7 @@ public sealed class DevPipelineBuiltinTool(
             using var s = scopes.CreateScope();
             await s.ServiceProvider.GetRequiredService<DevPipelineService>()
                 .RunAsync(state.Id);
-        });
+        }, CancellationToken.None);
 
         var link = $"/c/{state.ChildChatId}";
         return new BuiltinToolResult(
@@ -265,7 +265,7 @@ public sealed class DevPipelineBuiltinTool(
             using var s = scopes.CreateScope();
             await s.ServiceProvider.GetRequiredService<DevPipelineService>()
                 .RunAsync(state.Id);
-        });
+        }, CancellationToken.None);
         return new BuiltinToolResult(
             $"Pipeline {id} re-disparada a partir da fase '{state.Phase}'.",
             new { pipelineId = id, resumed = true, state.Phase });
@@ -308,7 +308,7 @@ public sealed class DevPipelineBuiltinTool(
             using var s = scopes.CreateScope();
             await s.ServiceProvider.GetRequiredService<DevPipelineService>()
                 .RunAsync(id);
-        });
+        }, CancellationToken.None);
         return new BuiltinToolResult(
             $"Gate '{gate}' da pipeline {id} respondido "
                 + $"({(approved ? "approved" : "rejected")}) — workflow "

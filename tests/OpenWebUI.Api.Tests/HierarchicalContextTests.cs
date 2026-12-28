@@ -117,6 +117,17 @@ public class HierarchicalContextTests
     }
 
     [Test]
+    public async Task BuildInjection_SemArquivosDeInstrucao_RetornaNull()
+    {
+        WriteWorkspaceFile("src/api/Foo.cs", "class Foo {}");
+        var svc = new HierarchicalContextService();
+
+        var injection = await svc.BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
+
+        Assert.That(injection, Is.Null);
+    }
+
+    [Test]
     public async Task BuildInjection_RegraPathScopedCasaSomentePathCorrespondente()
     {
         WriteWorkspaceFile(".claude/rules/dotnet.md",
