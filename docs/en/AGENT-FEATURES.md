@@ -1,5 +1,7 @@
 # Agent features — detailed guide
 
+> 🇧🇷 [Versão em português](../pt/RECURSOS-AGENTE.md)
+
 Everything below is an **additive layer** on top of upstream parity: no core
 gateway/route was restructured. Each item lists the surface (tool/endpoint/UI),
 the behavior, and where it shows on screen.
@@ -26,10 +28,39 @@ Recent hardening focused on the inner coding loop rather than adding more tools:
 - **Persistent eval kernel** — the eval kernel keeps a supervised Python process across
   calls, captures stdout/stderr through an NDJSON protocol, snapshots child processes for
   cleanup and records best-effort cleanup failures instead of silently swallowing them.
+- **Scoped event monitor** — `event_monitor` (feature flag `EventMonitor:Enabled`, off by
+  default) observes a shell command's stdout lines as bounded structured observations: each
+  monitor has an owner (run/chat/user), a deadline with a 10-minute hard ceiling, memory caps
+  (event/buffer/total) with an explicit drop marker, and dies automatically when the run ends.
+  Content is untrusted — scrubbed like shell output and never interpreted as instructions.
+  Exec-tier with the same risk classification as `shell_exec`, inheriting the same
+  pre-execution policies (git secret-file guard and protected branches). With the sandbox
+  enabled, start is refused fail-closed: monitors are long-lived host processes without
+  streaming confinement, so they require explicit exclusion in `Sandbox:ExcludedTools`
+  (operator-acknowledged host execution). WebSocket sources remain out of scope.
 - **Deterministic stream correction** — malformed or partial patch/tool text can be
   corrected during streaming without waiting for a failed post-processing pass.
+- **Deferred tools with bounded reissue** — when the `BuiltinTools:Deferred` index is
+  active, a direct call to a still-deferred tool neither executes nor asks for approval.
+  If the arguments are valid JSON, the runtime loads the already permitted schema into
+  the run and returns `tool_result.result` with `retryToolCall=true`/`schemaLoaded=true`
+  so the model reissues the same call; the reissued call follows the normal pipeline.
+  Schema-invalid arguments return `validationError=true` without executing, and malformed
+  JSON remains fail-closed through the existing correction path.
 - **Hashline-anchored editing** — file edits can anchor against stable line hashes and
   snapshots, reducing destructive patch application when surrounding content drifted.
+- **Additive tool-result envelope** — `tool_result.result` in detached runs carries a
+  versioned `runtime` object with correlated `invocationId`, minimal status, execution
+  time and output counters. `output.truncated` is tri-state (`null` means unknown, never
+  false), and no output/argument content is copied into this telemetry. The
+  `agentRuntime.unifiedEnvelope` flag allows rollback without a deploy.
+- **Run-level structured output** — the internal enqueue-run endpoint accepts optional
+  `outputSchema`/`schemaMode`; valid answers emit terminal-adjacent `structured_output`,
+  invalid best-effort answers emit `structured_output_error`, and `strict` mode performs
+  at most one silent non-tool correction. Compatible schemas now negotiate documented
+  provider-native schema/object controls when available, while local validation remains
+  authoritative and unsupported/incompatible cases degrade honestly to `local_fallback`;
+  see [ADE/Harness](ADE-HARNESS.md#24-run-level-structured-output).
 - **Token optimization** — RTK rewrites supported `shell_exec` commands after the
   approval/risk gate, and Caveman compresses large foreground/background shell output
   with a recoverable CCR handle. Admin → Configurações → Features has master, RTK and
@@ -57,16 +88,51 @@ Spawns a child **chat** plus a server-side **run**.
   "wait": false,              // false → returns { childRunId, childChatId } now
   "repo": "owner/other-repo", // optional — bind the child to another repo
   "persona": "reviewer",      // optional — a workspace Skill used as system prompt
-  "auto_merge": false         // optional — merge the child worktree when done
+  "model": "m/fast",           // optional — model for this dispatch only
+  "effort": "high",            // optional — low|medium|high|xhigh|max
+  "merge": false               // optional — merge the child worktree when done
 }
 ```
 
 - `wait:false` → async: the child run is collected later with `builtin:run_result`.
+- Direct `model` wins over parent inheritance and a declarative agent's
+  non-locked `model` only for the new run. Plain refs and syntactically
+  valid composite refs (`fusion:`, `chain:`, `adaptive:`) are accepted;
+  whitespace/control, `role:` and refs longer than 256 chars fail before
+  any chat/run is created.
+- `effort` is case-normalized and becomes `model#effort` only when model
+  metadata of an active owner/public entry accessible to the user —
+  including aliases — declares that capability. It is rejected on composite
+  refs, conflicts with a different existing `#variant`, and does not apply to
+  `agent:"ext:*"`.
+- Overrides also apply to `resume_chat_id` and persistent-sidekick
+  continuation. The child run records `delegationOverrides` additively in
+  `MetaJson`; budget/tier, access and variant resolution remain enforced
+  by the existing executor. Cost/tier for `model#variant` or alias refs
+  resolves the base model metadata. Composite refs conservatively use the
+  highest input rate and highest output rate found among their leaves,
+  independently, until usage records the effective leaf per step, and every
+  leaf passes the inherited tier limit before provider execution.
 - Depth is capped at **3** (`MaxDepth`), walked up the `ParentRunId` chain.
 - The child inherits the parent's repo/branch but gets its **own chat-scoped
   worktree** (`workspaces/{user}/worktrees/{owner}__{repo}/{childChatId}`,
   materialized lazily) — parallel workers never write to the same checkout.
 - The child inherits the parent's **per-chat repo binding** unless `repo` overrides.
+
+### Formal isolation/inheritance matrix
+
+`delegate_task` consumes one central immutable matrix and writes only
+structural metadata to `ChatRun.MetaJson.subagentIsolation` — never prompts,
+transcripts, free-form arguments, commands, URLs, tool output, or secrets.
+
+| Profile | Context | Tools/workspace/runtime | Recursion/state |
+| --- | --- | --- | --- |
+| `fresh` | explicit prompt/context only | intersection of parent tools and the agent allowlist; child workspace/worktree; same server-side runtime and owner secret scope | may delegate within depth ceiling 3 |
+| `fork` | filtered parent transcript, without tool output or ephemeral notes | same restrictive tool, workspace, runtime, and secret inheritance | cannot create another fork |
+| `fork-background` | same as `fork` | same as `fork`, plus background execution constraints | cannot create another fork; `wait=false` by default |
+| `persistent` | stable identity/memory scoped only to the parent/team | same restrictive inheritance in a resumable child run | reuses the sidekick by `sidekick_id`, with no global memory |
+| `external` | explicit serialized context only | external CLI uses the workdir as cwd, with no additional OS sandbox in this slice; no internal tools or hidden transcript inheritance | runs outside the child-run model/cost ledger |
+| `team` | explicit roster/inbox/task overlay | uses the underlying spawn policy | does not share transcripts implicitly |
 
 ![delegate_task spawning two parallel children](../screenshots/delegate-parallel.png)
 
@@ -85,6 +151,32 @@ message to the **parent** chat — `Subtarefa concluída (completed): … — ru
 sees the outcome in-context.
 
 ![completion markers in the parent](../screenshots/parent-notify.png)
+
+### Subagent lifecycle control
+
+`builtin:subagent_manage` is the normalized control plane for already
+delegated child runs. It does not create new subagents; it operates only on
+existing runs that are direct/transitive descendants of the calling run or
+explicit members of the same team.
+
+- Operations: `list`, `status`, `message`, `cancel`, and `resume`.
+- `list`/`status` are bounded structural reads (at most 50 entries) and use a
+  narrow read-only gate; they never return prompts, transcripts, arguments,
+  commands, URLs, or partial/full run results.
+- `message` delivers input through `ChatRunSteer` for active runs (`steer`
+  when running, `queue` when queued/paused) or a bounded durable message for
+  interrupted runs; terminal runs receive no message and results never echo
+  the submitted content.
+- `cancel` reuses canonical stop semantics; `resume` reuses the canonical
+  pause/resume state machine and does not resurrect terminal runs.
+- Mutations follow the normal approval pipeline and do not alter the child's
+  tools, permissions, model, isolation, scope, or team composition.
+- When a parent run finishes as `failed` or `stopped`, the dispatcher parks
+  direct active children as `paused` with durable actor/reason state. Normal
+  completion does not park intentionally detached background children created
+  through `delegate_task(wait:false)`.
+- `subagent_lifecycle` telemetry is additive and structural: operation,
+  outcome, stable ids, actor, and reason — never message content or tool output.
 
 ## 3. Review before merge (worktree pipeline)
 
@@ -172,9 +264,9 @@ the owning chat.
   `paths:` frontmatter are no longer loaded eagerly; they are injected only
   when a workspace tool touches a matching path.
 - Nested `AGENTS.md`/`CLAUDE.md` files are discovered lazily in ancestor
-  directories of the touched path, from the outermost to the innermost
-  directory. The workspace root is not repeated because it is already in the
-  static prompt.
+  directories of the touched path, nearest-first: the innermost directory
+  appears before outer ancestors. The workspace root is not repeated because
+  it is already in the static prompt.
 - Supported frontmatter forms are a simple YAML list or inline comma list:
 
   ```markdown
@@ -194,8 +286,13 @@ the owning chat.
 - The lazy injector reads `path`/`paths` arguments and file paths embedded in
   `apply_patch` patches. Pseudo-paths (`history://`, `ref://`), traversal and
   paths outside the workspace are ignored; symlinks are not followed as
-  instruction files. Each instruction file is injected at most once per run,
-  with a 4 KiB per-file cap and 8 KiB per tool-output cap.
+  instruction files. Each instruction file is injected at most once per run.
+  The per-file read cap defaults to 4 KiB and the aggregate tool-output budget
+  to 8 KiB; they are tunable through `prompt_budget:instruction_file_max_chars`
+  (`512..32768`) and `prompt_budget:lazy_instruction_chars` (`1024..65536`).
+  Candidate blocks are allocated by the same central prompt budgeter as system
+  prompt sections, including blank-line separator accounting, deterministic
+  truncation/omission, and content-free allocation metadata.
 - v1 does not scan nested rules directories and does not implement full YAML,
   negated globs, imports or permission changes. The injected content is repo
   text for model guidance only — it is never executed.
@@ -229,6 +326,233 @@ and 5,000 characters for the whole block; truncated skills can be reloaded
 explicitly with `builtin:skill`. Skill text is never executed. Bodies pasted
 manually through the composer `!skill` trigger are outside v1 because they have
 no reliable provenance after becoming ordinary user text.
+
+### 8.1 Prompt-budget enforcement
+
+The system-prompt composer enforces one deterministic, model-aware character
+budget before sending the prompt to a provider. The hard model window is
+resolved through the context-window coordinator, and the system-prompt budget
+is capped both by the configured window share and by the residual window after
+tool-schema, media, output, safety-margin, and conversation reserves. Figures
+remain deterministic estimates based on the repository's ceiling of characters
+divided by four; provider-exact tokenizers and image pricing are not invented.
+
+Runtime config keys:
+
+| Key | Default | Meaning |
+| --- | ---: | --- |
+| `prompt_budget:enabled` | `true` | `false` restores non-enforcing composition while keeping shadow diagnostics |
+| `prompt_budget:max_share_percent` | `25` | maximum percentage of the model window assignable to the system prompt, clamped to `5..75` |
+| `prompt_budget:conversation_reserve_tokens` | `4096` | history/conversation reserve protected from system-prompt growth, clamped to `1024..32768` |
+| `prompt_budget:media_reserve_tokens` | `4096` | minimum media-reserve floor used when file/image attachments are present, clamped to `0..32768` |
+
+When attachments are present, media pressure is the larger of that configured
+floor and a deterministic structural estimate. Inline images contribute their
+base64-decoded byte estimate, distinct file ids contribute persisted file-size
+metadata, missing file records use the existing content-length fallback, and
+bytes convert to tokens as `ceil(bytes / 3)`. Request-level file ids are
+counted as owned by the last user message only for this measurement. File
+metadata is measured only when the file belongs to the requesting user; an
+unowned id follows the same missing-record fallback as an unknown id, so it
+cannot act as a cross-user existence or size oracle. Setting
+the floor to zero disables the floor but not measured pressure. This remains a
+conservative deterministic estimate, not provider-exact image/document
+pricing, and measurement never copies attachment bytes, file text, filenames,
+or binary payloads into diagnostics.
+
+Allocation decisions are materialized without reordering cache tiers: static
+sections remain the cacheable prefix and dynamic sections remain the suffix.
+When every section fits, composition is byte-identical to the previous merge.
+Optional sections can be omitted, tail/middle-truncated, or degraded to an
+aligned compact catalog. Autoinvoked/model-attached skills degrade to
+name/description catalog lines, and learned instincts degrade to compact
+domain/trigger lines; fallback content itself is never copied into telemetry.
+Mandatory or `NeverEvict` sections are never partially removed. If they exceed
+the effective budget, composition fails closed with the typed
+`prompt_budget_mandatory_overflow` error instead of sending partial safety
+instructions.
+
+Workspace instruction files are loaded only inside an explicitly bound
+repository. Within the same priority, scarce budget is allocated in trust
+order: system/runtime, admin/org, user, trusted workspace, untrusted
+workspace, then external/tool content; this allocation precedence does not
+reorder the emitted prompt. Eager workspace instructions keep deterministic
+source order, are capped at 16 KiB per file and 48 KiB in aggregate, and each
+file becomes its own budget section so the central allocator can truncate or
+omit files independently. Rules with `paths:` frontmatter remain outside this
+eager channel and are injected lazily only when matching tool/file context.
+
+Dynamic sections are also deduplicated by exact canonical content before
+budget allocation: line endings are normalized to `LF` and leading/trailing
+whitespace is trimmed, while comparison remains ordinal and case-sensitive and
+preserves internal whitespace and punctuation. Dedupe can apply even when the
+budget is ample. The survivor follows deterministic allocation precedence;
+mandatory/`NeverEvict` copies always survive, optional losers receive zero
+allocation with the structural reason `DuplicateContext`, and emitted prompt
+order is otherwise unchanged. Static sections, request attachments, and
+provider conversation history are outside this slice; there is no fuzzy,
+semantic, embedding-based, or approximate matching.
+
+The first request-supplied system message is treated as a budgeted dynamic
+user instruction and can be truncated when necessary. Additional request
+system messages keep the existing merge behavior. Allocation output contains
+only ids, structural metadata, counts, decision/reason codes, and lowercase
+SHA-256 hashes. It never copies prompt text, user text, file contents,
+commands, arguments, URLs, secrets, or provider payloads into metadata, logs,
+or exceptions.
+
+### 8.2 Prompt manifest and provider-cache telemetry
+
+Each chat run that composes a prompt records an additive internal
+`prompt_manifest` run event. The versioned payload (`version=2`) contains the
+budget status/counts, whether enforcement was active, numeric model-aware
+budget inputs (context window, model-window-known flag, tool/media/output,
+safety-margin, conversation reserves, and maximum share), per-section
+contributor id, priority, trust, cache tier, original/allocated character
+counts, deterministic token estimate, SHA-256 hash, allocation decision/reason,
+and truncation reason when applicable. Aggregate
+system data contains stable-prefix and dynamic-suffix character counts and
+hashes, total composed-system characters, deterministic estimated tokens, and
+the estimator label `chars_div_4_ceiling`. This aggregate covers the system
+blocks returned by the enrichment/composition seam; runtime-only context notes
+or resume reconstruction applied later by the executor are outside this slice.
+
+Token counts in this manifest are **estimates only**: they use the repository's
+existing ceiling of characters divided by four, not provider-specific exact
+tokenization. Manifest events never contain prompt text, user text, file
+contents, commands, arguments, URLs, secrets, provider payloads, or binary
+media — only structural metadata, counts, and hashes.
+
+Each completed provider step also records an additive internal
+`prompt_cache_telemetry` run event. When the provider reports cache usage,
+`cacheReadInputTokens` and/or `cacheCreationInputTokens` are copied exactly and
+the outcome is `reported`. When usage or cache fields are absent, those fields
+remain null and the outcome is `unknown`; zero is never fabricated.
+
+These events are durable run telemetry for the enforced composition. They are
+not public artifacts or UI diagnostics in this slice, and cache telemetry does
+not coordinate context windows, tool schemas, history, media, compaction, or
+output reserve.
+
+
+### 8.3 Context-window coordinator and compaction pressure
+
+Compaction decisions now use a central deterministic context-window plan. The
+effective history budget is estimated as:
+
+`model context window − system prompt − tool schemas − media − output reserve − safety margin`
+
+The hard window is resolved per active model from `context_window:{model}:tokens`,
+then `context_window:default_tokens`, and finally the conservative fallback of
+`128,000` tokens. Values are clamped to `32,000..1,000,000`; unknown models are
+marked internally with `modelWindowKnown=false`. `context_window:safety_margin_percent`
+defaults to `8` and is clamped to `0..25`. An explicit valid `max_tokens` becomes
+the output reserve (clamped to `512..64,000`); otherwise the reserve defaults to
+`4,096` tokens. Before exact composition/tool measurements exist, compatibility
+reserves are `8,192` tokens for the system prompt and `4,096` for tool schemas.
+
+The coordinator can only lower the legacy compaction token threshold; it never
+raises an admin/model override. The existing three-tier compaction pipeline,
+summarizer, spawn/apply/hard-wait behavior, progressive overflow tail scaling,
+and `<context_usage>` mechanism remain intact. `<context_usage>` now displays
+the effective budget and resolves the active fallback model rather than a
+composite `chain:`/`fusion:`/`adaptive:` reference.
+
+`compaction_spawned` events keep the existing `trigger` (`tokens` or
+`attachments`) and add numeric pressure metadata: effective budget, context
+window, reserve estimates, `modelWindowKnown`, and deterministic
+`pressureCauses` (`history`, `system_prompt`, `tool_schema`, `media`,
+`attachments`). Attachment pressure still uses the existing byte trigger; media
+tokens are deterministic estimates derived from byte counts. No prompt text,
+user text, tool schemas/arguments/results, file contents, URLs, secrets,
+provider payloads, or binary media are copied into telemetry.
+
+`extend_context` still skips one emergency compaction only after the model
+explicitly requests it, but the skip is capped by the active model's hard
+history allowance: `context window − system prompt − tool schemas − media − output reserve`.
+Unlike the normal effective budget, this emergency allowance does not subtract
+the safety margin, so the explicit skip may consume the safety band but must
+not exceed the estimated model window. At or above that cap the grant is not
+consumed and normal compaction proceeds.
+
+All token figures in this coordination path are deterministic estimates using
+the repository's existing character-based estimator, not provider-exact
+tokenization or exact image pricing. This slice does not add public UI
+diagnostics, provider capability profiles, or a provider model-window catalog;
+unknown models therefore remain conservative. Prompt-budget enforcement is
+covered separately in section 8.1.
+
+### 8.4 Model execution profiles and cache mode
+
+`ModelExecutionProfileResolver` now provides one typed execution-profile seam
+for provider/model facts. Serialized boundary values are kebab-case strings:
+`promptCacheMode` is `unknown`, `disabled`, `client-controlled`, or
+`provider-managed`; `structuredOutput` is `unsupported`,
+`provider-native-json-schema`, `provider-native-json-object`, or
+`local-validation-only`; `reasoningEfforts` uses `none`, `low`, `medium`,
+`high`, `xhigh`, and `max`. Nullable context/output limits stay null when
+unknown; zero is never fabricated. Structured-output mode now drives conservative
+provider-native negotiation, with local validation as the final validator.
+Reasoning effort is now normalized behaviorally through this profile.
+
+Operator overrides live in kv `models:execution-profiles` and may be partial.
+Keys support exact `{provider}:{modelId}`, exact bare `modelId`, and glob rules
+such as `anthropic:claude-sonnet-4*`; more specific/longer matches win. A
+prefix before `:` is treated as the provider qualifier only when it matches the
+resolved provider, so bare ids that themselves contain `:` (for example
+`llama3.1:8b`) can still be keyed exactly. Precedence is override → provider-reported capability strings already available
+in process → curated embedded catalog → conservative inference → unknown.
+Invalid enum values do not become authoritative for that field, and resolution
+performs no network probes.
+
+Example:
+
+```json
+{
+  "anthropic:claude-sonnet-4*": {
+    "promptCacheMode": "client-controlled",
+    "reasoningEfforts": ["low", "medium", "high"],
+    "structuredOutput": "local-validation-only"
+  },
+  "openai:*": {
+    "promptCacheMode": "provider-managed"
+  }
+}
+```
+
+For cache behavior, `client-controlled`
+allows existing Anthropic ephemeral cache markers; `provider-managed` and
+`disabled` forbid them. When the mode is `unknown`, the legacy migration
+heuristic remains: Anthropic-compatible URLs containing `omniroute` suppress
+markers, and the existing OpenAI/OmniRoute warming rule suppresses warming.
+Thus an OmniRoute deployment that requires client markers
+can opt in explicitly, while a non-OmniRoute gateway that manages caching itself
+can opt out. `model#variant` profile lookup uses the base model id. When the
+legacy heuristic is used the provider emits only structured debug metadata such
+as base model and provenance, never URLs with credentials, API keys, prompts,
+payloads, or secrets.
+
+Canonical `reasoning_effort` values are `none`, `low`, `medium`, `high`,
+`xhigh`, and `max`. Before provider serialization the gateway resolves the base
+model profile, removes invalid/unknown/unsupported controls instead of passing
+raw strings through, and degrades an unsupported positive effort to the nearest
+lower supported level. Set kv `models:reasoning-exact-only` to `true` to omit
+unsupported values instead of degrading them. Degradation/omission emits only
+safe structured debug metadata (provider, base model, canonical requested and
+effective levels, provenance, and reason).
+
+Provider serializers map the effective level to the existing native control:
+OpenAI-compatible payloads keep normalized `reasoning_effort`; Anthropic uses
+`thinking.budget_tokens`; Gemini generateContent uses
+`thinkingConfig.thinkingBudget`; Gemini Interactions uses `thinking_level` (or
+`thinking_budget=0` for `none`); native Ollama uses the `think` boolean. The
+gateway baseline budget mapping is low 1024, medium 2048, high 4096, xhigh
+8192, and max 16384 tokens, after which existing provider clamps/caps apply.
+When both canonical effort and a native `thinking_budget`/`thinking_level`/`think`
+control are present, normalized effort wins so the wire has one unambiguous control.
+Legacy custom `compatibility.reasoningField` keys other than
+`reasoning_effort` remain provider-specific passthroughs and are not
+reinterpreted by this baseline.
 
 ## 9. Data retention
 
@@ -335,6 +659,26 @@ or typed directly:
 - Every transition publishes a stream phase (`fusion`/`adaptive`/`chain`)
   visible over SSE and the polling fallback; `r:{run}:adaptive.active`
   records the winning position.
+- Fallback decisions use the typed routing taxonomy: transport failures,
+  timeouts, HTTP 408/409/425/429, 5xx/overload, interrupted streams,
+  context overflow and provider quota exhaustion are fallback-eligible
+  after the per-candidate retry budget; authentication/permission,
+  invalid request/schema/model and malformed provider responses are
+  terminal. HTTP 400/401/403/404/422 do **not** burn the remaining
+  candidates.
+- Each candidate receives the existing fresh provider retry/timeout
+  budget; there is no per-model timeout override. The cost ceiling remains
+  the existing budget-tier gate and the quality floor is the declared
+  candidate order — no invented provider price or quality score.
+- Candidate starts, advances, exhaustion and terminal rejections also emit
+  additive durable/SSE `routing_decision` events. Their metadata is only
+  structural (kind/action/candidate positions/failure class/retryability/
+  retry and timeout limits); they never copy provider bodies, exception
+  messages, prompts, content, tool arguments, commands, URLs or secrets.
+- When fallback advances, the next attempt is prepared and serialized for
+  the active candidate: context budgeting/compaction, reasoning
+  normalization and structured-output negotiation are resolved again for
+  that model instead of reusing the failed candidate's profile.
 
 ## 14. Agent personas
 
@@ -372,12 +716,44 @@ or typed directly:
 
 ## 17. Run durability, resilience & throughput
 
-- **Durable run events** — run events are persisted; **checkpoint replay**
-  rebuilds stream state and **heartbeat ownership** lets a restarted API
-  adopt orphan runs instead of abandoning them (`run-recovery`).
+- **Pre-execution tool resume** — the durable `tool_execution_started`
+  boundary separates a merely dispatched tool call from real execution. After
+  a restart, complete calls that never crossed that boundary return through
+  the central gate flow and execute before the next provider round; calls
+  already started, truncated, legacy/incomplete or ambiguous still receive
+  the safe `interrupted` fallback and are never re-executed. Owner-facing
+  gates also write a durable `approval_gate_opened` fact before the prompt:
+  active-run polling and the decision endpoint can rehydrate the pending
+  approval/question after process memory is lost, and a recovered worker
+  attaches to the same gate instead of conflicting. Normal approval cards
+  persist no argument preview; question cards keep only the bounded prompt
+  payload required to render them.
+- **Answer-bearing gate recovery** — with a complete durable gate fact,
+  `ask_user` and `plan_exit` can resume safely. An approved `ask_user`
+  decision reproduces the owner's answer as the single tool result; a denial
+  follows the normal refusal output; a missing decision asks/attaches again.
+  `plan_exit` reuses valid structural artifact metadata and never rewrites
+  the plan file during recovery. Only question gates persist the owner's
+  `message` in `approval_decision` (maximum 2 KB, passed through durable-event
+  scrubbing); ordinary approvals remain structural-only. Missing, corrupt,
+  legacy or artifact-invalid gate facts keep the conservative `interrupted`
+  fallback. All other metadata is limited to structural ids, tool names,
+  paths and flags — never raw arguments, plan content, commands, URLs,
+  outputs or secrets.
 - **Provider resilience** — retry with backoff on transient failures,
   automatic continuation on `finish_reason=length`, and context-overflow
-  recovery (shrink-and-retry) inside the run pipeline.
+  recovery (shrink-and-retry) inside the run pipeline. The consecutive
+  continuation cap is configurable through
+  `AgentLoop__MaxLengthContinuations` (default `3`; `0` disables it; values
+  are clamped to `0..10`; a missing/invalid value falls back to the default).
+  Every decision writes a durable
+  `output_truncation_continued` or `output_truncation_exhausted` event with
+  metadata only (`round`, `continuation`, `maxContinuations`, `finishReason`,
+  `contentChars`) — never model content, tool arguments or secrets.
+  If `finish_reason=length` cuts a tool call's `arguments`, the pipeline does
+  not close or execute that potentially partial JSON: the interceptor emits a
+  bounded corrective veto (`output_truncated_tool_call`) so the model reissues
+  the complete call; already-valid arguments keep the normal flow.
 - **Parallel tool calls** — tools flagged `SafeInParallel` execute
   concurrently within one provider round; unsafe tools still run serially.
 - **Per-agent steps + usage/cost** — runs expose a per-agent step feed, a
@@ -453,6 +829,9 @@ or typed directly:
   audit trail for one run to its owner or an admin: run metadata plus persisted
   events ordered by sequence. It does not capture new content; it returns the
   existing event payloads, which are already secret-scrubbed when persisted.
+  When an admin audits another user's run, the answer-bearing `message` field
+  of `approval_decision` is exported as `[REDACTED_SECRET]`; the run owner
+  keeps their own answer.
 - v1 does not export logs through OTel and does not ship backend-specific
   dashboards or alerts. OTLP/gRPC is the supported exporter path; collectors
   can forward to Jaeger, Tempo, Prometheus or another vendor-specific backend.
@@ -475,6 +854,16 @@ or typed directly:
   secrets API. Legacy/unscoped secrets keep the compatible default of all
   scopes. Scope filtering reduces env exposure by surface, but it is not a
   credential proxy: a process that receives a secret can still misuse it.
+  The internal `server` scope is reserved for credentials managed by the
+  server itself (gateway bot tokens/client secrets and automation-hook
+  signing secrets). User-controlled writes that declare the `server` scope
+  are rejected by the public secrets API, and writes cannot convert an
+  existing server-only entry to a process scope; omitting scopes preserves
+  its server classification. Server-only entries are never
+  injected into shell, terminal, eval, SCM, browser or model payloads, and
+  can be resolved only through the
+  allowlisted server-side broker. Broker attempts are audited with consumer,
+  reference, timestamp and result metadata — never the secret value.
   The persistent eval kernel restarts when its effective secret environment
   changes, discarding in-memory Python state rather than retaining a secret
   removed from the `eval` scope. Values are encrypted at rest with ASP.NET
@@ -489,8 +878,10 @@ or typed directly:
   or host volumes that contain both the database and the key ring.
   Injection/maintenance access is audited by scope/count through
   `GET /api/v1/secrets/audit` (own events) and
-  `GET /api/v1/configs/secrets/audit` (admin); audit rows never contain
-  secret names or values. Host-based injection, read-only modes, external
+  `GET /api/v1/configs/secrets/audit` (admin). Process-injection audit rows
+  do not contain secret names or values; server-resolution rows contain only
+  the stable secret reference metadata needed for operations and never the
+  value. Host-based injection, read-only modes, external
   KMS/KeyVault providers, audit retention/cleanup and per-use confirmation
   remain future hardening work.
 - **Browser visual loop** — `browser_navigate`/`browser_observe`/
@@ -593,6 +984,11 @@ canonical tool, argument pattern, approved/remember flags, workdir, action
 and resource. It never stores `argumentsJson`, argument previews, user text,
 file contents or secrets. Validation failures, expired/nonexistent calls,
 finalized runs and auto-approved calls do not create this audit event.
+
+The pending decision is registered server-side before `approval_asked` or
+`question_asked` is published. A decision clicked immediately after the event
+therefore finds the call already registered instead of hitting a false 404
+registration race; timeout, cancellation and remember semantics are unchanged.
 
 The analysis endpoint is read-only and user-scoped:
 `GET /api/v1/permissions/prompt-suggestions?days=30&limit=10` (`days` 1–90,

@@ -21,7 +21,8 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable]
 public class ToolSearchTests
 {
-    private static Tool BuiltinTool(string name, string desc = "") => new()
+    private static Tool BuiltinTool(string name, string desc = "",
+        string parameters = "{\"type\":\"object\",\"properties\":{}}") => new()
     {
         Id = $"builtin:{name}",
         Name = name,
@@ -29,7 +30,7 @@ public class ToolSearchTests
         Url = $"builtin://{name}",
         SpecJson = "{\"type\":\"function\",\"function\":{\"name\":\"builtin_" + name
             + "\",\"description\":\"" + desc
-            + "\",\"parameters\":{\"type\":\"object\",\"properties\":{}}}}",
+            + "\",\"parameters\":" + parameters + "}}",
     };
 
     private static Tool McpTool(string server, string name) => new()
@@ -193,6 +194,226 @@ public class ToolSearchTests
         var ctx = new BuiltinToolContext("u1", null, "runX", "/tmp", "/tmp");
         var result = await tool.ExecuteAsync(args, ctx, default);
         Assert.That(result.Text, Does.Contain("No deferred tools"));
+    }
+
+
+    [Test]
+    public void BlindCall_JsonValido_CarregaSchemaERetornaRetryEstruturado()
+    {
+        // Covers RF-001/RF-002/AC-01: a blind call não executa; ela carrega
+        // o schema e devolve retryToolCall=true sem copiar arguments.
+        var state = new DeferredToolState();
+        var read = BuiltinTool("file_read", parameters:
+            """{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}""");
+        state.Set("r1", "c1", [read]);
+
+        var outcome = DeferredToolReissue.TryCreate(
+            state, "r1", read, "builtin_file_read", """{"path":"a.txt"}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(outcome!.Output, Does.Contain("Reemita"));
+            Assert.That(state.IsDeferredOnly("r1", read), Is.False);
+            Assert.That(outcome.Result, Is.Not.Null);
+            Assert.That(outcome.Result!.Value.GetProperty("retryToolCall").GetBoolean(), Is.True);
+            Assert.That(outcome.Result.Value.GetProperty("schemaLoaded").GetBoolean(), Is.True);
+            Assert.That(outcome.Result.Value.GetProperty("reason").GetString(),
+                Is.EqualTo("deferred_tool_schema_loaded"));
+            Assert.That(outcome.Result.Value.GetRawText(), Does.Not.Contain("a.txt"));
+        });
+    }
+
+    [Test]
+    public void BlindCall_ArgumentsViolamSchema_ErroValidacaoSemRetry()
+    {
+        // Covers RF-003/AC-03: schema carregado não valida arguments inválidos
+        // como executáveis; o modelo recebe erro de validação sem side effect.
+        var state = new DeferredToolState();
+        var read = BuiltinTool("file_read", parameters:
+            """{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}""");
+        state.Set("r1", null, [read]);
+
+        var outcome = DeferredToolReissue.TryCreate(
+            state, "r1", read, "builtin_file_read", "{}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(outcome!.Output, Does.Contain("arguments inválidos"));
+            Assert.That(outcome.Output, Does.Contain("path"));
+            Assert.That(state.IsDeferredOnly("r1", read), Is.False,
+                "o schema já foi carregado para a próxima tentativa corrigida");
+            Assert.That(outcome.Result!.Value.GetProperty("retryToolCall").GetBoolean(), Is.False);
+            Assert.That(outcome.Result.Value.GetProperty("validationError").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public void BlindCall_JsonMalformado_NaoCarregaNemExecuta()
+    {
+        // Covers RF-004/AC-04: malformed JSON permanece fail-closed e não
+        // promove schema nem executa.
+        var state = new DeferredToolState();
+        var read = BuiltinTool("file_read");
+        state.Set("r1", null, [read]);
+
+        var outcome = DeferredToolReissue.TryCreate(
+            state, "r1", read, "builtin_file_read", "{\"path\":");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(outcome!.Output, Does.Contain("JSON malformado"));
+            Assert.That(outcome.Result, Is.Null);
+            Assert.That(state.IsDeferredOnly("r1", read), Is.True);
+        });
+    }
+
+    [Test]
+    public void SchemaValidator_SchemaAusenteOuMalformado_PermiteSemInventar()
+    {
+        // Covers RF-003 edge case: validação local indisponível não bloqueia
+        // o reissue nem inventa campos/defaults.
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolSchemaValidator.TryValidateArguments(
+                "{}", null, out var noSchemaError), Is.True);
+            Assert.That(noSchemaError, Is.Null);
+            Assert.That(ToolSchemaValidator.TryValidateArguments(
+                "{}", "not-json", out var malformedError), Is.True);
+            Assert.That(malformedError, Is.Null);
+            Assert.That(ToolSchemaValidator.TryValidateArguments(
+                "{}", "{}", out var emptyError), Is.True);
+            Assert.That(emptyError, Is.Null);
+        });
+    }
+
+    [Test]
+    public void SchemaValidator_ParametersNaRaizEAdditionalProperties_Valida()
+    {
+        // Covers RF-003: aceita tanto parameters na raiz quanto em function e
+        // aplica additionalProperties=false sem copiar valores para o erro.
+        const string schema = """{"parameters":{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}}""";
+
+        var valid = ToolSchemaValidator.TryValidateArguments(
+            """{"path":"a.txt"}""", schema, out var validError);
+        var invalid = ToolSchemaValidator.TryValidateArguments(
+            """{"path":"a.txt","token":"secret-value"}""", schema, out var invalidError);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(valid, Is.True);
+            Assert.That(validError, Is.Null);
+            Assert.That(invalid, Is.False);
+            Assert.That(invalidError, Does.Contain("additionalProperties"));
+            Assert.That(invalidError, Does.Not.Contain("secret-value"));
+        });
+    }
+
+    [Test]
+    public void BlindCall_ToolNaoDeferida_RetornaNull()
+    {
+        // Covers RF-004: tools fora do estado deferido não passam pelo protocolo.
+        var state = new DeferredToolState();
+        var read = BuiltinTool("file_read");
+
+        var outcome = DeferredToolReissue.TryCreate(
+            state, "r1", read, "builtin_file_read", "{}");
+
+        Assert.That(outcome, Is.Null);
+    }
+
+    [Test]
+    public void SchemaGate_MalformedJson_FalhaFechadoSemVazarFragmento()
+    {
+        // Covers RF-006: JSON malformado residual vira o outcome genérico da
+        // fronteira central, sem parser position nem fragmento de input.
+        var tool = new Tool
+        {
+            Name = "schema custom",
+            Url = "http://localhost/tool",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}""",
+        };
+
+        var rejection = ToolArgumentSchemaGate.Evaluate(
+            tool, "schema_custom", "{\"query\":\"secret-fragment\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejection, Is.Not.Null);
+            Assert.That(rejection!.Output, Does.Contain("não foi executada"));
+            Assert.That(rejection.Output, Does.Not.Contain("secret-fragment"));
+            Assert.That(rejection.Output, Does.Not.Contain("LineNumber"));
+            Assert.That(rejection.Result.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+        });
+    }
+
+    [Test]
+    public void SchemaGate_EmptyArguments_SeguemConvencaoObjetoVazio()
+    {
+        // Covers RF-002 edge case: zero-arg tools continuam compatíveis com
+        // providers que emitem arguments vazios/whitespace.
+        var tool = BuiltinTool("file_list", parameters:
+            """{"type":"object","properties":{"path":{"type":"string"}}}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                tool, "builtin_file_list", string.Empty), Is.Null);
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                tool, "builtin_file_list", "   "), Is.Null);
+        });
+    }
+
+    [Test]
+    public void SchemaGate_ErroDeTipo_NaoEcoaValorDosArguments()
+    {
+        // Covers RF-003/AC-07: erro traz path/tipo esperado, nunca o valor
+        // sensível ou o JSON completo enviado pelo modelo.
+        var tool = new Tool
+        {
+            Name = "schema custom",
+            Url = "http://localhost/tool",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}""",
+        };
+
+        var rejection = ToolArgumentSchemaGate.Evaluate(
+            tool, "schema_custom", """{"query":123,"token":"secret-value"}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejection, Is.Not.Null);
+            Assert.That(rejection!.Output, Does.Contain("$.query"));
+            Assert.That(rejection.Output, Does.Not.Contain("123"));
+            Assert.That(rejection.Output, Does.Not.Contain("secret-value"));
+            Assert.That(rejection.Result.GetRawText(), Does.Not.Contain("secret-value"));
+        });
+    }
+
+    [Test]
+    public void SchemaGate_BuiltinDoubleEncoded_NormalizaSoParaBuiltin()
+    {
+        // Covers RF-002: builtin usa a normalização de execução; transporte
+        // externo valida o JSON bruto porque não faz unwrap double-encoded.
+        var schema = """{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}""";
+        var builtin = BuiltinTool("file_read", parameters: schema);
+        var external = new Tool
+        {
+            Name = "schema custom",
+            Url = "http://localhost/tool",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}""",
+        };
+        var encoded = JsonSerializer.Serialize("""{"path":"a.txt"}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                builtin, "builtin_file_read", encoded), Is.Null);
+            Assert.That(ToolArgumentSchemaGate.Evaluate(
+                external, "schema_custom", encoded), Is.Not.Null);
+        });
     }
 
     [Test]

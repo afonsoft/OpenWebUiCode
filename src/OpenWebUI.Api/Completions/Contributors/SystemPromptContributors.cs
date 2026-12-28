@@ -65,6 +65,18 @@ public sealed class BaseAgentContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 0;
 
+    /// <inheritdoc />
+    public string ContributorId => "base-agent";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.SafetyInvariant;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.NeverEvict;
+
+    /// <inheritdoc />
+    public bool Mandatory => true;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -81,6 +93,12 @@ public sealed class AlwaysAllowContributor(AppDbContext db) : ISystemPromptContr
 {
     /// <inheritdoc />
     public int Order => 10;
+
+    /// <inheritdoc />
+    public string ContributorId => "always-allow-contract";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ActiveTaskContract;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -122,6 +140,12 @@ public sealed class TokenOptimizationContributor(TokenOptimizationService optimi
 {
     /// <inheritdoc />
     public int Order => 12;
+
+    /// <inheritdoc />
+    public string ContributorId => "token-optimization";
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -169,6 +193,15 @@ public sealed class SddWorkflowContributor(IConfiguration cfg)
 {
     /// <inheritdoc />
     public int Order => 15;
+
+    /// <inheritdoc />
+    public string ContributorId => "sdd-workflow";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateMiddle;
 
     private const string Block =
         "Spec-driven development (SDD) applies in this workspace: "
@@ -239,6 +272,18 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
     public int Order => 20;
 
     /// <inheritdoc />
+    public string ContributorId => "custom-model-instruction";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.UserInstruction;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
@@ -250,7 +295,8 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
         // SPEC-20261018-model-variants RF-001: "model#variant" → resolve
         // o modelo base e aplica a variant (settings > params do modelo).
         var (baseRef, variantId) = ModelVariantService.Split(ctx.Model);
-        var customModel = await ResolveCustomModelAsync(ctx, baseRef, variantId);
+        var customModel = await ExecutableModelResolver.ResolveAsync(
+            db, ctx.User, ctx.Model, ctx.Ct);
 
         ctx.CustomModel = customModel;
         if (customModel is null)
@@ -270,22 +316,6 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
         return string.IsNullOrWhiteSpace(customModel.SystemPrompt)
             ? []
             : [customModel.SystemPrompt];
-    }
-
-    /// <summary>Resolve a entry custom por id/nome/alias com ACL do dono.</summary>
-    private async Task<ModelEntry?> ResolveCustomModelAsync(
-        PromptContext ctx, string baseRef, string? variantId)
-    {
-        var customModel = await FindModelAsync(ctx, baseRef)
-            ?? (variantId is null ? null : await FindModelAsync(ctx, ctx.Model));
-        customModel ??= await FindByAliasAsync(ctx, baseRef);
-        if (customModel is not null
-            && !await ModelEndpoints.HasModelAccessAsync(
-                ctx.User, customModel, db, ctx.Ct))
-        {
-            customModel = null;
-        }
-        return customModel;
     }
 
     /// <summary>Model id servido + variant (RF-001).</summary>
@@ -342,23 +372,6 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
         }
     }
 
-    /// <summary>Lookup direto por id/nome visível ao usuário.</summary>
-    private async Task<ModelEntry?> FindModelAsync(PromptContext ctx, string modelRef) =>
-        await db.ModelEntries.AsNoTracking().FirstOrDefaultAsync(
-            m => m.IsActive && (m.Id == modelRef || m.Name == modelRef)
-                && (m.UserId == ctx.User.Id || m.UserId == "public"), ctx.Ct);
-
-    /// <summary>RF-004: alias em MetaJson.aliases[] → entry real.</summary>
-    private async Task<ModelEntry?> FindByAliasAsync(PromptContext ctx, string modelRef)
-    {
-        var candidates = await db.ModelEntries.AsNoTracking()
-            .Where(m => m.IsActive && m.MetaJson != null
-                && (m.UserId == ctx.User.Id || m.UserId == "public"))
-            .ToListAsync(ctx.Ct);
-        return candidates.FirstOrDefault(
-            m => ModelVariantService.MatchesAlias(m.MetaJson, modelRef));
-    }
-
     /// <summary>Settings da variant vencem params do modelo (merge profundo).</summary>
     private static void ApplyVariant(PromptContext ctx, ModelVariant variant)
     {
@@ -394,10 +407,23 @@ public sealed class CustomModelContributor(AppDbContext db) : ISystemPromptContr
 /// Bloco 1.5: skills anexadas ao modelo custom (MetaJson.skill_ids) —
 /// conteúdo das skills ativas vira seções de prompt.
 /// </summary>
-public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContributor
+public sealed class ModelSkillsContributor(AppDbContext db)
+    : ISystemPromptCatalogFallbackContributor
 {
     /// <inheritdoc />
     public int Order => 30;
+
+    /// <inheritdoc />
+    public string ContributorId => "model-skills";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceUntrusted;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.DegradeToCatalogOnly;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -408,6 +434,32 @@ public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContr
     /// </summary>
     public async Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx)
     {
+        var skills = await LoadAttachedSkillsAsync(ctx);
+        return skills.Select(s => s.Content)
+            .Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string?>> ContributeCatalogAsync(PromptContext ctx)
+    {
+        var skills = await LoadAttachedSkillsAsync(ctx);
+        return skills.Select(s =>
+        {
+            var description = string.IsNullOrWhiteSpace(s.Description)
+                ? "(sem descrição)" : s.Description!.Replace('\n', ' ');
+            return (string?)$"## Skill: {s.Name}\n- {s.Name} — {description}";
+        }).ToList();
+    }
+
+    /// <summary>Carrega skills ativas anexadas ao modelo.</summary>
+    private async Task<List<(string Name, string? Description, string Content)>>
+        LoadAttachedSkillsAsync(PromptContext ctx)
+    {
+        if (ctx.Items.TryGetValue(typeof(ModelSkillsContributor), out var cached)
+            && cached is List<(string Name, string? Description, string Content)> memoized)
+        {
+            return memoized;
+        }
         if (ctx.CustomModel?.MetaJson is null)
         {
             return [];
@@ -423,11 +475,18 @@ public sealed class ModelSkillsContributor(AppDbContext db) : ISystemPromptContr
             }
 
             var ids = skillIds.EnumerateArray()
-                .Select(e => e.GetString()).Where(s => s is not null).ToList();
-            var contents = await db.Skills.AsNoTracking()
+                .Select(e => e.GetString()).Where(s => s is not null)
+                .Select(s => s!).ToList();
+            var rows = await db.Skills.AsNoTracking()
                 .Where(s => ids.Contains(s.Id) && s.IsActive)
-                .Select(s => s.Content).ToListAsync(ctx.Ct);
-            return contents.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+                .Select(s => new { s.Id, s.Name, s.Description, s.Content })
+                .ToListAsync(ctx.Ct);
+            var skills = rows
+                .Select(s => (s.Name, s.Description, s.Content))
+                .Where(s => !string.IsNullOrWhiteSpace(s.Content))
+                .ToList();
+            ctx.Items[typeof(ModelSkillsContributor)] = skills;
+            return skills;
         }
         catch (JsonException)
         {
@@ -445,6 +504,18 @@ public sealed class FileContextContributor(AppDbContext db, RagService rag)
 {
     /// <inheritdoc />
     public int Order => 40;
+
+    /// <inheritdoc />
+    public string ContributorId => "file-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ProjectContext;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.External;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -481,6 +552,15 @@ public sealed class WebSearchContributor(WebSearchService webSearch)
 {
     /// <inheritdoc />
     public int Order => 50;
+
+    /// <inheritdoc />
+    public string ContributorId => "web-search-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ProjectContext;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.External;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -527,6 +607,18 @@ public sealed class MemoriesContributor(AppDbContext db, ConfigService config)
     public int Order => 60;
 
     /// <inheritdoc />
+    public string ContributorId => "memories";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
+    /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
         OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic;
 
@@ -560,6 +652,18 @@ public sealed class RepoBindingContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 70;
 
+    /// <inheritdoc />
+    public string ContributorId => "repo-binding-orientation";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.WorkspaceInstruction;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.WorkspaceTrusted;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -580,11 +684,14 @@ public sealed class RepoBindingContributor : ISystemPromptContributor
         };
 
         var workdir = await ctx.GetWorkdirAsync();
-        var instructions = SkillDiscoveryService.LoadProjectInstructions(workdir);
-        if (!string.IsNullOrWhiteSpace(instructions))
+        foreach (var entry in SkillDiscoveryService.LoadProjectInstructionFiles(workdir))
         {
+            var source = System.Security.SecurityElement.Escape(entry.RelativePath);
             parts.Add(
-                "<project_instructions>\n" + instructions + "\n</project_instructions>");
+                $"<project_instructions source=\"{source}\">\n" +
+                entry.Content +
+                (entry.Truncated ? "\n[…truncated]" : string.Empty) +
+                "\n</project_instructions>");
         }
 
         return parts;
@@ -602,6 +709,18 @@ public sealed class AgentMemoryContributor(AppDbContext db, ConfigService config
 {
     /// <inheritdoc />
     public int Order => 80;
+
+    /// <inheritdoc />
+    public string ContributorId => "agent-memory";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.MemoryAndSkills;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -660,6 +779,15 @@ public sealed class DelegationPolicyContributor(
 {
     /// <inheritdoc />
     public int Order => 85;
+
+    /// <inheritdoc />
+    public string ContributorId => "delegation-policy";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateMiddle;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -725,6 +853,15 @@ public sealed class AgentDisciplineContributor : ISystemPromptContributor
     /// <inheritdoc />
     public int Order => 86;
 
+    /// <inheritdoc />
+    public string ContributorId => "agent-discipline";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateMiddle;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -757,6 +894,18 @@ public sealed class MentionsContributor(ReferenceService? refs = null)
 {
     /// <inheritdoc />
     public int Order => 90;
+
+    /// <inheritdoc />
+    public string ContributorId => "mentions-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ProjectContext;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.TruncateTail;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -855,6 +1004,18 @@ public sealed class AgentModeContributor : ISystemPromptContributor
 {
     /// <inheritdoc />
     public int Order => 100;
+
+    /// <inheritdoc />
+    public string ContributorId => "agent-mode";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ActiveTaskContract;
+
+    /// <inheritdoc />
+    public PromptEvictionPolicy Eviction => PromptEvictionPolicy.NeverEvict;
+
+    /// <inheritdoc />
+    public bool Mandatory => true;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>
@@ -964,6 +1125,12 @@ public sealed class DeferredToolIndexContributor(
     /// <inheritdoc />
     public int Order => 84;
 
+    /// <inheritdoc />
+    public string ContributorId => "deferred-tool-index";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>
@@ -992,6 +1159,15 @@ public sealed class GenContextContributor(AppDbContext db)
 {
     /// <inheritdoc />
     public int Order => 5;
+
+    /// <inheritdoc />
+    public string ContributorId => "generation-context";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ActiveTaskContract;
+
+    /// <inheritdoc />
+    public PromptTrustLevel Trust => PromptTrustLevel.User;
 
     /// <inheritdoc />
     public OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier CacheTier =>

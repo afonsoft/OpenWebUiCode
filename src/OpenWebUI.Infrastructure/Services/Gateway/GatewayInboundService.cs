@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
@@ -10,7 +11,11 @@ namespace OpenWebUI.Infrastructure.Services.Gateway;
 /// <summary>Resultado interno do pipeline inbound (o endpoint mapeia para HTTP).</summary>
 /// <param name="StatusCode">Código HTTP da resposta imediata.</param>
 /// <param name="Detail">Detalhe genérico de erro (sem vazar plataforma/token).</param>
-public sealed record GatewayInboundResult(int StatusCode, string? Detail = null)
+/// <param name="Body">Corpo de resposta quando a plataforma exige handshake.</param>
+/// <param name="ContentType">Content-Type do corpo de handshake.</param>
+public sealed record GatewayInboundResult(
+    int StatusCode, string? Detail = null, string? Body = null,
+    string? ContentType = null)
 {
     /// <summary>200 imediato — processamento segue assíncrono.</summary>
     public static readonly GatewayInboundResult Ok = new(200);
@@ -30,9 +35,11 @@ public sealed class GatewayInboundService(
     AppDbContext db,
     IEnumerable<IGatewayAdapter> adapters,
     GatewayPairingService pairing,
-    UserSecretsService secrets,
+    ServerSecretResolver serverSecrets,
     ConfigService config,
-    IChatRunDispatcher dispatcher)
+    IChatRunDispatcher dispatcher,
+    GatewayPublicUrlResolver publicUrl,
+    IGatewayRunControl? runControl = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -49,7 +56,7 @@ public sealed class GatewayInboundService(
     /// </summary>
     public async Task<GatewayInboundResult> HandleAsync(
         string platform, string token, string? signatureHeader,
-        string rawBody, CancellationToken ct)
+        string? timestampHeader, string rawBody, CancellationToken ct)
     {
         if (!await config.GetAsync(EnabledKey, false, ct))
         {
@@ -68,10 +75,18 @@ public sealed class GatewayInboundService(
         {
             return new GatewayInboundResult(404, "não encontrado");
         }
-        if (!adapter.VerifySignature(channel, signatureHeader, rawBody))
+        var verificationSecret = await ResolveVerificationSecretAsync(channel, ct);
+        if (!await adapter.VerifySignatureAsync(
+            channel, signatureHeader, timestampHeader, verificationSecret, rawBody))
         {
             await AuditAsync(new AuditInfo(channel.Id, null, "in", "rejected", null, null, null, "assinatura inválida"), ct);
             return new GatewayInboundResult(401, "assinatura inválida");
+        }
+        if (adapter.ParseUrlVerificationChallenge(rawBody) is { Length: > 0 } challenge)
+        {
+            await AuditAsync(new AuditInfo(channel.Id, null, "in", "challenge", null, null, null, null), ct);
+            return new GatewayInboundResult(
+                200, Body: challenge, ContentType: "text/plain");
         }
         var inbound = adapter.ParseInbound(rawBody);
         if (inbound is null)
@@ -81,6 +96,12 @@ public sealed class GatewayInboundService(
         }
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (!await TryReserveEventAsync(channel, inbound, now, ct))
+        {
+            await AuditAsync(new AuditInfo(channel.Id, null, "in", "duplicate", inbound.MessageId, null, null, null), ct);
+            return GatewayInboundResult.Ok;
+        }
+
         var peer = await ResolvePeerAsync(channel, inbound, now, ct);
         if (peer.Blocked)
         {
@@ -95,6 +116,13 @@ public sealed class GatewayInboundService(
             return GatewayInboundResult.Ok;
         }
 
+        if (GatewayCommandParser.Parse(inbound.Text) is { } command)
+        {
+            await HandleCommandAsync(
+                channel, peer, inbound, command, adapter, botToken, ct);
+            return GatewayInboundResult.Ok;
+        }
+
         var chat = await ResolveChatAsync(channel, peer, now, ct);
         var content = await BuildContentAsync(channel, inbound, ct);
         await AppendMessageAsync(chat, content, now, ct);
@@ -105,7 +133,8 @@ public sealed class GatewayInboundService(
             await AuditAsync(new AuditInfo(channel.Id, peer.Id, "in", "failed", inbound.MessageId, null, Excerpt(inbound.Text), "sem modelo: configure defaultModelId no canal"), ct);
             if (botToken is not null)
             {
-                await adapter.SendReplyAsync(channel, peer,
+                await adapter.SendReplyAsync(channel,
+                    new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId, inbound.ServiceUrl),
                     "Este canal ainda não tem modelo configurado — peça ao "
                     + "dono para definir defaultModelId em Settings → Gateway.",
                     botToken, ct);
@@ -116,6 +145,41 @@ public sealed class GatewayInboundService(
         await EnqueueRunAsync(new InboundRun(channel, peer, chat, model,
             content, inbound, now), ct);
         return GatewayInboundResult.Ok;
+    }
+
+    /// <summary>Reserva o evento inbound antes de side effects; false = retry duplicado.</summary>
+    private async Task<bool> TryReserveEventAsync(
+        GatewayChannel channel, GatewayInboundMessage inbound,
+        long now, CancellationToken ct)
+    {
+        if (inbound.EventId is null)
+        {
+            return true;
+        }
+        if (await db.GatewayInboundEvents.AnyAsync(e =>
+            e.ChannelId == channel.Id && e.EventId == inbound.EventId, ct))
+        {
+            return false;
+        }
+        var row = new GatewayInboundEvent
+        {
+            ChannelId = channel.Id,
+            EventId = inbound.EventId,
+            MessageId = inbound.MessageId,
+            CreatedAt = now,
+        };
+        db.GatewayInboundEvents.Add(row);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is SqliteException { SqliteErrorCode: 19 })
+        {
+            db.Entry(row).State = EntityState.Detached;
+            return false;
+        }
     }
 
     /// <summary>Peer por (channel, chat externo, usuário externo) — cria ou atualiza o nome.</summary>
@@ -145,6 +209,28 @@ public sealed class GatewayInboundService(
         {
             peer.ExternalName = inbound.ExternalName;
         }
+
+        if (channel.Platform is GatewayPlatforms.Slack or GatewayPlatforms.Teams
+            && peer is { PairedUserId: null, Blocked: false, PairingRevoked: false })
+        {
+            var pairedUserId = await db.GatewayPeers.AsNoTracking()
+                .Where(p => p.ChannelId == channel.Id
+                    && p.ExternalUserId == inbound.ExternalUserId
+                    && p.Id != peer.Id && p.PairedUserId != null
+                    && !p.Blocked)
+                .OrderByDescending(p => p.PairedAt)
+                .Select(p => p.PairedUserId)
+                .FirstOrDefaultAsync(ct);
+            if (pairedUserId is not null)
+            {
+                peer.PairedUserId = pairedUserId;
+                peer.PairedAt = now;
+                peer.PairingCode = null;
+                peer.PairingExpiresAt = null;
+                peer.PairingAttempts = 0;
+                await db.SaveChangesAsync(ct);
+            }
+        }
         return peer;
     }
 
@@ -159,14 +245,94 @@ public sealed class GatewayInboundService(
         string? sendError = null;
         if (botToken is not null && code is not null)
         {
-            var send = await adapter.SendReplyAsync(channel, peer,
-                $"Seu código de pareamento é {code} (válido por "
-                + $"{await config.GetAsync("agent.gateway.pairingTtlMinutes", GatewayPairingService.DefaultTtlMinutes, ct)} min). "
-                + "Informe-o em Settings → Gateway na web UI.",
-                botToken, ct);
+            var text = inbound.IsDirectMessage
+                ? $"Seu código de pareamento é {code} (válido por "
+                  + $"{await config.GetAsync("agent.gateway.pairingTtlMinutes", GatewayPairingService.DefaultTtlMinutes, ct)} min). "
+                  + "Informe-o em Settings → Gateway na web UI."
+                : "Para parear com segurança, fale comigo por mensagem direta (DM); "
+                  + "não envio códigos em canais públicos.";
+            var send = await adapter.SendReplyAsync(channel,
+                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId, inbound.ServiceUrl),
+                text, botToken, ct);
             sendError = send.Ok ? null : send.Error;
         }
         await AuditAsync(new AuditInfo(channel.Id, peer.Id, "in", "pairing", inbound.MessageId, null, Excerpt(inbound.Text), sendError), ct);
+    }
+
+    /// <summary>Executa comando operacional sem transformar o texto em prompt/model input.</summary>
+    private async Task HandleCommandAsync(
+        GatewayChannel channel, GatewayPeer peer,
+        GatewayInboundMessage inbound, GatewayCommand command,
+        IGatewayAdapter adapter, string? botToken, CancellationToken ct)
+    {
+        var chatId = await db.GatewaySessions.AsNoTracking()
+            .Where(s => s.PeerId == peer.Id)
+            .Select(s => s.ChatId)
+            .FirstOrDefaultAsync(ct);
+        var text = await CommandTextAsync(command, chatId, ct);
+        string? sendError = null;
+        if (botToken is not null)
+        {
+            var send = await adapter.SendReplyAsync(channel,
+                new GatewayReplyTarget(inbound.ExternalChatId, inbound.ThreadId, inbound.ServiceUrl),
+                text, botToken, ct);
+            sendError = send.Ok ? null : send.Error;
+        }
+        var auditText = command.Kind switch
+        {
+            GatewayCommandKind.Status => "status",
+            GatewayCommandKind.Stop => "stop",
+            GatewayCommandKind.Respond => "respond",
+            _ => "invalid-command",
+        };
+        await AuditAsync(new AuditInfo(
+            channel.Id, peer.Id, "in", "command", inbound.MessageId,
+            null, auditText, sendError), ct);
+    }
+
+    /// <summary>Resolve o texto sanitizado do comando via fachada de run-control.</summary>
+    private async Task<string> CommandTextAsync(
+        GatewayCommand command, string? chatId, CancellationToken ct)
+    {
+        if (command.Kind == GatewayCommandKind.Invalid)
+        {
+            return "Use: respond <resposta>";
+        }
+        if (runControl is null || chatId is null)
+        {
+            return "Nenhuma run ativa nesta conversa.";
+        }
+        if (command.Kind == GatewayCommandKind.Stop)
+        {
+            return (await runControl.StopActiveAsync(chatId, ct)).Message;
+        }
+        if (command.Kind == GatewayCommandKind.Respond)
+        {
+            return (await runControl.RespondPendingQuestionAsync(
+                chatId, command.Answer ?? string.Empty, ct)).Message;
+        }
+
+        var snapshot = await runControl.GetSnapshotAsync(chatId, ct);
+        if (snapshot is null)
+        {
+            return "Nenhuma run ativa nesta conversa.";
+        }
+        var text = snapshot.IsActive
+            ? $"Run {snapshot.Status} (modelo {snapshot.Model})."
+            : $"Nenhuma run ativa nesta conversa. Última run: {snapshot.Status}.";
+        if (snapshot.HasPendingApproval)
+        {
+            text += " Há uma aprovação pendente; por segurança, decida na web UI.";
+        }
+        if (snapshot.HasPendingQuestion)
+        {
+            text += " Há uma pergunta pendente; responda com: respond <resposta>";
+        }
+        if (publicUrl.ChatUrl(chatId) is { } link)
+        {
+            text += " Abrir conversa: " + link;
+        }
+        return text;
     }
 
     /// <summary>Chat da sessão do peer — cria chat+session na primeira mensagem.</summary>
@@ -303,6 +469,17 @@ public sealed class GatewayInboundService(
                     ToolIds: channel.ToolsPolicy == GatewayToolsPolicies.Restricted
                         ? GatewayToolsPolicies.RestrictedToolIds : null),
                 JsonOptions),
+            MetaJson = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["gateway"] = new Dictionary<string, object?>
+                {
+                    ["platform"] = channel.Platform,
+                    ["externalChatId"] = inbound.ExternalChatId,
+                    ["threadId"] = inbound.ThreadId,
+                    ["messageId"] = inbound.MessageId,
+                    ["serviceUrl"] = inbound.ServiceUrl,
+                },
+            }, JsonOptions),
             CreatedAt = now,
         };
         db.ChatRuns.Add(run);
@@ -314,16 +491,24 @@ public sealed class GatewayInboundService(
 
     /// <summary>Resolve o token do bot a partir do <c>SecretRef</c> no cofre do dono.</summary>
     public async Task<string?> ResolveBotTokenAsync(
-        GatewayChannel channel, CancellationToken ct)
+        GatewayChannel channel, CancellationToken ct) =>
+        await ResolveSecretAsync(channel, channel.SecretRef, ct);
+
+    /// <summary>Resolve o segredo de verificação da plataforma a partir do vault.</summary>
+    private async Task<string?> ResolveVerificationSecretAsync(
+        GatewayChannel channel, CancellationToken ct) =>
+        await ResolveSecretAsync(channel, channel.VerificationSecretRef, ct);
+
+    /// <summary>Resolve uma referência de segredo do canal no vault do dono.</summary>
+    private async Task<string?> ResolveSecretAsync(
+        GatewayChannel channel, string? secretRef, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(channel.SecretRef))
+        if (string.IsNullOrWhiteSpace(secretRef))
         {
             return null;
         }
-        var userSecrets = await secrets.GetUserSecretsAsync(
-            channel.OwnerUserId, ct);
-        return userSecrets.TryGetValue(channel.SecretRef, out var s)
-            ? s.Value : null;
+        return await serverSecrets.ResolveAsync(
+            ServerSecretConsumers.Gateway, channel.OwnerUserId, secretRef, ct);
     }
 
     /// <summary>Dados de auditoria de entrega inbound (S107).</summary>

@@ -203,6 +203,112 @@ public class ChatRunEndpointsTests
         Assert.That(runsOutro!.Any(r => r.Id == r1.Id || r.Id == r2.Id), Is.False);
     }
 
+
+    // Covers SPEC-20261225-run-structured-output RF-001/AC-02: schema
+    // inválido falha antes de persistir mensagem ou criar run.
+    [Test]
+    public async Task OutputSchema_Invalido_Retorna400SemEfeitos()
+    {
+        var user = await SignUpAsync("Schema Inv", "schema-inv@runs.local");
+        UseToken(user.Token);
+        var chat = await CriarChatAsync([]);
+        using var schemaDoc = JsonDocument.Parse(
+            """{"$ref":"https://example.invalid/schema.json"}""");
+
+        var response = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "oi", "llama3",
+                OutputSchema: schemaDoc.RootElement.Clone(),
+                SchemaMode: "strict"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+        var body = await response.Content.ReadAsStringAsync();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var messageCount = await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id);
+        var runCount = await db.ChatRuns.CountAsync(r => r.ChatId == chat.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(body, Does.Contain("output_schema_invalid"));
+            Assert.That(body, Does.Not.Contain("example.invalid"));
+            Assert.That(messageCount, Is.Zero);
+            Assert.That(runCount, Is.Zero);
+        });
+    }
+
+
+    // Covers SPEC-20261225-run-structured-output RF-001: schemaMode sem
+    // schema ou mode fora do contrato falha antes de criar a run.
+    [Test]
+    public async Task OutputSchema_ModeSemSchemaOuInvalido_Retorna400()
+    {
+        var user = await SignUpAsync("Schema Mode", "schema-mode@runs.local");
+        UseToken(user.Token);
+        var chat = await CriarChatAsync([]);
+        using var schemaDoc = JsonDocument.Parse("""{"type":"object"}""");
+
+        var withoutSchema = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest("oi", "llama3", SchemaMode: "strict"));
+        var invalidMode = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "oi", "llama3",
+                OutputSchema: schemaDoc.RootElement.Clone(),
+                SchemaMode: "loose"));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var messageCount = await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id);
+        var runCount = await db.ChatRuns.CountAsync(r => r.ChatId == chat.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutSchema.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(invalidMode.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(messageCount, Is.Zero);
+            Assert.That(runCount, Is.Zero);
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-001: contrato válido é
+    // persistido em metadata sem alterar a mensagem visível do usuário.
+    [Test]
+    public async Task OutputSchema_Valido_AnexaContratoSemAlterarMensagem()
+    {
+        var user = await SignUpAsync("Schema Ok", "schema-ok@runs.local");
+        UseToken(user.Token);
+        var chat = await CriarChatAsync([]);
+        using var schemaDoc = JsonDocument.Parse(
+            """{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}""");
+
+        var response = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "resuma", "llama3",
+                OutputSchema: schemaDoc.RootElement.Clone(),
+                SchemaMode: "strict"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var run = (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
+        Assert.That(run.Meta.HasValue, Is.True);
+        var contract = run.Meta!.Value.GetProperty("structuredOutputContract");
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var message = await db.ChatMessages.SingleAsync(m => m.ChatId == chat.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(contract.GetProperty("mode").GetString(), Is.EqualTo("strict"));
+            Assert.That(contract.GetProperty("schema").GetProperty("type").GetString(), Is.EqualTo("object"));
+            Assert.That(message.Content, Is.EqualTo("resuma"));
+            Assert.That(message.Content, Does.Not.Contain("Structured output contract"));
+        });
+    }
+
     [Test]
     public async Task Enqueue_PersisteMensagemDoUsuarioEDespachaRun()
     {
@@ -815,6 +921,46 @@ public class ChatRunEndpointsTests
             $"/api/v1/chats/{chat.Id}/runs/{queued}/resume", null);
         Assert.That(resume.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await resume.Content.ReadAsStringAsync());
+
+        // SPEC-20261224-run-state-transition-instrumentation RF-001/RF-002:
+        // pause/resume vencedores deixam trilha durável estrutural e ordenada.
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloads = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == queued && e.Type == "run_state")
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .ToListAsync();
+        Assert.That(payloads, Has.Count.GreaterThanOrEqualTo(2));
+        using var pauseEvent = JsonDocument.Parse(payloads[0]);
+        using var resumeEvent = JsonDocument.Parse(payloads[1]);
+        var losingTransitions = await db.ChatRunEvents.CountAsync(e =>
+            e.RunId == done && e.Type == "run_state");
+        var pauseFrom = pauseEvent.RootElement.GetProperty("from").GetString();
+        var pauseTo = pauseEvent.RootElement.GetProperty("to").GetString();
+        var pauseActor = pauseEvent.RootElement.GetProperty("actor").GetString();
+        var pauseReason = pauseEvent.RootElement.GetProperty("reason").GetString();
+        var pauseCorrelation = pauseEvent.RootElement.GetProperty("correlationId").GetString();
+        var resumeFrom = resumeEvent.RootElement.GetProperty("from").GetString();
+        var resumeTo = resumeEvent.RootElement.GetProperty("to").GetString();
+        var resumeActor = resumeEvent.RootElement.GetProperty("actor").GetString();
+        var resumeReason = resumeEvent.RootElement.GetProperty("reason").GetString();
+        var resumeCorrelation = resumeEvent.RootElement.GetProperty("correlationId").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(pauseFrom, Is.EqualTo("queued"));
+            Assert.That(pauseTo, Is.EqualTo("paused"));
+            Assert.That(pauseActor, Is.EqualTo("user"));
+            Assert.That(pauseReason, Is.EqualTo("user_pause"));
+            Assert.That(pauseCorrelation, Is.EqualTo(queued));
+            Assert.That(resumeFrom, Is.EqualTo("paused"));
+            Assert.That(resumeTo, Is.EqualTo("queued"));
+            Assert.That(resumeActor, Is.EqualTo("user"));
+            Assert.That(resumeReason, Is.EqualTo("user_resume"));
+            Assert.That(resumeCorrelation, Is.EqualTo(queued));
+            Assert.That(losingTransitions,
+                Is.EqualTo(0), "pause/resume perdedores não podem fabricar transição");
+        });
     }
 
     [Test]

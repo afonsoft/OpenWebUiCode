@@ -1696,4 +1696,290 @@ public class AcpV1ContractTests
     }
 
     private sealed record RecordedRequest(string Method, string Url, string Body);
+
+    /// <summary>RF-001: question_asked single-select vira request_permission com
+    /// uma opção por resposta + cancel; a seleção volta como approve+message.</summary>
+    [Test]
+    public async Task QuestionFlow_SelecionaResposta_PostAprovaComMessage()
+    {
+        var eventsCalls = 0;
+        string? approvalBody = null;
+        var questionPayload = "event: question_asked\ndata: {\"callId\":\"q1\",\"question\":\"Escolha a cor\",\"options\":[\"red\",\"blue\"],\"multiple\":false,\"tool\":\"builtin:ask_user\"}";
+        var handler = new ScriptHttpHandler((req, body, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}")));
+            }
+            if (path == "/api/v1/rpc" && body?.Contains("runs.start") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"runId\":\"run-1\"}")));
+            }
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                eventsCalls++;
+                return Task.FromResult(JsonResponse(eventsCalls == 1
+                    ? EventsResponse("running", false, 2, questionPayload)
+                    : EventsResponse("completed", true, 2)));
+            }
+            if (path.EndsWith("/approvals/q1", StringComparison.Ordinal))
+            {
+                approvalBody = body;
+                return Task.FromResult(JsonResponse("{}"));
+            }
+            return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
+        });
+        var sent = new List<object>();
+        var host = NewHost(handler, sent);
+
+        await host.HandleMessageAsync(Frame(
+            """{"id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","model":"gpt-test","prompt":[{"type":"text","text":"pergunta"}]}}"""));
+
+        await WaitForAsync(() => sent.Select(Wire).Any(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
+            "session/request_permission");
+        var permission = sent.Select(Wire).First(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission");
+        var permissionParams = permission.GetProperty("params");
+        Assert.Multiple(() =>
+        {
+            Assert.That(permissionParams.GetProperty("toolCall").GetProperty("toolCallId").GetString(), Is.EqualTo("q1"));
+            Assert.That(permissionParams.GetProperty("toolCall").GetProperty("title").GetString(), Is.EqualTo("Escolha a cor"));
+            var options = permissionParams.GetProperty("options");
+            Assert.That(options.GetArrayLength(), Is.EqualTo(3), "2 respostas + cancel");
+            Assert.That(options[0].GetProperty("optionId").GetString(), Is.EqualTo("answer-0"));
+            Assert.That(options[0].GetProperty("name").GetString(), Is.EqualTo("red"));
+            Assert.That(options[1].GetProperty("optionId").GetString(), Is.EqualTo("answer-1"));
+            Assert.That(options[2].GetProperty("optionId").GetString(), Is.EqualTo("cancel-question"));
+            Assert.That(options[2].GetProperty("kind").GetString(), Is.EqualTo("reject_once"));
+        });
+
+        var permissionId = permission.GetProperty("id");
+        await host.HandleMessageAsync(Frame(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"answer-1\"}}}"));
+        await host.WaitForBackgroundAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approvalBody, Is.Not.Null, "resposta postada no endpoint canônico");
+            Assert.That(approvalBody, Does.Contain("\"decision\":\"approve\""));
+            Assert.That(approvalBody, Does.Contain("\"message\":\"blue\""));
+            Assert.That(approvalBody, Does.Contain("\"remember\":false"));
+        });
+    }
+
+    /// <summary>RF-001: cancelamento da pergunta vira deny — nunca resposta fabricada.</summary>
+    [Test]
+    public async Task QuestionFlow_Cancela_PostDenySemMessage()
+    {
+        var eventsCalls = 0;
+        string? approvalBody = null;
+        var questionPayload = "event: question_asked\ndata: {\"callId\":\"q9\",\"question\":\"Escolha\",\"options\":[\"a\"],\"multiple\":false}";
+        var handler = new ScriptHttpHandler((req, body, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}")));
+            }
+            if (path == "/api/v1/rpc" && body?.Contains("runs.start") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"runId\":\"run-1\"}")));
+            }
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                eventsCalls++;
+                return Task.FromResult(JsonResponse(eventsCalls == 1
+                    ? EventsResponse("running", false, 2, questionPayload)
+                    : EventsResponse("completed", true, 2)));
+            }
+            if (path.EndsWith("/approvals/q9", StringComparison.Ordinal))
+            {
+                approvalBody = body;
+                return Task.FromResult(JsonResponse("{}"));
+            }
+            return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
+        });
+        var sent = new List<object>();
+        var host = NewHost(handler, sent);
+
+        await host.HandleMessageAsync(Frame(
+            """{"id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","model":"gpt-test","prompt":[{"type":"text","text":"pergunta"}]}}"""));
+
+        await WaitForAsync(() => sent.Select(Wire).Any(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
+            "session/request_permission");
+        var permission = sent.Select(Wire).First(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission");
+        var permissionId = permission.GetProperty("id");
+        await host.HandleMessageAsync(Frame(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"cancel-question\"}}}"));
+        await host.WaitForBackgroundAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approvalBody, Is.Not.Null);
+            Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
+            Assert.That(approvalBody, Does.Not.Contain("\"blue\""));
+        });
+    }
+
+    private static async Task<(string? ApprovalBody, List<object> Sent)> ExecutaFluxoPerguntaAsync(
+        string outcomeJson)
+    {
+        var eventsCalls = 0;
+        string? approvalBody = null;
+        var questionPayload = "event: question_asked\ndata: {\"callId\":\"qx\",\"question\":\"Escolha\",\"options\":[\"a\",\"b\"],\"multiple\":false}";
+        var handler = new ScriptHttpHandler((req, body, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}")));
+            }
+            if (path == "/api/v1/rpc" && body?.Contains("runs.start") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"runId\":\"run-1\"}")));
+            }
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                eventsCalls++;
+                return Task.FromResult(JsonResponse(eventsCalls == 1
+                    ? EventsResponse("running", false, 2, questionPayload)
+                    : EventsResponse("completed", true, 2)));
+            }
+            if (path.EndsWith("/approvals/qx", StringComparison.Ordinal))
+            {
+                approvalBody = body;
+                return Task.FromResult(JsonResponse("{}"));
+            }
+            return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
+        });
+        var sent = new List<object>();
+        var host = NewHost(handler, sent);
+
+        await host.HandleMessageAsync(Frame(
+            """{"id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","model":"gpt-test","prompt":[{"type":"text","text":"pergunta"}]}}"""));
+
+        await WaitForAsync(() => sent.Select(Wire).Any(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
+            "session/request_permission");
+        var permission = sent.Select(Wire).First(f =>
+            f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission");
+        var permissionId = permission.GetProperty("id");
+        await host.HandleMessageAsync(Frame(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(permissionId)
+            + ",\"result\":" + outcomeJson + "}"));
+        await host.WaitForBackgroundAsync();
+        return (approvalBody, sent);
+    }
+
+    /// <summary>RF-001: outcome com índice fora do range das opções não é resposta
+    /// válida — vira deny, nunca approve fabricado.</summary>
+    [Test]
+    public async Task QuestionFlow_IndiceForaDoRange_PostDeny()
+    {
+        var (approvalBody, _) = await ExecutaFluxoPerguntaAsync(
+            "{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"answer-9\"}}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approvalBody, Is.Not.Null);
+            Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
+        });
+    }
+
+    /// <summary>RF-001: outcome malformado (sem optionId) também vira deny —
+    /// a cadeia de validação estrita não admite ambiguidade.</summary>
+    [Test]
+    public async Task QuestionFlow_OutcomeSemOptionId_PostDeny()
+    {
+        var (approvalBody, _) = await ExecutaFluxoPerguntaAsync(
+            "{\"outcome\":{\"outcome\":\"selected\"}}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approvalBody, Is.Not.Null);
+            Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
+        });
+    }
+
+    /// <summary>RF-002: pergunta de texto livre degrada em nota visível — nenhum
+    /// request_permission é fabricado para forma que o ACP v1 não representa.</summary>
+    [Test]
+    public async Task QuestionFlow_TextoLivre_DegradaSemPermissao()
+    {
+        var questionPayload = "event: question_asked\ndata: {\"callId\":\"qf\",\"question\":\"Descreva o objetivo\",\"options\":[],\"multiple\":false}";
+        var handler = new ScriptHttpHandler((req, body, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/rpc" && body?.Contains("chats.create") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"chatId\":\"chat-1\"}")));
+            }
+            if (path == "/api/v1/rpc" && body?.Contains("runs.start") == true)
+            {
+                return Task.FromResult(JsonResponse(RpcResult("{\"runId\":\"run-1\"}")));
+            }
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(EventsResponse("completed", true, 2, questionPayload)));
+            }
+            return Task.FromResult(JsonResponse("{}", HttpStatusCode.NotFound));
+        });
+        var sent = new List<object>();
+        var host = NewHost(handler, sent);
+
+        await host.HandleMessageAsync(Frame(
+            """{"id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
+        await host.HandleMessageAsync(Frame(
+            """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","model":"gpt-test","prompt":[{"type":"text","text":"pergunta"}]}}"""));
+        await host.WaitForBackgroundAsync();
+
+        var frames = sent.Select(Wire).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(frames.Any(f =>
+                f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
+                Is.False, "texto livre nunca vira permissão fabricada");
+            Assert.That(frames.Any(f =>
+                f.TryGetProperty("method", out var m) && m.GetString() == "session/update"
+                && f.ToString().Contains("web UI")),
+                Is.True, "nota de degradação visível");
+        });
+    }
+
 }

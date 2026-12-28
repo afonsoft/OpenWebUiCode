@@ -132,7 +132,7 @@ public sealed class JobOutputBuiltinTool(
             return new BuiltinToolResult($"Job '{jobId}' não encontrado.");
         }
 
-        var (job, output) = result.Value;
+        var (job, output, truncated, originalOutputChars) = result.Value;
         if (tokenOptimizer is not null && output.Length > 0
             && !TokenOptimizationService.IsTokenOptimizerRecoveryCommand(job.Command))
         {
@@ -141,13 +141,18 @@ public sealed class JobOutputBuiltinTool(
         var text = $"[job {job.Id} — {job.Status}"
             + (job.ExitCode is not null ? $", exit {job.ExitCode}" : string.Empty)
             + $"]\n{(output.Length > 0 ? output : "(sem saída ainda)")}";
-        return new BuiltinToolResult(text, new
+        var metadata = new Dictionary<string, object?>
         {
-            jobId = job.Id,
-            status = job.Status,
-            exitCode = job.ExitCode,
-            truncated = output.StartsWith('…'),
-        });
+            ["jobId"] = job.Id,
+            ["status"] = job.Status,
+            ["exitCode"] = job.ExitCode,
+            ["truncated"] = truncated,
+        };
+        if (originalOutputChars is { } originalChars)
+        {
+            metadata["originalOutputChars"] = originalChars;
+        }
+        return new BuiltinToolResult(text, metadata);
     }
 }
 

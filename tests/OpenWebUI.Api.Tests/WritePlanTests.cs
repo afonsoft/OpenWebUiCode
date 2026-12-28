@@ -56,6 +56,21 @@ public class WritePlanTests
         none
         """;
 
+    /// <summary>Covers RF-005/AC-08: recusa fora do escopo não inventa código.</summary>
+    [Test]
+    public async Task WritePlan_ConteudoAusente_NaoInventaTaxonomia()
+    {
+        var tool = new WritePlanBuiltinTool();
+        var result = await tool.ExecuteAsync(
+            Args("""{}"""), Ctx(_dir, "r-sem-conteudo"), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.ErrorCode, Is.Null);
+        });
+    }
+
     [Test]
     public async Task WritePlan_CriaArquivoNaPlansDir_ERetornaPath()
     {

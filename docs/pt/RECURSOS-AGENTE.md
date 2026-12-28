@@ -1,5 +1,7 @@
 # Recursos de agente — guia detalhado
 
+> 🇺🇸 [English version](../en/AGENT-FEATURES.md)
+
 Tudo abaixo é **camada aditiva** sobre a paridade com o upstream: nenhuma rota
 nem o core de gateway foi reestruturado. Cada item lista a superfície
 (tool/endpoint/UI), o comportamento e onde aparece na tela.
@@ -25,10 +27,41 @@ O hardening recente focou o loop interno de codificação, e não apenas a adiç
 - **Kernel persistente de eval** — o kernel de eval mantém um processo Python supervisionado
   entre chamadas, captura stdout/stderr por protocolo NDJSON, faz snapshot de processos filhos
   para cleanup e registra falhas best-effort de cleanup em vez de engolir exceções.
+- **Monitor de eventos scoped** — `event_monitor` (feature flag `EventMonitor:Enabled`, off
+  por padrão) observa linhas de stdout de um comando shell como observações estruturadas
+  limitadas: cada monitor tem dono (run/chat/user), deadline com teto absoluto de 10min,
+  caps de memória (evento/buffer/total) com marcador explícito de descarte, e morre
+  automaticamente no fim da run. Conteúdo é não-confiável — scrubbed como saída de shell e
+  nunca interpretado como instrução. Exec-tier com a mesma classificação de risco do
+  `shell_exec`, herdando as mesmas políticas pré-execução (secret-file-guard do git e
+  branches protegidas). Com a sandbox ativa, o start é recusado fail-closed: monitores
+  são processos host de vida longa sem confinamento streaming, então exigem exclusão
+  explícita em `Sandbox:ExcludedTools` (execução host reconhecida pelo operador).
+  Fontes WebSocket seguem fora do escopo.
 - **Correção determinística durante stream** — texto parcial ou malformado de patch/tool pode
   ser corrigido durante o streaming sem esperar uma falha de pós-processamento.
+- **Tools deferidas com reemissão bounded** — quando o índice `BuiltinTools:Deferred`
+  está ativo, uma chamada direta a uma tool ainda deferida não executa nem pede aprovação.
+  Se os arguments forem JSON válido, o runtime carrega o schema já permitido na run e
+  devolve `tool_result.result` com `retryToolCall=true`/`schemaLoaded=true` para o modelo
+  reemitir a mesma chamada; a reemissão segue o pipeline normal. Arguments inválidos para
+  o schema retornam `validationError=true` sem executar, e JSON malformado continua
+  fail-closed no caminho de correção já existente.
 - **Edição ancorada por hashline** — edições de arquivo podem ancorar em hashes estáveis de linha
   e snapshots, reduzindo aplicação destrutiva quando o conteúdo ao redor sofreu drift.
+- **Envelope aditivo de tool results** — `tool_result.result` em runs desacopladas carrega
+  `runtime` versionado com `invocationId` correlacionado, status mínimo, tempo de execução e
+  contadores de output. `output.truncated` é tri-state (`null` significa desconhecido, nunca
+  false), e nenhum conteúdo de output/arguments é copiado para essa telemetria. A flag
+  `agentRuntime.unifiedEnvelope` permite rollback sem deploy.
+- **Structured output em nível de run** — o endpoint interno de enqueue aceita
+  `outputSchema`/`schemaMode` opcionais; respostas válidas emitem `structured_output`
+  adjacente ao terminal, respostas inválidas best-effort emitem
+  `structured_output_error` e o modo `strict` executa no máximo uma correção silenciosa
+  sem tools. Schemas compatíveis agora negociam controles nativos documentados de
+  schema/objeto quando disponíveis, enquanto validação local continua autoritativa e
+  casos incompatíveis/sem suporte degradam honestamente para `local_fallback`; veja
+  [ADE/Harness](ADE-HARNESS.md#24-structured-output-em-nível-de-run).
 - **Otimização de tokens** — o RTK reescreve comandos `shell_exec` suportados depois do
   gate de aprovação/risco, e o Caveman comprime saídas grandes de shell em foreground/background
   com handle CCR recuperável. Admin → Configurações → Features tem toggles master, RTK e
@@ -57,16 +90,50 @@ Cria um **chat** filho mais uma **run** server-side.
   "wait": false,              // false → retorna { childRunId, childChatId } na hora
   "repo": "owner/outro-repo", // opcional — vincula o filho a outro repo
   "persona": "reviewer",      // opcional — Skill do workspace como system prompt
-  "auto_merge": false         // opcional — merge da worktree ao terminar
+  "model": "m/fast",           // opcional — modelo só deste dispatch
+  "effort": "high",            // opcional — low|medium|high|xhigh|max
+  "merge": false               // opcional — merge da worktree ao terminar
 }
 ```
 
 - `wait:false` → assíncrono: o resultado é colhido depois via `builtin:run_result`.
+- `model` direto vence a herança do pai e o `model` não travado de um agente
+  declarativo apenas na nova run. Refs simples e refs compostas válidas
+  (`fusion:`, `chain:`, `adaptive:`) são aceitas; whitespace/control,
+  `role:` e refs com mais de 256 chars falham antes de criar chat/run.
+- `effort` normaliza maiúsculas/minúsculas e vira `model#effort` somente
+  quando a metadata de uma entry ativa owner/public acessível pelo usuário —
+  incluindo aliases — declara a capability. O valor é rejeitado em refs
+  compostas, conflita com um `#variant` diferente já presente e não se aplica
+  a `agent:"ext:*"`.
+- Overrides também valem para `resume_chat_id` e continuação de sidekick
+  persistente. A run filha registra `delegationOverrides` de forma aditiva
+  no `MetaJson`; budget/tier, acesso e resolução de variant continuam sendo
+  aplicados pelo executor existente. Custos/tiers de refs `model#variant` ou
+  alias resolvem a metadata do modelo base. Refs compostas usam
+  conservadoramente o maior rate de input e o maior rate de output entre as
+  folhas, independentemente, enquanto o usage não registra a folha efetiva
+  por step, e cada folha passa pelo limite de tier herdado antes do provider.
 - Profundidade limitada a **3** (`MaxDepth`), medida pela cadeia `ParentRunId`.
 - O filho herda repo/branch do pai mas ganha a **própria worktree de chat**
   (`workspaces/{user}/worktrees/{owner}__{repo}/{childChatId}`, materializada
   sob demanda) — workers paralelos nunca escrevem no mesmo checkout.
 - O filho herda o **binding de repo por chat** do pai, a menos que `repo` sobrescreva.
+
+### Matriz formal de isolamento/herança
+
+`delegate_task` consome uma matriz central imutável e grava apenas metadata
+estrutural em `ChatRun.MetaJson.subagentIsolation` — nunca prompt,
+transcript, argumentos livres, comandos, URLs, outputs de tools ou secrets.
+
+| Perfil | Contexto | Tools/workspace/runtime | Recursão/estado |
+| --- | --- | --- | --- |
+| `fresh` | somente prompt/contexto explícito | interseção das tools do pai com a allowlist do agente; workspace/worktree do filho; mesmo runtime server-side e escopo de secrets do dono | pode delegar dentro do teto de profundidade 3 |
+| `fork` | transcript do pai filtrado, sem output de tools nem notas efêmeras | mesma herança restritiva de tools, workspace, runtime e secrets | não pode criar outro fork |
+| `fork-background` | igual a `fork` | igual a `fork`, com constraints de execução em background | não pode criar outro fork; default `wait=false` |
+| `persistent` | identidade/memória estável somente no escopo do pai/team | mesma herança restritiva em uma run filha retomável | reutiliza o sidekick por `sidekick_id`, sem memória global |
+| `external` | somente contexto serializado explícito | CLI externo usa o workdir como cwd, sem sandbox adicional de OS nesta fatia; não herda tools internas nem transcript oculto | executa fora do ledger de modelo/custo da run filha |
+| `team` | overlay explícito de roster/inbox/tarefas | usa a política do spawn subjacente | não compartilha transcript implicitamente |
 
 ![delegate_task criando duas filhas em paralelo](../screenshots/delegate-parallel.png)
 
@@ -85,6 +152,32 @@ completo via builtin:run_result.` — e a próxima rodada do pai já vê o desfe
 em contexto.
 
 ![marcadores de conclusão no pai](../screenshots/parent-notify.png)
+
+### Controle de lifecycle de subagentes
+
+`builtin:subagent_manage` é o plano de controle normalizado para runs filhas
+já delegadas. Ele não cria novos subagentes; opera apenas sobre runs existentes
+que sejam descendentes diretas/transitivas da run chamadora ou membros
+explícitos do mesmo team.
+
+- Operações: `list`, `status`, `message`, `cancel` e `resume`.
+- `list`/`status` são leituras estruturais bounded (até 50 itens) e passam por
+  um gate read-only estreito; eles nunca retornam prompt, transcript,
+  argumentos, comando, URL ou resultado parcial/completo.
+- `message` entrega input por `ChatRunSteer` em runs ativas (`steer` quando
+  running, `queue` quando queued/paused) ou mensagem durável bounded em run
+  interrupted; runs terminais não recebem mensagem e o resultado nunca ecoa o
+  conteúdo enviado.
+- `cancel` reutiliza a semântica canônica de stop; `resume` reutiliza a
+  máquina canônica de pausa/resume e não ressuscita runs terminais.
+- Mutações seguem o pipeline normal de aprovação e não alteram tools,
+  permissões, modelo, isolamento, escopo ou composição de team do filho.
+- Quando uma run pai termina como `failed` ou `stopped`, o dispatcher estaciona
+  filhas ativas diretas como `paused` com evento durável de ator/razão. Uma
+  completion normal não estaciona filhas background intencionalmente
+  desacopladas por `delegate_task(wait:false)`.
+- Telemetria `subagent_lifecycle` é aditiva e estrutural: operação, outcome,
+  ids estáveis, ator e razão — nunca conteúdo da mensagem nem output de tools.
 
 ## 3. Revisão antes do merge (pipeline de worktree)
 
@@ -173,7 +266,7 @@ chat dono.
   com frontmatter `paths:` deixam de ser carregadas eager; elas entram apenas
   quando uma tool do workspace toca um path correspondente.
 - `AGENTS.md`/`CLAUDE.md` aninhados são descobertos lazy nos diretórios
-  ancestrais do path tocado, do mais externo para o mais interno. A raiz do
+  ancestrais do path tocado, do mais próximo para o mais externo. A raiz do
   workspace não é repetida porque já está no prompt estático.
 - As formas suportadas são lista YAML simples ou lista inline separada por
   vírgula:
@@ -195,8 +288,14 @@ chat dono.
 - O injetor lazy lê argumentos `path`/`paths` e paths embutidos em patches do
   `apply_patch`. Pseudo-paths (`history://`, `ref://`), traversal e paths fora
   do workspace são ignorados; symlinks não são seguidos como arquivos de
-  instrução. Cada arquivo entra no máximo uma vez por run, com cap de 4 KiB
-  por arquivo e 8 KiB por output de tool.
+  instrução. Cada arquivo entra no máximo uma vez por run. O cap de leitura
+  por arquivo usa default de 4 KiB e o orçamento agregado por output de tool
+  usa default de 8 KiB; ambos são ajustáveis por
+  `prompt_budget:instruction_file_max_chars` (`512..32768`) e
+  `prompt_budget:lazy_instruction_chars` (`1024..65536`). Os blocos candidatos
+  passam pelo mesmo alocador central de system prompt, incluindo contagem dos
+  separadores em branco, truncamento/omissão determinística e metadata de
+  alocação livre de conteúdo.
 - A v1 não varre diretórios de regras aninhados e não implementa YAML completo,
   globs negados, imports ou mudanças de permissão. O conteúdo injetado é texto
   do repositório para orientação do modelo — nunca é executado.
@@ -230,6 +329,244 @@ caracteres por corpo e 5.000 caracteres no bloco total; skills truncadas podem
 ser recarregadas explicitamente com `builtin:skill`. O texto da skill nunca é
 executado. Corpos colados manualmente pelo gatilho `!skill` do composer ficam
 fora da v1 porque viram texto comum do usuário, sem proveniência confiável.
+
+### 8.1 Enforcement de orçamento do prompt
+
+O compositor do system prompt aplica um orçamento de caracteres determinístico
+e model-aware antes de enviar o prompt ao provider. A janela dura do modelo é
+resolvida pelo coordenador de janela de contexto, e o orçamento do system
+prompt é limitado tanto pelo share configurado da janela quanto pelo residual
+após reservas de schemas de tools, mídia, saída, margem de segurança e
+conversa. Os números continuam estimativas determinísticas baseadas no teto de
+caracteres dividido por quatro já existente no repositório; tokenizers exatos
+de provider e precificação de imagem não são inventados.
+
+Chaves de configuração runtime:
+
+| Chave | Default | Significado |
+| --- | ---: | --- |
+| `prompt_budget:enabled` | `true` | `false` restaura composição sem enforcement mantendo diagnósticos shadow |
+| `prompt_budget:max_share_percent` | `25` | percentual máximo da janela do modelo atribuível ao system prompt, limitado a `5..75` |
+| `prompt_budget:conversation_reserve_tokens` | `4096` | reserva de histórico/conversa protegida do crescimento do system prompt, limitada a `1024..32768` |
+| `prompt_budget:media_reserve_tokens` | `4096` | piso mínimo de reserva de mídia usado quando há anexos de arquivo/imagem, limitado a `0..32768` |
+
+Quando há anexos, a pressão de mídia é o maior valor entre esse piso
+configurado e uma estimativa estrutural determinística. Imagens inline
+contribuem pela estimativa de bytes decodificados de base64, ids distintos de
+arquivo contribuem pela metadata persistida de tamanho, registros ausentes
+usam o fallback existente baseado no tamanho do conteúdo, e bytes viram tokens
+por `ceil(bytes / 3)`. FileIds no nível do request são contados como pertencentes
+à última mensagem do usuário apenas para essa medição. Metadata de arquivo só
+é medida quando o arquivo pertence ao usuário do request; um id de outro dono
+segue o mesmo fallback de registro ausente que um id desconhecido, sem virar
+oráculo cross-user de existência ou tamanho. Configurar o piso como
+zero desativa o piso, mas não a pressão medida. Isso continua uma estimativa
+determinística conservadora, não precificação exata de imagem/documento por
+provider, e a medição nunca copia bytes de anexos, texto de arquivos, nomes de
+arquivos ou payloads binários para diagnósticos.
+
+As decisões de alocação são materializadas sem reordenar os tiers de cache:
+seções estáticas permanecem no prefixo cacheável e seções dinâmicas no sufixo.
+Quando todas as seções cabem, a composição é byte-idêntica ao merge anterior.
+Seções opcionais podem ser omitidas, truncadas no final/meio ou degradadas
+para um catálogo compacto alinhado. Skills autoinvoked/anexadas ao modelo
+degradam para linhas de catálogo com nome/descrição, e instincts aprendidos
+degradam para linhas compactas de domínio/gatilho; o conteúdo de fallback
+nunca é copiado para telemetria. Seções obrigatórias ou `NeverEvict` nunca são
+removidas parcialmente. Se excederem o orçamento efetivo, a composição falha
+fechada com o erro tipado `prompt_budget_mandatory_overflow` em vez de enviar
+instruções parciais de segurança.
+
+Arquivos de instrução do workspace são carregados apenas dentro de um
+repositório explicitamente vinculado. Na mesma prioridade, orçamento escasso é
+alocado na ordem de confiança: sistema/runtime, admin/org, usuário, workspace
+confiável, workspace não confiável e então conteúdo externo/tool; essa
+precedência de alocação não reordena o prompt emitido. Instruções eager do
+workspace preservam ordem determinística de origem, têm cap de 16 KiB por
+arquivo e 48 KiB agregado, e cada arquivo vira sua própria seção de orçamento
+para que o alocador central possa truncar ou omitir arquivos independentemente.
+Regras com frontmatter `paths:` ficam fora desse canal eager e são injetadas
+sob demanda apenas quando correspondem ao contexto de tool/arquivo.
+
+Seções dinâmicas também passam por dedupe apenas por conteúdo canônico exato
+antes da alocação de orçamento: line endings são normalizados para `LF` e
+espaços no início/fim são removidos, enquanto a comparação permanece ordinal,
+case-sensitive e preserva whitespace interno e pontuação. O dedupe pode ocorrer
+mesmo quando o orçamento é suficiente. O survivor segue a precedência
+determinística de alocação; cópias obrigatórias/`NeverEvict` sempre sobrevivem,
+losers opcionais recebem zero alocação com o motivo estrutural
+`DuplicateContext`, e a ordem de emissão do prompt permanece inalterada. Seções
+estáticas, anexos do request e histórico de conversa do provider ficam fora
+desta fatia; não há correspondência fuzzy, semântica, por embeddings ou
+aproximada.
+
+A primeira mensagem `system` fornecida no request é tratada como instrução de
+usuário dinâmica budgeted e pode ser truncada quando necessário. Mensagens
+`system` adicionais do request preservam o comportamento atual de merge. A
+saída da alocação contém apenas ids, metadata estrutural, contagens, códigos
+de decisão/motivo e hashes SHA-256 minúsculos. Ela nunca copia texto do prompt,
+texto do usuário, conteúdo de arquivos, comandos, argumentos, URLs, secrets ou
+payloads de provider para metadata, logs ou exceções.
+
+### 8.2 Manifesto de prompt e telemetria de cache do provider
+
+Cada run de chat que compõe um prompt grava um evento interno aditivo
+`prompt_manifest`. O payload versionado (`version=2`) contém status/contagens
+do orçamento, se enforcement estava ativo, inputs numéricos model-aware do
+orçamento (janela de contexto, flag de janela conhecida, reservas de
+tools/mídia/saída, margem de segurança, reserva de conversa e share máximo) e,
+por seção, id do contributor, prioridade, confiança, tier de cache, contagens
+de caracteres originais/alocados, estimativa determinística de tokens, hash
+SHA-256, decisão/motivo de alocação e motivo de truncamento quando aplicável. Os dados agregados do sistema contêm contagens/hashes de caracteres
+do prefixo estável e do sufixo dinâmico, total de caracteres do sistema
+composto, tokens estimados deterministicamente e o rótulo de estimador
+`chars_div_4_ceiling`. Esse agregado cobre os blocos de sistema retornados
+pela costura de enriquecimento/composição; notas de contexto ou reconstrução
+de retomada aplicadas depois pelo executor ficam fora desta fatia.
+
+As contagens de tokens nesse manifesto são **apenas estimativas**: usam o
+teto de caracteres dividido por quatro já existente no repositório, não uma
+tokenização exata específica do provider. Eventos de manifesto nunca contêm
+texto do prompt, texto do usuário, conteúdo de arquivos, comandos, argumentos,
+URLs, secrets, payloads de provider ou mídia binária — apenas metadata
+estrutural, contagens e hashes.
+
+Cada step concluído do provider também grava um evento interno aditivo
+`prompt_cache_telemetry`. Quando o provider reporta uso de cache,
+`cacheReadInputTokens` e/ou `cacheCreationInputTokens` são copiados exatamente
+e o outcome é `reported`. Quando usage ou campos de cache estão ausentes,
+esses campos permanecem null e o outcome é `unknown`; zero nunca é fabricado.
+
+Esses eventos são telemetria durável de run da composição enforced. Nesta
+fatia eles não são artefatos públicos nem diagnóstico de UI, e a telemetria de
+cache não coordena janela de contexto, schemas de tools, histórico, mídia,
+compactação ou reserva de saída.
+
+
+### 8.3 Coordenador de janela de contexto e pressão de compactação
+
+As decisões de compactação agora usam um plano central determinístico de
+janela de contexto. O budget efetivo do histórico é estimado como:
+
+`janela de contexto do modelo − system prompt − schemas de tools − mídia − reserva de saída − margem de segurança`
+
+A janela dura é resolvida por modelo ativo em `context_window:{model}:tokens`,
+depois `context_window:default_tokens` e por fim o fallback conservador de
+`128.000` tokens. Valores são limitados a `32.000..1.000.000`; modelos
+desconhecidos são marcados internamente com `modelWindowKnown=false`.
+`context_window:safety_margin_percent` tem default `8` e é limitado a `0..25`.
+Um `max_tokens` explícito e válido vira a reserva de saída (limitada a
+`512..64.000`); sem ele, a reserva default é `4.096` tokens. Antes das medições
+reais de composição/tools existirem, as reservas de compatibilidade são
+`8.192` tokens para system prompt e `4.096` para schemas de tools.
+
+O coordenador só pode reduzir o threshold legado de tokens da compactação;
+ele nunca aumenta um override de admin/modelo. O pipeline de compactação em
+três níveis, o summarizer, o comportamento de spawn/apply/hard-wait, a escala
+progressiva de tail no overflow e o mecanismo de `<context_usage>` continuam
+intactos. `<context_usage>` agora mostra o budget efetivo e resolve o modelo
+ativo do fallback em vez de uma referência composta `chain:`/`fusion:`/`adaptive:`.
+
+Eventos `compaction_spawned` preservam o `trigger` existente (`tokens` ou
+`attachments`) e adicionam metadata numérica de pressão: budget efetivo, janela
+de contexto, estimativas de reservas, `modelWindowKnown` e `pressureCauses`
+determinísticas (`history`, `system_prompt`, `tool_schema`, `media`,
+`attachments`). Pressão de anexos continua usando o trigger de bytes existente;
+tokens de mídia são estimativas determinísticas derivadas de contagens de bytes.
+Nenhum texto de prompt, texto do usuário, schemas/argumentos/resultados de
+tools, conteúdo de arquivos, URLs, secrets, payloads de provider ou mídia
+binária é copiado para a telemetria.
+
+`extend_context` ainda pula uma compactação de emergência somente depois de
+pedido explícito do modelo, mas o skip é limitado pelo allowance duro de
+histórico do modelo ativo: `janela de contexto − system prompt − schemas de tools − mídia − reserva de saída`.
+Diferente do budget efetivo normal, esse allowance emergencial não desconta a
+margem de segurança; assim o skip explícito pode consumir a banda de segurança,
+mas não pode ultrapassar a janela estimada do modelo. No limite ou acima dele,
+a concessão não é consumida e a compactação normal segue.
+
+Todas as contagens de tokens nesse caminho de coordenação são estimativas
+determinísticas usando o estimador existente baseado em caracteres do
+repositório, não tokenização exata do provider nem precificação exata de
+imagem. Esta fatia não adiciona diagnóstico público de UI, perfis de
+capacidade de provider ou catálogo de janelas por modelo; modelos
+desconhecidos, portanto, continuam conservadores. O enforcement de orçamento
+do prompt está coberto separadamente na seção 8.1.
+
+### 8.4 Perfis de execução de modelo e modo de cache
+
+`ModelExecutionProfileResolver` agora oferece uma costura tipada única de
+perfil de execução para fatos de provider/modelo. Os valores serializados na
+fronteira são strings kebab-case: `promptCacheMode` é `unknown`, `disabled`,
+`client-controlled` ou `provider-managed`; `structuredOutput` é `unsupported`,
+`provider-native-json-schema`, `provider-native-json-object` ou
+`local-validation-only`; `reasoningEfforts` usa `none`, `low`, `medium`,
+`high`, `xhigh` e `max`. Limites nullable de contexto/saída permanecem null
+quando desconhecidos; zero nunca é fabricado. O modo de structured output agora
+dirige a negociação conservadora provider-native, com validação local como
+validador final. Reasoning effort agora é normalizado comportamentalmente por
+este perfil.
+
+Overrides do operador ficam no kv `models:execution-profiles` e podem ser
+parciais. Chaves aceitam `{provider}:{modelId}` exato, `modelId` bare exato e
+regras glob como `anthropic:claude-sonnet-4*`; matches mais específicos/mais
+longos vencem. O prefixo antes de `:` é tratado como qualificador de provider
+somente quando casa o provider resolvido, então ids bare que contêm `:` (por
+exemplo `llama3.1:8b`) ainda podem ser chaveados exatamente. A precedência é
+override → strings de capability reportadas pelo
+provider já disponíveis no processo → catálogo embutido curado → inferência
+conservadora → unknown. Valores inválidos de enum não viram autoridade para o
+campo e a resolução não faz probes de rede.
+
+Exemplo:
+
+```json
+{
+  "anthropic:claude-sonnet-4*": {
+    "promptCacheMode": "client-controlled",
+    "reasoningEfforts": ["low", "medium", "high"],
+    "structuredOutput": "local-validation-only"
+  },
+  "openai:*": {
+    "promptCacheMode": "provider-managed"
+  }
+}
+```
+
+Para o comportamento de cache, `client-controlled`
+permite os markers ephemeral já existentes da Anthropic; `provider-managed` e
+`disabled` proíbem. Quando o modo é `unknown`, a heurística legada de migração
+permanece: URLs Anthropic-compatible contendo `omniroute` suprimem markers,
+e a regra legacy de warming OpenAI/OmniRoute suprime warming. Assim um
+deployment OmniRoute que exige markers do cliente pode optar
+explicitamente, enquanto um gateway não-OmniRoute que gerencia cache próprio
+pode optar por desligar. Lookup de perfil de `model#variant` usa o id base do
+modelo. Quando a heurística legada é usada, o provider emite apenas metadata
+estruturada de debug como modelo base e provenance — nunca URLs com credenciais,
+API keys, prompts, payloads ou secrets.
+
+Os valores canônicos de `reasoning_effort` são `none`, `low`, `medium`,
+`high`, `xhigh` e `max`. Antes da serialização no provider, o gateway resolve
+o perfil do modelo base, remove controles inválidos/desconhecidos/não suportados
+em vez de repassar strings cruas e degrada um esforço positivo não suportado
+para o nível suportado mais próximo abaixo. Defina o kv
+`models:reasoning-exact-only` como `true` para omitir valores não suportados em
+vez de degradar. Degradação/omissão emite apenas metadata estruturada segura de
+debug (provider, modelo base, níveis canônicos pedido/efetivo, provenance e
+razão).
+
+Os serializers de provider mapeiam o nível efetivo para o controle nativo já
+existente: payloads OpenAI-compatible mantêm `reasoning_effort` normalizado;
+Anthropic usa `thinking.budget_tokens`; Gemini generateContent usa
+`thinkingConfig.thinkingBudget`; Gemini Interactions usa `thinking_level` (ou
+`thinking_budget=0` para `none`); Ollama nativo usa o booleano `think`. O
+mapeamento baseline da gateway é low 1024, medium 2048, high 4096, xhigh 8192
+e max 16384 tokens; depois os clamps/caps nativos existentes continuam valendo.
+Quando esforço canônico e `thinking_budget`/`thinking_level`/`think` nativo
+aparecem juntos, o esforço normalizado vence para o wire ter um único controle
+sem ambiguidade. Chaves legadas custom `compatibility.reasoningField` diferentes
+de `reasoning_effort` continuam passthrough específico de provider e não são
+reinterpretadas por este baseline.
 
 ## 9. Retenção de dados
 
@@ -335,6 +672,27 @@ ou digitadas diretamente:
 - Todas as trocas publicam fases no stream (`fusion`/`adaptive`/`chain`)
   visíveis no SSE e no polling-fallback; `r:{run}:adaptive.active`
   registra a posição vencedora.
+- As decisões de fallback usam a taxonomia tipada de roteamento: falhas de
+  transporte, timeouts, HTTP 408/409/425/429, 5xx/sobrecarga, streams
+  interrompidos, overflow de contexto e cota/créditos esgotados do
+  provider são elegíveis depois do orçamento de retry do candidato;
+  autenticação/permissão, request/schema/modelo
+  inválido e resposta malformada do provider são terminais. HTTP
+  400/401/403/404/422 **não** queimam os candidatos restantes.
+- Cada candidato recebe um novo orçamento de retry/timeout do provider já
+  existente; não há override de timeout por modelo. O teto de custo
+  continua sendo o gate de tier/budget e o piso de qualidade é a ordem
+  declarada — sem preço ou score de qualidade inventado.
+- Início, avanço, esgotamento e rejeição terminal de candidatos também
+  emitem eventos aditivos `routing_decision` duráveis/SSE. A metadata é
+  apenas estrutural (kind/action/posições/classe de falha/retentabilidade/
+  limites de retry e timeout); nunca copia corpos do provider, mensagens
+  de exceção, prompts, conteúdo, argumentos de tools, comandos, URLs ou
+  segredos.
+- Quando o fallback avança, a próxima tentativa é preparada e serializada
+  para o candidato ativo: budget de contexto/compactação, normalização de
+  reasoning e negociação de structured output são resolvidos novamente
+  para esse modelo em vez de reutilizar o perfil do candidato que falhou.
 
 ## 14. Personas de agente
 
@@ -378,9 +736,46 @@ ou digitadas diretamente:
 - **Eventos duráveis de run** — eventos persistidos; **replay de checkpoint**
   reconstrói o estado do stream e **heartbeat ownership** permite que uma API
   reiniciada adote runs órfãs em vez de abandoná-las (`run-recovery`).
+- **Retomada de tools antes da execução** — a fronteira durável
+  `tool_execution_started` separa uma tool call apenas despachada de uma
+  execução real. Após restart, calls completas que não cruzaram essa fronteira
+  voltam pelo fluxo central de gates e executam antes do próximo round do
+  provider; calls já iniciadas, truncadas, legadas/incompletas ou ambíguas
+  continuam recebendo o fallback seguro `interrupted` e nunca são
+  reexecutadas. Gates visíveis ao dono também gravam o fato durável
+  `approval_gate_opened` antes do prompt: o polling da run ativa e o endpoint
+  de decisão conseguem reidratar a aprovação/pergunta pendente quando a
+  memória do processo se perde, e o worker recuperado anexa no mesmo gate em
+  vez de conflitar. Cards de aprovação comum não persistem preview de
+  argumentos; cards de pergunta preservam apenas o payload bounded necessário
+  para renderização.
+- **Recovery de gates com resposta** — com fato durável completo do gate,
+  `ask_user` e `plan_exit` podem ser retomados com segurança. Uma decisão
+  aprovada de `ask_user` reproduz a resposta do dono como único resultado da
+  tool; recusa segue o output normal de não-resposta; ausência de decisão
+  volta a perguntar/anexar. O `plan_exit` reutiliza metadata estrutural
+  válida do artifact e nunca reescreve o arquivo do plano durante recovery.
+  Somente gates de pergunta persistem o `message` do dono em
+  `approval_decision` (máximo de 2 KB, passando pelo scrubber de eventos
+  duráveis); aprovações comuns continuam somente estruturais. Fatos de gate
+  ausentes, corrompidos, legados ou com artifact inválido mantêm o fallback
+  conservador `interrupted`. Os demais metadados ficam limitados a ids
+  estruturais, nome da tool, paths e flags — sem argumentos brutos, conteúdo
+  de plano, comandos, URLs, outputs ou secrets.
 - **Resiliência de provider** — retry com backoff em falhas transientes,
   continuação automática em `finish_reason=length` e recuperação de
-  context-overflow (encolher e retentar) dentro do pipeline da run.
+  context-overflow (encolher e retentar) dentro do pipeline da run. O cap de
+  continuações consecutivas é configurável por
+  `AgentLoop__MaxLengthContinuations` (default `3`; `0` desliga; valores são
+  limitados ao intervalo `0..10`; valor ausente/inválido cai no default).
+  Cada decisão grava evento durável
+  `output_truncation_continued` ou `output_truncation_exhausted` com apenas
+  metadata (`round`, `continuation`, `maxContinuations`, `finishReason`,
+  `contentChars`) — nunca conteúdo do modelo, argumentos de tools ou secrets.
+  Se `finish_reason=length` cortar os `arguments` de uma tool call, o pipeline
+  não fecha nem executa esse JSON potencialmente parcial: o interceptor emite
+  veto corretivo bounded (`output_truncated_tool_call`) para o modelo reemitir
+  a chamada completa; arguments já válidos seguem o fluxo normal.
 - **Tool calls em paralelo** — tools marcadas `SafeInParallel` executam em
   concorrência numa mesma rodada do provider; tools inseguras seguem seriais.
 - **Passos por agente + uso/custo** — runs expõem feed de passos por agente,
@@ -461,7 +856,9 @@ ou digitadas diretamente:
   durável de uma run para o dono ou admin: metadata da run e eventos
   persistidos em ordem de sequência. O endpoint não captura conteúdo novo;
   ele retorna os payloads já existentes, que são mascarados contra secrets
-  quando persistidos.
+  quando persistidos. Para admin auditando run de outro usuário, o campo
+  answer-bearing `message` de `approval_decision` é exportado como
+  `[REDACTED_SECRET]`; o dono da run mantém a própria resposta.
 - A v1 não exporta logs via OTel nem entrega dashboards/alertas específicos de
   backend. OTLP/gRPC é o caminho suportado; collectors podem encaminhar para
   Jaeger, Tempo, Prometheus ou outro backend.
@@ -486,7 +883,18 @@ ou digitadas diretamente:
   Configurações ou na API de secrets. Secrets legados/sem escopo mantêm o
   padrão compatível de todos os escopos. O filtro reduz exposição por
   superfície, mas não é um proxy de credenciais: um processo que recebeu o
-  secret ainda pode usá-lo indevidamente. O kernel persistente de eval é
+  secret ainda pode usá-lo indevidamente. O escopo interno `server` é
+  reservado para credenciais gerenciadas pelo próprio servidor (tokens de
+  bot/client secrets do gateway e signing secrets de automation hooks).
+  Gravações controladas pelo usuário que declaram o escopo `server` são
+  rejeitadas na API pública, e gravações não podem converter uma entrada
+  server-only existente para escopo de processo; omitir escopos preserva a
+  classificação server. Entradas server-only nunca entram em shell,
+  terminal, eval, SCM,
+  browser ou payloads de modelo e só podem ser resolvidas pelo broker
+  server-side allowlisted. Tentativas do broker são auditadas com metadata
+  de consumer, referência, timestamp e resultado — nunca o valor do secret.
+  O kernel persistente de eval é
   reiniciado quando o ambiente efetivo de secrets muda, descartando o estado
   Python em memória em vez de reter um secret removido do escopo `eval`.
   Os valores ficam criptografados em repouso com ASP.NET Core Data
@@ -501,8 +909,10 @@ ou digitadas diretamente:
   lógicos do banco; restrinja backups ou volumes de host que contenham banco
   e key ring juntos. Acessos de injeção/manutenção são auditados por
   escopo/contagem em `GET /api/v1/secrets/audit` (eventos do
-  próprio usuário) e `GET /api/v1/configs/secrets/audit` (admin); linhas de
-  auditoria nunca contêm nomes nem valores de secrets. Injeção por host,
+  próprio usuário) e `GET /api/v1/configs/secrets/audit` (admin). Linhas de
+  injeção em processos não contêm nomes nem valores de secrets; linhas de
+  resolução server-side contêm apenas a referência estável necessária para
+  operação e nunca o valor. Injeção por host,
   modo readonly, providers externos de KMS/KeyVault, retenção/limpeza da
   auditoria e confirmação por uso continuam como hardening futuro.
 - **Loop visual do browser** — `browser_navigate`/`browser_observe`/
@@ -609,6 +1019,11 @@ action e resource. Ele nunca armazena `argumentsJson`, previews de argumentos,
 texto do usuário, conteúdo de arquivos ou secrets. Falhas de validação, calls
 expiradas/inexistentes, runs finalizadas e chamadas auto-aprovadas não geram
 essa auditoria.
+
+A pendência é registrada no servidor antes de `approval_asked`/`question_asked`
+ser publicado. Assim, uma decisão clicada imediatamente após o evento já
+encontra a call registrada e não cai num 404 falso por corrida de registro;
+timeout, cancelamento e remember seguem as mesmas regras.
 
 O endpoint de análise é read-only e escopado ao usuário:
 `GET /api/v1/permissions/prompt-suggestions?days=30&limit=10` (`days` 1–90,

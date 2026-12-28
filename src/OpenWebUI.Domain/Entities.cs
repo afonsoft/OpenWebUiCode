@@ -358,8 +358,9 @@ public class ChatRun
 /// <summary>
 /// Evento durável de uma run (SPEC-20261016-run-recovery RF-001) — append-only:
 /// <c>step_started</c>, <c>content_delta</c> (agregado), <c>tool_call</c>,
-/// <c>tool_result</c>, <c>step_finished</c>, <c>phase</c>, <c>note</c> e
-/// <c>snapshot</c> (loop-state por fronteira de round, RF-002). O seq é
+/// <c>tool_result</c>, <c>step_finished</c>, <c>phase</c>, <c>note</c>,
+/// <c>snapshot</c> (loop-state por fronteira de round, RF-002),
+/// <c>output_truncation_continued</c> e <c>output_truncation_exhausted</c>. O seq é
 /// monotônico por run e a reconstrução usa último snapshot + eventos
 /// posteriores; nunca há update/delete.
 /// </summary>
@@ -1304,16 +1305,22 @@ public class AutomationHook
     public long? LastFiredAt { get; set; }
 
     /// <summary>
-    /// Segredo HMAC-SHA256 do webhook (SPEC-20261021-harness-seams RF-D1):
-    /// quando setado exige <c>X-Hub-Signature-256: sha256=&lt;hmac&gt;</c>
-    /// com comparação timing-safe. Null = hook legado sem assinatura.
+    /// Segredo HMAC-SHA256 plaintext legado do webhook, preservado apenas
+    /// durante a migração server-only. Null = hook sem assinatura legado ou
+    /// segredo já migrado para <see cref="SecretRef"/>.
     /// </summary>
     public string? Secret { get; set; }
 
     /// <summary>
-    /// Provider do remetente: <c>generic</c> (default; header
-    /// <c>X-Event-Type</c> opcional) ou <c>github</c> (<c>X-GitHub-Event</c>
-    /// + dedup por <c>X-GitHub-Delivery</c>).
+    /// Nome do segredo server-only no vault do dono com o HMAC-SHA256 do
+    /// webhook. Novas gravações usam somente esta referência; o valor nunca
+    /// é persistido nesta tabela.
+    /// </summary>
+    public string? SecretRef { get; set; }
+
+    /// <summary>
+    /// Provider do remetente: <c>generic</c> (default), <c>github</c> ou
+    /// os providers first-class <c>jira</c>/<c>linear</c>/<c>pagerduty</c>.
     /// </summary>
     public string Provider { get; set; } = "generic";
 
@@ -1327,6 +1334,12 @@ public class AutomationHook
     /// do payload JSON (máx. 4KB interpolado); null = payload cru vira prompt.
     /// </summary>
     public string? PromptTemplate { get; set; }
+
+    /// <summary>Template builtin versionado usado quando não há override customizado.</summary>
+    public string? TemplateKey { get; set; }
+
+    /// <summary>Filtros declarativos validados por provider (JSON object path → operadores).</summary>
+    public string? FiltersJson { get; set; }
 
     /// <summary>Repo <c>owner/name</c> a vincular no chat da run disparada.</summary>
     public string? RepoSlug { get; set; }
@@ -1349,6 +1362,15 @@ public class AutomationHook
 
     /// <summary>Indica se <c>pr-review</c> inclui a camada dedicada de security review.</summary>
     public bool SecurityReview { get; set; }
+
+    /// <summary>Indica se <c>pr-review</c> publica inline review comments formais restritos a COMMENT.</summary>
+    public bool InlineComments { get; set; }
+
+    /// <summary>Cap configurado de inline comments por review; null usa o default seguro.</summary>
+    public int? InlineMaxPerReview { get; set; }
+
+    /// <summary>Cap configurado de inline comments por arquivo; null usa o default seguro.</summary>
+    public int? InlineMaxPerFile { get; set; }
 }
 
 /// <summary>
@@ -1367,11 +1389,12 @@ public class AutomationHookDelivery
 
     /// <summary>
     /// Chave de dedup do remetente (<c>X-GitHub-Delivery</c>,
-    /// <c>X-Delivery-Id</c>); null = entrega sem idempotência declarada.
+    /// <c>X-Delivery-Id</c> ou chave provider-specific); null = entrega sem
+    /// idempotência declarada.
     /// </summary>
     public string? DeliveryKey { get; set; }
 
-    /// <summary>Tipo de evento (<c>X-GitHub-Event</c>/<c>X-Event-Type</c>).</summary>
+    /// <summary>Tipo de evento (<c>X-GitHub-Event</c>/<c>X-Event-Type</c> ou metadata provider-specific).</summary>
     public string? EventType { get; set; }
 
     /// <summary>
@@ -1887,6 +1910,10 @@ public class McpServer
     /// <summary>Último erro de conexão/discovery (legível, nunca exception).</summary>
     public string? LastError { get; set; }
 
+    /// <summary>Matriz sanitizada de capacidades negociadas (JSON estrutural;
+    /// nunca headers, env, instructions ou texto livre do server).</summary>
+    public string? CapabilitiesJson { get; set; }
+
     /// <summary>
     /// Dono do servidor (SPEC-20261014-config-layers RF-002): null = global
     /// provisionado pelo admin; preenchido = servidor do usuário (credenciais
@@ -2119,7 +2146,7 @@ public class SecretAccessAudit
     /// <summary>Nível resolvido: <c>merged</c>, <c>global</c>, <c>user</c> ou <c>all</c>.</summary>
     public string Level { get; set; } = string.Empty;
 
-    /// <summary>Ação auditada: <c>inject</c>, <c>resolve</c> ou <c>reencrypt</c>.</summary>
+    /// <summary>Ação auditada: <c>inject</c>, <c>resolve</c>, <c>reencrypt</c>, <c>server-resolve</c>, <c>server-backfill</c> ou <c>server-only-omitted</c>.</summary>
     public string Action { get; set; } = string.Empty;
 
     /// <summary>Superfície de processo (<c>shell</c>, <c>terminal</c>, <c>eval</c>, <c>scm</c>) ou manutenção.</summary>
@@ -2127,6 +2154,15 @@ public class SecretAccessAudit
 
     /// <summary>Contagem de variáveis injetadas ou entradas processadas.</summary>
     public int Count { get; set; }
+
+    /// <summary>Consumer servidor autorizado em resoluções server-only; null nas demais auditorias.</summary>
+    public string? Consumer { get; set; }
+
+    /// <summary>Referência/chave resolvida em auditoria server-only — metadata, nunca valor.</summary>
+    public string? SecretRef { get; set; }
+
+    /// <summary>Resultado da resolução server-only (<c>resolved</c>, <c>denied</c>, <c>wrong-scope</c>, <c>not-found</c>, <c>error</c>).</summary>
+    public string? Result { get; set; }
 
     /// <summary>Quando (epoch seconds).</summary>
     public long CreatedAt { get; set; }
@@ -2463,15 +2499,23 @@ public class EvalBaseline
     public long CreatedAt { get; set; }
 }
 
-/// <summary>Plataformas de mensageria suportadas pelo gateway (v1: telegram).</summary>
+/// <summary>Plataformas de mensageria suportadas pelo gateway.</summary>
 public static class GatewayPlatforms
 {
     /// <summary>Telegram Bot API.</summary>
     public const string Telegram = "telegram";
 
+    /// <summary>Slack Events/Web API.</summary>
+    public const string Slack = "slack";
+
+    /// <summary>Microsoft Teams/Bot Framework Connector.</summary>
+    public const string Teams = "teams";
+
     /// <summary>True quando a plataforma é suportada.</summary>
     public static bool IsSupported(string? platform) =>
-        string.Equals(platform, Telegram, StringComparison.OrdinalIgnoreCase);
+        string.Equals(platform, Telegram, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(platform, Slack, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(platform, Teams, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Políticas de tools para runs originadas no gateway.</summary>
@@ -2523,6 +2567,13 @@ public class GatewayChannel
     /// token do bot (ex.: <c>GATEWAY_BOT_ABC123</c>).
     /// </summary>
     public string SecretRef { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Nome do segredo no <c>UserSecretsService</c> do dono que guarda o
+    /// segredo de verificação da plataforma (ex.: Slack signing secret);
+    /// null para plataformas que usam <see cref="WebhookSecret"/> local.
+    /// </summary>
+    public string? VerificationSecretRef { get; set; }
 
     /// <summary>
     /// Segredo de verificação inbound exigido no header da plataforma
@@ -2584,6 +2635,9 @@ public class GatewayPeer
     /// <summary>Momento do pareamento (epoch seconds).</summary>
     public long? PairedAt { get; set; }
 
+    /// <summary>Pareamento revogado manualmente; exige novo código antes de autorizar.</summary>
+    public bool PairingRevoked { get; set; }
+
     /// <summary>Peer bloqueado: nunca executa run nem recebe novo código.</summary>
     public bool Blocked { get; set; }
 
@@ -2611,6 +2665,30 @@ public class GatewaySession
 
     /// <summary>Última mensagem inbound processada (epoch seconds).</summary>
     public long LastInboundAt { get; set; }
+}
+
+/// <summary>
+/// Evento inbound já aceito pelo gateway, usado para idempotência de retries
+/// da plataforma (ex.: Slack <c>event_id</c>). A unicidade por
+/// (canal,evento) é enforce no banco e o processamento acontece só após a
+/// reserva.
+/// </summary>
+public class GatewayInboundEvent
+{
+    /// <summary>Identificador único (Guid).</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Canal que recebeu o evento.</summary>
+    public string ChannelId { get; set; } = string.Empty;
+
+    /// <summary>Id único do evento na plataforma.</summary>
+    public string EventId { get; set; } = string.Empty;
+
+    /// <summary>Id da mensagem na plataforma, quando presente.</summary>
+    public string? MessageId { get; set; }
+
+    /// <summary>Reserva/processamento (epoch seconds).</summary>
+    public long CreatedAt { get; set; }
 }
 
 /// <summary>

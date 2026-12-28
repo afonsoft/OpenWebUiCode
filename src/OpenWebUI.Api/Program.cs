@@ -137,11 +137,17 @@ builder.Services.AddSingleton<ChatRunPauses>();
 builder.Services.AddSingleton<ChatRunDispatcher>();
 builder.Services.AddSingleton<IChatRunDispatcher>(
     sp => sp.GetRequiredService<ChatRunDispatcher>());
+builder.Services.AddSingleton<ISubagentRunControl, SubagentRunControl>();
+builder.Services.AddScoped<ChatRunControlService>();
+builder.Services.AddScoped<SubagentLifecycleService>();
+builder.Services.AddScoped<OpenWebUI.Application.Interfaces.IGatewayRunControl,
+    GatewayRunControl>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ChatRunDispatcher>());
 builder.Services.AddScoped<ChatRunPipelineDeps>();
 builder.Services.AddScoped<ChatRunToolsDeps>();
 builder.Services.AddScoped<ChatRunLifecycleDeps>();
 builder.Services.AddScoped<ChatRunExecutor>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.Context.ContextWindowCoordinator>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.CompactionDeps>();
 builder.Services.AddScoped<ContextCompactionService>();
 builder.Services.AddScoped<RunEventWriter>();
@@ -240,6 +246,7 @@ builder.Services.AddScoped<INativeContextCompactor, ProviderNativeCompactor>();
 builder.Services.AddScoped<BranchService>();
 // Papéis/capacidades de modelo (SPEC-20261013-model-roles).
 builder.Services.AddScoped<ModelCapabilityResolver>();
+builder.Services.AddScoped<ModelExecutionProfileResolver>();
 builder.Services.AddScoped(sp => new ModelRoleResolver(
     sp.GetRequiredService<AppDbContext>(),
     sp.GetRequiredService<ConfigService>(),
@@ -279,12 +286,21 @@ builder.Services.AddScoped<IChatRunNotifier, PrReviewRunNotifier>();
 builder.Services.AddScoped<PersonaDispatchService>();
 builder.Services.AddHttpClient("webpush");
 
-// Messaging gateway (SPEC-20261023-messaging-gateway): adapters por
-// plataforma (v1: telegram), pipeline inbound e reply via notifier.
+// Messaging gateway (SPEC-20261023-messaging-gateway + Slack): adapters por
+// plataforma, pipeline inbound e reply via notifier.
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
     OpenWebUI.Infrastructure.Services.Gateway.TelegramAdapter>();
+builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
+    OpenWebUI.Infrastructure.Services.Gateway.SlackAdapter>();
+// Teams é singleton: o ConfigurationManager interno preserva o cache de
+// chaves OpenID do Bot Framework entre requests.
+builder.Services.AddSingleton<OpenWebUI.Infrastructure.Services.Gateway.IGatewayAdapter,
+    OpenWebUI.Infrastructure.Services.Gateway.TeamsAdapter>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayPairingService>();
 builder.Services.AddScoped<OpenWebUI.Infrastructure.Services.Gateway.GatewayInboundService>();
+builder.Services.AddSingleton<OpenWebUI.Infrastructure.Services.Gateway.GatewayPublicUrlResolver>();
+builder.Services.AddScoped<IAgentRunObserver,
+    OpenWebUI.Infrastructure.Services.Gateway.GatewayRunAttentionObserver>();
 builder.Services.AddScoped<IChatRunNotifier,
     OpenWebUI.Infrastructure.Services.Gateway.GatewayReplyService>();
 builder.Services.AddHttpClient("gateway");
@@ -310,6 +326,12 @@ builder.Services.AddScoped<IBuiltinChatTool>(sp =>
     sp.GetRequiredService<ScmLoopBuiltinTool>());
 builder.Services.AddScoped<IBuiltinChatTool, DeliveryScmBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobListBuiltinTool>();
+// SPEC-20261227-event-monitor RF-003: o monitor só entra no catálogo com
+// a feature flag explícita — off por padrão até a threat review amadurecer.
+if (builder.Configuration.GetValue<bool>("EventMonitor:Enabled"))
+{
+    builder.Services.AddScoped<IBuiltinChatTool, EventMonitorBuiltinTool>();
+}
 builder.Services.AddScoped<IBuiltinChatTool, JobOutputBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, JobKillBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, FetchUrlBuiltinTool>();
@@ -361,6 +383,7 @@ builder.Services.AddScoped<IBuiltinChatTool, ContextRecoveryBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, ContextCompactBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, DelegateTaskBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, RunResultBuiltinTool>();
+builder.Services.AddScoped<IBuiltinChatTool, SubagentManageBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, WorktreeDiffBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, WorktreeMergeBuiltinTool>();
 builder.Services.AddScoped<IBuiltinChatTool, MemorySaveBuiltinTool>();
@@ -451,6 +474,8 @@ builder.Services.AddHttpClient(GitHubService.HttpClientName,
 builder.Services.AddSingleton<ISecretValueProtector, DataProtectionSecretValueProtector>();
 builder.Services.AddScoped<UserSecretsService>();
 builder.Services.AddScoped<SecretAccessAuditService>();
+builder.Services.AddScoped<ServerSecretResolver>();
+builder.Services.AddScoped<ServerSecretBackfillService>();
 builder.Services.AddScoped<AgentSecretsEnvService>();
 builder.Services.AddScoped<N8nService>();
 builder.Services.AddHttpClient(N8nService.HttpClientName,
@@ -519,6 +544,15 @@ if (OpenWebUI.Api.Headless.HeadlessRunner.IsHeadless(args))
 }
 
 var app = builder.Build();
+
+// Backfill de credenciais server-only antes de aceitar tráfego: idempotente,
+// preserva entradas ilegíveis e nunca escreve valores em log/auditoria.
+await using (var serverSecretScope = app.Services.CreateAsyncScope())
+{
+    await serverSecretScope.ServiceProvider
+        .GetRequiredService<ServerSecretBackfillService>()
+        .RunAsync(CancellationToken.None);
+}
 
 if (OpenWebUI.Api.Headless.HeadlessRunner.IsHeadless(args))
 {

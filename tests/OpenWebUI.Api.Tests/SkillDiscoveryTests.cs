@@ -446,12 +446,21 @@ public class SkillDiscoveryTests
     [Test]
     public void Instructions_BudgetEsgotado_PulaCursorRules()
     {
-        WriteFile("AGENTS.md", new string('a', SkillDiscoveryService.MaxInstructionsBytes));
+        // Caps individuais impedem um único arquivo de consumir o agregado;
+        // três arquivos elegíveis de 16 KiB esgotam o budget antes de r1.
+        WriteFile("AGENTS.md", new string('a',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile("CLAUDE.md", new string('c',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile(".cursor/rules/a.md", new string('x',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
         WriteFile(".cursor/rules/r1.md", "regra um");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
         Assert.Multiple(() =>
         {
             Assert.That(text, Is.Not.Null);
+            Assert.That(text, Does.Contain(".cursor/rules/a.md"));
+            Assert.That(text, Does.Contain("[…truncated]"));
             Assert.That(text, Does.Not.Contain("regra um"));
         });
     }
@@ -482,10 +491,16 @@ public class SkillDiscoveryTests
     [Test]
     public void Instructions_BudgetInsuficientePraCriarNada()
     {
-        // AGENTS deixa budget residual (9) menor que rel.Length+16 (35) →
-        // AppendFile do cursor rules com take <= 0.
-        var take = SkillDiscoveryService.MaxInstructionsBytes - 26 - 9;
-        WriteFile("AGENTS.md", new string('a', take));
+        // Residual 9 fica menor que o overhead de r1 (path + 16), então o
+        // arquivo é omitido mesmo sem exceção.
+        var filler = SkillDiscoveryService.MaxInstructionsBytes - 9
+            - (2 * (SkillDiscoveryService.MaxProjectInstructionFileChars + 25))
+            - (".cursor/rules/a.md".Length + 16);
+        WriteFile("AGENTS.md", new string('a',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile("CLAUDE.md", new string('c',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile(".cursor/rules/a.md", new string('x', filler));
         WriteFile(".cursor/rules/r1.md", "regra um");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
         Assert.Multiple(() =>
@@ -499,8 +514,14 @@ public class SkillDiscoveryTests
     public void Instructions_ArquivoTruncadoMarcaReticencias()
     {
         // Residual 36 → take = 36 - ".cursor/rules/r1.md"(19) - 16 = 1 char.
-        var take = SkillDiscoveryService.MaxInstructionsBytes - 26 - 36;
-        WriteFile("AGENTS.md", new string('a', take));
+        var filler = SkillDiscoveryService.MaxInstructionsBytes - 36
+            - (2 * (SkillDiscoveryService.MaxProjectInstructionFileChars + 25))
+            - (".cursor/rules/a.md".Length + 16);
+        WriteFile("AGENTS.md", new string('a',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile("CLAUDE.md", new string('c',
+            SkillDiscoveryService.MaxProjectInstructionFileChars));
+        WriteFile(".cursor/rules/a.md", new string('x', filler));
         WriteFile(".cursor/rules/r1.md", "regra um");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
         Assert.Multiple(() =>

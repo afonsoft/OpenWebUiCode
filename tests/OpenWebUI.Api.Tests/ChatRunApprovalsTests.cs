@@ -29,6 +29,28 @@ public class ChatRunApprovalsTests
         return await wait;
     }
 
+    /// <summary>AC RF-002: a task devolvida já sai com a pendência registrada, permitindo publicar antes de aguardar.</summary>
+    [Test]
+    public async Task WaitAsync_TaskDevolvida_JaTemPendenciaRegistrada()
+    {
+        var approvals = new ChatRunApprovals();
+
+        var wait = approvals.WaitAsync("r1", "c1", "k1", "shell",
+            CancellationToken.None, askedPayload: Approval("k1"));
+
+        Assert.That(approvals.IsPending("r1", "k1"), Is.True,
+            "o evento só pode ser publicado depois deste registro síncrono");
+        Assert.That(approvals.Resolve("r1", "c1", "k1",
+            approved: true, remember: false), Is.True);
+        var result = await wait;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Approved, Is.True);
+            Assert.That(approvals.IsPending("r1", "k1"), Is.False);
+        });
+    }
+
     [Test]
     public async Task Resolve_Reject_NegaIrmasDaMesmaChat()
     {
@@ -43,8 +65,16 @@ public class ChatRunApprovalsTests
         Assert.Multiple(() =>
         {
             Assert.That(r1.Approved, Is.False);
+            Assert.That(r1.DenialReason, Is.EqualTo(
+                ChatRunApprovals.ApprovalDenialReason.Rejected),
+                "Covers RF-002/RF-003: rejeição explícita tem proveniência própria");
             Assert.That(r2.Approved, Is.False, "irmã 1 devia ser negada");
+            Assert.That(r2.DenialReason, Is.EqualTo(
+                ChatRunApprovals.ApprovalDenialReason.Rejected),
+                "sibling rejection compartilha a mesma proveniência de rejeição");
             Assert.That(r3.Approved, Is.False, "irmã 2 devia ser negada");
+            Assert.That(r3.DenialReason, Is.EqualTo(
+                ChatRunApprovals.ApprovalDenialReason.Rejected));
         });
         Assert.That(approvals.PendingChatIds(), Does.Not.Contain("c1"));
     }
@@ -82,7 +112,115 @@ public class ChatRunApprovalsTests
             "pendência de outro chat não pode ser negada");
 
         approvals.Cancel("r2");
-        Assert.That((await other).Approved, Is.False);
+        var cancelled = await other;
+        Assert.Multiple(() =>
+        {
+            Assert.That(cancelled.Approved, Is.False);
+            // Covers RF-002/AC-04: cancelamento tem proveniência própria.
+            Assert.That(cancelled.DenialReason, Is.EqualTo(
+                ChatRunApprovals.ApprovalDenialReason.Cancelled));
+        });
+    }
+
+    [Test]
+    public async Task WaitAsync_Timeout_MarcaTimeout()
+    {
+        // Covers RF-002/AC-03: timeout sem decisão tem proveniência própria.
+        var approvals = new ChatRunApprovals(TimeSpan.FromMilliseconds(25));
+
+        var result = await approvals.WaitAsync("r1", "c1", "k1", "shell",
+            CancellationToken.None, askedPayload: Approval("k1"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Approved, Is.False);
+            Assert.That(result.DenialReason, Is.EqualTo(
+                ChatRunApprovals.ApprovalDenialReason.Timeout));
+        });
+    }
+
+    [Test]
+    public async Task WaitAsync_PendenciaDuplicada_MarcaConflito()
+    {
+        // Covers RF-002/AC-02: registro duplicado tem proveniência própria.
+        var approvals = new ChatRunApprovals();
+        var first = approvals.WaitAsync("r1", "c1", "k1", "shell",
+            CancellationToken.None, askedPayload: Approval("k1"));
+
+        var conflict = await approvals.WaitAsync("r1", "c1", "k1", "shell",
+            CancellationToken.None, askedPayload: Approval("k1"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(conflict.Approved, Is.False);
+            Assert.That(conflict.DenialReason, Is.EqualTo(
+                ChatRunApprovals.ApprovalDenialReason.Conflict));
+        });
+        approvals.Cancel("r1");
+        Assert.That((await first).DenialReason, Is.EqualTo(
+            ChatRunApprovals.ApprovalDenialReason.Cancelled));
+    }
+
+    [Test]
+    public async Task WaitAsync_CancelamentoExterno_MarcaCancelado()
+    {
+        // Covers RF-002 edge: cancelamento pelo token da run também é
+        // proveniência comprovada, não timeout nem rejeição do dono.
+        var approvals = new ChatRunApprovals();
+        using var cts = new CancellationTokenSource();
+        var wait = approvals.WaitAsync("r1", "c1", "k1", "shell",
+            cts.Token, askedPayload: Approval("k1"));
+
+        await cts.CancelAsync();
+        var result = await wait;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Approved, Is.False);
+            Assert.That(result.DenialReason, Is.EqualTo(
+                ChatRunApprovals.ApprovalDenialReason.Cancelled));
+        });
+    }
+
+    [Test]
+    public void ApprovalErrorMetadata_MapeiaSomenteProvenienciasComprovadas()
+    {
+        // Covers RF-003/RF-004: o gate classifica a taxonomia inteira sem
+        // fabricar erro para aprovação ou proveniência ausente.
+        static void AssertCode(
+            ChatRunApprovals.ApprovalResult result,
+            string expectedCode, bool expectedRetryable)
+        {
+            var metadata = ChatRunExecutor.ApprovalErrorMetadata(result);
+            Assert.That(metadata, Is.Not.Null);
+            var names = metadata!.Value.EnumerateObject()
+                .Select(p => p.Name).ToArray();
+            Assert.Multiple(() =>
+            {
+                Assert.That(names, Is.EquivalentTo(["errorCode", "errorRetryable"]));
+                Assert.That(metadata.Value.GetProperty("errorCode").GetString(),
+                    Is.EqualTo(expectedCode));
+                Assert.That(metadata.Value.GetProperty("errorRetryable").GetBoolean(),
+                    Is.EqualTo(expectedRetryable));
+            });
+        }
+
+        AssertCode(new(false, null, ChatRunApprovals.ApprovalDenialReason.Rejected),
+            "approval_denied", false);
+        AssertCode(new(false, null, ChatRunApprovals.ApprovalDenialReason.Timeout),
+            "approval_timeout", true);
+        AssertCode(new(false, null, ChatRunApprovals.ApprovalDenialReason.Cancelled),
+            "approval_cancelled", false);
+        AssertCode(new(false, null, ChatRunApprovals.ApprovalDenialReason.Conflict),
+            "approval_conflict", false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChatRunExecutor.ApprovalErrorMetadata(
+                new(true, null)), Is.Null);
+            Assert.That(ChatRunExecutor.ApprovalErrorMetadata(
+                new(false, null)), Is.Null,
+                "denial legado sem reason não ganha metadata inventada");
+        });
     }
 
     [Test]
@@ -134,5 +272,33 @@ public class ChatRunApprovalsTests
 
         approvals.Cancel("r1");
         await t2;
+    }
+
+    // Covers SPEC-20261227-mcp-elicitation-bridge RF-004: gate de elicitation
+    // é classificado distinto de ask_user para que a resposta do dono nunca
+    // seja persistida na auditoria da run (vai apenas ao server MCP).
+    [Test]
+    public async Task PendingInfo_ElicitationGate_ClassificadoDistintoDeAskUser()
+    {
+        var approvals = new ChatRunApprovals();
+
+        var elicitWait = approvals.WaitAsync("r1", "c1", "e1", "mcp:elicitation",
+            CancellationToken.None, askedPayload: Question("e1"));
+        var askWait = approvals.WaitAsync("r1", "c1", "a1", "builtin:ask_user",
+            CancellationToken.None, askedPayload: Question("a1"));
+        await Task.Delay(50);
+
+        var elicit = await approvals.PendingInfoAsync("r1", "e1");
+        var ask = await approvals.PendingInfoAsync("r1", "a1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(elicit!.Value.Gate, Is.EqualTo("mcp_elicitation"));
+            Assert.That(ask!.Value.Gate, Is.EqualTo("ask_user"));
+        });
+
+        approvals.Resolve("r1", "c1", "e1", approved: false, remember: false);
+        approvals.Resolve("r1", "c1", "a1", approved: false, remember: false);
+        await elicitWait;
+        await askWait;
     }
 }
