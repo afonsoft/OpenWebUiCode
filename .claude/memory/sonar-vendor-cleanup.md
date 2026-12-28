@@ -1,6 +1,15 @@
-# SonarCloud — cleanup de issues vendor stale (ação humana)
+# SonarCloud — cleanup de issues vendor stale
 
-Data da análise: 2026-10-17 · projeto `afonsoft_open-webui` (SonarCloud).
+Data da análise original: 2026-10-17 · projeto `afonsoft_open-webui` (SonarCloud).
+
+## Execução concluída — 2026-12-28
+
+Cleanup executado pela API do SonarCloud com token válido, seguindo a opção 2
+abaixo. Foram resolvidas como **Won't Fix** 2293 issues OPEN em paths já
+excluídos (`docs/`, `skills/`, `.agents/`, `.claude/`, `.devin/`, `.ci/`).
+O board caiu de 2391 para 98 issues abertas: `src/` 91, `tools/` 5 e
+`Dockerfile` 2. Não repetir o bulk cleanup cegamente; novas issues nesses
+paths devem indicar drift de exclusão ou análise fora do pipeline.
 
 ## Contexto
 
@@ -11,7 +20,7 @@ exclusões funcionam — o scan de 17/out só criou issues em `src/` — mas o
 SonarCloud **não fecha automaticamente** issues de arquivos que saíram do
 escopo da análise; elas ficam OPEN até resolução manual.
 
-Precisa de `SONAR_TOKEN` (secret de CI — não disponível em ambiente local).
+Requer token SonarCloud válido; nunca gravar o token em arquivos do repo.
 
 ## Opção 1 — UI do SonarCloud (recomendada, sem scripting)
 
@@ -40,11 +49,12 @@ for DIR in docs skills; do
 done
 ```
 
-## Resultado esperado
+## Resultado esperado histórico
 
-Board passa de ~2900 para ~640 issues — todas de produto (`src/` 603,
-`tools/` 33, `tests/` 2, Dockerfile 1, workflow 1). Métricas de
-reliability/security/maintainability voltam a refletir o código real.
+A estimativa original era reduzir o board para as issues de produto. Na
+execução de 2026-12-28 o resultado real foi 98 issues abertas (`src/` 91,
+`tools/` 5, `Dockerfile` 2). Métricas de reliability/security/maintainability
+voltam a refletir o código real.
 
 ## Triagem das issues de produto (pós-cleanup)
 
