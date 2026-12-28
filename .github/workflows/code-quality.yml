@@ -112,7 +112,7 @@ jobs:
   sonarqube:
     name: 📊 SonarQube Analysis
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -180,8 +180,12 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.cpd.exclusions="**/Migrations/**" \
+            /d:sonar.cs.cobertura.reportsPaths="TestResults/**/coverage.cobertura.xml" \
             /d:sonar.exclusions="docs/**,skills/**,.agents/**,.claude/**,.devin/**,.ci/**"
           dotnet build OpenWebUI.slnx --configuration Release
+          dotnet test OpenWebUI.slnx --configuration Release --no-build --verbosity minimal \
+            --collect:"XPlat Code Coverage" --settings coverlet.runsettings \
+            --results-directory ./TestResults
           dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
       - name: 📋 SonarQube Summary
