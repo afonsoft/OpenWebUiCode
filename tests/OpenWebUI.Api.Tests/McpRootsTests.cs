@@ -121,8 +121,16 @@ public class McpRootsTests
         await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None);
 
-        var events = FakeMcpStdioServer.ReadCapture(capture);
-        var result = events.FirstOrDefault(e => e.Event == "roots_result").Data;
+        JsonElement result = default;
+        for (var i = 0; i < 50 && result.ValueKind is JsonValueKind.Undefined; i++)
+        {
+            var events = FakeMcpStdioServer.ReadCapture(capture);
+            result = events.FirstOrDefault(e => e.Event == "roots_result").Data;
+            if (result.ValueKind is JsonValueKind.Undefined)
+            {
+                await Task.Delay(100);
+            }
+        }
         Assert.That(result.ValueKind, Is.Not.EqualTo(JsonValueKind.Undefined),
             "server fake não capturou resposta ao roots/list");
         var text = result.ToString();
