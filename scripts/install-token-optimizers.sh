@@ -61,8 +61,8 @@ tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT HUP INT TERM
 
 echo "[token-optimizers] instalando RTK ${RTK_VERSION} (${RTK_EDITION}, ${rtk_target})"
-curl -fsSL "${rtk_base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt"
-curl -fsSL "${rtk_base_url}/${rtk_asset}" -o "${tmp_dir}/${rtk_asset}"
+curl --proto '=https' --proto-redir '=https' -fsSL "${rtk_base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt"
+curl --proto '=https' --proto-redir '=https' -fsSL "${rtk_base_url}/${rtk_asset}" -o "${tmp_dir}/${rtk_asset}"
 
 expected=$(awk -v asset="$rtk_asset" '$2 == asset { print $1 }' "${tmp_dir}/checksums.txt")
 if [ -z "$expected" ]; then
