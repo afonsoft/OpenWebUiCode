@@ -136,7 +136,8 @@ public class AgentPolishTests
 
     private async Task<(ModelWarmer Warmer, ProviderHandler Handler)> NewWarmerAsync(
         IReadOnlyList<string> ollama, IReadOnlyList<string> openAi,
-        string modelId, bool billable)
+        string modelId, bool billable,
+        Dictionary<string, JsonElement>? profileOverrides = null)
     {
         var db = Db();
         db.Database.EnsureCreated();
@@ -148,12 +149,18 @@ public class AgentPolishTests
             {
                 [modelId] = new(IntervalMinutes: 5, Billable: billable),
             });
+        if (profileOverrides is not null)
+        {
+            await config.SetAsync(
+                ModelExecutionProfileResolver.OverrideKey, profileOverrides);
+        }
         var handler = new ProviderHandler();
         var providers = new ProviderService(
             new StubFactory(handler), config,
             NullLogger<ProviderService>.Instance,
             TestCache.Create(), new ConfigurationBuilder().Build());
-        return (new ModelWarmer(db, config, providers), handler);
+        return (new ModelWarmer(db, config, providers,
+            executionProfiles: new ModelExecutionProfileResolver(config)), handler);
     }
 
     private async Task SeedRunAsync(string model, long startedAt)
@@ -179,11 +186,11 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(1));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
         Assert.That(handler.ChatCalls, Is.EqualTo(1));
 
         // Dentro do intervalo — nada novo.
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.ChatCalls, Is.EqualTo(1));
     }
 
@@ -196,7 +203,7 @@ public class AgentPolishTests
         // Último uso há 20min — fora da janela de 3×5min.
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 1200);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.ChatCalls, Is.EqualTo(0));
     }
 
@@ -208,7 +215,7 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
     }
 
@@ -220,7 +227,7 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(1));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
     }
 
@@ -232,7 +239,49 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
+        Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
+    }
+
+    private static Dictionary<string, JsonElement> WarmingProfile(
+        string promptCacheMode)
+    {
+        using var doc = JsonDocument.Parse(
+            $"{{\"promptCacheMode\":\"{promptCacheMode}\"}}");
+        return new Dictionary<string, JsonElement>
+        {
+            ["openai:m-warm"] = doc.RootElement.Clone(),
+        };
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-005 AC-09: override
+    // client-controlled vence o skip legacy de URL OmniRoute.
+    [Test]
+    public async Task Warming_OmnirouteOverrideClientControlled_Pinga()
+    {
+        var (warmer, handler) = await NewWarmerAsync(
+            [], ["https://omniroute.internal"], "m-warm", billable: true,
+            WarmingProfile("client-controlled"));
+        var now = DateTimeOffset.UtcNow;
+        await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
+
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
+        Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
+    }
+
+    // Covers SPEC-20261225-provider-cache-profiles RF-005 AC-10: modos que
+    // proíbem cache local também desligam warming mesmo sem OmniRoute.
+    [TestCase("provider-managed")]
+    [TestCase("disabled")]
+    public async Task Warming_OverrideQueProibe_NaoPinga(string mode)
+    {
+        var (warmer, handler) = await NewWarmerAsync(
+            [], ["https://api.openai.test"], "m-warm", billable: true,
+            WarmingProfile(mode));
+        var now = DateTimeOffset.UtcNow;
+        await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
+
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
     }
 
@@ -320,7 +369,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(1));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
         var entries = catalog.Entries;
         Assert.Multiple(() =>
         {
@@ -340,17 +389,17 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(handler.IndexCalls, Is.EqualTo(1));
 
         // Dentro do TTL — sem novo fetch.
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(handler.IndexCalls, Is.EqualTo(1));
 
         // Após 24h — rebusca (e o SKILL.md via ETag 304 reusa o corpo).
         var start = DateTimeOffset.UtcNow;
         RemoteSkillCatalog.Now = () => start.AddHours(25);
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(handler.IndexCalls, Is.EqualTo(2));
         Assert.That(handler.LastIfNoneMatch, Is.EqualTo("\"v1\""));
         Assert.That(catalog.Entries[0].Body, Does.Contain("Corpo remoto"));
@@ -363,7 +412,7 @@ public class AgentPolishTests
         var catalog = NewCatalog(handler);
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
 
         // Mesmo nome no projeto — a entrada local tem precedência.
         var dir = Path.Join(_root, ".agents", "skills", "alpha");
@@ -388,7 +437,7 @@ public class AgentPolishTests
         // http:// não é https — ignorada; URL quebrada idem.
         await config.SetAsync(RemoteSkillCatalog.ConfigKey,
             new List<string> { "http://inseguro.test", "not-a-url" });
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.IndexCalls, Is.EqualTo(0));
     }
 
@@ -421,6 +470,85 @@ public class AgentPolishTests
         Assert.That(tool!.SpecJson, Does.Contain("mcp_fake_read_resource"));
     }
 
+    /// <summary>Covers RF-001/RF-003: templates são descobertos em cache
+    /// separado e materializam uma tool virtual distinta do read_resource concreto.</summary>
+    [Test]
+    public async Task Mcp_ResourceTemplates_MaterializamReadTemplate()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        db.Users.Add(new User
+        {
+            Id = "u-owner", Name = "Owner", Email = "owner@t.local", Role = "user",
+        });
+        var server = HttpServer();
+        server.UserId = "u-owner";
+        db.McpServers.Add(server);
+        await db.SaveChangesAsync();
+        var mcp = NewMcpDb(db);
+
+        await mcp.RefreshToolsAsync(server, default);
+        var templates = await mcp.ListResourceTemplatesAsync(server, default);
+        var tool = db.Tools.SingleOrDefault(
+            t => t.Url == $"mcp://{server.Id}/read_resource_template");
+        var concreteTool = db.Tools.SingleOrDefault(
+            t => t.Url == $"mcp://{server.Id}/read_resource");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(templates, Has.Count.EqualTo(1));
+            Assert.That(templates[0].Name, Is.EqualTo("note-by-id"));
+            Assert.That(templates[0].UriTemplate, Is.EqualTo("memo://notes/{noteId}"));
+            Assert.That(templates[0].MimeType, Is.EqualTo("text/plain"));
+            Assert.That(templates[0].Description, Is.EqualTo("Nota por id"));
+            Assert.That(tool, Is.Not.Null);
+            Assert.That(tool!.SpecJson, Does.Contain("mcp_fake_read_resource_template"));
+            Assert.That(tool.SpecJson, Does.Contain("memo://notes/{noteId}"),
+                "o modelo precisa ver quais templates descobertos pode expandir");
+            Assert.That(tool.SpecJson, Does.Contain("noteId"),
+                "a descrição model-facing precisa distinguir as variáveis escalares esperadas");
+            Assert.That(tool.Description, Does.Contain("template"));
+            Assert.That(tool.UserId, Is.EqualTo("u-owner"));
+            Assert.That(concreteTool, Is.Not.Null);
+            Assert.That(concreteTool!.Description, Does.Contain("concreto"));
+            Assert.That(concreteTool.Description, Does.Contain("read_resource_template"));
+        });
+    }
+
+    /// <summary>Covers RF-001/AC-02: templates/list vazio ou falho degrada
+    /// sem quebrar resources concretos e sem materializar a tool de template.</summary>
+    [Test]
+    public async Task Mcp_ResourceTemplates_AusenteOuFalho_DegradaSemTool()
+    {
+        using var empty = new FakeMcpServer { EmitResourceTemplates = false };
+        empty.Start();
+        using var failing = new FakeMcpServer { FailResourceTemplatesList = true };
+        failing.Start();
+
+        foreach (var fake in new[] { empty, failing })
+        {
+            await using var db = Db();
+            db.Database.EnsureCreated();
+            var server = HttpServer();
+            server.Url = fake.Url;
+            db.McpServers.Add(server);
+            await db.SaveChangesAsync();
+            var mcp = NewMcpDb(db);
+
+            var count = await mcp.RefreshToolsAsync(server, default);
+
+            var hasReadResource = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource");
+            var hasReadTemplate = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource_template");
+            Assert.Multiple(() =>
+            {
+                Assert.That(count, Is.EqualTo(5),
+                    "quatro tools reais + read_resource concreto permanecem disponíveis");
+                Assert.That(hasReadResource, Is.True);
+                Assert.That(hasReadTemplate, Is.False);
+            });
+        }
+    }
+
     [Test]
     public async Task Mcp_ReadResource_DevolveTexto()
     {
@@ -434,6 +562,399 @@ public class AgentPolishTests
         Assert.That(text, Does.Contain("conteudo-do-resource"));
     }
 
+    /// <summary>Covers RF-004/RF-005/AC-03: variáveis válidas expandem
+    /// client-side e o read acontece somente no server dono do template.</summary>
+    /// <summary>Covers RF-001/AC-01: resources concretos e templates usam
+    /// caches separados; refresh povoa ambos sem probes repetidos.</summary>
+    [Test]
+    public async Task Mcp_ResourcesETemplates_UsamCachesSeparados()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        db.McpServers.Add(server);
+        await db.SaveChangesAsync();
+        var mcp = NewMcpDb(db);
+        var resourcesBefore = _mcp.ResourcesListRequests;
+        var templatesBefore = _mcp.ResourceTemplatesListRequests;
+
+        await mcp.RefreshToolsAsync(server, default);
+        var resources = await mcp.ListResourcesAsync(server, default);
+        var resourcesAgain = await mcp.ListResourcesAsync(server, default);
+        var templates = await mcp.ListResourceTemplatesAsync(server, default);
+        var templatesAgain = await mcp.ListResourceTemplatesAsync(server, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resources, Has.Count.EqualTo(1));
+            Assert.That(resourcesAgain, Has.Count.EqualTo(1));
+            Assert.That(templates, Has.Count.EqualTo(1));
+            Assert.That(templatesAgain, Has.Count.EqualTo(1));
+            Assert.That(_mcp.ResourcesListRequests - resourcesBefore, Is.EqualTo(1));
+            Assert.That(_mcp.ResourceTemplatesListRequests - templatesBefore, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_Valido_ExpandeELe()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        var mcp = NewMcpDb(db);
+
+        var text = await mcp.CallToolAsync(
+            server, "read_resource_template",
+            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/alpha"));
+            Assert.That(text, Does.Contain("conteudo-do-resource"));
+            Assert.That(text, Does.Not.Contain("mcp_resource_template_invalid"));
+        });
+    }
+
+    /// <summary>Covers RF-004/AC-04/AC-05: qualquer variável inválida,
+    /// desconhecida ou fora dos limites fecha antes de resources/read.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_Invalido_NaoExecutaRead()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        var mcp = NewMcpDb(db);
+        string[] payloads =
+        [
+            """{}""",
+            """{"template":"note-by-id"}""",
+            """{"template":"note-by-id","variables":{}}""",
+            """{"template":"note-by-id","variables":{"noteId":"alpha","extra":"x"}}""",
+            """{"template":"note-by-id","variables":{"noteId":null}}""",
+            """{"template":"note-by-id","variables":{"noteId":[]}}""",
+            """{"template":"note-by-id","variables":{"noteId":{}}}""",
+            """{"template":"note-by-id","variables":[]}""",
+            """{"template":"desconhecido","variables":{"noteId":"alpha"}}""",
+            JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = new Dictionary<string, object?>
+                {
+                    ["noteId"] = new string('a', 257),
+                },
+            }),
+            JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = new Dictionary<string, object?>
+                {
+                    ["noteId"] = "linhacontrol",
+                },
+            }),
+        ];
+
+        foreach (var payload in payloads)
+        {
+            var readsBefore = _mcp.ResourcesReadRequests;
+            var outcome = await mcp.CallToolDetailedAsync(
+                server, "read_resource_template", payload);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"), payload);
+                Assert.That(outcome.ErrorRetryable, Is.True, payload);
+                Assert.That(outcome.Text, Does.Not.Contain("linhacontrol"));
+                Assert.That(outcome.Text, Does.Not.Contain(new string('a', 257)));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore), payload);
+            });
+        }
+    }
+
+    /// <summary>Covers RF-004/AC-05: templates malformed, com operadores
+    /// reservados/explode/prefix modifiers ou nomes inválidos falham fechado.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_TemplateNaoSuportado_NaoExecutaRead()
+    {
+        string[] uriTemplates =
+        [
+            "memo://notes/{noteId*",
+            "memo://notes/{noteId*}",
+            "memo://notes/{=noteId}",
+            "memo://notes/{noteId:2}",
+            "memo://notes/{note-id}",
+            "memo://notes/{noteId",
+            "memo://notes space/{noteId}",
+            "memo://notes/{+}",
+            "memo://notes/{abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl}",
+        ];
+        var original = _mcp.TemplateUriTemplate;
+        try
+        {
+            foreach (var uriTemplate in uriTemplates)
+            {
+                _mcp.TemplateUriTemplate = uriTemplate;
+                await using var db = Db();
+                db.Database.EnsureCreated();
+                var server = HttpServer();
+                var mcp = NewMcpDb(db);
+                var readsBefore = _mcp.ResourcesReadRequests;
+
+                var outcome = await mcp.CallToolDetailedAsync(
+                    server, "read_resource_template",
+                    """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"), uriTemplate);
+                    Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore), uriTemplate);
+                });
+            }
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+        }
+    }
+
+    /// <summary>Covers RF-004 edge: escaping RFC 6570 acontece localmente e
+    /// operadores nomeados simples permanecem controlados.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_EscapaVariaveisEOperadorQuery()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        var mcp = NewMcpDb(db);
+
+        var text = await mcp.CallToolAsync(
+            server, "read_resource_template",
+            """{"template":"note-by-id","variables":{"noteId":"a b/ç"}}""", default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/a%20b%2F%C3%A7"));
+            Assert.That(text, Does.Contain("conteudo-do-resource"));
+        });
+
+        var original = _mcp.TemplateUriTemplate;
+        try
+        {
+            _mcp.TemplateUriTemplate = "memo://notes{?noteId}";
+            await using var queryDb = Db();
+            queryDb.Database.EnsureCreated();
+            var queryServer = HttpServer();
+            var queryMcp = NewMcpDb(queryDb);
+
+            _ = await queryMcp.CallToolAsync(
+                queryServer, "read_resource_template",
+                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
+
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes?noteId=alpha"));
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+        }
+    }
+
+    /// <summary>Covers RF-004/AC-07 e edge cases: limites de variáveis/URI
+    /// final e seleção ambígua fecham antes de resources/read.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_LimitesEAmbiguidade_NaoExecutamRead()
+    {
+        var original = _mcp.TemplateUriTemplate;
+        var originalDuplicate = _mcp.DuplicateTemplateNames;
+        try
+        {
+            var nineNames = Enumerable.Range(1, 9).Select(i => $"v{i}").ToArray();
+            _mcp.TemplateUriTemplate = "memo://notes/" + string.Join("/", nineNames.Select(n => $"{{{n}}}"));
+            await using var db = Db();
+            db.Database.EnsureCreated();
+            var server = HttpServer();
+            var mcp = NewMcpDb(db);
+            var nineVariables = nineNames.ToDictionary(
+                n => n, _ => (object?)"x");
+            var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = nineVariables,
+            });
+            var readsBefore = _mcp.ResourcesReadRequests;
+
+            var outcome = await mcp.CallToolDetailedAsync(
+                server, "read_resource_template", payload);
+            Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+
+            _mcp.TemplateUriTemplate = "memo://notes/{a}/{b}/{c}";
+            await using var capDb = Db();
+            capDb.Database.EnsureCreated();
+            var capServer = HttpServer();
+            var capMcp = NewMcpDb(capDb);
+            var largeVariables = new Dictionary<string, object?>
+            {
+                ["a"] = new string('ç', 256),
+                ["b"] = new string('ç', 256),
+                ["c"] = new string('ç', 256),
+            };
+            payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["template"] = "note-by-id",
+                ["variables"] = largeVariables,
+            });
+            readsBefore = _mcp.ResourcesReadRequests;
+
+            outcome = await capMcp.CallToolDetailedAsync(
+                capServer, "read_resource_template", payload);
+            Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+            Assert.That(outcome.Text, Does.Not.Contain("ç"));
+            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+
+            _mcp.TemplateUriTemplate = "memo://notes/{noteId}";
+            _mcp.DuplicateTemplateNames = true;
+            await using var duplicateDb = Db();
+            duplicateDb.Database.EnsureCreated();
+            var duplicateServer = HttpServer();
+            var duplicateMcp = NewMcpDb(duplicateDb);
+            readsBefore = _mcp.ResourcesReadRequests;
+
+            outcome = await duplicateMcp.CallToolDetailedAsync(
+                duplicateServer, "read_resource_template",
+                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            });
+
+            _ = await duplicateMcp.CallToolAsync(
+                duplicateServer, "read_resource_template",
+                """{"template":"memo://notes/{noteId}","variables":{"noteId":"alpha"}}""");
+            Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/alpha"),
+                "a URI template exata ainda pode desambiguar nomes duplicados");
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+            _mcp.DuplicateTemplateNames = originalDuplicate;
+        }
+    }
+
+    /// <summary>Covers RF-004 edge: operadores RFC 6570 escalares suportados
+    /// expandem deterministicamente e tipos primitivos usam formato invariante.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_OperadoresEscalares_ExpandemCorretamente()
+    {
+        var original = _mcp.TemplateUriTemplate;
+        try
+        {
+            async Task AssertExpansionAsync(
+                string uriTemplate,
+                IReadOnlyDictionary<string, object?> variables,
+                string expected)
+            {
+                _mcp.TemplateUriTemplate = uriTemplate;
+                await using var db = Db();
+                db.Database.EnsureCreated();
+                var server = HttpServer();
+                var mcp = NewMcpDb(db);
+                var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+                {
+                    ["template"] = "note-by-id",
+                    ["variables"] = variables,
+                });
+
+                _ = await mcp.CallToolAsync(
+                    server, "read_resource_template", payload);
+                Assert.That(_mcp.LastResourceUri, Is.EqualTo(expected), uriTemplate);
+            }
+
+            await AssertExpansionAsync(
+                "memo://x/{a,b}",
+                new Dictionary<string, object?> { ["a"] = "x", ["b"] = "y" },
+                "memo://x/x,y");
+            await AssertExpansionAsync(
+                "memo://x/{+path}",
+                new Dictionary<string, object?> { ["path"] = "a/b?c" },
+                "memo://x/a/b?c");
+            await AssertExpansionAsync(
+                "memo://x/{#frag}",
+                new Dictionary<string, object?> { ["frag"] = "a b" },
+                "memo://x/#a%20b");
+            await AssertExpansionAsync(
+                "memo://x{.a}",
+                new Dictionary<string, object?> { ["a"] = "one" },
+                "memo://x.one");
+            await AssertExpansionAsync(
+                "memo://x{/a}",
+                new Dictionary<string, object?> { ["a"] = "one" },
+                "memo://x/one");
+            await AssertExpansionAsync(
+                "memo://x/{;a}",
+                new Dictionary<string, object?> { ["a"] = "" },
+                "memo://x/;a");
+            await AssertExpansionAsync(
+                "memo://x/{;a}",
+                new Dictionary<string, object?> { ["a"] = "one" },
+                "memo://x/;a=one");
+            await AssertExpansionAsync(
+                "memo://x{?a}",
+                new Dictionary<string, object?> { ["a"] = "" },
+                "memo://x?a=");
+            await AssertExpansionAsync(
+                "memo://x?fixed=1{&a}",
+                new Dictionary<string, object?> { ["a"] = "a b" },
+                "memo://x?fixed=1&a=a%20b");
+            await AssertExpansionAsync(
+                "memo://x/{i}/{d}/{b}",
+                new Dictionary<string, object?> { ["i"] = 42, ["d"] = 1.5, ["b"] = true },
+                "memo://x/42/1.5/true");
+            await AssertExpansionAsync(
+                "memo://x/{a}",
+                new Dictionary<string, object?> { ["a"] = "100%" },
+                "memo://x/100%25");
+            await AssertExpansionAsync(
+                "memo://static",
+                new Dictionary<string, object?>(),
+                "memo://static");
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+        }
+    }
+
+    /// <summary>Covers RF-005: hard deny admin de integration.use acontece
+    /// antes de conectar/listar/ler, como nas demais tools MCP.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_PolicyDeny_NaoConectaNemLe()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        db.AdminPolicyStatements.Add(new AdminPolicyStatement
+        {
+            Action = PolicyService.ActionIntegrationUse,
+            Resource = "mcp:fake",
+        });
+        await db.SaveChangesAsync();
+        var mcp = new McpClientService(db, TestCache.Create(), new PolicyService(db));
+        var readsBefore = _mcp.ResourcesReadRequests;
+        var listsBefore = _mcp.ResourceTemplatesListRequests;
+
+        var outcome = await mcp.CallToolDetailedAsync(
+            server, "read_resource_template",
+            """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Does.Contain("política").Or.Contain("policy"));
+            Assert.That(outcome.ErrorCode, Is.Not.EqualTo("mcp_resource_template_invalid"));
+            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            Assert.That(_mcp.ResourceTemplatesListRequests, Is.EqualTo(listsBefore));
+        });
+    }
+
     [Test]
     public async Task Mcp_Prompts_ListaEResolve()
     {
@@ -442,7 +963,7 @@ public class AgentPolishTests
         var server = HttpServer();
         var mcp = NewMcpDb(db);
 
-        var prompts = await mcp.ListPromptsAsync(server, default);
+        var prompts = await mcp.ListPromptsAsync(server);
         Assert.Multiple(() =>
         {
             Assert.That(prompts, Has.Count.EqualTo(1));
@@ -451,7 +972,7 @@ public class AgentPolishTests
         });
 
         var text = await mcp.GetPromptAsync(server, "revisao",
-            new Dictionary<string, object?> { ["arquivo"] = "a.cs" }, default);
+            new Dictionary<string, object?> { ["arquivo"] = "a.cs" });
         Assert.That(text, Is.EqualTo("revise:a.cs"));
     }
 
@@ -477,7 +998,7 @@ public class AgentPolishTests
             NewMcpDb(db), db);
 
         var (result, error) = await svc.ExpandAsync(
-            "u1", null, "fake:revisao", "a.cs", default);
+            "u1", null, "fake:revisao", "a.cs", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(error, Is.Null);
@@ -734,13 +1255,13 @@ public class AgentPolishTests
         var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
         var contributor = new Completions.Contributors.AutoinvokeSkillsContributor(
             new SkillDiscoveryService(catalog), catalog, overlay, config);
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
             User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
             LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
-            WorkdirFactory = _ => Task.FromResult(_root!),
+            WorkdirFactory = _ => Task.FromResult(_root),
         };
 
         var sections = await contributor.ContributeAsync(ctx);
@@ -749,6 +1270,44 @@ public class AgentPolishTests
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("## Skill: auto1"));
             Assert.That(sections[0], Does.Contain("Corpo da auto1"));
+        });
+    }
+
+    // Covers SPEC-20261225-prompt-budget-enforcement RF-003: autoinvoked
+    // skills têm fallback compacto alinhado para preservar discoverability.
+    [Test]
+    public async Task Autoinvoke_CatalogFallback_TemNomeSemCorpo()
+    {
+        var dir = Path.Join(_root, ".agents", "skills", "auto1");
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Join(dir, "SKILL.md"),
+            "---\nname: auto1\ndescription: auto desc\nautoinvoke: true\n---\nCorpo da auto1.");
+        var db = Db();
+        db.Database.EnsureCreated();
+        var config = new ConfigService(db, TestCache.Create());
+        var overlay = new UserConfigOverlayService(db, config);
+        var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
+        var contributor = new Completions.Contributors.AutoinvokeSkillsContributor(
+            new SkillDiscoveryService(catalog), catalog, overlay, config);
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
+        {
+            Request = new ChatCompletionRequest(
+                "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
+            User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
+            LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
+            WorkdirFactory = _ => Task.FromResult(_root),
+        };
+
+        var full = await contributor.ContributeAsync(ctx);
+        var fallback = await contributor.ContributeCatalogAsync(ctx);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallback, Has.Count.EqualTo(full.Count));
+            Assert.That(fallback[0], Does.Contain("auto1"));
+            Assert.That(fallback[0], Does.Contain("auto desc"));
+            Assert.That(fallback[0], Does.Contain("builtin:skill"));
+            Assert.That(fallback[0], Does.Not.Contain("Corpo da auto1"));
         });
     }
 
@@ -772,7 +1331,7 @@ public class AgentPolishTests
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
             User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
             LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
-            WorkdirFactory = _ => Task.FromResult(_root!),
+            WorkdirFactory = _ => Task.FromResult(_root),
         };
 
     [Test]
@@ -815,7 +1374,7 @@ public class AgentPolishTests
         // Modo build não tinha bloco próprio — o agente parava a cada etapa
         // pedindo permissão para commit/push/PR (o usuário cobrava a mão).
         var contributor = new Completions.Contributors.AgentModeContributor();
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
@@ -851,7 +1410,7 @@ public class AgentPolishTests
         // não sabia que devia chamá-lo e a conversa ficava presa em plan
         // mesmo com o usuário aprovando ("eu aprovo e ele continua plano").
         var contributor = new Completions.Contributors.AgentModeContributor();
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
@@ -878,7 +1437,7 @@ public class AgentPolishTests
         // RF-003/006: chat orienta a tool mode_switch — pedido de plano →
         // plan; implementação direta → build.
         var contributor = new Completions.Contributors.AgentModeContributor();
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
@@ -932,7 +1491,7 @@ public class AgentPolishTests
     public async Task Warming_SemConfig_NadaAFazer()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         var providers = new ProviderService(
             new StubFactory(new ProviderHandler()), config,
@@ -940,7 +1499,7 @@ public class AgentPolishTests
             TestCache.Create(), new ConfigurationBuilder().Build());
 
         Assert.That(await new ModelWarmer(db, config, providers)
-            .RunOnceAsync(default), Is.EqualTo(0));
+            .RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
@@ -952,7 +1511,7 @@ public class AgentPolishTests
         await SeedRunAsync("ghost-model", now.ToUnixTimeSeconds() - 60);
 
         // Modelo configurado mas ausente do catálogo do provider → skip.
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
         Assert.That(handler.ChatCalls, Is.EqualTo(0));
     }
 
@@ -966,7 +1525,7 @@ public class AgentPolishTests
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
         // Ping falha → log interno, nunca lança, sent=0.
-        Assert.That(await warmer.RunOnceAsync(default), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
@@ -979,7 +1538,7 @@ public class AgentPolishTests
         try
         {
             var db = Db();
-            db.Database.EnsureCreated();
+            await db.Database.EnsureCreatedAsync();
             var config = new ConfigService(db, TestCache.Create());
             // Config malformada → RunOnceAsync lança → o scheduler engole
             // e segue o loop (braço catch + while + delay).
@@ -1037,7 +1596,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
         Assert.That(catalog.Entries, Is.Empty);
     }
 
@@ -1053,7 +1612,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(1));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
         Assert.That(catalog.Entries.Select(e => e.Name), Does.Contain("arr1"));
     }
 
@@ -1065,7 +1624,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(1));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
         Assert.That(catalog.Entries, Is.Empty);
     }
 
@@ -1078,7 +1637,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(catalog.Entries, Is.Empty);
     }
 
@@ -1094,7 +1653,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        await catalog.RefreshIfStaleAsync(config, default);
+        await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(catalog.Entries, Has.Count.EqualTo(1));
         Assert.That(catalog.Entries[0].Body.Length, Is.EqualTo(64 * 1024));
     }
@@ -1108,7 +1667,7 @@ public class AgentPolishTests
         // Tipo errado no kv → GetAsync<List<string>> lança → catálogo ignora.
         await config.SetAsync(RemoteSkillCatalog.ConfigKey, 42);
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
@@ -1119,38 +1678,38 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, default), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
     }
 
     [Test]
     public async Task Mcp_ListResources_PublicoEDesabilitado()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
 
-        var list = await mcp.ListResourcesAsync(HttpServer(), default);
+        var list = await mcp.ListResourcesAsync(HttpServer());
         Assert.That(list, Has.Count.EqualTo(1));
         Assert.That(list[0].Uri, Is.EqualTo("memo://alpha"));
 
         var disabled = HttpServer();
         disabled.Enabled = false;
-        Assert.That(await mcp.ListResourcesAsync(disabled, default), Is.Empty);
+        Assert.That(await mcp.ListResourcesAsync(disabled), Is.Empty);
     }
 
     [Test]
     public async Task Mcp_ReadResource_PublicoEDesabilitado()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
 
-        var text = await mcp.ReadResourceAsync(HttpServer(), "memo://alpha", default);
+        var text = await mcp.ReadResourceAsync(HttpServer(), "memo://alpha");
         Assert.That(text, Does.Contain("conteudo-do-resource"));
 
         var disabled = HttpServer();
         disabled.Enabled = false;
-        Assert.That(await mcp.ReadResourceAsync(disabled, "memo://alpha", default),
+        Assert.That(await mcp.ReadResourceAsync(disabled, "memo://alpha"),
             Does.Contain("desabilitado"));
     }
 
@@ -1158,31 +1717,52 @@ public class AgentPolishTests
     public async Task Mcp_ReadResourceTool_SemUri_ErroAmigavel()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
 
         var text = await mcp.CallToolAsync(
-            HttpServer(), "read_resource", "{}", default);
+            HttpServer(), "read_resource", "{}");
         Assert.That(text, Does.Contain("argumento 'uri'"));
+    }
+
+    [Test]
+    public async Task Mcp_ReadResourceLongo_OutcomeDetalhadoContabilizaCorte()
+    {
+        await using var db = Db();
+        await db.Database.EnsureCreatedAsync();
+        var mcp = NewMcpDb(db);
+
+        var outcome = await mcp.CallToolDetailedAsync(
+            HttpServer(), "read_resource", """{"uri":"memo://long"}""");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Text, Has.Length.EqualTo(4000));
+            Assert.That(outcome.OutputTruncated, Is.True);
+            Assert.That(outcome.OriginalOutputChars, Is.EqualTo(4500));
+        });
+
+        var wrapper = await mcp.CallToolAsync(
+            HttpServer(), "read_resource", """{"uri":"memo://long"}""");
+        Assert.That(wrapper, Is.EqualTo(outcome.Text));
     }
 
     [Test]
     public async Task Mcp_GetPrompt_ServidorMorto_RetornaNull()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var mcp = NewMcpDb(db);
         var dead = HttpServer();
         dead.Url = "http://127.0.0.1:1/mcp";
 
         Assert.That(await mcp.GetPromptAsync(dead, "revisao",
-            new Dictionary<string, object?>(), default), Is.Null);
+            new Dictionary<string, object?>()), Is.Null);
 
         var disabled = HttpServer();
         disabled.Enabled = false;
         Assert.That(await mcp.GetPromptAsync(disabled, "revisao",
-            new Dictionary<string, object?>(), default), Is.Null);
-        Assert.That(await mcp.ListPromptsAsync(disabled, default), Is.Empty);
+            new Dictionary<string, object?>()), Is.Null);
+        Assert.That(await mcp.ListPromptsAsync(disabled), Is.Empty);
     }
 
     [Test]
@@ -1191,42 +1771,42 @@ public class AgentPolishTests
         using var toolsOnly = new FakeMcpServer(toolsOnly: true);
         toolsOnly.Start();
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var server = HttpServer();
         server.Url = toolsOnly.Url;
         db.McpServers.Add(server);
         await db.SaveChangesAsync();
         var mcp = NewMcpDb(db);
 
-        var count = await mcp.RefreshToolsAsync(server, default);
+        var count = await mcp.RefreshToolsAsync(server);
         var tools = db.Tools.Where(t => (t.Url ?? "")
             .StartsWith($"mcp://{server.Id}/")).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(count, Is.EqualTo(3), "só as 3 tools reais do fake");
+            Assert.That(count, Is.EqualTo(4), "só as 4 tools reais do fake");
             Assert.That(tools.Any(t => t.Url!.EndsWith("/read_resource")), Is.False,
                 "sem resources → sem tool virtual");
         });
-        Assert.That(await mcp.ListPromptsAsync(server, default), Is.Empty);
+        Assert.That(await mcp.ListPromptsAsync(server), Is.Empty);
     }
 
     [Test]
     public async Task ExpandMcp_SemServerOuPrompt_RetornaNull()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var server = HttpServer();
         db.McpServers.Add(server);
         await db.SaveChangesAsync();
 
         var svc = NewRepoCommandService(db);
-        var (r1, e1) = await svc.ExpandAsync("u1", null, "ghost:revisao", null, default);
+        var (r1, e1) = await svc.ExpandAsync("u1", null, "ghost:revisao", null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r1, Is.Null);
             Assert.That(e1, Is.Null, "server desconhecido não é comando — sem erro");
         });
-        var (r2, e2) = await svc.ExpandAsync("u1", null, "fake:naoexiste", null, default);
+        var (r2, e2) = await svc.ExpandAsync("u1", null, "fake:naoexiste", null, CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(r2, Is.Null);
@@ -1238,7 +1818,7 @@ public class AgentPolishTests
     public async Task ExpandMcp_GetFalha_RetornaErro()
     {
         await using var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var server = HttpServer();
         db.McpServers.Add(server);
         await db.SaveChangesAsync();
@@ -1246,14 +1826,14 @@ public class AgentPolishTests
 
         // Prime o cache de prompts com o server vivo, depois mata a URL —
         // o get falha mas a listagem sai do cache.
-        var (ok, _) = await svc.ExpandAsync("u1", null, "fake:revisao", "a.cs", default);
+        var (ok, _) = await svc.ExpandAsync("u1", null, "fake:revisao", "a.cs", CancellationToken.None);
         Assert.That(ok, Is.Not.Null);
         db.McpServers.Update(server);
         server.Url = "http://127.0.0.1:1/mcp";
         await db.SaveChangesAsync();
 
         var (result, error) = await svc.ExpandAsync(
-            "u1", null, "fake:revisao", "a.cs", default);
+            "u1", null, "fake:revisao", "a.cs", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.Null);
@@ -1283,7 +1863,7 @@ public class AgentPolishTests
             new ContextSummary("resumo interno", [], [], []));
         var native = new StubNative("não deve ser chamado");
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("compaction:native", true);
         var roles = new ModelRoleResolver(db, config,
@@ -1303,7 +1883,7 @@ public class AgentPolishTests
 
         // Modelo fora do catálogo → capacidade não resolve → sem native.
         var result = await svc.CompactNowAsync(
-            "chat-out", History(40), "m-desconhecido", "u1", default);
+            "chat-out", History(40), "m-desconhecido", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.True);
@@ -1317,7 +1897,7 @@ public class AgentPolishTests
         var svc = await NewCompactionAsync(new StubSummarizer(null));
         await SeedChatAsync("chat-vazio", 4);
         var result = await svc.CompactNowAsync(
-            "chat-vazio", History(10), "m-warm", "u1", default);
+            "chat-vazio", History(10), "m-warm", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.False);
@@ -1329,7 +1909,7 @@ public class AgentPolishTests
     public async Task Compact_NativeLanca_RetornaFalhou()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("compaction:native", true);
         await config.SetAsync("models:capability-overrides",
@@ -1352,7 +1932,7 @@ public class AgentPolishTests
         await SeedChatAsync("chat-throw", 4);
 
         var result = await svc.CompactNowAsync(
-            "chat-throw", History(10), "m-warm", "u1", default);
+            "chat-throw", History(10), "m-warm", "u1", CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.False);
@@ -1368,19 +1948,19 @@ public class AgentPolishTests
         await File.WriteAllTextAsync(Path.Join(dir, "SKILL.md"),
             "---\nname: auto1\ndescription: auto\nautoinvoke: true\n---\nCorpo da auto1.");
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         var overlay = new UserConfigOverlayService(db, config);
         var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
         var contributor = new Completions.Contributors.AutoinvokeSkillsContributor(
             new SkillDiscoveryService(catalog), catalog, overlay, config);
-        var ctx = new OpenWebUI.Infrastructure.SystemPrompt.PromptContext
+        var ctx = new Infrastructure.SystemPrompt.PromptContext
         {
             Request = new ChatCompletionRequest(
                 "m", [new ChatCompletionMessage("user", "oi")], Stream: true),
             User = new User { Id = "u1", Name = "U", Email = "u@t.local" },
             LastUserText = "oi", Model = "m", Ct = CancellationToken.None,
-            WorkdirFactory = _ => Task.FromResult(_root!),
+            WorkdirFactory = _ => Task.FromResult(_root),
         };
 
         // Usuário desligou a skill → não injeta.
@@ -1397,7 +1977,7 @@ public class AgentPolishTests
     public async Task NativeCompactor_FalhaNoProvider_RetornaNull()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("connections",
             new ConnectionsConfig(["http://ollama.test"], [], []));
@@ -1408,7 +1988,7 @@ public class AgentPolishTests
         var compactor = new ProviderNativeCompactor(providers);
 
         Assert.That(await compactor.TryCompactAsync(
-            [new ChatCompletionMessage("user", "olá")], "m-warm", null, default),
+            [new ChatCompletionMessage("user", "olá")], "m-warm", null, CancellationToken.None),
             Is.Null);
     }
 }

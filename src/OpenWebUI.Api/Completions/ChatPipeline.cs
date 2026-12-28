@@ -9,6 +9,7 @@ using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
+using OpenWebUI.Infrastructure.SystemPrompt;
 
 namespace OpenWebUI.Api.Completions;
 
@@ -19,7 +20,7 @@ namespace OpenWebUI.Api.Completions;
 /// ser reusado pelo executor de runs desacopladas
 /// (SPEC-20261007-chat-detached-runs).
 /// </summary>
-public static class ChatPipeline
+public static partial class ChatPipeline
 {
     private const string RoleAssistant = "assistant";
     /// <summary>Bloco "identity": postura de agente autônomo (executa,
@@ -80,11 +81,12 @@ public static class ChatPipeline
     /// prompt do modelo custom e os demais blocos vêm depois e refinam.</summary>
     internal static readonly string DefaultSystemPrompt =
         IdentityPrompt + TrackingPrompt + AutonomyPrompt + UntrustedInputPrompt;
+
     /// <summary>Aplica modelo personalizado, contexto de arquivos e memórias à requisição.</summary>
     public sealed record EnrichDeps(
         AppDbContext Db, ConfigService Config, RagService Rag,
         WebSearchService WebSearch, WorkspaceRepoService Repos,
-        IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor> PromptContributors);
+        IEnumerable<ISystemPromptContributor> PromptContributors);
 
     /// <summary>
     /// Executa a operação assíncrona de enriquecimento solicitação.
@@ -96,11 +98,13 @@ public static class ChatPipeline
         CancellationToken ct,
         string? agentMode = null,
         string? chatId = null,
-        Microsoft.Extensions.Logging.ILogger? log = null)
+        Microsoft.Extensions.Logging.ILogger? log = null,
+        Action<PromptCompositionDiagnostics>? compositionDiagnostics = null)
     {
         var messages = request.Messages.ToList();
         var pctx = BuildPromptContext(request, user, messages, deps, agentMode, chatId, ct);
-        var (staticParts, dynamicParts) = await CollectSystemPartsAsync(pctx, deps, log);
+        var (staticParts, dynamicParts, budgetResult, budgetInput) =
+            await CollectSystemPartsAsync(pctx, deps, log);
         if (pctx.PromptProfileId is not null)
         {
             log?.LogInformation("prompt_profile={PromptProfile} model={Model}", pctx.PromptProfileId, pctx.Model);
@@ -142,14 +146,68 @@ public static class ChatPipeline
 
         // 5. Filtros declarativos do modelo custom (inlet) em ordem estável.
         var inletFilters = ModelFilterService.Parse(pctx.CustomModel?.MetaJson);
-        return inletFilters.Count > 0
+        var enriched = inletFilters.Count > 0
             ? ModelFilterService.ApplyInlet(built, inletFilters)
             : built;
+        if (compositionDiagnostics is not null)
+        {
+            compositionDiagnostics(BuildCompositionDiagnostics(
+                enriched, staticParts.Count > 0, budgetResult, budgetInput));
+        }
+        return enriched;
     }
 
-    /// <summary>Mescla partes Static/Dynamic no topo das mensagens —
-    /// o system do request entra no bloco dinâmico (S3776: extraído de
-    /// <see cref="EnrichRequestAsync"/>).</summary>
+    private static PromptCompositionDiagnostics BuildCompositionDiagnostics(
+        ChatCompletionRequest request, bool hasStaticSections,
+        PromptBudgetResult? budgetResult, PromptBudgetInput budgetInput)
+    {
+        var systemBlocks = request.Messages
+            .Where(m => m.Role == "system")
+            .Select(m => m.Content)
+            .ToList();
+        string? stableText = null;
+        var dynamicBlocks = systemBlocks;
+        if (hasStaticSections && systemBlocks.Count > 0)
+        {
+            stableText = systemBlocks[0];
+            dynamicBlocks = systemBlocks.Skip(1).ToList();
+        }
+
+        var dynamicText = string.Join("\n\n", dynamicBlocks);
+        var stableChars = stableText?.Length ?? 0;
+        var dynamicChars = dynamicBlocks.Sum(b => b.Length);
+        var totalChars = stableChars + dynamicChars;
+        return new PromptCompositionDiagnostics(
+            budgetInput.BudgetChars,
+            budgetResult?.Status,
+            budgetResult?.OriginalChars,
+            budgetResult?.AllocatedChars,
+            budgetResult?.Sections ?? [],
+            stableChars,
+            dynamicChars,
+            totalChars,
+            ContextTokens.Estimate(totalChars),
+            "chars_div_4_ceiling",
+            stableText is null ? null : HashPromptText(stableText),
+            dynamicBlocks.Count == 0 ? null : HashPromptText(dynamicText),
+            BudgetEnforced: budgetInput.Enabled,
+            BudgetContextWindowTokens: budgetInput.ContextWindowTokens,
+            BudgetModelWindowKnown: budgetInput.ModelWindowKnown,
+            BudgetToolSchemaTokens: budgetInput.ToolSchemaTokens,
+            BudgetMediaTokens: budgetInput.MediaTokens,
+            BudgetOutputReserveTokens: budgetInput.OutputReserveTokens,
+            BudgetSafetyMarginTokens: budgetInput.SafetyMarginTokens,
+            BudgetConversationReserveTokens: budgetInput.ConversationReserveTokens,
+            BudgetMaxSharePercent: budgetInput.MaxSharePercent);
+    }
+
+    private static string HashPromptText(string text) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+
+    /// <summary>Mescla partes Static/Dynamic no topo das mensagens. O system
+    /// original do request já entra em <paramref name="dynamicParts"/> durante
+    /// a coleta, para participar do mesmo budget de user instructions.</summary>
     private static void MergeSystemParts(
         List<ChatCompletionMessage> messages,
         IReadOnlyList<string> staticParts,
@@ -161,13 +219,11 @@ public static class ChatPipeline
             return;
         }
         var existing = messages.FindIndex(m => m.Role == "system");
-        var existingContent = existing >= 0 ? messages[existing].Content : null;
         if (existing >= 0)
         {
             messages.RemoveAt(existing);
         }
-        var dyn = string.Join("\n\n",
-            dynamicParts.Concat(existingContent is { Length: > 0 } e ? [e] : []));
+        var dyn = string.Join("\n\n", dynamicParts);
         if (dyn.Length > 0)
         {
             messages.Insert(0, new ChatCompletionMessage("system", dyn));
@@ -183,7 +239,7 @@ public static class ChatPipeline
     }
 
     /// <summary>Monta o PromptContext compartilhado pelos contributors.</summary>
-    private static OpenWebUI.Infrastructure.SystemPrompt.PromptContext BuildPromptContext(
+    private static PromptContext BuildPromptContext(
         ChatCompletionRequest request, User user,
         List<ChatCompletionMessage> messages, EnrichDeps deps,
         string? agentMode, string? chatId, CancellationToken ct) =>
@@ -201,52 +257,6 @@ public static class ChatPipeline
                 deps.Repos.ResolveEffectiveBindingAsync(user.Id, chatId, t),
             WorkdirFactory = t => deps.Repos.ResolveWorkdirAsync(user.Id, chatId, t),
         };
-
-    /// <summary>
-    /// SPEC-20261021-harness-seams RF-B1/B2: as seções do system prompt
-    /// são produzidas por ISystemPromptContributor ordenados — mesma
-    /// ordem/conteúdo do systemParts hardcoded original (paridade
-    /// verificada pelo teste golden). Um contributor que lança exceção é
-    /// pulado com LogWarning — mesma tolerância dos blocos inline.
-    /// </summary>
-    private static async Task<(List<string> Static, List<string> Dynamic)>
-        CollectSystemPartsAsync(
-        OpenWebUI.Infrastructure.SystemPrompt.PromptContext pctx,
-        EnrichDeps deps, Microsoft.Extensions.Logging.ILogger? log)
-    {
-        var staticParts = new List<string>();
-        var dynamicParts = new List<string>();
-        var orderedContributors = deps.PromptContributors.OrderBy(c => c.Order).ToList();
-        if (orderedContributors.Count == 0)
-        {
-            // Sem DI (host headless mínimo/teste avulso): pelo menos o
-            // prompt base nunca pode sumir.
-            staticParts.Add(DefaultSystemPrompt);
-        }
-        foreach (var contributor in orderedContributors)
-        {
-            try
-            {
-                var sections = await contributor.ContributeAsync(pctx);
-                if (sections is { Count: > 0 })
-                {
-                    // SPEC-20261103-agent-prompt-cache RF-001: tier decide
-                    // o lado do breakpoint (ordem dentro do tier = Order).
-                    (contributor.CacheTier ==
-                        OpenWebUI.Infrastructure.SystemPrompt.PromptCacheTier.Dynamic
-                        ? dynamicParts : staticParts).AddRange(sections);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException
-                and not ModelVariantException)
-            {
-                log?.LogWarning(ex,
-                    "Prompt contributor {Type} falhou — seção omitida.",
-                    contributor.GetType().Name);
-            }
-        }
-        return (staticParts, dynamicParts);
-    }
 
     /// <summary>
     /// 4.6. Mídia anexada → conteúdo multimodal (SPEC-20261013-chat-media-
@@ -438,6 +448,23 @@ public static class ChatPipeline
     public sealed record RoundUsage(
         int Step, int PromptTokens, int CompletionTokens, int? ReasoningTokens);
 
+    /// <summary>Metadata auditável de uma decisão de continuação por
+    /// truncamento de output. Nunca carrega conteúdo do modelo, argumentos
+    /// de tools ou segredos — apenas contadores e tamanhos.</summary>
+    /// <param name="Round">Round 1-based em que o truncamento foi observado.</param>
+    /// <param name="Continuation">Quantidade de continuações consecutivas já usadas neste turno.</param>
+    /// <param name="MaxContinuations">Cap efetivo após default/clamp.</param>
+    /// <param name="FinishReason">Finish reason normalizado reportado pelo provider.</param>
+    /// <param name="ContentChars">Tamanho em chars do trecho truncado, sem copiar o conteúdo.</param>
+    /// <param name="WillContinue">True quando a continuação será injetada; false quando o cap exauriu.</param>
+    public sealed record OutputTruncationNotice(
+        int Round,
+        int Continuation,
+        int MaxContinuations,
+        string? FinishReason,
+        int ContentChars,
+        bool WillContinue);
+
     /// <summary>
     /// Callbacks do loop de tools para streaming/gate
     /// (SPEC-20261007-chat-tool-streaming): <paramref name="OnPhaseAsync"/>
@@ -459,9 +486,21 @@ public static class ChatPipeline
     /// estruturado nem bloquear o conteúdo original. Não é chamada para
     /// resultados negados pelo gate.
     /// </param>
+    /// <param name="OnOutputTruncationAsync">
+    /// Decisão de continuação por output truncado
+    /// (SPEC-20261222-output-continuation-hardening RF-002): emitida
+    /// antes de injetar a continuação ou de falhar com output-limit;
+    /// o payload é apenas metadata, nunca conteúdo do modelo.
+    /// </param>
+    /// <param name="OnExecutionStartedAsync">
+    /// Fronteira imediatamente anterior à execução real da tool
+    /// (SPEC-20261226-preexecution-tool-resume RF-001): usada pelo
+    /// executor para persistir metadata estrutural antes de side effects.
+    /// </param>
     public sealed record ToolLoopCallbacks(
         Func<string, string?, CancellationToken, Task>? OnPhaseAsync = null,
         Func<ProviderToolCall, CancellationToken, Task>? OnCallAsync = null,
+        Func<ProviderToolCall, CancellationToken, Task>? OnExecutionStartedAsync = null,
         Func<ProviderToolCall, CancellationToken, Task<ToolGateDecision>>? GateAsync = null,
         Func<ProviderToolCall, string, JsonElement?, bool, CancellationToken, Task>? OnResultAsync = null,
         Func<string, CancellationToken, Task>? OnDeltaAsync = null,
@@ -564,7 +603,8 @@ public static class ChatPipeline
         /// permite o encerramento.
         /// </summary>
         Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null,
-        Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null);
+        Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null,
+        Func<OutputTruncationNotice, CancellationToken, Task>? OnOutputTruncationAsync = null);
 
     /// <summary>
     /// Loop de tool calling: chama o modelo com tools até resposta final
@@ -575,6 +615,9 @@ public static class ChatPipeline
     /// resultado (runs desacopladas emitem no SSE; o endpoint legado passa
     /// null — tools invisíveis lá).
     /// </summary>
+    /// <param name="MaxLengthContinuations">Cap opcional de continuações
+    /// por output truncado; null preserva o default operacional e valores
+    /// efetivos passam por clamp.</param>
     public sealed record ToolLoopOptions(
         ToolLoopCallbacks? Callbacks = null,
         BuiltinToolContext? BuiltinContext = null,
@@ -583,7 +626,9 @@ public static class ChatPipeline
         int? MaxSteps = null,
         int MaxParallelTools = 4,
         RunLoopCheckpoint? Resume = null,
-        TimeSpan? ToolProgressInterval = null);
+        TimeSpan? ToolProgressInterval = null,
+        int? MaxLengthContinuations = null,
+        bool UnifiedToolResultEnvelope = false);
 
     /// <summary>
     /// Executa a operação de ferramenta loop de forma assíncrona.
@@ -602,6 +647,8 @@ public static class ChatPipeline
         var log = options?.Log;
         var maxSteps = options?.MaxSteps;
         var maxParallelTools = options?.MaxParallelTools ?? 4;
+        var maxLengthContinuations =
+            NormalizeMaxLengthContinuations(options?.MaxLengthContinuations);
         var resume = options?.Resume;
         // Teto global default do tool loop: efetivamente ilimitado — a
         // run só para por decisão do modelo, por `steps:` explícito do
@@ -613,10 +660,26 @@ public static class ChatPipeline
         // janela, o tail de tools e os contadores vêm do estado reconstruído
         // — o turno entra direto no round indicado pelo planner.
         var state = BuildLoopState(effective, resume);
+        if (resume?.PendingToolCalls is { Count: > 0 } pendingToolCalls)
+        {
+            var recoveredCalls = pendingToolCalls
+                .Select(call => new ProviderToolCall(
+                    call.Id, call.Name, call.ArgumentsJson))
+                .ToArray();
+            await RunToolCallsAsync(
+                new ToolCallLoopCtx(state, tools, toolExecutor,
+                    builtinContext, maxParallelTools, callbacks, log,
+                    options?.ToolProgressInterval,
+                    options?.UnifiedToolResultEnvelope == true),
+                recoveredCalls, ct);
+            await InjectLintDiagnosticsAsync(
+                state, builtinContext, callbacks, log, ct);
+            state.Round++;
+        }
 
         // SPEC-20261016-provider-resilience: retry com backoff nas chamadas
         // de completion (RF-001/005), continuação em finish=length (RF-003,
-        // até 3 seguidas) e overflow → compact → retry com tail progressivo
+        // cap configurável com default 3) e overflow → compact → retry com tail progressivo
         // 70%/50%/35% (RF-004, até 3x por run).
         while (state.Round < maxRounds)
         {
@@ -644,6 +707,7 @@ public static class ChatPipeline
             var step = await CompleteResilientAsync(
                 state, makeRoundRequest, userId ?? builtinContext?.UserId,
                 providers, callbacks, log, ct);
+            step = MarkOutputTruncatedToolCalls(step);
             RecordStepUsage(state, step);
             // RF-001 run-recovery: o step_finished registra os ids das tool
             // calls — órfãs na retomada recebem resultado sintético.
@@ -654,11 +718,12 @@ public static class ChatPipeline
 
 
             // RF-003: resposta truncada (finish_reason=length) recebe um
-            // pedido sintético de continuação e o loop segue — até 3
-            // continuações seguidas, depois erro output-limit. O texto
+            // pedido sintético de continuação e o loop segue — até o cap
+            // configurado (default 3), depois erro output-limit. O texto
             // truncado vai como mensagem assistant para o modelo completar
             // sem repetir; só conta quando não há tool calls.
-            if (await TryLengthContinuationAsync(state, step, callbacks, log, ct))
+            if (await TryLengthContinuationAsync(
+                state, step, callbacks, log, maxLengthContinuations, ct))
             {
                 continue;
             }
@@ -685,7 +750,8 @@ public static class ChatPipeline
             await RunToolCallsAsync(
                 new ToolCallLoopCtx(state, tools, toolExecutor,
                     builtinContext, maxParallelTools, callbacks, log,
-                    options?.ToolProgressInterval),
+                    options?.ToolProgressInterval,
+                    options?.UnifiedToolResultEnvelope == true),
                 step.ToolCalls, ct);
             // SPEC-20261123-lint-diagnostics-feedback (Devin
             // DiagnosticsHandler): passo que editou código dispara um
@@ -828,7 +894,28 @@ public static class ChatPipeline
         RegexDefaults.MatchTimeout);
     // Continuações sintéticas de resposta truncada (finish_reason=length)
     // antes do erro output-limit (SPEC-20261016-provider-resilience RF-003).
-    private const int MaxLengthContinuations = 3;
+    private const int DefaultMaxLengthContinuations = 3;
+    private const int HardMaxLengthContinuations = 10;
+
+    /// <summary>Normaliza o cap de continuações: ausente/inválido preserva
+    /// o default histórico; zero desliga; o hard cap evita loops excessivos.</summary>
+    internal static int NormalizeMaxLengthContinuations(int? maxContinuations) =>
+        Math.Clamp(maxContinuations ?? DefaultMaxLengthContinuations,
+            0, HardMaxLengthContinuations);
+
+    /// <summary>Gera identidade canônica opaca de uma invocação lógica de tool.</summary>
+    private static string NewToolInvocationId() =>
+        "inv-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>Preserva identidade canônica válida ou substitui entrada inválida/ausente.</summary>
+    internal static string CanonicalizeToolInvocationId(string? value) =>
+        IsCanonicalToolInvocationId(value) ? value! : NewToolInvocationId();
+
+    /// <summary>Valida o formato canônico antes de preservar identidade existente.</summary>
+    private static bool IsCanonicalToolInvocationId(string? value) =>
+        value is { Length: 36 }
+        && value.StartsWith("inv-", StringComparison.Ordinal)
+        && value[4..].All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
 
     /// <summary>Estado mutável compartilhado do tool loop — janela,
     /// tail de tools, contadores de continuação e o request (reescrito
@@ -1137,6 +1224,25 @@ public static class ChatPipeline
             state.OverflowRetries);
     }
 
+    /// <summary>Marca calls emitidas numa completion cortada por limite
+    /// de output. O sinal é interno: impede que JSON apenas reparável
+    /// estruturalmente seja executado como conteúdo semanticamente completo.</summary>
+    private static ProviderCompletion MarkOutputTruncatedToolCalls(
+        ProviderCompletion step)
+    {
+        if (step.FinishKind is not ProviderFinishKind.Length
+            || step.ToolCalls.Count == 0
+            || step.ToolCalls.All(call => call.OutputTruncated))
+        {
+            return step;
+        }
+        return step with
+        {
+            ToolCalls = step.ToolCalls.Select(
+                call => call with { OutputTruncated = true }).ToArray(),
+        };
+    }
+
     /// <summary>Registra usage do step (RF-004) — só steps com usage
     /// reportado entram na lista; o contador total sempre avança.</summary>
     private static void RecordStepUsage(
@@ -1152,35 +1258,53 @@ public static class ChatPipeline
     }
 
     /// <summary>RF-003: resposta truncada (finish_reason=length) recebe um
-    /// pedido sintético de continuação e o loop segue — até 3
-    /// continuações seguidas, depois erro output-limit. O texto truncado
+    /// pedido sintético de continuação e o loop segue — até o cap
+    /// configurado (default 3), depois erro output-limit. O texto truncado
     /// vai como mensagem assistant para o modelo completar sem repetir;
     /// só conta quando não há tool calls.</summary>
     private static async Task<bool> TryLengthContinuationAsync(
         ToolLoopMutable state, ProviderCompletion step,
         ToolLoopCallbacks? callbacks,
-        Microsoft.Extensions.Logging.ILogger? log, CancellationToken ct)
+        Microsoft.Extensions.Logging.ILogger? log,
+        int maxLengthContinuations, CancellationToken ct)
     {
-        if (!ProviderRetryPolicy.IsLengthFinish(step.FinishReason)
+        if (step.FinishKind is not ProviderFinishKind.Length
             || step.ToolCalls.Count != 0)
         {
             return false;
         }
-        if (state.LengthContinuations >= MaxLengthContinuations)
+
+        var round = state.Round + 1;
+        var content = step.Content;
+        var contentChars = content.Length;
+        if (state.LengthContinuations >= maxLengthContinuations)
         {
+            if (callbacks?.OnOutputTruncationAsync is { } exhausted)
+            {
+                await exhausted(new OutputTruncationNotice(
+                    round, state.LengthContinuations, maxLengthContinuations,
+                    step.FinishReason, contentChars, WillContinue: false), ct);
+            }
             throw new InvalidOperationException(
                 "output-limit: a resposta do modelo continua truncada "
-                + $"após {MaxLengthContinuations} continuações.");
+                + $"após {maxLengthContinuations} continuações.");
         }
+
         state.LengthContinuations++;
-        state.ContinuedAnswer.Append(step.Content);
+        if (callbacks?.OnOutputTruncationAsync is { } continued)
+        {
+            await continued(new OutputTruncationNotice(
+                round, state.LengthContinuations, maxLengthContinuations,
+                step.FinishReason, contentChars, WillContinue: true), ct);
+        }
+        state.ContinuedAnswer.Append(content);
         log?.LogWarning(
             "Round {Round} truncado (finish_reason={FinishReason}) — "
             + "continuação automática {N}/{Max} injetada.",
-            state.Round + 1, step.FinishReason,
-            state.LengthContinuations, MaxLengthContinuations);
+            round, step.FinishReason,
+            state.LengthContinuations, maxLengthContinuations);
         var truncatedAssistant = new ChatCompletionMessage(
-            RoleAssistant, step.Content);
+            RoleAssistant, content);
         state.Messages.Add(truncatedAssistant);
         state.ToolMessages.Add(truncatedAssistant);
         var continuePrompt = new ChatCompletionMessage(
@@ -1226,8 +1350,8 @@ public static class ChatPipeline
                 callbacks, log, ct);
             return null;
         }
-        if (state.PendingTodos > 0
-            && state.AutoContinues < MaxAutoContinues && !lastStep)
+        if (state is { PendingTodos: > 0, AutoContinues: < MaxAutoContinues }
+            && !lastStep)
         {
             await InjectTodoNudgeAsync(state, step, callbacks, log, ct);
             return null;
@@ -1461,30 +1585,53 @@ public static class ChatPipeline
             : ToolGateDecision.Allow;
     }
 
+    /// <summary>Outcome terminal seguro de cancelamento: metadata estruturada
+    /// sem mensagem de exceção, argumentos, comando, URL ou conteúdo sensível.</summary>
+    private static ToolExecutionOutcome CancelledToolOutcome() => new(
+        "Erro: execução cancelada.",
+        Result: JsonSerializer.SerializeToElement(new
+        {
+            errorCode = "tool_cancelled",
+            errorRetryable = false,
+        }),
+        OutputTruncated: false,
+        CancellationRequested: true);
+
     /// <summary>Execução de uma call: deny/shortcut do gate, cap de
     /// concorrência e retry com backoff (tools mutáveis não repetem —
-    /// Devin Review PR#458). Exceção aqui nunca escapa e derruba a run.</summary>
+    /// Devin Review PR#458). Cancelamento da run vira outcome terminal da
+    /// invocação; a propagação do cancelamento acontece após a publicação.</summary>
     private static async Task<ToolExecutionOutcome> ExecuteCallAsync(
         ProviderToolCall call, ToolGateDecision gate, SemaphoreSlim? cap,
         ToolCallLoopCtx ctx, CancellationToken ct)
     {
-        var (_, tools, toolExecutor, builtinContext, _, _, log, _) = ctx;
+        var (_, tools, toolExecutor, builtinContext, _, _, log, _, _) = ctx;
         if (!gate.Approved)
         {
             return new ToolExecutionOutcome(
                 string.IsNullOrWhiteSpace(gate.DenyMessage)
                     ? "Erro: execução negada pelo usuário."
-                    : $"Erro: execução negada pelo usuário: {gate.DenyMessage}");
+                    : $"Erro: execução negada pelo usuário: {gate.DenyMessage}",
+                gate.Result,
+                OutputTruncated: false);
         }
         // ask_user e gates parecidos podem devolver o resultado
         // direto via ToolGateDecision.Output (RF-005).
         if (gate.Output is { Length: > 0 } gateOutput)
         {
-            return new ToolExecutionOutcome(gateOutput);
+            return new ToolExecutionOutcome(gateOutput, gate.Result,
+                OutputTruncated: false);
         }
         if (cap is not null)
         {
-            await cap.WaitAsync(ct);
+            try
+            {
+                await cap.WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return CancelledToolOutcome();
+            }
         }
         try
         {
@@ -1498,6 +1645,38 @@ public static class ChatPipeline
                 is { } executedTool && ToolExecutor.IsMutable(executedTool);
             var maxAttempts = mutable ? 1 : 3;
             Exception? lastError = null;
+            var invocationContext = builtinContext is null
+                ? null
+                : builtinContext with
+                {
+                    InvocationId = call.InvocationId,
+                    ProviderCallId = call.Id,
+                };
+            if (ctx.Callbacks?.OnExecutionStartedAsync is not null)
+            {
+                try
+                {
+                    await ctx.Callbacks.OnExecutionStartedAsync(call, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return CancelledToolOutcome();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log?.LogWarning(ex,
+                        "Tool {Name} ({Id}) bloqueada: fronteira de execução não persistiu.",
+                        call.Name, call.Id);
+                    return new ToolExecutionOutcome(
+                        "Erro: execução não iniciada porque a fronteira durável não persistiu.",
+                        Result: JsonSerializer.SerializeToElement(new
+                        {
+                            errorCode = "tool_execution_start_unpersisted",
+                            errorRetryable = true,
+                        }),
+                        OutputTruncated: false);
+                }
+            }
             for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 try
@@ -1508,8 +1687,12 @@ public static class ChatPipeline
                         toolExecutor.ExecuteAsync(
                             tools, call.Name,
                             gate.RewriteArgsJson ?? call.ArgumentsJson,
-                            builtinContext, ct),
+                            invocationContext, ct),
                         call.Name, ctx, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return CancelledToolOutcome();
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -1519,13 +1702,21 @@ public static class ChatPipeline
                         call.Name, attempt, maxAttempts);
                     if (attempt < maxAttempts)
                     {
-                        await Task.Delay(
-                            TimeSpan.FromMilliseconds(500 * attempt), ct);
+                        try
+                        {
+                            await Task.Delay(
+                                TimeSpan.FromMilliseconds(500 * attempt), ct);
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            return CancelledToolOutcome();
+                        }
                     }
                 }
             }
             return new ToolExecutionOutcome(
-                $"Erro: execução falhou após {maxAttempts} tentativas: {lastError!.Message}");
+                $"Erro: execução falhou após {maxAttempts} tentativas: {lastError!.Message}",
+                OutputTruncated: false);
         }
         finally
         {
@@ -1572,7 +1763,7 @@ public static class ChatPipeline
         TimeSpan elapsed, IReadOnlySet<string> repairedIds,
         CancellationToken ct)
     {
-        var (state, _, _, builtinContext, _, callbacks, log, _) = ctx;
+        var (state, _, _, builtinContext, _, callbacks, log, _, unifiedEnvelope) = ctx;
         var denied = !gate.Approved;
         var output = outcome.Text;
         if (!denied && callbacks?.TransformToolResultAsync is { } transform)
@@ -1611,8 +1802,23 @@ public static class ChatPipeline
         log?.LogInformation(
             "Tool {Name}: {Elapsed}ms, denied={Denied}, output={Chars} chars.",
             call.Name, (int)elapsed.TotalMilliseconds, denied, output.Length);
-        if (outcome.Result is { } tasksEl
-            && tasksEl.ValueKind == JsonValueKind.Object
+        var publishedResult = outcome.Result;
+        if (unifiedEnvelope)
+        {
+            var status = outcome.CancellationRequested
+                ? "cancelled"
+                : denied
+                    ? "denied"
+                    : output.StartsWith("Erro", StringComparison.OrdinalIgnoreCase)
+                        ? "error"
+                        : "success";
+            publishedResult = ToolResultRuntimeEnvelope.Apply(
+                outcome.Result, CanonicalizeToolInvocationId(call.InvocationId), call.Name, status,
+                (long)Math.Max(0, elapsed.TotalMilliseconds), output,
+                outcome.OutputTruncated, outcome.OriginalOutputChars, call.Id);
+        }
+        if (publishedResult is
+                { ValueKind: JsonValueKind.Object } tasksEl
             && tasksEl.TryGetProperty("tasks", out var tasks)
             && tasks.ValueKind == JsonValueKind.Array)
         {
@@ -1629,7 +1835,7 @@ public static class ChatPipeline
         }
         if (callbacks?.OnResultAsync is not null)
         {
-            await callbacks.OnResultAsync(call, output, outcome.Result, denied, ct);
+            await callbacks.OnResultAsync(call, output, publishedResult, denied, ct);
         }
         var toolText = callbacks?.ToolResultFooter is { Length: > 0 } footer
             ? output + "\n\n" + footer
@@ -1652,7 +1858,8 @@ public static class ChatPipeline
         ToolExecutor ToolExecutor, BuiltinToolContext? BuiltinContext,
         int MaxParallelTools, ToolLoopCallbacks? Callbacks,
         Microsoft.Extensions.Logging.ILogger? Log,
-        TimeSpan? ToolProgressInterval);
+        TimeSpan? ToolProgressInterval,
+        bool UnifiedToolResultEnvelope = false);
 
     /// <summary>
     /// Executa as chamadas de ferramenta de forma assíncrona.
@@ -1661,7 +1868,7 @@ public static class ChatPipeline
         ToolCallLoopCtx ctx, IReadOnlyList<ProviderToolCall> calls,
         CancellationToken ct)
     {
-        var (_, tools, toolExecutor, _, _, callbacks, log, _) = ctx;
+        var (_, tools, toolExecutor, _, _, callbacks, log, _, _) = ctx;
         // SPEC-20261123-tool-arg-repair: args malformados são reparados
         // antes do gate — permissão (ArgPattern), preview de aprovação e
         // execução passam a ver o mesmo JSON canônico. Campo required
@@ -1672,7 +1879,12 @@ public static class ChatPipeline
         foreach (var raw in calls)
         {
             var call = raw;
-            if (ToolArgRepair.TryRepair(call.ArgumentsJson, out var fixedJson))
+            call = call with
+            {
+                InvocationId = CanonicalizeToolInvocationId(call.InvocationId),
+            };
+            if (!call.OutputTruncated
+                && ToolArgRepair.TryRepair(call.ArgumentsJson, out var fixedJson))
             {
                 call = call with { ArgumentsJson = fixedJson };
                 repairedIds.Add(call.Id);
@@ -1710,13 +1922,18 @@ public static class ChatPipeline
             }
             // Call sequencial (mutável ou paralelizável sozinha).
             var call = calls[k];
-            var callSw = Stopwatch.StartNew();
             var gate = await PrepareCallAsync(call, callbacks, ct);
+            var callSw = Stopwatch.StartNew();
             var outcome = await ExecuteCallAsync(
                 call, gate, null, ctx, ct);
             callSw.Stop();
+            var publicationCt = ct.IsCancellationRequested
+                ? CancellationToken.None
+                : ct;
             await PublishCallResultAsync(
-                ctx, call, gate, outcome, callSw.Elapsed, repairedIds, ct);
+                ctx, call, gate, outcome, callSw.Elapsed, repairedIds,
+                publicationCt);
+            ct.ThrowIfCancellationRequested();
             k = Math.Max(k + 1, end);
         }
     }
@@ -1729,7 +1946,7 @@ public static class ChatPipeline
         int start, int count, IReadOnlySet<string> repairedIds,
         CancellationToken ct)
     {
-        var (_, _, _, _, maxParallelTools, callbacks, log, _) = ctx;
+        var (_, _, _, _, maxParallelTools, callbacks, log, _, _) = ctx;
         var gates = new ToolGateDecision[count];
         for (var g = 0; g < count; g++)
         {
@@ -1751,16 +1968,21 @@ public static class ChatPipeline
                 catch (Exception ex)
                 {
                     outcomes[g] = new ToolExecutionOutcome(
-                        $"Erro: execução falhou: {ex.Message}");
+                        $"Erro: execução falhou: {ex.Message}",
+                        OutputTruncated: false);
                 }
                 elapsed[g] = callSw.Elapsed;
             }));
+        var publicationCt = ct.IsCancellationRequested
+            ? CancellationToken.None
+            : ct;
         for (var g = 0; g < count; g++)
         {
             await PublishCallResultAsync(
                 ctx, calls[start + g], gates[g], outcomes[g], elapsed[g],
-                repairedIds, ct);
+                repairedIds, publicationCt);
         }
+        ct.ThrowIfCancellationRequested();
         log?.LogInformation(
             "Batch paralelo: {Count} tools em {Elapsed}ms.",
             count, groupSw.ElapsedMilliseconds);
@@ -1914,7 +2136,7 @@ public static class ChatPipeline
         AppDbContext Db, ConfigService Config, RagService Rag,
         ProviderService Providers, WebSearchService WebSearch,
         WorkspaceRepoService Repos,
-        IEnumerable<OpenWebUI.Infrastructure.SystemPrompt.ISystemPromptContributor>? PromptContributors = null);
+        IEnumerable<ISystemPromptContributor>? PromptContributors = null);
 
     /// <summary>
     /// Tenta executar a operação de arena e indica se foi bem-sucedida de forma assíncrona.
@@ -2163,7 +2385,7 @@ public static class ChatPipeline
     internal static async Task InjectLintDiagnosticsAsync(
         ToolLoopMutable state, BuiltinToolContext? builtinContext,
         ToolLoopCallbacks? callbacks,
-        Microsoft.Extensions.Logging.ILogger? log, CancellationToken ct,
+        ILogger? log, CancellationToken ct,
         Func<string, List<string>?>? collect = null)
     {
         if (state.EditsApplied == 0 || builtinContext is null)

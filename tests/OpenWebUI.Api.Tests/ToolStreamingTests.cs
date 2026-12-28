@@ -559,6 +559,78 @@ public class ToolStreamingTests
     }
 
     [Test]
+    public void DurableApprovalDecision_UsaUltimaDecisaoDaCall()
+    {
+        // SPEC-20261226-preexecution-tool-resume RF-004: apenas a decisão
+        // mais recente da mesma run/call governa a retomada; evento de
+        // outra call ou payload corrompido não vale.
+        static string Payload(string callId, bool approved) =>
+            JsonSerializer.Serialize(new { callId, approved });
+        var events = new List<ChatRunEvent>
+        {
+            new() { RunId = "r", Seq = 1,
+                Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                PayloadJson = Payload("call-1", false) },
+            new() { RunId = "r", Seq = 2,
+                Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                PayloadJson = Payload("call-2", false) },
+            new() { RunId = "r", Seq = 3,
+                Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                PayloadJson = Payload("call-1", true) },
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-1"), Is.True);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-2"), Is.False);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-3"), Is.Null);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(
+                [new ChatRunEvent
+                {
+                    RunId = "r", Seq = 1,
+                    Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                    PayloadJson = "{ inválido",
+                }], "call-1"), Is.Null);
+            Assert.That(ChatRunExecutor.DurableApprovalDecision(
+                [new ChatRunEvent
+                {
+                    RunId = "r", Seq = 1,
+                    Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+                    PayloadJson = "{\"callId\":42,\"approved\":true}",
+                }], "42"), Is.Null);
+        });
+    }
+
+    /// <summary>Covers RF-003: decisão de question gate preserva message
+    /// bounded; payload sem approved/callId íntegros não autoriza nada.</summary>
+    [Test]
+    public void DurableApprovalDecisionDetails_QuestionMessage_EstruturalOuNulo()
+    {
+        static ChatRunEvent Ev(long seq, object payload) => new()
+        {
+            RunId = "r", Seq = seq,
+            Type = PermissionPromptSuggestionService.ApprovalDecisionType,
+            PayloadJson = JsonSerializer.Serialize(payload),
+        };
+
+        var decision = ChatRunExecutor.DurableApprovalDecisionDetails(
+            [Ev(1, new { callId = "q1", approved = true, message = "prod" })], "q1");
+
+        Assert.That(decision, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision!.Approved, Is.True);
+            Assert.That(decision.Message, Is.EqualTo("prod"));
+            Assert.That(ChatRunExecutor.DurableApprovalDecisionDetails(
+                [Ev(1, new { callId = "q1", approved = true, message = new string('x', 2049) })],
+                "q1"), Is.Null);
+            Assert.That(ChatRunExecutor.DurableApprovalDecisionDetails(
+                [Ev(1, new { callId = "q1", approved = true, message = 42 })],
+                "q1"), Is.Null);
+        });
+    }
+
+    [Test]
     public async Task Approval_Aprova_ExecutaTool()
     {
         var auth = await SignUpAsync("GateA", "gatea@tools.local");
@@ -619,7 +691,59 @@ public class ToolStreamingTests
             Assert.That(root.GetProperty("resource").GetString(), Is.EqualTo("eco:*"));
             Assert.That(root.TryGetProperty("argumentsJson", out _), Is.False);
             Assert.That(root.TryGetProperty("arguments", out _), Is.False);
+            Assert.That(root.TryGetProperty("message", out _), Is.False,
+                "aprovação comum não persiste mensagem do dono");
             Assert.That(audit.PayloadJson, Does.Not.Contain("texto"));
+        });
+
+        // Covers RF-001: o gate de aprovação grava fato durável sanitizado
+        // antes da decisão, permitindo reidratação cross-process.
+        var opened = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
+            && e.Type == RunEventWriter.Types.ApprovalGateOpened);
+        Assert.That(opened, Is.Not.Null, "faltou approval_gate_opened durável");
+        Assert.That(opened!.Seq, Is.LessThan(audit.Seq),
+            "gate aberto precisa ser anterior à decisão durável");
+        using var openedPayload = JsonDocument.Parse(opened.PayloadJson);
+        var openedRoot = openedPayload.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(openedRoot.GetProperty("callId").GetString(), Is.EqualTo("call-1"));
+            Assert.That(openedRoot.GetProperty("gate").GetString(), Is.EqualTo("tool"));
+            Assert.That(openedRoot.GetProperty("toolName").GetString(), Is.EqualTo("eco"));
+            Assert.That(openedRoot.GetProperty("argPattern").GetString(), Is.EqualTo("*"));
+            Assert.That(openedRoot.GetProperty("asked").GetProperty("callId").GetString(),
+                Is.EqualTo("call-1"));
+            Assert.That(opened.PayloadJson, Does.Not.Contain("argumentsJson"));
+            Assert.That(opened.PayloadJson, Does.Not.Contain("texto"));
+        });
+
+        var started = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
+            && e.Type == RunEventWriter.Types.ToolExecutionStarted);
+        Assert.That(started, Is.Not.Null, "faltou fronteira durável tool_execution_started");
+        using var startedPayload = JsonDocument.Parse(started!.PayloadJson);
+        var startedCallId = startedPayload.RootElement.GetProperty("callId").GetString();
+        var startedTool = startedPayload.RootElement.GetProperty("tool").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(startedCallId, Is.EqualTo("call-1"));
+            Assert.That(startedTool, Is.EqualTo("eco"));
+            Assert.That(started.PayloadJson, Does.Not.Contain("arguments"));
+            Assert.That(started.PayloadJson, Does.Not.Contain("texto"));
+        });
+
+        var stepFinished = db.ChatRunEvents
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.StepFinished)
+            .OrderByDescending(e => e.Seq)
+            .AsEnumerable()
+            .FirstOrDefault(e => e.PayloadJson.Contains("\"calls\":[\""));
+        Assert.That(stepFinished, Is.Not.Null, "faltou step_finished durável");
+        Assert.Multiple(() =>
+        {
+            Assert.That(stepFinished!.PayloadJson, Does.Contain("callDetails"));
+            Assert.That(stepFinished.PayloadJson, Does.Contain("outputTruncated"));
+            Assert.That(stepFinished.PayloadJson, Does.Not.Contain("arguments"));
+            Assert.That(stepFinished.PayloadJson, Does.Not.Contain("texto"));
         });
 
         var saved = db.SavedApprovals.SingleOrDefault(s =>
@@ -698,6 +822,39 @@ public class ToolStreamingTests
             Assert.That(usage.GetProperty("costUsd").GetDouble(),
                 Is.EqualTo(0.00002).Within(1e-9));
         });
+    }
+
+    [Test]
+    public async Task Run_UsageComVariant_UsaCustoDoModeloBase()
+    {
+        // Covers RF-004/SPEC-20261224: model#effort mantém o custo do base —
+        // o sufixo da variant não pode tornar o gasto "desconhecido".
+        var auth = await SignUpAsync("UsageV", "usagev@tools.local");
+        UseToken(auth.Token);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ModelEntries.Add(new ModelEntry
+            {
+                UserId = "public",
+                Name = "fakev:1",
+                BaseModelId = "fakev:1",
+                MetaJson = """{"capabilities":{"reasoning":{"effort":["high"]}},"cost":{"input":1.0,"output":2.0}}""",
+            });
+            await db.SaveChangesAsync();
+        }
+        var toolId = await CriarToolAsync();
+        var chat = await CriarChatAsync();
+
+        var run = await EnfileirarAsync(
+            chat.Id, "executa com variant", [toolId], model: "fakev:1#high");
+        var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+
+        Assert.That(final.Meta, Is.Not.Null);
+        var usage = final.Meta!.Value.GetProperty("usage");
+        Assert.That(usage.GetProperty("costUsd").GetDouble(),
+            Is.EqualTo(0.00002).Within(1e-9));
     }
 
     [Test]
@@ -838,6 +995,33 @@ public class ToolStreamingTests
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+
+        // Covers RF-001/RF-003: question gates também abrem fato durável e
+        // preservam a resposta bounded/scrubbed no approval_decision.
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var opened = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
+            && e.Type == RunEventWriter.Types.ApprovalGateOpened);
+        var decision = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
+            && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType);
+        Assert.Multiple(() =>
+        {
+            Assert.That(opened, Is.Not.Null, "faltou approval_gate_opened do ask_user");
+            Assert.That(decision, Is.Not.Null, "faltou approval_decision do ask_user");
+        });
+        string? gate;
+        string? message;
+        using (var openedPayload = JsonDocument.Parse(opened!.PayloadJson))
+        using (var decisionPayload = JsonDocument.Parse(decision!.PayloadJson))
+        {
+            gate = openedPayload.RootElement.GetProperty("gate").GetString();
+            message = decisionPayload.RootElement.GetProperty("message").GetString();
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(gate, Is.EqualTo("ask_user"));
+            Assert.That(message, Is.EqualTo("prod"));
+        });
     }
 
     [Test]

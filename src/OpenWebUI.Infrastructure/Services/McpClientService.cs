@@ -1,15 +1,18 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using OpenWebUI.Domain;
+using OpenWebUI.Application.Contracts;
+using McpNotificationMethods = ModelContextProtocol.Protocol.NotificationMethods;
 using McpTool = ModelContextProtocol.Client.McpClientTool;
 using TextContentBlock = ModelContextProtocol.Protocol.TextContentBlock;
-using CallToolResult = ModelContextProtocol.Protocol.CallToolResult;
 using OpenWebUI.Infrastructure.Data;
 
 namespace OpenWebUI.Infrastructure.Services;
@@ -40,7 +43,25 @@ public partial class McpClientService(
 
     private const string FunctionType = "function";
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Teto estendido de chamadas com ponte de elicitation viva
+    /// (SPEC-20261227 RF-005): cobre a janela limitada de interação do dono
+    /// (mesmo teto das aprovações) mais margem de transporte. Só se aplica
+    /// quando a ponte existe — chamadas comuns seguem nos 30s.
+    /// </summary>
+    private static readonly TimeSpan ElicitationCallTimeout = TimeSpan.FromMinutes(6);
+    private readonly TimeSpan? _operationTimeout;
+
+    private TimeSpan Timeout => _operationTimeout ?? DefaultTimeout;
+
+    /// <summary>Construtor com timeout curto para testes internos do comportamento local.</summary>
+    internal McpClientService(AppDbContext db, HybridCache cache, TimeSpan operationTimeout)
+        : this(db, cache)
+    {
+        _operationTimeout = operationTimeout;
+    }
     private static readonly TimeSpan ToolsCacheTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan EnvSyncTtl = TimeSpan.FromSeconds(120);
 
@@ -79,49 +100,93 @@ public partial class McpClientService(
             timeout.CancelAfter(Timeout);
 
             await using var client = await ConnectAsync(server, timeout.Token);
-            var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
+            var capabilities = CaptureCapabilities(client);
+            var capabilitiesJson = JsonSerializer.Serialize(capabilities, JsonOptions);
+            var tools = capabilities.Tools
+                ? await client.ListToolsAsync(cancellationToken: timeout.Token)
+                : [];
 
             // RF-003 (SPEC-20261018-agent-polish): servers com resources
             // ganham a tool virtual read-only `read_resource`
             // (mcp_{server}_read_resource) — o modelo lê qualquer URI do
-            // resources/list sem tool específica por recurso.
+            // resources/list sem tool específica por recurso. A matriz
+            // negociada evita probe de uma capacidade não anunciada.
             List<McpResourceDescriptor>? resources = null;
-            try
+            List<McpResourceTemplateDescriptor>? templates = null;
+            if (capabilities.Resources)
             {
-                var listed = await client.ListResourcesAsync(
-                    cancellationToken: timeout.Token);
-                if (listed.Count > 0)
+                try
                 {
-                    resources = listed
-                        .Select(r => new McpResourceDescriptor(
-                            r.Name, r.Uri, r.MimeType, r.Description))
-                        .ToList();
+                    var listed = await client.ListResourcesAsync(
+                        cancellationToken: timeout.Token);
+                    if (listed.Count > 0)
+                    {
+                        resources = listed
+                            .Select(r => new McpResourceDescriptor(
+                                r.Name, r.Uri, r.MimeType, r.Description))
+                            .ToList();
+                    }
                 }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger?.LogDebug(ex,
-                    "Server {Server}: resources/list falhou — sem read_resource.", server.Name);
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: resources/list falhou — sem read_resource.", server.Name);
+                }
+
+                try
+                {
+                    var listedTemplates = await client.ListResourceTemplatesAsync(
+                        cancellationToken: timeout.Token);
+                    if (listedTemplates.Count > 0)
+                    {
+                        templates = listedTemplates
+                            .Select(r => new McpResourceTemplateDescriptor(
+                                r.Name, r.UriTemplate, r.MimeType, r.Description))
+                            .ToList();
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: resources/templates/list falhou — sem read_resource_template.", server.Name);
+                }
+
+                await cache.SetAsync(ResourcesCacheKey(server.Id),
+                    resources ?? [], CacheOptions,
+                    tags: ["mcp"], cancellationToken: timeout.Token);
+                await cache.SetAsync(ResourceTemplatesCacheKey(server.Id),
+                    templates ?? [], CacheOptions,
+                    tags: ["mcp"], cancellationToken: timeout.Token);
             }
 
             // Prompts expostos via slash `{server}:{prompt}` (RF-003) —
-            // cache paralelo ao de tools.
-            try
+            // cache paralelo ao de tools; capacidade ausente → cache vazio
+            // sem probe obrigatório.
+            if (capabilities.Prompts)
             {
-                var prompts = await client.ListPromptsAsync(
-                    cancellationToken: timeout.Token);
-                await cache.SetAsync(PromptsCacheKey(server.Id),
-                    prompts.Select(p => new McpPromptDescriptor(
-                        p.Name, p.Description,
-                        p.ProtocolPrompt.Arguments?
-                            .Select(a => a.Name ?? "").ToList() ?? []))
-                        .ToList(),
-                    CacheOptions, tags: ["mcp"], cancellationToken: timeout.Token);
+                try
+                {
+                    var prompts = await client.ListPromptsAsync(
+                        cancellationToken: timeout.Token);
+                    await cache.SetAsync(PromptsCacheKey(server.Id),
+                        prompts.Select(p => new McpPromptDescriptor(
+                            p.Name, p.Description,
+                            p.ProtocolPrompt.Arguments?
+                                .Select(a => a.Name ?? "").ToList() ?? []))
+                            .ToList(),
+                        CacheOptions, tags: ["mcp"], cancellationToken: timeout.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: prompts/list falhou — sem slash prompts.", server.Name);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            else
             {
-                logger?.LogDebug(ex,
-                    "Server {Server}: prompts/list falhou — sem slash prompts.", server.Name);
+                await cache.SetAsync(PromptsCacheKey(server.Id),
+                    new List<McpPromptDescriptor>(), CacheOptions,
+                    tags: ["mcp"], cancellationToken: timeout.Token);
             }
 
             var stale = await db.Tools
@@ -144,12 +209,17 @@ public partial class McpClientService(
                 CreatedAt = now,
                 UpdatedAt = now,
             }).ToList();
-            if (resources is not null)
+            if (capabilities.Tools && resources is not null)
             {
                 virtualTools.Add(BuildReadResourceTool(server, now));
             }
+            if (capabilities.Tools && templates is not null)
+            {
+                virtualTools.Add(BuildReadResourceTemplateTool(server, now, templates));
+            }
             db.Tools.AddRange(virtualTools);
 
+            server.CapabilitiesJson = capabilitiesJson;
             server.LastError = null;
             server.UpdatedAt = now;
             await db.SaveChangesAsync(timeout.Token);
@@ -183,11 +253,37 @@ public partial class McpClientService(
     /// <param name="ct">Cancelamento.</param>
     /// <returns>Texto do resultado ou mensagem de erro para o modelo.</returns>
     public async Task<string> CallToolAsync(
-        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default)
+        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default) =>
+        (await CallToolDetailedAsync(server, toolName, argumentsJson, ct)).Text;
+
+    /// <summary>
+    /// Executa <c>tools/call</c> preservando a contabilidade do cap de output.
+    /// Erros anteriores à execução são marcados como não truncados; somente o
+    /// corte do texto final visível ao modelo gera <c>OutputTruncated=true</c>.
+    /// </summary>
+    /// <param name="server">Server dono da tool.</param>
+    /// <param name="toolName">Nome da tool no server.</param>
+    /// <param name="argumentsJson">Argumentos JSON do function call.</param>
+    /// <param name="ct">Cancelamento.</param>
+    /// <returns>Texto final e metadata de truncamento.</returns>
+    public Task<ToolTextOutcome> CallToolDetailedAsync(
+        McpServer server, string toolName, string argumentsJson, CancellationToken ct = default) =>
+        CallToolDetailedCoreAsync(server, toolName, argumentsJson, true, ct);
+
+    /// <summary>
+    /// Executa <c>tools/call</c> permitindo que o executor central desligue o
+    /// cap legado somente quando ele próprio aplicará o bound owner-scoped.
+    /// </summary>
+    internal async Task<ToolTextOutcome> CallToolDetailedCoreAsync(
+        McpServer server, string toolName, string argumentsJson,
+        bool applyLegacyOutputCap, CancellationToken ct,
+        IMcpElicitationBridge? elicitationBridge = null)
     {
         if (!server.Enabled)
         {
-            return $"Erro: servidor MCP '{server.Name}' está desabilitado.";
+            return ToolTextOutcome.Complete(
+                $"Erro: servidor MCP '{server.Name}' está desabilitado.",
+                "mcp_server_disabled");
         }
 
         // Policies admin (SPEC-20261018-policies-admin RF-004): hard-deny
@@ -196,15 +292,19 @@ public partial class McpClientService(
             && await policies.DenyAsync(PolicyService.ActionIntegrationUse,
                 new[] { $"mcp:{server.Id}", $"mcp:{server.Name}" }, server.UserId, ct) is { } denied)
         {
-            return "Erro: " + PolicyService.DeniedMessage(denied, $"mcp:{server.Name}");
+            return ToolTextOutcome.Complete(
+                "Erro: " + PolicyService.DeniedMessage(denied, $"mcp:{server.Name}"));
         }
 
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
+            // RF-005: a interação do dono tem teto de minutos, então a
+            // chamada com ponte viva usa timeout estendido limitado; sem
+            // ponte o teto normal de operação segue valendo.
+            timeout.CancelAfter(elicitationBridge is null ? Timeout : ElicitationCallTimeout);
 
-            await using var client = await ConnectAsync(server, timeout.Token);
+            await using var client = await ConnectAsync(server, timeout.Token, elicitationBridge);
             var args = ParseArguments(argumentsJson);
 
             // Tool virtual read-only (RF-003): lê um resource do server.
@@ -212,29 +312,74 @@ public partial class McpClientService(
             {
                 var uri = args.TryGetValue("uri", out var u) ? u?.ToString() : null;
                 return string.IsNullOrWhiteSpace(uri)
-                    ? "Erro: argumento 'uri' é obrigatório."
-                    : await ReadResourceCoreAsync(client, uri, timeout.Token);
+                    ? ToolTextOutcome.Complete(
+                        "Erro: argumento 'uri' é obrigatório.",
+                        "tool_arguments_invalid", errorRetryable: true)
+                    : await ReadResourceCoreAsync(
+                        client, uri, timeout.Token, applyLegacyOutputCap);
             }
 
-            var result = await client.CallToolAsync(
-                toolName, args, progress: null, cancellationToken: timeout.Token);
+            if (toolName.Equals(ReadResourceTemplateToolName, StringComparison.OrdinalIgnoreCase))
+            {
+                return await ReadResourceTemplateCoreAsync(
+                    server, client, args, timeout.Token, applyLegacyOutputCap);
+            }
 
-            var text = SerializeResult(result);
-            var truncated = text.Length > MaxOutputChars ? text[..MaxOutputChars] : text;
-            return result.IsError is true ? $"Erro: {truncated}" : truncated;
+            // Lê o resultado como JSON leniente: blocos de versões futuras do
+            // protocolo não podem derrubar a desserialização da chamada inteira.
+            var raw = await client.SendRequestAsync<Dictionary<string, object?>, JsonElement>(
+                ModelContextProtocol.Protocol.RequestMethods.ToolsCall,
+                new Dictionary<string, object?>
+                {
+                    ["name"] = toolName,
+                    ["arguments"] = args.ToDictionary(
+                        pair => pair.Key,
+                        pair => pair.Value is JsonElement json
+                            ? json
+                            : JsonSerializer.SerializeToElement(pair.Value, JsonOptions)),
+                },
+                serializerOptions: JsonOptions,
+                cancellationToken: timeout.Token);
+            var result = McpToolResultNormalizer.ParseResult(raw);
+
+            var text = McpToolResultNormalizer.SerializeResult(result);
+            var isError = result.IsError;
+            var finalText = isError ? $"Erro: {text}" : text;
+            var payload = McpToolResultNormalizer.StructuredPayload(result);
+            return applyLegacyOutputCap
+                ? ToolTextOutcome.Bounded(
+                    finalText, MaxOutputChars, isError ? "mcp_tool_error" : null,
+                    result: payload)
+                : ToolTextOutcome.Complete(
+                    finalText, isError ? "mcp_tool_error" : null, result: payload);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return $"Erro: timeout de {Timeout.TotalSeconds}s ao executar a tool no servidor MCP.";
+            return ToolTextOutcome.Complete(
+                $"Erro: timeout de {Timeout.TotalSeconds}s ao executar a tool no servidor MCP.",
+                "tool_timeout", errorRetryable: true);
         }
-        catch (HttpRequestException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
-        catch (JsonException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
-        catch (InvalidOperationException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
-        catch (ModelContextProtocol.McpException ex) { return $"Erro ao executar a tool MCP '{toolName}': {ex.Message}"; }
+        catch (HttpRequestException ex)
+        {
+            return ToolTextOutcome.Complete(
+                $"Erro ao executar a tool MCP '{toolName}': {ex.Message}",
+                "tool_upstream_error", errorRetryable: true);
+        }
+        catch (Exception ex) when (ex is JsonException
+            or InvalidOperationException
+            or McpException)
+        {
+            return ToolTextOutcome.Complete(
+                $"Erro ao executar a tool MCP '{toolName}': {ex.Message}",
+                "mcp_protocol_error");
+        }
     }
 
     /// <summary>Nome da tool virtual de leitura de resources (RF-003).</summary>
     public const string ReadResourceToolName = "read_resource";
+
+    /// <summary>Nome da tool virtual de leitura controlada de resource templates.</summary>
+    private const string ReadResourceTemplateToolName = "read_resource_template";
 
     /// <summary>
     /// Lista os resources do server (<c>resources/list</c>) — RF-003.
@@ -247,23 +392,426 @@ public partial class McpClientService(
         {
             return [];
         }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Resources == false)
+        {
+            return [];
+        }
+        var cached = await cache.GetOrCreateAsync(
+            ResourcesCacheKey(server.Id),
+            async cancel =>
+            {
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                    timeout.CancelAfter(Timeout);
+                    await using var client = await ConnectAsync(server, timeout.Token);
+                    var resources = await client.ListResourcesAsync(
+                        cancellationToken: timeout.Token);
+                    return resources
+                        .Select(r => new McpResourceDescriptor(
+                            r.Name, r.Uri, r.MimeType, r.Description))
+                        .ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex, "Server {Server}: resources/list falhou.", server.Name);
+                    return new List<McpResourceDescriptor>();
+                }
+            },
+            CacheOptions, tags: ["mcp"], cancellationToken: ct);
+        return [.. cached];
+    }
+
+    /// <summary>
+    /// Valida um template descoberto, expande as variáveis client-side dentro
+    /// de limites estruturais e só então executa resources/read no server dono.
+    /// </summary>
+    private async Task<ToolTextOutcome> ReadResourceTemplateCoreAsync(
+        McpServer server,
+        McpClient client,
+        IReadOnlyDictionary<string, object?> args,
+        CancellationToken ct,
+        bool applyLegacyOutputCap)
+    {
+        var templateKey = args.TryGetValue("template", out var templateValue)
+            ? templateValue?.ToString()
+            : null;
+        if (string.IsNullOrWhiteSpace(templateKey) || templateKey.Length > 512)
+        {
+            return InvalidResourceTemplate("template_invalid");
+        }
+
+        var templates = await ResourceTemplatesForClientAsync(server, client, ct);
+        var matches = templates.Where(t =>
+                string.Equals(t.Name, templateKey, StringComparison.Ordinal)
+                || string.Equals(t.UriTemplate, templateKey, StringComparison.Ordinal))
+            .ToList();
+        if (matches.Count != 1)
+        {
+            return InvalidResourceTemplate("template_unknown_or_ambiguous");
+        }
+
+        var selected = matches[0];
+        if (!TryParseResourceTemplate(selected.UriTemplate, out var segments, out var required)
+            || !TryReadTemplateVariables(args, required, out var values)
+            || !TryExpandResourceTemplate(segments, values, out var expandedUri))
+        {
+            return InvalidResourceTemplate("template_or_variables_invalid");
+        }
+
+        return await ReadResourceCoreAsync(client, expandedUri, ct, applyLegacyOutputCap);
+    }
+
+    private static ToolTextOutcome InvalidResourceTemplate(string reason) =>
+        ToolTextOutcome.Complete(
+            "Erro: resource template inválido ou variáveis ausentes/fora dos limites; nenhuma leitura foi executada.",
+            "mcp_resource_template_invalid",
+            errorRetryable: true,
+            result: JsonSerializer.SerializeToElement(new { reason }, JsonOptions));
+
+    /// <summary>Carrega templates pelo cache separado; uma falha de discovery
+    /// degrada para conjunto vazio e fecha a validação sem executar read.</summary>
+    private async Task<List<McpResourceTemplateDescriptor>> ResourceTemplatesForClientAsync(
+        McpServer server, McpClient client, CancellationToken ct)
+    {
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
-            await using var client = await ConnectAsync(server, timeout.Token);
-            var resources = await client.ListResourcesAsync(
-                cancellationToken: timeout.Token);
-            return resources
-                .Select(r => new McpResourceDescriptor(
-                    r.Name, r.Uri, r.MimeType, r.Description))
-                .ToList();
+            var cached = await cache.GetOrCreateAsync(
+                ResourceTemplatesCacheKey(server.Id),
+                async cancel =>
+                {
+                    var listed = await client.ListResourceTemplatesAsync(
+                        cancellationToken: cancel);
+                    return listed
+                        .Select(r => new McpResourceTemplateDescriptor(
+                            r.Name, r.UriTemplate, r.MimeType, r.Description))
+                        .ToList();
+                },
+                CacheOptions, tags: ["mcp"], cancellationToken: ct);
+            return [.. cached];
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger?.LogDebug(ex, "Server {Server}: resources/list falhou.", server.Name);
+            logger?.LogDebug(ex,
+                "Server {Server}: resources/templates/list falhou durante execução.", server.Name);
             return [];
         }
+    }
+
+    private sealed record TemplateSegment(
+        string? Literal, char Operator, IReadOnlyList<string> Variables);
+
+    /// <summary>Faz parse de um subconjunto conservador de RFC 6570. Operadores
+    /// reservados para uso futuro, explode e prefix modifiers são rejeitados em
+    /// vez de parcialmente expandidos.</summary>
+    private static bool TryParseResourceTemplate(
+        string uriTemplate,
+        out List<TemplateSegment> segments,
+        out HashSet<string> variables)
+    {
+        segments = [];
+        variables = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(uriTemplate)
+            || uriTemplate.Length > 512
+            || uriTemplate.Any(char.IsWhiteSpace)
+            || uriTemplate.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        var literalStart = 0;
+        var index = 0;
+        while (index < uriTemplate.Length)
+        {
+            var open = uriTemplate.IndexOf('{', index);
+            var closeBeforeOpen = uriTemplate.IndexOf('}', index);
+            if (closeBeforeOpen >= 0 && (open < 0 || closeBeforeOpen < open))
+            {
+                return false;
+            }
+            if (open < 0)
+            {
+                break;
+            }
+
+            var close = uriTemplate.IndexOf('}', open + 1);
+            if (close < 0 || close == open + 1)
+            {
+                return false;
+            }
+
+            var expression = uriTemplate[(open + 1)..close];
+            if (expression.Contains('{')
+                || !TryParseTemplateExpression(expression, out var op, out var names))
+            {
+                return false;
+            }
+
+            if (open > literalStart)
+            {
+                segments.Add(new TemplateSegment(
+                    uriTemplate[literalStart..open], '\0', []));
+            }
+            foreach (var name in names)
+            {
+                variables.Add(name);
+            }
+            segments.Add(new TemplateSegment(null, op, names));
+            index = close + 1;
+            literalStart = index;
+        }
+
+        if (literalStart < uriTemplate.Length)
+        {
+            segments.Add(new TemplateSegment(uriTemplate[literalStart..], '\0', []));
+        }
+        return variables.Count <= 8;
+    }
+
+    private static bool TryParseTemplateExpression(
+        string expression, out char op, out List<string> names)
+    {
+        op = '\0';
+        names = [];
+        if ("=,!@|".Contains(expression[0]))
+        {
+            return false;
+        }
+        if ("+#./;?&".Contains(expression[0]))
+        {
+            op = expression[0];
+            expression = expression[1..];
+        }
+        if (expression.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var varspec in expression.Split(','))
+        {
+            if (varspec.Length is < 1 or > 64
+                || varspec.Contains('*')
+                || varspec.Contains(':')
+                || !TemplateVariableNameRegex().IsMatch(varspec))
+            {
+                return false;
+            }
+            names.Add(varspec);
+        }
+
+        return names.Count > 0;
+    }
+
+    /// <summary>Lê somente variáveis escalares exatas; valores nunca entram
+    /// em erros/telemetria e tipos compostos são rejeitados antes do read.</summary>
+    private static bool TryReadTemplateVariables(
+        IReadOnlyDictionary<string, object?> args,
+        HashSet<string> required,
+        out Dictionary<string, object> values)
+    {
+        values = new Dictionary<string, object>(StringComparer.Ordinal);
+        if (!args.TryGetValue("variables", out var raw)
+            || raw is not JsonElement variablesElement
+            || variablesElement.ValueKind != JsonValueKind.Object)
+        {
+            return required.Count == 0;
+        }
+
+        var supplied = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in variablesElement.EnumerateObject())
+        {
+            if (!supplied.Add(property.Name) || property.Name.Length > 64)
+            {
+                return false;
+            }
+
+            switch (property.Value.ValueKind)
+            {
+                case JsonValueKind.String:
+                    var text = property.Value.GetString();
+                    if (text is null || text.Length > 256 || text.Any(char.IsControl))
+                    {
+                        return false;
+                    }
+                    values[property.Name] = text;
+                    break;
+                case JsonValueKind.Number:
+                    if (property.Value.TryGetInt64(out var integer))
+                    {
+                        values[property.Name] = integer;
+                    }
+                    else if (property.Value.TryGetDouble(out var number)
+                        && double.IsFinite(number))
+                    {
+                        values[property.Name] = number;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                    break;
+                case JsonValueKind.True:
+                    values[property.Name] = true;
+                    break;
+                case JsonValueKind.False:
+                    values[property.Name] = false;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        return supplied.SetEquals(required);
+    }
+
+    private static bool TryExpandResourceTemplate(
+        IReadOnlyList<TemplateSegment> segments,
+        IReadOnlyDictionary<string, object> values,
+        out string expandedUri)
+    {
+        var output = new StringBuilder();
+        foreach (var segment in segments)
+        {
+            if (segment.Literal is not null)
+            {
+                output.Append(segment.Literal);
+            }
+            else
+            {
+                var parts = segment.Variables.Select(name =>
+                    ExpandTemplateVariable(segment.Operator, name, values[name])).ToList();
+                output.Append(TemplateOperatorPrefix(segment.Operator));
+                output.Append(string.Join(TemplateOperatorSeparator(segment.Operator), parts));
+            }
+
+            if (output.Length > 2048)
+            {
+                expandedUri = "";
+                return false;
+            }
+        }
+
+        expandedUri = output.ToString();
+        return expandedUri.Length <= 2048
+            && !expandedUri.Any(char.IsControl)
+            && Uri.TryCreate(expandedUri, UriKind.Absolute, out _);
+    }
+
+    private static string ExpandTemplateVariable(char op, string name, object value)
+    {
+        var scalar = TemplateScalar(value);
+        if (op is ';' or '?' or '&')
+        {
+            var encodedName = EncodeTemplateValue(name, allowReserved: false);
+            if (scalar.Length == 0)
+            {
+                return op == ';' ? encodedName : encodedName + "=";
+            }
+            return encodedName + "=" + EncodeTemplateValue(scalar, allowReserved: false);
+        }
+
+        return EncodeTemplateValue(scalar, allowReserved: op is '+' or '#');
+    }
+
+    private static string TemplateScalar(object value) => value switch
+    {
+        string text => text,
+        long integer => integer.ToString(CultureInfo.InvariantCulture),
+        double number => number.ToString("R", CultureInfo.InvariantCulture),
+        bool flag => flag ? "true" : "false",
+        _ => "",
+    };
+
+    private static string TemplateOperatorPrefix(char op) => op switch
+    {
+        '#' => "#",
+        '.' => ".",
+        '/' => "/",
+        ';' => ";",
+        '?' => "?",
+        '&' => "&",
+        _ => "",
+    };
+
+    private static string TemplateOperatorSeparator(char op) => op switch
+    {
+        '.' => ".",
+        '/' => "/",
+        ';' => ";",
+        '?' or '&' => "&",
+        _ => ",",
+    };
+
+    private static string EncodeTemplateValue(string value, bool allowReserved)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        var encoded = new StringBuilder(bytes.Length);
+        const string hex = "0123456789ABCDEF";
+        foreach (var b in bytes)
+        {
+            if (IsUnreservedByte(b) || (allowReserved && IsReservedByte(b)))
+            {
+                encoded.Append((char)b);
+            }
+            else
+            {
+                encoded.Append('%').Append(hex[b >> 4]).Append(hex[b & 0x0F]);
+            }
+        }
+        return encoded.ToString();
+    }
+
+    private const string UnreservedCharacters =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+    private const string ReservedCharacters = ":/?#[]@!$&'()*+,;=";
+
+    private static bool IsUnreservedByte(byte value) =>
+        value < 128 && UnreservedCharacters.Contains((char)value);
+
+    private static bool IsReservedByte(byte value) =>
+        value < 128 && ReservedCharacters.Contains((char)value);
+
+    /// <summary>
+    /// Lista os resource templates do server (<c>resources/templates/list</c>).
+    /// Cache separado dos resources concretos; falha → lista vazia porque
+    /// templates são opcionais.
+    /// </summary>
+    public async Task<List<McpResourceTemplateDescriptor>> ListResourceTemplatesAsync(
+        McpServer server, CancellationToken ct = default)
+    {
+        if (!server.Enabled)
+        {
+            return [];
+        }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Resources == false)
+        {
+            return [];
+        }
+        var cached = await cache.GetOrCreateAsync(
+            ResourceTemplatesCacheKey(server.Id),
+            async cancel =>
+            {
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                    timeout.CancelAfter(Timeout);
+                    await using var client = await ConnectAsync(server, timeout.Token);
+                    var templates = await client.ListResourceTemplatesAsync(
+                        cancellationToken: timeout.Token);
+                    return templates
+                        .Select(r => new McpResourceTemplateDescriptor(
+                            r.Name, r.UriTemplate, r.MimeType, r.Description))
+                        .ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex,
+                        "Server {Server}: resources/templates/list falhou.", server.Name);
+                    return new List<McpResourceTemplateDescriptor>();
+                }
+            },
+            CacheOptions, tags: ["mcp"], cancellationToken: ct);
+        return [.. cached];
     }
 
     /// <summary>
@@ -278,29 +826,34 @@ public partial class McpClientService(
         {
             return $"Erro: servidor MCP '{server.Name}' está desabilitado.";
         }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Resources == false)
+        {
+            return $"Erro: servidor MCP '{server.Name}' não anunciou resources.";
+        }
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(Timeout);
             await using var client = await ConnectAsync(server, timeout.Token);
-            return await ReadResourceCoreAsync(client, uri, timeout.Token);
+            return (await ReadResourceCoreAsync(client, uri, timeout.Token)).Text;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return $"Erro: timeout de {Timeout.TotalSeconds}s ao ler o resource no servidor MCP.";
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
-            or InvalidOperationException or ModelContextProtocol.McpException)
+            or InvalidOperationException or McpException)
         {
             return $"Erro ao ler o resource '{uri}' no servidor MCP: {ex.Message}";
         }
     }
 
     /// <summary>
-    /// Lê os dados de resource core de forma assíncrona.
+    /// Lê um resource e aplica o cap sobre o texto final com contabilidade explícita.
     /// </summary>
-    private static async Task<string> ReadResourceCoreAsync(
-        McpClient client, string uri, CancellationToken ct)
+    private static async Task<ToolTextOutcome> ReadResourceCoreAsync(
+        McpClient client, string uri, CancellationToken ct,
+        bool applyLegacyOutputCap = true)
     {
         var result = await client.ReadResourceAsync(uri, cancellationToken: ct);
         var parts = new List<string>();
@@ -317,8 +870,14 @@ public partial class McpClientService(
             }
         }
         var text = string.Join("\n", parts);
-        var truncated = text.Length > MaxOutputChars ? text[..MaxOutputChars] : text;
-        return string.IsNullOrWhiteSpace(truncated) ? "(resource vazio)" : truncated;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return ToolTextOutcome.Complete("(resource vazio)");
+        }
+
+        return applyLegacyOutputCap
+            ? ToolTextOutcome.Bounded(text, MaxOutputChars)
+            : ToolTextOutcome.Complete(text);
     }
 
     /// <summary>
@@ -329,6 +888,10 @@ public partial class McpClientService(
         McpServer server, CancellationToken ct = default)
     {
         if (!server.Enabled)
+        {
+            return [];
+        }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Prompts == false)
         {
             return [];
         }
@@ -372,6 +935,10 @@ public partial class McpClientService(
         {
             return null;
         }
+        if (ParseCapabilities(server.CapabilitiesJson)?.Prompts == false)
+        {
+            return null;
+        }
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -390,7 +957,7 @@ public partial class McpClientService(
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
-            or InvalidOperationException or ModelContextProtocol.McpException)
+            or InvalidOperationException or McpException)
         {
             logger?.LogDebug(ex, "Server {Server}: prompts/get falhou.", server.Name);
             return null;
@@ -416,9 +983,70 @@ public partial class McpClientService(
         {
             UserId = server.UserId,
             Name = ReadResourceToolName,
-            Description = $"Lê resources do servidor MCP {server.Name}.",
+            Description = $"Lê resources concretos do servidor MCP {server.Name}; não expande templates — use read_resource_template para isso.",
             SpecJson = JsonSerializer.Serialize(spec, JsonOptions),
             Url = $"{VirtualUrlPrefix}{server.Id}/{ReadResourceToolName}",
+            Enabled = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
+    /// <summary>Resume templates descobertos para o modelo sem copiar descriptions
+    /// livres do servidor; nomes/URI templates são limitados e caracteres de controle viram espaço.</summary>
+    private static string ResourceTemplateModelDescription(
+        McpServer server, IReadOnlyList<McpResourceTemplateDescriptor> templates)
+    {
+        var entries = templates.Take(4)
+            .Select(t =>
+            {
+                var variables = TryParseResourceTemplate(t.UriTemplate, out _, out var required)
+                    ? string.Join(",", required.OrderBy(v => v, StringComparer.Ordinal))
+                    : "unsupported";
+                return $"{SanitizeTemplateMetadata(t.Name)} = {SanitizeTemplateMetadata(t.UriTemplate)} (variables: {variables})";
+            })
+            .ToList();
+        if (templates.Count > 4)
+        {
+            entries.Add($"+{templates.Count - 4} more");
+        }
+
+        var description = $"Expande resource templates descobertos do servidor MCP {server.Name} com variáveis escalares limitadas. Templates: {string.Join("; ", entries)}. Resources concretos usam read_resource, não esta tool.";
+        return description.Length <= 1000 ? description : description[..999] + "…";
+    }
+
+    private static string SanitizeTemplateMetadata(string? value)
+    {
+        var cleaned = new string((value ?? "")
+            .Select(c => char.IsControl(c) ? ' ' : c)
+            .ToArray());
+        return cleaned.Length <= 160 ? cleaned : cleaned[..160];
+    }
+
+    /// <summary>Spec JSON da tool virtual read_resource_template (SPEC-20261226-mcp-resource-templates).</summary>
+    private static Tool BuildReadResourceTemplateTool(
+        McpServer server, long now, IReadOnlyList<McpResourceTemplateDescriptor> templates)
+    {
+        var modelDescription = ResourceTemplateModelDescription(server, templates);
+        var spec = new Dictionary<string, object?>
+        {
+            ["type"] = FunctionType,
+            [FunctionType] = new Dictionary<string, object?>
+            {
+                ["name"] = VirtualFunctionName(server, ReadResourceTemplateToolName),
+                ["description"] = modelDescription,
+                ["parameters"] = JsonDocument.Parse("""
+                    {"type":"object","properties":{"template":{"type":"string","description":"Nome exato ou URI template exata descoberta"},"variables":{"type":"object","description":"Variáveis escalares para expansão RFC 6570 controlada"}},"required":["template"]}
+                    """).RootElement,
+            },
+        };
+        return new Tool
+        {
+            UserId = server.UserId,
+            Name = ReadResourceTemplateToolName,
+            Description = modelDescription,
+            SpecJson = JsonSerializer.Serialize(spec, JsonOptions),
+            Url = $"{VirtualUrlPrefix}{server.Id}/{ReadResourceTemplateToolName}",
             Enabled = true,
             CreatedAt = now,
             UpdatedAt = now,
@@ -444,6 +1072,123 @@ public partial class McpClientService(
         return slash <= 0 ? null : (rest[..slash], rest[(slash + 1)..]);
     }
 
+    /// <summary>Captura somente metadata estrutural das capacidades
+    /// negociadas; instructions/valores experimentais nunca entram.</summary>
+    private static McpServerCapabilitiesResponse CaptureCapabilities(McpClient client)
+    {
+        var caps = client.ServerCapabilities;
+        return new McpServerCapabilitiesResponse(
+            NormalizeProtocolVersion(client.NegotiatedProtocolVersion),
+            caps.Tools is not null,
+            caps.Tools?.ListChanged == true,
+            caps.Resources is not null,
+            caps.Resources?.ListChanged == true,
+            caps.Resources?.Subscribe == true,
+            caps.Prompts is not null,
+            caps.Prompts?.ListChanged == true,
+            IsLoggingSupported(caps),
+            caps.Completions is not null,
+            Math.Min(caps.Experimental?.Count ?? 0, 1024),
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+    }
+
+    private static bool IsLoggingSupported(
+        ModelContextProtocol.Protocol.ServerCapabilities capabilities)
+    {
+#pragma warning disable MCP9005 // matriz diagnostica capacidades anunciadas, inclusive legadas
+        return capabilities.Logging is not null;
+#pragma warning restore MCP9005
+    }
+
+    /// <summary>Protocolo MCP persistido só no formato de data da especificação;
+    /// qualquer valor ausente/malformado vira null.</summary>
+    internal static string? NormalizeProtocolVersion(string? value) =>
+        value is not null && ProtocolVersionRegex().IsMatch(value) ? value : null;
+
+    [GeneratedRegex(@"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$")]
+    private static partial Regex TemplateVariableNameRegex();
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
+    private static partial Regex ProtocolVersionRegex();
+
+    /// <summary>Parse tolerante da matriz persistida; JSON legado/corrompido
+    /// vira null e nunca derruba leitura de endpoints.</summary>
+    public static McpServerCapabilitiesResponse? ParseCapabilities(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<McpServerCapabilitiesResponse>(json, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Cria opções do client com invalidação best-effort de caches
+    /// quando o server anuncia mudanças de listas. O payload da notificação
+    /// nunca é copiado; persistent listeners continuam fora do escopo.</summary>
+    internal McpClientOptions CreateClientOptions(
+        McpServer server, IMcpElicitationBridge? elicitationBridge = null)
+    {
+        async ValueTask InvalidateDiscoveryCache(
+            ModelContextProtocol.Protocol.JsonRpcNotification notification, CancellationToken cancellationToken)
+        {
+            _ = notification;
+            try
+            {
+                await cache.RemoveAsync(ToolsCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync(PromptsCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync(ResourcesCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync(ResourceTemplatesCacheKey(server.Id), cancellationToken);
+                await cache.RemoveAsync($"mcp-server:{server.Id}", cancellationToken);
+                await cache.RemoveByTagAsync("mcp", cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex,
+                    "Invalidação best-effort do discovery MCP falhou para {ServerId}.", server.Id);
+            }
+        }
+
+        // SPEC-20261227-mcp-elicitation-bridge RF-001: a capacidade
+        // elicitation (form mode apenas) só é anunciada quando a conexão
+        // serve uma execução mediada por run com a ponte viva — discovery,
+        // refresh, reads e callers não-run nunca a anunciam. Capacidade e
+        // handler sempre juntos: sem handler o server não teria quem
+        // atendesse o pedido; sem capacidade o server nem o enviaria.
+        var handlers = new McpClientHandlers
+        {
+            NotificationHandlers = new Dictionary<string, Func<ModelContextProtocol.Protocol.JsonRpcNotification, CancellationToken, ValueTask>>
+            {
+                [McpNotificationMethods.ToolListChangedNotification] = InvalidateDiscoveryCache,
+                [McpNotificationMethods.PromptListChangedNotification] = InvalidateDiscoveryCache,
+                [McpNotificationMethods.ResourceListChangedNotification] = InvalidateDiscoveryCache,
+            },
+        };
+        if (elicitationBridge is not null)
+        {
+            handlers.ElicitationHandler = (request, cancellationToken) =>
+                McpElicitationHandler.HandleAsync(
+                    server.Name, elicitationBridge, request, cancellationToken);
+        }
+        return new McpClientOptions
+        {
+            Capabilities = elicitationBridge is null ? null : new ModelContextProtocol.Protocol.ClientCapabilities
+            {
+                Elicitation = new ModelContextProtocol.Protocol.ElicitationCapability
+                {
+                    Form = new ModelContextProtocol.Protocol.FormElicitationCapability(),
+                },
+            },
+            Handlers = handlers,
+        };
+    }
+
     /// <summary>
     /// Abre o transporte (stdio ou streamable HTTP). Servers HTTP do
     /// usuário ganham <c>Authorization: Bearer</c> via
@@ -451,7 +1196,9 @@ public partial class McpClientService(
     /// mcp-oauth RF-004); falha 401 marca o server como
     /// <c>authState=required</c> e repropaga o erro original.
     /// </summary>
-    private async Task<McpClient> ConnectAsync(McpServer server, CancellationToken ct)
+    private async Task<McpClient> ConnectAsync(
+        McpServer server, CancellationToken ct,
+        IMcpElicitationBridge? elicitationBridge = null)
     {
         IClientTransport transport = server.Transport == "stdio"
             ? new StdioClientTransport(new StdioClientTransportOptions
@@ -472,7 +1219,8 @@ public partial class McpClientService(
 
         try
         {
-            return await McpClient.CreateAsync(transport, null, null, ct);
+            return await McpClient.CreateAsync(
+                transport, CreateClientOptions(server, elicitationBridge), null, ct);
         }
         catch (Exception ex) when (oauth is not null
             && server.UserId is not null
@@ -569,30 +1317,6 @@ public partial class McpClientService(
             // argumentos inválidos → chamada vazia; o server responde com erro de schema
         }
         return args;
-    }
-
-    /// <summary>
-    /// Serializa resultado.
-    /// </summary>
-    private static string SerializeResult(CallToolResult result)
-    {
-        var parts = new List<string>();
-        foreach (var block in result.Content)
-        {
-            if (block is TextContentBlock text)
-            {
-                parts.Add(text.Text);
-            }
-            else
-            {
-                parts.Add(JsonSerializer.Serialize(block, block.GetType(), JsonOptions));
-            }
-        }
-        if (parts.Count == 0 && result.StructuredContent is { } structured)
-        {
-            parts.Add(structured.GetRawText());
-        }
-        return string.Join("\n", parts);
     }
 
     /// <summary>Deserializa uma lista de strings em JSON (tolerante a malformado).</summary>
@@ -777,6 +1501,16 @@ public partial class McpClientService(
     private static string PromptsCacheKey(string serverId) => $"mcp-prompts:{serverId}";
 
     /// <summary>
+    /// Retorna a chave de cache dos resources concretos descobertos.
+    /// </summary>
+    private static string ResourcesCacheKey(string serverId) => $"mcp-resources:{serverId}";
+
+    /// <summary>
+    /// Retorna a chave de cache dos resource templates descobertos.
+    /// </summary>
+    private static string ResourceTemplatesCacheKey(string serverId) => $"mcp-resource-templates:{serverId}";
+
+    /// <summary>
     /// Gera um identificador textual normalizado.
     /// </summary>
     private static string Slug(string value)
@@ -802,3 +1536,6 @@ public sealed record McpPromptDescriptor(
 /// <summary>Descrição serializável de um resource MCP (RF-003).</summary>
 public sealed record McpResourceDescriptor(
     string Name, string Uri, string? MimeType, string? Description);
+/// <summary>Descrição serializável de um resource template MCP (SPEC-20261226-mcp-resource-templates).</summary>
+public sealed record McpResourceTemplateDescriptor(
+    string Name, string UriTemplate, string? MimeType, string? Description);

@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant U as 🌐 Client (Blazor)
+    participant A as ⚙️ OpenWebUI.Api
+    participant S as Infra Services
+    participant P as Provider (Ollama/OpenAI)
+    participant T as Tool URL (server-side)
+
+    U->>A: POST /api/chat/completions (JWT/sk-*)
+    A->>S: resolve custom model + memories + attachments
+    S->>S: RagService: embeddings → top-k excerpts
+    A->>P: POST /chat/completions (stream)
+    loop tool calling (max. 5 rounds)
+        P-->>A: tool_calls
+        A->>T: POST tool.url (args) — URL never leaves the server
+        T-->>A: result → injected as tool message
+        A->>P: continue stream
+    end
+    P-->>U: SSE tokens → MessageBubble
+    A->>S: persist Chat + Messages (composite PK ChatId,Id)
+    A-->>U: follow-ups + title (tasks endpoints)

@@ -51,11 +51,11 @@ public sealed class LspMutationToolsTests
     public async Task TearDown()
     {
         await _lsp.DisposeAsync();
-        _db.Dispose();
+        await _db.DisposeAsync();
         try { Directory.Delete(_root, true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            TestContext.Progress.WriteLine($"cleanup best-effort: {ex.Message}");
+            await TestContext.Progress.WriteLineAsync($"cleanup best-effort: {ex.Message}");
         }
     }
 
@@ -65,7 +65,7 @@ public sealed class LspMutationToolsTests
         ShutdownTimeoutSeconds = 2,
         Servers = new Dictionary<string, LspServerSpec>
         {
-            ["python"] = new LspServerSpec("python3", new[] { _fake }.Concat(extraArgs).ToArray()),
+            ["python"] = new("python3", [ _fake, .. extraArgs ]),
         },
     }, NullLogger<LspService>.Instance);
 
@@ -76,6 +76,9 @@ public sealed class LspMutationToolsTests
             new WorkspaceRepoBinding("o/b", "main", "repos/o__b"));
 
     private static JsonElement Args(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static JsonElement Metadata(BuiltinToolResult result) =>
+        JsonSerializer.SerializeToElement(result.Result);
 
     private string Read(string path) => File.ReadAllText(Path.Join(_workdir, path));
 
@@ -92,8 +95,30 @@ public sealed class LspMutationToolsTests
         await BindAsync();
         Write("a.py", "old = 1\n");
         var result = await new LspImplementationBuiltinTool(_lsp, _repos).ExecuteAsync(
-            Args("""{"path":"a.py","line":1,"col":2}"""), Ctx(), default);
-        Assert.That(result.Text, Does.Contain("a.py:1"));
+            Args("""{"path":"a.py","line":1,"col":2}"""), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("a.py:1"));
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Implementation_CapExato_MetadataNaoMarcaTruncamento()
+    {
+        // Covers AC-05: cap exato não é truncamento sem uma location válida adicional.
+        await BindAsync();
+        Write("a.py", "old = 1\n");
+        var result = await new LspImplementationBuiltinTool(_lsp, _repos).ExecuteAsync(
+            Args("""{"path":"a.py","line":1,"col":1}"""), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+        });
     }
 
     [Test]
@@ -102,8 +127,30 @@ public sealed class LspMutationToolsTests
         await BindAsync();
         Write("a.py", "old = 1\n");
         var result = await new LspTypeDefinitionBuiltinTool(_lsp, _repos).ExecuteAsync(
-            Args("""{"path":"a.py","line":1,"col":2}"""), Ctx(), default);
-        Assert.That(result.Text, Does.Contain("a.py:1"));
+            Args("""{"path":"a.py","line":1,"col":2}"""), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("a.py:1"));
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task TypeDefinition_CapExato_MetadataNaoMarcaTruncamento()
+    {
+        // Covers AC-05: cap exato não é truncamento sem uma location válida adicional.
+        await BindAsync();
+        Write("a.py", "old = 1\n");
+        var result = await new LspTypeDefinitionBuiltinTool(_lsp, _repos).ExecuteAsync(
+            Args("""{"path":"a.py","line":1,"col":1}"""), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+        });
     }
 
     [Test]
@@ -114,7 +161,7 @@ public sealed class LspMutationToolsTests
         Write("b.py", "old = 2\n");
         var tool = new LspRenameBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("""{"path":"a.py","line":1,"col":1,"new_name":"renamed"}"""), Ctx(), default);
+            Args("""{"path":"a.py","line":1,"col":1,"new_name":"renamed"}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -133,7 +180,7 @@ public sealed class LspMutationToolsTests
         Write("a.py", "old = 1\n");
         var tool = new LspRenameFileBuiltinTool(noSupport, _repos);
         var result = await tool.ExecuteAsync(
-            Args("""{"path":"a.py","new_path":"renamed.py"}"""), Ctx(), default);
+            Args("""{"path":"a.py","new_path":"renamed.py"}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -153,7 +200,7 @@ public sealed class LspMutationToolsTests
         Write("use.py", "import a\n");
         var tool = new LspRenameFileBuiltinTool(loggingLsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("""{"path":"a.py","new_path":"pkg/renamed.py"}"""), Ctx(), default);
+            Args("""{"path":"a.py","new_path":"pkg/renamed.py"}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -163,12 +210,13 @@ public sealed class LspMutationToolsTests
             Assert.That(result.Text, Does.Contain("pkg/renamed.py"));
         });
         var deadline = DateTime.UtcNow.AddSeconds(2);
-        while ((!File.Exists(log) || !File.ReadAllText(log).Contains("workspace/didRenameFiles"))
-            && DateTime.UtcNow < deadline)
+        var logText = File.Exists(log) ? await File.ReadAllTextAsync(log) : string.Empty;
+        while (!logText.Contains("workspace/didRenameFiles") && DateTime.UtcNow < deadline)
         {
             await Task.Delay(25);
+            logText = File.Exists(log) ? await File.ReadAllTextAsync(log) : string.Empty;
         }
-        Assert.That(File.ReadAllText(log), Does.Contain("workspace/didRenameFiles"));
+        Assert.That(logText, Does.Contain("workspace/didRenameFiles"));
     }
 
     [Test]
@@ -177,7 +225,7 @@ public sealed class LspMutationToolsTests
         await BindAsync();
         Write("a.py", "old = 1\n");
         var result = await new LspCodeActionsBuiltinTool(_lsp, _repos).ExecuteAsync(
-            Args("""{"path":"a.py","line":1,"col":1}"""), Ctx(), default);
+            Args("""{"path":"a.py","line":1,"col":1}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -193,7 +241,7 @@ public sealed class LspMutationToolsTests
         await BindAsync();
         Write("a.py", "old = 1\n");
         var result = await new LspCodeActionsBuiltinTool(_lsp, _repos).ExecuteAsync(
-            Args("""{"path":"a.py","line":1,"col":1,"apply":1}"""), Ctx(), default);
+            Args("""{"path":"a.py","line":1,"col":1,"apply":1}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -207,7 +255,7 @@ public sealed class LspMutationToolsTests
     {
         Write("a.py", "old = 1\n");
         var outside = Path.Join(_root, "outside.py");
-        File.WriteAllText(outside, "outside = 1\n");
+        await File.WriteAllTextAsync(outside, "outside = 1\n");
         var edit = JsonSerializer.SerializeToElement(new
         {
             changes = new Dictionary<string, object[]>
@@ -220,7 +268,7 @@ public sealed class LspMutationToolsTests
         });
 
         var ex = await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
-            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, default));
+            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
 
         Assert.Multiple(() =>
         {
@@ -247,7 +295,7 @@ public sealed class LspMutationToolsTests
         });
 
         await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
-            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, default));
+            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
         Assert.Multiple(() =>
         {
             Assert.That(Read("a.py"), Is.EqualTo("old = 1\n"));
@@ -283,7 +331,7 @@ public sealed class LspMutationToolsTests
             },
         });
 
-        var result = await LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, default);
+        var result = await LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -316,7 +364,7 @@ public sealed class LspMutationToolsTests
         try
         {
             await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
-                LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, default));
+                LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
         }
         finally
         {
@@ -337,7 +385,7 @@ public sealed class LspMutationToolsTests
         Write("a.py", "old = 1\n");
         Write("renamed.py", "existing = 1\n");
         var result = await new LspRenameFileBuiltinTool(_lsp, _repos).ExecuteAsync(
-            Args("""{"path":"a.py","new_path":"renamed.py"}"""), Ctx(), default);
+            Args("""{"path":"a.py","new_path":"renamed.py"}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -354,7 +402,7 @@ public sealed class LspMutationToolsTests
         await BindAsync();
         Write(".env", "TOKEN=secret\n");
         var result = await new LspRenameBuiltinTool(_lsp, _repos).ExecuteAsync(
-            Args("""{"path":".env","line":1,"col":1,"new_name":"renamed"}"""), Ctx(), default);
+            Args("""{"path":".env","line":1,"col":1,"new_name":"renamed"}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -380,7 +428,7 @@ public sealed class LspMutationToolsTests
         });
 
         var ex = await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
-            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, default));
+            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
 
         Assert.Multiple(() =>
         {
@@ -408,7 +456,7 @@ public sealed class LspMutationToolsTests
         });
 
         await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
-            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, default));
+            LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
         Assert.That(Read(".env"), Is.EqualTo("TOKEN=secret\n"));
     }
 
@@ -419,7 +467,7 @@ public sealed class LspMutationToolsTests
         Write("real.py", "old = 1\n");
         File.CreateSymbolicLink(Path.Join(_workdir, "link.py"), Path.Join(_workdir, "real.py"));
         var result = await new LspRenameFileBuiltinTool(_lsp, _repos).ExecuteAsync(
-            Args("""{"path":"link.py","new_path":"moved.py"}"""), Ctx(), default);
+            Args("""{"path":"link.py","new_path":"moved.py"}"""), Ctx(), CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -485,9 +533,11 @@ public sealed class LspMutationToolsTests
                 sys.exit(0)
             elif method in ("textDocument/implementation", "textDocument/typeDefinition"):
                 uri = msg["params"]["textDocument"]["uri"]
+                count = 51 if msg["params"]["position"]["character"] >= 1 else 50
                 send({"jsonrpc": "2.0", "id": mid, "result": [
-                    {"uri": uri, "range": {"start": {"line": 0, "character": 0},
-                                           "end": {"line": 0, "character": 3}}}]})
+                    {"uri": uri, "range": {"start": {"line": i, "character": 0},
+                                           "end": {"line": i, "character": 3}}}
+                    for i in range(count)]})
             elif method == "textDocument/rename":
                 uri = msg["params"]["textDocument"]["uri"]
                 other = uri_sibling(uri, "b.py")

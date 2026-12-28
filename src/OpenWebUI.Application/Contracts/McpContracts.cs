@@ -12,7 +12,23 @@ public sealed record McpServerResponse(
     Dictionary<string, string> Headers,
     bool Enabled,
     string? LastError,
-    long CreatedAt);
+    long CreatedAt,
+    McpServerCapabilitiesResponse? Capabilities = null);
+
+/// <summary>Matriz sanitizada de capacidades MCP autodeclaradas pelo server.</summary>
+public sealed record McpServerCapabilitiesResponse(
+    string? ProtocolVersion,
+    bool Tools,
+    bool ToolsListChanged,
+    bool Resources,
+    bool ResourcesListChanged,
+    bool ResourceSubscribe,
+    bool Prompts,
+    bool PromptsListChanged,
+    bool Logging,
+    bool Completions,
+    int ExperimentalCount,
+    long CapturedAt);
 
 /// <summary>Criação/atualização de servidor MCP.</summary>
 /// <param name="Transport"><c>stdio</c> (command+args+env) ou <c>http</c> (url+headers).</param>

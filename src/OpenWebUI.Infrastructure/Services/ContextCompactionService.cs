@@ -280,7 +280,10 @@ public sealed record CompactionDeps(
     SkillDiscoveryService? Skills = null,
     RemoteSkillCatalog? RemoteSkills = null,
     UserConfigOverlayService? Overlay = null,
-    PolicyService? Policies = null);
+    PolicyService? Policies = null,
+    // Coordenador central de janela de contexto. Null preserva os
+    // thresholds independentes legados em construções manuais/testes.
+    ContextWindowCoordinator? Window = null);
 
 public sealed class ContextCompactionService(
     AppDbContext db,
@@ -300,6 +303,7 @@ public sealed class ContextCompactionService(
     private readonly RemoteSkillCatalog? _remoteSkills = extras?.RemoteSkills;
     private readonly UserConfigOverlayService? _overlay = extras?.Overlay;
     private readonly PolicyService? _policies = extras?.Policies;
+    private readonly ContextWindowCoordinator? _window = extras?.Window;
     private readonly AsyncCompactionScheduler scheduler =
         scheduler ?? new AsyncCompactionScheduler();
     private static readonly JsonSerializerOptions JsonOptions =
@@ -383,7 +387,9 @@ public sealed class ContextCompactionService(
         /// <summary>Gatilho por acúmulo de attachments (SPEC-20261103
         /// RF-002): bytes de imagens/arquivos na janela acima disso
         /// disparam spawn mesmo abaixo do spawn-ratio — default 8 MB.</summary>
-        long AttachmentThresholdBytes = long.MaxValue);
+        long AttachmentThresholdBytes = long.MaxValue,
+        // Plano numérico da janela quando o coordenador está ativo.
+        ContextWindowPlan? WindowPlan = null);
 
     /// <summary>
     /// Retorna a chave de cache ou estado para kv.
@@ -595,15 +601,22 @@ public sealed class ContextCompactionService(
     /// <param name="tailScale">Escala do tail preservado (0–1]: o retry de
     /// context-overflow do provider-resilience compacta com alvos
     /// progressivos 70%→50%→35% do tail normal (RF-004).</param>
+    /// <param name="windowMeasurement">Medições numéricas seguras da janela;
+    /// null usa as reservas de compatibilidade do coordenador.</param>
     public async Task<bool> MaybeCompactAsync(
         string chatId, IReadOnlyList<ChatCompletionMessage> history,
         string model, CancellationToken ct, string? userId = null,
         bool force = false, double tailScale = 1.0,
-        string? workdir = null)
+        string? workdir = null,
+        ContextWindowMeasurement? windowMeasurement = null)
     {
         try
         {
-            var t = await ScaledThresholdsAsync(tailScale, model, ct);
+            var mediaBytes = HasAttachments(history)
+                ? await AttachmentBytesAsync(db, history, null, ct)
+                : 0L;
+            var t = await ScaledThresholdsAsync(
+                tailScale, model, ct, windowMeasurement, mediaBytes);
             var total = history.Sum(m => (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0));
             // RF-001: dispara quando tokens OU chars estouram o limiar —
             // a KV de chars sobrevive como override para compactar antes.
@@ -639,6 +652,41 @@ public sealed class ContextCompactionService(
             return false;
         }
     }
+
+    /// <summary>Estimativa numérica de tokens de mídia da janela para o
+    /// coordenador: bytes de anexos viram <c>ceil(bytes/3)</c>, sem copiar
+    /// conteúdo. Também alimenta a guarda emergencial de extend_context.</summary>
+    public Task<int> EstimateWindowMediaTokensAsync(
+        IReadOnlyList<ChatCompletionMessage> history, CancellationToken ct) =>
+        EstimateWindowMediaTokensAsync(db, history, ct);
+
+    /// <summary>Estimativa estática reutilizável da mesma janela, sem copiar
+    /// conteúdo nem expor metadata além de números.</summary>
+    public static Task<int> EstimateWindowMediaTokensAsync(
+        AppDbContext db, IReadOnlyList<ChatCompletionMessage> history,
+        CancellationToken ct) =>
+        EstimateWindowMediaTokensAsync(db, history, ownerUserId: null, ct);
+
+    /// <summary>Estimativa estática com escopo opcional de dono: quando
+    /// <paramref name="ownerUserId"/> é informado, metadata de arquivo de
+    /// outro usuário não é medida nem vira oráculo de existência/tamanho.</summary>
+    public static async Task<int> EstimateWindowMediaTokensAsync(
+        AppDbContext db, IReadOnlyList<ChatCompletionMessage> history,
+        string? ownerUserId, CancellationToken ct)
+    {
+        var bytes = HasAttachments(history)
+            ? await AttachmentBytesAsync(db, history, ownerUserId, ct)
+            : 0L;
+        return MediaBytesToTokens(bytes);
+    }
+
+    /// <summary>Conversão determinística bytes→tokens de mídia.</summary>
+    private static int MediaBytesToTokens(long mediaBytes) =>
+        mediaBytes <= 0
+            ? 0
+            : (int)Math.Min(
+                int.MaxValue,
+                mediaBytes / 3 + (mediaBytes % 3 == 0 ? 0 : 1));
 
     /// <summary>Entrada do corte+resumo do head: serviços resolvidos no
     /// scope do caller (instância ou scope próprio da task de spawn) e o
@@ -1034,7 +1082,12 @@ public sealed class ContextCompactionService(
         /// <summary>Causa do disparo (SPEC-20261103 RF-006):
         /// <c>"tokens"</c> ou <c>"attachments"</c> — attachments vencem
         /// quando ambos os gatilhos batem (maior severidade).</summary>
-        string? Trigger = null);
+        string? Trigger = null,
+        // Causas estruturais de pressão sem conteúdo:
+        // history/system_prompt/tool_schema/media/attachments.
+        IReadOnlyList<string>? PressureCauses = null,
+        // Plano numérico da janela usado na decisão; null no modo legado.
+        ContextWindowPlan? WindowPlan = null);
 
     /// <summary>
     /// Spawn 3-tier (SPEC-20261102 RF-002): estimativa ≥ spawn e &lt; hard
@@ -1045,18 +1098,22 @@ public sealed class ContextCompactionService(
     public async Task<SpawnResult> MaybeSpawnAsync(
         string chatId, IReadOnlyList<ChatCompletionMessage> history,
         string model, string? userId, CancellationToken ct,
-        string? workdir = null)
+        string? workdir = null,
+        ContextWindowMeasurement? windowMeasurement = null)
     {
         try
         {
-            var t = await ThresholdsAsync(model, ct);
             var total = history.Sum(m =>
                 (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0));
             var estimate = ContextTokens.Estimate(total);
             // RF-002: overflow por attachments dispara spawn mesmo
             // abaixo do spawn-ratio (Claude: "accumulated images and
             // attachments pushed the request over the limit").
-            var attachBytes = await AttachmentBytesAsync(history, ct);
+            var attachBytes = HasAttachments(history)
+                ? await AttachmentBytesAsync(db, history, null, ct)
+                : 0L;
+            var t = await ThresholdsAsync(
+                model, ct, windowMeasurement, attachBytes);
             var byTokens = estimate >= t.SpawnTokens || total >= t.SpawnChars;
             var byAttachments = attachBytes > t.AttachmentThresholdBytes;
             // Abaixo do spawn → cedo; ≥ hard → a compactação síncrona do
@@ -1089,7 +1146,9 @@ public sealed class ContextCompactionService(
                     chatId, estimateTokens);
             }
             return new SpawnResult(spawned, estimateTokens,
-                Trigger: byAttachments ? "attachments" : "tokens");
+                Trigger: byAttachments ? "attachments" : "tokens",
+                PressureCauses: BuildPressureCauses(t, byTokens, byAttachments),
+                WindowPlan: t.WindowPlan);
         }
         catch (Exception ex)
         {
@@ -1106,16 +1165,22 @@ public sealed class ContextCompactionService(
     /// sem registro cai na estimativa chars×0.75 do content da mensagem
     /// (edge case "metadado ausente").
     /// </summary>
-    private async Task<long> AttachmentBytesAsync(
-        IReadOnlyList<ChatCompletionMessage> history, CancellationToken ct)
+    private static async Task<long> AttachmentBytesAsync(
+        AppDbContext db, IReadOnlyList<ChatCompletionMessage> history,
+        string? ownerUserId, CancellationToken ct)
     {
         var (bytes, fileIds) = CollectAttachmentInfo(history);
         if (fileIds is null || fileIds.Count == 0)
         {
             return bytes;
         }
-        var found = await db.Files.AsNoTracking()
-            .Where(f => fileIds.Contains(f.Id))
+        var files = db.Files.AsNoTracking()
+            .Where(f => fileIds.Contains(f.Id));
+        if (ownerUserId is not null)
+        {
+            files = files.Where(f => f.UserId == ownerUserId);
+        }
+        var found = await files
             .Select(f => new { f.Id, f.Size })
             .ToListAsync(ct);
         var foundIds = new HashSet<string>(StringComparer.Ordinal);
@@ -1124,11 +1189,19 @@ public sealed class ContextCompactionService(
             bytes += Math.Max(0L, f.Size);
             foundIds.Add(f.Id);
         }
-        // Arquivo sem registro cai na estimativa chars×0.75 da mensagem.
-        bytes += history
-            .Where(m => m.FileIds is { Count: > 0 })
-            .Sum(m => m.FileIds!.Count(id => !foundIds.Contains(id))
-                * (long)((m.Content?.Length ?? 0) * 0.75));
+        // Arquivo sem registro cai na estimativa chars×0.75 do primeiro dono
+        // lógico; ids repetidos não dobram a pressão estrutural.
+        var countedMissingIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var message in history.Where(m => m.FileIds is { Count: > 0 }))
+        {
+            foreach (var id in message.FileIds!)
+            {
+                if (!foundIds.Contains(id) && countedMissingIds.Add(id))
+                {
+                    bytes += (long)((message.Content?.Length ?? 0) * 0.75);
+                }
+            }
+        }
         return bytes;
     }
 
@@ -1286,14 +1359,19 @@ public sealed class ContextCompactionService(
     /// </summary>
     public async Task<IReadOnlyList<ChatCompletionMessage>> WithContextUsageAsync(
         string? chatId, IReadOnlyList<ChatCompletionMessage> messages,
-        string model, CancellationToken ct)
+        string model, CancellationToken ct,
+        ContextWindowMeasurement? windowMeasurement = null)
     {
         if (chatId is null
             || !await config.GetAsync("compaction:context_usage", true, ct))
         {
             return messages;
         }
-        var t = await ThresholdsAsync(model, ct);
+        var attachBytes = HasAttachments(messages)
+            ? await AttachmentBytesAsync(db, messages, null, ct)
+            : 0L;
+        var t = await ThresholdsAsync(
+            model, ct, windowMeasurement, attachBytes);
         var total = messages.Sum(m =>
             (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0));
         var used = ContextTokens.Estimate(total) / 1_000;
@@ -1330,11 +1408,16 @@ public sealed class ContextCompactionService(
     /// </summary>
     public async Task<HardWaitResult> HardWaitAsync(
         string chatId, IReadOnlyList<ChatCompletionMessage> history,
-        string model, CancellationToken ct)
+        string model, CancellationToken ct,
+        ContextWindowMeasurement? windowMeasurement = null)
     {
         try
         {
-            var t = await ThresholdsAsync(model, ct);
+            var attachBytes = HasAttachments(history)
+                ? await AttachmentBytesAsync(db, history, null, ct)
+                : 0L;
+            var t = await ThresholdsAsync(
+                model, ct, windowMeasurement, attachBytes);
             var total = history.Sum(m =>
                 (m.Content?.Length ?? 0) + (m.ToolCallsJson?.Length ?? 0));
             var estimate = ContextTokens.Estimate(total);
@@ -1390,16 +1473,19 @@ public sealed class ContextCompactionService(
 
     /// <summary>Limiares com escala do tail (retry de overflow, RF-004).</summary>
     private async Task<Thresholds> ScaledThresholdsAsync(
-        double tailScale, string model, CancellationToken ct)
+        double tailScale, string model, CancellationToken ct,
+        ContextWindowMeasurement? windowMeasurement = null,
+        long mediaBytes = 0)
     {
-        var t = await ThresholdsAsync(model, ct);
+        var t = await ThresholdsAsync(
+            model, ct, windowMeasurement, mediaBytes);
         return tailScale >= 1.0
             ? t
-            : new Thresholds(
-                t.TotalChars,
-                Math.Max(4, (int)(t.TailMessages * tailScale)),
-                Math.Max(2000, (int)(t.TailChars * tailScale)),
-                t.ThresholdTokens, t.SpawnTokens, t.SpawnChars);
+            : t with
+            {
+                TailMessages = Math.Max(4, (int)(t.TailMessages * tailScale)),
+                TailChars = Math.Max(2000, (int)(t.TailChars * tailScale)),
+            };
     }
 
     /// <summary>
@@ -1732,7 +1818,9 @@ public sealed class ContextCompactionService(
     /// global quando ausentes/inválidos.
     /// </summary>
     private async Task<Thresholds> ThresholdsAsync(
-        string model, CancellationToken ct)
+        string model, CancellationToken ct,
+        ContextWindowMeasurement? windowMeasurement = null,
+        long mediaBytes = 0)
     {
         var total = await config.GetAsync("compaction:threshold", DefaultThresholdChars, ct);
         var tailMsgs = await config.GetAsync("compaction:tail_messages", DefaultTailMessages, ct);
@@ -1741,6 +1829,15 @@ public sealed class ContextCompactionService(
             await ModelConfigAsync("threshold_tokens", model,
                 DefaultThresholdTokens, ct),
             32_000, 256_000);
+        var plan = await PlanWindowAsync(
+            model, windowMeasurement, mediaBytes, ct);
+        if (plan is not null)
+        {
+            // Coordenador só reduz o limiar legado: overrides por modelo e
+            // a KV antiga continuam como compatibilidade, nunca são elevados.
+            thresholdTokens = Math.Min(
+                thresholdTokens, plan.EffectiveHistoryBudgetTokens);
+        }
         var ratio = Math.Clamp(
             await ModelConfigAsync("spawn_ratio", model, DefaultSpawnRatio, ct),
             MinSpawnRatio, MaxSpawnRatio);
@@ -1757,8 +1854,68 @@ public sealed class ContextCompactionService(
                 DefaultAttachmentThresholdBytes, ct));
         return new Thresholds(
             total, tailMsgs, tailChars,
-            thresholdTokens, spawnTokens, spawnChars, attachBytes);
+            thresholdTokens, spawnTokens, spawnChars, attachBytes, plan);
     }
+
+    /// <summary>Calcula o plano quando o coordenador está presente; bytes
+    /// de mídia viram estimativa conservadora <c>ceil(bytes/3)</c> sem copiar conteúdo.</summary>
+    private async Task<ContextWindowPlan?> PlanWindowAsync(
+        string model, ContextWindowMeasurement? measurement,
+        long mediaBytes, CancellationToken ct)
+    {
+        if (_window is null)
+        {
+            return null;
+        }
+        var derivedMedia = MediaBytesToTokens(mediaBytes);
+        var merged = new ContextWindowMeasurement(
+            measurement?.SystemPromptTokens,
+            measurement?.ToolSchemaTokens,
+            Math.Max(measurement?.MediaTokens ?? 0, derivedMedia),
+            measurement?.OutputReserveTokens);
+        return await _window.PlanAsync(model, merged, ct);
+    }
+
+    /// <summary>Causas estruturais determinísticas da pressão. Ordem fixa
+    /// e somente máquina/números — nunca conteúdo.</summary>
+    private static IReadOnlyList<string>? BuildPressureCauses(
+        Thresholds t, bool byTokens, bool byAttachments)
+    {
+        if (t.WindowPlan is not { } plan)
+        {
+            return null;
+        }
+        List<string> causes = [];
+        if (byTokens)
+        {
+            causes.Add("history");
+        }
+        if (plan.SystemPromptTokens
+            > ContextWindowCoordinator.DefaultSystemPromptReserveTokens)
+        {
+            causes.Add("system_prompt");
+        }
+        if (plan.ToolSchemaTokens
+            > ContextWindowCoordinator.DefaultToolSchemaReserveTokens)
+        {
+            causes.Add("tool_schema");
+        }
+        if (plan.MediaTokens > 0)
+        {
+            causes.Add("media");
+        }
+        if (byAttachments)
+        {
+            causes.Add("attachments");
+        }
+        return causes;
+    }
+
+    /// <summary>Evita query/metadata de arquivos nas chamadas sem qualquer anexo.</summary>
+    private static bool HasAttachments(
+        IReadOnlyList<ChatCompletionMessage> history) =>
+        history.Any(m =>
+            m.Images is { Count: > 0 } || m.FileIds is { Count: > 0 });
 
     /// <summary>Lê <c>compaction:{model}:{suffix}</c> com fallback à chave
     /// global <c>compaction:{suffix}</c>; valor ausente/inválido cai no

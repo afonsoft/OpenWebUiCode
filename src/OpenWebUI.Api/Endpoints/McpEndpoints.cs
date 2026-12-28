@@ -309,7 +309,8 @@ public static class McpEndpoints
             ParseHeaders(s.HeadersJson).Keys.ToDictionary(k => k, _ => Masked),
             s.Enabled,
             s.LastError,
-            s.CreatedAt);
+            s.CreatedAt,
+            McpClientService.ParseCapabilities(s.CapabilitiesJson));
 
     /// <summary>
     /// Analisa os dados de headers.

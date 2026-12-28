@@ -311,17 +311,19 @@ public static class WorkspaceFiles
     }
 
     /// <summary>Enumera arquivos do workspace com caps de profundidade/contagem.</summary>
-    public static IEnumerable<string> EnumerateFiles(string root, int maxDepth = 8)
+    public static IEnumerable<string> EnumerateFiles(
+        string root, int maxDepth = 8, int? maxEntries = null)
     {
+        var limit = maxEntries ?? MaxEntries;
         var stack = new Stack<(string Dir, int Depth)>();
         stack.Push((root, 0));
         var count = 0;
-        while (stack.Count > 0 && count < MaxEntries)
+        while (stack.Count > 0 && count < limit)
         {
             var (dir, depth) = stack.Pop();
             foreach (var entry in SafeList(dir))
             {
-                if (count >= MaxEntries)
+                if (count >= limit)
                 {
                     yield break;
                 }
