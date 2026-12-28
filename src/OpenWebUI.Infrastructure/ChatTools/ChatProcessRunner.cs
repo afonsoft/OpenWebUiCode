@@ -10,7 +10,14 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// <param name="Truncated">Se a saída foi cortada no limite.</param>
 /// <param name="TimedOut">Se morreu por timeout.</param>
 public sealed record ProcessOutcome(
-    int ExitCode, string Output, bool Truncated, bool TimedOut);
+    int ExitCode, string Output, bool Truncated, bool TimedOut)
+{
+    /// <summary>Tamanho combinado de stdout/stderr antes do corte, quando conhecido.</summary>
+    public int? OriginalOutputChars { get; init; }
+
+    /// <summary>Tempo de wall-clock do processo em milissegundos, quando medido.</summary>
+    public long? WallTimeMs { get; init; }
+}
 
 /// <summary>
 /// Runner compartilhado das tools de execução do chat
@@ -70,6 +77,7 @@ public static class ChatProcessRunner
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
+        var startedAt = Stopwatch.GetTimestamp();
 
         try
         {
@@ -79,7 +87,10 @@ public static class ChatProcessRunner
             or ObjectDisposedException or InvalidOperationException
             or PlatformNotSupportedException)
         {
-            return new ProcessOutcome(-1, $"Falha ao iniciar processo: {ex.Message}", false, false);
+            return new ProcessOutcome(-1, $"Falha ao iniciar processo: {ex.Message}", false, false)
+            {
+                WallTimeMs = ElapsedMs(startedAt),
+            };
         }
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
@@ -113,12 +124,16 @@ public static class ChatProcessRunner
 
             await CollectOutputAsync(stdoutTask, stderrTask, stdout, stderr);
 
-            var (scrubbed, truncated) = CombineAndScrub(
+            var (scrubbed, truncated, originalOutputChars) = CombineAndScrub(
                 stdout, stderr,
                 options?.MaxOutputChars ?? DefaultMaxOutputChars,
                 options?.SecretsToScrub);
             var exitCode = !timedOut && process.HasExited ? process.ExitCode : -1;
-            return new ProcessOutcome(exitCode, scrubbed, truncated, timedOut);
+            return new ProcessOutcome(exitCode, scrubbed, truncated, timedOut)
+            {
+                OriginalOutputChars = originalOutputChars,
+                WallTimeMs = ElapsedMs(startedAt),
+            };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -129,6 +144,10 @@ public static class ChatProcessRunner
             throw;
         }
     }
+
+    /// <summary>Tempo decorrido em ms, sem permitir valor negativo por arredondamento.</summary>
+    private static long ElapsedMs(long startedAt) =>
+        Math.Max(0, (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
 
     /// <summary><c>ProcessStartInfo</c> de <c>/bin/sh -c</c> com env
     /// injetado (secrets do usuário ∪ global ∪ managed GitHub).</summary>
@@ -187,7 +206,7 @@ public static class ChatProcessRunner
 
     /// <summary>Combina stdout+stderr, trunca no teto e mascara
     /// segredos literais na saída.</summary>
-    private static (string Scrubbed, bool Truncated) CombineAndScrub(
+    private static (string Scrubbed, bool Truncated, int? OriginalOutputChars) CombineAndScrub(
         StringBuilder stdout, StringBuilder stderr,
         int maxOutputChars, IReadOnlyCollection<string>? secretsToScrub)
     {
@@ -197,13 +216,14 @@ public static class ChatProcessRunner
             combined += (combined.Length > 0 ? "\n" : string.Empty) + stderr;
         }
 
-        var truncated = combined.Length > maxOutputChars;
+        var originalOutputChars = combined.Length;
+        var truncated = originalOutputChars > maxOutputChars;
         if (truncated)
         {
             combined = combined[..maxOutputChars];
         }
 
         var scrubbed = SecretScrubber.Scrub(combined, secretsToScrub) ?? string.Empty;
-        return (scrubbed, truncated);
+        return (scrubbed, truncated, truncated ? originalOutputChars : null);
     }
 }

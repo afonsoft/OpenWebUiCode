@@ -288,7 +288,7 @@ public sealed class GitHubService(
         try
         {
             var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
-                $"{ApiBase}/repos/{owner}/{repo}/pulls?state=open&per_page=30", cancel);
+                $"{ApiBase}/repos/{owner}/{repo}/pulls?state=open&per_page=31", cancel);
             if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 return new WorkspacePullsResponse(false, true, []);
@@ -298,7 +298,9 @@ public sealed class GitHubService(
                 return null;
             }
 
-            var tasks = doc.RootElement.EnumerateArray()
+            var items = doc.RootElement.EnumerateArray().ToList();
+            var truncated = items.Count > 30;
+            var tasks = items.Take(30)
                 .Select(pr => MapPullAsync(token, owner, repo, pr, cancel))
                 .ToList();
             var mapped = await Task.WhenAll(tasks);
@@ -309,7 +311,7 @@ public sealed class GitHubService(
             }
 
             return new WorkspacePullsResponse(
-                true, false, mapped.Select(p => p!).ToList());
+                true, false, mapped.Select(p => p!).ToList(), truncated);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -368,9 +370,9 @@ public sealed class GitHubService(
     }
 
     /// <summary>
-    /// Diff de um PR (`builtin:gh_diff`): primeira página de arquivos do
-    /// endpoint <c>/pulls/{n}/files</c>, montada como patch unificado e
-    /// truncada em 16 KiB. null quando o GitHub está inacessível.
+    /// Diff de um PR (`builtin:gh_diff`): até dez páginas de 100 arquivos do
+    /// endpoint <c>/pulls/{n}/files</c>, montadas como patch unificado e
+    /// truncado em 16 KiB. null quando o GitHub está inacessível.
     /// </summary>
     public async Task<WorkspacePullDiffResponse?> GetPullDiffAsync(
         string userId, string owner, string repo, int number, CancellationToken ct)
@@ -382,50 +384,67 @@ public sealed class GitHubService(
         }
         try
         {
-            var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
-                $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/files?per_page=100", ct);
-            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            {
-                return new WorkspacePullDiffResponse(false, true, false, null, false);
-            }
-            if (status is HttpStatusCode.NotFound)
-            {
-                return new WorkspacePullDiffResponse(true, false, true, null, false);
-            }
-            if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                return null;
-            }
-
             const int maxChars = 16 * 1024;
             var sb = new StringBuilder();
-            var files = 0;
-            var truncated = false;
-            foreach (var file in doc.RootElement.EnumerateArray())
+            var textTruncated = false;
+            var complete = false;
+            List<GitHubPullFile> structuredFiles = [];
+
+            for (var page = 1; page <= 10; page++)
             {
-                files++;
-                var name = GetString(file, "filename") ?? "arquivo-desconhecido";
-                var patch = GetString(file, "patch");
-                var chunk = $"diff --git a/{name} b/{name}\n"
-                    + (patch is null
-                        ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
-                        : patch + "\n");
-                if (sb.Length + chunk.Length > maxChars)
+                var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
+                    $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/files?per_page=100&page={page}", ct);
+                if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
-                    sb.Append("\n… (diff truncado em 16 KiB)\n");
-                    truncated = true;
+                    return new WorkspacePullDiffResponse(false, true, false, null, false);
+                }
+                if (status is HttpStatusCode.NotFound)
+                {
+                    return new WorkspacePullDiffResponse(true, false, true, null, false);
+                }
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array)
+                {
+                    return null;
+                }
+
+                using var pageDoc = doc;
+                var pageLength = pageDoc.RootElement.GetArrayLength();
+                foreach (var file in pageDoc.RootElement.EnumerateArray())
+                {
+                    var name = GetString(file, "filename") ?? "arquivo-desconhecido";
+                    var patch = GetString(file, "patch");
+                    structuredFiles.Add(new GitHubPullFile(name, patch));
+                    if (textTruncated)
+                    {
+                        continue;
+                    }
+
+                    var chunk = $"diff --git a/{name} b/{name}\n"
+                        + (patch is null
+                            ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
+                            : patch + "\n");
+                    if (sb.Length + chunk.Length > maxChars)
+                    {
+                        sb.Append("\n… (diff truncado em 16 KiB)\n");
+                        textTruncated = true;
+                        continue;
+                    }
+                    sb.Append(chunk);
+                }
+
+                if (pageLength < 100)
+                {
+                    complete = true;
                     break;
                 }
-                sb.Append(chunk);
             }
-            if (files == 100)
+
+            if (!complete)
             {
-                // 100 é o cap da página — pode haver mais arquivos no GitHub.
-                truncated = true;
-                sb.Append("\n… (primeira página de 100 arquivos; diff pode continuar)\n");
+                sb.Append("\n… (limite defensivo de 1000 arquivos; diff pode continuar)\n");
             }
             return new WorkspacePullDiffResponse(
-                true, false, false, sb.ToString(), truncated);
+                true, false, false, sb.ToString(), textTruncated || !complete, structuredFiles);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -434,8 +453,18 @@ public sealed class GitHubService(
     }
 
     /// <summary>Lista comentários de issue do PR em páginas de 100 (cap defensivo de 1000).</summary>
-    public async Task<GitHubIssueCommentListResponse> ListPullCommentsAsync(
-        string userId, string owner, string repo, int number, CancellationToken ct)
+    public Task<GitHubIssueCommentListResponse> ListPullCommentsAsync(
+        string userId, string owner, string repo, int number, CancellationToken ct) =>
+        ListCommentsAsync(userId, owner, repo, number, reviewComments: false, ct);
+
+    /// <summary>Lista review comments formais do PR em páginas de 100 (cap defensivo de 1000).</summary>
+    public Task<GitHubIssueCommentListResponse> ListPullReviewCommentsAsync(
+        string userId, string owner, string repo, int number, CancellationToken ct) =>
+        ListCommentsAsync(userId, owner, repo, number, reviewComments: true, ct);
+
+    /// <summary>Lista comentários de issue ou review comments usando o endpoint apropriado.</summary>
+    private async Task<GitHubIssueCommentListResponse> ListCommentsAsync(
+        string userId, string owner, string repo, int number, bool reviewComments, CancellationToken ct)
     {
         var token = await GetTokenAsync(userId, ct);
         if (token is null)
@@ -445,10 +474,11 @@ public sealed class GitHubService(
         try
         {
             List<GitHubIssueCommentResponse> comments = [];
+            var kind = reviewComments ? "pulls" : "issues";
             for (var page = 1; page <= 10; page++)
             {
                 var (status, doc) = await SendStatusAsync(token, HttpMethod.Get,
-                    $"{ApiBase}/repos/{owner}/{repo}/issues/{number}/comments?per_page=100&page={page}", ct);
+                    $"{ApiBase}/repos/{owner}/{repo}/{kind}/{number}/comments?per_page=100&page={page}", ct);
                 if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     return new GitHubIssueCommentListResponse(false, true, []);
@@ -464,8 +494,14 @@ public sealed class GitHubService(
                         && id.ValueKind == JsonValueKind.Number
                         && id.TryGetInt64(out var commentId))
                     {
+                        bool? isActive = null;
+                        if (reviewComments && item.TryGetProperty("position", out var position))
+                        {
+                            isActive = position.ValueKind != JsonValueKind.Null;
+                        }
                         comments.Add(new GitHubIssueCommentResponse(
-                            commentId, GetString(item, "body"), GetNestedString(item, "user", "login")));
+                            commentId, GetString(item, "body"), GetNestedString(item, "user", "login"),
+                            isActive));
                     }
                 }
                 if (doc.RootElement.GetArrayLength() < 100)
@@ -478,6 +514,70 @@ public sealed class GitHubService(
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             return new GitHubIssueCommentListResponse(false, false, []);
+        }
+    }
+
+    /// <summary>
+    /// Cria uma Pull Request Review formal exclusivamente com evento COMMENT e
+    /// comentários já validados contra o diff. APPROVE/REQUEST_CHANGES não são suportados.
+    /// </summary>
+    public async Task<GitHubPullReviewMutationResponse> CreatePullReviewAsync(
+        string userId, string owner, string repo, int number, string commitId,
+        string reviewBody, IReadOnlyList<PrReviewInlineComment> comments, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(userId, ct);
+        if (token is null)
+        {
+            return new GitHubPullReviewMutationResponse(true, false);
+        }
+        if (comments.Count == 0)
+        {
+            return new GitHubPullReviewMutationResponse(false, false);
+        }
+        try
+        {
+            using var content = JsonContent.Create(new
+            {
+                commit_id = commitId,
+                body = reviewBody,
+                @event = "COMMENT",
+                comments = comments.Select(comment => new
+                {
+                    path = comment.Path,
+                    line = comment.Line,
+                    side = comment.Side,
+                    body = comment.Body,
+                }).ToArray(),
+            });
+            var (status, text) = await SendTextAsync(token, HttpMethod.Post,
+                $"{ApiBase}/repos/{owner}/{repo}/pulls/{number}/reviews", ct, content);
+            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return new GitHubPullReviewMutationResponse(
+                    true, false, (int)status);
+            }
+            if (status is not HttpStatusCode.OK and not HttpStatusCode.Created)
+            {
+                return new GitHubPullReviewMutationResponse(
+                    false, false, (int)status);
+            }
+            long? id = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                using var doc = JsonDocument.Parse(text);
+                if (doc.RootElement.TryGetProperty("id", out var idEl)
+                    && idEl.ValueKind == JsonValueKind.Number
+                    && idEl.TryGetInt64(out var parsedId))
+                {
+                    id = parsedId;
+                }
+            }
+            return new GitHubPullReviewMutationResponse(
+                false, true, (int)status, id);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new GitHubPullReviewMutationResponse(false, false);
         }
     }
 

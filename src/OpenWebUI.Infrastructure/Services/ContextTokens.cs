@@ -6,7 +6,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// automática e os snapshots de contexto. Não é contagem real de tokens —
 /// é a aproximação conservadora já usada para limites de janela.
 /// </summary>
-internal static class ContextTokens
+public static class ContextTokens
 {
     /// <summary>Estima tokens a partir do total de caracteres.</summary>
     public static int Estimate(long chars) => (int)((chars + 3) / 4);

@@ -124,8 +124,21 @@ public static class AutomationHealth
     }
 }
 
+/// <summary>Regra declarativa de filtro de webhook para um campo de payload.</summary>
+/// <param name="Eq">Igualdade ordinal de string.</param>
+/// <param name="In">Conjunto aceito de valores de string.</param>
+/// <param name="Contains">Substring ordinal exigida em valor de string.</param>
+/// <param name="Exists">Exigência de presença/ausência do campo.</param>
+public sealed record AutomationHookFilterRule(
+    string? Eq = null,
+    string[]? In = null,
+    string? Contains = null,
+    bool? Exists = null);
+
 /// <summary>Webhook de automação vinculado a um chat (RF-021); <c>SecurityReview</c>
-/// indica se a pipeline <c>pr-review</c> inclui a camada dedicada de segurança.</summary>
+/// indica se a pipeline <c>pr-review</c> inclui a camada dedicada de segurança.
+/// <c>Provider</c>, <c>TemplateKey</c> e <c>Filters</c> descrevem a configuração
+/// first-class sem expor o signing secret.</summary>
 public sealed record AutomationHookResponse(
     string Id,
     string Name,
@@ -137,16 +150,26 @@ public sealed record AutomationHookResponse(
     string? Pipeline = null,
     string? ModelId = null,
     string[]? Labels = null,
-    bool SecurityReview = false);
+    bool SecurityReview = false,
+    string? Provider = null,
+    string? TemplateKey = null,
+    Dictionary<string, AutomationHookFilterRule>? Filters = null,
+    bool InlineComments = false,
+    int? InlineMaxPerReview = null,
+    int? InlineMaxPerFile = null);
 
 /// <summary>
 /// Criação de webhook de automação; ChatId nulo cria um chat novo.
 /// Campos v2 (SPEC-20261021-harness-seams RF-D1): <c>Secret</c> liga a
-/// verificação HMAC-SHA256; <c>Provider</c> = generic|github;
-/// <c>Events</c> = filtro de tipos de evento; <c>PromptTemplate</c> =
+/// verificação HMAC-SHA256; <c>Provider</c> =
+/// generic|github|jira|linear|pagerduty; <c>Events</c> = filtro de tipos de
+/// evento; <c>TemplateKey</c>/<c>Filters</c> =
+/// template/filtros first-class de providers externos; <c>PromptTemplate</c> =
 /// texto com placeholders <c>{{campo.path}}</c> do payload. Em
 /// <c>pipeline=pr-review</c>, <c>SecurityReview</c> habilita a camada dedicada
-/// de segurança na mesma run read-only.
+/// de segurança na mesma run read-only e <c>InlineComments</c> habilita a
+/// publicação opt-in de review comments formais restritos a COMMENT; caps inline
+/// configuráveis ficam limitados aos tetos seguros.
 /// </summary>
 public sealed record AutomationHookCreateRequest(
     string Name,
@@ -161,7 +184,22 @@ public sealed record AutomationHookCreateRequest(
     string? Pipeline = null,
     string? ModelId = null,
     string[]? Labels = null,
-    bool SecurityReview = false);
+    bool SecurityReview = false,
+    string? TemplateKey = null,
+    Dictionary<string, AutomationHookFilterRule>? Filters = null,
+    bool InlineComments = false,
+    int? InlineMaxPerReview = null,
+    int? InlineMaxPerFile = null);
+
+/// <summary>
+/// Substituição completa da configuração de inline comments de um hook
+/// <c>pr-review</c> existente. <c>InlineComments</c> é obrigatório; caps nulos
+/// usam os defaults seguros e são limpos quando inline é desabilitado.
+/// </summary>
+public sealed record AutomationHookInlineCommentsUpdateRequest(
+    bool? InlineComments,
+    int? InlineMaxPerReview = null,
+    int? InlineMaxPerFile = null);
 
 /// <summary>Entrega registrada de um disparo de webhook (RF-D2).</summary>
 public sealed record AutomationHookDeliveryResponse(

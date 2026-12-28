@@ -82,12 +82,16 @@ public enum PreStepAction
 /// <param name="UserId">Dono da run.</param>
 /// <param name="ToolName">Nome da função chamada (forma do spec).</param>
 /// <param name="ArgumentsJson">Argumentos JSON pedidos pelo modelo.</param>
+/// <param name="OutputTruncated">True quando a completion que emitiu a
+/// chamada terminou por limite de output; interceptors devem tratar
+/// reparos estruturais como não confiáveis.</param>
 public sealed record ToolCallContext(
     string RunId,
     string? ChatId,
     string? UserId,
     string ToolName,
-    string ArgumentsJson);
+    string ArgumentsJson,
+    bool OutputTruncated = false);
 
 /// <summary>
 /// Decisão do interceptor <c>tool.call</c>: passar, reescrever os

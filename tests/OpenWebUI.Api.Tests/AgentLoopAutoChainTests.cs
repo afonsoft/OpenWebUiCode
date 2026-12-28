@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +37,8 @@ public class AgentLoopAutoChainTests
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
 
+    private const int LargeHttpOutputChars = 60_000;
+
     /// <summary>Tool call emitido enquanto a última mensagem não é role=tool.</summary>
     private volatile string _emit = "todo_write";
 
@@ -44,16 +48,47 @@ public class AgentLoopAutoChainTests
     /// <summary>Delay one-shot (ms) aplicado à próxima request /api/chat.</summary>
     private volatile int _firstDelayMs = 0;
 
+    /// <summary>Quantas respostas truncadas ainda serão emitidas no modo length_burst.</summary>
+    private volatile int _lengthResponsesLeft;
+
+    /// <summary>Quando true, a correção estruturada fake devolve JSON válido.</summary>
+    private volatile bool _structuredCorrectionValid = true;
+
+    /// <summary>Hits recebidos pelo endpoint fake de tool HTTP customizada.</summary>
+    private int _customToolHits;
+
     /// <summary>Bodies recebidos pelo mock em <c>/api/chat</c> (inspeção de notas).</summary>
     private readonly ConcurrentBag<string> _bodies = new();
+
+    private static int CountRoleToolMessages(string body)
+    {
+        var count = 0;
+        var searchAt = 0;
+        while ((searchAt = body.IndexOf(
+            "\"role\":\"tool\"", searchAt, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            searchAt += 10;
+        }
+        return count;
+    }
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
         _dbPath = Path.Join(Path.GetTempPath(), $"openwebui-chain-{Guid.NewGuid():N}.db");
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", $"Data Source={_dbPath}");
-        _factory = new WebApplicationFactory<Program>();
-        _client = _factory.CreateClient();
+        var previousDeferred = Environment.GetEnvironmentVariable("BuiltinTools__Deferred");
+        try
+        {
+            Environment.SetEnvironmentVariable("BuiltinTools__Deferred", "file_list,lsp_rename");
+            _factory = new WebApplicationFactory<Program>();
+            _client = _factory.CreateClient();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("BuiltinTools__Deferred", previousDeferred);
+        }
         _mockBase = StartMock();
 
         var admin = await SignUpAsync("Admin", "admin@chain.local");
@@ -151,9 +186,19 @@ public class AgentLoopAutoChainTests
 
             var path = ctx.Request.Url!.AbsolutePath;
             string json;
-            if (path == "/api/tags")
+            if (path == "/tool-hit")
             {
-                json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"}]}";
+                Interlocked.Increment(ref _customToolHits);
+                json = "{\"ok\":true}";
+            }
+            else if (path == "/tool-hit-big")
+            {
+                Interlocked.Increment(ref _customToolHits);
+                json = new string('x', LargeHttpOutputChars);
+            }
+            else if (path == "/api/tags")
+            {
+                json = "{\"models\":[{\"model\":\"fake:1\",\"name\":\"fake:1\"},{\"model\":\"qwen3:1\",\"name\":\"qwen3:1\"},{\"model\":\"qwen3-object:1\",\"name\":\"qwen3-object:1\"}]}";
             }
             else if (path == "/api/chat")
             {
@@ -171,6 +216,100 @@ public class AgentLoopAutoChainTests
                 if (body.Contains("run advisor watching", StringComparison.Ordinal))
                 {
                     json = "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
+                }
+                else if (body.Contains("action_to_classify", StringComparison.Ordinal))
+                {
+                    json = "{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"perigoso\\\"}\"},\"done\":true}";
+                }
+                else if (body.Contains(
+                    "previous final answer did not satisfy",
+                    StringComparison.Ordinal))
+                {
+                    json = _structuredCorrectionValid
+                        ? """{"message":{"role":"assistant","content":"{\"summary\":\"corrigido\"}"},"done":true}"""
+                        : """{"message":{"role":"assistant","content":"ainda prosa"},"done":true}""";
+                }
+                else if (_emit == "structured_valid")
+                {
+                    json = """{"message":{"role":"assistant","content":"{\"summary\":\"valido\"}"},"done":true}""";
+                }
+                else if (_emit == "length_burst")
+                {
+                    // Resposta NDJSON truncada seguida de resposta final:
+                    // exercita o wiring durável do executor sem tool calls.
+                    var lengthLeft = Interlocked.Decrement(ref _lengthResponsesLeft);
+                    json = lengthLeft >= 0
+                        ? "{\"message\":{\"role\":\"assistant\",\"content\":\"parte truncada\"},\"done\":true,\"done_reason\":\"length\"}"
+                        : "{\"message\":{\"role\":\"assistant\",\"content\":\" final\"},\"done\":true,\"done_reason\":\"stop\"}";
+                }
+                else if (_emit == "length_tool_truncated")
+                {
+                    // A resposta truncada não é um crédito consumível: requests
+                    // concorrentes do harness/advisor não podem esgotar o modo
+                    // antes da run alvo. Depois da observação corretiva (role=tool),
+                    // o mock encerra em texto.
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-trunc","function":{"name":"builtin:file_write","arguments":"{\"path\":\"a.txt\",\"content\":\"abc"}}]},"done":true,"done_reason":"length"}"""
+                        : """{"message":{"role":"assistant","content":"recuperado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "deferred_reissue")
+                {
+                    // Blind call → observação de schema-load → reemissão da
+                    // mesma chamada; só depois da segunda tool_result o mock
+                    // encerra em texto.
+                    var toolResults = CountRoleToolMessages(body);
+                    json = toolResults < 2
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-list","function":{"name":"builtin:file_list","arguments":{}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"reemitiu e concluiu"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "deferred_malformed")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-bad","function":{"name":"builtin:file_list","arguments":"{\"path\":"}}]}}"""
+                        : """{"message":{"role":"assistant","content":"malformado observado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "deferred_invalid_args")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-invalid","function":{"name":"builtin:lsp_rename","arguments":{}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"validação observada"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "deferred_reissue_invalid")
+                {
+                    // Primeira blind call válida carrega file_list; a reemissão
+                    // propositalmente viola o schema já carregado e deve bater
+                    // na validação central antes de executar.
+                    var toolResults = CountRoleToolMessages(body);
+                    json = toolResults switch
+                    {
+                        0 => """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-load-list","function":{"name":"builtin:file_list","arguments":{}}}]}}""",
+                        1 => """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-invalid-list","function":{"name":"builtin:file_list","arguments":{"path":42}}}]}}""",
+                        _ => """{"message":{"role":"assistant","content":"validação central observada"},"done":true,"done_reason":"stop"}""",
+                    };
+                }
+                else if (_emit == "schema_invalid_shell")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-shell","function":{"name":"builtin:shell_exec","arguments":{"command":"printf schema-invalid > schema-invalid.txt","background":"true"}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"schema shell observado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "schema_double_encoded_write")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-encoded","function":{"name":"builtin:file_write","arguments":"{\"path\":\"double-encoded-valid.txt\",\"content\":\"ok\"}"}}]}}"""
+                        : """{"message":{"role":"assistant","content":"double-encoded observado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "schema_invalid_custom")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-custom","function":{"name":"schema_custom","arguments":{}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"schema custom observado"},"done":true,"done_reason":"stop"}""";
+                }
+                else if (_emit == "schema_valid_custom_big")
+                {
+                    json = CountRoleToolMessages(body) == 0
+                        ? """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-schema-custom-big","function":{"name":"schema_custom","arguments":{"query":"grande"}}}]}}"""
+                        : """{"message":{"role":"assistant","content":"schema custom grande observado"},"done":true,"done_reason":"stop"}""";
                 }
                 else
                 {
@@ -228,6 +367,8 @@ public class AgentLoopAutoChainTests
                             "dev_pipeline_answer" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-gate\",\"function\":{\"name\":\"builtin:dev_pipeline\",\"arguments\":{\"op\":\"answer\",\"pipeline_id\":\"dp-security\",\"approved\":true}}}]}}",
                             "goal_set" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-set\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"set\",\"goal\":\"concluir a entrega\",\"maxContinuations\":2}}}]}}",
                             "goal_complete" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-goal-complete\",\"function\":{\"name\":\"builtin:goal\",\"arguments\":{\"action\":\"complete\",\"evidence\":\"entrega validada\"}}}]}}",
+                            "file_write_smart" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-smart\",\"function\":{\"name\":\"builtin:file_write\",\"arguments\":{\"path\":\"smart.txt\",\"content\":\"x\"}}}]}}",
+                            "file_write_external" => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-external\",\"function\":{\"name\":\"builtin:file_write\",\"arguments\":{\"path\":\"/tmp/owui-gate-external-denied.txt\",\"content\":\"x\"}}}]}}",
                             _ => "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-todo\",\"function\":{\"name\":\"builtin:todo_write\",\"arguments\":{\"todos\":[{\"content\":\"tarefa pendente\",\"status\":\"pending\"}]}}}]}}",
                         }
                         : "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta final\"}}";
@@ -281,6 +422,58 @@ public class AgentLoopAutoChainTests
         return (await patched.Content.ReadFromJsonAsync<ChatResponse>())!;
     }
 
+    /// <summary>Chat em modo build sem binding — trabalha no scratch da conversa.</summary>
+    private async Task<ChatResponse> CriarChatBuildSemRepoAsync(string preset = "always-allow")
+    {
+        var created = await _client.PostAsJsonAsync(
+            "/api/v1/chats/", new ChatUpsertRequest("Chat gate taxonomy", ["fake:1"], []));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await created.Content.ReadAsStringAsync());
+        var chat = (await created.Content.ReadFromJsonAsync<ChatResponse>())!;
+        var patched = await _client.PatchAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}", new ChatPatchRequest(preset, Mode: "build"));
+        Assert.That(patched.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await patched.Content.ReadAsStringAsync());
+        return (await patched.Content.ReadFromJsonAsync<ChatResponse>())!;
+    }
+
+    /// <summary>Payload durável do único tool_result da run.</summary>
+    private async Task<string> ToolResultPayloadAsync(string runId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == runId && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+    }
+
+    /// <summary>Asserção comum da taxonomia segura no envelope.</summary>
+    private static void AssertRuntimeError(
+        string payloadJson, string expectedCode, bool expectedRetryable = false)
+    {
+        using var doc = JsonDocument.Parse(payloadJson);
+        var error = doc.RootElement.GetProperty("result")
+            .GetProperty("runtime").GetProperty("error");
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                Is.EquivalentTo(["code", "retryable"]));
+            Assert.That(error.GetProperty("code").GetString(), Is.EqualTo(expectedCode));
+            Assert.That(error.GetProperty("retryable").GetBoolean(),
+                Is.EqualTo(expectedRetryable));
+        });
+    }
+
+    /// <summary>Resolve o workdir real da conversa sem materializar repo fake.</summary>
+    private async Task<string> WorkdirDoChatAsync(string chatId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
+        return await repos.ResolveWorkdirAsync(_userId, chatId, CancellationToken.None);
+    }
+
     /// <summary>Define os overrides do loop do agente do usuário autenticado.</summary>
     private async Task SetAgentLoopAsync(int? maxRounds, bool? autoChain, int? maxAutoChain)
     {
@@ -290,14 +483,70 @@ public class AgentLoopAutoChainTests
             await put.Content.ReadAsStringAsync());
     }
 
-    private async Task<ChatRunResponse> EnfileirarAsync(string chatId, params string[] toolIds)
+    private Task<ChatRunResponse> EnfileirarStructuredAsync(
+        string chatId, string schemaMode,
+        string schemaMarker = "structured-contract-e2e", params string[] toolIds) =>
+        EnfileirarStructuredModelAsync(
+            chatId, schemaMode, "fake:1", schemaMarker, toolIds);
+
+    private async Task<ChatRunResponse> EnfileirarStructuredModelAsync(
+        string chatId, string schemaMode, string model,
+        string schemaMarker = "structured-contract-e2e", params string[] toolIds)
     {
+        using var schemaDoc = JsonDocument.Parse(
+            """{"type":"object","description":"schema-marker","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}"""
+                .Replace("schema-marker", schemaMarker, StringComparison.Ordinal));
         var response = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chatId}/messages",
-            new EnqueueChatRunRequest("implemente tudo", "fake:1", ToolIds: toolIds));
+            new EnqueueChatRunRequest(
+                "implemente tudo", model,
+                ToolIds: toolIds,
+                OutputSchema: schemaDoc.RootElement.Clone(),
+                SchemaMode: schemaMode));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
+    }
+
+    private Task<ChatRunResponse> EnfileirarAsync(string chatId, params string[] toolIds) =>
+        EnfileirarModeloAsync(chatId, "fake:1", requestParams: null, toolIds: toolIds);
+
+    private async Task<ChatRunResponse> EnfileirarModeloAsync(
+        string chatId, string model,
+        IReadOnlyDictionary<string, object>? requestParams = null,
+        params string[] toolIds)
+    {
+        var response = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chatId}/messages",
+            new EnqueueChatRunRequest("implemente tudo", model,
+                ToolIds: toolIds, Params: requestParams));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
+    }
+
+    private string WorkspaceRootPath() =>
+        Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
+            "..", "src", "OpenWebUI.Api", "data", "workspaces", _userId);
+
+    private async Task<string> SeedCustomSchemaToolAsync(string path = "/tool-hit")
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var tool = new Tool
+        {
+            UserId = _userId,
+            Name = "schema custom",
+            SpecJson = """{"type":"function","function":{"name":"schema_custom","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}""",
+            Url = $"{_mockBase}{path}",
+            Enabled = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.Tools.Add(tool);
+        await db.SaveChangesAsync();
+        return tool.Id;
     }
 
     /// <summary>Aguarda a run e toda a prole encadeada chegarem a estado terminal.</summary>
@@ -329,6 +578,1041 @@ public class AgentLoopAutoChainTests
         return null!;
     }
 
+
+
+
+    // Covers SPEC-20261225-run-structured-output RF-003/RF-004/RF-006/AC-03:
+    // JSON final válido emite evento estruturado durável/live antes do terminal.
+    [Test]
+    public async Task StructuredOutput_Valido_EmiteEventoAntesDoTerminal()
+    {
+        _emit = "structured_valid";
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(chat.Id, "strict");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id)
+            .OrderBy(e => e.Seq)
+            .Select(e => new { e.Seq, e.Type, e.PayloadJson })
+            .ToListAsync();
+        var structured = events.SingleOrDefault(e => e.Type == "structured_output");
+        Assert.That(structured, Is.Not.Null, "evento structured_output não encontrado");
+        var terminalSeq = events.Where(e => e.Type == RunEventWriter.Types.RunState
+                && e.PayloadJson.Contains("\"to\":\"completed\"", StringComparison.Ordinal))
+            .Select(e => (int?)e.Seq).FirstOrDefault();
+        bool valid;
+        bool corrected;
+        string? summary;
+        string? providerMode;
+        using (var payload = JsonDocument.Parse(structured!.PayloadJson))
+        {
+            valid = payload.RootElement.GetProperty("valid").GetBoolean();
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            summary = payload.RootElement.GetProperty("output")
+                .GetProperty("summary").GetString();
+            providerMode = payload.RootElement.GetProperty("providerMode").GetString();
+        }
+        var polling = await _client.GetFromJsonAsync<RunEventsResponse>(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events");
+        Assert.Multiple(() =>
+        {
+            Assert.That(valid, Is.True);
+            Assert.That(corrected, Is.False);
+            Assert.That(summary, Is.EqualTo("valido"));
+            Assert.That(providerMode, Is.EqualTo("local_fallback"));
+            Assert.That(terminalSeq, Is.Not.Null);
+            Assert.That(structured.Seq, Is.LessThan(terminalSeq!.Value));
+            Assert.That(events.Where(e => e.Type == RunEventWriter.Types.Snapshot)
+                .Select(e => e.PayloadJson),
+                Has.Some.Contains("Structured output contract"));
+            Assert.That(events.Where(e => e.Type == RunEventWriter.Types.Snapshot)
+                .Select(e => e.PayloadJson),
+                Has.Some.Contains("structured-contract-e2e"));
+            Assert.That(polling!.Events.Select(e => e.Payload),
+                Has.Some.Contains("event: structured_output"));
+            Assert.That(_bodies, Has.Some.Contains("Structured output contract"));
+            Assert.That(_bodies, Has.Some.Contains("structured-contract-e2e"));
+        });
+    }
+
+    // Covers SPEC-20261225-structured-output-negotiation RF-004/RF-006/AC:
+    // modelo Ollama com capacidade de catálogo recebe format schema e a
+    // telemetria identifica modo nativo sem vazar schema/output.
+    [Test]
+    public async Task StructuredOutput_OllamaNativo_EmiteFormatSchemaEMetadataHonesta()
+    {
+        _emit = "structured_valid";
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredModelAsync(
+            chat.Id, "strict", "qwen3:1");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var structured = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output");
+        string? providerMode;
+        string? validationMode;
+        string? negotiationReason;
+        string? capabilitySource;
+        using (var payload = JsonDocument.Parse(structured.PayloadJson))
+        {
+            providerMode = payload.RootElement.GetProperty("providerMode").GetString();
+            validationMode = payload.RootElement.GetProperty("validationMode").GetString();
+            negotiationReason = payload.RootElement.GetProperty("negotiationReason").GetString();
+            capabilitySource = payload.RootElement.GetProperty("capabilitySource").GetString();
+        }
+        var runBodies = _bodies.Where(b => b.Contains(
+            "structured-contract-e2e", StringComparison.Ordinal)).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(runBodies, Is.Not.Empty);
+            Assert.That(runBodies[0], Does.Contain("\"format\":{\"type\":\"object\""));
+            Assert.That(providerMode, Is.EqualTo("provider_native_json_schema"));
+            Assert.That(validationMode, Is.EqualTo("local"));
+            Assert.That(negotiationReason, Is.EqualTo("compatible"));
+            Assert.That(capabilitySource, Is.EqualTo("catalog"));
+            Assert.That(negotiationReason, Does.Not.Contain("summary"));
+            Assert.That(capabilitySource, Does.Not.Contain("summary"));
+        });
+    }
+
+    // Covers SPEC-20261225-structured-output-negotiation RF-003/RF-006/AC:
+    // override object-only é enforcement fraco documentado e metadata honesta.
+    [Test]
+    public async Task StructuredOutput_OllamaObjectMode_EmiteFormatJsonEMetadataHonesta()
+    {
+        _emit = "structured_valid";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+                new Dictionary<string, JsonElement>
+                {
+                    ["ollama:qwen3-object:1"] = JsonSerializer.SerializeToElement(
+                        new { structuredOutput = "provider-native-json-object" }),
+                });
+        }
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredModelAsync(
+            chat.Id, "strict", "qwen3-object:1", "structured-contract-object-mode");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var dbScope = _factory.Services.CreateScope();
+        var db = dbScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var structured = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output");
+        string? providerMode;
+        string? capabilitySource;
+        using (var payload = JsonDocument.Parse(structured.PayloadJson))
+        {
+            providerMode = payload.RootElement.GetProperty("providerMode").GetString();
+            capabilitySource = payload.RootElement.GetProperty("capabilitySource").GetString();
+        }
+        var runBodies = _bodies.Where(b => b.Contains(
+            "structured-contract-object-mode", StringComparison.Ordinal)).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(runBodies, Is.Not.Empty);
+            Assert.That(runBodies[0], Does.Contain("\"format\":\"json\""));
+            Assert.That(providerMode, Is.EqualTo("provider_native_json_object"));
+            Assert.That(capabilitySource, Is.EqualTo("override"));
+        });
+    }
+
+    // Covers SPEC-20261225-structured-output-negotiation RF-006/AC: correção
+    // strict preserva os campos internos e reaplica enforcement nativo.
+    [Test]
+    public async Task StructuredOutput_CorrecaoOllamaNativa_PreservaFormatSchema()
+    {
+        _emit = "plain_invalid";
+        _structuredCorrectionValid = true;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        await EnfileirarStructuredModelAsync(
+            chat.Id, "strict", "qwen3:1", "structured-contract-native-correction");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var correctionBodies = _bodies.Where(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-native-correction", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionBodies, Has.Length.EqualTo(1));
+            Assert.That(correctionBodies[0], Does.Contain("\"format\":{\"type\":\"object\""));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-005/AC-04/AC-07: strict
+    // inválido faz uma correção sem tools e o JSON corrigido vira final.
+    [Test]
+    public async Task StructuredOutput_StrictInvalido_CorrigeUmaVezSemTools()
+    {
+        _emit = "file_read";
+        _structuredCorrectionValid = true;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(
+            chat.Id, "strict", "structured-contract-strict-tool", "builtin:file_read");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var correctionBodies = _bodies.Where(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-strict-tool", StringComparison.Ordinal))
+            .ToArray();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var finished = await db.ChatRuns.AsNoTracking().SingleAsync(r => r.Id == run.Id);
+        var structured = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output");
+        var toolResults = await db.ChatRunEvents.AsNoTracking()
+            .CountAsync(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.ToolResult);
+        bool corrected;
+        string? summary;
+        using (var payload = JsonDocument.Parse(structured.PayloadJson))
+        {
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            summary = payload.RootElement.GetProperty("output")
+                .GetProperty("summary").GetString();
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionBodies, Has.Length.EqualTo(1));
+            Assert.That(correctionBodies[0], Does.Not.Contain("\"tools\""));
+            Assert.That(toolResults, Is.EqualTo(1));
+            Assert.That(corrected, Is.True);
+            Assert.That(summary, Is.EqualTo("corrigido"));
+            Assert.That(finished.PartialContent, Does.Contain("corrigido"));
+            Assert.That(finished.PartialContent, Does.Not.Contain("resposta final"));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-005/AC-05: falha persistente
+    // não vira structured_output nem falha a run.
+    [Test]
+    public async Task StructuredOutput_StrictInvalidoPersistente_EmiteErroSemFalharRun()
+    {
+        _emit = "plain_invalid";
+        _structuredCorrectionValid = false;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(
+            chat.Id, "strict", "structured-contract-persistent");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var finished = await db.ChatRuns.AsNoTracking().SingleAsync(r => r.Id == run.Id);
+        var error = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output_error");
+        var correctionCount = _bodies.Count(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-persistent", StringComparison.Ordinal));
+        bool valid;
+        bool corrected;
+        bool hasOutput;
+        string? errorCode;
+        using (var payload = JsonDocument.Parse(error.PayloadJson))
+        {
+            valid = payload.RootElement.GetProperty("valid").GetBoolean();
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            hasOutput = payload.RootElement.TryGetProperty("output", out _);
+            errorCode = payload.RootElement.GetProperty("error").GetString();
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionCount, Is.EqualTo(1));
+            Assert.That(valid, Is.False);
+            Assert.That(corrected, Is.True);
+            Assert.That(hasOutput, Is.False);
+            Assert.That(errorCode, Is.EqualTo("structured_output_validation_failed"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("resposta final"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("implemente tudo"));
+            Assert.That(finished.Status, Is.EqualTo(ChatRunStatus.Completed));
+        });
+    }
+
+
+    // Covers SPEC-20261225-run-structured-output AC-01/RF-001: sem schema o
+    // caminho legado não ganha contrato oculto nem eventos estruturados.
+    [Test]
+    public async Task StructuredOutput_SemSchema_MantemCaminhoLegado()
+    {
+        _emit = "plain_invalid";
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        const string userMarker = "implemente sem schema structured-test";
+        var response = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(userMarker, "fake:1"));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        var run = (await response.Content.ReadFromJsonAsync<ChatRunResponse>())!;
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        var final = runs.Single(r => r.Id == run.Id);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id)
+            .ToListAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(final.Status, Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(events.Any(e => e.Type is
+                "structured_output" or "structured_output_error"), Is.False);
+            Assert.That(events.Where(e => e.Type == RunEventWriter.Types.Snapshot)
+                .Select(e => e.PayloadJson),
+                Has.None.Contains("Structured output contract"));
+            Assert.That(_bodies.Where(b => b.Contains(userMarker, StringComparison.Ordinal)),
+                Is.Not.Empty);
+            Assert.That(_bodies.Where(b => b.Contains(userMarker, StringComparison.Ordinal)),
+                Has.None.Contains("Structured output contract"));
+        });
+    }
+
+    // Covers SPEC-20261225-run-structured-output RF-004/AC-06: permissive
+    // inválido não gasta correção e devolve prosa best-effort + diagnóstico.
+    [Test]
+    public async Task StructuredOutput_PermissiveInvalido_NaoCorrigeEEmiteDiagnostico()
+    {
+        _emit = "plain_invalid";
+        _structuredCorrectionValid = true;
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        var run = await EnfileirarStructuredAsync(
+            chat.Id, "permissive", "structured-contract-permissive");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var finished = await db.ChatRuns.AsNoTracking().SingleAsync(r => r.Id == run.Id);
+        var error = await db.ChatRunEvents.AsNoTracking()
+            .SingleAsync(e => e.RunId == run.Id && e.Type == "structured_output_error");
+        var correctionCount = _bodies.Count(b => b.Contains(
+                "previous final answer did not satisfy", StringComparison.Ordinal)
+            && b.Contains("structured-contract-permissive", StringComparison.Ordinal));
+        bool corrected;
+        string? validationError;
+        using (var payload = JsonDocument.Parse(error.PayloadJson))
+        {
+            corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
+            validationError = payload.RootElement.GetProperty("validationError").GetString();
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(correctionCount, Is.Zero);
+            Assert.That(corrected, Is.False);
+            Assert.That(validationError, Does.Contain("JSON"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("resposta final"));
+            Assert.That(error.PayloadJson, Does.Not.Contain("implemente tudo"));
+            Assert.That(finished.Status, Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(finished.PartialContent, Does.Contain("resposta final"));
+        });
+    }
+
+    // Covers SPEC-20261225-context-window-coordinator RF-005/AC-07/AC-10:
+    // evento durável de spawn carrega plano/causas numéricas sem conteúdo.
+    [Test]
+    public async Task SpawnEvent_ComCoordenador_TelemetriaNumericaSemConteudo()
+    {
+        _emit = "file_read";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        using var scope = _factory.Services.CreateScope();
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        await config.SetAsync("context_window:fake:spawn:tokens", 64_000L);
+        await config.SetAsync("context_window:safety_margin_percent", 0);
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var response = await _client.PostAsJsonAsync(
+                $"/api/v1/chats/{chat.Id}/messages",
+                new EnqueueChatRunRequest(
+                    "SENSITIVE-SPAWN-" + new string('x', 160_000),
+                    "fake:spawn", ToolIds: ["builtin:file_read"]));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+                await response.Content.ReadAsStringAsync());
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var payloads = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.Type == RunEventWriter.Types.Note)
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
+            string? payloadJson = null;
+            foreach (var candidate in payloads)
+            {
+                using var probe = JsonDocument.Parse(candidate);
+                if (probe.RootElement.TryGetProperty("status", out var st)
+                    && st.GetString() == "compaction_spawned")
+                {
+                    payloadJson = candidate;
+                    break;
+                }
+            }
+            Assert.That(payloadJson, Is.Not.Null, "evento compaction_spawned não encontrado");
+            int effectiveBudget;
+            int contextWindow;
+            bool modelWindowKnown;
+            string?[] causes;
+            using (var payload = JsonDocument.Parse(payloadJson!))
+            {
+                var root = payload.RootElement;
+                effectiveBudget = root.GetProperty("effectiveHistoryBudgetTokens").GetInt32();
+                contextWindow = root.GetProperty("contextWindowTokens").GetInt32();
+                modelWindowKnown = root.GetProperty("modelWindowKnown").GetBoolean();
+                causes = root.GetProperty("pressureCauses").EnumerateArray()
+                    .Select(e => e.GetString()).ToArray();
+            }
+            Assert.Multiple(() =>
+            {
+                Assert.That(effectiveBudget, Is.EqualTo(47_616));
+                Assert.That(contextWindow, Is.EqualTo(64_000));
+                Assert.That(modelWindowKnown, Is.True);
+                Assert.That(causes, Does.Contain("history"));
+                Assert.That(payloadJson, Does.Not.Contain("SENSITIVE-SPAWN"));
+            });
+        }
+        finally
+        {
+            await config.SetAsync("context_window:safety_margin_percent", 8);
+        }
+    }
+
+    // Covers SPEC-20261225-context-window-coordinator RF-006/AC-05:
+    // run composta chain:a,b usa o modelo ativo na nota <context_usage>,
+    // não a referência composta persistida em run.Model.
+    [Test]
+    public async Task ContextUsage_Chain_UsaModeloAtivoNaJanela()
+    {
+        _emit = "file_read";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync("context_window:fake:window:tokens", 64_000L);
+            // O max_tokens=inteiro da janela é proposital para forçar o
+            // mínimo da nota; o enforcement do system prompt é desligado
+            // para isolar este teste do contrato fail-closed.
+            await config.SetAsync("prompt_budget:enabled", false);
+        }
+        var chat = await CriarChatBuildSemRepoAsync();
+
+        await EnfileirarModeloAsync(
+            chat.Id, "chain:fake:window,fake:window",
+            new Dictionary<string, object> { ["max_tokens"] = 64_000 },
+            "builtin:file_read");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var body = _bodies.FirstOrDefault(b =>
+            b.Contains("\"model\":\"fake:window\"", StringComparison.Ordinal)
+            && b.Contains("context_usage", StringComparison.Ordinal));
+        Assert.That(body, Is.Not.Null, "request ao provider com context_usage não observada");
+        Assert.That(body, Does.Contain("of 1k tokens used"));
+    }
+
+    [Test]
+    public async Task Envelope_TodoWrite_AdicionaRuntimeSemPerderTasks()
+    {
+        // Covers RF-001/RF-002/RF-003/AC-01: resultado builtin preserva
+        // tasks e ganha runtime correlacionado ao callId da tool_call.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .FirstAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var payload = payloadDoc.RootElement;
+        var result = payload.GetProperty("result");
+        var runtime = result.GetProperty("runtime");
+        var output = payload.GetProperty("output").GetString()!;
+        var outputInfo = runtime.GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("callId").GetString(), Is.EqualTo("call-todo"));
+            Assert.That(result.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(runtime.GetProperty("schemaVersion").GetInt32(), Is.EqualTo(1));
+            Assert.That(runtime.GetProperty("invocationId").GetString(),
+                Does.Match("^inv-[0-9a-f]{32}$"));
+            Assert.That(runtime.GetProperty("providerCallId").GetString(), Is.EqualTo("call-todo"));
+            Assert.That(runtime.GetProperty("tool").GetString(), Is.EqualTo("builtin:todo_write"));
+            Assert.That(runtime.GetProperty("status").GetString(), Is.EqualTo("success"));
+            Assert.That(runtime.GetProperty("wallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(outputInfo.GetProperty("chars").GetInt32(), Is.EqualTo(output.Length));
+            Assert.That(outputInfo.GetProperty("bytes").GetInt32(),
+                Is.EqualTo(Encoding.UTF8.GetByteCount(output)));
+            Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
+        });
+    }
+
+    // Covers SPEC-20261225-prompt-manifest-telemetry AC-04 e wiring durável:
+    // uma run real grava manifesto estrutural e cache unknown do provider mock.
+    [Test]
+    public async Task PromptManifestTelemetry_RunBasica_EventosDuraveisSemConteudo()
+    {
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var manifestJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.PromptManifest)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+        var cachePayloads = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.PromptCacheTelemetry)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .ToListAsync();
+
+        using var manifestDoc = JsonDocument.Parse(manifestJson);
+        var manifest = manifestDoc.RootElement;
+        var manifestVersion = manifest.GetProperty("version").GetInt32();
+        var budgetStatus = manifest.GetProperty("budget")
+            .GetProperty("status").GetString();
+        var tokenEstimator = manifest.GetProperty("system")
+            .GetProperty("tokenEstimator").GetString();
+        var sectionCount = manifest.GetProperty("sections").GetArrayLength();
+        Assert.Multiple(() =>
+        {
+            Assert.That(manifestVersion, Is.EqualTo(2));
+            Assert.That(budgetStatus, Is.EqualTo("ok"));
+            Assert.That(tokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
+            Assert.That(sectionCount, Is.GreaterThan(0));
+            Assert.That(cachePayloads, Is.Not.Empty);
+            Assert.That(manifestJson, Does.Not.Contain("implemente tudo"));
+        });
+        foreach (var cacheJson in cachePayloads)
+        {
+            using var cacheDoc = JsonDocument.Parse(cacheJson);
+            var cache = cacheDoc.RootElement;
+            var outcome = cache.GetProperty("outcome").GetString();
+            var cacheReadKind = cache.GetProperty("cacheReadInputTokens").ValueKind;
+            var cacheWriteKind = cache.GetProperty("cacheCreationInputTokens").ValueKind;
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome, Is.EqualTo("unknown"));
+                Assert.That(cacheReadKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
+            });
+        }
+    }
+
+    [Test]
+    public async Task Envelope_ToolHttpGrande_RegistraRecoveryCentralSemCopiarConteudo()
+    {
+        // Covers RF-004/RF-005/RF-007/AC-05/AC-09 e a recovery central:
+        // HTTP acima do budget central reporta truncamento conhecido,
+        // originalChars e handle opaco sem copiar output no metadata.
+        _emit = "schema_valid_custom_big";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+        var toolId = await SeedCustomSchemaToolAsync("/tool-hit-big");
+
+        var run = await EnfileirarAsync(chat.Id, toolId);
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var payload = payloadDoc.RootElement;
+        var output = payload.GetProperty("output").GetString()!;
+        var result = payload.GetProperty("result");
+        var outputInfo = result.GetProperty("runtime").GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.StartWith("xxxx"));
+            Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("originalChars").GetInt32(),
+                Is.EqualTo(LargeHttpOutputChars));
+            Assert.That(outputInfo.GetProperty("outputHandle").GetString(),
+                Does.Match("^tool-output://[0-9a-f]{32}$"));
+            Assert.That(output, Does.Contain("output completo: tool-output://"));
+            Assert.That(outputInfo.GetProperty("chars").GetInt32(), Is.EqualTo(output.Length));
+            Assert.That(result.GetRawText(), Does.Not.Contain("xxxx"));
+            Assert.That(result.GetRawText(), Does.Not.Contain("grande"));
+        });
+    }
+
+    [Test]
+    public async Task Envelope_FlagDesligada_PreservaFormatoLegado()
+    {
+        // Covers RF-006/AC-07: rollback por usuário remove apenas o envelope
+        // aditivo; campos legados continuam disponíveis.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+        using (var configScope = _factory.Services.CreateScope())
+        {
+            var config = configScope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync($"u:{_userId}:agentRuntime.unifiedEnvelope", false, default);
+        }
+
+        try
+        {
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+            Assert.That(runs.Single(r => r.Id == run.Id).Status,
+                Is.EqualTo(ChatRunStatus.Completed));
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var payloadJson = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+                .OrderBy(e => e.Seq)
+                .Select(e => e.PayloadJson)
+                .FirstAsync();
+            using var payloadDoc = JsonDocument.Parse(payloadJson);
+            var result = payloadDoc.RootElement.GetProperty("result");
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
+                Assert.That(result.TryGetProperty("runtime", out _), Is.False);
+            });
+        }
+        finally
+        {
+            using var configScope = _factory.Services.CreateScope();
+            var config = configScope.ServiceProvider.GetRequiredService<ConfigService>();
+            await config.SetAsync($"u:{_userId}:agentRuntime.unifiedEnvelope", true, default);
+        }
+    }
+
+    [Test]
+    public async Task Envelope_WallTime_NaoIncluiEsperaDeAprovacao()
+    {
+        // Covers RF-003/AC-04: o cronômetro sequencial começa depois do
+        // gate; uma espera longa de aprovação não entra em wallTimeMs.
+        _emit = "schema_double_encoded_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync("approve-mutations");
+        var approvals = _factory.Services.GetRequiredService<Runs.ChatRunApprovals>();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        var limite = DateTime.UtcNow.AddSeconds(15);
+        while (!approvals.PendingChatIds().Contains(chat.Id))
+        {
+            Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                "file_write mutável deve aguardar aprovação em approve-mutations.");
+            await Task.Delay(150);
+        }
+        await Task.Delay(2200);
+        var decision = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-schema-encoded",
+            new RunApprovalDecisionRequest("approve", Remember: false));
+        Assert.That(decision.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await decision.Content.ReadAsStringAsync());
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .FirstAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var wallTime = payloadDoc.RootElement
+            .GetProperty("result").GetProperty("runtime")
+            .GetProperty("wallTimeMs").GetInt64();
+        Assert.That(wallTime, Is.LessThan(2000),
+            "o elapsed do resultado não pode incluir a espera de aprovação.");
+    }
+
+    [Test]
+    public async Task DeferredBlindCall_CarregaSchemaEReexecutaNaReemissao()
+    {
+        // Covers RF-001/RF-002/AC-01/AC-05: blind call em tool deferida não
+        // executa; carrega schema, emite retry estruturado e a reemissão
+        // passa pelo fluxo normal.
+        _emit = "deferred_reissue";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_list");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events.Count, Is.GreaterThanOrEqualTo(2),
+            "primeira observação de schema-load + resultado da chamada reemitida");
+        using var firstDoc = JsonDocument.Parse(events[0].PayloadJson);
+        var first = firstDoc.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.GetProperty("output").GetString(),
+                Does.Contain("foi carregada"));
+            Assert.That(first.TryGetProperty("result", out var result), Is.True);
+            Assert.That(result.GetProperty("retryToolCall").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("schemaLoaded").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("reason").GetString(),
+                Is.EqualTo("deferred_tool_schema_loaded"));
+            Assert.That(events[0].PayloadJson, Does.Not.Contain("\"arguments\""));
+        });
+    }
+
+    [Test]
+    public async Task DeferredBlindCall_JsonMalformado_NaoCarregaNemExecuta()
+    {
+        // Covers RF-004/AC-04: malformed JSON continua fail-closed no
+        // interceptor existente, sem promover schema nem executar a tool.
+        _emit = "deferred_malformed";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_list");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events, Has.Count.EqualTo(1));
+        using var payloadDoc = JsonDocument.Parse(events[0].PayloadJson);
+        var payload = payloadDoc.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("output").GetString(),
+                Does.Contain("arguments JSON inválidos"));
+            var result = payload.GetProperty("result");
+            Assert.That(result.TryGetProperty("retryToolCall", out _), Is.False,
+                "malformed JSON não pode promover schema nem reemissão.");
+            Assert.That(result.GetProperty("runtime").GetProperty("status").GetString(),
+                Is.EqualTo("denied"));
+        });
+    }
+
+    [Test]
+    public async Task DeferredBlindCall_ArgumentsViolamSchema_NaoExecuta()
+    {
+        // Covers RF-003/AC-03: arguments sintaticamente válidos mas inválidos
+        // para o schema retornam validationError sem executar a tool.
+        _emit = "deferred_invalid_args";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:lsp_rename");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events, Has.Count.EqualTo(1));
+        using var payloadDoc = JsonDocument.Parse(events[0].PayloadJson);
+        var payload = payloadDoc.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("output").GetString(),
+                Does.Contain("arguments inválidos"));
+            var result = payload.GetProperty("result");
+            Assert.That(result.GetProperty("retryToolCall").GetBoolean(), Is.False);
+            Assert.That(result.GetProperty("schemaLoaded").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("reason").GetString(),
+                Is.EqualTo("deferred_tool_arguments_invalid"));
+        });
+    }
+
+    [Test]
+    public async Task DeferredReemitida_ArgumentsViolamSchema_NaoExecuta()
+    {
+        // Covers RF-005/AC-05: a primeira blind call carrega o schema; a
+        // reemissão inválida passa pela validação central e não executa.
+        _emit = "deferred_reissue_invalid";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_list");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events, Has.Count.EqualTo(2));
+        using var firstDoc = JsonDocument.Parse(events[0].PayloadJson);
+        using var secondDoc = JsonDocument.Parse(events[1].PayloadJson);
+        var firstResult = firstDoc.RootElement.GetProperty("result");
+        var second = secondDoc.RootElement;
+        var secondResult = second.GetProperty("result");
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResult.GetProperty("reason").GetString(),
+                Is.EqualTo("deferred_tool_schema_loaded"));
+            Assert.That(second.GetProperty("output").GetString(),
+                Does.Contain("não foi executada"));
+            Assert.That(secondResult.GetProperty("validationError").GetBoolean(), Is.True);
+            Assert.That(secondResult.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(secondResult.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+            // O envelope runtime carrega identificadores hex aleatórios
+            // seguros; a proibição é vazar raw arguments nos campos semânticos.
+            var payloadSemRuntime = JsonNode.Parse(events[1].PayloadJson)!;
+            payloadSemRuntime["result"]!.AsObject().Remove("runtime");
+            Assert.That(payloadSemRuntime.ToJsonString(), Does.Not.Contain("42"));
+        });
+    }
+
+    [Test]
+    public async Task SchemaValidation_ShellInvalido_NaoExecutaNemPedeAprovacao()
+    {
+        // Covers RF-001/RF-003/RF-004/AC-01: background string viola o schema
+        // boolean; a chamada mutável não pode executar nem virar approval.
+        _emit = "schema_invalid_shell";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync("approve-mutations");
+        var target = Path.Join(WorkspaceRootPath(), "schema-invalid.txt");
+        if (File.Exists(target))
+        {
+            File.Delete(target);
+        }
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:shell_exec");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+        Assert.That(File.Exists(target), Is.False,
+            "schema inválido não pode alcançar o processo/shell");
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(events, Has.Count.EqualTo(1));
+        using var payloadDoc = JsonDocument.Parse(events[0].PayloadJson);
+        var payload = payloadDoc.RootElement;
+        var result = payload.GetProperty("result");
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("output").GetString(),
+                Does.Contain("não foi executada"));
+            Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+            Assert.That(events[0].PayloadJson, Does.Not.Contain("printf"));
+            Assert.That(events[0].PayloadJson, Does.Not.Contain("schema-invalid.txt"));
+        });
+    }
+
+    [Test]
+    public async Task SchemaValidation_BuiltinDoubleEncodedValido_ExecutaComoAntes()
+    {
+        // Covers RF-002/AC-03: a validação usa a mesma normalização bounded
+        // da execução para arguments builtin double-encoded.
+        _emit = "schema_double_encoded_write";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+        var target = Path.Join(WorkspaceRootPath(), "double-encoded-valid.txt");
+        if (File.Exists(target))
+        {
+            File.Delete(target);
+        }
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+        Assert.That(File.Exists(target), Is.True);
+        Assert.That(await File.ReadAllTextAsync(target), Is.EqualTo("ok"));
+    }
+
+    [Test]
+    public async Task SchemaValidation_ToolHttpInvalida_NaoDespachaTransporte()
+    {
+        // Covers RF-001/RF-004/AC-04: schema de tool HTTP customizada é
+        // enforced antes de qualquer dispatch de rede.
+        _emit = "schema_invalid_custom";
+        Interlocked.Exchange(ref _customToolHits, 0);
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var toolId = await SeedCustomSchemaToolAsync();
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, toolId);
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+        Assert.That(_customToolHits, Is.EqualTo(0),
+            "schema inválido não pode chegar ao endpoint HTTP da tool");
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payloadJson = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .Select(e => e.PayloadJson)
+            .SingleAsync();
+        using var payloadDoc = JsonDocument.Parse(payloadJson);
+        var result = payloadDoc.RootElement.GetProperty("result");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("retryable").GetBoolean(), Is.True);
+            Assert.That(result.GetProperty("reason").GetString(),
+                Is.EqualTo("tool_arguments_invalid"));
+        });
+    }
+
+    [Test]
+    public async Task OutputTruncation_ExecutorGravaEventosDuraveisSemConteudo()
+    {
+        // Covers RF-002/AC executor: continuar/exaurir vira evento durável
+        // tipado com metadata e sem copiar o texto truncado.
+        _emit = "length_burst";
+        _lengthResponsesLeft = 4;
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_read");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Failed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var events = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && (e.Type == RunEventWriter.Types.OutputTruncationContinued
+                    || e.Type == RunEventWriter.Types.OutputTruncationExhausted))
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        string[] expectedTypes =
+        [
+            RunEventWriter.Types.OutputTruncationContinued,
+            RunEventWriter.Types.OutputTruncationContinued,
+            RunEventWriter.Types.OutputTruncationContinued,
+            RunEventWriter.Types.OutputTruncationExhausted,
+        ];
+        Assert.That(events.Select(e => e.Type).ToList(), Is.EqualTo(expectedTypes));
+        using var firstPayload = JsonDocument.Parse(events[0].PayloadJson);
+        using var exhaustedPayload = JsonDocument.Parse(events[3].PayloadJson);
+        var first = firstPayload.RootElement;
+        var exhausted = exhaustedPayload.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.GetProperty("round").GetInt32(), Is.EqualTo(1));
+            Assert.That(first.GetProperty("continuation").GetInt32(), Is.EqualTo(1));
+            Assert.That(first.GetProperty("maxContinuations").GetInt32(), Is.EqualTo(3));
+            Assert.That(first.GetProperty("finishReason").GetString(), Is.EqualTo("length"));
+            Assert.That(first.GetProperty("contentChars").GetInt32(), Is.EqualTo(14));
+            Assert.That(exhausted.GetProperty("round").GetInt32(), Is.EqualTo(4));
+            Assert.That(exhausted.GetProperty("continuation").GetInt32(), Is.EqualTo(3));
+            Assert.That(events.Select(e => e.PayloadJson),
+                Has.None.Contains("parte truncada"));
+        });
+    }
+
+    [Test]
+    public async Task OutputTruncatedToolCall_ExecutorVetaSemVazarArgsECompleta()
+    {
+        // Covers RF-001/RF-003 integração: finish=length com arguments
+        // parciais chega ao interceptor, vira veto corretivo durável e a run
+        // continua sem executar a escrita potencialmente incompleta.
+        _emit = "length_tool_truncated";
+        await SetAgentLoopAsync(maxRounds: null, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
+        Assert.That(runs.Single(r => r.Id == run.Id).Status,
+            Is.EqualTo(ChatRunStatus.Completed));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var vetoes = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.InterceptorVeto)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+
+        Assert.That(vetoes, Has.Count.EqualTo(1));
+        using var payloadDoc = JsonDocument.Parse(vetoes[0].PayloadJson);
+        var reason = payloadDoc.RootElement.GetProperty("reason").GetString();
+        var results = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id
+                && e.Type == RunEventWriter.Types.ToolResult)
+            .OrderBy(e => e.Seq)
+            .ToListAsync();
+        Assert.That(results, Has.Count.EqualTo(1));
+        using var resultDoc = JsonDocument.Parse(results[0].PayloadJson);
+        var error = resultDoc.RootElement.GetProperty("result")
+            .GetProperty("runtime").GetProperty("error");
+        Assert.Multiple(() =>
+        {
+            Assert.That(reason, Does.Contain("output_truncated_tool_call"));
+            Assert.That(reason, Does.Not.Contain("abc"));
+            Assert.That(reason, Does.Not.Contain("a.txt"));
+            Assert.That(vetoes[0].PayloadJson, Does.Not.Contain("\"content\":\"abc"));
+            // Covers RF-002/AC-02: veto de interceptor ganha código seguro.
+            Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
+                Is.EquivalentTo(["code", "retryable"]));
+            Assert.That(error.GetProperty("code").GetString(),
+                Is.EqualTo("interceptor_denied"));
+            Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
+        });
+    }
+
     // ---- RF-002: chain dispara, herda e é limitada por maxAutoChain ----
 
     [Test]
@@ -336,7 +1620,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 2);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 3);
@@ -371,7 +1655,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 3);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:todo_write");
         await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -418,7 +1702,7 @@ public class AgentLoopAutoChainTests
         // autônomo do SPEC RF-002).
         _emit = "file_read";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 1);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:file_read");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 2);
@@ -489,7 +1773,7 @@ public class AgentLoopAutoChainTests
         _emit = "todo_then_read";
         _todoEmitsLeft = 1; // 1 todo pendente → ≤3 nudges → run termina
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         _firstDelayMs = 1500; // janela para inserir a steer antes da fronteira
         var run = await EnfileirarAsync(chat.Id, "builtin:todo_write", "builtin:file_read");
 
@@ -536,7 +1820,7 @@ public class AgentLoopAutoChainTests
         _emit = "todo_then_read";
         _todoEmitsLeft = 1; // pendências → nudges → várias fronteiras
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -573,7 +1857,7 @@ public class AgentLoopAutoChainTests
             await config.SetAsync("compaction:tail_messages", 0, default);
             await config.SetAsync("compaction:tail_chars", 0, default);
         }
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         // O histórico persistido precisa de ≥2 mensagens para o SplitIndex
         // cortar — semeia uma 2ª mensagem user ANTES da run (sem corrida).
@@ -618,7 +1902,7 @@ public class AgentLoopAutoChainTests
         // maxRounds=1 → round único já é lastStep (tools removidas) →
         // HitStepCap com PendingTodos=-1 e ToolMessages vazio.
         await SetAgentLoopAsync(maxRounds: 1, autoChain: true, maxAutoChain: 3);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:file_read");
         await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -639,7 +1923,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 1);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:todo_write");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 2);
@@ -664,7 +1948,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "todo_write";
         await SetAgentLoopAsync(maxRounds: 2, autoChain: true, maxAutoChain: 1);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         // Delay one-shot no 1º /api/chat: abre janela para gravar a chave
         // agent.steps ANTES de a run completar — a cópia p/ a filha ocorre
@@ -716,7 +2000,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "ask_senha";
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         var approvals = _factory.Services.GetRequiredService<OpenWebUI.Api.Runs.ChatRunApprovals>();
 
         var run = await EnfileirarAsync(chat.Id, "builtin:ask_user");
@@ -747,7 +2031,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "ask_plain";
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
 
         await EnfileirarAsync(chat.Id, "builtin:ask_user");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -891,7 +2175,7 @@ public class AgentLoopAutoChainTests
     {
         _emit = "goal_flow";
         await SetAgentLoopAsync(null, null, null);
-        var chat = await CriarChatBuildAsync("always-allow");
+        var chat = await CriarChatBuildAsync();
         var run = await EnfileirarAsync(chat.Id, "builtin:goal");
 
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
@@ -1054,5 +2338,252 @@ public class AgentLoopAutoChainTests
                     { ["todo_write"] = null },
                 CancellationToken.None);
         }
+    }
+
+    [Test]
+    public async Task HookPreToolUse_BloqueiaCall_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-002/AC-01: hook PreToolUse com block vira código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildSemRepoAsync();
+        var workdir = await WorkdirDoChatAsync(chat.Id);
+        var hookDir = Path.Combine(workdir, ".openwebui");
+        var hookFile = Path.Combine(hookDir, "hooks.json");
+        Directory.CreateDirectory(hookDir);
+        await File.WriteAllTextAsync(hookFile,
+            "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"todo_write\",\"hooks\":[{\"type\":\"command\",\"command\":\"printf hook-block >&2; exit 2\",\"timeout\":5}]}]}}");
+        string? hash = null;
+        try
+        {
+            var hooksResponse = await _client.GetAsync(
+                $"/api/v1/workspace/repo/hooks?chatId={Uri.EscapeDataString(chat.Id)}");
+            var hooksBody = await hooksResponse.Content.ReadAsStringAsync();
+            Assert.That(hooksResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                hooksBody);
+            using var hooksDoc = JsonDocument.Parse(hooksBody);
+            hash = hooksDoc.RootElement.EnumerateArray().Single()
+                .GetProperty("trustHash").GetString();
+            var trust = await _client.PostAsJsonAsync(
+                $"/api/v1/workspace/repo/hooks/trust?chatId={Uri.EscapeDataString(chat.Id)}",
+                new { hashes = new[] { hash } });
+            Assert.That(trust.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                await trust.Content.ReadAsStringAsync());
+
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "hook_denied");
+        }
+        finally
+        {
+            if (hash is not null)
+            {
+                await _client.DeleteAsync(
+                    $"/api/v1/workspace/repo/hooks/trust/{hash}?chatId={Uri.EscapeDataString(chat.Id)}");
+            }
+            if (File.Exists(hookFile))
+            {
+                File.Delete(hookFile);
+            }
+        }
+    }
+
+    [Test]
+    public async Task AdminPolicy_TodoWriteDeny_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-03: hard deny admin tem código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        string policyId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var policy = new AdminPolicyStatement
+            {
+                Action = PolicyService.ActionToolUse,
+                Resource = "builtin:todo_write",
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.AdminPolicyStatements.Add(policy);
+            await db.SaveChangesAsync();
+            policyId = policy.Id;
+        }
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "admin_policy_denied");
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var policy = await db.AdminPolicyStatements.FindAsync(policyId);
+            if (policy is not null)
+            {
+                db.AdminPolicyStatements.Remove(policy);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task PermissionRule_TodoWriteDeny_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-05: regra ordenada deny tem código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        string ruleId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = new UserPermissionRule
+            {
+                UserId = _userId,
+                Action = "todo_write",
+                Resource = "builtin:todo_write",
+                Effect = "deny",
+                Position = 1,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.UserPermissionRules.Add(rule);
+            await db.SaveChangesAsync();
+            ruleId = rule.Id;
+        }
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "permission_rule_denied");
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = await db.UserPermissionRules.FindAsync(ruleId);
+            if (rule is not null)
+            {
+                db.UserPermissionRules.Remove(rule);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task ExternalDirectory_Deny_ExpoeTaxonomiaSemVazarPath()
+    {
+        // Covers RF-003/AC-06: boundary externo deny tem código seguro sem path.
+        _emit = "file_write_external";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        string ruleId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = new UserPermissionRule
+            {
+                UserId = _userId,
+                Action = "external_directory",
+                Resource = "/tmp/owui-gate-external-denied.txt",
+                Effect = "deny",
+                Position = 1,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.UserPermissionRules.Add(rule);
+            await db.SaveChangesAsync();
+            ruleId = rule.Id;
+        }
+        try
+        {
+            var chat = await CriarChatBuildSemRepoAsync();
+            var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            var payload = await ToolResultPayloadAsync(run.Id);
+            AssertRuntimeError(payload, "external_directory_denied");
+            using var doc = JsonDocument.Parse(payload);
+            var error = doc.RootElement.GetProperty("result")
+                .GetProperty("runtime").GetProperty("error");
+            Assert.That(error.GetRawText(),
+                Does.Not.Contain("owui-gate-external-denied"));
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rule = await db.UserPermissionRules.FindAsync(ruleId);
+            if (rule is not null)
+            {
+                db.UserPermissionRules.Remove(rule);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task SavedApproval_Deny_ExpoeTaxonomiaNoEnvelope()
+    {
+        // Covers RF-003/AC-07: rejeição durável salva tem código seguro.
+        _emit = "todo_write";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildSemRepoAsync();
+        var workdir = await WorkdirDoChatAsync(chat.Id);
+        string approvalId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = new SavedApproval
+            {
+                UserId = _userId,
+                Workdir = workdir,
+                Tool = "builtin:todo_write",
+                ArgPattern = "*",
+                Decision = "deny",
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+            db.SavedApprovals.Add(saved);
+            await db.SaveChangesAsync();
+            approvalId = saved.Id;
+        }
+        try
+        {
+            var run = await EnfileirarAsync(chat.Id, "builtin:todo_write");
+            await AguardarRunsDoChatAsync(chat.Id, 1);
+
+            AssertRuntimeError(await ToolResultPayloadAsync(run.Id), "saved_approval_denied");
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = await db.SavedApprovals.FindAsync(approvalId);
+            if (saved is not null)
+            {
+                db.SavedApprovals.Remove(saved);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Test]
+    public async Task SmartJudge_Deny_ExpoeTaxonomiaSemVazarReason()
+    {
+        // Covers RF-001/AC-01: verdict smart deny vira código seguro.
+        _emit = "file_write_smart";
+        await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
+        var chat = await CriarChatBuildSemRepoAsync(preset: "smart");
+        var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
+        await AguardarRunsDoChatAsync(chat.Id, 1);
+
+        var payload = await ToolResultPayloadAsync(run.Id);
+        AssertRuntimeError(payload, "smart_permission_denied");
+        using var doc = JsonDocument.Parse(payload);
+        var error = doc.RootElement.GetProperty("result")
+            .GetProperty("runtime").GetProperty("error");
+        Assert.That(error.GetRawText(), Does.Not.Contain("perigoso"));
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using OpenWebUI.Application.Contracts;
 using OpenWebUI.Infrastructure.ChatTools;
 
 namespace OpenWebUI.Api.Runs;
@@ -20,18 +21,61 @@ public sealed class ChatRunApprovals
     /// <summary>Tempo máximo esperando uma decisão antes de negar.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
 
-    /// <summary>Resultado da espera: aprovado, ou negado com mensagem.</summary>
-    public sealed record ApprovalResult(bool Approved, string? Message);
+    private readonly TimeSpan _timeout;
+
+    /// <summary>Cria o registro com o timeout operacional padrão.</summary>
+    public ChatRunApprovals()
+    {
+        _timeout = Timeout;
+    }
+
+    /// <summary>Cria o registro com timeout curto para testes internos.</summary>
+    internal ChatRunApprovals(TimeSpan approvalTimeout)
+    {
+        _timeout = approvalTimeout;
+    }
+
+    /// <summary>Proveniência machine-readable de uma negação de approval.</summary>
+    public enum ApprovalDenialReason
+    {
+        /// <summary>Sem negação ou proveniência indisponível.</summary>
+        None = 0,
+
+        /// <summary>O dono rejeitou explicitamente a call ou uma irmã pendente.</summary>
+        Rejected = 1,
+
+        /// <summary>A espera expirou sem decisão do dono.</summary>
+        Timeout = 2,
+
+        /// <summary>A run/approval foi cancelada antes da decisão.</summary>
+        Cancelled = 3,
+
+        /// <summary>Já existia pendência para a mesma run/call.</summary>
+        Conflict = 4,
+    }
+
+    /// <summary>Resultado da espera: aprovado, ou negado com mensagem e proveniência.</summary>
+    public sealed record ApprovalResult(
+        bool Approved, string? Message,
+        ApprovalDenialReason DenialReason = ApprovalDenialReason.None);
 
     private sealed record Pending(
         string ChatId,
         string ToolName,
         string ArgPattern,
         bool CanRemember,
+        string Gate,
         TaskCompletionSource<ApprovalResult> Completion,
-        object? AskedPayload);
+        object? AskedPayload)
+    {
+        /// <summary>Pendência reconstruída de evento durável, ainda sem worker anexado.</summary>
+        public bool Rehydrated { get; set; }
+    }
 
     private readonly ConcurrentDictionary<string, Pending> _pending = new();
+    // runId → varredura durável já feita neste processo; polling frequente
+    // não deve reler todo o histórico de recovery a cada requisição.
+    private readonly ConcurrentDictionary<string, byte> _rehydrationScans = new();
     // chatId → toolName → padrões de args aprovados "sempre nesta sessão".
     private readonly ConcurrentDictionary<
         string, ConcurrentDictionary<string, ConcurrentDictionary<string, bool>>> _remembered =
@@ -62,13 +106,14 @@ public sealed class ChatRunApprovals
     /// <c>SavedApproval</c> durável quando o dono decide com "sempre"
     /// (SPEC-20261018-permissions-v2 RF-002).
     /// </summary>
-    public Task<(string ToolName, string ArgPattern, bool CanRemember)?> PendingInfoAsync(
+    public Task<(string ToolName, string ArgPattern, bool CanRemember, string Gate)?> PendingInfoAsync(
         string runId, string callId)
     {
-        (string ToolName, string ArgPattern, bool CanRemember)? result = null;
-        if (_pending.TryGetValue(Key(runId, callId), out var p))
+        (string ToolName, string ArgPattern, bool CanRemember, string Gate)? result = null;
+        if (_pending.TryGetValue(Key(runId, callId), out var p)
+            && !p.Completion.Task.IsCompleted)
         {
-            result = (p.ToolName, p.ArgPattern, p.CanRemember);
+            result = (p.ToolName, p.ArgPattern, p.CanRemember, p.Gate);
         }
         return Task.FromResult(result);
     }
@@ -81,7 +126,8 @@ public sealed class ChatRunApprovals
     /// via polling em vez de exigir F5.
     /// </summary>
     public object? PendingAsked(string runId) =>
-        _pending.Where(kv => kv.Key.StartsWith(runId + ":", StringComparison.Ordinal))
+        _pending.Where(kv => kv.Key.StartsWith(runId + ":", StringComparison.Ordinal)
+                && !kv.Value.Completion.Task.IsCompleted)
             .Select(kv => kv.Value.AskedPayload)
             .FirstOrDefault(p => p is not null);
 
@@ -91,11 +137,15 @@ public sealed class ChatRunApprovals
     /// filtro <c>attention</c> da lista de chats (SPEC-20261009-attention-inbox).
     /// </summary>
     public HashSet<string> PendingChatIds() =>
-        _pending.Values.Select(p => p.ChatId).ToHashSet(StringComparer.Ordinal);
+        _pending.Values.Where(p => !p.Completion.Task.IsCompleted)
+            .Select(p => p.ChatId).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// Registra a pendência e espera a decisão. Resolve aprovado, ou negado
-    /// (decisão — com a mensagem de instrução opcional —, timeout ou
+    /// Registra a pendência e devolve a espera pela decisão. O registro acontece
+    /// antes da <see cref="Task{TResult}"/> ser devolvida — o caller pode iniciar
+    /// a espera, publicar o evento observável e só depois aguardar a task, sem
+    /// abrir janela para uma decisão rápida cair em 404. Resolve aprovado, ou
+    /// negado (decisão — com a mensagem de instrução opcional —, timeout ou
     /// cancelamento da run).
     /// </summary>
     /// <param name="argPattern">
@@ -106,38 +156,108 @@ public sealed class ChatRunApprovals
     /// False quando a operação exige decisão explícita por execução e a
     /// pendência não pode virar grant em memória ou aprovação durável.
     /// </param>
-    public async Task<ApprovalResult> WaitAsync(
+    public Task<ApprovalResult> WaitAsync(
         string runId, string chatId, string callId, string toolName,
         CancellationToken ct, string argPattern = "*",
         object? askedPayload = null, bool canRemember = true)
     {
         var pending = new Pending(chatId, toolName, argPattern, canRemember,
+            GateOf(toolName, askedPayload),
             new TaskCompletionSource<ApprovalResult>(
                 TaskCreationOptions.RunContinuationsAsynchronously),
             askedPayload);
-        if (!_pending.TryAdd(Key(runId, callId), pending))
+        if (_pending.TryAdd(Key(runId, callId), pending))
         {
-            return new ApprovalResult(false, null);
+            return WaitPendingAsync(runId, callId, pending, ct);
         }
+        if (_pending.TryGetValue(Key(runId, callId), out var existing)
+            && existing.Rehydrated
+            && existing.ChatId == chatId
+            && existing.ToolName == toolName
+            && existing.ArgPattern == argPattern)
+        {
+            existing.Rehydrated = false;
+            return WaitPendingAsync(runId, callId, existing, ct);
+        }
+        return Task.FromResult(new ApprovalResult(
+            false, null, ApprovalDenialReason.Conflict));
+    }
 
+    private async Task<ApprovalResult> WaitPendingAsync(
+        string runId, string callId, Pending pending, CancellationToken ct)
+    {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
+            timeout.CancelAfter(_timeout);
             await Task.WhenAny(pending.Completion.Task,
                 Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, timeout.Token));
-            return pending.Completion.Task is { IsCompletedSuccessfully: true } task
-                ? task.Result
-                : new ApprovalResult(false, null);
+            if (pending.Completion.Task is { IsCompletedSuccessfully: true } task)
+            {
+                return task.Result;
+            }
+            return new ApprovalResult(false, null,
+                ct.IsCancellationRequested
+                    ? ApprovalDenialReason.Cancelled
+                    : ApprovalDenialReason.Timeout);
         }
         catch (OperationCanceledException)
         {
-            return new ApprovalResult(false, null);
+            return new ApprovalResult(
+                false, null, ApprovalDenialReason.Cancelled);
         }
         finally
         {
             _pending.TryRemove(Key(runId, callId), out _);
         }
+    }
+
+    private static string GateOf(string toolName, object? askedPayload) =>
+        askedPayload is not RunQuestionAskedEvent
+            ? "tool"
+            : toolName.Contains("plan_exit", StringComparison.OrdinalIgnoreCase)
+                ? "plan_exit"
+                // SPEC-20261227 RF-004: a resposta de elicitation vai só ao
+                // server MCP — nunca é persistida na auditoria da run, então
+                // o gate precisa ser distinto de ask_user.
+                : toolName.StartsWith("mcp:elicitation", StringComparison.Ordinal)
+                    ? "mcp_elicitation"
+                    : "ask_user";
+
+    /// <summary>Se a varredura durável de pendências da run já ocorreu neste processo.</summary>
+    public bool HasRehydrationScan(string runId) =>
+        _rehydrationScans.ContainsKey(runId);
+
+    /// <summary>Marca a varredura durável da run como concluída neste processo.</summary>
+    public void MarkRehydrationScan(string runId) =>
+        _rehydrationScans.TryAdd(runId, 0);
+
+    /// <summary>
+    /// Reconstrói uma pendência a partir de um fato durável validado. Não
+    /// substitui pendência viva; o worker recuperado anexa depois em
+    /// <see cref="WaitAsync"/> quando a metadata corresponder exatamente.
+    /// </summary>
+    public bool TryRehydrate(
+        string runId, string chatId, string callId, string toolName,
+        string argPattern = "*",
+        object? askedPayload = null, bool canRemember = true,
+        string? gate = null, long? openedAtEpochSeconds = null)
+    {
+        var pending = new Pending(chatId, toolName, argPattern, canRemember,
+            gate ?? GateOf(toolName, askedPayload),
+            new TaskCompletionSource<ApprovalResult>(
+                TaskCreationOptions.RunContinuationsAsynchronously),
+            askedPayload)
+        {
+            Rehydrated = true,
+        };
+        var key = Key(runId, callId);
+        if (!_pending.TryAdd(key, pending))
+        {
+            return false;
+        }
+        ScheduleDetachedExpiry(key, pending, openedAtEpochSeconds);
+        return true;
     }
 
     /// <summary>
@@ -154,7 +274,12 @@ public sealed class ChatRunApprovals
             return false;
         }
 
-        if (remember && approved && pending.CanRemember)
+        var resolved = pending.Completion.TrySetResult(
+            new ApprovalResult(approved, message,
+                approved ? ApprovalDenialReason.None : ApprovalDenialReason.Rejected));
+        // Só a decisão que vence o TrySet pode virar grant; uma requisição
+        // duplicada/tardia não pode sobrescrever uma recusa já aplicada.
+        if (resolved && remember && approved && pending.CanRemember)
         {
             _remembered.GetOrAdd(chatId, _ => new ConcurrentDictionary<
                     string, ConcurrentDictionary<string, bool>>(StringComparer.Ordinal))
@@ -162,9 +287,9 @@ public sealed class ChatRunApprovals
                     StringComparer.Ordinal))
                 [pending.ArgPattern] = true;
         }
-
-        var resolved = pending.Completion.TrySetResult(
-            new ApprovalResult(approved, message));
+        // Uma pendência reidratada resolvida permanece anexável até o
+        // expiry já agendado na reconstrução; remover na hora abriria uma
+        // corrida em que o worker recria a espera e a decisão se perde.
         if (resolved && !approved)
         {
             // SPEC-20261124-reject-siblings (portado do opencode dev):
@@ -179,6 +304,36 @@ public sealed class ChatRunApprovals
         return resolved;
     }
 
+    private void ScheduleDetachedExpiry(
+        string key, Pending pending, long? openedAtEpochSeconds)
+    {
+        var delay = _timeout;
+        if (openedAtEpochSeconds is > 0)
+        {
+            var elapsedSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                - openedAtEpochSeconds.Value;
+            delay = elapsedSeconds >= _timeout.TotalSeconds
+                ? TimeSpan.Zero
+                : _timeout - TimeSpan.FromSeconds(Math.Max(0, elapsedSeconds));
+        }
+        _ = Task.Run(async () =>
+        {
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay);
+            }
+            // Se o worker anexou, Rehydrated=false e o finally dele faz o
+            // cleanup. Se nunca anexou, o gate expirou no mesmo horizonte
+            // operacional de uma espera comum e não pode vazar na memória.
+            if (pending.Rehydrated)
+            {
+                pending.Completion.TrySetResult(new ApprovalResult(
+                    false, null, ApprovalDenialReason.Timeout));
+                _pending.TryRemove(key, out _);
+            }
+        });
+    }
+
     /// <summary>Nega as aprovações de tool pendentes do chat (não toca
     /// em <c>question_asked</c>). A call alvo já resolveu — o
     /// TrySetResult duplicado é no-op.</summary>
@@ -187,9 +342,10 @@ public sealed class ChatRunApprovals
         foreach (var pending in _pending.Values)
         {
             if (pending.ChatId == chatId
-                && pending.AskedPayload is Application.Contracts.RunApprovalAskedEvent)
+                && pending.AskedPayload is RunApprovalAskedEvent)
             {
-                pending.Completion.TrySetResult(new ApprovalResult(false, null));
+                pending.Completion.TrySetResult(new ApprovalResult(
+                    false, null, ApprovalDenialReason.Rejected));
             }
         }
     }
@@ -201,7 +357,8 @@ public sealed class ChatRunApprovals
         {
             if (key.StartsWith($"{runId}:", StringComparison.Ordinal))
             {
-                pending.Completion.TrySetResult(new ApprovalResult(false, null));
+                pending.Completion.TrySetResult(new ApprovalResult(
+                    false, null, ApprovalDenialReason.Cancelled));
             }
         }
     }

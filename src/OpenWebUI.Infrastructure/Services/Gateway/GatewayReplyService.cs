@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using OpenWebUI.Application.Interfaces;
@@ -76,8 +77,25 @@ public sealed class GatewayReplyService(
                     "secretRef do bot não resolvido"), cancellationToken);
             return;
         }
+        var metaJson = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.Id == run.RunId)
+            .Select(r => r.MetaJson)
+            .FirstOrDefaultAsync(cancellationToken);
+        var hasGatewayTarget = TryResolveGatewayTarget(metaJson, out var gatewayTarget);
+        if ((channel.Platform is GatewayPlatforms.Slack or GatewayPlatforms.Teams) && !hasGatewayTarget)
+        {
+            await inbound.AuditAsync(
+                new GatewayInboundService.AuditInfo(
+                    channel.Id, peer.Id, "out", "skipped",
+                    null, run.RunId, null,
+                    "run sem destino gateway"), cancellationToken);
+            return;
+        }
+        var target = hasGatewayTarget
+            ? gatewayTarget!
+            : new GatewayReplyTarget(peer.ExternalChatId);
         var send = await adapter.SendReplyAsync(
-            channel, peer, text, botToken, cancellationToken);
+            channel, target, text, botToken, cancellationToken);
         if (!send.Ok)
         {
             logger.LogWarning(
@@ -90,6 +108,44 @@ public sealed class GatewayReplyService(
                 send.Ok ? "ok" : "failed", null, run.RunId,
                 text.Length <= 200 ? text : text[..200],
                 send.Error), cancellationToken);
+    }
+
+    /// <summary>Extrai o destino persistido no MetaJson da run, quando íntegro.</summary>
+    private static bool TryResolveGatewayTarget(
+        string? metaJson, out GatewayReplyTarget? target)
+    {
+        target = null;
+        if (metaJson is null)
+        {
+            return false;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(metaJson);
+            if (!doc.RootElement.TryGetProperty("gateway", out var gateway))
+            {
+                return false;
+            }
+            var chatId = gateway.TryGetProperty("externalChatId", out var external)
+                && external.ValueKind == JsonValueKind.String
+                    ? external.GetString() : null;
+            var threadId = gateway.TryGetProperty("threadId", out var thread)
+                && thread.ValueKind == JsonValueKind.String
+                    ? thread.GetString() : null;
+            var serviceUrl = gateway.TryGetProperty("serviceUrl", out var service)
+                && service.ValueKind == JsonValueKind.String
+                    ? service.GetString() : null;
+            if (string.IsNullOrWhiteSpace(chatId))
+            {
+                return false;
+            }
+            target = new GatewayReplyTarget(chatId, threadId, serviceUrl);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

@@ -53,7 +53,7 @@ public class LspBuiltinToolsTests
             ShutdownTimeoutSeconds = 4,
             Servers = new Dictionary<string, LspServerSpec>
             {
-                ["python"] = new LspServerSpec("python3", [_fake]),
+                ["python"] = new("python3", [_fake]),
             },
         }, NullLogger<LspService>.Instance);
     }
@@ -62,11 +62,11 @@ public class LspBuiltinToolsTests
     public async Task TearDown()
     {
         await _lsp.DisposeAsync();
-        _db.Dispose();
+        await _db.DisposeAsync();
                 try { Directory.Delete(_root, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            TestContext.Progress.WriteLine($"cleanup best-effort: {ex.Message}");
+            await TestContext.Progress.WriteLineAsync($"cleanup best-effort: {ex.Message}");
         }
     }
 
@@ -79,6 +79,9 @@ public class LspBuiltinToolsTests
     private static JsonElement Args(string json) =>
         JsonDocument.Parse(json).RootElement;
 
+    private static JsonElement Metadata(BuiltinToolResult result) =>
+        JsonSerializer.SerializeToElement(result.Result);
+
     // ---------- gates ----------
 
     [Test]
@@ -89,7 +92,7 @@ public class LspBuiltinToolsTests
                 new Dictionary<string, string?> { ["Lsp:Enabled"] = "false" }).Build(),
             NullLogger<LspService>.Instance);
         var tool = new LspDiagnosticsBuiltinTool(off, _repos);
-        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), default);
+        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("LSP desabilitado"));
     }
 
@@ -97,8 +100,13 @@ public class LspBuiltinToolsTests
     public async Task Guard_SemRepoVinculado()
     {
         var tool = new LspDiagnosticsBuiltinTool(_lsp, _repos);
-        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), default);
-        Assert.That(result.Text, Does.Contain("Nenhum repositório vinculado"));
+        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("Nenhum repositório vinculado"));
+            Assert.That(result.Result, Is.Null,
+                "erros de guarda não fabricam metadata de truncamento");
+        });
     }
 
     [Test]
@@ -107,7 +115,7 @@ public class LspBuiltinToolsTests
         await BindAsync();
         var tool = new LspSymbolsBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"path\":\"none.py\"}"), Ctx(), default);
+            Args("{\"path\":\"none.py\"}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("não existe"));
     }
 
@@ -118,7 +126,7 @@ public class LspBuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workdir, "a.xyz"), "x");
         var tool = new LspSymbolsBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"path\":\"a.xyz\"}"), Ctx(), default);
+            Args("{\"path\":\"a.xyz\"}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("sem servidor LSP mapeado"));
     }
 
@@ -127,7 +135,7 @@ public class LspBuiltinToolsTests
     {
         await BindAsync();
         var tool = new LspDiagnosticsBuiltinTool(_lsp, _repos);
-        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), default);
+        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("Nenhum servidor LSP rodando"));
     }
 
@@ -140,7 +148,7 @@ public class LspBuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workdir, "a.py"), "x=1\n");
         var tool = new LspSymbolsBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"path\":\"a.py\"}"), Ctx(), default);
+            Args("{\"path\":\"a.py\"}"), Ctx(), CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(result.Text, Does.Contain("Sym00"));
@@ -156,7 +164,7 @@ public class LspBuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workdir, "a.py"), "x=1\n");
         var tool = new LspHoverBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), default);
+            Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Is.EqualTo("sym docs"));
     }
 
@@ -167,8 +175,14 @@ public class LspBuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workdir, "a.py"), "x=1\n");
         var tool = new LspDefinitionBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), default);
-        Assert.That(result.Text, Is.EqualTo("Nenhuma localização."));
+            Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Is.EqualTo("Nenhuma localização."));
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(0));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+        });
     }
 
     [Test]
@@ -178,11 +192,52 @@ public class LspBuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workdir, "a.py"), "x=1\n");
         var tool = new LspDiagnosticsBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"path\":\"a.py\"}"), Ctx(), default);
+            Args("{\"path\":\"a.py\"}"), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
         Assert.Multiple(() =>
         {
             Assert.That(result.Text, Does.Contain("aviso fake"));
             Assert.That(result.Text, Does.Contain("warning"));
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(1));
+            Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(1));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Diagnostics_CapExato_MetadataNaoMarcaTruncamento()
+    {
+        // Covers AC-07: exatamente 50 diagnostics conhecidos não são truncamento.
+        await BindAsync();
+        await File.WriteAllTextAsync(Path.Join(_workdir, "exact.py"), "x=1\n");
+        var tool = new LspDiagnosticsBuiltinTool(_lsp, _repos);
+        var result = await tool.ExecuteAsync(
+            Args("{\"path\":\"exact.py\"}"), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Diagnostics_AcimaDoCap_MetadataContaTotalETruncamento()
+    {
+        // Covers AC-06: total conhecido distingue corte real de cap exato.
+        await BindAsync();
+        await File.WriteAllTextAsync(Path.Join(_workdir, "many.py"), "x=1\n");
+        var tool = new LspDiagnosticsBuiltinTool(_lsp, _repos);
+        var result = await tool.ExecuteAsync(
+            Args("{\"path\":\"many.py\"}"), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("[...10 mais]"));
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(60));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
         });
     }
 
@@ -191,7 +246,7 @@ public class LspBuiltinToolsTests
     {
         await BindAsync();
         var tool = new LspWorkspaceSymbolsBuiltinTool(_lsp, _repos);
-        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), default);
+        var result = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("'query' é obrigatório"));
     }
 
@@ -202,8 +257,14 @@ public class LspBuiltinToolsTests
         await File.WriteAllTextAsync(Path.Join(_workdir, "a.py"), "x=1\n");
         var tool = new LspReferencesBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), default);
-        Assert.That(result.Text, Does.Contain("a.py:1"));
+            Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), CancellationToken.None);
+        var meta = Metadata(result);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Text, Does.Contain("a.py:1"));
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
+        });
     }
 
     [Test]
@@ -212,7 +273,7 @@ public class LspBuiltinToolsTests
         await BindAsync();
         var tool = new LspWorkspaceSymbolsBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
-            Args("{\"query\":\"Foo\",\"language\":\"python\"}"), Ctx(), default);
+            Args("{\"query\":\"Foo\",\"language\":\"python\"}"), Ctx(), CancellationToken.None);
         Assert.That(result.Text, Does.Contain("Nenhum símbolo para 'Foo'"));
     }
 
@@ -251,11 +312,14 @@ public class LspBuiltinToolsTests
             elif method == "exit":
                 sys.exit(0)
             elif method == "textDocument/didOpen":
+                uri = msg["params"]["textDocument"]["uri"]
+                count = 60 if uri.endswith("many.py") else 50 if uri.endswith("exact.py") else 1
                 send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
-                      "params": {"uri": msg["params"]["textDocument"]["uri"], "diagnostics": [
-                        {"range": {"start": {"line": 0, "character": 0},
-                                   "end": {"line": 0, "character": 5}},
-                         "severity": 2, "message": "aviso fake", "source": "fake"}]}})
+                      "params": {"uri": uri, "diagnostics": [
+                        {"range": {"start": {"line": i, "character": 0},
+                                   "end": {"line": i, "character": 5}},
+                         "severity": 2, "message": "aviso fake %d" % i, "source": "fake"}
+                        for i in range(count)]}})
             elif method == "textDocument/documentSymbol":
                 send({"jsonrpc": "2.0", "id": mid, "result": [
                     {"name": "Sym%02d" % i, "kind": 12,
@@ -268,10 +332,12 @@ public class LspBuiltinToolsTests
                 send({"jsonrpc": "2.0", "id": mid,
                       "result": {"contents": {"kind": "plaintext", "value": "sym docs"}}})
             elif method == "textDocument/references":
+                uri = msg["params"]["textDocument"]["uri"]
                 send({"jsonrpc": "2.0", "id": mid, "result": [
-                    {"uri": msg["params"]["textDocument"]["uri"],
-                     "range": {"start": {"line": 0, "character": 0},
-                               "end": {"line": 0, "character": 1}}}]})
+                    {"uri": uri,
+                     "range": {"start": {"line": i, "character": 0},
+                               "end": {"line": i, "character": 1}}}
+                    for i in range(51)]})
             elif mid is not None:
                 send({"jsonrpc": "2.0", "id": mid, "result": None})
         """;

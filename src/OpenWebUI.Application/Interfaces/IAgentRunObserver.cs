@@ -25,7 +25,8 @@ public sealed record AgentRunEvent(
 /// run — os duráveis do <c>RunEventWriter</c> (<c>step_started</c>,
 /// <c>tool_call</c>, <c>tool_result</c>, <c>step_finished</c>,
 /// <c>messages_added</c>, <c>content_delta</c>, <c>phase</c>, <c>note</c>,
-/// <c>snapshot</c>) e os de ciclo de vida emitidos pelo executor
+/// <c>snapshot</c>, <c>output_truncation_continued</c> e
+/// <c>output_truncation_exhausted</c>) e os de ciclo de vida emitidos pelo executor
 /// (<c>run.started</c>, <c>run.completed</c>, <c>run.failed</c>,
 /// <c>run.stopped</c>, <c>run.steer</c>, <c>interceptor.veto</c>).
 /// Registrado via DI (<see cref="System.Collections.Generic.IEnumerable{T}"/>).

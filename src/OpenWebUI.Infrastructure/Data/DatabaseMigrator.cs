@@ -6,12 +6,14 @@ namespace OpenWebUI.Infrastructure.Data;
 /// <summary>
 /// Aplica migrações EF Core no startup. Bases criadas pelo antigo
 /// <c>SchemaBootstrap</c> (schema atualizado mas sem <c>__EFMigrationsHistory</c>)
-/// são baselinadas: todas as migrações existentes são marcadas como aplicadas
-/// sem recriar tabelas nem perder dados.
+/// são baselinadas apenas na <c>InitialSchema</c> — o snapshot de schema que
+/// existia quando migrations substituíram o bootstrap — e as migrações
+/// posteriores continuam sendo aplicadas normalmente.
 /// </summary>
 public static class DatabaseMigrator
 {
     private const string HistoryTable = "__EFMigrationsHistory";
+    private const string LegacyBaselineMigration = "20261001211231_InitialSchema";
 
     /// <summary>Aplica migrações pendentes, fazendo baseline em bases legadas.</summary>
     public static async Task MigrateAsync(AppDbContext db, CancellationToken cancellationToken = default)
@@ -71,6 +73,10 @@ public static class DatabaseMigrator
         {
             Execute(connection,
                 $"INSERT INTO \"{HistoryTable}\" (\"MigrationId\",\"ProductVersion\") VALUES ('{migration}','{productVersion}')");
+            if (string.Equals(migration, LegacyBaselineMigration, StringComparison.Ordinal))
+            {
+                break;
+            }
         }
     }
 

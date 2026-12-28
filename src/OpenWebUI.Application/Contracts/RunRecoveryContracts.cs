@@ -1,5 +1,12 @@
 namespace OpenWebUI.Application.Contracts;
 
+/// <summary>Tool call reconstruída antes da fronteira de execução;
+/// argumentos vêm do ToolCallsJson já persistido para continuidade do histórico.</summary>
+public sealed record RecoveredToolCall(
+    string Id,
+    string Name,
+    string ArgumentsJson);
+
 /// <summary>Uso de tokens de um step do tool loop (SPEC-20261016-agent-steps-usage).</summary>
 public sealed record StepUsage(
     int Step,
@@ -14,6 +21,8 @@ public sealed record StepUsage(
 /// <see cref="Round"/> com <see cref="Messages"/>/<see cref="ToolMessages"/>
 /// e os contadores restaurados.
 /// </summary>
+/// <param name="PendingToolCalls">Calls completas que ainda não cruzaram
+/// a fronteira de execução no snapshot/recovery e podem voltar ao gate.</param>
 public sealed record RunLoopCheckpoint(
     int Round,
     IReadOnlyList<ChatCompletionMessage> Messages,
@@ -25,7 +34,8 @@ public sealed record RunLoopCheckpoint(
     string ContinuedAnswer,
     /// <summary>Última contagem de tarefas pendentes conhecida do loop;
     /// -1 quando a lista nunca foi escrita (SPEC-20261019 RF-003).</summary>
-    int PendingTodos = -1);
+    int PendingTodos = -1,
+    IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null);
 
 /// <summary>
 /// Plano de retomada reconstruído do stream de eventos
@@ -33,6 +43,8 @@ public sealed record RunLoopCheckpoint(
 /// mais o delta pós-snapshot (mensagens, tool results e chamadas órfãs
 /// fechadas com resultado sintético <c>interrupted</c>).
 /// </summary>
+/// <param name="PendingToolCalls">Calls completas pendentes antes da execução,
+/// restauradas para passar pelo gate normal antes do próximo round do modelo.</param>
 public sealed record RunResumePlan(
     int Round,
     List<ChatCompletionMessage> Messages,
@@ -46,4 +58,5 @@ public sealed record RunResumePlan(
     long LastSeq,
     /// <summary>Contagem de tarefas pendentes restaurada do snapshot;
     /// -1 quando o snapshot não registrava a lista.</summary>
-    int PendingTodos = -1);
+    int PendingTodos = -1,
+    IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null);

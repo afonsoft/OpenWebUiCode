@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
@@ -53,22 +54,26 @@ public class GatewayReplyTests
 
     /// <summary>Monta o notifier com adapter espião e segredo opcional no cofre.</summary>
     private async Task<(GatewayReplyService Svc, SpyAdapter Spy, AppDbContext Db)>
-        BuildAsync(bool withSecret = true, bool withSession = true)
+        BuildAsync(bool withSecret = true, bool withSession = true, string platform = GatewayPlatforms.Telegram)
     {
         var db = NewDb();
         var config = new ConfigService(db, TestCache.Create());
         var secrets = new UserSecretsService(config, new TestSecretProtector());
-        var spy = new SpyAdapter();
+        var spy = new SpyAdapter(platform);
         var pairing = new GatewayPairingService(db, config);
+        var publicUrl = new GatewayPublicUrlResolver(
+            new ConfigurationBuilder().Build());
+        var audit = new SecretAccessAuditService(db);
+        var serverSecrets = new ServerSecretResolver(secrets, audit);
         var inbound = new GatewayInboundService(
-            db, [spy], pairing, secrets, config, new NullDispatcher());
+            db, [spy], pairing, serverSecrets, config, new NullDispatcher(), publicUrl);
         var svc = new GatewayReplyService(
             db, [spy], inbound, NullLogger<GatewayReplyService>.Instance);
 
         db.GatewayChannels.Add(new GatewayChannel
         {
             Id = "ch1", OwnerUserId = "u1",
-            Platform = GatewayPlatforms.Telegram,
+            Platform = platform,
             SecretRef = "GATEWAY_BOT_X", WebhookSecret = "s",
         });
         db.GatewayPeers.Add(new GatewayPeer
@@ -86,7 +91,8 @@ public class GatewayReplyTests
         await db.SaveChangesAsync();
         if (withSecret)
         {
-            await secrets.SetUserAsync("u1", "GATEWAY_BOT_X", "123:abc", default);
+            await secrets.SetUserAsync("u1", "GATEWAY_BOT_X", "123:abc",
+                [UserSecretsService.ServerScope], default);
         }
         return (svc, spy, db);
     }
@@ -101,7 +107,7 @@ public class GatewayReplyTests
     public async Task RunCompleted_Envia_Texto_E_Audita_Ok()
     {
         var (svc, spy, db) = await BuildAsync();
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
 
         Assert.That(spy.Sent, Has.Count.EqualTo(1));
         Assert.That(spy.Sent[0].Text, Is.EqualTo("resposta final"));
@@ -139,7 +145,7 @@ public class GatewayReplyTests
         peer.Blocked = true;
         await db.SaveChangesAsync();
 
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "skipped"), Is.True);
@@ -153,7 +159,7 @@ public class GatewayReplyTests
         channel.Enabled = false;
         await db.SaveChangesAsync();
 
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "skipped"), Is.True);
@@ -251,11 +257,79 @@ public class GatewayReplyTests
         Assert.That(spy.Sent[0].Text, Is.EqualTo("resposta do histórico"));
     }
 
+
+    /// <summary>Regressão: run iniciada na web não é publicada em canal Slack compartilhado.</summary>
+    [Test]
+    public async Task Slack_Run_Sem_MetaJson_Nao_Publica_No_Canal()
+    {
+        var (svc, spy, db) = await BuildAsync(platform: GatewayPlatforms.Slack);
+        db.ChatRuns.Add(new ChatRun
+        {
+            Id = "r1", ChatId = "chat1", UserId = "u1", Model = "m1",
+            Status = ChatRunStatus.Completed, MetaJson = null, CreatedAt = 1,
+        });
+        await db.SaveChangesAsync();
+
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
+
+        Assert.That(spy.Sent, Is.Empty);
+        Assert.That(await db.GatewayDeliveries.AnyAsync(
+            d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+    }
+
+    /// <summary>Covers RF-007: MetaJson.gateway direciona reply para a thread Slack original.</summary>
+    [Test]
+    public async Task RunCompleted_MetaJson_Usa_ExternalChat_E_Thread()
+    {
+        var (svc, spy, db) = await BuildAsync();
+        db.ChatRuns.Add(new ChatRun
+        {
+            Id = "r1", ChatId = "chat1", UserId = "u1", Model = "m1",
+            MetaJson = """{"gateway":{"platform":"slack","externalChatId":"C1","threadId":"1700.1","messageId":"1700.2"}}""",
+            CreatedAt = 1,
+        });
+        await db.SaveChangesAsync();
+
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
+
+        Assert.That(spy.Sent, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(spy.Sent[0].Target.ExternalChatId, Is.EqualTo("C1"));
+            Assert.That(spy.Sent[0].Target.ThreadId, Is.EqualTo("1700.1"));
+        });
+    }
+
+    /// <summary>Covers RF-005: MetaJson.gateway preserva serviceUrl no reply target Teams.</summary>
+    [Test]
+    public async Task RunCompleted_MetaJson_Usa_ServiceUrl_Teams()
+    {
+        var (svc, spy, db) = await BuildAsync();
+        db.ChatRuns.Add(new ChatRun
+        {
+            Id = "r1", ChatId = "chat1", UserId = "u1", Model = "m1",
+            MetaJson = """{"gateway":{"platform":"teams","externalChatId":"19:channel","threadId":"act-1","serviceUrl":"https://smba.trafficmanager.net/amer/"}}""",
+            CreatedAt = 1,
+        });
+        await db.SaveChangesAsync();
+
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
+
+        Assert.That(spy.Sent, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(spy.Sent[0].Target.ExternalChatId, Is.EqualTo("19:channel"));
+            Assert.That(spy.Sent[0].Target.ThreadId, Is.EqualTo("act-1"));
+            Assert.That(spy.Sent[0].Target.ServiceUrl,
+                Is.EqualTo("https://smba.trafficmanager.net/amer/"));
+        });
+    }
+
     [Test]
     public async Task Texto_Vazio_Nao_Envia()
     {
         var (svc, spy, _) = await BuildAsync();
-        await svc.RunCompletedAsync(Run(content: null), default);
+        await svc.RunCompletedAsync(Run(content: null), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
     }
 
@@ -263,10 +337,27 @@ public class GatewayReplyTests
     public async Task Sem_Secret_Marca_Delivery_Failed()
     {
         var (svc, spy, db) = await BuildAsync(withSecret: false);
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(spy.Sent, Is.Empty);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "failed"), Is.True);
+    }
+
+    [Test]
+    public async Task RunCompleted_ComServerOnly_UsaBrokerEAuditaResolucaoSemValor()
+    {
+        var (svc, spy, db) = await BuildAsync();
+
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
+
+        Assert.That(spy.Sent, Has.Count.EqualTo(1));
+        var audit = await db.SecretAccessAudits.SingleAsync(a =>
+            a.Action == "server-resolve" && a.SecretRef == "GATEWAY_BOT_X");
+        Assert.Multiple(() =>
+        {
+            Assert.That(audit.Consumer, Is.EqualTo(ServerSecretConsumers.Gateway));
+            Assert.That(audit.Result, Is.EqualTo("resolved"));
+        });
     }
 
     [Test]
@@ -274,35 +365,39 @@ public class GatewayReplyTests
     {
         var (svc, spy, db) = await BuildAsync();
         spy.FailWith = "telegram 500: down";
-        await svc.RunCompletedAsync(Run(), default);
+        await svc.RunCompletedAsync(Run(), CancellationToken.None);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.Direction == "out" && d.Status == "failed"
                 && d.Error != null && d.Error.Contains("telegram")), Is.True);
     }
 
-    private sealed class SpyAdapter : IGatewayAdapter
+    private sealed class SpyAdapter(string platform) : IGatewayAdapter
     {
-        public List<(GatewayPeer Peer, string Text)> Sent = [];
+        public List<(GatewayReplyTarget Target, string Text)> Sent = [];
         public string? FailWith;
 
-        public string Platform => GatewayPlatforms.Telegram;
+        public string Platform => platform;
         public string SignatureHeader => "X-Telegram-Bot-Api-Secret-Token";
+        public string? TimestampHeader => null;
 
-        public bool VerifySignature(
-            GatewayChannel channel, string? headerValue, string rawBody) =>
-            headerValue == channel.WebhookSecret;
+        public Task<bool> VerifySignatureAsync(
+            GatewayChannel channel, string? signatureValue, string? timestampValue,
+            string? verificationSecret, string rawBody) =>
+            Task.FromResult(signatureValue == channel.WebhookSecret);
+
+        public string? ParseUrlVerificationChallenge(string rawBody) => null;
 
         public GatewayInboundMessage? ParseInbound(string rawBody) => null;
 
         public Task<GatewaySendResult> SendReplyAsync(
-            GatewayChannel channel, GatewayPeer peer, string text,
+            GatewayChannel channel, GatewayReplyTarget target, string text,
             string botToken, CancellationToken ct)
         {
             if (FailWith is not null)
             {
                 return Task.FromResult(new GatewaySendResult(false, FailWith));
             }
-            Sent.Add((peer, text));
+            Sent.Add((target, text));
             return Task.FromResult(new GatewaySendResult(true, null));
         }
     }

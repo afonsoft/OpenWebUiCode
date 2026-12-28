@@ -9,10 +9,19 @@ internal sealed record AcpApprovalAsked(
     string CallId, string ToolName, string Kind, string? ArgsPreview,
     bool CanRemember);
 
+/// <summary>Pergunta canônica da run traduzível para
+/// <c>session/request_permission</c> (SPEC-20261227-acp-run-events):
+/// single-select com opções. Formas não representáveis no ACP v1
+/// (multi-pergunta, multi-select, texto livre) degradam em nota visível —
+/// nunca viram permissão fabricada.</summary>
+internal sealed record AcpQuestionAsked(
+    string CallId, string Question, IReadOnlyList<string> Options, string? Tool);
+
 /// <summary>Resultado da tradução de uma linha <c>data:</c> da run.</summary>
 internal sealed record AcpRunTranslation(
     IReadOnlyList<object> Notifications,
     AcpApprovalAsked? Approval = null,
+    AcpQuestionAsked? Question = null,
     string? TerminalStatus = null,
     string? Error = null,
     string? ToolCallId = null,
@@ -47,6 +56,8 @@ internal static class AcpRunTranslator
                 "tool_call" => TranslateToolCall(root, sessionId),
                 "tool_result" => TranslateToolResult(root, sessionId),
                 "approval_asked" => TranslateApproval(root),
+                "question_asked" => TranslateQuestion(root, sessionId),
+                "approval_auto_granted" => TranslateAutoGranted(root, sessionId),
                 "tasks" => TranslateTasks(root, sessionId),
                 "advisor" => TranslateAdvisor(root, sessionId),
                 "status" => TranslateStatus(root),
@@ -297,6 +308,95 @@ internal static class AcpRunTranslator
             StringProp(root, "argsPreview"),
             BoolProp(root, "canRemember"));
         return new AcpRunTranslation([], Approval: asked);
+    }
+
+    private static AcpRunTranslation TranslateQuestion(
+        JsonElement root, string sessionId)
+    {
+        var callId = StringProp(root, "callId") ?? string.Empty;
+        var tool = StringProp(root, "tool");
+        string? questionText = StringProp(root, "question");
+        var options = StringArrayProp(root, "options");
+        var multiple = BoolProp(root, "multiple");
+        var formItemCount = 0;
+        if (root.TryGetProperty("questions", out var items)
+            && items.ValueKind == JsonValueKind.Array)
+        {
+            formItemCount = items.GetArrayLength();
+            if (formItemCount == 1 && items[0].ValueKind == JsonValueKind.Object)
+            {
+                var item = items[0];
+                questionText = StringProp(item, "question") ?? questionText;
+                options = StringArrayProp(item, "options");
+                multiple = BoolProp(item, "multiple");
+            }
+        }
+
+        var roundtrippable = !multiple
+            && formItemCount <= 1
+            && options is { Length: > 0 }
+            && !string.IsNullOrWhiteSpace(questionText);
+        if (roundtrippable)
+        {
+            return new AcpRunTranslation(
+                [], Question: new AcpQuestionAsked(
+                    callId, questionText!, options!, tool));
+        }
+
+        // RF-002: degradação honesta — ACP v1 não tem captura de texto
+        // livre nem multi-seleção; a nota orienta o usuário sem fabricar
+        // resposta e o timeout canônico da run segue valendo.
+        var reason = multiple || formItemCount > 1
+            ? "pergunta em formulário/multi-seleção"
+            : "pergunta de texto livre";
+        return new AcpRunTranslation(
+            [ContentChunk(sessionId, "agent_message_chunk",
+                $"[interactive question pending — {reason}; answer it in the OpenWebUI web UI or the run times out]")]);
+    }
+
+    private static AcpRunTranslation TranslateAutoGranted(
+        JsonElement root, string sessionId)
+    {
+        // RF-003: auto-aprovação por regra lembrada/preset nunca fica
+        // invisível — vira nota no update da tool call. A assinatura da
+        // regra não é copiada (superfície de dados desnecessária).
+        var id = StringProp(root, "callId") ?? string.Empty;
+        var tool = StringProp(root, "tool") ?? "tool";
+        var source = StringProp(root, "source") ?? "rule";
+        var update = new Dictionary<string, object?>
+        {
+            ["sessionUpdate"] = "tool_call_update",
+            ["toolCallId"] = id,
+            ["content"] = new object[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["type"] = "content",
+                    ["content"] = TextContent(
+                        $"auto-approved via remembered {source}: {tool}"),
+                },
+            },
+        };
+        return new AcpRunTranslation([SessionUpdate(sessionId, update)]);
+    }
+
+    private static string[]? StringArrayProp(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var node)
+            || node.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var values = new List<string>();
+        foreach (var item in node.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                return null;
+            }
+            values.Add(item.GetString() ?? string.Empty);
+        }
+        return values.Count > 0 ? [.. values] : null;
     }
 
     private static AcpRunTranslation TranslateTasks(

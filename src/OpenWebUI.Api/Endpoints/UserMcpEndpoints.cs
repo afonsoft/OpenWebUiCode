@@ -356,5 +356,6 @@ public static class UserMcpEndpoints
             s.Url,
             McpClientService.ParseHeaders(s.HeadersJson)
                 .Keys.ToDictionary(k => k, _ => Masked),
-            s.Enabled, s.LastError, s.CreatedAt);
+            s.Enabled, s.LastError, s.CreatedAt,
+            McpClientService.ParseCapabilities(s.CapabilitiesJson));
 }

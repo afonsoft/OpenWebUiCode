@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
@@ -53,7 +54,7 @@ public sealed class DelegateTaskBuiltinTool(
     /// a tool <c>delegate_task</c>. Derivada caminhando <see cref="ChatRun.ParentRunId"/>
     /// — sem coluna nova no schema.
     /// </summary>
-    private const int MaxDepth = 3;
+    private const int MaxDepth = SubagentIsolationMatrix.MaxDepth;
 
     /// <summary>Caps de entrada/saída.</summary>
     private const int MaxPromptChars = 4000;
@@ -104,6 +105,14 @@ public sealed class DelegateTaskBuiltinTool(
               "type": "string",
               "enum": ["permissive", "strict"],
               "description": "permissive (default): after one failed corrective retry, return the original text with a structured warning. strict: return an objective validation error instead."
+            },
+            "model": {
+              "type": "string",
+              "description": "Optional per-dispatch model ref overriding inheritance for this child run. fusion:/chain:/adaptive: refs are accepted."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Optional per-dispatch reasoning effort: low, medium, high, xhigh or max. Applies only when the effective plain model exposes that effort through model-variant capability metadata."
             },
             "wait": {
               "type": "boolean",
@@ -174,6 +183,27 @@ public sealed class DelegateTaskBuiltinTool(
             return new BuiltinToolResult("Parâmetro 'prompt' é obrigatório.");
         }
 
+        var modelArg = ReadString(args, "model", MaxModelRefChars + 1);
+        if (modelArg is not null && !IsValidDirectModelRef(modelArg))
+        {
+            return new BuiltinToolResult(
+                "delegate_model_invalid: model deve ser uma ref sem "
+                    + "whitespace/control, sem prefixo role: e com até 256 chars.");
+        }
+
+        var rawEffort = ReadString(args, "effort", int.MaxValue);
+        string? effortArg = null;
+        if (rawEffort is not null)
+        {
+            effortArg = rawEffort.Trim().ToLowerInvariant();
+            if (!ValidEfforts.Contains(effortArg))
+            {
+                return new BuiltinToolResult(
+                    "delegate_effort_invalid: effort inválido — use "
+                        + "low, medium, high, xhigh ou max.");
+            }
+        }
+
         var fullPrompt = BuildFullPrompt(args, prompt);
 
         // SPEC-20261204-structured-subagent-output RF-001/RF-002: schema
@@ -193,7 +223,7 @@ public sealed class DelegateTaskBuiltinTool(
         // (herda o transcript do pai) ou fork-background (fork + wait=false).
         var subagentType = ReadString(args, "subagent_type", 30)
             ?.Trim().ToLowerInvariant() ?? SubagentFresh;
-        if (subagentType is not (SubagentFresh or "fork" or "fork-background"))
+        if (!SubagentIsolationMatrix.IsPublicSpawnType(subagentType))
         {
             return new BuiltinToolResult(
                 $"subagent_type '{subagentType}' inválido — use "
@@ -202,7 +232,6 @@ public sealed class DelegateTaskBuiltinTool(
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
         // SPEC-20261010-delegate-persona: persona = slug (Name ou Id) de uma
         // Skill ativa do usuário — o conteúdo vira system prompt do filho.
         var (personaSkill, personaError) = await ResolvePersonaAsync(db, context, args, ct);
@@ -223,6 +252,12 @@ public sealed class DelegateTaskBuiltinTool(
         // coberto pelo gate da tool) — sem run filha.
         if (agentName?.StartsWith("ext:", StringComparison.OrdinalIgnoreCase) == true)
         {
+            if (modelArg is not null || effortArg is not null)
+            {
+                return new BuiltinToolResult(
+                    "delegate_override_ext_unsupported: model/effort não se "
+                        + "aplicam a agentes ext:* porque não há run filha.");
+            }
             if (subagentType != SubagentFresh)
             {
                 return new BuiltinToolResult(
@@ -321,7 +356,7 @@ public sealed class DelegateTaskBuiltinTool(
         if (flags.ResumeChatId is not null)
         {
             return await ResumeInExistingChatAsync(
-                new ResumeRequest(r.Scope, r.Db, r.Context, parentRun,
+                new ResumeRequest(r.Args, r.Scope, r.Db, r.Context, parentRun,
                     flags.ResumeChatId, r.FullPrompt, flags.WaitExplicit ?? true,
                     flags.JoinTeam, r.OutputContract), ct);
         }
@@ -329,7 +364,8 @@ public sealed class DelegateTaskBuiltinTool(
         var dispatch = await CreateDispatchAsync(
             new DispatchRequest(r.Args, r.Config, agent, r.FullPrompt,
                 flags.WaitExplicit, flags.AutoMerge, flags.JoinTeam,
-                r.PersonaSkill?.Content, r.Prompt, r.SubagentType),
+                r.PersonaSkill?.Content, r.Prompt, r.SubagentType,
+                flags.Persistent),
             r.Scope, r.Db, r.Context, parentRun, ct);
         return dispatch.Result;
     }
@@ -369,7 +405,8 @@ public sealed class DelegateTaskBuiltinTool(
     private static async Task<BuiltinToolResult?> CheckForkGuardAsync(
         DispatchRoute r, DispatchFlags flags, CancellationToken ct)
     {
-        if (r.SubagentType == SubagentFresh)
+        var profile = SubagentIsolationMatrix.Get(r.SubagentType);
+        if (profile.ContextInheritance != "filtered-parent-transcript")
         {
             return null;
         }
@@ -379,7 +416,8 @@ public sealed class DelegateTaskBuiltinTool(
                 "subagent_type 'fork' está desabilitado "
                     + "(agent:subagent_fork=false).");
         }
-        if (await r.Config.GetAsync<bool?>(
+        if (!profile.CanSpawnSameKind
+            && await r.Config.GetAsync<bool?>(
                 $"r:{r.Context.RunId}:agent.fork", null, ct) == true)
         {
             return new BuiltinToolResult(
@@ -443,14 +481,14 @@ public sealed class DelegateTaskBuiltinTool(
             {
                 StructuredOutput.TryReadContract(args, out var outputContract, out _);
                 return await ResumeInExistingChatAsync(
-                    new ResumeRequest(scope, db, context, parentRun,
+                    new ResumeRequest(args, scope, db, context, parentRun,
                         existingChat, fullPrompt, waitExplicit ?? true,
                         joinTeam, outputContract), ct);
             }
             var created = await CreateDispatchAsync(
                 new DispatchRequest(args, config, agent, fullPrompt,
                     waitExplicit, autoMerge, joinTeam,
-                    personaSkill?.Content, prompt, SubagentFresh),
+                    personaSkill?.Content, prompt, SubagentFresh, Persistent: true),
                 scope, db, context, parentRun, ct);
             if (created.ChatId is { } createdChatId)
             {
@@ -476,8 +514,10 @@ public sealed class DelegateTaskBuiltinTool(
             BuiltinToolContext context, ChatRun parentRun, CancellationToken ct)
     {
         var (args, config, agent, fullPrompt, waitExplicit, autoMerge,
-            joinTeam, personaPrompt, prompt, subagentType) = input;
-        var isFork = subagentType is "fork" or "fork-background";
+            joinTeam, personaPrompt, prompt, subagentType, persistent) = input;
+        var effectiveProfile = SubagentIsolationMatrix.Get(
+            persistent ? "persistent" : subagentType);
+        var isFork = effectiveProfile.ContextInheritance == "filtered-parent-transcript";
         // Profundidade da cadeia pai (depth 0 = raiz). Runs de profundidade
         // ≥ MaxDepth perdem a tool delegate_task — o filho não pode delegar
         // além do limite (SPEC-20261010-async-delegate).
@@ -491,8 +531,11 @@ public sealed class DelegateTaskBuiltinTool(
         // upgrade silencioso.
         var parentMaxTier = await config.GetAsync<int?>(
             $"r:{parentRun.Id}:agent.maxtier", null, ct);
+        var directModel = ReadString(args, "model", MaxModelRefChars + 1)?.Trim();
+        var requestedEffort = ReadString(args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
         var (childModel, modelError) = await ResolveChildModelAsync(
-            scope, agent, parentRun, context, parentMaxTier, ct);
+            scope, agent, parentRun, context, parentMaxTier,
+            directModel, requestedEffort, ct);
         if (modelError is not null)
         {
             return (modelError, null);
@@ -501,7 +544,7 @@ public sealed class DelegateTaskBuiltinTool(
         // `blocking` do agente é o default de wait (o arg explícito vence);
         // `fork-background` (SPEC-20261103) equivale a wait=false.
         var wait = waitExplicit
-            ?? (subagentType == "fork-background" ? false : agent?.Blocking)
+            ?? (effectiveProfile.BackgroundPermissionConstraints ? false : agent?.Blocking)
             ?? true;
 
         // RF-001 `skills`: slugs de skills pessoais ativas autoload —
@@ -548,6 +591,8 @@ public sealed class DelegateTaskBuiltinTool(
             ParentRunId = parentRun.Id,
             CreatedAt = now,
         };
+        AttachDelegationOverrides(childRun, directModel, requestedEffort, childModel!);
+        AttachSubagentIsolation(childRun, effectiveProfile, joinTeam);
         if (StructuredOutput.TryReadContract(args, out var outputContract, out _)
             && outputContract is not null)
         {
@@ -580,9 +625,17 @@ public sealed class DelegateTaskBuiltinTool(
         var repoError = await BindTargetRepoAsync(scope, context, args, childChat, ct);
         if (repoError is not null)
         {
+            var fromStatus = childRun.Status;
             childRun.Status = ChatRunStatus.Failed;
             childRun.Error = repoError;
             await db.SaveChangesAsync(ct);
+            var runStates = scope.ServiceProvider.GetService<RunEventWriter>();
+            if (runStates is not null)
+            {
+                await runStates.AppendRunStateAsync(
+                    childRun.Id, fromStatus, ChatRunStatus.Failed,
+                    "system", "delegate_bind_failure", CancellationToken.None);
+            }
             return (new BuiltinToolResult(repoError), childChat.Id);
         }
 
@@ -620,7 +673,7 @@ public sealed class DelegateTaskBuiltinTool(
 
         var waitResult = await WaitForChildAsync(
             new ChildWait(db, scope, context, childChat, childRun,
-                autoMerge, link, dispatcher), ct);
+                autoMerge, link, dispatcher, events), ct);
         if (isFork && events is not null && context.RunId is { } doneRunId)
         {
             await events.AppendAsync(doneRunId, RunEventWriter.Types.Note,
@@ -634,6 +687,18 @@ public sealed class DelegateTaskBuiltinTool(
                 }, ct);
         }
         return (waitResult, childChat.Id);
+    }
+
+    /// <summary>
+    /// Anexa metadata estrutural da matriz de isolamento à run filha
+    /// preservando metadata existente; metadata malformada é substituída por
+    /// um objeto novo para não impedir o dispatch (SPEC-20261226 RF-003).
+    /// </summary>
+    private static void AttachSubagentIsolation(
+        ChatRun run, SubagentIsolationProfile profile, bool teamOverlay)
+    {
+        run.MetaJson = SubagentIsolationMatrix.MergeMetadataJson(
+            run.MetaJson, profile, teamOverlay);
     }
 
     /// <summary>Completion tokens da run filha via
@@ -726,7 +791,8 @@ public sealed class DelegateTaskBuiltinTool(
     private sealed record DispatchRequest(
         JsonElement Args, ConfigService Config, AgentDefinition? Agent,
         string FullPrompt, bool? WaitExplicit, bool AutoMerge, bool JoinTeam,
-        string? PersonaPrompt, string Prompt, string SubagentType);
+        string? PersonaPrompt, string Prompt, string SubagentType,
+        bool Persistent);
 
     private static class SidekickGate
     {
@@ -915,8 +981,13 @@ public sealed class DelegateTaskBuiltinTool(
         ResolveChildModelAsync(
             IServiceScope scope, AgentDefinition? agent, ChatRun parentRun,
             BuiltinToolContext context, int? parentMaxTier,
-            CancellationToken ct)
+            string? directModel, string? requestedEffort, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(directModel))
+        {
+            return await ApplyEffortOverrideAsync(
+                scope, directModel, requestedEffort, context.UserId, ct);
+        }
         if (agent?.Model is not { Length: > 0 } agentModel)
         {
             // SPEC-20261106 adaptive-fusion: sub-agentes de uma run fusion
@@ -929,17 +1000,21 @@ public sealed class DelegateTaskBuiltinTool(
             // reputação/sticky próprios no pool.
             if (AdaptiveModelRef.IsAdaptive(parentRun.Model))
             {
-                return (parentRun.Model, null);
+                return await ApplyEffortOverrideAsync(
+                    scope, parentRun.Model, requestedEffort, context.UserId, ct);
             }
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
             var sidekick = await config.GetAsync<string?>(
                 $"r:{parentRun.Id}:fusion.sidekick", null, ct);
-            return (sidekick
-                ?? FusionModelRef.LeaderOrSelf(parentRun.Model), null);
+            return await ApplyEffortOverrideAsync(
+                scope,
+                sidekick ?? FusionModelRef.LeaderOrSelf(parentRun.Model),
+                requestedEffort, context.UserId, ct);
         }
         if (!agentModel.StartsWith("role:", StringComparison.OrdinalIgnoreCase))
         {
-            return (agentModel, null);
+            return await ApplyEffortOverrideAsync(
+                scope, agentModel, requestedEffort, context.UserId, ct);
         }
         var resolved = await scope.ServiceProvider
             .GetRequiredService<ModelRoleResolver>()
@@ -951,7 +1026,72 @@ public sealed class DelegateTaskBuiltinTool(
                 $"no_model_in_tier: nenhum modelo do papel "
                 + $"'{agentModel["role:".Length..]}' cabe no tier "
                 + $"máximo {parentMaxTier} herdado da run pai."))
-            : (resolved, null);
+            : await ApplyEffortOverrideAsync(
+                scope, resolved, requestedEffort, context.UserId, ct);
+    }
+
+    /// <summary>
+    /// Aplica o override de effort como <c>model#effort</c> somente quando a
+    /// variante é suportada pela metadata do modelo; refs compostas ficam
+    /// fora desta fatia em vez de receber aplicação parcial por folha.
+    /// </summary>
+    private static async Task<(string? Model, BuiltinToolResult? Error)>
+        ApplyEffortOverrideAsync(
+            IServiceScope scope, string model, string? effort,
+            string userId, CancellationToken ct)
+    {
+        if (effort is null)
+        {
+            return (model, null);
+        }
+        if (FusionModelRef.IsFusion(model) || ChainModelRef.IsChain(model)
+            || AdaptiveModelRef.IsAdaptive(model))
+        {
+            return (null, new BuiltinToolResult(
+                "delegate_effort_composite_unsupported: effort não se aplica "
+                    + "a refs fusion/chain/adaptive nesta fatia."));
+        }
+
+        var (baseRef, existingVariant) = ModelVariantService.Split(model);
+        if (existingVariant is not null)
+        {
+            if (string.Equals(existingVariant, effort, StringComparison.Ordinal))
+            {
+                return (model, null);
+            }
+            return (null, new BuiltinToolResult(
+                $"delegate_model_effort_conflict: '{model}' já usa "
+                    + $"variant '{existingVariant}', conflitando com effort '{effort}'."));
+        }
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // A resolução existente de variants considera entries ativas
+        // owner/public e depois aplica AccessGrantsJson da entry. Seguir
+        // outra regra habilitaria uma variant que a pipeline descartaria.
+        var user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+        {
+            return (null, new BuiltinToolResult(
+                $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
+                    + $"suporte a effort '{effort}'."));
+        }
+        // Validar o ref efetivo completo pelo resolver compartilhado impede
+        // tanto direct-shadows-alias quanto uma entry literal "foo#high"
+        // que sombrearia o alias "foo" na execução.
+        var effectiveModel = $"{baseRef}#{effort}";
+        var executable = await ExecutableModelResolver.ResolveAsync(
+            db, user, effectiveModel, ct);
+        var supported = executable is not null
+            && ModelVariantService.ListVariantIds(executable.MetaJson)
+                .Any(id => string.Equals(id, effort, StringComparison.Ordinal));
+        if (!supported)
+        {
+            return (null, new BuiltinToolResult(
+                $"delegate_effort_unsupported: modelo '{baseRef}' não declara "
+                    + $"suporte a effort '{effort}'."));
+        }
+        return (effectiveModel, null);
     }
 
     /// <summary>
@@ -1039,6 +1179,14 @@ public sealed class DelegateTaskBuiltinTool(
             // delegate_task vazar para ele (toolIds explicitamente pedidos),
             // o enforcement bloqueia.
             await config.SetAsync($"r:{childRun.Id}:agent.depth", 0, ct);
+        }
+
+        // Todo agente com conjunto restringido de tools (explícito ou o
+        // default filtrado a Read) é strict: fusion não pode reabrir
+        // orquestração excluída só porque o override trocou o modelo.
+        if (agent is not null && agent.Tools?.Contains("*") != true)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
         }
 
         // Contrato strict do pai atravessa a delegação: sem isso um modelo
@@ -1160,13 +1308,14 @@ public sealed class DelegateTaskBuiltinTool(
     /// <summary>
     /// RF-E1 <c>resume_chat_id</c>: nova run num chat filho existente —
     /// subagente continuável que vê o próprio histórico. Alvo tem que ser
-    /// do mesmo usuário e (quando <paramref name="joinTeam"/>) entra no
+    /// do mesmo usuário e (quando <c>JoinTeam</c>) entra no
     /// team do chamador.
     /// </summary>
     private sealed record ResumeRequest(
-        IServiceScope Scope, AppDbContext Db, BuiltinToolContext Context,
-        ChatRun ParentRun, string ResumeChatId, string FullPrompt,
-        bool Wait, bool JoinTeam, StructuredOutputContract? OutputContract);
+        JsonElement Args, IServiceScope Scope, AppDbContext Db,
+        BuiltinToolContext Context, ChatRun ParentRun, string ResumeChatId,
+        string FullPrompt, bool Wait, bool JoinTeam,
+        StructuredOutputContract? OutputContract);
 
     /// <summary>
     /// Retoma in existing conversa de forma assíncrona.
@@ -1192,10 +1341,10 @@ public sealed class DelegateTaskBuiltinTool(
                 $"resume_chat_id '{resumeChatId}' não encontrado.");
         }
         var hasLiveRun = await db.ChatRuns.AnyAsync(
-            r => r.ChatId == target.Id
-                && (r.Status == ChatRunStatus.Queued
-                    || r.Status == ChatRunStatus.Running
-                    || r.Status == ChatRunStatus.Paused), ct);
+            candidate => candidate.ChatId == target.Id
+                && (candidate.Status == ChatRunStatus.Queued
+                    || candidate.Status == ChatRunStatus.Running
+                    || candidate.Status == ChatRunStatus.Paused), ct);
         if (hasLiveRun)
         {
             return new BuiltinToolResult(
@@ -1203,11 +1352,25 @@ public sealed class DelegateTaskBuiltinTool(
                     + "mensagem via builtin_team_message em vez de resumir.");
         }
 
+        var directModel = ReadString(r.Args, "model", MaxModelRefChars + 1)?.Trim();
+        var requestedEffort = ReadString(r.Args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
+        var model = parentRun.Model;
+        if (directModel is not null || requestedEffort is not null)
+        {
+            var (resolvedModel, modelError) = await ApplyEffortOverrideAsync(
+                scope, directModel ?? parentRun.Model, requestedEffort,
+                context.UserId, ct);
+            if (modelError is not null)
+            {
+                return modelError;
+            }
+            model = resolvedModel!;
+        }
+
         await JoinResumeTeamAsync(db, context, target, joinTeam, ct);
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         AppendResumeMessage(target, fullPrompt, now);
 
-        var model = parentRun.Model;
         var toolIds = JsonSerializer.Deserialize<List<string>>(
             target.ToolIdsJson, JsonOptions);
         var childRun = new ChatRun
@@ -1224,6 +1387,21 @@ public sealed class DelegateTaskBuiltinTool(
             ParentRunId = parentRun.Id,
             CreatedAt = now,
         };
+        AttachDelegationOverrides(childRun, directModel, requestedEffort, model);
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        // Continuações são runs filhas da delegação: constraints restritivas
+        // do pai atravessam o resume para que trocar o modelo não alargue
+        // tier nem reabra tools em refs fusion.
+        if (await config.GetAsync<bool?>(
+                $"r:{parentRun.Id}:agent.stricttools", null, ct) == true)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.stricttools", true, ct);
+        }
+        if (await config.GetAsync<int?>(
+                $"r:{parentRun.Id}:agent.maxtier", null, ct) is { } inheritedTier)
+        {
+            await config.SetAsync($"r:{childRun.Id}:agent.maxtier", inheritedTier, ct);
+        }
         if (r.OutputContract is not null)
         {
             StructuredOutput.AttachContract(childRun, r.OutputContract);
@@ -1248,7 +1426,7 @@ public sealed class DelegateTaskBuiltinTool(
         }
         return await WaitForChildAsync(
             new ChildWait(db, scope, context, target, childRun,
-                AutoMerge: false, link, dispatcher), ct);
+                AutoMerge: false, link, dispatcher, events), ct);
     }
 
     /// <summary>
@@ -1303,7 +1481,7 @@ public sealed class DelegateTaskBuiltinTool(
     private sealed record ChildWait(
         AppDbContext Db, IServiceScope Scope, BuiltinToolContext Context,
         Chat ChildChat, ChatRun ChildRun, bool AutoMerge, string Link,
-        IChatRunDispatcher Dispatcher);
+        IChatRunDispatcher Dispatcher, RunEventWriter? Events);
 
     /// <summary>
     /// Aguarda for child de forma assíncrona.
@@ -1320,8 +1498,9 @@ public sealed class DelegateTaskBuiltinTool(
         while (DateTimeOffset.UtcNow < deadline)
         {
             await Task.Delay(PollMs, ct);
+            var currentRunId = currentRun.Id;
             var status = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == currentRun.Id)
+                .Where(r => r.Id == currentRunId)
                 .Select(r => new { r.Status, r.PartialContent, r.Error, r.MetaJson })
                 .FirstOrDefaultAsync(ct);
             if (status is null || status.Status
@@ -1337,19 +1516,21 @@ public sealed class DelegateTaskBuiltinTool(
                     status.PartialContent, contract.SchemaJson);
                 if (validation.IsValid)
                 {
-                    var validResult = new
+                    var validResult = new Dictionary<string, object?>
                     {
-                        childChatId = childChat.Id,
-                        childRunId = initialRun.Id,
-                        outputRunId = currentRun.Id,
-                        status = status.Status,
-                        structured_output = validation.Output,
-                        validation_status = "valid",
-                        validation_error = (string?)null,
-                        schema_mode = contract.Mode,
+                        ["childChatId"] = childChat.Id,
+                        ["childRunId"] = initialRun.Id,
+                        ["outputRunId"] = currentRun.Id,
+                        ["status"] = status.Status,
+                        ["structured_output"] = validation.Output,
+                        ["validation_status"] = "valid",
+                        ["validation_error"] = null,
+                        ["schema_mode"] = contract.Mode,
                     };
+                    var canonicalJson = validation.CanonicalJson ?? "{}";
+                    AddOutputAccounting(validResult, canonicalJson);
                     return new BuiltinToolResult(
-                        $"{Truncate(validation.CanonicalJson ?? "{}", MaxResultChars)}\n\n"
+                        $"{Truncate(canonicalJson, MaxResultChars)}\n\n"
                             + $"(subtarefa concluída com structured output validado — chat filho: {link})"
                             + await AutoMergeNoteAsync(
                                 autoMerge, scope, context, childChat, initialRun, ct),
@@ -1360,7 +1541,8 @@ public sealed class DelegateTaskBuiltinTool(
                 if (contract.Attempt == 0)
                 {
                     var retry = await StructuredOutput.GetOrCreateRetryAsync(
-                        db, w.Dispatcher, currentRun.Id, validation.Error!, ct);
+                        db, w.Dispatcher, currentRun.Id, validation.Error!, ct,
+                        w.Events);
                     if (retry is not null)
                     {
                         currentRun = retry;
@@ -1368,35 +1550,47 @@ public sealed class DelegateTaskBuiltinTool(
                     }
                 }
 
-                var invalidResult = new
+                var invalidResult = new Dictionary<string, object?>
                 {
-                    childChatId = childChat.Id,
-                    childRunId = initialRun.Id,
-                    outputRunId = currentRun.Id,
-                    status = status.Status,
-                    structured_output = (object?)null,
-                    validation_status = "invalid",
-                    validation_error = validation.Error,
-                    schema_mode = contract.Mode,
+                    ["childChatId"] = childChat.Id,
+                    ["childRunId"] = initialRun.Id,
+                    ["outputRunId"] = currentRun.Id,
+                    ["status"] = status.Status,
+                    ["structured_output"] = null,
+                    ["validation_status"] = "invalid",
+                    ["validation_error"] = validation.Error,
+                    ["schema_mode"] = contract.Mode,
                 };
-                var invalidText = contract.Mode == StructuredOutput.Strict
-                    ? $"Structured output validation failed: {validation.Error}"
-                        + $" — chat filho: {link}"
-                    : $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
+                string invalidText;
+                if (contract.Mode == StructuredOutput.Strict)
+                {
+                    invalidText = $"Structured output validation failed: {validation.Error}"
+                        + $" — chat filho: {link}";
+                }
+                else
+                {
+                    AddOutputAccounting(invalidResult, firstInvalidOutput);
+                    invalidText = $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
                         + $"⚠️ structured output validation failed: {validation.Error}"
                         + $" — chat filho: {link}";
+                }
                 return new BuiltinToolResult(
                     invalidText + await AutoMergeNoteAsync(
                         autoMerge, scope, context, childChat, initialRun, ct),
                     invalidResult);
             }
 
-            var result = new
+            var result = new Dictionary<string, object?>
             {
-                childChatId = childChat.Id,
-                childRunId = initialRun.Id,
-                status = status.Status,
+                ["childChatId"] = childChat.Id,
+                ["childRunId"] = initialRun.Id,
+                ["status"] = status.Status,
             };
+            if (status.Status == ChatRunStatus.Completed)
+            {
+                AddOutputAccounting(result, status.PartialContent ?? "(sem conteúdo)");
+            }
+
             return status.Status switch
             {
                 ChatRunStatus.Completed => new BuiltinToolResult(
@@ -1432,8 +1626,9 @@ public sealed class DelegateTaskBuiltinTool(
         while (cursor is not null && depth < MaxDepth)
         {
             depth++;
+            var parentRunId = cursor;
             cursor = await db.ChatRuns.AsNoTracking()
-                .Where(r => r.Id == cursor)
+                .Where(r => r.Id == parentRunId)
                 .Select(r => r.ParentRunId)
                 .FirstOrDefaultAsync(ct);
         }
@@ -1519,6 +1714,78 @@ public sealed class DelegateTaskBuiltinTool(
         return PermissionRuleset.BuiltinName(toolId);
     }
 
+    private const int MaxModelRefChars = 256;
+
+    private static readonly HashSet<string> ValidEfforts =
+        new(StringComparer.Ordinal) { "low", "medium", "high", "xhigh", "max" };
+
+    /// <summary>Valida a sintaxe de refs simples/compostas sem resolver folhas.</summary>
+    private static bool HasValidModelRefSyntax(string model)
+    {
+        if (FusionModelRef.IsFusion(model))
+        {
+            return FusionModelRef.TryParseChain(model, out _, out _);
+        }
+        if (ChainModelRef.IsChain(model))
+        {
+            return ChainModelRef.TryParse(model, out _);
+        }
+        if (AdaptiveModelRef.IsAdaptive(model))
+        {
+            return AdaptiveModelRef.TryParse(model, out _);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Valida refs passadas diretamente pelo modelo chamador sem restringir
+    /// refs legadas herdadas, que podem conter nomes históricos com espaços.
+    /// </summary>
+    private static bool IsValidDirectModelRef(string model)
+        => model.Length is > 0 and <= MaxModelRefChars
+            && !model.StartsWith("role:", StringComparison.OrdinalIgnoreCase)
+            && model.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c))
+            && HasValidModelRefSyntax(model);
+
+    /// <summary>
+    /// Anexa metadata auditável de overrides de delegação preservando as
+    /// demais chaves de <see cref="ChatRun.MetaJson"/>.
+    /// </summary>
+    private static void AttachDelegationOverrides(
+        ChatRun run, string? requestedModel, string? requestedEffort,
+        string effectiveModel)
+    {
+        if (requestedModel is null && requestedEffort is null)
+        {
+            return;
+        }
+        JsonObject meta;
+        try
+        {
+            meta = string.IsNullOrWhiteSpace(run.MetaJson)
+                ? []
+                : JsonNode.Parse(run.MetaJson) as JsonObject ?? [];
+        }
+        catch (JsonException)
+        {
+            meta = [];
+        }
+        var overrides = new JsonObject
+        {
+            ["effectiveModel"] = effectiveModel,
+        };
+        if (requestedModel is not null)
+        {
+            overrides["requestedModel"] = requestedModel;
+        }
+        if (requestedEffort is not null)
+        {
+            overrides["requestedEffort"] = requestedEffort;
+        }
+        meta["delegationOverrides"] = overrides;
+        run.MetaJson = meta.ToJsonString();
+    }
+
     /// <summary>
     /// Lê uma cadeia de caracteres da fonte atual.
     /// </summary>
@@ -1550,6 +1817,22 @@ public sealed class DelegateTaskBuiltinTool(
     /// </summary>
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";
+
+    /// <summary>
+    /// Registra contabilidade do cap interno sem copiar o conteúdo.
+    /// </summary>
+    private static void AddOutputAccounting(
+        IDictionary<string, object?> payload, string output)
+    {
+        var truncated = output.Length > MaxResultChars;
+        payload["truncated"] = truncated;
+        if (truncated)
+        {
+            payload["originalOutputChars"] = output.Length;
+        }
+
+        payload["partialResult"] = true;
+    }
 
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
