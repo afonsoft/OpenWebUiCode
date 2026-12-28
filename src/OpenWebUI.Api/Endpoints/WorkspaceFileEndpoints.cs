@@ -439,7 +439,7 @@ public static class WorkspaceFileEndpoints
         }
         if (File.Exists(from))
         {
-            File.Move(from!, to!);
+            File.Move(from, to!);
         }
         else
         {
