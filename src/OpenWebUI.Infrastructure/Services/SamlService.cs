@@ -208,8 +208,7 @@ public class SamlService(ConfigService config)
         catch (FormatException) { return false; }
 
         var signatures = assertion.ChildNodes.OfType<XmlElement>()
-            .Where(element => element.LocalName == "Signature"
-                && element.NamespaceURI == SignedXml.XmlDsigNamespaceUrl)
+            .Where(element => element is { LocalName: "Signature", NamespaceURI: SignedXml.XmlDsigNamespaceUrl })
             .ToList();
         var assertionId = assertion.GetAttribute("ID");
         if (signatures.Count != 1 || string.IsNullOrEmpty(assertionId)
@@ -242,7 +241,7 @@ public class SamlService(ConfigService config)
     /// <summary>Garante que o Reference URI não resolve para outro elemento com ID repetido.</summary>
     private static bool IsUniqueAssertionId(XmlElement assertion, string assertionId)
     {
-        var elements = assertion.OwnerDocument?.SelectNodes("//*")
+        var elements = assertion.OwnerDocument.SelectNodes("//*")
             ?.OfType<XmlElement>() ?? Enumerable.Empty<XmlElement>();
         var matches = elements.Where(element =>
             element.GetAttribute("ID") == assertionId
