@@ -85,8 +85,7 @@ public sealed class WorktreeDiffBuiltinTool(
             && so.ValueKind == JsonValueKind.True;
         var status = await WorktreeService.StatusPorcelainAsync(worktree, ct);
         var stat = (await WorktreeService.DiffAsync(worktree, ct, stat: true))?.Trim() ?? string.Empty;
-        var hasChanges = stat.Length > 0;
-        var statDetail = hasChanges ? stat : "(sem diff)";
+        var (hasChanges, statDetail) = DescribeDiffStat(stat);
         var detail = string.IsNullOrWhiteSpace(status)
             ? statDetail
             : $"{status.Trim()}\n\n{statDetail}";
@@ -123,6 +122,9 @@ public sealed class WorktreeDiffBuiltinTool(
             artifactId,
         });
     }
+
+    private static (bool HasChanges, string Detail) DescribeDiffStat(string stat) =>
+        stat.Length == 0 ? (false, "(sem diff)") : (true, stat);
 
     /// <summary>
     /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
