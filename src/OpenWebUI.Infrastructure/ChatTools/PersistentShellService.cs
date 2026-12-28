@@ -14,7 +14,10 @@ internal sealed record PersistentShellOutcome(
     bool ShellReset,
     bool ShellExited,
     IReadOnlyList<string> Warnings,
-    string? CurrentDirectory);
+    string? CurrentDirectory,
+    string? ChunkId,
+    int? ChunkSequence,
+    long? ShellWallTimeMs);
 
 /// <summary>Processo e recursos auxiliares de uma sessão shell recém-criada.</summary>
 internal sealed record PersistentShellLaunch(
@@ -32,8 +35,6 @@ internal sealed record PersistentShellLaunch(
 /// </summary>
 public sealed class PersistentShellService : IAsyncDisposable
 {
-    private const int MaxOutputChars = 16_000;
-    private const int MaxBufferedChars = 64_000;
     private const int MaxSessions = 64;
     private static readonly TimeSpan IdleTtl = TimeSpan.FromMinutes(30);
 
@@ -117,7 +118,8 @@ public sealed class PersistentShellService : IAsyncDisposable
                 session.Touch();
                 return Finish(outcome.ExitCode, outcome.Output, outcome.TimedOut,
                     wasAlive, didReset, outcome.ShellExited,
-                    session.Warnings(), secretsToScrub, session.CurrentDirectory);
+                    session.Warnings(), secretsToScrub, session.CurrentDirectory,
+                    outcome.ChunkId, outcome.ChunkSequence, outcome.ShellWallTimeMs);
             }
             finally
             {
@@ -157,14 +159,16 @@ public sealed class PersistentShellService : IAsyncDisposable
         bool shellReused, bool shellReset, bool shellExited,
         IReadOnlyList<string> warnings,
         IReadOnlyCollection<string>? secretsToScrub,
-        string? currentDirectory)
+        string? currentDirectory,
+        string? chunkId = null,
+        int? chunkSequence = null,
+        long? shellWallTimeMs = null)
     {
-        var truncated = rawOutput.Length > MaxOutputChars;
-        var output = truncated ? rawOutput[..MaxOutputChars] : rawOutput;
-        output = SecretScrubber.Scrub(output, secretsToScrub) ?? string.Empty;
+        var output = SecretScrubber.Scrub(rawOutput, secretsToScrub) ?? string.Empty;
         return new PersistentShellOutcome(
-            exitCode, output, truncated, timedOut,
-            shellReused, shellReset, shellExited, warnings, currentDirectory);
+            exitCode, output, false, timedOut,
+            shellReused, shellReset, shellExited, warnings, currentDirectory,
+            chunkId, chunkSequence, shellWallTimeMs);
     }
 
     /// <summary>Invalida variantes antigas da mesma sessão lógica (ex.: env/secrets mudaram).</summary>
@@ -313,12 +317,15 @@ public sealed class PersistentShellService : IAsyncDisposable
 
     private sealed class ShellSession : IAsyncDisposable
     {
+        private const int MarkerScanTailChars = 8_192;
         private readonly object _outputSync = new();
         private readonly StringBuilder _output = new();
         private Process? _process;
         private IAsyncDisposable? _companion;
         private Func<IReadOnlyList<string>>? _deniedDomains;
         private string? _warning;
+        private readonly string _generationId = Guid.NewGuid().ToString("N")[..12];
+        private int _commandSequence;
 
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public DateTimeOffset LastUsed { get; private set; } = DateTimeOffset.UtcNow;
@@ -408,7 +415,18 @@ public sealed class PersistentShellService : IAsyncDisposable
         {
             var process = _process ?? throw new InvalidOperationException("shell não iniciado");
             var marker = "__OWUI_DONE_" + Guid.NewGuid().ToString("N");
+            var chunkSequence = ++_commandSequence;
+            var chunkId = $"chk-{_generationId}-{chunkSequence:0000}";
+            var startedAt = Stopwatch.GetTimestamp();
             ClearOutput();
+
+            RawCommandOutcome WithTelemetry(RawCommandOutcome outcome) => outcome with
+            {
+                ChunkId = chunkId,
+                ChunkSequence = chunkSequence,
+                ShellWallTimeMs = Math.Max(
+                    0, (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds),
+            };
 
             var script = BuildScript(command, sudoPassword, marker);
             try
@@ -418,8 +436,8 @@ public sealed class PersistentShellService : IAsyncDisposable
             }
             catch (IOException) when (process.HasExited)
             {
-                return new RawCommandOutcome(
-                    process.ExitCode, ConsumeAllOutput(), false, true);
+                return WithTelemetry(new RawCommandOutcome(
+                    process.ExitCode, ConsumeAllOutput(), false, true));
             }
 
             var deadline = DateTimeOffset.UtcNow + timeout;
@@ -429,20 +447,20 @@ public sealed class PersistentShellService : IAsyncDisposable
                 {
                     if (TryConsumeMarker(marker, out var marked))
                     {
-                        return marked;
+                        return WithTelemetry(marked);
                     }
                     if (IsAlive == false)
                     {
                         await Task.Delay(100, CancellationToken.None);
-                        return new RawCommandOutcome(
-                            SafeExitCode(process), ConsumeAllOutput(), false, true);
+                        return WithTelemetry(new RawCommandOutcome(
+                            SafeExitCode(process), ConsumeAllOutput(), false, true));
                     }
                     if (DateTimeOffset.UtcNow >= deadline)
                     {
                         KillProcessTree(process);
                         await Task.Delay(100, CancellationToken.None);
-                        return new RawCommandOutcome(
-                            -1, ConsumeAllOutput(), true, true);
+                        return WithTelemetry(new RawCommandOutcome(
+                            -1, ConsumeAllOutput(), true, true));
                     }
                     await Task.Delay(40, CancellationToken.None);
                 }
@@ -523,11 +541,6 @@ public sealed class PersistentShellService : IAsyncDisposable
                     lock (_outputSync)
                     {
                         _output.Append(chars, 0, read);
-                        if (_output.Length > MaxBufferedChars)
-                        {
-                            var excess = _output.Length - MaxBufferedChars;
-                            _output.Remove(MaxBufferedChars / 2, excess);
-                        }
                     }
                 }
             }
@@ -544,20 +557,24 @@ public sealed class PersistentShellService : IAsyncDisposable
         {
             lock (_outputSync)
             {
-                var text = _output.ToString();
-                var idx = text.IndexOf(marker, StringComparison.Ordinal);
-                if (idx < 0)
+                var scanLength = Math.Min(_output.Length, MarkerScanTailChars);
+                var scanStart = _output.Length - scanLength;
+                var tail = _output.ToString(scanStart, scanLength);
+                var tailIndex = tail.IndexOf(marker, StringComparison.Ordinal);
+                if (tailIndex < 0)
                 {
                     outcome = default!;
                     return false;
                 }
-                var lineEnd = text.IndexOf('\n', idx);
-                if (lineEnd < 0)
+                var tailLineEnd = tail.IndexOf('\n', tailIndex);
+                if (tailLineEnd < 0)
                 {
                     outcome = default!;
                     return false;
                 }
-                var digitsAndCwd = text[(idx + marker.Length)..lineEnd];
+                var digitsAndCwd = tail[(tailIndex + marker.Length)..tailLineEnd];
+                var markerIndex = scanStart + tailIndex;
+                var lineEnd = scanStart + tailLineEnd;
                 var separator = digitsAndCwd.IndexOf('|');
                 var digits = separator >= 0 ? digitsAndCwd[..separator] : digitsAndCwd;
                 if (!int.TryParse(digits, out var exitCode))
@@ -570,7 +587,7 @@ public sealed class PersistentShellService : IAsyncDisposable
                     CurrentDirectory = digitsAndCwd[(separator + 1)..];
                 }
 
-                var output = text[..idx];
+                var output = _output.ToString(0, markerIndex);
                 if (output.EndsWith('\n'))
                 {
                     output = output[..^1];
@@ -680,5 +697,10 @@ public sealed class PersistentShellService : IAsyncDisposable
     }
 
     private sealed record RawCommandOutcome(
-        int ExitCode, string Output, bool TimedOut, bool ShellExited);
+        int ExitCode, string Output, bool TimedOut, bool ShellExited)
+    {
+        public string? ChunkId { get; init; }
+        public int? ChunkSequence { get; init; }
+        public long? ShellWallTimeMs { get; init; }
+    }
 }

@@ -18,13 +18,16 @@ namespace OpenWebUI.Infrastructure.Services;
 /// janela de 3× o intervalo — para quando o modelo fica ocioso);
 /// provider com custo exige <c>billable:true</c> explícito na entrada;
 /// modelos servidos por OmniRoute (que gerencia cache próprio) são
-/// ignorados. Off por default — kv ausente/vazio desliga tudo.
+/// ignorados somente quando o perfil não declara um modo explícito; override
+/// <c>client-controlled</c> reabilita e <c>provider-managed</c>/<c>disabled</c>
+/// desabilita warming. Off por default — kv ausente/vazio desliga tudo.
 /// </summary>
 public sealed class ModelWarmer(
     AppDbContext db,
     ConfigService config,
     ProviderService providers,
-    ILogger<ModelWarmer>? logger = null)
+    ILogger<ModelWarmer>? logger = null,
+    ModelExecutionProfileResolver? executionProfiles = null)
 {
     /// <summary>Kv do mapa de modelos aquecidos.</summary>
     public const string ConfigKey = "warming.models";
@@ -105,10 +108,26 @@ public sealed class ModelWarmer(
                 continue;
             }
 
-            // OmniRoute gerencia o próprio prompt-cache — pular.
-            if (model.Provider == "openai" && omnirouteOnly)
+            // OmniRoute gerencia o próprio prompt-cache por fallback legacy;
+            // o modo explícito do perfil vence essa heurística.
+            var legacyGatewayManaged = model.Provider == "openai" && omnirouteOnly;
+            if (executionProfiles is null)
             {
-                continue;
+                if (legacyGatewayManaged)
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                var profile = await executionProfiles.ResolveAsync(
+                    model.Provider, model.Id, model.Capabilities, ct,
+                    connectionId: model.Provider);
+                if (!ModelExecutionProfileResolver.AllowsLocalCache(
+                    profile, legacyGatewayManaged))
+                {
+                    continue;
+                }
             }
 
             // Para quando não usado &gt;3×intervalo: a janela de uso real é

@@ -1,8 +1,8 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -287,7 +287,7 @@ public class PtySessionBackfillTests
         await File.WriteAllTextAsync(fake, "#!/bin/sh\necho FAKE_READY\ncat\n");
         File.SetUnixFileMode(fake, UnixFileMode.UserExecute | UnixFileMode.UserRead);
 
-        var output = new StringBuilder();
+        var output = new ConcurrentQueue<string>();
         var exited = new TaskCompletionSource<int>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var session = new PtySession(
@@ -296,19 +296,19 @@ public class PtySessionBackfillTests
 
         try
         {
-            session.OutputReceived += chunk => output.Append(chunk);
+            session.OutputReceived += output.Enqueue;
             session.Exited += code => exited.TrySetResult(code);
             session.Start();
             session.Start(); // idempotente: segundo Start é no-op
 
             Assert.That(session.IsRunning, Is.True);
-            await SpinWaitAsync(() => output.ToString().Contains("FAKE_READY"), 5_000);
+            await SpinWaitAsync(() => string.Concat(output).Contains("FAKE_READY"), 5_000);
 
             var before = session.LastActivityUtc;
             var marker = $"mk{Guid.NewGuid():N}"[..12];
             await session.WriteAsync($"{marker}\n");
             Assert.That(session.LastActivityUtc, Is.GreaterThanOrEqualTo(before));
-            await SpinWaitAsync(() => output.ToString().Contains(marker), 5_000);
+            await SpinWaitAsync(() => string.Concat(output).Contains(marker), 5_000);
 
             // Resize válido → tenta ioctl; sem pts slave é no-op silencioso.
             await session.ResizeAsync(100, 40);
@@ -409,8 +409,42 @@ public class PythonToolExecutorBackfillTests
                 def big(self) -> str:
                     return "x" * 9000
             """);
+        var detailed = await Executor().ExecuteDetailedAsync(tool, "big", "{}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(detailed.Text, Has.Length.EqualTo(4000));
+            Assert.That(detailed.OutputTruncated, Is.True);
+            Assert.That(detailed.OriginalOutputChars, Is.EqualTo(9000));
+        });
+
         var result = await Executor().ExecuteAsync(tool, "big", "{}");
-        Assert.That(result, Has.Length.EqualTo(4000));
+        Assert.That(result, Is.EqualTo(detailed.Text));
+
+        var envelope = ToolResultRuntimeEnvelope.Apply(
+            null, "call-python", "python_big", "success", 1,
+            detailed.Text, detailed.OutputTruncated, detailed.OriginalOutputChars);
+        var outputInfo = envelope.GetProperty("runtime").GetProperty("output");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
+            Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(9000));
+        });
+    }
+
+    [Test]
+    public async Task StderrLongo_ContabilizaCorteDoTextoFinal()
+    {
+        if (!HasPython()) Assert.Ignore("python3 não disponível no ambiente.");
+        var noisy = "import sys\nsys.stderr.write('e' * 5000)\nsys.exit(1)\n";
+        var detailed = await Executor().ExecuteDetailedAsync(
+            CodeTool(noisy), "f", "{}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(detailed.Text, Has.Length.EqualTo(4000));
+            Assert.That(detailed.OutputTruncated, Is.True);
+            Assert.That(detailed.OriginalOutputChars, Is.GreaterThan(5000));
+        });
     }
 
     [Test]

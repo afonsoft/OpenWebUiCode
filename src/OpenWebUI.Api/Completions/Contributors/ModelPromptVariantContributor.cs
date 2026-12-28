@@ -13,6 +13,12 @@ public sealed class ModelPromptVariantContributor(IConfiguration configuration)
     /// <inheritdoc />
     public int Order => 2;
 
+    /// <inheritdoc />
+    public string ContributorId => "model-prompt-variant";
+
+    /// <inheritdoc />
+    public PromptPriority Priority => PromptPriority.ToolingDoctrine;
+
     /// <summary>
     /// Contribui com contexto para o prompt do sistema de forma assíncrona.
     /// </summary>

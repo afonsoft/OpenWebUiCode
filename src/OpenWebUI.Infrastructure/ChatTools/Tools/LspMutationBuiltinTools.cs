@@ -27,7 +27,7 @@ public sealed class LspImplementationBuiltinTool(LspService lsp, WorkspaceRepoSe
     /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
-        new(await PositionRequestAsync(context, args, "textDocument/implementation", ct));
+        await PositionRequestAsync(context, args, "textDocument/implementation", ct);
 
     internal const string PositionalSchema = """
         {
@@ -63,7 +63,7 @@ public sealed class LspTypeDefinitionBuiltinTool(LspService lsp, WorkspaceRepoSe
     /// </summary>
     public override async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
-        new(await PositionRequestAsync(context, args, "textDocument/typeDefinition", ct));
+        await PositionRequestAsync(context, args, "textDocument/typeDefinition", ct);
 }
 
 /// <summary>Utilidades compartilhadas das mutations LSP.</summary>
@@ -290,7 +290,7 @@ public sealed class LspRenameFileBuiltinTool(LspService lsp, WorkspaceRepoServic
         var destination = WorkspaceFiles.ResolveInsideFinal(context.WorkspacePath, newPath, out error);
         if (destination is null)
         {
-            return new BuiltinToolResult(error!);
+            return new BuiltinToolResult(error);
         }
         var destinationRelative = WorkspaceFiles.RelativeOf(context.WorkspacePath, destination);
         if (SecretPathGuard.IsSecretPath(destinationRelative))
