@@ -277,7 +277,7 @@ public sealed class ScmLoopBuiltinTool(
         var requestedOnto = ReadString(args, "onto")?.Trim();
         var ontoBranch = string.IsNullOrWhiteSpace(requestedOnto)
             ? status.DefaultBranch ?? "main"
-            : requestedOnto!;
+            : requestedOnto;
         if (ontoBranch.StartsWith('-') || ontoBranch.Any(char.IsWhiteSpace))
             throw new ArgumentException("onto inválido.");
         var beforeSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
@@ -645,7 +645,7 @@ public sealed class ScmLoopBuiltinTool(
         do
         {
             checks = await github.GetChecksAsync(userId, owner, repo, pr!.HeadSha, ct);
-            if (checks is null) return new ScmOutcome(false, PrNumber: pr!.Number, PrUrl: pr.Url, Error: "checks indisponíveis ou token ausente");
+            if (checks is null) return new ScmOutcome(false, PrNumber: pr.Number, PrUrl: pr.Url, Error: "checks indisponíveis ou token ausente");
             if (checks.State != "pending" || DateTimeOffset.UtcNow >= deadline) break;
             waited = true;
             var remaining = deadline - DateTimeOffset.UtcNow;
@@ -655,9 +655,9 @@ public sealed class ScmLoopBuiltinTool(
         return new ScmOutcome(true, new
         {
             checks.State, checks.Total, checks.Passing, checks.Failing, checks.Pending,
-            waited, timeout = checks.State == "pending" && wait > 0, headSha = pr!.HeadSha,
+            waited, timeout = checks.State == "pending" && wait > 0, headSha = pr.HeadSha,
             prNumber = pr.Number, prUrl = pr.Url
-        }, Branch: pr!.HeadRef, PrNumber: pr.Number, PrUrl: pr.Url, CiState: checks.State);
+        }, Branch: pr.HeadRef, PrNumber: pr.Number, PrUrl: pr.Url, CiState: checks.State);
     }
 
     /// <summary>
