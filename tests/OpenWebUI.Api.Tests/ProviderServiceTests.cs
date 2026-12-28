@@ -4834,7 +4834,7 @@ public class ProviderServiceTests
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
         var result = await NewService().CompleteWithToolsStreamingAsync(
-            Req("m1", connection: "openai"), null, null);
+            Req("m1", connection: "openai"), null);
 
         Assert.Multiple(() =>
         {
