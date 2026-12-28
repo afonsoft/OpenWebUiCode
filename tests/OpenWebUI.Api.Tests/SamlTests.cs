@@ -183,9 +183,32 @@ public class SamlTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
 
+    /// <summary>Assertion forjada não assinada antes da assertion assinada é rejeitada.</summary>
+    [Test]
+    public async Task T07_Acs_AssertionForjadaAntesDaAssinada_Retorna401()
+    {
+        var samlResponse = BuildSignatureWrappingResponse(
+            forgedEmail: "attacker@saml.local",
+            signedEmail: "legit@saml.local",
+            audience: AcsAudience);
+        var response = await PostAcsAsync(samlResponse);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    /// <summary>Assinatura válida referenciando outro elemento não autentica a assertion.</summary>
+    [Test]
+    public async Task T08_Acs_AssinaturaComReferenciaExterna_Retorna401()
+    {
+        var samlResponse = BuildSignedResponse(
+            _idpCert, email: "x@saml.local", nameId: "x@saml.local",
+            audience: AcsAudience, foreignReferenceId: "_evidence");
+        var response = await PostAcsAsync(samlResponse);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
     /// <summary>SAML desabilitado → endpoints retornam 404.</summary>
     [Test]
-    public async Task T07_Desabilitado_EndpointsRetornam404()
+    public async Task T09_Desabilitado_EndpointsRetornam404()
     {
         await _admin.PostAsJsonAsync("/api/v1/configs/saml",
             new SamlConfigRequest(false, null, null, null, null, null));
@@ -213,10 +236,56 @@ public class SamlTests
         return await _anon.PostAsync("/saml/acs", content);
     }
 
+    /// <summary>Monta uma resposta com assertion forjada antes da assertion assinada legítima.</summary>
+    private string BuildSignatureWrappingResponse(
+        string forgedEmail, string signedEmail, string audience)
+    {
+        var signedResponse = BuildSignedResponse(
+            _idpCert, email: signedEmail, nameId: signedEmail, audience: audience);
+        var xml = Encoding.UTF8.GetString(Convert.FromBase64String(signedResponse));
+        var doc = new XmlDocument { PreserveWhitespace = true };
+        doc.LoadXml(xml);
+
+        var signedAssertion = doc.GetElementsByTagName(
+            "Assertion", "urn:oasis:names:tc:SAML:2.0:assertion")
+            .OfType<XmlElement>().Single();
+        var now = DateTime.UtcNow;
+        var forgedXml = $"""
+            <saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+                ID="_f{Guid.NewGuid():N}" Version="2.0"
+                IssueInstant="{now:yyyy-MM-dd'T'HH:mm:ss'Z'}">
+              <saml:Issuer>{IdpEntityId}</saml:Issuer>
+              <saml:Subject>
+                <saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">{forgedEmail}</saml:NameID>
+              </saml:Subject>
+              <saml:Conditions
+                  NotBefore="{now.AddMinutes(-5):yyyy-MM-dd'T'HH:mm:ss'Z'}"
+                  NotOnOrAfter="{now.AddMinutes(5):yyyy-MM-dd'T'HH:mm:ss'Z'}">
+                <saml:AudienceRestriction>
+                  <saml:Audience>{audience}</saml:Audience>
+                </saml:AudienceRestriction>
+              </saml:Conditions>
+              <saml:AttributeStatement>
+                <saml:Attribute Name="email">
+                  <saml:AttributeValue>{forgedEmail}</saml:AttributeValue>
+                </saml:Attribute>
+                <saml:Attribute Name="name">
+                  <saml:AttributeValue>Atacante SAML</saml:AttributeValue>
+                </saml:Attribute>
+              </saml:AttributeStatement>
+            </saml:Assertion>
+            """;
+        var forgedFragment = doc.CreateDocumentFragment();
+        forgedFragment.InnerXml = forgedXml;
+        doc.DocumentElement!.InsertBefore(forgedFragment, signedAssertion);
+
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(doc.OuterXml));
+    }
+
     /// <summary>Monta uma SAMLResponse com Assertion assinada (enveloped signature).</summary>
     private static string BuildSignedResponse(
         X509Certificate2 cert, string email, string nameId,
-        string audience, string? issuer = null)
+        string audience, string? issuer = null, string? foreignReferenceId = null)
     {
         issuer ??= IdpEntityId;
         var now = DateTime.UtcNow;
@@ -258,13 +327,23 @@ public class SamlTests
         var assertion = (XmlElement)doc.GetElementsByTagName(
             "Assertion", "urn:oasis:names:tc:SAML:2.0:assertion")[0]!;
 
-        var signedXml = new SignedXml(assertion)
+        var signingTarget = assertion;
+        if (foreignReferenceId is not null)
+        {
+            var evidence = doc.CreateElement("t", "Evidence", "urn:openwebui:saml-tests");
+            evidence.SetAttribute("ID", foreignReferenceId);
+            evidence.InnerText = "signed outside the assertion";
+            doc.DocumentElement!.InsertBefore(evidence, assertion);
+            signingTarget = evidence;
+        }
+
+        var signedXml = new SignedXml(doc)
         {
             SigningKey = cert.GetRSAPrivateKey(),
         };
         signedXml.SignedInfo!.CanonicalizationMethod =
             SignedXml.XmlDsigExcC14NTransformUrl;
-        var reference = new Reference($"#{assertion.GetAttribute("ID")}");
+        var reference = new Reference($"#{signingTarget.GetAttribute("ID")}");
         reference.AddTransform(new XmlDsigEnvelopedSignatureTransform());
         reference.AddTransform(new XmlDsigExcC14NTransform());
         signedXml.AddReference(reference);

@@ -94,15 +94,16 @@ public class SamlService(ConfigService config)
             return null;
         }
 
-        var assertion = doc.GetElementsByTagName("Assertion", Saml2Ns)
-            .OfType<XmlElement>().FirstOrDefault();
-        if (assertion is null)
+        var assertions = doc.GetElementsByTagName("Assertion", Saml2Ns)
+            .OfType<XmlElement>().ToList();
+        if (assertions.Count != 1)
         {
             return null;
         }
+        var assertion = assertions[0];
 
-        // 1. Assinatura (da Response ou da Assertion) contra o cert do IdP.
-        if (!ValidateSignature(doc, settings.IdpCert))
+        // 1. A assertion consumida precisa estar diretamente assinada pelo IdP.
+        if (!ValidateAssertionSignature(assertion, settings.IdpCert))
         {
             return null;
         }
@@ -186,9 +187,10 @@ public class SamlService(ConfigService config)
     }
 
     /// <summary>
-    /// Valida assinatura.
+    /// Valida a assinatura enveloped da própria assertion consumida, amarrando
+    /// o Reference URI ao ID dela para impedir XML Signature Wrapping.
     /// </summary>
-    private static bool ValidateSignature(XmlDocument doc, string certPem)
+    private static bool ValidateAssertionSignature(XmlElement assertion, string certPem)
     {
         if (string.IsNullOrWhiteSpace(certPem))
         {
@@ -205,23 +207,78 @@ public class SamlService(ConfigService config)
         catch (System.Security.Cryptography.CryptographicException) { return false; }
         catch (FormatException) { return false; }
 
-        var signature = doc.GetElementsByTagName("Signature", SignedXml.XmlDsigNamespaceUrl)
-            .OfType<XmlElement>().FirstOrDefault();
-        if (signature is null)
+        var signatures = assertion.ChildNodes.OfType<XmlElement>()
+            .Where(element => element is { LocalName: "Signature", NamespaceURI: SignedXml.XmlDsigNamespaceUrl })
+            .ToList();
+        var assertionId = assertion.GetAttribute("ID");
+        if (signatures.Count != 1 || string.IsNullOrEmpty(assertionId)
+            || !IsUniqueAssertionId(assertion, assertionId))
         {
             return false;
         }
 
         try
         {
-            var signedXml = new SignedXml(doc);
-            signedXml.LoadXml(signature);
+            var signedXml = new SignedXml(assertion.OwnerDocument);
+            signedXml.LoadXml(signatures[0]);
+            if (signedXml.SignedInfo is null
+                || !IsAllowedCanonicalizationMethod(signedXml.SignedInfo.CanonicalizationMethod)
+                || signedXml.SignedInfo.References.Count != 1
+                || signedXml.SignedInfo.References[0] is not Reference reference
+                || !string.Equals(reference.Uri, $"#{assertionId}", StringComparison.Ordinal)
+                || !HasOnlySafeReferenceTransforms(reference))
+            {
+                return false;
+            }
+
             return signedXml.CheckSignature(cert, verifySignatureOnly: true);
         }
         catch (System.Security.Cryptography.CryptographicException) { return false; }
         catch (System.Xml.XmlException) { return false; }
         catch (InvalidOperationException) { return false; }
     }
+
+    /// <summary>Garante que o Reference URI não resolve para outro elemento com ID repetido.</summary>
+    private static bool IsUniqueAssertionId(XmlElement assertion, string assertionId)
+    {
+        var elements = assertion.OwnerDocument.SelectNodes("//*")
+            ?.OfType<XmlElement>() ?? Enumerable.Empty<XmlElement>();
+        var matches = elements.Where(element =>
+            element.GetAttribute("ID") == assertionId
+            || element.GetAttribute("Id") == assertionId
+            || element.GetAttribute("id") == assertionId).ToList();
+        return matches.Count == 1 && ReferenceEquals(matches[0], assertion);
+    }
+
+    /// <summary>Permite apenas canonicalização XML-DSig sem execução/ seleção arbitrária.</summary>
+    private static bool IsAllowedCanonicalizationMethod(string algorithm) =>
+        algorithm == SignedXml.XmlDsigC14NTransformUrl
+        || algorithm == SignedXml.XmlDsigExcC14NTransformUrl
+        || algorithm == SignedXml.XmlDsigC14NWithCommentsTransformUrl
+        || algorithm == SignedXml.XmlDsigExcC14NWithCommentsTransformUrl;
+
+    /// <summary>Restringe transforms ao enveloped signature e canonicalização C14N/ExcC14N.</summary>
+    private static bool HasOnlySafeReferenceTransforms(Reference reference)
+    {
+        var algorithms = new List<string>();
+        for (var index = 0; index < reference.TransformChain.Count; index++)
+        {
+            var algorithm = reference.TransformChain[index].Algorithm;
+            if (algorithm is null)
+            {
+                return false;
+            }
+            algorithms.Add(algorithm);
+        }
+        return algorithms.Count is >= 1 and <= 2
+            && algorithms.Contains(SignedXml.XmlDsigEnvelopedSignatureTransformUrl)
+            && algorithms.All(IsAllowedReferenceTransform);
+    }
+
+    /// <summary>Verifica se o transform da referência é envelope removível ou canonicalização segura.</summary>
+    private static bool IsAllowedReferenceTransform(string algorithm) =>
+        algorithm == SignedXml.XmlDsigEnvelopedSignatureTransformUrl
+        || IsAllowedCanonicalizationMethod(algorithm);
 
     /// <summary>
     /// Carrega secure XML.
