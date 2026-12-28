@@ -1900,6 +1900,7 @@ public class ProviderServiceTests
             Assert.That(result.Content,
                 Does.Contain("To address the tasks, I will proceed:"));
             Assert.That(result.Content, Does.Not.Contain("DSML"));
+            Assert.That(string.Concat(deltas), Is.EqualTo(result.Content));
         });
     }
 
@@ -4832,10 +4833,8 @@ public class ProviderServiceTests
             "data: [DONE]\n\n", 0);
         await SetConnectionsAsync([], [_mockUrl], ["k"]);
 
-        var reasoning = new List<string>();
         var result = await NewService().CompleteWithToolsStreamingAsync(
-            Req("m1", connection: "openai"), null,
-            (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
+            Req("m1", connection: "openai"), null, null);
 
         Assert.Multiple(() =>
         {
