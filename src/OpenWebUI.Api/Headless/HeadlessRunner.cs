@@ -51,18 +51,12 @@ public static class HeadlessRunner
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        User? user = null;
-        if (!string.IsNullOrWhiteSpace(email))
-        {
-            user = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Email == email, ct);
-        }
-        else
-        {
-            // Sem --user-email: usa o primeiro usuário (instalação single-user).
-            user = await db.Users.AsNoTracking().OrderBy(u => u.CreatedAt)
+        // Sem --user-email: usa o primeiro usuário (instalação single-user).
+        var user = !string.IsNullOrWhiteSpace(email)
+            ? await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Email == email, ct)
+            : await db.Users.AsNoTracking().OrderBy(u => u.CreatedAt)
                 .FirstOrDefaultAsync(ct);
-        }
         if (user is null)
         {
             await Console.Error.WriteLineAsync(

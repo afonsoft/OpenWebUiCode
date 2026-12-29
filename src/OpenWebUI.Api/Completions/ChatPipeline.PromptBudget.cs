@@ -187,18 +187,11 @@ public static partial class ChatPipeline
         var parts = new List<string>();
         foreach (var entry in entries.Where(e => e.Section.CacheTier == tier))
         {
-            string? materialized;
-            if (!entry.Budgeted || !allocations.TryGetValue(
+            var materialized = !entry.Budgeted || !allocations.TryGetValue(
                     (entry.Section.ContributorId, entry.Section.Order,
-                        entry.Section.SectionIndex), out var allocation))
-            {
-                materialized = entry.Section.Content;
-            }
-            else
-            {
-                materialized = PromptBudgetMaterializer.Materialize(
-                    entry.Section, allocation);
-            }
+                        entry.Section.SectionIndex), out var allocation)
+                ? entry.Section.Content
+                : PromptBudgetMaterializer.Materialize(entry.Section, allocation);
             if (!string.IsNullOrEmpty(materialized))
             {
                 parts.Add(materialized);

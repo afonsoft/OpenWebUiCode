@@ -58,10 +58,6 @@ function langFor(path) {
 }
 
 // ---------- compartments: língua / dark / readonly / minimap ----------
-const langComp = { of: null };
-const darkComp = { of: null };
-const roComp = { of: null };
-const mmComp = { of: null };
 // Facets reais criadas por bundle para reconfigure:
 const langC = new Compartment();
 const darkC = new Compartment();

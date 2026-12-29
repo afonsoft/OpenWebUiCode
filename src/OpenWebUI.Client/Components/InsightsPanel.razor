@@ -247,14 +247,9 @@
         {
             var result = await Api.ApplyInsightSuggestionsAsync(
                 ChatId, [new InsightApplyItem(item.Kind, item.Text)]);
-            if (result is not null && result.Applied.Count > 0)
-            {
-                _applyState[index] = "applied";
-            }
-            else
-            {
-                _applyState[index] = result?.Skipped.FirstOrDefault()?.Reason ?? "failed";
-            }
+            _applyState[index] = result is not null && result.Applied.Count > 0
+                ? "applied"
+                : result?.Skipped.FirstOrDefault()?.Reason ?? "failed";
         }
         catch
         {

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using NUnit.Framework;
 using OpenWebUI.Domain;
@@ -265,17 +266,17 @@ public class StructuredSubagentOutputTests
     [Test]
     public void TryReadContract_ProfundidadeExcessiva_RetornaErroSeguro()
     {
-        var schema = "{\"type\":\"object\",\"additionalProperties\":";
+        var schema = new StringBuilder("{\"type\":\"object\",\"additionalProperties\":");
         for (var depth = 0; depth < 33; depth++)
         {
-            schema += "{\"type\":\"object\",\"additionalProperties\":";
+            schema.Append("{\"type\":\"object\",\"additionalProperties\":");
         }
-        schema += "true";
+        schema.Append("true");
         for (var depth = 0; depth < 33; depth++)
         {
-            schema += "}";
+            schema.Append('}');
         }
-        schema += "}";
+        schema.Append('}');
         using var doc = JsonDocument.Parse(
             "{\"output_schema\":" + schema + "}");
 
