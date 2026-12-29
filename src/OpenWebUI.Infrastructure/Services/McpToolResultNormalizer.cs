@@ -55,13 +55,9 @@ internal static class McpToolResultNormalizer
             if (raw.TryGetProperty("content", out var contentElement)
                 && contentElement.ValueKind == JsonValueKind.Array)
             {
-                foreach (var blockElement in contentElement.EnumerateArray())
-                {
-                    if (blockElement.ValueKind == JsonValueKind.Object)
-                    {
-                        content.Add(ParseContentBlock(blockElement));
-                    }
-                }
+                content.AddRange(contentElement.EnumerateArray()
+                    .Where(blockElement => blockElement.ValueKind == JsonValueKind.Object)
+                    .Select(ParseContentBlock));
             }
             if (raw.TryGetProperty("structuredContent", out var structured))
             {
