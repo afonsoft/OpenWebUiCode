@@ -204,5 +204,8 @@ public class RepoWikiEndpointsTests
         UseToken(_userToken);
         var response = await _client.GetAsync("/api/v1/repo-wiki/owner%21/repo/pages");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(json.RootElement.GetProperty("detail").GetString(),
+            Is.EqualTo("Repo inválido — use owner/repo."));
     }
 }
