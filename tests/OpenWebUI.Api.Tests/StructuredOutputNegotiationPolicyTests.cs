@@ -132,6 +132,67 @@ public sealed class StructuredOutputNegotiationPolicyTests
     }
 
     [Test]
+    public void OpenAi_FilhoNaoObjeto_DegradaSemExcecao()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"value":true},"required":["value"],"additionalProperties":false}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        }
+    }
+
+    [Test]
+    public void OpenAi_AdditionalPropertiesTrue_DegradaPorqueProviderExigeObjetoFechado()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":true}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        }
+    }
+
+    [Test]
+    public void OpenAi_PropriedadeForaDeRequired_DegradaPorqueStrictExigeTudoObrigatorio()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"summary":{"type":"string"},"extra":{"type":"string"}},"required":["summary"],"additionalProperties":false}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        }
+    }
+
+    [Test]
+    public void Anthropic_AnyOfComKeywordsEstruturais_CaiParaValidacaoLocal()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false,"anyOf":[{"type":"object"}]}""",
+            ProviderTypes.Anthropic,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.ExecutionMode, Is.Null);
+            Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        }
+    }
+
+    [Test]
     public void SchemaNaoObjetoNaRaiz_NaoUsaSchemaNativo()
     {
         var decision = StructuredOutputNegotiationPolicy.Negotiate(
