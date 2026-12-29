@@ -120,7 +120,7 @@ public class ComboEndpointsTests
             {
                 // Modelo "bad:*" → 400 permanente; "fail:*" → 500 transitório; qualquer outro → ok.
                 using var reader = new StreamReader(ctx.Request.InputStream);
-                var body = await reader.ReadToEndAsync();
+                var body = await reader.ReadToEndAsync(ct);
                 var model = JsonDocument.Parse(body).RootElement
                     .TryGetProperty("model", out var m) ? m.GetString() : null;
                 if (model?.StartsWith("bad:", StringComparison.Ordinal) == true)
@@ -141,7 +141,7 @@ public class ComboEndpointsTests
             var bytes = Encoding.UTF8.GetBytes(json);
             ctx.Response.StatusCode = status;
             ctx.Response.ContentType = "application/json";
-            await ctx.Response.OutputStream.WriteAsync(bytes);
+            await ctx.Response.OutputStream.WriteAsync(bytes, ct);
             ctx.Response.Close();
         }
     }

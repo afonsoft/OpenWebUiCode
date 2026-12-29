@@ -115,55 +115,55 @@ public class AudioEndpointsTests
             string requestBody;
             using (var reader = new StreamReader(ctx.Request.InputStream))
             {
-                requestBody = await reader.ReadToEndAsync();
+                requestBody = await reader.ReadToEndAsync(ct);
             }
             switch (path)
             {
                 case "/audio/speech":
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "audio/mpeg";
-                    await ctx.Response.OutputStream.WriteAsync(FakeMp3);
+                    await ctx.Response.OutputStream.WriteAsync(FakeMp3, ct);
                     break;
                 case "/audio/transcriptions":
                     var json = Encoding.UTF8.GetBytes("{\"text\":\"transcrição mockada\"}");
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "application/json";
-                    await ctx.Response.OutputStream.WriteAsync(json);
+                    await ctx.Response.OutputStream.WriteAsync(json, ct);
                     break;
                 case "/audio/voices":
                     var voices = Encoding.UTF8.GetBytes(
                         "{\"voices\":[{\"voice_id\":\"alloy\"},{\"voice_id\":\"nova\"}]}");
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "application/json";
-                    await ctx.Response.OutputStream.WriteAsync(voices);
+                    await ctx.Response.OutputStream.WriteAsync(voices, ct);
                     break;
                 case "/models":
                     var models = Encoding.UTF8.GetBytes(
                         "{\"data\":[{\"id\":\"tts-1\"},{\"id\":\"whisper-1\"}]}");
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "application/json";
-                    await ctx.Response.OutputStream.WriteAsync(models);
+                    await ctx.Response.OutputStream.WriteAsync(models, ct);
                     break;
                 case "/v1/voices":
                     var elVoices = Encoding.UTF8.GetBytes(
                         "{\"voices\":[{\"voice_id\":\"rachel\"},{\"voice_id\":\"adam\"}]}");
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "application/json";
-                    await ctx.Response.OutputStream.WriteAsync(elVoices);
+                    await ctx.Response.OutputStream.WriteAsync(elVoices, ct);
                     break;
                 case "/cognitiveservices/voices/list":
                     var azVoices = Encoding.UTF8.GetBytes(
                         "[{\"Name\":\"pt-BR-FranciscaNeural\"},{\"Name\":\"en-US-AriaNeural\"}]");
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "application/json";
-                    await ctx.Response.OutputStream.WriteAsync(azVoices);
+                    await ctx.Response.OutputStream.WriteAsync(azVoices, ct);
                     break;
                 case "/cognitiveservices/v1":
                     _seenAzureKey = ctx.Request.Headers["Ocp-Apim-Subscription-Key"];
                     _seenSsmlBody = requestBody;
                     ctx.Response.StatusCode = 200;
                     ctx.Response.ContentType = "audio/mpeg";
-                    await ctx.Response.OutputStream.WriteAsync(FakeMp3);
+                    await ctx.Response.OutputStream.WriteAsync(FakeMp3, ct);
                     break;
                 default:
                     if (path.StartsWith("/v1/text-to-speech/", StringComparison.Ordinal))
@@ -171,7 +171,7 @@ public class AudioEndpointsTests
                         _seenXiKey = ctx.Request.Headers["xi-api-key"];
                         ctx.Response.StatusCode = 200;
                         ctx.Response.ContentType = "audio/mpeg";
-                        await ctx.Response.OutputStream.WriteAsync(FakeMp3);
+                        await ctx.Response.OutputStream.WriteAsync(FakeMp3, ct);
                         break;
                     }
                     ctx.Response.StatusCode = 404;

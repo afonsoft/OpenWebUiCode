@@ -101,12 +101,12 @@ public class ToolEndpointsTests
             }
 
             using var reader = new StreamReader(ctx.Request.InputStream);
-            var body = await reader.ReadToEndAsync();
+            var body = await reader.ReadToEndAsync(ct);
             var (status, json) = Route(ctx.Request.Url!.AbsolutePath, body);
             var bytes = Encoding.UTF8.GetBytes(json);
             ctx.Response.StatusCode = status;
             ctx.Response.ContentType = "application/json";
-            await ctx.Response.OutputStream.WriteAsync(bytes);
+            await ctx.Response.OutputStream.WriteAsync(bytes, ct);
             ctx.Response.Close();
         }
     }

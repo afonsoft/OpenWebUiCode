@@ -98,7 +98,7 @@ public class NotificationEndpointsTests
             }
 
             using var reader = new StreamReader(ctx.Request.InputStream);
-            var body = await reader.ReadToEndAsync();
+            var body = await reader.ReadToEndAsync(ct);
             lock (_received)
             {
                 _received.Add((
