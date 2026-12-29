@@ -5225,7 +5225,7 @@ public class BuiltinToolsTests
         SeedParentChatRun();
         var invalidModels = new[]
         {
-            "", "role:tasks", "modelo com espaco", " m/strong",
+            "", "role:tasks", "ROLE:tasks", "modelo com espaco", " m/strong",
             "modelo\ncom", new string('m', 257),
         };
         foreach (var model in invalidModels)
