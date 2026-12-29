@@ -50,6 +50,8 @@ public class ToolOutputService(
 
     private const int MaxSidecarBytes = 4096;
 
+    private const string SidecarExtension = ".json";
+
     private string OutputDir =>
         Path.Join(DataPaths.Root(env.ContentRootPath), "tool-output");
 
@@ -164,7 +166,7 @@ public class ToolOutputService(
             }
 
             var output = files[0];
-            var sidecar = Path.ChangeExtension(output, ".json");
+            var sidecar = Path.ChangeExtension(output, SidecarExtension);
             return await OwnershipMatchesAsync(sidecar, scope, ct) ? output : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
@@ -191,7 +193,7 @@ public class ToolOutputService(
             return null;
         }
 
-        var sidecar = Path.ChangeExtension(managed, ".json");
+        var sidecar = Path.ChangeExtension(managed, SidecarExtension);
         if (!File.Exists(sidecar))
         {
             return managed;
@@ -261,7 +263,7 @@ public class ToolOutputService(
                     {
                         File.Delete(file);
                         removed++;
-                        var sidecar = Path.ChangeExtension(file, ".json");
+                        var sidecar = Path.ChangeExtension(file, SidecarExtension);
                         if (File.Exists(sidecar))
                         {
                             File.Delete(sidecar);
@@ -319,7 +321,7 @@ public class ToolOutputService(
         var safe = new string([.. toolName.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_')]);
         var id = Guid.NewGuid().ToString("N");
         var file = Path.Join(OutputDir, $"tool_{safe}_{id}.txt");
-        var sidecar = Path.ChangeExtension(file, ".json");
+        var sidecar = Path.ChangeExtension(file, SidecarExtension);
         var tmp = file + ".tmp";
         var sidecarTmp = sidecar + ".tmp";
         try
