@@ -29,7 +29,7 @@ public class McpTests
     private string _dbPath = null!;
     private FakeMcpServer _mcp = null!;
     private string _adminToken = null!;
-    private static readonly string[] Expected = new[] { "echo", "boom", "long", "mixed", "read_resource", "read_resource_template" };
+    private static readonly string[] Expected = ["echo", "boom", "long", "mixed", "read_resource", "read_resource_template"];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

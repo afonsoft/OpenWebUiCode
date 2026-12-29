@@ -8,6 +8,12 @@ namespace OpenWebUI.Infrastructure.Services;
 /// bytes/base64/URIs/nomes de resources.</summary>
 internal static class McpToolResultNormalizer
 {
+    private const string ImageContentType = "image";
+    private const string AudioContentType = "audio";
+    private const string ResourceContentType = "resource";
+    private const string UnknownMetadataValue = "unknown";
+    private const string MimeTypePropertyName = "mimeType";
+
     private const int MaxStructuredContentChars = 16 * 1024;
     private const int MaxContentBlockMetadata = 64;
 
@@ -19,11 +25,11 @@ internal static class McpToolResultNormalizer
             parts.Add(block.Type switch
             {
                 "text" => block.Text ?? string.Empty,
-                "image" => BinaryPlaceholder(
-                    "image", block.MimeType, DecodedByteCount(block.Data)),
-                "audio" => BinaryPlaceholder(
-                    "audio", block.MimeType, DecodedByteCount(block.Data)),
-                "resource" => EmbeddedResourceText(block),
+                ImageContentType => BinaryPlaceholder(
+                    ImageContentType, block.MimeType, DecodedByteCount(block.Data)),
+                AudioContentType => BinaryPlaceholder(
+                    AudioContentType, block.MimeType, DecodedByteCount(block.Data)),
+                ResourceContentType => EmbeddedResourceText(block),
                 "resource_link" => ResourceLinkText(block),
                 "tool_use" => "[tool_use content]",
                 "tool_result" => "[tool_result content]",
@@ -75,7 +81,7 @@ internal static class McpToolResultNormalizer
 
     private static LenientContentBlock ParseContentBlock(JsonElement block)
     {
-        var type = GetString(block, "type") ?? "unknown";
+        var type = GetString(block, "type") ?? UnknownMetadataValue;
         string? text = null;
         string? mimeType = null;
         string? data = null;
@@ -91,17 +97,17 @@ internal static class McpToolResultNormalizer
             case "text":
                 text = GetString(block, "text");
                 break;
-            case "image":
-            case "audio":
-                mimeType = GetString(block, "mimeType");
+            case ImageContentType:
+            case AudioContentType:
+                mimeType = GetString(block, MimeTypePropertyName);
                 data = GetString(block, "data");
                 break;
-            case "resource":
-                if (block.TryGetProperty("resource", out var resource)
+            case ResourceContentType:
+                if (block.TryGetProperty(ResourceContentType, out var resource)
                     && resource.ValueKind == JsonValueKind.Object)
                 {
                     resourceUri = GetString(resource, "uri");
-                    resourceMimeType = GetString(resource, "mimeType");
+                    resourceMimeType = GetString(resource, MimeTypePropertyName);
                     resourceText = GetString(resource, "text");
                     resourceBlob = GetString(resource, "blob");
                 }
@@ -109,7 +115,7 @@ internal static class McpToolResultNormalizer
             case "resource_link":
                 resourceUri = GetString(block, "uri");
                 resourceName = GetString(block, "name");
-                mimeType = GetString(block, "mimeType");
+                mimeType = GetString(block, MimeTypePropertyName);
                 if (block.TryGetProperty("size", out var size)
                     && size.ValueKind == JsonValueKind.Number
                     && size.TryGetInt64(out var sizeValue))
@@ -140,7 +146,7 @@ internal static class McpToolResultNormalizer
         }
         return embedded.ResourceBlob is not null
             ? BinaryPlaceholder(
-                "resource", embedded.ResourceMimeType, DecodedByteCount(embedded.ResourceBlob))
+                ResourceContentType, embedded.ResourceMimeType, DecodedByteCount(embedded.ResourceBlob))
             : "[resource content]";
     }
 
@@ -149,7 +155,7 @@ internal static class McpToolResultNormalizer
     private static string ResourceLinkText(LenientContentBlock link)
     {
         var label = string.IsNullOrWhiteSpace(link.ResourceName) ? link.ResourceUri : link.ResourceName;
-        var mime = string.IsNullOrWhiteSpace(link.MimeType) ? "unknown" : link.MimeType;
+        var mime = string.IsNullOrWhiteSpace(link.MimeType) ? UnknownMetadataValue : link.MimeType;
         return $"[resource link: {label} <{link.ResourceUri}> — {mime}]";
     }
 
@@ -157,7 +163,7 @@ internal static class McpToolResultNormalizer
     /// bytes decodificados e simplesmente é omitido quando o payload é opaco.</summary>
     private static string BinaryPlaceholder(string type, string? mimeType, int? bytes)
     {
-        var mime = string.IsNullOrWhiteSpace(mimeType) ? "unknown" : mimeType;
+        var mime = string.IsNullOrWhiteSpace(mimeType) ? UnknownMetadataValue : mimeType;
         return bytes is { } count
             ? $"[{type} {mime} — {count} bytes]"
             : $"[{type} {mime}]";
@@ -238,18 +244,18 @@ internal static class McpToolResultNormalizer
             case "text":
                 node["textChars"] = block.Text?.Length ?? 0;
                 break;
-            case "image":
-            case "audio":
+            case ImageContentType:
+            case AudioContentType:
                 AddMimeAndBytes(node, block.MimeType, "dataBytes",
                     DecodedByteCount(block.Data));
                 break;
-            case "resource":
+            case ResourceContentType:
                 AddEmbeddedResourceMetadata(node, block);
                 break;
             case "resource_link":
                 if (!string.IsNullOrWhiteSpace(block.MimeType))
                 {
-                    node["mimeType"] = block.MimeType;
+                    node[MimeTypePropertyName] = block.MimeType;
                 }
                 if (block.ResourceSize is { } size)
                 {
@@ -268,7 +274,7 @@ internal static class McpToolResultNormalizer
             node["resourceKind"] = "text";
             if (!string.IsNullOrWhiteSpace(embedded.ResourceMimeType))
             {
-                node["mimeType"] = embedded.ResourceMimeType;
+                node[MimeTypePropertyName] = embedded.ResourceMimeType;
             }
             node["textChars"] = embedded.ResourceText.Length;
             return;
@@ -280,7 +286,7 @@ internal static class McpToolResultNormalizer
                 DecodedByteCount(embedded.ResourceBlob));
             return;
         }
-        node["resourceKind"] = "unknown";
+        node["resourceKind"] = UnknownMetadataValue;
     }
 
     private static void AddMimeAndBytes(
@@ -288,7 +294,7 @@ internal static class McpToolResultNormalizer
     {
         if (!string.IsNullOrWhiteSpace(mimeType))
         {
-            node["mimeType"] = mimeType;
+            node[MimeTypePropertyName] = mimeType;
         }
         if (bytes is { } count)
         {
