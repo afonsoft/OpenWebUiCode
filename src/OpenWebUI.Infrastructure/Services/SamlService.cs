@@ -2,6 +2,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
 using System.Text;
 using System.Xml;
+using System.Xml.Schema;
 using System.IO.Compression;
 using OpenWebUI.Application.Contracts;
 
@@ -18,6 +19,7 @@ public class SamlService(ConfigService config)
 {
     private const string Saml2Ns = "urn:oasis:names:tc:SAML:2.0:assertion";
     private const string Saml2PNs = "urn:oasis:names:tc:SAML:2.0:protocol";
+    private static readonly XmlSchemaSet SamlSchemas = LoadSamlSchemas();
 
     /// <summary>Configuração SAML efetiva (valores de config `saml.*`).</summary>
     public async Task<SamlSettings> GetSettingsAsync(CancellationToken ct = default) =>
@@ -93,9 +95,21 @@ public class SamlService(ConfigService config)
         {
             return null;
         }
+        catch (XmlSchemaException)
+        {
+            return null;
+        }
 
-        var assertions = doc.GetElementsByTagName("Assertion", Saml2Ns)
-            .OfType<XmlElement>().ToList();
+        var responseElement = doc.DocumentElement;
+        if (responseElement?.LocalName != "Response"
+            || responseElement.NamespaceURI != Saml2PNs)
+        {
+            return null;
+        }
+
+        var assertions = responseElement.ChildNodes.OfType<XmlElement>()
+            .Where(element => element is { LocalName: "Assertion", NamespaceURI: Saml2Ns })
+            .ToList();
         if (assertions.Count != 1)
         {
             return null;
@@ -281,6 +295,40 @@ public class SamlService(ConfigService config)
         || IsAllowedCanonicalizationMethod(algorithm);
 
     /// <summary>
+    /// Compila os XSDs oficiais SAML/XMLSig/XMLEnc embutidos; nenhum schema é
+    /// resolvido da rede ou do documento validado.
+    /// </summary>
+    private static XmlSchemaSet LoadSamlSchemas()
+    {
+        var assembly = typeof(SamlService).Assembly;
+        var schemas = new XmlSchemaSet { XmlResolver = null };
+        AddSchema(assembly, schemas, "xmldsig-core-schema.xsd");
+        AddSchema(assembly, schemas, "xenc-schema.xsd");
+        AddSchema(assembly, schemas, "saml-schema-assertion-2.0.xsd");
+        AddSchema(assembly, schemas, "saml-schema-protocol-2.0.xsd");
+        schemas.Compile();
+        return schemas;
+    }
+
+    private static void AddSchema(System.Reflection.Assembly assembly, XmlSchemaSet schemas, string fileName)
+    {
+        var resourceName = assembly.GetManifestResourceNames()
+            .SingleOrDefault(name => name.EndsWith(fileName, StringComparison.Ordinal));
+        if (resourceName is null)
+        {
+            throw new InvalidOperationException($"Schema SAML embutido não encontrado: {fileName}");
+        }
+        using var stream = assembly.GetManifestResourceStream(resourceName)!;
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+        };
+        using var reader = XmlReader.Create(stream, settings);
+        schemas.Add(null, reader);
+    }
+
+    /// <summary>
     /// Carrega secure XML.
     /// </summary>
     private static XmlDocument LoadSecureXml(string xml)
@@ -289,6 +337,8 @@ public class SamlService(ConfigService config)
         {
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
+            ValidationType = ValidationType.Schema,
+            Schemas = SamlSchemas,
         };
         var doc = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
         using var reader = XmlReader.Create(new StringReader(xml), settings);
