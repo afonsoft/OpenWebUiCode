@@ -22,7 +22,7 @@ public class ScmLoopBuiltinToolTests
     private AppDbContext _db = null!;
     private ConfigService _config = null!;
     private WorkspaceRepoService _repos = null!;
-    private static readonly string[] Arguments = new[] { "merge", "origin/main" };
+    private static readonly string[] Arguments = ["merge", "origin/main"];
 
     [SetUp]
     public void SetUp()

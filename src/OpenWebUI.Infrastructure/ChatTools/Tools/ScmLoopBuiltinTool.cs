@@ -14,6 +14,17 @@ public sealed class ScmLoopBuiltinTool(
     ConfigService config,
     AgentSecretsEnvService? agentEnv = null) : IBuiltinChatTool
 {
+    private const string StatusAction = "status";
+    private const string RevParseCommand = "rev-parse";
+    private const string RemoteCommand = "remote";
+    private const string GetUrlSubcommand = "get-url";
+    private const string OriginRemote = "origin";
+    private const string QuietOption = "--quiet";
+    private const string VerifyOption = "--verify";
+    private const string FfOnlyMode = "ff-only";
+    private const string RebaseMode = "rebase";
+    private const string MergeMethod = "merge";
+
     public string Name => "scm_loop";
     public string Description =>
         "Run the structured source-control loop: status, branch, commit, push, PR, checks, merge, safe sync/conflict handling and commit split planning. Never force-pushes or bypasses hooks.";
@@ -46,7 +57,7 @@ public sealed class ScmLoopBuiltinTool(
                 context.UserId, context.ChatId, ct);
             object? outcome = action switch
             {
-                "status" => await StatusAsync(workdir, binding?.Branch, ct),
+                StatusAction => await StatusAsync(workdir, binding?.Branch, ct),
                 "prepare_branch" => await PrepareBranchAsync(workdir, ReadString(args, "slug") ?? "task", ct),
                 "commit" => await CommitAsync(workdir, args, context, ct),
                 "push" => await PushAsync(workdir, args, agent.Vars, binding, ct),
@@ -88,7 +99,7 @@ public sealed class ScmLoopBuiltinTool(
     /// </summary>
     private async Task<ScmOutcome> StatusAsync(string workdir, string? defaultBranch, CancellationToken ct)
     {
-        var probe = await Git(workdir, ct, "rev-parse", "--show-toplevel");
+        var probe = await Git(workdir, ct, RevParseCommand, "--show-toplevel");
         if (!probe.Ok || !SamePath(probe.Out.Trim(), workdir))
             return new ScmOutcome(false, new
             {
@@ -97,16 +108,16 @@ public sealed class ScmLoopBuiltinTool(
                 remoteSlug = (string?)null, defaultBranch
             }, Error: "workdir não é raiz de repositório git");
         defaultBranch ??= await InferDefaultBranchAsync(workdir, ct);
-        var branch = (await Git(workdir, ct, "rev-parse", "--abbrev-ref", "HEAD")).Out.Trim();
-        var dirty = !string.IsNullOrWhiteSpace((await Git(workdir, ct, "status", "--porcelain")).Out);
-        var upstream = await Git(workdir, ct, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
+        var branch = (await Git(workdir, ct, RevParseCommand, "--abbrev-ref", "HEAD")).Out.Trim();
+        var dirty = !string.IsNullOrWhiteSpace((await Git(workdir, ct, StatusAction, "--porcelain")).Out);
+        var upstream = await Git(workdir, ct, RevParseCommand, "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
         int ahead = 0, behind = 0;
         if (upstream.Ok)
         {
             var counts = (await Git(workdir, ct, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")).Out.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (counts.Length == 2) { int.TryParse(counts[0], out ahead); int.TryParse(counts[1], out behind); }
         }
-        var remote = SanitizeRemote((await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim());
+        var remote = SanitizeRemote((await Git(workdir, ct, RemoteCommand, GetUrlSubcommand, OriginRemote)).Out.Trim());
         var slug = GitHubSlug(remote);
         var isProtected = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct)).Contains(branch);
         return new ScmOutcome(true, new
@@ -121,12 +132,12 @@ public sealed class ScmLoopBuiltinTool(
     /// </summary>
     private static async Task<string?> InferDefaultBranchAsync(string workdir, CancellationToken ct)
     {
-        var remoteHead = await Git(workdir, ct, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
+        var remoteHead = await Git(workdir, ct, "symbolic-ref", QuietOption, "--short", "refs/remotes/origin/HEAD");
         if (remoteHead.Ok && remoteHead.Out.Trim().StartsWith("origin/", StringComparison.Ordinal))
             return remoteHead.Out.Trim()["origin/".Length..];
         foreach (var candidate in new[] { "main", "master" })
         {
-            if ((await Git(workdir, ct, "rev-parse", "--verify", "--quiet", $"refs/heads/{candidate}")).Ok)
+            if ((await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, $"refs/heads/{candidate}")).Ok)
                 return candidate;
         }
         var configured = await Git(workdir, ct, "config", "--get", "init.defaultBranch");
@@ -148,7 +159,7 @@ public sealed class ScmLoopBuiltinTool(
         if (clean.Length == 0) clean = "task";
         var baseName = $"feature/agent-{DateTime.UtcNow:yyyyMMdd}-{clean[..Math.Min(40, clean.Length)]}";
         var name = baseName;
-        for (var i = 2; await Git(workdir, ct, "rev-parse", "--verify", "--quiet", $"refs/heads/{name}") is { Ok: true }; i++)
+        for (var i = 2; await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, $"refs/heads/{name}") is { Ok: true }; i++)
             name = $"{baseName}-{i}";
         var checkout = await Git(workdir, ct, "checkout", "-b", name);
         return checkout.Ok
@@ -199,7 +210,7 @@ public sealed class ScmLoopBuiltinTool(
             return new ScmOutcome(false, Branch: status.Branch, Error: secretAfterAdd);
         var commit = await CommitInSandboxAsync(workdir, context, message, ct);
         if (!commit.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: Limit(commit.Err + commit.Out));
-        var sha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        var sha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
         return new ScmOutcome(true, new { branch = status.Branch, sha, committed = true }, Branch: status.Branch, Sha: sha);
     }
 
@@ -221,7 +232,7 @@ public sealed class ScmLoopBuiltinTool(
     /// </summary>
     private async Task<GitOut> CommitInSandboxAsync(string workdir, BuiltinToolContext context, string message, CancellationToken ct)
     {
-        var gitCommon = (await Git(workdir, ct, "rev-parse", "--git-common-dir")).Out.Trim();
+        var gitCommon = (await Git(workdir, ct, RevParseCommand, "--git-common-dir")).Out.Trim();
         var commonDir = Path.GetFullPath(Path.IsPathRooted(gitCommon) ? gitCommon : Path.Join(workdir, gitCommon));
         var workspaceRoot = Path.GetFullPath(repos.WorkspaceRoot(context.UserId));
         if (!IsUnder(commonDir, workdir) && !IsUnder(commonDir, workspaceRoot))
@@ -265,32 +276,32 @@ public sealed class ScmLoopBuiltinTool(
             return new ScmOutcome(false, Branch: status.Branch, Error: "sync em branch protegida recusado — execute prepare_branch");
         if (status.Branch == "HEAD")
             return new ScmOutcome(false, Branch: status.Branch, Error: "sync com HEAD detached recusado — execute prepare_branch");
-        var dirty = !string.IsNullOrWhiteSpace((await Git(workdir, ct, "status", "--porcelain")).Out);
+        var dirty = !string.IsNullOrWhiteSpace((await Git(workdir, ct, StatusAction, "--porcelain")).Out);
         if (dirty)
             return new ScmOutcome(false, Branch: status.Branch, Error: "worktree dirty — commit/stash/descarte antes de sync_branch");
         var currentState = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
         if (currentState.InProgress)
             return new ScmOutcome(false, Branch: status.Branch, Error: $"{currentState.Operation} já está em andamento — use finish_sync ou abort_sync");
 
-        var mode = ReadString(args, "mode") ?? "ff-only";
-        if (mode is not ("ff-only" or "rebase")) throw new ArgumentException("mode inválido — use ff-only ou rebase.");
+        var mode = ReadString(args, "mode") ?? FfOnlyMode;
+        if (mode is not (FfOnlyMode or RebaseMode)) throw new ArgumentException("mode inválido — use ff-only ou rebase.");
         var requestedOnto = ReadString(args, "onto")?.Trim();
         var ontoBranch = string.IsNullOrWhiteSpace(requestedOnto)
             ? status.DefaultBranch ?? "main"
             : requestedOnto;
         if (ontoBranch.StartsWith('-') || ontoBranch.Any(char.IsWhiteSpace))
             throw new ArgumentException("onto inválido.");
-        var beforeSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
-        var fetch = await Git(workdir, ct, "fetch", "origin", "--prune");
+        var beforeSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
+        var fetch = await Git(workdir, ct, "fetch", OriginRemote, "--prune");
         if (!fetch.Ok)
             return new ScmOutcome(false, Branch: status.Branch, Sha: beforeSha, Error: Limit(fetch.Err + fetch.Out));
 
         var target = requestedOnto is not null
             ? ontoBranch
-            : (await Git(workdir, ct, "rev-parse", "--verify", "--quiet", $"refs/remotes/origin/{ontoBranch}")).Ok
+            : (await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, $"refs/remotes/origin/{ontoBranch}")).Ok
                 ? $"origin/{ontoBranch}"
                 : ontoBranch;
-        if (!(await Git(workdir, ct, "rev-parse", "--verify", "--quiet", target + "^{commit}")).Ok)
+        if (!(await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, target + "^{commit}")).Ok)
             return new ScmOutcome(false, Branch: status.Branch, Sha: beforeSha, Error: $"onto '{target}' não existe");
 
         if ((await Git(workdir, ct, "merge-base", "--is-ancestor", target, "HEAD")).Ok)
@@ -302,7 +313,7 @@ public sealed class ScmLoopBuiltinTool(
             }, Branch: status.Branch, Sha: beforeSha);
         }
 
-        if (mode == "ff-only"
+        if (mode == FfOnlyMode
             && !(await Git(workdir, ct, "merge-base", "--is-ancestor", "HEAD", target)).Ok)
         {
             return new ScmOutcome(false, new
@@ -313,11 +324,11 @@ public sealed class ScmLoopBuiltinTool(
                 Error: "branch divergiu — mode=ff-only não faz merge/rebase implícito");
         }
 
-        var operation = mode == "ff-only"
-            ? await Git(workdir, ct, "merge", "--ff-only", target)
-            : await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), "rebase", target);
+        var operation = mode == FfOnlyMode
+            ? await Git(workdir, ct, MergeMethod, "--ff-only", target)
+            : await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), RebaseMode, target);
         var state = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
-        var afterSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        var afterSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
         if (!operation.Ok && state.InProgress)
         {
             return new ScmOutcome(false, new
@@ -373,12 +384,12 @@ public sealed class ScmLoopBuiltinTool(
         if (state.Files.Count > 0)
             return new ScmOutcome(false, Branch: status.Branch,
                 Error: $"ainda há {state.Files.Count} arquivo(s) unmerged — resolva e rode git add antes de finish_sync");
-        var beforeSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
-        var operation = state.Operation == "rebase"
-            ? await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), "rebase", "--continue")
+        var beforeSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
+        var operation = state.Operation == RebaseMode
+            ? await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), RebaseMode, "--continue")
             : await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), "commit", "--no-edit");
         var afterState = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
-        var afterSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        var afterSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
         if (!operation.Ok)
         {
             return new ScmOutcome(false, new
@@ -409,11 +420,11 @@ public sealed class ScmLoopBuiltinTool(
         var state = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
         if (!state.InProgress)
             return new ScmOutcome(false, Branch: status.Branch, Error: "nenhuma operação de sync em andamento");
-        var beforeSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
-        var operation = state.Operation == "rebase"
-            ? await Git(workdir, ct, "rebase", "--abort")
-            : await Git(workdir, ct, "merge", "--abort");
-        var afterSha = (await Git(workdir, ct, "rev-parse", "HEAD")).Out.Trim();
+        var beforeSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
+        var operation = state.Operation == RebaseMode
+            ? await Git(workdir, ct, RebaseMode, "--abort")
+            : await Git(workdir, ct, MergeMethod, "--abort");
+        var afterSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
         if (!operation.Ok)
             return new ScmOutcome(false, Branch: status.Branch, Sha: afterSha, Error: Limit(operation.Err + operation.Out));
         return new ScmOutcome(true, new
@@ -522,7 +533,7 @@ public sealed class ScmLoopBuiltinTool(
     /// </summary>
     private static async Task<IReadOnlyCollection<string>> ChangedPathsAsync(string workdir, CancellationToken ct)
     {
-        var status = await Git(workdir, ct, "status", "--porcelain=v1", "-z", "--untracked-files=all");
+        var status = await Git(workdir, ct, StatusAction, "--porcelain=v1", "-z", "--untracked-files=all");
         var entries = status.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var paths = new List<string>();
         for (var i = 0; i < entries.Length; i++)
@@ -543,15 +554,15 @@ public sealed class ScmLoopBuiltinTool(
     /// </summary>
     private static async Task<SyncState> ReadSyncStateAsync(string workdir, string workspaceRoot, CancellationToken ct)
     {
-        var gitDirValue = (await Git(workdir, ct, "rev-parse", "--git-dir")).Out.Trim();
+        var gitDirValue = (await Git(workdir, ct, RevParseCommand, "--git-dir")).Out.Trim();
         var gitDir = Path.GetFullPath(Path.IsPathRooted(gitDirValue) ? gitDirValue : Path.Join(workdir, gitDirValue));
         if (!IsUnder(gitDir, workdir) && !IsUnder(gitDir, workspaceRoot))
             throw new ArgumentException("metadados git fora do workspace autorizado.");
         var rebase = Directory.Exists(Path.Join(gitDir, "rebase-merge"))
             || Directory.Exists(Path.Join(gitDir, "rebase-apply"));
         var merge = File.Exists(Path.Join(gitDir, "MERGE_HEAD"));
-        var operation = rebase ? "rebase" : merge ? "merge" : null;
-        var unmerged = await Git(workdir, ct, "status", "--porcelain=v1", "-z", "--untracked-files=no");
+        var operation = rebase ? RebaseMode : merge ? MergeMethod : null;
+        var unmerged = await Git(workdir, ct, StatusAction, "--porcelain=v1", "-z", "--untracked-files=no");
         var files = unmerged.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Where(entry => entry.Length >= 4 && entry[..2] is "DD" or "AU" or "UD" or "UA" or "DU" or "AA" or "UU")
             .OrderBy(x => x, StringComparer.Ordinal)
@@ -584,7 +595,7 @@ public sealed class ScmLoopBuiltinTool(
             return new ScmOutcome(false, Branch: status.Branch, Error: "push com HEAD detached recusado — execute prepare_branch");
         if (binding is not null)
         {
-            var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
+            var remote = (await Git(workdir, ct, RemoteCommand, GetUrlSubcommand, OriginRemote)).Out.Trim();
             if (!WorkspaceRepoService.IsCanonicalGitHubCloneUrl(binding.Repo, remote))
             {
                 return new ScmOutcome(false, Branch: status.Branch,
@@ -594,10 +605,10 @@ public sealed class ScmLoopBuiltinTool(
         }
         var setUpstream = ReadBool(args, "setUpstream", true);
         var push = setUpstream
-            ? await GitWithEnv(workdir, ct, env, "push", "-u", "origin", "HEAD")
-            : await GitWithEnv(workdir, ct, env, "push", "origin", "HEAD");
+            ? await GitWithEnv(workdir, ct, env, "push", "-u", OriginRemote, "HEAD")
+            : await GitWithEnv(workdir, ct, env, "push", OriginRemote, "HEAD");
         return push.Ok
-            ? new ScmOutcome(true, new { remote = "origin", branch = status.Branch, refspec = $"HEAD:{status.Branch}", pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
+            ? new ScmOutcome(true, new { remote = OriginRemote, branch = status.Branch, refspec = $"HEAD:{status.Branch}", pushed = true, upstream = setUpstream ? $"origin/{status.Branch}" : null }, Branch: status.Branch)
             : new ScmOutcome(false, Branch: status.Branch, Error: Limit(push.Err + push.Out));
     }
 
@@ -608,7 +619,7 @@ public sealed class ScmLoopBuiltinTool(
     {
         var status = await StatusAsync(workdir, binding?.Branch, ct);
         if (!status.Success) return status;
-        var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
+        var remote = (await Git(workdir, ct, RemoteCommand, GetUrlSubcommand, OriginRemote)).Out.Trim();
         var slug = binding?.Repo ?? GitHubSlug(SanitizeRemote(remote));
         if (slug?.Split('/') is not [var owner, var repo]) return new ScmOutcome(false, Error: "repo GitHub não identificado no binding/remote");
         var baseBranch = ReadString(args, "base") ?? binding?.Branch ?? status.DefaultBranch ?? "main";
@@ -671,7 +682,7 @@ public sealed class ScmLoopBuiltinTool(
         if (!args.TryGetProperty("confirm", out var c) || c.ValueKind != JsonValueKind.True)
             return new ScmOutcome(false, Error: "merge_pr exige confirm=true");
         var method = ReadString(args, "method") ?? "squash";
-        if (method is not ("merge" or "squash" or "rebase")) throw new ArgumentException("method inválido.");
+        if (method is not (MergeMethod or "squash" or RebaseMode)) throw new ArgumentException("method inválido.");
         var resolved = await ResolvePrAsync(workdir, binding, args, userId, ct);
         if (resolved.Error is not null) return new ScmOutcome(false, Error: resolved.Error);
         var (owner, repo, pr, _) = resolved;
@@ -704,7 +715,7 @@ public sealed class ScmLoopBuiltinTool(
     {
         var status = await StatusAsync(workdir, binding?.Branch, ct);
         if (!status.Success) return ("", "", null, status.Error ?? "workdir não é repositório git");
-        var remote = (await Git(workdir, ct, "remote", "get-url", "origin")).Out.Trim();
+        var remote = (await Git(workdir, ct, RemoteCommand, GetUrlSubcommand, OriginRemote)).Out.Trim();
         var slug = binding?.Repo ?? GitHubSlug(SanitizeRemote(remote));
         if (slug?.Split('/') is not [var owner, var repo]) return ("", "", null, "repo GitHub não identificado");
         var number = ReadInt(args, "number");
