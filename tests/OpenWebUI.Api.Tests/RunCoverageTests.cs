@@ -171,7 +171,7 @@ public class RunCoverageTests
     /// fallback de cadeia fusion/chain, SPEC-20261110). null = desligado.</summary>
     private volatile string? _chatFailModel;
     private volatile int _chatFailModelStatus = 429;
-    private static readonly string[] Expected = new[] { "gpt-mock-bad", "gpt-mock-2" };
+    private static readonly string[] Expected = ["gpt-mock-bad", "gpt-mock-2"];
 
     private static string? TryReadModel(string body)
     {
