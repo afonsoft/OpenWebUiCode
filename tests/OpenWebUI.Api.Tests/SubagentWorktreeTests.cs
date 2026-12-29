@@ -44,7 +44,7 @@ public class SubagentWorktreeTests
         Run(repo, "init");
         Run(repo, "config", "user.email", "t@t.local");
         Run(repo, "config", "user.name", "t");
-        File.WriteAllText(Path.Combine(repo, "f.txt"), "x");
+        File.WriteAllText(Path.Join(repo, "f.txt"), "x");
         Run(repo, "add", ".");
         Run(repo, "commit", "-m", "init");
         return repo;
@@ -95,7 +95,7 @@ public class SubagentWorktreeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(wt, Is.Not.EqualTo(repo));
-            Assert.That(File.Exists(Path.Combine(wt!, "f.txt")), Is.True);
+            Assert.That(File.Exists(Path.Join(wt!, "f.txt")), Is.True);
         }
 
         await svc.RemoveAsync(repo, wt!, CancellationToken.None);

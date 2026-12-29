@@ -91,7 +91,7 @@ public sealed class SecretFileGuardTests
     [Test]
     public void Resolve_BloqueiaEnvNoWorkspace()
     {
-        File.WriteAllText(Path.Combine(_workdir, ".env"), "SECRET=x");
+        File.WriteAllText(Path.Join(_workdir, ".env"), "SECRET=x");
         var full = WorkspaceFiles.ResolveInsideOrExternal(
             _workdir, ".env", null, null, out var error);
         using (Assert.EnterMultipleScope())
@@ -104,8 +104,8 @@ public sealed class SecretFileGuardTests
     [Test]
     public void Resolve_BloqueiaArquivoEmDirSecreto()
     {
-        Directory.CreateDirectory(Path.Combine(_workdir, ".ssh"));
-        File.WriteAllText(Path.Combine(_workdir, ".ssh", "id_rsa"), "KEY");
+        Directory.CreateDirectory(Path.Join(_workdir, ".ssh"));
+        File.WriteAllText(Path.Join(_workdir, ".ssh", "id_rsa"), "KEY");
         var full = WorkspaceFiles.ResolveInsideOrExternal(
             _workdir, ".ssh/id_rsa", null, null, out var error);
         using (Assert.EnterMultipleScope())
@@ -118,7 +118,7 @@ public sealed class SecretFileGuardTests
     [Test]
     public void Resolve_PermiteArquivoComum()
     {
-        File.WriteAllText(Path.Combine(_workdir, "a.txt"), "ok");
+        File.WriteAllText(Path.Join(_workdir, "a.txt"), "ok");
         var full = WorkspaceFiles.ResolveInsideOrExternal(
             _workdir, "a.txt", null, null, out var error);
         using (Assert.EnterMultipleScope())
@@ -146,7 +146,7 @@ public sealed class SecretFileGuardTests
     public async Task GitCommit_ComEnvStaged_Bloqueado()
     {
         Git(_workdir, "init");
-        File.WriteAllText(Path.Combine(_workdir, ".env"), "SECRET=x");
+        File.WriteAllText(Path.Join(_workdir, ".env"), "SECRET=x");
         Git(_workdir, "add .env");
         var result = await ShellExecBuiltinTool.GitSecretStagingCheckAsync(
             "git commit -m x", _workdir, CancellationToken.None);

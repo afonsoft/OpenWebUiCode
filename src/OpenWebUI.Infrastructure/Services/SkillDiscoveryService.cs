@@ -271,8 +271,7 @@ public sealed class SkillDiscoveryService(RemoteSkillCatalog? remote = null)
             var resolved = Path.GetFullPath(file);
             if (new FileInfo(file).LinkTarget is { } target)
             {
-                resolved = Path.GetFullPath(
-                    Path.Combine(Path.GetDirectoryName(file)!, target));
+                resolved = Path.GetFullPath(target, Path.GetDirectoryName(file)!);
             }
             if (!seen.Add(resolved))
             {

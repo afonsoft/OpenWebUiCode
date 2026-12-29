@@ -91,9 +91,9 @@ public class HookEndpointsTests
 
     private static async Task WriteHook(string workdir, string command)
     {
-        var dir = Path.Combine(workdir, ".openwebui");
+        var dir = Path.Join(workdir, ".openwebui");
         Directory.CreateDirectory(dir);
-        await File.WriteAllTextAsync(Path.Combine(dir, "hooks.json"),
+        await File.WriteAllTextAsync(Path.Join(dir, "hooks.json"),
             "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell_.*\",\"hooks\":[{\"type\":\"command\",\"command\":"
             + JsonSerializer.Serialize(command)
             + ",\"timeout\":30}]}]}}");
@@ -114,7 +114,7 @@ public class HookEndpointsTests
     {
         UseToken(_user.Token);
         var chatId = await CreateChatAsync();
-        var workdir = Path.Combine(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
+        var workdir = Path.Join(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
         await WriteHook(workdir, "echo trusted");
 
         var hooks = await GetHooksAsync(_client, chatId);
@@ -149,8 +149,8 @@ public class HookEndpointsTests
     [Test]
     public async Task HooksGet_OcultaHooksDaContaServidorParaNaoAdmin()
     {
-        var configDir = Path.Combine(_homeRoot, ".config", "openwebui");
-        var file = Path.Combine(configDir, "hooks.json");
+        var configDir = Path.Join(_homeRoot, ".config", "openwebui");
+        var file = Path.Join(configDir, "hooks.json");
         Directory.CreateDirectory(configDir);
         await File.WriteAllTextAsync(file, """
             {"hooks":{"PreToolUse":[{"matcher":"shell_.*","hooks":[
@@ -160,7 +160,7 @@ public class HookEndpointsTests
         {
             UseToken(_user.Token);
             var userChat = await CreateChatAsync();
-            var workdir = Path.Combine(_dataRoot, "workspaces", _user.User.Id, "scratch", userChat);
+            var workdir = Path.Join(_dataRoot, "workspaces", _user.User.Id, "scratch", userChat);
             await WriteHook(workdir, "echo workspace-visible");
 
             var userHooks = await GetHooksAsync(_client, userChat);
@@ -196,8 +196,8 @@ public class HookEndpointsTests
         {
             Assert.Ignore("symlink requer privilégio no Windows");
         }
-        var configDir = Path.Combine(_homeRoot, ".config", "openwebui");
-        var file = Path.Combine(configDir, "hooks.json");
+        var configDir = Path.Join(_homeRoot, ".config", "openwebui");
+        var file = Path.Join(configDir, "hooks.json");
         Directory.CreateDirectory(configDir);
         await File.WriteAllTextAsync(file, """
             {"hooks":{"PreToolUse":[{"matcher":"shell_.*","hooks":[
@@ -207,10 +207,10 @@ public class HookEndpointsTests
         {
             UseToken(_user.Token);
             var chatId = await CreateChatAsync();
-            var workdir = Path.Combine(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
-            var hookDir = Path.Combine(workdir, ".openwebui");
+            var workdir = Path.Join(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
+            var hookDir = Path.Join(workdir, ".openwebui");
             Directory.CreateDirectory(hookDir);
-            File.CreateSymbolicLink(Path.Combine(hookDir, "hooks.json"), file);
+            File.CreateSymbolicLink(Path.Join(hookDir, "hooks.json"), file);
 
             var hooks = await GetHooksAsync(_client, chatId);
 
@@ -231,7 +231,7 @@ public class HookEndpointsTests
     {
         UseToken(_user.Token);
         var chatId = await CreateChatAsync();
-        var workdir = Path.Combine(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
+        var workdir = Path.Join(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
         await WriteHook(workdir, "echo known");
 
         var invalid = await _client.PostAsJsonAsync(
@@ -251,7 +251,7 @@ public class HookEndpointsTests
     {
         UseToken(_user.Token);
         var chatId = await CreateChatAsync();
-        var workdir = Path.Combine(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
+        var workdir = Path.Join(_dataRoot, "workspaces", _user.User.Id, "scratch", chatId);
         await WriteHook(workdir, "echo removable");
         var hooks = await GetHooksAsync(_client, chatId);
         var hash = hooks[0].GetProperty("trustHash").GetString()!;
@@ -260,7 +260,7 @@ public class HookEndpointsTests
             new { hashes = new[] { hash } });
         Assert.That(approved.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        File.Delete(Path.Combine(workdir, ".openwebui", "hooks.json"));
+        File.Delete(Path.Join(workdir, ".openwebui", "hooks.json"));
         var revoked = await _client.DeleteAsync(
             $"/api/v1/workspace/repo/hooks/trust/{hash}?chatId={Uri.EscapeDataString(chatId)}");
         Assert.That(revoked.StatusCode, Is.EqualTo(HttpStatusCode.OK),

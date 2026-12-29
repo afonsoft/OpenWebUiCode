@@ -26,9 +26,9 @@ public class ContextCompactionHookTests
     [SetUp]
     public void SetUp()
     {
-        _dir = Path.Combine(Path.GetTempPath(), $"chk-{Guid.NewGuid():N}");
-        _home = Path.Combine(Path.GetTempPath(), $"chkhome-{Guid.NewGuid():N}");
-        _dbPath = Path.Combine(Path.GetTempPath(), $"chk-{Guid.NewGuid():N}.db");
+        _dir = Path.Join(Path.GetTempPath(), $"chk-{Guid.NewGuid():N}");
+        _home = Path.Join(Path.GetTempPath(), $"chkhome-{Guid.NewGuid():N}");
+        _dbPath = Path.Join(Path.GetTempPath(), $"chk-{Guid.NewGuid():N}.db");
         Directory.CreateDirectory(_dir);
         Directory.CreateDirectory(_home);
     }
@@ -60,9 +60,9 @@ public class ContextCompactionHookTests
 
     private void WriteHooks(string json)
     {
-        var d = Path.Combine(_dir, ".openwebui");
+        var d = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(d);
-        File.WriteAllText(Path.Combine(d, "hooks.json"), json);
+        File.WriteAllText(Path.Join(d, "hooks.json"), json);
     }
 
     private void Seed(AppDbContext db)
@@ -275,7 +275,7 @@ public class ContextCompactionHookTests
         await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
 
-        var got = Path.Combine(_dir, "got.json");
+        var got = Path.Join(_dir, "got.json");
         Assert.That(File.Exists(got), Is.True);
         var payload = File.ReadAllText(got);
         using (Assert.EnterMultipleScope())
