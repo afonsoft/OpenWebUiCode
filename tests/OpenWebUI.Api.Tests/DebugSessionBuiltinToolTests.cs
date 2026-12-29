@@ -466,7 +466,7 @@ public class DebugSessionBuiltinToolTests
         var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var status = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
+            var status = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), CancellationToken.None);
             if (!status.Refused && Meta(status).GetProperty("state").GetString() == expected)
             {
                 return;
