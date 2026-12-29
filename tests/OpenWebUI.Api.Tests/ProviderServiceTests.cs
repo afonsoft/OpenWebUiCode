@@ -1247,7 +1247,7 @@ public class ProviderServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(lines.Count, Is.EqualTo(3));
+            Assert.That(lines, Has.Count.EqualTo(3));
             Assert.That(lines[0], Does.Contain("\"delta\":{\"content\":\"oi\"}"));
             Assert.That(lines[1], Does.Contain("\"content\":\" la\""));
             Assert.That(lines[2], Is.EqualTo("data: [DONE]"));
@@ -1811,7 +1811,7 @@ public class ProviderServiceTests
             Assert.That(result!.ToolCalls.Select(c => c.Name),
                 Is.EqualTo(new[] { "f1", "f2", "f3" }));
             Assert.That(JsonNode.Parse(result.ToolCalls[2].ArgumentsJson)!["n"]!
-                .AsArray().Count, Is.EqualTo(2));
+                .AsArray(), Has.Count.EqualTo(2));
             Assert.That(result.ToolCalls.Select(c => c.Id),
                 Is.EqualTo(new[] { "dsml_0", "dsml_1", "dsml_2" }));
         });

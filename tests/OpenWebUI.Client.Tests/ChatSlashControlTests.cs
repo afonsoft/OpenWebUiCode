@@ -473,7 +473,7 @@ public sealed class ChatSlashControlTests
             var dialog = cut.Find("[role=dialog][aria-label='/ask']");
             Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
             Assert.That(posts, Is.Empty);
-            Assert.That(completions.Count, Is.EqualTo(1));
+            Assert.That(completions, Has.Count.EqualTo(1));
         }, TimeSpan.FromSeconds(5));
 
         using var doc = JsonDocument.Parse(completions[0]);
@@ -511,7 +511,7 @@ public sealed class ChatSlashControlTests
             var dialog = cut.Find("[role=dialog][aria-label='/btw']");
             Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
             Assert.That(posts, Is.Empty);
-            Assert.That(completions.Count, Is.EqualTo(1));
+            Assert.That(completions, Has.Count.EqualTo(1));
         }, TimeSpan.FromSeconds(5));
 
         using var doc = JsonDocument.Parse(completions[0]);
@@ -579,7 +579,7 @@ public sealed class ChatSlashControlTests
         {
             Assert.Multiple(() =>
             {
-                Assert.That(completions.Count, Is.EqualTo(1));
+                Assert.That(completions, Has.Count.EqualTo(1));
                 Assert.That(posts, Is.Empty);
                 Assert.That(cut.FindAll("[role=dialog][aria-label='/ask']"), Is.Empty);
             });
@@ -679,7 +679,7 @@ public sealed class ChatSlashControlTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.That(payloads.Count, Is.EqualTo(1));
+            Assert.That(payloads, Has.Count.EqualTo(1));
             using var doc = JsonDocument.Parse(payloads[0]);
             Assert.That(doc.RootElement.GetProperty("content").GetString(),
                 Is.EqualTo("corrija o bug"));

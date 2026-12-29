@@ -1280,7 +1280,7 @@ public class AgentLoopAutoChainTests
             .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.ToolResult)
             .OrderBy(e => e.Seq)
             .ToListAsync();
-        Assert.That(events.Count, Is.GreaterThanOrEqualTo(2),
+        Assert.That(events, Has.Count.GreaterThanOrEqualTo(2),
             "primeira observação de schema-load + resultado da chamada reemitida");
         using var firstDoc = JsonDocument.Parse(events[0].PayloadJson);
         var first = firstDoc.RootElement;

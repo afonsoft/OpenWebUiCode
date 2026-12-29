@@ -151,7 +151,7 @@ public class ContextCompactionTests
         // Aplicação subsequente devolve resumo + tail — nunca o head inteiro.
         var applied = await svc.ApplyAsync("c1", Msgs(10, 5), CancellationToken.None);
         Assert.That(applied[0].Content, Does.Contain("RESUMO GERADO"));
-        Assert.That(applied.Count, Is.LessThan(10));
+        Assert.That(applied, Has.Count.LessThan(10));
     }
 
     [Test]

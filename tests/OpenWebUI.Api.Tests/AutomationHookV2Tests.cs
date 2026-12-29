@@ -459,7 +459,7 @@ public class AutomationHookV2Tests
         var deliveries = await _client.GetFromJsonAsync<
             List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
-        Assert.That(deliveries!.Count, Is.EqualTo(1));
+        Assert.That(deliveries!, Has.Count.EqualTo(1));
 
         var del = await _client.DeleteAsync($"/api/v1/hooks/{hook.Id}");
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));

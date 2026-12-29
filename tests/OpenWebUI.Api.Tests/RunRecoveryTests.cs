@@ -516,7 +516,7 @@ public class RunRecoveryTests
             Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1"
                     && m.Content.Contains("interrupted")), Is.False,
                 "call recuperada não pode receber interrupted sintético");
-            Assert.That(started.Count, Is.EqualTo(1),
+            Assert.That(started, Has.Count.EqualTo(1),
                 "execução recuperada deve gravar uma nova fronteira estrutural");
         });
     }

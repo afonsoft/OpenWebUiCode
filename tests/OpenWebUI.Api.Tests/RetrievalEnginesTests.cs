@@ -206,7 +206,7 @@ public class RetrievalEnginesTests
         var results = await SearchAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(results.Count, Is.EqualTo(1));
+            Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("G1"));
             Assert.That(results[0].GetProperty("url").GetString(), Is.EqualTo("http://g1.example"));
         });
@@ -225,7 +225,7 @@ public class RetrievalEnginesTests
         var results = await SearchAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(results.Count, Is.EqualTo(1));
+            Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("J1"));
         });
     }
@@ -243,7 +243,7 @@ public class RetrievalEnginesTests
         var results = await SearchAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(results.Count, Is.EqualTo(1));
+            Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("snippet").GetString(), Is.EqualTo("trecho e1"));
         });
     }
@@ -261,7 +261,7 @@ public class RetrievalEnginesTests
         var results = await SearchAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(results.Count, Is.EqualTo(1));
+            Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("K1"));
         });
     }
@@ -279,7 +279,7 @@ public class RetrievalEnginesTests
         var results = await SearchAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(results.Count, Is.EqualTo(2));
+            Assert.That(results, Has.Count.EqualTo(2));
             Assert.That(results[0].GetProperty("url").GetString(), Is.EqualTo("http://p1.example"));
         });
     }

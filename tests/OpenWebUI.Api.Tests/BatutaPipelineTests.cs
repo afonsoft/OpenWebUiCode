@@ -34,7 +34,7 @@ public class BatutaPipelineTests
         var dto = _service.CreatePipeline(_tempDir, pipelineId, "Refactor Core", ["Implement Feature A", "Write Tests"]);
 
         Assert.That(dto.PipelineId, Is.EqualTo(pipelineId));
-        Assert.That(dto.Tasks.Count, Is.EqualTo(2));
+        Assert.That(dto.Tasks, Has.Count.EqualTo(2));
         Assert.That(File.Exists(Path.Join(_tempDir, ".batuta", pipelineId, "pipeline.md")), Is.True);
 
         var retrieved = _service.GetPipeline(_tempDir, pipelineId);

@@ -189,8 +189,7 @@ public class AutomationObservabilityTests
             Assert.That(okStats.SuccessRate, Is.EqualTo(100d));
             Assert.That(okStats.LastRunAt, Is.Not.Null);
             Assert.That(okStats.LastError, Is.Null);
-            Assert.That(okStats.Runs.Count,
-                Is.LessThanOrEqualTo(10).And.GreaterThanOrEqualTo(2));
+            Assert.That(okStats.Runs, Has.Count.InRange(2, 10));
 
             Assert.That(badStats!.Failed, Is.GreaterThanOrEqualTo(1));
             Assert.That(badStats.SuccessRate, Is.Zero);

@@ -52,7 +52,7 @@ public class ContextPrunerTests
             // user/assistant intactos; lista original não mutada
             Assert.That(pruned[0].Content, Is.EqualTo("escreve a.txt"));
             Assert.That(history[2].Content, Is.EqualTo("arquivo gravado"));
-            Assert.That(pruned.Count, Is.EqualTo(history.Count));
+            Assert.That(pruned, Has.Count.EqualTo(history.Count));
         });
     }
 

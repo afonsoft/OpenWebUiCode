@@ -86,7 +86,7 @@ public class GroupAndSsoTests
         Assert.That(group!.Name, Is.EqualTo("Engenharia"));
 
         var list = await _client.GetFromJsonAsync<List<GroupResponse>>("/api/v1/groups");
-        Assert.That(list!.Count, Is.EqualTo(1));
+        Assert.That(list!, Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -157,7 +157,7 @@ public class GroupAndSsoTests
         });
 
         var accounts = await db.OAuthAccounts.ToListAsync();
-        Assert.That(accounts.Count, Is.EqualTo(2));
+        Assert.That(accounts, Has.Count.EqualTo(2));
     }
 
     [Test]

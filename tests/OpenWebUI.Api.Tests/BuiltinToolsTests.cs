@@ -4244,7 +4244,7 @@ public class BuiltinToolsTests
         var rows = db.AgentMemories.Where(m => m.UserId == "u1").ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(rows.Count, Is.EqualTo(1), "mesmo título deve atualizar, não duplicar");
+            Assert.That(rows, Has.Count.EqualTo(1), "mesmo título deve atualizar, não duplicar");
             Assert.That(rows[0].Content, Is.EqualTo("novo comando"));
         });
     }

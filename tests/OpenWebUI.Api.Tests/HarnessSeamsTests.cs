@@ -378,7 +378,7 @@ public class HarnessSeamsTests
         Assert.Multiple(() =>
         {
             Assert.That(status, Is.Not.Null);
-            Assert.That(status!.Members.Count, Is.EqualTo(2));
+            Assert.That(status!.Members, Has.Count.EqualTo(2));
             Assert.That(
                 status.Members.Count(m => m.Role == "leader"), Is.EqualTo(1));
             Assert.That(
@@ -576,8 +576,8 @@ public class HarnessSeamsTests
         Assert.Multiple(() =>
         {
             Assert.That(status, Is.Not.Null);
-            Assert.That(status!.Members.Count, Is.EqualTo(2));
-            Assert.That(status.Tasks.Count, Is.EqualTo(1));
+            Assert.That(status!.Members, Has.Count.EqualTo(2));
+            Assert.That(status.Tasks, Has.Count.EqualTo(1));
             Assert.That(status.Members.Count(m => m.ActiveRunId is not null),
                 Is.EqualTo(1));
         });
