@@ -248,13 +248,13 @@ public static class ModelRoutingPolicy
         var failure = ClassifyFailure(exception);
         var hasNext = position + 1 < plan.Candidates.Count;
         var sideEffectFree = !toolSideEffectsOccurred;
-        var action = failure.FallbackEligible switch
-        {
-            false => RoutingFallbackAction.PermanentFailure,
-            true when !sideEffectFree => RoutingFallbackAction.BlockedBySideEffects,
-            true when hasNext => RoutingFallbackAction.Advance,
-            _ => RoutingFallbackAction.Exhausted,
-        };
+        var action = !failure.FallbackEligible
+            ? RoutingFallbackAction.PermanentFailure
+            : !sideEffectFree
+                ? RoutingFallbackAction.BlockedBySideEffects
+                : hasNext
+                    ? RoutingFallbackAction.Advance
+                    : RoutingFallbackAction.Exhausted;
         return new RoutingFallbackDecision(
             action, failure,
             action == RoutingFallbackAction.Advance ? position + 1 : null,
