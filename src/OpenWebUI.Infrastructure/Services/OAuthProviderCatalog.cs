@@ -39,7 +39,7 @@ public static class OAuthProviderCatalog
     private const string GithubUserUrl = "https://api.github.com/user"; // NOSONAR
     private const string MicrosoftUserInfoUrl = "https://graph.microsoft.com/oidc/userinfo"; // NOSONAR
     private const string MicrosoftLoginBaseUrl = "https://login.microsoftonline.com"; // NOSONAR
-    private static readonly string[] sourceArray = new[] { "google", "github", "microsoft", "oidc" };
+    private static readonly string[] SourceArray = [ "google", "github", "microsoft", "oidc" ];
 
     /// <summary>
     /// Retorna ambiente de o item.
@@ -124,6 +124,6 @@ public static class OAuthProviderCatalog
     }
 
     /// <summary>Slugs dos providers atualmente configurados.</summary>
-    public static IReadOnlyList<string> ConfiguredProviders() => sourceArray.Where(p => Resolve(p) is not null)
+    public static IReadOnlyList<string> ConfiguredProviders() => SourceArray.Where(p => Resolve(p) is not null)
             .ToList();
 }

@@ -35,7 +35,7 @@ public sealed class McpOAuthService(
     private static readonly TimeSpan StateTtl = TimeSpan.FromMinutes(10);
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> RefreshLocks = new();
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private static readonly string[] value = new[] { "code" };
+    private static readonly string[] Value = [ "code" ];
 
     /// <summary>ServerId → sufixo válido do padrão de nomes de secret.</summary>
     private static string Sanitize(string serverId)
@@ -369,7 +369,7 @@ public sealed class McpOAuthService(
             client_name = "open-webui",
             redirect_uris = new[] { callbackUrl },
             grant_types = new[] { "authorization_code", RefreshTokenKey },
-            response_types = value,
+            response_types = Value,
             token_endpoint_auth_method = "none",
         }, JsonOptions, ct);
         var regBody = resp.IsSuccessStatusCode

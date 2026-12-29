@@ -25,7 +25,7 @@ public class N8nToolsTests
     private ConfigService _config = null!;
     private RoutingHandler _handler = null!;
     private N8nService _svc = null!;
-    private static readonly string[] expected = new[] { "Deploy", "Batch" };
+    private static readonly string[] Expected = new[] { "Deploy", "Batch" };
 
     [SetUp]
     public void SetUp()
@@ -139,7 +139,7 @@ public class N8nToolsTests
         var items = await _svc.ListWorkflowsAsync(default);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(items.Select(i => i.Name), Is.EqualTo(expected));
+            Assert.That(items.Select(i => i.Name), Is.EqualTo(Expected));
             Assert.That(items[0].Active, Is.True);
             Assert.That(items[1].Active, Is.False);
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(),

@@ -24,7 +24,7 @@ public class RepoSlashCommandsTests
         new(name, desc, null, null, false, "command",
             ".opencode/command/" + name + ".md", scope);
 
-    private static readonly string[] expectedSources = new[] { "prompt", "skill", "command" };
+    private static readonly string[] ExpectedSources = new[] { "prompt", "skill", "command" };
 
     [Test]
     public void Merge_MesclaFontes_ComBadge()
@@ -34,7 +34,7 @@ public class RepoSlashCommandsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Select(i => i.Source),
-                    Is.EqualTo(expectedSources));
+                    Is.EqualTo(ExpectedSources));
             Assert.That(items.Select(i => i.Command),
                 Is.EqualTo(new[] { "fix", "review", "deploy" }));
         }
@@ -53,7 +53,7 @@ public class RepoSlashCommandsTests
         }
     }
 
-    private static readonly string[] expectedFilteredCommands = new[] { "help", "helpful" };
+    private static readonly string[] ExpectedFilteredCommands = new[] { "help", "helpful" };
 
     [Test]
     public void Merge_FiltraPorPrefixo()
@@ -61,7 +61,7 @@ public class RepoSlashCommandsTests
         var items = RepoSlashCommands.Merge(
             [Prompt("fix"), Prompt("help")], [Skill("helpful")], [Cmd("deploy")], "he");
         Assert.That(items.Select(i => i.Command),
-            Is.EqualTo(expectedFilteredCommands));
+            Is.EqualTo(ExpectedFilteredCommands));
     }
 
     [Test]
@@ -72,7 +72,7 @@ public class RepoSlashCommandsTests
         Assert.That(items, Has.Count.EqualTo(5));
     }
 
-    private static readonly string[] expectedBuiltinCommands = new[] { "plan", "plugin" };
+    private static readonly string[] ExpectedBuiltinCommands = new[] { "plan", "plugin" };
 
     /// <summary>SPEC-20261015-plan-spec-sdd RF-003: builtins entram na
     /// frente do merge e casam por prefixo como as demais fontes.</summary>
@@ -89,7 +89,7 @@ public class RepoSlashCommandsTests
             Assert.That(items[0].Title, Is.EqualTo("chat.cmd_plan"),
                 "título do builtin é a chave i18n resolvida no render");
             Assert.That(items.Select(i => i.Command),
-                Is.EqualTo(expectedBuiltinCommands));
+                Is.EqualTo(ExpectedBuiltinCommands));
         }
 
         var foraDoPrefixo = RepoSlashCommands.Merge(
@@ -97,7 +97,7 @@ public class RepoSlashCommandsTests
         Assert.That(foraDoPrefixo, Is.Empty);
     }
 
-    private static readonly string[] expectedBuildSuggestion = new[] { "build" };
+    private static readonly string[] ExpectedBuildSuggestion = new[] { "build" };
 
     /// <summary>SPEC-20261122-mode-transitions RF-004: os slashes de modo
     /// (/plan, /build, /code alias, /chat) são builtins — o /code mapeia
@@ -119,7 +119,7 @@ public class RepoSlashCommandsTests
 
         var sugestao = RepoSlashCommands.Merge(
             [], [], [], "bu", builtins: RepoSlashCommands.Builtins);
-        Assert.That(sugestao.Select(i => i.Command), Is.EqualTo(expectedBuildSuggestion));
+        Assert.That(sugestao.Select(i => i.Command), Is.EqualTo(ExpectedBuildSuggestion));
     }
 
     [Test]

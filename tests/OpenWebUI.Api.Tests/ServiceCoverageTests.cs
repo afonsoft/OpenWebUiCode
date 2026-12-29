@@ -25,7 +25,7 @@ public class ServiceCoverageTests
 {
     private readonly List<IDisposable> _owned = [];
     private string _dbPath = null!;
-    private static readonly string[] stringArray = new[] { "http://ollama.local" };
+    private static readonly string[] StringArray = new[] { "http://ollama.local" };
 
     [SetUp]
     public void SetUp()
@@ -382,7 +382,7 @@ public class ServiceCoverageTests
     private async Task SeedConnectionsAsync() =>
         await SeedConfigAsync("connections", new
         {
-            ollamaBaseUrls = stringArray,
+            ollamaBaseUrls = StringArray,
             ollamaApiKeys = new string[0],
             openAiBaseUrls = new[] { "http://oai.local" },
             openAiApiKeys = new[] { "key" },
@@ -425,7 +425,8 @@ public class ServiceCoverageTests
                 });
         var svc = new EmbeddingService(new StubFactory(handler), NewConfig());
         var v = await svc.EmbedAsync("texto");
-        Assert.That(v, Is.EqualTo(new[] { 1.0f, 2.0f }));
+        float[] expected = [1.0f, 2.0f];
+        Assert.That(v, Is.EqualTo(expected));
     }
 
     [Test]

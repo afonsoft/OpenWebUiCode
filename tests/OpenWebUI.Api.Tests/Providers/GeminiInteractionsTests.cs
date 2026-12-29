@@ -111,7 +111,7 @@ public class GeminiInteractionsTests
         "\"model\":\"gemini-3.8-flash\"," +
         "\"steps\":[{\"type\":\"model_output\",\"content\":" +
         "[{\"type\":\"text\",\"text\":\"ok\"}]}]}";
-    private static readonly string[] expected = new[] { "user_input", "model_output", "user_input" };
+    private static readonly string[] Expected = new[] { "user_input", "model_output", "user_input" };
 
     // ---------- RF-005: flag + fallback ----------
 
@@ -218,7 +218,7 @@ public class GeminiInteractionsTests
             Assert.That(body["system_instruction"]!.GetValue<string>(),
                 Is.EqualTo("seja breve"));
             Assert.That(steps.Select(s => s!["type"]!.GetValue<string>()),
-                Is.EqualTo(expected));
+                Is.EqualTo(Expected));
             Assert.That(steps[0]!["content"]![0]!["text"]!.GetValue<string>(),
                 Is.EqualTo("primeira"));
             Assert.That(steps[1]!["content"]![0]!["text"]!.GetValue<string>(),

@@ -47,7 +47,7 @@ public sealed class ModelVisibilityTests
             new { id = "gpt-x", name = "GPT X", provider = "openai", ownedBy = "openai", enabled = false },
         },
     };
-    private static readonly string[] stringArray = new[] { "openai" };
+    private static readonly string[] StringArray = new[] { "openai" };
 
     private static BunitContext Setup(out List<string> settingsPosts, bool byokEnabled = false)
     {
@@ -67,7 +67,7 @@ public sealed class ModelVisibilityTests
                 return Json(new
                 {
                     enabled = byokEnabled,
-                    providers = byokEnabled ? stringArray : Array.Empty<string>(),
+                    providers = byokEnabled ? StringArray : Array.Empty<string>(),
                 });
             }
             if (req.Method == HttpMethod.Get && path == "/api/v1/users/user/settings")
@@ -188,7 +188,8 @@ public sealed class ModelVisibilityTests
             .Select(i => i.GetAttribute("aria-label")).ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(inputs, Is.EqualTo(new[] { "openai", "anthropic", "google" }));
+            string[] expectedInputs = ["openai", "anthropic", "google"];
+            Assert.That(inputs, Is.EqualTo(expectedInputs));
             Assert.That(cut.Markup, Does.Contain("settings.byok_key_set"));
         }
     }

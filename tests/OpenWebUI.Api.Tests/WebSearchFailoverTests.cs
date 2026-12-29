@@ -85,7 +85,7 @@ public class WebSearchFailoverTests
 
     private const string BraveJson = "{\"web\":{\"results\":[{\"title\":\"B1\",\"url\":\"http://b1.example\",\"description\":\"trecho b1\"}]}}";
     private const string DdgJson = "{\"AbstractText\":\"resposta ddg\",\"AbstractURL\":\"http://ddg.example\",\"Heading\":\"DDG\"}";
-    private static readonly string[] expected = new[] { "api.duckduckgo.com" };
+    private static readonly string[] Expected = new[] { "api.duckduckgo.com" };
 
     /// <summary>Handler que roteia por host e conta chamadas por host.</summary>
     private sealed class RouterHandler : HttpMessageHandler
@@ -196,7 +196,7 @@ public class WebSearchFailoverTests
         {
             Assert.That(outcome!.Provider, Is.EqualTo("duckduckgo"));
             Assert.That(outcome.Results, Has.Count.EqualTo(1));
-            Assert.That(router.Hits.Keys, Is.EquivalentTo(expected));
+            Assert.That(router.Hits.Keys, Is.EquivalentTo(Expected));
         }
     }
 

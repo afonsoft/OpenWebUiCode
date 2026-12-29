@@ -22,7 +22,7 @@ public class FormatterCatalogTests
     private AppDbContext _db = null!;
     private WorkspaceRepoService _repos = null!;
     private string? _origPath;
-    private static readonly string[] expected = new[] { "a.PY", "b.py" };
+    private static readonly string[] Expected = new[] { "a.PY", "b.py" };
 
     [SetUp]
     public void SetUp()
@@ -92,7 +92,7 @@ public class FormatterCatalogTests
             ["a.PY", "b.py", "c.ts", "README"]);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(groups[".py"], Is.EquivalentTo(expected));
+            Assert.That(groups[".py"], Is.EquivalentTo(Expected));
             Assert.That(groups[".ts"], Is.EquivalentTo(new[] { "c.ts" }));
             Assert.That(groups["."], Is.EquivalentTo(new[] { "README" }));
         }

@@ -62,7 +62,7 @@ public class ImportServicesTests
         + "allowed-tools: [file_read, shell_exec]\n---\n# Alfa\nconteúdo";
 
     private const string SkillBeta = "# Beta sem frontmatter";
-    private static readonly string[] expected = new[] { "alfa-skill", "beta" };
+    private static readonly string[] Expected = new[] { "alfa-skill", "beta" };
 
     private void EnqueueRepoInfo(StubHttpHandler http, string branch = "main") =>
         http.Enqueue(HttpStatusCode.OK, $"{{\"default_branch\":\"{branch}\"}}");
@@ -102,7 +102,7 @@ public class ImportServicesTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Imported, Is.EquivalentTo(
-                expected));
+                Expected));
             Assert.That(result.Skipped, Is.Empty);
             var alfa = _db.Skills.Single(s => s.Name == "alfa-skill");
             Assert.That(alfa.UserId, Is.Null);

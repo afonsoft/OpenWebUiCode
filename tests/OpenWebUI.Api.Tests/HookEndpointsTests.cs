@@ -24,7 +24,7 @@ public class HookEndpointsTests
     private Func<string> _previousHomeResolver = null!;
     private AuthResponse _admin = null!;
     private AuthResponse _user = null!;
-    private static readonly string[] value = new[] { "not-a-hash" };
+    private static readonly string[] Value = [ "not-a-hash" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -236,7 +236,7 @@ public class HookEndpointsTests
 
         var invalid = await _client.PostAsJsonAsync(
             $"/api/v1/workspace/repo/hooks/trust?chatId={Uri.EscapeDataString(chatId)}",
-            new { hashes = value });
+            new { hashes = Value });
         Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
         var unknown = new string('a', 64);

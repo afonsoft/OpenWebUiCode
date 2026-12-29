@@ -24,7 +24,7 @@ public class AutomationHookTests
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
-    private static readonly string[] expected = new[] { "Deploy", "Batch" };
+    private static readonly string[] Expected = new[] { "Deploy", "Batch" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -277,7 +277,7 @@ public class AutomationHookTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(workflows.Select(w => w.Name),
-                    Is.EqualTo(expected));
+                    Is.EqualTo(Expected));
             Assert.That(workflows[0].Active, Is.True);
             Assert.That(requests[0].ApiKey, Is.EqualTo("k-123"));
         }

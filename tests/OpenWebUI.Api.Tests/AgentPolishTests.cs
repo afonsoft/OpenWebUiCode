@@ -28,7 +28,7 @@ public class AgentPolishTests
     private string _dbPath = null!;
     private string _root = null!;
     private FakeMcpServer _mcp = null!;
-    private static readonly string[] expected = new[] { "arquivo" };
+    private static readonly string[] Expected = new[] { "arquivo" };
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
@@ -141,7 +141,7 @@ public class AgentPolishTests
         Dictionary<string, JsonElement>? profileOverrides = null)
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("connections",
             new ConnectionsConfig(ollama, openAi, openAi.Select(_ => "k").ToList()));
@@ -999,7 +999,7 @@ public class AgentPolishTests
         {
             Assert.That(prompts, Has.Count.EqualTo(1));
             Assert.That(prompts[0].Name, Is.EqualTo("revisao"));
-            Assert.That(prompts[0].Arguments, Is.EqualTo(expected));
+            Assert.That(prompts[0].Arguments, Is.EqualTo(Expected));
         }
 
         var text = await mcp.GetPromptAsync(server, "revisao",
