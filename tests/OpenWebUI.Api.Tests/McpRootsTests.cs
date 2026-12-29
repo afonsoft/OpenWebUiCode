@@ -35,13 +35,13 @@ public class McpRootsTests
     private AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={_dbPath}").Options);
 
-    private static async Task<(McpServer Server, string Capture)> SetupFakeAsync()
+    private static async Task<(McpServer Server, string Capture)> SetupFakeAsync(string behavior = "plain")
     {
         var (script, capture) = FakeMcpStdioServer.Materialize();
         var launcher = script + ".sh";
         await File.WriteAllTextAsync(launcher,
             "#!/bin/sh\n"
-            + $"FAKE_MCP_BEHAVIOR=plain FAKE_MCP_CAPTURE={capture} exec python3 {script}\n");
+            + $"FAKE_MCP_BEHAVIOR={behavior} FAKE_MCP_CAPTURE={capture} exec python3 {script}\n");
         return (new McpServer
         {
             Name = "fake-stdio",
@@ -114,23 +114,16 @@ public class McpRootsTests
     [Test]
     public async Task RootsListSemCapacidade_RespondeErroSemDados()
     {
-        var (server, capture) = await SetupFakeAsync();
+        var (server, capture) = await SetupFakeAsync("roots-probe");
         await using var db = CreateContext();
         var service = new McpClientService(db, TestCache.Create());
 
-        await service.CallToolDetailedCoreAsync(
+        var outcome = await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None);
 
-        JsonElement result = default;
-        for (var i = 0; i < 50 && result.ValueKind is JsonValueKind.Undefined; i++)
-        {
-            var events = FakeMcpStdioServer.ReadCapture(capture);
-            result = events.FirstOrDefault(e => e.Event == "roots_result").Data;
-            if (result.ValueKind is JsonValueKind.Undefined)
-            {
-                await Task.Delay(100);
-            }
-        }
+        Assert.That(outcome.Text, Does.Contain("plain-ok"), outcome.Text);
+        var events = FakeMcpStdioServer.ReadCapture(capture);
+        var result = events.FirstOrDefault(e => e.Event == "roots_result").Data;
         Assert.That(result.ValueKind, Is.Not.EqualTo(JsonValueKind.Undefined),
             "server fake não capturou resposta ao roots/list");
         var text = result.ToString();

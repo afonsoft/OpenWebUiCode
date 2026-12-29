@@ -1,0 +1,108 @@
+# Exceções Trivy estritamente limitadas ao toolbelt npm do agente.
+# Cada entrada expira e precisa ser removida ou rejustificada antes da data.
+vulnerabilities:
+  - id: CVE-2026-140118
+    paths: &npm-tar-paths
+      - "**/npm/node_modules/tar/package.json"
+    statement: &npm-tar-statement >-
+      Aceite temporário de risco upstream: npm 12.2.3 é a versão estável mais
+      recente em 2026-12-29 e empacota tar 7.5.22. tar 8 corrige estas CVEs,
+      mas troca a API; o bloqueio upstream é npm/cli#10401 e a migração para
+      tar 8 é discutida em npm/cli#10404. npm não faz parte do runtime .NET
+      publicado, mas é toolbelt do agente necessário para MCP/desenvolvimento.
+      Reavaliar upgrade, remoção ou separação da imagem antes da expiração.
+    expired_at: 2027-01-31
+  - id: CVE-2026-140119
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140229
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140230
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140231
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140234
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140235
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140236
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140238
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140239
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140240
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140241
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140242
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140244
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140245
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140246
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140247
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140248
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140249
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140250
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140251
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-140252
+    paths: *npm-tar-paths
+    statement: *npm-tar-statement
+    expired_at: 2027-01-31
+  - id: CVE-2026-127109
+    paths:
+      - "**/npm/node_modules/promzard/package.json"
+    statement: >-
+      Aceite temporário contextual: no uso do npm, promzard é alcançado por
+      npm init com templates JavaScript que já executam código; controlar
+      chaves de ctx não eleva privilégio nesse fluxo. Não havia versão
+      corrigida em 2026-12-29. Reavaliar atualização upstream ou remoção
+      antes da expiração.
+    expired_at: 2027-01-31
