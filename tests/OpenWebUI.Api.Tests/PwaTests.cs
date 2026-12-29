@@ -64,10 +64,15 @@ public class PwaTests
         // API/SSE/ws, e wasm-unsafe-eval para o boot do dotnet.wasm.
         var response = await _client.GetAsync("/");
 
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(
-            response.Headers.TryGetValues("Content-Security-Policy", out var values),
-            Is.True, "GET / não emitiu Content-Security-Policy");
+        IEnumerable<string>? values;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                response.Headers.TryGetValues("Content-Security-Policy", out values),
+                Is.True, "GET / não emitiu Content-Security-Policy");
+        }
+
         var csp = string.Join(' ', values!);
         using (Assert.EnterMultipleScope())
         {
