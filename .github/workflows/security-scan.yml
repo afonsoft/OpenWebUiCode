@@ -318,6 +318,7 @@ jobs:
           image-ref: openwebui:scan
           format: 'sarif'
           output: 'trivy-results.sarif'
+          trivyignores: '.trivyignore.yaml'
 
       - name: 📋 Summarize Trivy findings
         id: trivy-summary
