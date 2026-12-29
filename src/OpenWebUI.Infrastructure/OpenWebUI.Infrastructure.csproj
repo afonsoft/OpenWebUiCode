@@ -36,6 +36,8 @@
     <EmbeddedResource Include="prompts\advisor-system.md" />
     <EmbeddedResource Include="prompts\smart-permission-judge.md" />
     <EmbeddedResource Include="agents\*.agent.md" />
+    <!-- XSDs SAML/XMLSig/XMLEnc versionados para validação offline das responses. -->
+    <EmbeddedResource Include="SamlSchemas\*.xsd" />
   </ItemGroup>
 
 </Project>
