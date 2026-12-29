@@ -20,7 +20,7 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class UserConnectionsTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private sealed class TestNav : NavigationManager
     {

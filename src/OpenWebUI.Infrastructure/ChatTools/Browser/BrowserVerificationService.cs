@@ -51,7 +51,7 @@ public sealed record BrowserVerificationReport(
 /// </summary>
 public sealed class BrowserVerificationService(BrowserSessionService sessions)
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
