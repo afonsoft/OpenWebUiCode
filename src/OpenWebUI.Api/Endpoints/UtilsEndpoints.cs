@@ -10,7 +10,7 @@ namespace OpenWebUI.Api.Endpoints;
 /// <summary>Endpoints utilitários — gravatar e formatação de código.</summary>
 public static class UtilsEndpoints
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { WriteIndented = true };
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { WriteIndented = true };
 
     /// <summary>Mapeia as rotas de utils.</summary>
     public static RouteGroupBuilder MapUtilsEndpoints(this IEndpointRouteBuilder app)
