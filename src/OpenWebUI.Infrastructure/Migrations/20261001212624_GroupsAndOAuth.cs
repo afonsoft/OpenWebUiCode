@@ -7,9 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class GroupsAndOAuth : Migration
     {
-       /// <summary>
-       /// Define as alterações aplicadas quando a migration é executada.
-       /// </summary>
+        private static readonly string[] columns = new[] { "Provider", "ProviderAccountId" };
+
+        /// <summary>
+        /// Define as alterações aplicadas quando a migration é executada.
+        /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -90,7 +92,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_OAuthAccounts_Provider_ProviderAccountId",
                 table: "OAuthAccounts",
-                columns: new[] { "Provider", "ProviderAccountId" },
+                columns: columns,
                 unique: true);
 
             migrationBuilder.CreateIndex(

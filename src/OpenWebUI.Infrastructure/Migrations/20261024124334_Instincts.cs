@@ -7,9 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Instincts : Migration
     {
-       /// <summary>
-       /// Define as alterações aplicadas quando a migration é executada.
-       /// </summary>
+        private static readonly string[] columns = new[] { "UserId", "Scope", "WorkspaceId" };
+
+        /// <summary>
+        /// Define as alterações aplicadas quando a migration é executada.
+        /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -39,7 +41,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Instincts_UserId_Scope_WorkspaceId",
                 table: "Instincts",
-                columns: new[] { "UserId", "Scope", "WorkspaceId" });
+                columns: columns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Instincts_UserId_Status",

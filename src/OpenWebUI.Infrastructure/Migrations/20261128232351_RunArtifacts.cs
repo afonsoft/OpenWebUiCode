@@ -7,9 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class RunArtifacts : Migration
     {
-       /// <summary>
-       /// Define as alterações aplicadas quando a migration é executada.
-       /// </summary>
+        private static readonly string[] columns = new[] { "ArtifactId", "CreatedAt" };
+
+        /// <summary>
+        /// Define as alterações aplicadas quando a migration é executada.
+        /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -70,7 +72,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_RunArtifactComments_ArtifactId_CreatedAt",
                 table: "RunArtifactComments",
-                columns: new[] { "ArtifactId", "CreatedAt" });
+                columns: columns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RunArtifacts_ChatId_ArtifactKey_Version",

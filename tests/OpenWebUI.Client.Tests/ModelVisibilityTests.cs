@@ -47,6 +47,7 @@ public sealed class ModelVisibilityTests
             new { id = "gpt-x", name = "GPT X", provider = "openai", ownedBy = "openai", enabled = false },
         },
     };
+    private static readonly string[] stringArray = new[] { "openai" };
 
     private static BunitContext Setup(out List<string> settingsPosts, bool byokEnabled = false)
     {
@@ -66,7 +67,7 @@ public sealed class ModelVisibilityTests
                 return Json(new
                 {
                     enabled = byokEnabled,
-                    providers = byokEnabled ? new[] { "openai" } : Array.Empty<string>(),
+                    providers = byokEnabled ? stringArray : Array.Empty<string>(),
                 });
             }
             if (req.Method == HttpMethod.Get && path == "/api/v1/users/user/settings")

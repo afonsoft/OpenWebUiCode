@@ -20,6 +20,7 @@ public sealed class ToolErrorTaxonomyTests
 {
     private string _root = null!;
     private AppDbContext _db = null!;
+    private static readonly string[] first = new[] { "errorCode", "errorRetryable" };
 
     [SetUp]
     public void SetUp()
@@ -128,8 +129,7 @@ public sealed class ToolErrorTaxonomyTests
         Assert.That(outcome.Result, Is.Not.Null);
         var meta = outcome.Result!.Value;
         var metadataNames = meta.EnumerateObject().Select(p => p.Name).ToArray();
-        var expectedNames = new[] { "errorCode", "errorRetryable" }
-            .Concat(additionalMetadata).ToArray();
+        var expectedNames = first.Concat(additionalMetadata).ToArray();
         using (Assert.EnterMultipleScope())
         {
             // RF-005/AC-07: nunca vaza texto/args/URL/output na metadata.

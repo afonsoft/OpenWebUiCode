@@ -17,6 +17,7 @@ public sealed class EventMonitorTests
 {
     private string _workspace = null!;
     private EventMonitorBuiltinTool _tool = null!;
+    private static readonly string[] value = new[] { "event_monitor" };
 
     [SetUp]
     public void SetUp()
@@ -411,7 +412,7 @@ public sealed class EventMonitorTests
     {
         var config = await CriarConfigAsync();
         await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
-        await config.SetAsync("Sandbox:ExcludedTools", new[] { "event_monitor" }, CancellationToken.None);
+        await config.SetAsync("Sandbox:ExcludedTools", value, CancellationToken.None);
         var tool = new EventMonitorBuiltinTool(config);
 
         var result = await tool.ExecuteAsync(

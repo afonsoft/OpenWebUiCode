@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class SecretAccessAuditsAndVaultHardening : Migration
     {
+        private static readonly string[] columns = new[] { "UserId", "CreatedAt" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -35,7 +37,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_SecretAccessAudits_UserId_CreatedAt",
                 table: "SecretAccessAudits",
-                columns: new[] { "UserId", "CreatedAt" });
+                columns: columns);
         }
 
         /// <inheritdoc />

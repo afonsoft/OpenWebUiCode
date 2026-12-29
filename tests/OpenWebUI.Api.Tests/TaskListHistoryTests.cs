@@ -34,6 +34,7 @@ public class TaskListHistoryTests
 
     /// <summary>Bodies recebidos pelo mock em <c>/api/chat</c>.</summary>
     private readonly ConcurrentBag<string> _bodies = new();
+    private static readonly string[] expected = new[] { "tarefa A", "tarefa B" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -279,7 +280,7 @@ public class TaskListHistoryTests
         {
             Assert.That(entry.ChatId, Is.EqualTo(chat.Id));
             Assert.That(entry.Items.Select(i => i.Content),
-                Is.EqualTo(new[] { "tarefa A", "tarefa B" }));
+                Is.EqualTo(expected));
             Assert.That(entry.Items.First().Status, Is.EqualTo("in_progress"));
         }
 

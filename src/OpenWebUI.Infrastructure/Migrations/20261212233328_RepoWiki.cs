@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class RepoWiki : Migration
     {
+        private static readonly string[] columns = new[] { "Status", "UpdatedAt" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -82,7 +84,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_RepoWikiBootstraps_Status_UpdatedAt",
                 table: "RepoWikiBootstraps",
-                columns: new[] { "Status", "UpdatedAt" });
+                columns: columns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RepoWikiPages_RepoSlug_Slug",

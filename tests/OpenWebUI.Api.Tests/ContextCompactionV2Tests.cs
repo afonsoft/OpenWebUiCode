@@ -22,6 +22,7 @@ public class ContextCompactionV2Tests
 {
     private string _dir = null!;
     private string _dbPath = null!;
+    private static readonly string[] value = new[] { "[2] pedido de merge" };
 
     [SetUp]
     public void SetUp()
@@ -510,7 +511,7 @@ public class ContextCompactionV2Tests
             {
                 text = "TEXTO DIGEST",
                 state = "Ajustando o loop",
-                breadcrumbs = new[] { "[2] pedido de merge" },
+                breadcrumbs = value,
                 files = new[] { "src/a.cs" },
                 decisions = Array.Empty<string>(),
                 pending = Array.Empty<string>(),

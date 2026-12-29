@@ -24,6 +24,7 @@ public class ComboEndpointsTests
     private string _adminToken = null!;
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
+    private static readonly string[] expected = new[] { "fake:1", "fail:1" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -201,7 +202,7 @@ public class ComboEndpointsTests
         var combo = await created.Content.ReadFromJsonAsync<ComboResponse>();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(combo!.Items, Is.EqualTo(new[] { "fake:1", "fail:1" }));
+            Assert.That(combo!.Items, Is.EqualTo(expected));
             Assert.That(combo.UserId, Is.EqualTo(user.User.Id));
         }
 

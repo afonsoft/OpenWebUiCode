@@ -28,6 +28,7 @@ public class AgentPolishTests
     private string _dbPath = null!;
     private string _root = null!;
     private FakeMcpServer _mcp = null!;
+    private static readonly string[] expected = new[] { "arquivo" };
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
@@ -998,7 +999,7 @@ public class AgentPolishTests
         {
             Assert.That(prompts, Has.Count.EqualTo(1));
             Assert.That(prompts[0].Name, Is.EqualTo("revisao"));
-            Assert.That(prompts[0].Arguments, Is.EqualTo(new[] { "arquivo" }));
+            Assert.That(prompts[0].Arguments, Is.EqualTo(expected));
         }
 
         var text = await mcp.GetPromptAsync(server, "revisao",

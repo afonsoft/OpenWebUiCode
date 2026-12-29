@@ -15,6 +15,7 @@ public static class ScimEndpoints
     private const string UsersByIdRoute = "/Users/{id}";
     private const string UserNotFoundMessage = "User não encontrado";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly string[] stringArray = new[] { "urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig" };
 
     /// <summary>
     /// Mapeia SCIM endpoints.
@@ -67,7 +68,7 @@ public static class ScimEndpoints
 
         return ScimJson(new
         {
-            schemas = new[] { "urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig" },
+            schemas = stringArray,
             patch = new { supported = true },
             bulk = new { supported = false },
             filter = new { supported = true, maxResults = 100 },

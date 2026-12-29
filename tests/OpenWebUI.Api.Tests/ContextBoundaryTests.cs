@@ -19,6 +19,7 @@ namespace OpenWebUI.Api.Tests;
 public class ContextBoundaryTests
 {
     private string _dbPath = null!;
+    private static readonly int[] expected = new[] { 0, 4, 5 };
 
     [SetUp]
     public void SetUp() => _dbPath = TestInfra.NewDbPath("context-boundary");
@@ -227,7 +228,7 @@ public class ContextBoundaryTests
         {
 
             // Boundary fechada dropa pos 1..3; a aberta (run morta) não filtra nada.
-            Assert.That(filtered.Select(m => m.Position), Is.EqualTo(new[] { 0, 4, 5 }));
+            Assert.That(filtered.Select(m => m.Position), Is.EqualTo(expected));
             // Persistido intacto — nada deletado.
             Assert.That(await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id), Is.EqualTo(6));
         }

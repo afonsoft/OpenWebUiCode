@@ -29,6 +29,7 @@ public static class AutomationHookEndpoints
 
     /// <summary>Teto do payload do webhook (SPEC-20261021-harness-seams RF-D2).</summary>
     private const int MaxPayloadBytes = 256 * 1024;
+    private static readonly string[] value = new[] { "pull_request" };
 
     /// <summary>Mapeia CRUD autenticado e rotas públicas de disparo.</summary>
     public static IEndpointRouteBuilder MapAutomationHookEndpoints(this IEndpointRouteBuilder app)
@@ -421,7 +422,7 @@ public static class AutomationHookEndpoints
             EventsJson = request?.Events is { Length: > 0 } events
                 ? JsonSerializer.Serialize(events, JsonOptions)
                 : string.Equals(request?.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase)
-                    ? JsonSerializer.Serialize(new[] { "pull_request" }, JsonOptions)
+                    ? JsonSerializer.Serialize(value, JsonOptions)
                     : null,
             PromptTemplate = string.IsNullOrWhiteSpace(request?.PromptTemplate)
                 ? null : request.PromptTemplate,

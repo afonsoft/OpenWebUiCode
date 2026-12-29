@@ -27,6 +27,7 @@ namespace OpenWebUI.Api.Tests;
 public class ModelVariantTests
 {
     private string _dbPath = null!;
+    private static readonly string[] expected = new[] { "a", "b" };
 
     [SetUp]
     public void SetUp() =>
@@ -193,7 +194,7 @@ public class ModelVariantTests
             Assert.That(
                     ModelVariantService.ListVariantIds(
                         """{"variants":[{"id":"a"},{"id":"b"},{"id":"INV"}]}"""),
-                    Is.EqualTo(new[] { "a", "b" }));
+                    Is.EqualTo(expected));
             Assert.That(
                 ModelVariantService.ListVariantIds(
                     """{"capabilities":{"reasoning":{"effort":["low","high"]}}}"""),

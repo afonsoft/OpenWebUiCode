@@ -19,6 +19,7 @@ public class SkillDiscoveryTests
 {
     private string _dir = null!;
     private SkillDiscoveryService _svc = null!;
+    private static readonly string[] expected = new[] { "build", "deploy" };
 
     [SetUp]
     public void SetUp()
@@ -186,7 +187,7 @@ public class SkillDiscoveryTests
         {
             var project = scan.Commands.Where(c => c.Scope == "project").ToList();
             Assert.That(project, Has.Count.EqualTo(2));
-            Assert.That(project.Select(c => c.Name), Is.EquivalentTo(new[] { "build", "deploy" }));
+            Assert.That(project.Select(c => c.Name), Is.EquivalentTo(expected));
         }
     }
 

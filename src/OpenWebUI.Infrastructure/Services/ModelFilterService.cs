@@ -32,6 +32,7 @@ public static class ModelFilterService
 
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
+    private static readonly string[] sourceArray = new[] { "delta", "message" };
 
     /// <summary>Interpreta <c>MetaJson.filters</c> de forma tolerante — JSON inválido
     /// ou estrutura inesperada retorna lista vazia (filtros ruins nunca quebram o chat).</summary>
@@ -385,8 +386,7 @@ public static class ModelFilterService
         JsonNode? choice, IReadOnlyList<(Regex Regex, string Replacement)> rules)
     {
         var changed = false;
-        foreach (var segment in new[] { "delta", "message" }
-                     .Select(k => choice?[k])
+        foreach (var segment in sourceArray.Select(k => choice?[k])
                      .OfType<JsonObject>()
                      .Where(s => s["content"] is JsonValue c
                                  && c.TryGetValue<string>(out _)))

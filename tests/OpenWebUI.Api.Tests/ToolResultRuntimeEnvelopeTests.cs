@@ -118,10 +118,12 @@ public class ToolResultRuntimeEnvelopeTests
         }
     }
 
+    private static readonly int[] int32Array = new[] { 1, 2 };
+
     [Test]
     public void Adapta_ResultadoPrimitivoOuArray_PreservaEmValue()
     {
-        var legacy = Objeto(new[] { 1, 2 });
+        var legacy = Objeto(int32Array);
 
         var adapted = ToolResultRuntimeEnvelope.Apply(
             legacy, "call-array", "tool", "success", 1, "ok");

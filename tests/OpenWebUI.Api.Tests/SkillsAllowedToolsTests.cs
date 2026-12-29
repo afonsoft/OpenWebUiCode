@@ -22,6 +22,7 @@ public class SkillsAllowedToolsTests
 {
     private AppDbContext _db = null!;
     private string _dir = null!;
+    private static readonly string[] expected = new[] { "file_read", "shell_exec" };
 
     [SetUp]
     public void SetUp()
@@ -52,7 +53,7 @@ public class SkillsAllowedToolsTests
         var csv = SkillDiscoveryService.ParseEntryContent(
             "---\nname: s1\nallowed-tools: file_read, shell_exec\n---\ncorpo",
             "s1", "p", "project");
-        Assert.That(csv!.AllowedTools, Is.EqualTo(new[] { "file_read", "shell_exec" }));
+        Assert.That(csv!.AllowedTools, Is.EqualTo(expected));
 
         var lista = SkillDiscoveryService.ParseEntryContent(
             "---\nname: s2\nallowed-tools: [file_read, \"file_write\"]\n---\ncorpo",
