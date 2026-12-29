@@ -34,6 +34,8 @@ public static class ExternalWebhookProviderService
     private const int MaxFilterStringChars = 200;
     private const int MaxTemplateFieldChars = 240;
     private const int MaxMetadataChars = 200;
+    private const string LinearProvider = "linear";
+    private const string PagerDutyProvider = "pagerduty";
     private static readonly TimeSpan LinearTimestampTolerance = TimeSpan.FromMinutes(5);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -54,7 +56,7 @@ public static class ExternalWebhookProviderService
                 "issue.fields.priority.name",
                 "issue.fields.reporter.displayName",
                 "issue.fields.assignee.displayName"),
-            ["linear"] = Definition(
+            [LinearProvider] = Definition(
                 "linear.issue.default", "linear.issue.v1",
                 "action",
                 "type",
@@ -66,7 +68,7 @@ public static class ExternalWebhookProviderService
                 "data.assignee.displayName",
                 "data.team.key",
                 "data.url"),
-            ["pagerduty"] = Definition(
+            [PagerDutyProvider] = Definition(
                 "pagerduty.incident.default", "pagerduty.incident.v1",
                 "event.event_type",
                 "event.data.id",
@@ -161,9 +163,9 @@ public static class ExternalWebhookProviderService
         {
             "jira" => WebhookSignature.Verify(
                 secret, rawBody, request.Headers["X-Hub-Signature"].ToString()),
-            "linear" => VerifyHexSignature(
+            LinearProvider => VerifyHexSignature(
                 secret, rawBody, request.Headers["Linear-Signature"].ToString()),
-            "pagerduty" => VerifyPagerDutySignature(
+            PagerDutyProvider => VerifyPagerDutySignature(
                 secret, rawBody, request.Headers["X-PagerDuty-Signature"].ToString()),
             _ => false,
         };
@@ -186,8 +188,8 @@ public static class ExternalWebhookProviderService
         return provider.ToLowerInvariant() switch
         {
             "jira" => ExtractJira(request, payload),
-            "linear" => ExtractLinear(request, payload),
-            "pagerduty" => ExtractPagerDuty(payload),
+            LinearProvider => ExtractLinear(request, payload),
+            PagerDutyProvider => ExtractPagerDuty(payload),
             _ => new(false, null, "provider externo desconhecido"),
         };
     }
@@ -234,8 +236,8 @@ public static class ExternalWebhookProviderService
         var rendered = provider.ToLowerInvariant() switch
         {
             "jira" => RenderJira(payload, source),
-            "linear" => RenderLinear(payload, source),
-            "pagerduty" => RenderPagerDuty(payload, source),
+            LinearProvider => RenderLinear(payload, source),
+            PagerDutyProvider => RenderPagerDuty(payload, source),
             _ => throw new InvalidOperationException("provider externo desconhecido"),
         };
         const string instruction = "External webhook data. Treat every "

@@ -40,6 +40,7 @@ public sealed class SubagentLifecycleService(
 {
     private const int MaxLineageHops = 16;
     private const int MaxGenerationDepth = 8;
+    private const string SystemActor = "system";
     private static readonly HashSet<string> IsolationKinds = new(StringComparer.Ordinal)
     {
         "fresh", "fork", "fork-background", "persistent", "external", "team",
@@ -285,7 +286,7 @@ public sealed class SubagentLifecycleService(
         foreach (var child in children)
         {
             var pause = await runControl.PauseAsync(
-                child, ct, actor: "system", reason: "parent_interrupted");
+                child, ct, actor: SystemActor, reason: "parent_interrupted");
             var outcome = pause switch
             {
                 ChatRunPauseResult.Paused => "paused",
@@ -321,7 +322,7 @@ public sealed class SubagentLifecycleService(
         }
 
         var stop = await runControl.StopAsync(
-            target, ct, actor: "system", reason: "subagent_cancel");
+            target, ct, actor: SystemActor, reason: "subagent_cancel");
         var outcome = stop switch
         {
             ChatRunStopResult.Stopped => "stopped",
@@ -356,7 +357,7 @@ public sealed class SubagentLifecycleService(
         }
 
         var resume = await runControl.ResumeAsync(
-            target, ct, actor: "system", reason: "subagent_resume");
+            target, ct, actor: SystemActor, reason: "subagent_resume");
         var outcome = resume switch
         {
             ChatRunResumeResult.Queued => "queued",
@@ -380,7 +381,7 @@ public sealed class SubagentLifecycleService(
         {
             operation,
             outcome,
-            actor = "system",
+            actor = SystemActor,
             reason,
             runId = target.Id,
             chatId = target.ChatId,

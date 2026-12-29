@@ -9,6 +9,9 @@ namespace OpenWebUI.Infrastructure.Services;
 /// </summary>
 internal static class EngineeringCommandPack
 {
+    private const string BuiltinScope = "builtin";
+    private const string BuildMode = "build";
+
     private const string Verify = """
         Verify the requested target: $ARGUMENTS
 
@@ -119,34 +122,34 @@ internal static class EngineeringCommandPack
     private static IReadOnlyList<RepoEntry> Entries { get; } =
     [
         new("verify", "chat.cmd_pack_verify",
-            "builtin:commands/verify.md", Verify, Scope: "builtin", Mode: "build"),
+            "builtin:commands/verify.md", Verify, Scope: BuiltinScope, Mode: BuildMode),
         new("review", "chat.cmd_pack_review",
             "builtin:commands/review.md", Review, Agent: "review-orchestrator",
-            Scope: "builtin", Mode: "build"),
+            Scope: BuiltinScope, Mode: BuildMode),
         new("security-review", "chat.cmd_pack_security_review",
             "builtin:commands/security-review.md", SecurityReview,
-            Agent: "security-review-orchestrator", Scope: "builtin", Mode: "build"),
+            Agent: "security-review-orchestrator", Scope: BuiltinScope, Mode: BuildMode),
         new("eval-builder", "chat.cmd_pack_eval_builder",
             "builtin:commands/eval-builder.md", EvalBuilder,
-            Agent: "eval-builder-orchestrator", Scope: "builtin", Mode: "build"),
+            Agent: "eval-builder-orchestrator", Scope: BuiltinScope, Mode: BuildMode),
         new("ship", "chat.cmd_pack_ship",
             "builtin:commands/ship.md", Ship,
-            Agent: "ship-orchestrator", Scope: "builtin", Mode: "build"),
+            Agent: "ship-orchestrator", Scope: BuiltinScope, Mode: BuildMode),
         new("steward", "chat.cmd_pack_steward",
             "builtin:commands/steward.md", Steward,
-            Agent: "steward-orchestrator", Scope: "builtin", Mode: "build"),
+            Agent: "steward-orchestrator", Scope: BuiltinScope, Mode: BuildMode),
         new("goal", "chat.cmd_pack_goal",
-            "builtin:commands/goal.md", Goal, Scope: "builtin", Mode: "build",
+            "builtin:commands/goal.md", Goal, Scope: BuiltinScope, Mode: BuildMode,
             RequiredTools: ["goal"]),
         new("batch", "chat.cmd_pack_batch",
-            "builtin:commands/batch.md", Batch, Scope: "builtin", Mode: "build"),
+            "builtin:commands/batch.md", Batch, Scope: BuiltinScope, Mode: BuildMode),
         new("deep-research", "chat.cmd_pack_deep_research",
             "builtin:commands/deep-research.md", DeepResearch,
-            Scope: "builtin", Mode: "plan"),
+            Scope: BuiltinScope, Mode: "plan"),
         new("doctor", "chat.cmd_pack_doctor",
-            "builtin:commands/doctor.md", Doctor, Scope: "builtin", Mode: "plan"),
+            "builtin:commands/doctor.md", Doctor, Scope: BuiltinScope, Mode: "plan"),
         new("init", "chat.cmd_pack_init",
-            "builtin:commands/init.md", Init, Scope: "builtin", Mode: "build"),
+            "builtin:commands/init.md", Init, Scope: BuiltinScope, Mode: BuildMode),
     ];
 
     /// <summary>
