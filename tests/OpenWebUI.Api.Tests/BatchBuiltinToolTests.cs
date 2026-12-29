@@ -121,6 +121,7 @@ public sealed class BatchBuiltinToolTests
             Assert.That(steps[1].Key, Is.EqualTo("fanout"));
             Assert.That(steps.Select(s => s.Kind),
                 Is.EqualTo(["gate", "parallel", "validate", "llm"]));
+            Assert.That(steps[2].Key, Is.EqualTo("validate"));
             Assert.That(steps.Any(s => s.Kind is "commit" or "push"), Is.False);
             Assert.That(steps[0].Prompt, Does.Contain("modernize validation"));
             Assert.That(steps[0].Prompt, Does.Contain("cover slice 1"));
