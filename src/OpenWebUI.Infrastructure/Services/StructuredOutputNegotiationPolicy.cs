@@ -28,6 +28,9 @@ public static class StructuredOutputNegotiationPolicy
     /// <summary>Fallback local publicado na telemetria (spelling histórico).</summary>
     public const string ProviderModeLocalFallback = "local_fallback";
 
+    private const string SchemaFeatureUnsupportedReason = "schema_feature_unsupported";
+    private const string PropertiesKey = "properties";
+
     /// <summary>Negocia o modo mais forte honesto para um schema já bounded.</summary>
     /// <param name="schemaJson">Schema JSON validado pelo subconjunto local.</param>
     /// <param name="provider">Família efetiva do provider.</param>
@@ -121,14 +124,14 @@ public static class StructuredOutputNegotiationPolicy
     {
         if (schema.ValueKind != JsonValueKind.Object)
         {
-            return "schema_feature_unsupported";
+            return SchemaFeatureUnsupportedReason;
         }
 
         foreach (var property in schema.EnumerateObject())
         {
             if (property.Name is "oneOf" or "nullable" or "default" or "examples")
             {
-                return "schema_feature_unsupported";
+                return SchemaFeatureUnsupportedReason;
             }
         }
 
@@ -137,12 +140,12 @@ public static class StructuredOutputNegotiationPolicy
             if (provider == ProviderTypes.Google
                 || additional.ValueKind == JsonValueKind.Object)
             {
-                return "schema_feature_unsupported";
+                return SchemaFeatureUnsupportedReason;
             }
             if ((provider == ProviderTypes.OpenAi || provider == ProviderTypes.Anthropic)
                 && additional.ValueKind != JsonValueKind.False)
             {
-                return "schema_feature_unsupported";
+                return SchemaFeatureUnsupportedReason;
             }
         }
 
@@ -151,24 +154,24 @@ public static class StructuredOutputNegotiationPolicy
             && (!schema.TryGetProperty("additionalProperties", out var closed)
                 || closed.ValueKind != JsonValueKind.False))
         {
-            return "schema_feature_unsupported";
+            return SchemaFeatureUnsupportedReason;
         }
 
         if (provider == ProviderTypes.OpenAi
             && IsObjectSchema(schema)
             && !AllPropertiesRequired(schema))
         {
-            return "schema_feature_unsupported";
+            return SchemaFeatureUnsupportedReason;
         }
 
         if (provider == ProviderTypes.Anthropic
             && schema.TryGetProperty("anyOf", out _)
             && HasStructuralKeywordAlongsideAnyOf(schema))
         {
-            return "schema_feature_unsupported";
+            return SchemaFeatureUnsupportedReason;
         }
 
-        if (schema.TryGetProperty("properties", out var properties)
+        if (schema.TryGetProperty(PropertiesKey, out var properties)
             && properties.ValueKind == JsonValueKind.Object)
         {
             foreach (var child in properties.EnumerateObject())
@@ -183,7 +186,7 @@ public static class StructuredOutputNegotiationPolicy
         {
             if (items.ValueKind != JsonValueKind.Object)
             {
-                return "schema_feature_unsupported";
+                return SchemaFeatureUnsupportedReason;
             }
             if (ValidateNode(items, provider) is { } itemError)
             {
@@ -211,7 +214,7 @@ public static class StructuredOutputNegotiationPolicy
 
     private static bool IsObjectSchema(JsonElement schema)
     {
-        if (schema.TryGetProperty("properties", out _))
+        if (schema.TryGetProperty(PropertiesKey, out _))
         {
             return true;
         }
@@ -229,7 +232,7 @@ public static class StructuredOutputNegotiationPolicy
 
     private static bool AllPropertiesRequired(JsonElement schema)
     {
-        if (!schema.TryGetProperty("properties", out var properties)
+        if (!schema.TryGetProperty(PropertiesKey, out var properties)
             || properties.ValueKind != JsonValueKind.Object)
         {
             return true;
@@ -247,5 +250,5 @@ public static class StructuredOutputNegotiationPolicy
 
     private static bool HasStructuralKeywordAlongsideAnyOf(JsonElement schema) =>
         schema.EnumerateObject().Any(property => property.Name is
-            "type" or "properties" or "items" or "required" or "additionalProperties");
+            "type" or PropertiesKey or "items" or "required" or "additionalProperties");
 }

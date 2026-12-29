@@ -206,8 +206,8 @@ public class StructuredSubagentOutputTests
     [Test]
     public void TryReadContract_SubsetInvalidoEmCadaKeyword_RetornaErro()
     {
-        var invalidSchemas = new[]
-        {
+        string[] invalidSchemas =
+        [
             """{"type":"weird"}""",
             """{"type":[]}""",
             """{"type":[1]}""",
@@ -226,7 +226,7 @@ public class StructuredSubagentOutputTests
             """{"anyOf":[]}""",
             """{"anyOf":[true]}""",
             """{"oneOf":{}}""",
-        };
+        ];
 
         foreach (var schema in invalidSchemas)
         {
@@ -292,14 +292,14 @@ public class StructuredSubagentOutputTests
     [Test]
     public void TryReadContract_FormasValidasDoSubset_SaoAceitas()
     {
-        var validSchemas = new[]
-        {
+        string[] validSchemas =
+        [
             """{"type":["string","null"]}""",
             """{"type":"object","additionalProperties":true}""",
             """{"type":"object","additionalProperties":{"type":"integer"}}""",
             """{"anyOf":[{"type":"string"},{"type":"integer"}]}""",
             """{"oneOf":[{"type":"string"},{"type":"integer"}]}""",
-        };
+        ];
 
         foreach (var schema in validSchemas)
         {

@@ -125,6 +125,12 @@ public sealed class ChatRunExecutor(
     /// <summary>Preset de aprovação com juiz LLM (SPEC smart-permission).</summary>
     private const string SmartPreset = "smart";
 
+    private const string AlwaysAllowPreset = "always-allow";
+    private const string PlanExitToolName = "plan_exit";
+    private const string AskUserToolName = "ask_user";
+    private const string GeneratingPhase = "generating";
+    private const string RoleAssistant = "assistant";
+
     /// <summary>Role das notas de sistema injetadas no histórico do loop.</summary>
     private const string RoleSystem = "system";
     private const string SseDoneLine = "data: [DONE]";
@@ -384,7 +390,7 @@ public sealed class ChatRunExecutor(
             next = request with
             {
                 Messages = [.. request.Messages,
-                    new ChatCompletionMessage("assistant",
+                    new ChatCompletionMessage(RoleAssistant,
                         state.Content.ToString()[injectedContentLen..])],
             };
             len = state.Content.Length;
@@ -823,7 +829,7 @@ public sealed class ChatRunExecutor(
         await db.SaveChangesAsync(CancellationToken.None);
         await runEvents.AppendRunStateAsync(
             run.Id, fromStatus, ChatRunStatus.Interrupted,
-            "system", "resume_snapshot_corrupted", CancellationToken.None);
+            RoleSystem, "resume_snapshot_corrupted", CancellationToken.None);
         broadcaster.Publish(run.Id,
             $"data: {JsonSerializer.Serialize(new { error = run.Error })}");
         broadcaster.Publish(run.Id, SseDoneLine);
@@ -1606,8 +1612,8 @@ public sealed class ChatRunExecutor(
         // plan_exit entra no catálogo sintético da run (RF-003): só
         // é anunciado em modo plan; em build fica invisível — o gate
         // o conhece para interceptar a call se ela escapar.
-        if (loopTools.All(t => t.Url != BuiltinToolRegistry.UrlPrefix + "plan_exit")
-            && builtins.All.FirstOrDefault(t => t.Name == "plan_exit") is { } planExit)
+        if (loopTools.All(t => t.Url != BuiltinToolRegistry.UrlPrefix + PlanExitToolName)
+            && builtins.All.FirstOrDefault(t => t.Name == PlanExitToolName) is { } planExit)
         {
             loopTools.Add(builtins.ToSyntheticTool(planExit));
         }
@@ -1741,15 +1747,15 @@ public sealed class ChatRunExecutor(
                 // SPEC-20261128-analysis-phase: uma fase "analyzing" extra
                 // antes do primeiro generating da run — o usuário vê o
                 // agente analisar antes de agir (estilo Devin web).
-                if (phase == "generating" && !_analyzingPhasePublished)
+                if (phase == GeneratingPhase && !_analyzingPhasePublished)
                 {
                     _analyzingPhasePublished = true;
                     await PublishPhaseAsync(run, "analyzing", label);
                 }
                 // generating carrega {step,maxSteps} (RF-006).
                 await PublishPhaseAsync(run, phase, label,
-                    phase == "generating" ? state.CurrentStep : null,
-                    phase == "generating" ? state.CurrentMaxSteps : null);
+                    phase == GeneratingPhase ? state.CurrentStep : null,
+                    phase == GeneratingPhase ? state.CurrentMaxSteps : null);
             },
             OnStepAsync: async (step, max, t) =>
             {
@@ -2179,7 +2185,7 @@ public sealed class ChatRunExecutor(
             _analyzingPhasePublished = true;
             await PublishPhaseAsync(run, "analyzing", null);
         }
-        await PublishPhaseAsync(run, "generating", null);
+        await PublishPhaseAsync(run, GeneratingPhase, null);
         state.Answered = false;
         // RF-001 provider-resilience: o stream do chat sem tools
         // também retenta falhas transitórias — enquanto nenhum delta
@@ -2287,7 +2293,7 @@ public sealed class ChatRunExecutor(
                 var messages = effective.Messages.ToList();
                 if (original.Length > 0)
                 {
-                    messages.Add(new ChatCompletionMessage("assistant", original));
+                    messages.Add(new ChatCompletionMessage(RoleAssistant, original));
                 }
                 messages.Add(new ChatCompletionMessage("user", correctionPrompt));
                 var correctionRequest = effective with
@@ -3155,7 +3161,7 @@ public sealed class ChatRunExecutor(
             .FirstOrDefaultAsync(ct);
         if (gate is null
             || gate.Mode != PermissionRuleset.BuildMode
-            || gate.ApprovalPreset != "always-allow")
+            || gate.ApprovalPreset != AlwaysAllowPreset)
         {
             return;
         }
@@ -3667,7 +3673,7 @@ public sealed class ChatRunExecutor(
         // foram avaliadas (ruleset/admin, regra deny, aprovação salva
         // deny, override deny) — regra ask e override prompt não seguram
         // nada neste preset.
-        if (gateInfo?.ApprovalPreset == "always-allow")
+        if (gateInfo?.ApprovalPreset == AlwaysAllowPreset)
         {
             return ToolGateDecision.Allow;
         }
@@ -3897,7 +3903,7 @@ public sealed class ChatRunExecutor(
         // Sem regra cadastrada o default era perguntar — em always-allow
         // o preset decide: libera o path para a run e segue para as
         // regras ordenadas (deny delas ainda vence).
-        if (approvalPreset == "always-allow")
+        if (approvalPreset == AlwaysAllowPreset)
         {
             externalAccess.Allow(run.Id, external);
             return null;
@@ -4128,7 +4134,7 @@ public sealed class ChatRunExecutor(
 
         switch (preset)
         {
-            case "always-allow":
+            case AlwaysAllowPreset:
                 return ToolGateDecision.Allow;
             case "allow-readonly":
                 return new ToolGateDecision(false,
@@ -4259,7 +4265,7 @@ public sealed class ChatRunExecutor(
                 if (req is not null)
                 {
                     var prefix = req.Messages
-                        .Where(m => m.Role == "system")
+                        .Where(m => m.Role == RoleSystem)
                         .Append(new ChatCompletionMessage("user", "."))
                         .ToList();
                     return req with
@@ -4615,7 +4621,7 @@ public sealed class ChatRunExecutor(
 
         var wasRecovered = _resumedPreExecutionCallIds.Remove(call.Id);
         var recovered = wasRecovered
-            ? await ReadRecoveredApprovalGateAsync(run, call, "plan_exit", ct)
+            ? await ReadRecoveredApprovalGateAsync(run, call, PlanExitToolName, ct)
             : null;
         if (wasRecovered
             && (recovered is null
@@ -4651,7 +4657,7 @@ public sealed class ChatRunExecutor(
         //    de plan/build e a aprovação do plano é o gate humano do modo
         //    — auto-responder esvaziaria o "aprovar → build".
         var recoveredDecision = recovered?.Decision;
-        if (recoveredDecision is null && preset is not ("always-allow" or "auto"))
+        if (recoveredDecision is null && preset is not (AlwaysAllowPreset or "auto"))
         {
             var asked = new RunQuestionAskedEvent(call.Id, "Executar este plano?",
                 ["Executar o plano", "Continuar planejando"], false);
@@ -4680,7 +4686,7 @@ public sealed class ChatRunExecutor(
                 new
                 {
                     callId = call.Id,
-                    gate = "plan_exit",
+                    gate = PlanExitToolName,
                     toolName = call.Name,
                     argPattern = "*",
                     canRemember = false,
@@ -4723,7 +4729,7 @@ public sealed class ChatRunExecutor(
         }
         else if (recoveredDecision is null)
         {
-            PublishDecisionAuto(run, call.Id, "plan_exit", "Executar o plano");
+            PublishDecisionAuto(run, call.Id, PlanExitToolName, "Executar o plano");
         }
 
         // 3. Promoção plan → build: persiste no chat, publica o evento
@@ -4779,7 +4785,7 @@ public sealed class ChatRunExecutor(
         if (_resumedPreExecutionCallIds.Remove(call.Id))
         {
             var recovered = await ReadRecoveredApprovalGateAsync(
-                run, call, "ask_user", ct);
+                run, call, AskUserToolName, ct);
             if (recovered is null)
             {
                 return ConservativeInterruptedDecision();
@@ -4819,7 +4825,7 @@ public sealed class ChatRunExecutor(
             new
             {
                 callId = call.Id,
-                gate = "ask_user",
+                gate = AskUserToolName,
                 toolName = call.Name,
                 argPattern = "*",
                 canRemember = false,
@@ -4927,11 +4933,11 @@ public sealed class ChatRunExecutor(
         if (single)
         {
             var pick = Auto(items[0]);
-            PublishDecisionAuto(run, callId, "ask_user", pick);
+            PublishDecisionAuto(run, callId, AskUserToolName, pick);
             return new ToolGateDecision(true, Output: pick);
         }
         var picks = items.Select(Auto).ToList();
-        PublishDecisionAuto(run, callId, "ask_user", picks[0]);
+        PublishDecisionAuto(run, callId, AskUserToolName, picks[0]);
         return new ToolGateDecision(
             true, Output: JsonSerializer.Serialize(new { answers = picks }, JsonOptions));
     }
@@ -5049,7 +5055,7 @@ public sealed class ChatRunExecutor(
     /// <c>approve-mutations</c>/<c>allow-readonly</c> seguem perguntando.
     /// </summary>
     private static bool IsAutoPickPreset(string? preset) =>
-        preset is SmartPreset or "always-allow" or "auto";
+        preset is SmartPreset or AlwaysAllowPreset or "auto";
 
     /// <summary>
     /// Resposta autônoma padrão para pergunta de texto livre em preset
@@ -5423,7 +5429,7 @@ public sealed class ChatRunExecutor(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
-        const string actor = "system";
+        const string actor = RoleSystem;
         var reason = terminalStatus switch
         {
             ChatRunStatus.Stopped => "executor_stopped",
@@ -5588,7 +5594,7 @@ public sealed class ChatRunExecutor(
                 ChatId = chat.Id,
                 Role = m.Role,
                 Content = m.Content,
-                Model = m.Role == "assistant" ? run.Model : null,
+                Model = m.Role == RoleAssistant ? run.Model : null,
                 ToolCallsJson = m.ToolCallsJson,
                 ToolCallId = m.ToolCallId,
                 Position = nextPosition++,
@@ -5604,7 +5610,7 @@ public sealed class ChatRunExecutor(
             var message = new ChatMessage
             {
                 ChatId = chat.Id,
-                Role = "assistant",
+                Role = RoleAssistant,
                 Content = content,
                 Model = run.Model,
                 Position = nextPosition,
@@ -5644,7 +5650,7 @@ public sealed class ChatRunExecutor(
         await db.SaveChangesAsync(CancellationToken.None);
         await runEvents.AppendRunStateAsync(
             run.Id, fromStatus, ChatRunStatus.Failed,
-            "system", "executor_preflight_failure", CancellationToken.None);
+            RoleSystem, "executor_preflight_failure", CancellationToken.None);
         // Falha pré-execução também drena steers queue órfãos — sem isso a
         // mensagem enfileirada sumia com a run (mesmo guard do FinishAsync).
         await DrainQueuedSteersAsync(run);

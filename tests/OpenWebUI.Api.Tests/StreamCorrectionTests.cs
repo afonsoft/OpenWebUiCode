@@ -20,6 +20,7 @@ public class StreamCorrectionTests
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Rewrite));
             Assert.That(decision.Code, Is.EqualTo("json_repaired"));
+            Assert.That(decision.Rule, Is.EqualTo("json_repair"));
             Assert.That(decision.RewriteArgsJson, Does.Contain("\"path\""));
         }
     }
@@ -34,6 +35,7 @@ public class StreamCorrectionTests
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("patch_missing_end"));
+            Assert.That(decision.Rule, Is.EqualTo("patch_shape"));
             Assert.That(decision.Reason, Does.Contain("End Patch"));
         }
     }
@@ -48,6 +50,7 @@ public class StreamCorrectionTests
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("secret_path"));
+            Assert.That(decision.Rule, Is.EqualTo("secret_path"));
         }
     }
 
@@ -61,6 +64,7 @@ public class StreamCorrectionTests
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("destructive_command"));
+            Assert.That(decision.Rule, Is.EqualTo("destructive_command"));
         }
     }
 

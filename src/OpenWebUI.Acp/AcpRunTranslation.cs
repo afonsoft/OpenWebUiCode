@@ -38,6 +38,11 @@ internal sealed record AcpRelayResult(string Status, string? Error);
 /// </summary>
 internal static class AcpRunTranslator
 {
+    private const string SessionUpdateProperty = "sessionUpdate";
+    private const string ContentProperty = "content";
+    private const string StatusProperty = "status";
+    private const string CompletedStatus = "completed";
+
     /// <summary>Traduz um payload de dados SSE.</summary>
     public static AcpRunTranslation Translate(
         string? eventName, string payload, string sessionId)
@@ -60,7 +65,7 @@ internal static class AcpRunTranslator
                 "approval_auto_granted" => TranslateAutoGranted(root, sessionId),
                 "tasks" => TranslateTasks(root, sessionId),
                 "advisor" => TranslateAdvisor(root, sessionId),
-                "status" => TranslateStatus(root),
+                StatusProperty => TranslateStatus(root),
                 null => TranslateOpenAiChunk(root, sessionId),
                 _ => Empty,
             };
@@ -122,9 +127,9 @@ internal static class AcpRunTranslator
         string sessionId, string toolCallId, string status) =>
         SessionUpdate(sessionId, new Dictionary<string, object?>
         {
-            ["sessionUpdate"] = "tool_call_update",
+            [SessionUpdateProperty] = "tool_call_update",
             ["toolCallId"] = toolCallId,
-            ["status"] = status,
+            [StatusProperty] = status,
         });
 
     /// <summary>Classificação ACP aproximada a partir do nome da tool.</summary>
@@ -233,7 +238,7 @@ internal static class AcpRunTranslator
         {
             notifications.Add(ContentChunk(sessionId, "agent_thought_chunk", reasoning));
         }
-        if (delta.TryGetProperty("content", out var content)
+        if (delta.TryGetProperty(ContentProperty, out var content)
             && content.ValueKind == JsonValueKind.String
             && content.GetString() is { Length: > 0 } text)
         {
@@ -250,13 +255,13 @@ internal static class AcpRunTranslator
         var argsPreview = StringProp(root, "argsPreview");
         var update = new Dictionary<string, object?>
         {
-            ["sessionUpdate"] = "tool_call",
+            [SessionUpdateProperty] = "tool_call",
             ["toolCallId"] = id,
             ["title"] = name,
             ["name"] = name,
             ["kind"] = ToolKindFor(name),
-            ["status"] = "pending",
-            ["content"] = Array.Empty<object>(),
+            [StatusProperty] = "pending",
+            [ContentProperty] = Array.Empty<object>(),
             ["locations"] = Array.Empty<object>(),
         };
         if (TryParseJson(argsPreview) is { } rawInput)
@@ -277,19 +282,19 @@ internal static class AcpRunTranslator
         var preview = StringProp(root, "preview");
         var update = new Dictionary<string, object?>
         {
-            ["sessionUpdate"] = "tool_call_update",
+            [SessionUpdateProperty] = "tool_call_update",
             ["toolCallId"] = id,
             ["name"] = name,
-            ["status"] = ok && !denied ? "completed" : "failed",
+            [StatusProperty] = ok && !denied ? CompletedStatus : "failed",
         };
         if (!string.IsNullOrEmpty(preview))
         {
-            update["content"] = new object[]
+            update[ContentProperty] = new object[]
             {
                 new Dictionary<string, object?>
                 {
-                    ["type"] = "content",
-                    ["content"] = TextContent(preview),
+                    ["type"] = ContentProperty,
+                    [ContentProperty] = TextContent(preview),
                 },
             };
         }
@@ -365,14 +370,14 @@ internal static class AcpRunTranslator
         var source = StringProp(root, "source") ?? "rule";
         var update = new Dictionary<string, object?>
         {
-            ["sessionUpdate"] = "tool_call_update",
+            [SessionUpdateProperty] = "tool_call_update",
             ["toolCallId"] = id,
-            ["content"] = new object[]
+            [ContentProperty] = new object[]
             {
                 new Dictionary<string, object?>
                 {
-                    ["type"] = "content",
-                    ["content"] = TextContent(
+                    ["type"] = ContentProperty,
+                    [ContentProperty] = TextContent(
                         $"auto-approved via remembered {source}: {tool}"),
                 },
             },
@@ -428,24 +433,24 @@ internal static class AcpRunTranslator
             {
                 continue;
             }
-            var status = StringProp(item, "status") switch
+            var status = StringProp(item, StatusProperty) switch
             {
                 "in_progress" => "in_progress",
-                "completed" => "completed",
+                CompletedStatus => CompletedStatus,
                 _ => "pending",
             };
             entries.Add(new Dictionary<string, object?>
             {
-                ["content"] = StringProp(item, "content") ?? string.Empty,
+                [ContentProperty] = StringProp(item, ContentProperty) ?? string.Empty,
                 ["priority"] = "medium",
-                ["status"] = status,
+                [StatusProperty] = status,
             });
         }
         return new AcpRunTranslation(
         [
             SessionUpdate(sessionId, new Dictionary<string, object?>
             {
-                ["sessionUpdate"] = "plan",
+                [SessionUpdateProperty] = "plan",
                 ["entries"] = entries,
             }),
         ]);
@@ -462,7 +467,7 @@ internal static class AcpRunTranslator
 
     private static AcpRunTranslation TranslateStatus(JsonElement root)
     {
-        var status = StringProp(root, "status");
+        var status = StringProp(root, StatusProperty);
         if (status == "interrupted")
         {
             return new AcpRunTranslation(
@@ -470,7 +475,7 @@ internal static class AcpRunTranslator
                 TerminalStatus: "failed",
                 Error: SanitizeError(StringProp(root, "error") ?? "run interrupted"));
         }
-        return status is "completed" or "stopped" or "failed"
+        return status is CompletedStatus or "stopped" or "failed"
             ? new AcpRunTranslation([], TerminalStatus: status)
             : Empty;
     }
@@ -479,8 +484,8 @@ internal static class AcpRunTranslator
         string sessionId, string updateKind, string text) =>
         SessionUpdate(sessionId, new Dictionary<string, object?>
         {
-            ["sessionUpdate"] = updateKind,
-            ["content"] = TextContent(text),
+            [SessionUpdateProperty] = updateKind,
+            [ContentProperty] = TextContent(text),
         });
 
     private static object TextContent(string text) =>

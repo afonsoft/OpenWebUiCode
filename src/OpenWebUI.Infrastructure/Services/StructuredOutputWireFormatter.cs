@@ -9,6 +9,9 @@ namespace OpenWebUI.Infrastructure.Services;
 /// </summary>
 internal static class StructuredOutputWireFormatter
 {
+    private const string ResponseFormatKey = "response_format";
+    private const string FormatKey = "format";
+
     /// <summary>Aplica o controle structured-output negociado depois de overlays,
     /// preservando passthrough manual quando não há contrato interno de run.</summary>
     internal static void Apply(
@@ -30,11 +33,11 @@ internal static class StructuredOutputWireFormatter
         switch (provider)
         {
             case ProviderTypes.OpenAi:
-                payload.Remove("response_format");
+                payload.Remove(ResponseFormatKey);
                 if (request.StructuredOutputExecutionMode
                     == StructuredOutputMode.ProviderNativeJsonSchema)
                 {
-                    payload["response_format"] = new JsonObject
+                    payload[ResponseFormatKey] = new JsonObject
                     {
                         ["type"] = "json_schema",
                         ["json_schema"] = new JsonObject
@@ -48,23 +51,23 @@ internal static class StructuredOutputWireFormatter
                 else if (request.StructuredOutputExecutionMode
                     == StructuredOutputMode.ProviderNativeJsonObject)
                 {
-                    payload["response_format"] = new JsonObject
+                    payload[ResponseFormatKey] = new JsonObject
                     {
                         ["type"] = "json_object",
                     };
                 }
                 break;
             case ProviderTypes.Ollama:
-                payload.Remove("format");
+                payload.Remove(FormatKey);
                 if (request.StructuredOutputExecutionMode
                     == StructuredOutputMode.ProviderNativeJsonSchema)
                 {
-                    payload["format"] = schemaNode;
+                    payload[FormatKey] = schemaNode;
                 }
                 else if (request.StructuredOutputExecutionMode
                     == StructuredOutputMode.ProviderNativeJsonObject)
                 {
-                    payload["format"] = "json";
+                    payload[FormatKey] = "json";
                 }
                 break;
             case ProviderTypes.Anthropic:
@@ -74,7 +77,7 @@ internal static class StructuredOutputWireFormatter
                 {
                     payload["output_config"] = new JsonObject
                     {
-                        ["format"] = new JsonObject
+                        [FormatKey] = new JsonObject
                         {
                             ["type"] = "json_schema",
                             ["schema"] = schemaNode,
@@ -83,7 +86,7 @@ internal static class StructuredOutputWireFormatter
                 }
                 break;
             case ProviderTypes.Google when googleInteractions:
-                payload.Remove("response_format");
+                payload.Remove(ResponseFormatKey);
                 if (request.StructuredOutputExecutionMode
                     is StructuredOutputMode.ProviderNativeJsonSchema
                     or StructuredOutputMode.ProviderNativeJsonObject)
@@ -98,7 +101,7 @@ internal static class StructuredOutputWireFormatter
                     {
                         format["schema"] = schemaNode;
                     }
-                    payload["response_format"] = format;
+                    payload[ResponseFormatKey] = format;
                 }
                 break;
             case ProviderTypes.Google:

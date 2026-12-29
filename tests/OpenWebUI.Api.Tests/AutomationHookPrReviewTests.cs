@@ -1098,10 +1098,7 @@ public class AutomationHookPrReviewTests
         var auth = await SignUpAsync("Tx", $"tx-{Guid.NewGuid():N}@prreview.local");
         UseToken(auth.Token);
         var ct = TestContext.CurrentContext.CancellationToken;
-        var port = Random.Shared.Next(40000, 60000);
-        _scopeProviderMock = new HttpListener();
-        _scopeProviderMock.Prefixes.Add($"http://localhost:{port}/");
-        _scopeProviderMock.Start();
+        _scopeProviderMock = TestInfra.StartHttpListener(out var port);
         _scopeProviderMockCts = new CancellationTokenSource();
         var mockTask = Task.Run(ScopeProviderMockLoopAsync, _scopeProviderMockCts.Token);
         var mockBase = $"http://localhost:{port}";

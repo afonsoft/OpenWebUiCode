@@ -194,9 +194,11 @@ public class AcpTranslatorCoverageTests
         var resultUpdate = Wire(result.Notifications[0]).GetProperty("params").GetProperty("update");
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(callUpdate.GetProperty("sessionUpdate").GetString(), Is.EqualTo("tool_call"));
             Assert.That(callUpdate.GetProperty("toolCallId").GetString(), Is.Empty);
             Assert.That(callUpdate.GetProperty("name").GetString(), Is.EqualTo("tool"));
             Assert.That(callUpdate.TryGetProperty("rawInput", out _), Is.False);
+            Assert.That(resultUpdate.GetProperty("sessionUpdate").GetString(), Is.EqualTo("tool_call_update"));
             Assert.That(resultUpdate.GetProperty("toolCallId").GetString(), Is.Empty);
             Assert.That(resultUpdate.GetProperty("name").GetString(), Is.EqualTo("tool"));
             Assert.That(resultUpdate.GetProperty("status").GetString(), Is.EqualTo("failed"));
