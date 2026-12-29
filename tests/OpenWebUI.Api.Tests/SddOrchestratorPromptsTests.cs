@@ -554,7 +554,7 @@ public class SddOrchestratorPromptsTests
         File.WriteAllText(Path.Join(specDir, "SPEC-20261023-demo.md"),
             "# demo\n\n**Status**: Draft\n\n## Body\n");
         var ws = Path.Join(_root, "ws-bold");
-        var res = await Tool().ExecuteAsync(
+        await Tool().ExecuteAsync(
             Args(new { op = "transition", name = "SPEC-20261023-demo", to = "Approved" }),
             ToolCtx(ws), CancellationToken.None);
         Assert.That(await File.ReadAllTextAsync(

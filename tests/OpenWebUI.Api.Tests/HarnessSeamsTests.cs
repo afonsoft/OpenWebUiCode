@@ -604,7 +604,7 @@ public class HarnessSeamsTests
         Assert.That(miss.Text, Does.Contain("não existe"));
 
         // claim duplo: outra tarefa claimada por outro membro não re-claima.
-        var created = await tool.ExecuteAsync(
+        await tool.ExecuteAsync(
             Args("""{"op":"create","title":"t1"}"""),
             ctx, CancellationToken.None);
         var task = await db.TeamTasks.SingleAsync();
@@ -664,7 +664,7 @@ public class HarnessSeamsTests
     public async Task TeamMessage_AlvoInvalido_SelfOuForaDoTeam()
     {
         using var db = NewDb();
-        var (root, member) = await SeedTeamAsync(db);
+        var (root, _) = await SeedTeamAsync(db);
         var tool = new OpenWebUI.Infrastructure.ChatTools.Tools
             .TeamMessageBuiltinTool(Scopes());
         var ctx = ToolCtx(root.Id);

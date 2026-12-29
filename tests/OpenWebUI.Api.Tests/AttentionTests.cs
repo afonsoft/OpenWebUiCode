@@ -92,6 +92,8 @@ public class AttentionTests
         var items = await AttentionService.ListAsync(db, "u-att", default);
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(again.Kind, Is.EqualTo("run_failed"));
+            Assert.That(again.Title, Is.EqualTo("t2"));
             Assert.That(items.Count(i => i.Key == key), Is.EqualTo(1));
             Assert.That(items.Single(i => i.Key == key).Kind,
                 Is.EqualTo("run_failed"));
