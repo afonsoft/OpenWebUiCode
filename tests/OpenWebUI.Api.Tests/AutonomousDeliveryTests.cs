@@ -395,7 +395,7 @@ public class AutonomousDeliveryTests
         }
         using var process = Process.Start(psi);
         process!.WaitForExit(15000);
-        Assert.That(process.ExitCode, Is.EqualTo(0),
+        Assert.That(process.ExitCode, Is.Zero,
             $"git {string.Join(' ', args)} falhou: {process.StandardError.ReadToEnd()}");
     }
 

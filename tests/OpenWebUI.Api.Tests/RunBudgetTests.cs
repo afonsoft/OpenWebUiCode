@@ -198,7 +198,7 @@ public class RunBudgetTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cheap, Is.EqualTo(0));
+            Assert.That(cheap, Is.Zero);
             Assert.That(pricey, Is.EqualTo(3));
             Assert.That(local, Is.Null);
         });
@@ -380,8 +380,8 @@ public class RunBudgetTests
         Assert.Multiple(() =>
         {
             Assert.That(warn, Is.EqualTo(80));
-            Assert.That(month.CostUsd, Is.EqualTo(0));
-            Assert.That(month.Runs, Is.EqualTo(0));
+            Assert.That(month.CostUsd, Is.Zero);
+            Assert.That(month.Runs, Is.Zero);
         });
     }
     // ModelTierAsync: lookup por Name/BaseModelId, MetaJson malformado e
@@ -409,7 +409,7 @@ public class RunBudgetTests
             Assert.That(await budgets.ModelTierAsync(
                 "friendly", null, CancellationToken.None), Is.EqualTo(1));
             Assert.That(await budgets.ModelTierAsync(
-                "base-x", null, CancellationToken.None), Is.EqualTo(0));
+                "base-x", null, CancellationToken.None), Is.Zero);
             Assert.That(await budgets.ModelTierAsync(
                 "missing", null, CancellationToken.None), Is.Null);
         });

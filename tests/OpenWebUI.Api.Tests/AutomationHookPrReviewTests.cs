@@ -384,7 +384,7 @@ public class AutomationHookPrReviewTests
         }
 
         var hooks = await _client.GetFromJsonAsync<List<AutomationHookResponse>>("/api/v1/hooks");
-        Assert.That(hooks!.Count(h => h.Pipeline == "pr-review"), Is.EqualTo(0));
+        Assert.That(hooks!.Count(h => h.Pipeline == "pr-review"), Is.Zero);
     }
 
 
@@ -433,7 +433,7 @@ public class AutomationHookPrReviewTests
         {
             Assert.That(deliveries!.Count(d => d.Status == "filtered"), Is.EqualTo(3));
             Assert.That(deliveries!.Count(d => d.Status == "rejected"), Is.EqualTo(3));
-            Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.EqualTo(0));
+            Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.Zero);
         });
     }
 
@@ -463,7 +463,7 @@ public class AutomationHookPrReviewTests
         UseToken(auth.Token);
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
-        Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.EqualTo(0));
+        Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.Zero);
     }
 
     /// <summary>Covers RF-002/AC duplicate: mesma X-GitHub-Delivery não cria segunda run.</summary>
@@ -517,7 +517,7 @@ public class AutomationHookPrReviewTests
         {
             Assert.That(deliveries!.Single(d => d.DeliveryKey == "pr-sem-evento").Status,
                 Is.EqualTo("rejected"));
-            Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.EqualTo(0));
+            Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.Zero);
         });
     }
 

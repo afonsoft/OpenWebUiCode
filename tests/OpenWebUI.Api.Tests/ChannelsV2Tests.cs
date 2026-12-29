@@ -184,7 +184,7 @@ public class ChannelsV2Tests
         // user não leu nada ainda → unread = 0 (nenhuma mensagem)
         UseToken(_user.Token);
         var before = await _client.GetFromJsonAsync<List<ChannelResponse>>("/api/v1/channels");
-        Assert.That(before!.First(c => c.Id == channel.Id).UnreadCount, Is.EqualTo(0));
+        Assert.That(before!.First(c => c.Id == channel.Id).UnreadCount, Is.Zero);
 
         // admin posta 2 mensagens
         UseToken(_admin.Token);
@@ -200,13 +200,13 @@ public class ChannelsV2Tests
         var read = await _client.PostAsync($"/api/v1/channels/{channel.Id}/read", null);
         read.EnsureSuccessStatusCode();
         var after = await _client.GetFromJsonAsync<List<ChannelResponse>>("/api/v1/channels");
-        Assert.That(after!.First(c => c.Id == channel.Id).UnreadCount, Is.EqualTo(0));
+        Assert.That(after!.First(c => c.Id == channel.Id).UnreadCount, Is.Zero);
 
         // próprias mensagens do user não contam para ele
         await _client.PostAsJsonAsync($"/api/v1/channels/{channel.Id}/messages",
             new CreateChannelMessageRequest("minha", null));
         var self = await _client.GetFromJsonAsync<List<ChannelResponse>>("/api/v1/channels");
-        Assert.That(self!.First(c => c.Id == channel.Id).UnreadCount, Is.EqualTo(0));
+        Assert.That(self!.First(c => c.Id == channel.Id).UnreadCount, Is.Zero);
     }
 
     [Test]

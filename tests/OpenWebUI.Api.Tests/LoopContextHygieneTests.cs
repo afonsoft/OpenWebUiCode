@@ -71,7 +71,7 @@ public class LoopContextHygieneTests
         Assert.That(compacted.Count(m => m.Role == "system"
             && m.Content!.StartsWith("[loop compactado]")), Is.EqualTo(2));
         Assert.That(compacted.Last().Content, Is.EqualTo("deploy finished!"));
-        Assert.That(compacted.Count(m => m.Content == "ainda rodando"), Is.EqualTo(0));
+        Assert.That(compacted.Count(m => m.Content == "ainda rodando"), Is.Zero);
         Assert.That(compacted.First().Content, Is.EqualTo("pergunta inicial do usuário"));
     }
 
@@ -217,7 +217,7 @@ public class LoopContextHygieneTests
             db, config, new LoopService(db), loop, default);
 
         Assert.That((await db.Automations.SingleAsync()).Enabled, Is.True);
-        Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.EqualTo(0));
+        Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.Zero);
     }
 
     [Test]
@@ -262,7 +262,7 @@ public class LoopContextHygieneTests
         Assert.Multiple(() =>
         {
             Assert.That(updated.Enabled, Is.True);
-            Assert.That(updated.ConsecutiveFailures, Is.EqualTo(0));
+            Assert.That(updated.ConsecutiveFailures, Is.Zero);
             Assert.That(updated.NextRunAt, Is.Not.Null);
         });
     }

@@ -59,7 +59,7 @@ public class ContextCompactionV2Tests
         var svc = NewService(db, fake);
         Assert.That((await svc.MaybeSpawnAsync(
             "c1", Msgs(4), "m", null, CancellationToken.None)).Spawned, Is.False);
-        Assert.That(fake.Calls, Is.EqualTo(0));
+        Assert.That(fake.Calls, Is.Zero);
     }
 
     // RF-001/002: ≥ spawn e < hard → task em background grava pendente,

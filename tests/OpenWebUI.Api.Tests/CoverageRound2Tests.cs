@@ -610,7 +610,7 @@ public class CoverageRound2Tests
             [{},{"i":7,"tag":null,"role":"link","name":"Entrar","href":"/x","type":null}]
             """).RootElement);
         Assert.That(list, Has.Count.EqualTo(2));
-        Assert.That(list[0].Index, Is.EqualTo(0));
+        Assert.That(list[0].Index, Is.Zero);
         Assert.That(list[0].Tag, Is.EqualTo(""));
         Assert.That(list[1].Index, Is.EqualTo(7));
         Assert.That(list[1].Tag, Is.EqualTo(""));

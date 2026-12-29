@@ -283,7 +283,7 @@ public class ThemeEndpointsTests
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var list = await _client.GetFromJsonAsync<JsonElement>("/api/v1/themes");
-        Assert.That(list.GetProperty("customs").GetArrayLength(), Is.EqualTo(0));
+        Assert.That(list.GetProperty("customs").GetArrayLength(), Is.Zero);
     }
 
     // Covers RF-002/RF-003: deletar o tema ativo reverte a seleção a default.

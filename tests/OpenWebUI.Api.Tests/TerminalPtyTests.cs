@@ -104,7 +104,7 @@ public class TerminalPtyTests
         await session.WriteAsync("exit\n");
         var code = await exited.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.That(output.ToString(), Does.Contain(marker));
-        Assert.That(code, Is.EqualTo(0));
+        Assert.That(code, Is.Zero);
         await session.DisposeAsync();
     }
 

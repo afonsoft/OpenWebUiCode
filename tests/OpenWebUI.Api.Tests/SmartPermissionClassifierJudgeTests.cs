@@ -149,7 +149,7 @@ public class SmartPermissionClassifierJudgeTests
         {
             Assert.That(verdict.Decision, Is.EqualTo("ask"));
             Assert.That(verdict.Reason, Does.Contain("always-ask"));
-            Assert.That(calls, Is.EqualTo(0));
+            Assert.That(calls, Is.Zero);
         });
     }
 

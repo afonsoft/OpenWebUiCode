@@ -229,7 +229,7 @@ public class AgentPromptCacheTests
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Not.Null);
-            Assert.That(diagnostics!.StableChars, Is.EqualTo(0));
+            Assert.That(diagnostics!.StableChars, Is.Zero);
             Assert.That(diagnostics.StablePrefixHash, Is.Null);
             Assert.That(diagnostics.DynamicChars, Is.EqualTo(8));
             Assert.That(diagnostics.DynamicSuffixHash,
@@ -253,10 +253,10 @@ public class AgentPromptCacheTests
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Not.Null);
-            Assert.That(diagnostics!.StableChars, Is.EqualTo(0));
-            Assert.That(diagnostics.DynamicChars, Is.EqualTo(0));
-            Assert.That(diagnostics.TotalSystemChars, Is.EqualTo(0));
-            Assert.That(diagnostics.EstimatedSystemPromptTokens, Is.EqualTo(0));
+            Assert.That(diagnostics!.StableChars, Is.Zero);
+            Assert.That(diagnostics.DynamicChars, Is.Zero);
+            Assert.That(diagnostics.TotalSystemChars, Is.Zero);
+            Assert.That(diagnostics.EstimatedSystemPromptTokens, Is.Zero);
             Assert.That(diagnostics.StablePrefixHash, Is.Null);
             Assert.That(diagnostics.DynamicSuffixHash, Is.Null);
         });

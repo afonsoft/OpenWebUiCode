@@ -326,8 +326,8 @@ public class LspFakeServerTests
             Assert.That(items[0].GetProperty("type").GetString(), Is.EqualTo("function"));
             Assert.That(items[0].GetProperty("applyText").GetString(), Is.EqualTo("alpha()"));
             // from vem do textEdit.range.start (0,0).
-            Assert.That(json.GetProperty("from").GetProperty("line").GetInt32(), Is.EqualTo(0));
-            Assert.That(json.GetProperty("from").GetProperty("col").GetInt32(), Is.EqualTo(0));
+            Assert.That(json.GetProperty("from").GetProperty("line").GetInt32(), Is.Zero);
+            Assert.That(json.GetProperty("from").GetProperty("col").GetInt32(), Is.Zero);
         });
     }
 
@@ -341,7 +341,7 @@ public class LspFakeServerTests
         Assert.Multiple(() =>
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.False);
-            Assert.That(json.GetProperty("items").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(json.GetProperty("items").GetArrayLength(), Is.Zero);
         });
     }
 
@@ -472,7 +472,7 @@ public class LspFakeServerTests
             var items = json.GetProperty("symbols");
             Assert.That(items.GetArrayLength(), Is.EqualTo(2));
             Assert.That(items[0].GetProperty("name").GetString(), Is.EqualTo("main"));
-            Assert.That(items[0].GetProperty("depth").GetInt32(), Is.EqualTo(0));
+            Assert.That(items[0].GetProperty("depth").GetInt32(), Is.Zero);
             Assert.That(items[1].GetProperty("name").GetString(), Is.EqualTo("inner"));
             Assert.That(items[1].GetProperty("depth").GetInt32(), Is.EqualTo(1));
         });
@@ -566,7 +566,7 @@ public class LspFakeServerTests
         Assert.Multiple(() =>
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
-            Assert.That(json.GetProperty("clientEdits").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(json.GetProperty("clientEdits").GetArrayLength(), Is.Zero);
             Assert.That(json.GetProperty("filesUpdated").GetArrayLength(), Is.EqualTo(2));
         });
         var disk = await File.ReadAllTextAsync(Path.Join(WorkdirOf(uid), "other.py"));

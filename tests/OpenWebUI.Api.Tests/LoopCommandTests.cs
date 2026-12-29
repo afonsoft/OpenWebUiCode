@@ -173,7 +173,7 @@ public class LoopCommandTests
 
         var cancel = await service.HandleAsync(user, chat, $"cancel {shortId}", "fake:1", default);
         Assert.That(cancel.Kind, Is.EqualTo("cancelled"));
-        Assert.That(await db.Automations.CountAsync(), Is.EqualTo(0));
+        Assert.That(await db.Automations.CountAsync(), Is.Zero);
     }
 
     [Test]

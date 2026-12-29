@@ -122,7 +122,7 @@ public class CommandExpansionTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(calls, Is.EqualTo(0));
+            Assert.That(calls, Is.Zero);
             Assert.That(prompt, Is.EqualTo("Verifique !`echo pwned`"));
             Assert.That(prompt, Does.Not.Contain("<shell-output"));
         });

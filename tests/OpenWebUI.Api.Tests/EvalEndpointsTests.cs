@@ -172,7 +172,7 @@ public class EvalEndpointsTests
         Assert.Multiple(() =>
         {
             Assert.That(imported, Is.EqualTo(lines.Length));
-            Assert.That(errorCount, Is.EqualTo(0));
+            Assert.That(errorCount, Is.Zero);
         });
     }
 

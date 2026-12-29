@@ -67,8 +67,8 @@ public class RunUsageLedgerTests
             r => r.RunId == "run-2");
         Assert.Multiple(() =>
         {
-            Assert.That(row.PromptTokens, Is.EqualTo(0));
-            Assert.That(row.CompletionTokens, Is.EqualTo(0));
+            Assert.That(row.PromptTokens, Is.Zero);
+            Assert.That(row.CompletionTokens, Is.Zero);
             Assert.That(row.CostUsd, Is.Null);
         });
     }

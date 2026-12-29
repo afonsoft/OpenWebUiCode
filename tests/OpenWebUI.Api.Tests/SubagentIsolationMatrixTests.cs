@@ -54,7 +54,7 @@ public class SubagentIsolationMatrixTests
                 Is.EqualTo("selected-workdir-cwd-no-os-sandbox"));
             Assert.That(external.SecretIsolation,
                 Is.EqualTo("host-process-environment-only"));
-            Assert.That(external.MaxDepth, Is.EqualTo(0));
+            Assert.That(external.MaxDepth, Is.Zero);
 
             Assert.That(team.ContextInheritance, Is.EqualTo("explicit-shared-state"));
             Assert.That(team.ExplicitTeamSharedState, Is.True);

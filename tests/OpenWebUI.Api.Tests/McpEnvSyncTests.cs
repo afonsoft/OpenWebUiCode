@@ -77,7 +77,7 @@ public class McpEnvSyncTests
                 """);
 
             var total = await Service().SyncEnvServersAsync(_workdir);
-            Assert.That(total, Is.EqualTo(0)); // stdio falha → 0 tools, mas linha upsertada
+            Assert.That(total, Is.Zero); // stdio falha → 0 tools, mas linha upsertada
 
             using var scope = _provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -97,7 +97,7 @@ public class McpEnvSyncTests
             });
 
             // Re-sync dentro do throttle devolve 0 sem tocar nas linhas.
-            Assert.That(await Service().SyncEnvServersAsync(_workdir), Is.EqualTo(0));
+            Assert.That(await Service().SyncEnvServersAsync(_workdir), Is.Zero);
 
             // Removendo o mcp.json e usando outro workdir (burla throttle por
             // chave), o server "stuby" vira stale → desabilitado.
@@ -120,6 +120,6 @@ public class McpEnvSyncTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var cache = scope.ServiceProvider.GetRequiredService<HybridCache>();
         var svc = new McpClientService(db, cache, skills: null);
-        Assert.That(await svc.SyncEnvServersAsync(_workdir), Is.EqualTo(0));
+        Assert.That(await svc.SyncEnvServersAsync(_workdir), Is.Zero);
     }
 }

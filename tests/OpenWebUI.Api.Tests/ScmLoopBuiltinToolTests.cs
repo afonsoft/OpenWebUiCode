@@ -959,7 +959,7 @@ public class ScmLoopBuiltinToolTests
         var merge = new ProcessStartInfo("git", new[] { "merge", "origin/main" }) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
         var process = Process.Start(merge)!;
         process.WaitForExit(10_000);
-        Assert.That(process.ExitCode, Is.Not.EqualTo(0));
+        Assert.That(process.ExitCode, Is.Not.Zero);
 
         var status = await tool.ExecuteAsync(Args("""{"action":"conflict_status"}"""), Ctx(dir), default);
         Assert.Multiple(() =>

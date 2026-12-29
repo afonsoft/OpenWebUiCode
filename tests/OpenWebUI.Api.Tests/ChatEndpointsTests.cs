@@ -893,7 +893,7 @@ public class ChatEndpointsTests
         {
             // Scratch é lazy — chat novo ainda não materializou a pasta.
             Assert.That(status!.Exists, Is.False);
-            Assert.That(status.FileCount, Is.EqualTo(0));
+            Assert.That(status.FileCount, Is.Zero);
         });
     }
 

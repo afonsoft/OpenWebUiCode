@@ -290,7 +290,7 @@ public class ScratchWorkspaceTests
         Assert.Multiple(() =>
         {
             Assert.That(status.Exists, Is.False);
-            Assert.That(status.FileCount, Is.EqualTo(0));
+            Assert.That(status.FileCount, Is.Zero);
             Assert.That(status.HasCommits, Is.False);
         });
     }
@@ -403,7 +403,7 @@ public class ScratchWorkspaceTests
         Assert.Multiple(() =>
         {
             Assert.That(error, Is.Null);
-            Assert.That(status, Is.EqualTo(0));
+            Assert.That(status, Is.Zero);
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Branch, Is.EqualTo("chat/chat-push"));
         });
@@ -571,7 +571,7 @@ public class ScratchWorkspaceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(status, Is.EqualTo(0), error);
+            Assert.That(status, Is.Zero, error);
             Assert.That(Directory.Exists(Path.Join(dir, ".git")), Is.True);
             Assert.That(result!.Branch, Is.EqualTo("chat/chat-nogit"));
         });

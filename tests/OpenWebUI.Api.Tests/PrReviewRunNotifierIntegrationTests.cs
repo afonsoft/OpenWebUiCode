@@ -155,7 +155,7 @@ public class PrReviewRunNotifierIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("failed"));
-            Assert.That(metadata.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.EqualTo(0));
+            Assert.That(metadata.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.Zero);
             Assert.That(github.CommentBody, Does.Contain("parse"));
             Assert.That(github.CommentBody, Does.Not.Contain("Null no caminho feliz"));
         });
@@ -183,7 +183,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(metadata.GetProperty("securityFindings").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(artifact.ArtifactKey, Is.EqualTo("pr-review:h1:7"));
             Assert.That(github.Posts, Is.EqualTo(1));
-            Assert.That(github.Patches, Is.EqualTo(0));
+            Assert.That(github.Patches, Is.Zero);
             Assert.That(github.CommentBody, Does.Contain("**Dedicated security:** enabled"));
         });
     }
@@ -210,8 +210,8 @@ public class PrReviewRunNotifierIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("skipped-stale"));
-            Assert.That(github.Posts, Is.EqualTo(0));
-            Assert.That(github.Patches, Is.EqualTo(0));
+            Assert.That(github.Posts, Is.Zero);
+            Assert.That(github.Patches, Is.Zero);
             Assert.That(github.CommentBody, Does.Contain("novo"));
         });
     }
@@ -383,7 +383,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("failed"));
             Assert.That(metadata.GetProperty("publicationError").GetString(),
                 Is.EqualTo("github list comments falhou"));
-            Assert.That(github.Posts, Is.EqualTo(0));
+            Assert.That(github.Posts, Is.Zero);
         });
     }
 
@@ -623,7 +623,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(github.ReviewPosts, Is.Zero);
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("skipped-existing"));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("skippedExisting").GetInt32(), Is.EqualTo(1));
-            Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(0));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.Zero);
         });
     }
 
@@ -670,7 +670,7 @@ public class PrReviewRunNotifierIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(github.ReviewPosts, Is.EqualTo(1));
-            Assert.That(metadata.GetProperty("inlineComments").GetProperty("skippedExisting").GetInt32(), Is.EqualTo(0));
+            Assert.That(metadata.GetProperty("inlineComments").GetProperty("skippedExisting").GetInt32(), Is.Zero);
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(1));
         });
     }

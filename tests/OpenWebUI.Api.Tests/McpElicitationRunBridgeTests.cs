@@ -201,7 +201,7 @@ public sealed class McpElicitationRunBridgeTests
 
         Assert.That(reply.Kind, Is.EqualTo(McpElicitationReplyKind.Declined));
         await using var db = CreateContext();
-        Assert.That(await db.ChatRunEvents.CountAsync(e => e.RunId == "run1"), Is.EqualTo(0));
+        Assert.That(await db.ChatRunEvents.CountAsync(e => e.RunId == "run1"), Is.Zero);
     }
 
     // RF-005/SEC: texto não-confiável do server é scrubbed/truncado no

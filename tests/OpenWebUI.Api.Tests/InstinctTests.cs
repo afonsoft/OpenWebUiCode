@@ -386,7 +386,7 @@ public class InstinctTests
         await extractor.OnRunEventAsync(new AgentRunEvent(
             "r1", "c-eph", "u1", "run.completed", "{}"), default);
         using var check = NewDb();
-        Assert.That(await check.Instincts.CountAsync(), Is.EqualTo(0));
+        Assert.That(await check.Instincts.CountAsync(), Is.Zero);
     }
 
     [Test]
@@ -418,7 +418,7 @@ public class InstinctTests
         await extractor.OnRunEventAsync(new AgentRunEvent(
             "r1", "c-gw", "u1", "run.completed", "{}"), default);
         using var check = NewDb();
-        Assert.That(await check.Instincts.CountAsync(), Is.EqualTo(0),
+        Assert.That(await check.Instincts.CountAsync(), Is.Zero,
             "conversa de terceiros não alimenta instincts sem opt-in");
     }
 
@@ -445,7 +445,7 @@ public class InstinctTests
         await extractor.OnRunEventAsync(new AgentRunEvent(
             "r1", "c-gw2", "u1", "run.completed", "{}"), default);
         using var check = NewDb();
-        Assert.That(await check.Instincts.CountAsync(), Is.EqualTo(0));
+        Assert.That(await check.Instincts.CountAsync(), Is.Zero);
     }
 
     [Test]

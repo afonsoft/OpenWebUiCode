@@ -98,7 +98,7 @@ public class DelegateTaskPersistentTests
             ---
             corpo
             """, "x", "builtin");
-        Assert.That(neg!.MaxDepth, Is.EqualTo(0)); // clamp → 0
+        Assert.That(neg!.MaxDepth, Is.Zero); // clamp → 0
 
         var alto = svc.TryParse("""
             ---
@@ -127,8 +127,8 @@ public class DelegateTaskPersistentTests
         Assert.That(explore.Tools, Does.Not.Contain("file_write")
             .And.Not.Contain("shell_exec"));
         Assert.That(general!.Tools, Does.Contain("*"));
-        Assert.That(explore.MaxDepth, Is.EqualTo(0));
-        Assert.That(general.MaxDepth, Is.EqualTo(0));
+        Assert.That(explore.MaxDepth, Is.Zero);
+        Assert.That(general.MaxDepth, Is.Zero);
     }
 
     // RF-002: kv do sidekick persiste o chat filho — segundo dispatch

@@ -190,7 +190,7 @@ public class AgentPolishTests
         Assert.That(handler.ChatCalls, Is.EqualTo(1));
 
         // Dentro do intervalo — nada novo.
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
         Assert.That(handler.ChatCalls, Is.EqualTo(1));
     }
 
@@ -203,8 +203,8 @@ public class AgentPolishTests
         // Último uso há 20min — fora da janela de 3×5min.
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 1200);
 
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
-        Assert.That(handler.ChatCalls, Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+        Assert.That(handler.ChatCalls, Is.Zero);
     }
 
     [Test]
@@ -215,8 +215,8 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
-        Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+        Assert.That(handler.CompletionsCalls, Is.Zero);
     }
 
     [Test]
@@ -239,8 +239,8 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
-        Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+        Assert.That(handler.CompletionsCalls, Is.Zero);
     }
 
     private static Dictionary<string, JsonElement> WarmingProfile(
@@ -281,8 +281,8 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
-        Assert.That(handler.CompletionsCalls, Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+        Assert.That(handler.CompletionsCalls, Is.Zero);
     }
 
     // ---------- RF-002: RemoteSkillCatalog ----------
@@ -437,8 +437,8 @@ public class AgentPolishTests
         // http:// não é https — ignorada; URL quebrada idem.
         await config.SetAsync(RemoteSkillCatalog.ConfigKey,
             new List<string> { "http://inseguro.test", "not-a-url" });
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
-        Assert.That(handler.IndexCalls, Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
+        Assert.That(handler.IndexCalls, Is.Zero);
     }
 
     // ---------- RF-003: MCP resources/prompts ----------
@@ -1158,7 +1158,7 @@ public class AgentPolishTests
             Assert.That(result.Compacted, Is.True);
             Assert.That(result.Native, Is.False);
             Assert.That(result.Warning, Does.Contain("summarizer"));
-            Assert.That(native.Calls, Is.EqualTo(0));
+            Assert.That(native.Calls, Is.Zero);
         });
     }
 
@@ -1196,7 +1196,7 @@ public class AgentPolishTests
             Assert.That(result.Compacted, Is.True);
             Assert.That(result.Native, Is.True);
             Assert.That(native.Calls, Is.EqualTo(1));
-            Assert.That(summarizer.Calls, Is.EqualTo(0));
+            Assert.That(summarizer.Calls, Is.Zero);
         });
     }
 
@@ -1499,7 +1499,7 @@ public class AgentPolishTests
             TestCache.Create(), new ConfigurationBuilder().Build());
 
         Assert.That(await new ModelWarmer(db, config, providers)
-            .RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
+            .RunOnceAsync(CancellationToken.None), Is.Zero);
     }
 
     [Test]
@@ -1511,8 +1511,8 @@ public class AgentPolishTests
         await SeedRunAsync("ghost-model", now.ToUnixTimeSeconds() - 60);
 
         // Modelo configurado mas ausente do catálogo do provider → skip.
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
-        Assert.That(handler.ChatCalls, Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+        Assert.That(handler.ChatCalls, Is.Zero);
     }
 
     [Test]
@@ -1525,7 +1525,7 @@ public class AgentPolishTests
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
 
         // Ping falha → log interno, nunca lança, sent=0.
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(0));
+        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
     }
 
     [Test]
@@ -1596,7 +1596,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
         Assert.That(catalog.Entries, Is.Empty);
     }
 
@@ -1667,7 +1667,7 @@ public class AgentPolishTests
         // Tipo errado no kv → GetAsync<List<string>> lança → catálogo ignora.
         await config.SetAsync(RemoteSkillCatalog.ConfigKey, 42);
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
     }
 
     [Test]
@@ -1678,7 +1678,7 @@ public class AgentPolishTests
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
 
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(0));
+        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
     }
 
     [Test]
@@ -1887,7 +1887,7 @@ public class AgentPolishTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Compacted, Is.True);
-            Assert.That(native.Calls, Is.EqualTo(0));
+            Assert.That(native.Calls, Is.Zero);
         });
     }
 

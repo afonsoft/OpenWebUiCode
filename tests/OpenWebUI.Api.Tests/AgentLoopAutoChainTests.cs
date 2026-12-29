@@ -1493,7 +1493,7 @@ public class AgentLoopAutoChainTests
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
         Assert.That(runs.Single(r => r.Id == run.Id).Status,
             Is.EqualTo(ChatRunStatus.Completed));
-        Assert.That(_customToolHits, Is.EqualTo(0),
+        Assert.That(_customToolHits, Is.Zero,
             "schema inválido não pode chegar ao endpoint HTTP da tool");
 
         using var scope = _factory.Services.CreateScope();
@@ -1935,7 +1935,7 @@ public class AgentLoopAutoChainTests
             .Where(m => m.ChatId == chat.Id && m.Role == "assistant"
                 && m.Content.Contains("Subtarefa concluída"))
             .CountAsync();
-        Assert.That(marcadores, Is.EqualTo(0));
+        Assert.That(marcadores, Is.Zero);
     }
 
     /// <summary>

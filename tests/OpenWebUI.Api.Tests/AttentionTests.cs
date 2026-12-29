@@ -228,7 +228,7 @@ public class AttentionTests
         Assert.That(opened.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         count = await _client.GetFromJsonAsync<AttentionCountResponse>(
             "/api/v1/chats/attention/count");
-        Assert.That(count!.Count, Is.EqualTo(0));
+        Assert.That(count!.Count, Is.Zero);
         filtrado = await _client.GetFromJsonAsync<List<ChatSummaryResponse>>(
             "/api/v1/chats/?attention=1");
         Assert.That(filtrado!.Select(c => c.Id), Does.Not.Contain(chat.Id));

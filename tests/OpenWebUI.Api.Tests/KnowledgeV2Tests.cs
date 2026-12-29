@@ -205,7 +205,7 @@ public class KnowledgeV2Tests
         Assert.Multiple(() =>
         {
             Assert.That(body.RootElement.GetProperty("indexed").GetInt32(), Is.EqualTo(1));
-            Assert.That(body.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
+            Assert.That(body.RootElement.GetProperty("failed").GetInt32(), Is.Zero);
         });
     }
 
@@ -273,7 +273,7 @@ public class KnowledgeV2Tests
         var collection = await CreateCollectionAsync("col-filecount");
 
         var list0 = await _client.GetFromJsonAsync<List<KnowledgeResponse>>("/api/v1/knowledge");
-        Assert.That(list0!.First(c => c.Id == collection.Id).FileCount, Is.EqualTo(0));
+        Assert.That(list0!.First(c => c.Id == collection.Id).FileCount, Is.Zero);
 
         var added = await _client.PostAsJsonAsync(
             $"/api/v1/knowledge/{collection.Id}/file/add", new AddKnowledgeFileRequest(fileId));

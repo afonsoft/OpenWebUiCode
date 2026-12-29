@@ -128,7 +128,7 @@ public class LoopEndpointsTests
             Assert.That(loops![0].Id, Is.EqualTo(outcome.LoopId));
             Assert.That(loops[0].ShortId, Has.Length.EqualTo(8));
             Assert.That(loops[0].IntervalMinutes, Is.EqualTo(5));
-            Assert.That(loops[0].Iterations, Is.EqualTo(0));
+            Assert.That(loops[0].Iterations, Is.Zero);
             Assert.That(loops[0].Enabled, Is.True);
         });
     }

@@ -405,7 +405,7 @@ public class GatewayInboundTests
             d => d.ChannelId == channel.Id && d.Status == "rejected"),
             Is.EqualTo(1));
         Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+            p => p.ChannelId == channel.Id), Is.Zero);
     }
 
     [Test]
@@ -1257,7 +1257,7 @@ public class GatewayInboundTests
         await using (var db = NewDb())
         {
             Assert.That(await db.GatewaySessions.CountAsync(
-                s => s.PeerId == peerId), Is.EqualTo(0),
+                s => s.PeerId == peerId), Is.Zero,
                 "unpair remove a sessão do dono anterior");
         }
 
@@ -1316,15 +1316,15 @@ public class GatewayInboundTests
 
         await using var db2 = NewDb();
         Assert.That(await db2.GatewayChannels.CountAsync(
-            c => c.Id == channel.Id), Is.EqualTo(0));
+            c => c.Id == channel.Id), Is.Zero);
         Assert.That(await db2.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+            p => p.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db2.GatewaySessions.CountAsync(
-            x => x.PeerId == peerId), Is.EqualTo(0));
+            x => x.PeerId == peerId), Is.Zero);
         Assert.That(await db2.GatewayDeliveries.CountAsync(
-            d => d.ChannelId == channel.Id), Is.EqualTo(0));
+            d => d.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db2.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.EqualTo(0));
+            e => e.ChannelId == channel.Id), Is.Zero);
     }
 
     [Test]
@@ -1413,9 +1413,9 @@ public class GatewayInboundTests
             Does.Not.Contain("nao-ecoa"));
         await using var db = NewDb();
         Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+            p => p.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.EqualTo(0));
+            e => e.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
     }
@@ -1437,9 +1437,9 @@ public class GatewayInboundTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db = NewDb();
         Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+            p => p.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.EqualTo(0));
+            e => e.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.ChannelId == channel.Id && d.Status == "filtered"), Is.True);
     }
@@ -1459,7 +1459,7 @@ public class GatewayInboundTests
         Assert.That(await res.Content.ReadAsStringAsync(), Is.EqualTo("abc123"));
         await using var db = NewDb();
         Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+            p => p.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.ChannelId == channel.Id && d.Status == "challenge"), Is.True);
     }
@@ -1522,7 +1522,7 @@ public class GatewayInboundTests
                 p => p.ChannelId == channel.Id && p.ExternalChatId == "C1");
             Assert.That(publicPeer.PairingCode, Does.Match("^[0-9]{6}$"));
             Assert.That(_sentBodies.Count(b => b.Contains(
-                publicPeer.PairingCode!)), Is.EqualTo(0));
+                publicPeer.PairingCode!)), Is.Zero);
             Assert.That(_sentBodies.Any(b => b.Contains("\"channel\":\"C1\"")
                 && b.Contains("mensagem direta")), Is.True);
         }
@@ -1598,7 +1598,7 @@ public class GatewayInboundTests
             p => p.ChannelId == channel.Id && p.ExternalChatId == "C1");
         Assert.That(blocked.Blocked, Is.True);
         Assert.That(await db2.GatewaySessions.CountAsync(
-            s => s.PeerId == blocked.Id), Is.EqualTo(0));
+            s => s.PeerId == blocked.Id), Is.Zero);
         Assert.That(await db2.GatewayDeliveries.AnyAsync(
             d => d.ChannelId == channel.Id && d.PeerId == blocked.Id
                 && d.Status == "blocked"), Is.True);
@@ -1637,7 +1637,7 @@ public class GatewayInboundTests
             p => p.ChannelId == channel.Id && p.ExternalChatId == "556");
         Assert.That(groupPeer.PairedUserId, Is.Null);
         Assert.That(await db2.GatewaySessions.CountAsync(
-            s => s.PeerId == groupPeer.Id), Is.EqualTo(0));
+            s => s.PeerId == groupPeer.Id), Is.Zero);
     }
 
     /// <summary>Regressão: unpair explícito exige novo código e não volta por propagação.</summary>
@@ -1679,7 +1679,7 @@ public class GatewayInboundTests
         var peer = await db2.GatewayPeers.SingleAsync(p => p.Id == publicPeerId);
         Assert.That(peer.PairedUserId, Is.Null);
         Assert.That(await db2.GatewaySessions.CountAsync(
-            s => s.PeerId == peer.Id), Is.EqualTo(0));
+            s => s.PeerId == peer.Id), Is.Zero);
     }
 
     [Test]
@@ -1754,7 +1754,7 @@ public class GatewayInboundTests
         Assert.That(_sentBodies.Skip(before).Any(
             b => b.Contains("mensagem direta")), Is.True);
         Assert.That(await db.GatewaySessions.CountAsync(
-            x => x.PeerId == peer.Id), Is.EqualTo(0));
+            x => x.PeerId == peer.Id), Is.Zero);
     }
 
     /// <summary>Covers AC Teams: observer envia pergunta ao serviceUrl/thread persistidos.</summary>
@@ -1801,9 +1801,9 @@ public class GatewayInboundTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         await using var db = NewDb();
         Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.EqualTo(0));
+            p => p.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.EqualTo(0));
+            e => e.ChannelId == channel.Id), Is.Zero);
         Assert.That(await db.GatewayDeliveries.AnyAsync(
             d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
     }

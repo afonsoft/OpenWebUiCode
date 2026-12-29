@@ -180,7 +180,7 @@ public class LspBuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Text, Is.EqualTo("Nenhuma localização."));
-            Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(0));
+            Assert.That(meta.GetProperty("count").GetInt32(), Is.Zero);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
         });
     }

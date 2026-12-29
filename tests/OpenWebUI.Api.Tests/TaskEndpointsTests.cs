@@ -260,6 +260,6 @@ public class TaskEndpointsTests
             "/api/v1/tasks/queries/completions", NewTaskRequest(model: "broken:1"));
         Assert.That(queries.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var queriesJson = await queries.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.That(queriesJson.GetProperty("queries").GetArrayLength(), Is.EqualTo(0));
+        Assert.That(queriesJson.GetProperty("queries").GetArrayLength(), Is.Zero);
     }
 }

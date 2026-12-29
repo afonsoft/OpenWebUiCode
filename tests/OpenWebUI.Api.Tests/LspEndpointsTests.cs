@@ -244,9 +244,9 @@ public class LspEndpointsTests
         var json = await ReadJsonAsync(response);
         Assert.Multiple(() =>
         {
-            Assert.That(json.GetProperty("total").GetInt32(), Is.EqualTo(0));
+            Assert.That(json.GetProperty("total").GetInt32(), Is.Zero);
             Assert.That(json.GetProperty("truncated").GetBoolean(), Is.False);
-            Assert.That(json.GetProperty("diagnostics").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(json.GetProperty("diagnostics").GetArrayLength(), Is.Zero);
         });
     }
 

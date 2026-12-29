@@ -631,8 +631,8 @@ public class WorkspaceFileEndpointsTests
         Assert.That(r, Is.Not.Null);
         Assert.That(r!.Matches.Count, Is.EqualTo(2));
         Assert.That(r.Matches[0].Path, Is.EqualTo("a.txt"));
-        Assert.That(r.Matches[0].Line, Is.EqualTo(0));
-        Assert.That(r.Matches[0].Col, Is.EqualTo(0));
+        Assert.That(r.Matches[0].Line, Is.Zero);
+        Assert.That(r.Matches[0].Col, Is.Zero);
         Assert.That(r.Matches[1].Line, Is.EqualTo(1));
         Assert.That(r.Matches[1].Col, Is.EqualTo(6));
     }
@@ -745,7 +745,7 @@ public class WorkspaceFileEndpointsTests
                     RedirectStandardError = true,
                 })!;
             await p.WaitForExitAsync();
-            Assert.That(p.ExitCode, Is.EqualTo(0), $"git {label} falhou");
+            Assert.That(p.ExitCode, Is.Zero, $"git {label} falhou");
         }
     }
 
@@ -765,7 +765,7 @@ public class WorkspaceFileEndpointsTests
         }
         var p = System.Diagnostics.Process.Start(psi)!;
         await p.WaitForExitAsync();
-        Assert.That(p.ExitCode, Is.EqualTo(0), $"git {string.Join(' ', args)} falhou");
+        Assert.That(p.ExitCode, Is.Zero, $"git {string.Join(' ', args)} falhou");
     }
 
     // ---------- SPEC-20261011-ide-intellisense (Fase D): /lsp/symbols + /lsp/format ----------

@@ -410,7 +410,7 @@ public class RoutineToolTests
         var del = await tool.ExecuteAsync(
             Args(new { action = "delete", id }), Ctx(), default);
         Assert.That(del.Text, Does.Contain("removida"));
-        Assert.That(await db.Automations.CountAsync(), Is.EqualTo(0));
+        Assert.That(await db.Automations.CountAsync(), Is.Zero);
     }
 
     [Test]

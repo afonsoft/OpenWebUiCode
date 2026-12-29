@@ -147,6 +147,6 @@ public class ChatsAdvancedTests
 
         var vazio = await _client.GetFromJsonAsync<AdminChatListResponse>(
             "/api/v1/chats/all?query=nao-existe-xyz&page=1");
-        Assert.That(vazio!.Total, Is.EqualTo(0));
+        Assert.That(vazio!.Total, Is.Zero);
     }
 }

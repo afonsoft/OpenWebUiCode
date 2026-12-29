@@ -97,7 +97,7 @@ public sealed class ThinkGoalBuiltinToolsTests
         {
             Assert.That(state, Is.Not.Null);
             Assert.That(state!.Status, Is.EqualTo("active"));
-            Assert.That(state.Continuations, Is.EqualTo(0));
+            Assert.That(state.Continuations, Is.Zero);
             Assert.That(state.MaxContinuations, Is.EqualTo(3));
         });
     }
@@ -163,7 +163,7 @@ public sealed class ThinkGoalBuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(json, Does.Contain("none"));
-            Assert.That(db.ConfigEntries.Count(), Is.EqualTo(0));
+            Assert.That(db.ConfigEntries.Count(), Is.Zero);
         });
     }
 

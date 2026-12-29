@@ -114,7 +114,7 @@ public sealed class ContextWindowCoordinatorTests
             Assert.That(plan.ModelWindowKnown, Is.False);
             Assert.That(plan.SystemPromptTokens, Is.EqualTo(8_192));
             Assert.That(plan.ToolSchemaTokens, Is.EqualTo(4_096));
-            Assert.That(plan.MediaTokens, Is.EqualTo(0));
+            Assert.That(plan.MediaTokens, Is.Zero);
             Assert.That(plan.OutputReserveTokens, Is.EqualTo(4_096));
             Assert.That(plan.SafetyMarginTokens, Is.EqualTo(10_240));
             Assert.That(plan.EffectiveHistoryBudgetTokens, Is.EqualTo(101_376));
@@ -215,7 +215,7 @@ public sealed class ContextWindowCoordinatorTests
         Assert.Multiple(() =>
         {
             Assert.That(high.SafetyMarginTokens, Is.EqualTo(25_000));
-            Assert.That(low.SafetyMarginTokens, Is.EqualTo(0));
+            Assert.That(low.SafetyMarginTokens, Is.Zero);
         });
         await db.DisposeAsync();
     }
@@ -251,7 +251,7 @@ public sealed class ContextWindowCoordinatorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(plan.HardInWindowAllowanceTokens, Is.EqualTo(0));
+            Assert.That(plan.HardInWindowAllowanceTokens, Is.Zero);
             Assert.That(plan.EffectiveHistoryBudgetTokens, Is.EqualTo(1_024));
         });
         await db.DisposeAsync();
@@ -289,9 +289,9 @@ public sealed class ContextWindowCoordinatorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(plan.SystemPromptTokens, Is.EqualTo(0));
-            Assert.That(plan.ToolSchemaTokens, Is.EqualTo(0));
-            Assert.That(plan.MediaTokens, Is.EqualTo(0));
+            Assert.That(plan.SystemPromptTokens, Is.Zero);
+            Assert.That(plan.ToolSchemaTokens, Is.Zero);
+            Assert.That(plan.MediaTokens, Is.Zero);
         });
         await db.DisposeAsync();
     }
