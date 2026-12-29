@@ -832,6 +832,43 @@ public class AcpV1ContractTests
         }
     }
 
+    /// <summary>Aprovação negada no relay vira tool_call_update failed explícito.</summary>
+    [Test]
+    public async Task Relay_AprovacaoNegada_NotificaToolFailed()
+    {
+        const string sse =
+            "event: approval_asked\n" +
+            "data: {\"callId\":\"c-deny\",\"toolName\":\"shell\",\"kind\":\"python\",\"argsPreview\":\"{}\",\"canRemember\":false}\n\n" +
+            "event: status\n" +
+            "data: {\"status\":\"completed\"}\n\n" +
+            "data: [DONE]\n\n";
+        var handler = new ScriptHttpHandler((_, _, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+            }));
+        using var client = new HttpClient(handler);
+        client.BaseAddress = new Uri("http://acp.test");
+        var sent = new List<object>();
+
+        var result = await AcpRunRelay.RelayAsync(
+            client, sent.Add, (_, _) => Task.FromResult(false),
+            "sess-1", "run-1", CancellationToken.None);
+
+        var failed = sent.Select(Wire).Any(f =>
+            f.TryGetProperty("params", out var p)
+            && p.TryGetProperty("update", out var update)
+            && update.TryGetProperty("toolCallId", out var callId)
+            && callId.GetString() == "c-deny"
+            && update.TryGetProperty("status", out var status)
+            && status.GetString() == "failed");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Status, Is.EqualTo("completed"));
+            Assert.That(failed, Is.True);
+        }
+    }
+
     /// <summary>Seq do SSE só avança depois do payload processado — um corte entre
     /// id e data não pode perder evento no fallback.</summary>
     [Test]

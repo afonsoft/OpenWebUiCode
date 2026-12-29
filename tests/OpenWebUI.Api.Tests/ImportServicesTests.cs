@@ -303,6 +303,8 @@ public class ImportServicesTests
             Assert.That(web.HeadersJson, Is.EqualTo("{}"),
                 "headers nunca vêm do manifest");
             Assert.That(web.Url, Is.EqualTo("https://mcp.test"));
+            Assert.That(web.ArgsJson, Is.EqualTo("[]"));
+            Assert.That(web.EnvJson, Is.EqualTo("[]"));
             var local = _db.McpServers.Single(m => m.Name == "local");
             Assert.That(local.Transport, Is.EqualTo("stdio"));
             Assert.That(local.Command, Is.EqualTo("npx"));

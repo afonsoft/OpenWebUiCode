@@ -21,6 +21,7 @@ public sealed class BatchBuiltinTool(
     private const int MaxInstructionChars = 300;
     private const int MaxFilesPerItem = 10;
     private const int MaxFileChars = 200;
+    private const string ValidateName = "validate";
 
     /// <inheritdoc />
     public string Name => "batch";
@@ -232,7 +233,7 @@ public sealed class BatchBuiltinTool(
             }
             maxParallel = Math.Clamp(requested, 1, 8);
         }
-        if (args.TryGetProperty("validate", out var validateEl)
+        if (args.TryGetProperty(ValidateName, out var validateEl)
             && validateEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
         {
             return "Parâmetro 'validate' precisa ser boolean.";
@@ -242,7 +243,7 @@ public sealed class BatchBuiltinTool(
         {
             return "Parâmetro 'aggregate' precisa ser boolean.";
         }
-        var validate = ReadBool(args, "validate", defaultValue: false);
+        var validate = ReadBool(args, ValidateName, defaultValue: false);
         var aggregate = ReadBool(args, "aggregate", defaultValue: true);
 
         input = new BatchInput(
@@ -378,8 +379,8 @@ public sealed class BatchBuiltinTool(
         {
             steps.Add(new DevPipelineService.WorkflowStep
             {
-                Kind = "validate",
-                Key = "validate",
+                Kind = ValidateName,
+                Key = ValidateName,
             });
         }
         if (input.Aggregate)

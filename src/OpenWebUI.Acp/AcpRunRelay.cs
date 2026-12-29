@@ -9,6 +9,8 @@ namespace OpenWebUI.Acp;
 /// </summary>
 internal static class AcpRunRelay
 {
+    private const string FailedStatus = "failed";
+
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
 
     /// <summary>Faz relay de uma run até seu estado terminal.</summary>
@@ -58,7 +60,7 @@ internal static class AcpRunRelay
                     else
                     {
                         send(AcpRunTranslator.ToolCallStatusNotification(
-                            sessionId, approval.CallId, "failed"));
+                            sessionId, approval.CallId, FailedStatus));
                     }
                 }
                 finally
@@ -270,10 +272,10 @@ internal static class AcpRunRelay
 
             if (root.TryGetProperty("status", out var statusNode)
                 && statusNode.ValueKind == JsonValueKind.String
-                && statusNode.GetString() is "completed" or "stopped" or "failed" or "interrupted")
+                && statusNode.GetString() is "completed" or "stopped" or FailedStatus or "interrupted")
             {
                 state.TerminalStatus = statusNode.GetString() == "interrupted"
-                    ? "failed"
+                    ? FailedStatus
                     : statusNode.GetString();
             }
             if (root.TryGetProperty("error", out var errorNode)
@@ -291,9 +293,9 @@ internal static class AcpRunRelay
 
         if (state.Error is not null)
         {
-            return new AcpRelayResult("failed", state.Error);
+            return new AcpRelayResult(FailedStatus, state.Error);
         }
-        return new AcpRelayResult(state.TerminalStatus ?? "failed", null);
+        return new AcpRelayResult(state.TerminalStatus ?? FailedStatus, null);
     }
 
     private sealed class RelayState

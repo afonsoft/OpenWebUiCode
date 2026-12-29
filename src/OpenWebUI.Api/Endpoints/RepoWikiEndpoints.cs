@@ -11,6 +11,8 @@ namespace OpenWebUI.Api.Endpoints;
 /// <summary>Endpoints da wiki organizacional por repositório.</summary>
 public static class RepoWikiEndpoints
 {
+    private const string InvalidRepoDetail = "Repo inválido — use owner/repo.";
+
     /// <summary>Mapeia rotas user/admin de repo-wiki.</summary>
     public static void MapRepoWikiEndpoints(this IEndpointRouteBuilder app)
     {
@@ -37,7 +39,7 @@ public static class RepoWikiEndpoints
         }
         if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
         {
-            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+            return Results.BadRequest(new { detail = InvalidRepoDetail });
         }
         var (user, slug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
@@ -68,7 +70,7 @@ public static class RepoWikiEndpoints
         }
         if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
         {
-            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+            return Results.BadRequest(new { detail = InvalidRepoDetail });
         }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
@@ -98,7 +100,7 @@ public static class RepoWikiEndpoints
         }
         if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
         {
-            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+            return Results.BadRequest(new { detail = InvalidRepoDetail });
         }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
@@ -134,7 +136,7 @@ public static class RepoWikiEndpoints
         }
         if (RepoWikiValidation.NormalizeRepoSlug($"{owner}/{repo}") is null)
         {
-            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+            return Results.BadRequest(new { detail = InvalidRepoDetail });
         }
         var (user, repoSlug) = await RequireRepoAccessAsync(
             owner, repo, http, db, access, ct);
@@ -172,7 +174,7 @@ public static class RepoWikiEndpoints
         var normalized = RepoWikiValidation.NormalizeRepoSlug(repo);
         if (!string.IsNullOrWhiteSpace(repo) && normalized is null)
         {
-            return Results.BadRequest(new { detail = "Repo inválido — use owner/repo." });
+            return Results.BadRequest(new { detail = InvalidRepoDetail });
         }
         var wanted = string.IsNullOrWhiteSpace(status) ? "pending" : status.Trim().ToLowerInvariant();
         if (wanted is not ("pending" or "approved" or "rejected"))
