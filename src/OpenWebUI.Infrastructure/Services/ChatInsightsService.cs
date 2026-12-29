@@ -141,7 +141,7 @@ public sealed class ChatInsightsService(AppDbContext db, WorkspaceRepoService re
         }
 
         var toolFails = events.Count(e =>
-            e.Type == "tool_result" && ContainsAny(e.PayloadJson, "error", "failed", "exception"));
+            e.Type == "tool_result" && ContainsAny(e.PayloadJson, KindError, "failed", "exception"));
         if (toolFails > 0)
         {
             issues.Add(new InsightIssue("tool_failure",
@@ -178,7 +178,7 @@ public sealed class ChatInsightsService(AppDbContext db, WorkspaceRepoService re
             var (kind, title) = e.Type switch
             {
                 "tool_call" => (KindEvent, $"tool: {PayloadTitle(e.PayloadJson)}"),
-                "tool_result" => ContainsAny(e.PayloadJson, "error", "failed", "exception")
+                "tool_result" => ContainsAny(e.PayloadJson, KindError, "failed", "exception")
                     ? (KindError, $"tool falhou: {PayloadTitle(e.PayloadJson)}")
                     : (KindEvent, $"tool ok: {PayloadTitle(e.PayloadJson)}"),
                 "step_finished" => ("value", "step concluído"),
@@ -213,7 +213,7 @@ public sealed class ChatInsightsService(AppDbContext db, WorkspaceRepoService re
         {
             return "tests";
         }
-        if (ContainsAny(title, "bug", "fix", "erro", "error", "falha"))
+        if (ContainsAny(title, "bug", "fix", "erro", KindError, "falha"))
         {
             return "bugfix";
         }

@@ -2919,6 +2919,27 @@ public class BuiltinToolsTests
             .Or.Contain("range"));
     }
 
+    /// <summary>Covers RF-002: replace/insert sem source falham antes de gravar.</summary>
+    [Test]
+    public async Task NotebookEdit_SemSource_Erro()
+    {
+        WriteNb("sem-source.ipynb", Nb(NbMdCell("m1", "[\"t\\n\"]")));
+        var tool = new NotebookEditBuiltinTool();
+
+        var replace = await tool.ExecuteAsync(
+            Args("{\"path\":\"sem-source.ipynb\",\"operation\":\"replace\",\"index\":0}"),
+            Ctx(), default);
+        var insert = await tool.ExecuteAsync(
+            Args("{\"path\":\"sem-source.ipynb\",\"operation\":\"insert\",\"cell_type\":\"markdown\"}"),
+            Ctx(), default);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(replace.Text, Does.Contain("'source' é obrigatório para replace"));
+            Assert.That(insert.Text, Does.Contain("'source' é obrigatório para insert"));
+        }
+    }
+
     // ---------------- tool_install (SPEC-20261103-tool-install-tool) ----------------
 
     private static ToolInstallBuiltinTool NewInstallTool(
