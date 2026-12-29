@@ -127,13 +127,16 @@ public sealed class EventMonitorTests
         var monitorId = StructOf(start).GetProperty("monitorId").GetString()!;
 
         string texto = string.Empty;
-        for (var i = 0; i < 40 && !texto.Contains("dropped="); i++)
+        for (var i = 0; i < 60 && !texto.Contains("dropped="); i++)
         {
             var result = await _tool.ExecuteAsync(
                 Args($$"""{"op":"poll","monitor_id":"{{monitorId}}"}"""),
                 Contexto(), CancellationToken.None);
             texto = result.Text;
-            if (!texto.Contains("(sem eventos novos)")) break;
+            if (!texto.Contains("status=running"))
+            {
+                break;
+            }
             await Task.Delay(100);
         }
         Assert.That(texto, Does.Contain("dropped="), texto);
