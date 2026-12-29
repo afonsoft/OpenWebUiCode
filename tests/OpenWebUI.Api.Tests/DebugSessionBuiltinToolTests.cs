@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
@@ -25,6 +26,40 @@ public class DebugSessionBuiltinToolTests
     public void TearDown()
     {
         try { Directory.Delete(_workspace, recursive: true); } catch (IOException) { }
+    }
+
+    [Test]
+    public void DebugSession_AmbienteSeguro_NaoUsaTmpPublico()
+    {
+        var previous = Environment.GetEnvironmentVariable("TMPDIR");
+        try
+        {
+            Environment.SetEnvironmentVariable("TMPDIR", null);
+            var method = typeof(DebugSessionBuiltinTool).GetMethod(
+                "SafeEnvironment", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+            var env = (IReadOnlyDictionary<string, string>)method!.Invoke(null, null)!;
+            var tmp = env["TMPDIR"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(tmp, Is.Not.EqualTo("/tmp"));
+                Assert.That(Directory.Exists(tmp), Is.True);
+            });
+            if (!OperatingSystem.IsWindows())
+            {
+                var mode = File.GetUnixFileMode(tmp);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(mode.HasFlag(UnixFileMode.GroupWrite), Is.False);
+                    Assert.That(mode.HasFlag(UnixFileMode.OtherWrite), Is.False);
+                });
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TMPDIR", previous);
+        }
     }
 
     [Test]
