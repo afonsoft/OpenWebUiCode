@@ -129,7 +129,7 @@ public sealed class ServerSecretBackfillService(
                 || !UserSecretsService.IsServerOnly(migrated)
                 || !string.Equals(migrated.Value, hook.Secret, StringComparison.Ordinal))
             {
-                return ErrorOutcome;
+                return "error";
             }
 
             hook.SecretRef = secretRef;
