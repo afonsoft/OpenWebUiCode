@@ -392,6 +392,35 @@ public class ChatRunEndpointsTests
     }
 
     [Test]
+    public async Task ChatInexistente_RotasDeRun_Retornam404ComDetalhe()
+    {
+        var auth = await SignUpAsync("Run404", "run404@runs.local");
+        UseToken(auth.Token);
+        const string missing = "chat-que-nao-existe";
+
+        var enqueue = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{missing}/messages",
+            new EnqueueChatRunRequest("oi", "llama3"));
+        var taskLists = await _client.GetAsync(
+            $"/api/v1/chats/{missing}/task-lists");
+        var team = await _client.GetAsync(
+            $"/api/v1/chats/{missing}/team");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(enqueue.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(taskLists.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(team.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            foreach (var response in new[] { enqueue, taskLists, team })
+            {
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.That(json.RootElement.GetProperty("detail").GetString(),
+                    Is.EqualTo("Chat não encontrado."));
+            }
+        }
+    }
+
+    [Test]
     public async Task Stop_RunEnfileiradaOuRodando_Finaliza()
     {
         var auth = await SignUpAsync("RunE", "rune@runs.local");

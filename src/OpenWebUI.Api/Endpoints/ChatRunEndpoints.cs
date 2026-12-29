@@ -21,6 +21,7 @@ namespace OpenWebUI.Api.Endpoints;
 public static class ChatRunEndpoints
 {
     private const string RunNotFoundMessage = "Run não encontrada.";
+    private const string ChatNotFoundMessage = "Chat não encontrado.";
     /// <summary>Mapeia as rotas de runs dentro do grupo de chats.</summary>
     public static void MapChatRunEndpoints(RouteGroupBuilder group)
     {
@@ -160,7 +161,7 @@ public static class ChatRunEndpoints
             .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user.Id, ct);
         if (chat is null)
         {
-            return Results.NotFound(new { detail = "Chat não encontrado." });
+            return Results.NotFound(new { detail = ChatNotFoundMessage });
         }
 
         // UserPromptSubmit (SPEC-20261031-lifecycle-hooks RF-005): hooks
@@ -589,7 +590,7 @@ public static class ChatRunEndpoints
             .FirstOrDefaultAsync(ct);
         if (chat is null)
         {
-            return Results.NotFound(new { detail = "Chat não encontrado." });
+            return Results.NotFound(new { detail = ChatNotFoundMessage });
         }
 
         IQueryable<ChatTaskList> query = db.ChatTaskLists.AsNoTracking()
@@ -1143,7 +1144,7 @@ public static class ChatRunEndpoints
             .AnyAsync(c => c.Id == id && c.UserId == user.Id, ct);
         if (!owned)
         {
-            return Results.NotFound(new { detail = "Chat não encontrado." });
+            return Results.NotFound(new { detail = ChatNotFoundMessage });
         }
 
         var teamId = await TeamService.ResolveTeamIdAsync(db, id, ct);
