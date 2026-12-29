@@ -924,6 +924,13 @@ public class RunRecoveryTests
     {
         UseToken(_adminToken);
         var chat = await CriarChatAsync();
+        // O modo build entra em smart por default; este cenário testa o gate
+        // humano, então fixa um preset conservador para eliminar a corrida
+        // entre a reidratação da pendência e o auto-pick do preset.
+        var preset = await _client.PatchAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}", new ChatPatchRequest("approve-mutations"));
+        Assert.That(preset.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await preset.Content.ReadAsStringAsync());
         var run = await SemearRunMortaAsync(chat.Id, "builtin:ask_user");
         var eventos = EventosAskUserGate("q2");
         await SemearEventosAsync(run.Id, eventos.ToArray());
