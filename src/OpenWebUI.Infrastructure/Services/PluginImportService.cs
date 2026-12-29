@@ -178,8 +178,8 @@ public sealed partial class PluginImportService(
                     Name = mcp.Name,
                     Transport = mcp.Transport,
                     Command = mcp.Command,
-                    ArgsJson = JsonSerializer.Serialize(mcp.Args ?? (List<string>)[]),
-                    EnvJson = JsonSerializer.Serialize(mcp.EnvNames ?? (List<string>)[]),
+                    ArgsJson = JsonSerializer.Serialize(mcp.Args ?? []),
+                    EnvJson = JsonSerializer.Serialize(mcp.EnvNames ?? []),
                     Url = mcp.Url,
                     HeadersJson = "{}",
                     Enabled = false,
@@ -191,7 +191,7 @@ public sealed partial class PluginImportService(
             {
                 existing.Transport = mcp.Transport;
                 existing.Command = mcp.Command;
-                existing.ArgsJson = JsonSerializer.Serialize(mcp.Args ?? (List<string>)[]);
+                existing.ArgsJson = JsonSerializer.Serialize(mcp.Args ?? []);
                 existing.Url = mcp.Url;
                 existing.UpdatedAt = now;
             }
