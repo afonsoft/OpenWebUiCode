@@ -880,16 +880,10 @@ public sealed class GitHubService(
             return slug;
         }
 
-        string? login;
-        if (adhocToken is not null)
-        {
-            login = await ValidateTokenAsync(adhocToken, ct);
-        }
-        else
-        {
-            login = await config.GetAsync<string?>(LoginKey(userId), null, ct)
+        var login = adhocToken is not null
+            ? await ValidateTokenAsync(adhocToken, ct)
+            : await config.GetAsync<string?>(LoginKey(userId), null, ct)
                 ?? await config.GetAsync<string?>(GlobalLoginKey, null, ct);
-        }
         return login is null ? null : $"{login}/{slug}";
     }
 
