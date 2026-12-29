@@ -639,6 +639,29 @@ public class McpTests
     }
 
     [Test]
+    public void Normalizador_ResourceSemPayload_UsaUnknownSemInventarMetadata()
+    {
+        using var doc = JsonDocument.Parse(
+            """{"content":[{"type":"resource"},{"type":"resource_link","uri":"memo://linked"}]}""");
+
+        var result = McpToolResultNormalizer.ParseResult(doc.RootElement);
+        var text = McpToolResultNormalizer.SerializeResult(result);
+        var payload = McpToolResultNormalizer.StructuredPayload(result);
+
+        Assert.That(payload, Is.Not.Null);
+        var blocks = payload!.Value.GetProperty("mcp").GetProperty("contentBlocks");
+        var resource = blocks.EnumerateArray().Single(b => b.GetProperty("type").GetString() == "resource");
+        var link = blocks.EnumerateArray().Single(b => b.GetProperty("type").GetString() == "resource_link");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text, Does.Contain("[resource content]"));
+            Assert.That(text, Does.Contain("unknown"));
+            Assert.That(resource.GetProperty("resourceKind").GetString(), Is.EqualTo("unknown"));
+            Assert.That(link.TryGetProperty("mimeType", out _), Is.False);
+        }
+    }
+
+    [Test]
     public async Task Execucao_MixedContent_NormalizaTextoEPayloadEstruturado()
     {
         // Cobre RF-001/RF-002/AC-01/AC-02/AC-03: blocos mistos viram texto
