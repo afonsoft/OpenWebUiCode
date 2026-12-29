@@ -766,10 +766,10 @@ static async Task<ClaimsIdentity?> ResolveApiKeyIdentityAsync(HttpContext contex
             using var scope = context.RequestServices.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var apiKey = await db.ApiKeys.AsNoTracking()
-                .FirstOrDefaultAsync(k => k.KeyHash == hash);
+                .FirstOrDefaultAsync(k => k.KeyHash == hash, cancellationToken: cancel);
             var user = apiKey is null
                 ? null
-                : await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == apiKey.UserId);
+                : await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == apiKey.UserId, cancellationToken: cancel);
             if (user is null || user.Role == UserRoles.Pending)
             {
                 return null;

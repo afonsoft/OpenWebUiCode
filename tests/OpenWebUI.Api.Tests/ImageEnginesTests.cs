@@ -126,14 +126,14 @@ public class ImageEnginesTests
             {
                 ctx.Response.StatusCode = 200;
                 ctx.Response.ContentType = "image/png";
-                await ctx.Response.OutputStream.WriteAsync(Convert.FromBase64String(PngB64));
+                await ctx.Response.OutputStream.WriteAsync(Convert.FromBase64String(PngB64), ct);
                 ctx.Response.Close();
                 continue;
             }
 
             ctx.Response.StatusCode = status;
             ctx.Response.ContentType = "application/json";
-            await ctx.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(json));
+            await ctx.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(json), ct);
             ctx.Response.Close();
         }
     }

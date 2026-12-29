@@ -108,12 +108,12 @@ public class InfraServicesTests
             }
 
             using var reader = new StreamReader(ctx.Request.InputStream);
-            var body = await reader.ReadToEndAsync();
+            var body = await reader.ReadToEndAsync(ct);
             var (status, contentType, payload) = Route(ctx.Request.Url!.AbsolutePath, body);
             var bytes = Encoding.UTF8.GetBytes(payload);
             ctx.Response.StatusCode = status;
             ctx.Response.ContentType = contentType;
-            await ctx.Response.OutputStream.WriteAsync(bytes);
+            await ctx.Response.OutputStream.WriteAsync(bytes, ct);
             ctx.Response.Close();
         }
     }

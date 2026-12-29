@@ -105,7 +105,7 @@ public class ImageEndpointsTests
             ctx.Response.StatusCode =
                 ctx.Request.Url!.AbsolutePath == "/images/generations" ? 200 : 404;
             ctx.Response.ContentType = "application/json";
-            await ctx.Response.OutputStream.WriteAsync(bytes);
+            await ctx.Response.OutputStream.WriteAsync(bytes, ct);
             ctx.Response.Close();
         }
     }

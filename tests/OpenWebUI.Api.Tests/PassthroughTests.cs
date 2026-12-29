@@ -115,7 +115,7 @@ public class PassthroughTests
                     case "/api/chat":
                         {
                             using var reader = new StreamReader(ctx.Request.InputStream);
-                            var body = await reader.ReadToEndAsync();
+                            var body = await reader.ReadToEndAsync(ct);
                             var model = JsonDocument.Parse(body).RootElement.GetProperty("model").GetString();
                             WriteJson(ctx, 200, $"{{\"message\":{{\"content\":\"ola do {model}\"}}}}");
                             break;
@@ -131,7 +131,7 @@ public class PassthroughTests
                             "{\"status\":\"pulling manifest\"}\n" +
                             "{\"status\":\"downloading\",\"completed\":50,\"total\":100}\n" +
                             "{\"status\":\"success\"}\n");
-                        await ctx.Response.OutputStream.WriteAsync(pull);
+                        await ctx.Response.OutputStream.WriteAsync(pull, ct);
                         ctx.Response.Close();
                         break;
                     case "/api/create":
@@ -142,8 +142,7 @@ public class PassthroughTests
                     case "/v1/audio/speech":
                         ctx.Response.StatusCode = 200;
                         ctx.Response.ContentType = "audio/mpeg";
-                        await ctx.Response.OutputStream.WriteAsync(
-                            Encoding.UTF8.GetBytes("FAKEAUDIOBYTES"));
+                        await ctx.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes("FAKEAUDIOBYTES"), ct);
                         ctx.Response.Close();
                         break;
                     case "/v1/audio/transcriptions":
@@ -159,7 +158,7 @@ public class PassthroughTests
                         var sse = Encoding.UTF8.GetBytes(
                             "data: {\"choices\":[{\"delta\":{\"content\":\"Oi\"}}]}\n\n" +
                             "data: [DONE]\n\n");
-                        await ctx.Response.OutputStream.WriteAsync(sse);
+                        await ctx.Response.OutputStream.WriteAsync(sse, ct);
                         ctx.Response.Close();
                         break;
                     default:

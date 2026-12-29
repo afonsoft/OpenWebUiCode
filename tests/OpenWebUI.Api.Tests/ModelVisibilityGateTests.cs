@@ -134,7 +134,7 @@ public class ModelVisibilityGateTests
             else if (path == "/api/chat")
             {
                 using var reader = new StreamReader(ctx.Request.InputStream);
-                var body = await reader.ReadToEndAsync();
+                var body = await reader.ReadToEndAsync(ct);
                 var model = JsonDocument.Parse(body).RootElement
                     .TryGetProperty("model", out var m) ? m.GetString() : null;
                 json = $"{{\"message\":{{\"content\":\"ok de {model}\"}}}}";
@@ -143,7 +143,7 @@ public class ModelVisibilityGateTests
             var bytes = Encoding.UTF8.GetBytes(json);
             ctx.Response.StatusCode = status;
             ctx.Response.ContentType = "application/json";
-            await ctx.Response.OutputStream.WriteAsync(bytes);
+            await ctx.Response.OutputStream.WriteAsync(bytes, ct);
             ctx.Response.Close();
         }
     }
