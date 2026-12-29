@@ -22,6 +22,13 @@ namespace OpenWebUI.Api.Endpoints;
 /// </summary>
 public static class AutomationHookEndpoints
 {
+    private const string PullRequestEventName = "pull_request";
+    private const string PrReviewPipelineName = "pr-review";
+    private const string DeliveryStatusAccepted = "accepted";
+    private const string DeliveryStatusRejected = "rejected";
+    private const string DeliveryStatusFiltered = "filtered";
+    private const string DeliveryStatusFailed = "failed";
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private const int MaxNameChars = 120;
@@ -29,7 +36,7 @@ public static class AutomationHookEndpoints
 
     /// <summary>Teto do payload do webhook (SPEC-20261021-harness-seams RF-D2).</summary>
     private const int MaxPayloadBytes = 256 * 1024;
-    private static readonly string[] Value = [ "pull_request" ];
+    private static readonly string[] Value = [ PullRequestEventName ];
 
     /// <summary>Mapeia CRUD autenticado e rotas públicas de disparo.</summary>
     public static IEndpointRouteBuilder MapAutomationHookEndpoints(this IEndpointRouteBuilder app)
@@ -197,7 +204,7 @@ public static class AutomationHookEndpoints
         {
             return Results.NotFound();
         }
-        if (!string.Equals(hook.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase)
+        if (!string.Equals(hook.Pipeline, PrReviewPipelineName, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(hook.Provider, "github", StringComparison.OrdinalIgnoreCase))
         {
             return Results.BadRequest(new
@@ -246,14 +253,14 @@ public static class AutomationHookEndpoints
             return null;
         }
         var pipeline = OrNull(request.Pipeline)?.Trim().ToLowerInvariant();
-        if (request.SecurityReview && pipeline != "pr-review")
+        if (request.SecurityReview && pipeline != PrReviewPipelineName)
         {
             return Results.BadRequest(new
             {
                 detail = "securityReview é válido apenas para pipeline 'pr-review'.",
             });
         }
-        if (request.InlineComments && pipeline != "pr-review")
+        if (request.InlineComments && pipeline != PrReviewPipelineName)
         {
             return Results.BadRequest(new
             {
@@ -261,7 +268,7 @@ public static class AutomationHookEndpoints
             });
         }
         if ((request.InlineMaxPerReview is not null || request.InlineMaxPerFile is not null)
-            && (!request.InlineComments || pipeline != "pr-review"))
+            && (!request.InlineComments || pipeline != PrReviewPipelineName))
         {
             return Results.BadRequest(new
             {
@@ -282,7 +289,7 @@ public static class AutomationHookEndpoints
         {
             return null;
         }
-        if (pipeline != "pr-review")
+        if (pipeline != PrReviewPipelineName)
         {
             return Results.BadRequest(new { detail = "pipeline deve ser 'pr-review'." });
         }
@@ -308,7 +315,7 @@ public static class AutomationHookEndpoints
         }
         if (request.Events is { Length: > 0 } events
             && !(events.Length == 1
-                && string.Equals(events[0], "pull_request", StringComparison.OrdinalIgnoreCase)))
+                && string.Equals(events[0], PullRequestEventName, StringComparison.OrdinalIgnoreCase)))
         {
             return Results.BadRequest(new { detail = "pr-review aceita apenas o evento pull_request." });
         }
@@ -421,7 +428,7 @@ public static class AutomationHookEndpoints
             Provider = provider,
             EventsJson = request?.Events is { Length: > 0 } events
                 ? JsonSerializer.Serialize(events, JsonOptions)
-                : string.Equals(request?.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase)
+                : string.Equals(request?.Pipeline, PrReviewPipelineName, StringComparison.OrdinalIgnoreCase)
                     ? JsonSerializer.Serialize(Value, JsonOptions)
                     : null,
             PromptTemplate = string.IsNullOrWhiteSpace(request?.PromptTemplate)
@@ -543,7 +550,7 @@ public static class AutomationHookEndpoints
         {
             const string providerError = "provider do hook desconhecido";
             await RecordDeliveryAsync(db, new DeliveryInfo(
-                hook, null, null, "rejected", null, providerError, null), ct);
+                hook, null, null, DeliveryStatusRejected, null, providerError, null), ct);
             return Results.UnprocessableEntity(new { detail = providerError });
         }
 
@@ -599,7 +606,7 @@ public static class AutomationHookEndpoints
             {
                 var status = parsedExternal.AuthenticationFailure ? 401 : 422;
                 await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, "rejected", null,
+                    hook, deliveryKey, eventType, DeliveryStatusRejected, null,
                     parsedExternal.Error, securityWarning), ct);
                 return Results.Json(
                     new { detail = parsedExternal.Error }, statusCode: status);
@@ -632,8 +639,8 @@ public static class AutomationHookEndpoints
         if (filter.Count > 0 && eventType is not null
             && !filter.Contains(eventType, StringComparer.OrdinalIgnoreCase))
         {
-            await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, "filtered", null, null, securityWarning, idempotencyKey), ct);
-            return Results.Ok(new { status = "filtered", eventType });
+            await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, DeliveryStatusFiltered, null, null, securityWarning, idempotencyKey), ct);
+            return Results.Ok(new { status = DeliveryStatusFiltered, eventType });
         }
 
         if (externalMetadata is not null
@@ -642,34 +649,34 @@ public static class AutomationHookEndpoints
         {
             const string filterError = "filtro estruturado não atendido";
             await RecordDeliveryAsync(db, new DeliveryInfo(
-                hook, deliveryKey, eventType, "filtered", null, filterError,
+                hook, deliveryKey, eventType, DeliveryStatusFiltered, null, filterError,
                 securityWarning, idempotencyKey,
                 ExternalPayloadMetaJson(provider, externalMetadata, signingSecret)), ct);
-            return Results.Ok(new { status = "filtered", reason = filterError });
+            return Results.Ok(new { status = DeliveryStatusFiltered, reason = filterError });
         }
 
-        if (string.Equals(hook.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(hook.Pipeline, PrReviewPipelineName, StringComparison.OrdinalIgnoreCase))
         {
-            if (!string.Equals(eventType, "pull_request", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(eventType, PullRequestEventName, StringComparison.OrdinalIgnoreCase))
             {
                 const string eventError = "pr-review exige header X-GitHub-Event: pull_request.";
                 await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, "rejected", null, eventError,
+                    hook, deliveryKey, eventType, DeliveryStatusRejected, null, eventError,
                     securityWarning, idempotencyKey), ct);
                 return Results.UnprocessableEntity(new { detail = eventError });
             }
             var parsed = ParsePullRequestReview(raw, hook, signingSecret);
-            if (parsed.Status is "filtered")
+            if (parsed.Status is DeliveryStatusFiltered)
             {
                 await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, "filtered", null, parsed.Error,
+                    hook, deliveryKey, eventType, DeliveryStatusFiltered, null, parsed.Error,
                     securityWarning, idempotencyKey, parsed.MetadataJson), ct);
-                return Results.Ok(new { status = "filtered", reason = parsed.Error });
+                return Results.Ok(new { status = DeliveryStatusFiltered, reason = parsed.Error });
             }
-            if (parsed.Status is "rejected" || parsed.Meta is null)
+            if (parsed.Status is DeliveryStatusRejected || parsed.Meta is null)
             {
                 await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, "rejected", null, parsed.Error,
+                    hook, deliveryKey, eventType, DeliveryStatusRejected, null, parsed.Error,
                     securityWarning, idempotencyKey, parsed.MetadataJson), ct);
                 return Results.UnprocessableEntity(new { detail = parsed.Error });
             }
@@ -678,7 +685,7 @@ public static class AutomationHookEndpoints
             if (lightBindError is not null)
             {
                 await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, "failed", null, $"repo: {lightBindError}",
+                    hook, deliveryKey, eventType, DeliveryStatusFailed, null, $"repo: {lightBindError}",
                     securityWarning, idempotencyKey, parsed.MetadataJson), ct);
                 return Results.UnprocessableEntity(new { detail = $"repo: {lightBindError}" });
             }
@@ -791,7 +798,7 @@ public static class AutomationHookEndpoints
             {
                 return FilteredPr($"repo {repo} fora do hook {hook.RepoSlug}.");
             }
-            if (!root.TryGetProperty("pull_request", out var pr)
+            if (!root.TryGetProperty(PullRequestEventName, out var pr)
                 || pr.ValueKind != JsonValueKind.Object)
             {
                 return RejectedPr("payload pull_request sem objeto pull_request.");
@@ -837,7 +844,7 @@ public static class AutomationHookEndpoints
             var meta = new PullRequestReviewMeta(
                 action, repo, number, headSha, baseSha, headRef, baseRef, labels);
             return new PrReviewParseResult(
-                "accepted", meta, null,
+                DeliveryStatusAccepted, meta, null,
                 SerializePrReviewMeta(meta, hook, signingSecret));
         }
         catch (JsonException)
@@ -846,9 +853,9 @@ public static class AutomationHookEndpoints
         }
 
         static PrReviewParseResult RejectedPr(string error) =>
-            new("rejected", null, error, null);
+            new(DeliveryStatusRejected, null, error, null);
         static PrReviewParseResult FilteredPr(string reason) =>
-            new("filtered", null, reason, null);
+            new(DeliveryStatusFiltered, null, reason, null);
     }
 
     /// <summary>Extrai string obrigatória de objeto/propriedade aninhada simples.</summary>
@@ -1035,14 +1042,14 @@ public static class AutomationHookEndpoints
         var (hook, content, model, deliveryKey, eventType, securityWarning,
             idempotencyKey, payloadMetaJson) = req;
         var isPrReview = string.Equals(
-            hook.Pipeline, "pr-review", StringComparison.OrdinalIgnoreCase);
+            hook.Pipeline, PrReviewPipelineName, StringComparison.OrdinalIgnoreCase);
         var reviewAgent = isPrReview
             ? deps.Agents.FindBuiltin("review-orchestrator")
             : null;
         if (isPrReview && reviewAgent is null)
         {
             await RecordDeliveryAsync(db, new DeliveryInfo(
-                hook, deliveryKey, eventType, "failed", null,
+                hook, deliveryKey, eventType, DeliveryStatusFailed, null,
                 "agente canônico review-orchestrator indisponível",
                 securityWarning, idempotencyKey, payloadMetaJson), ct);
             return Results.UnprocessableEntity(new
@@ -1056,7 +1063,7 @@ public static class AutomationHookEndpoints
         if (isPrReview && hook.SecurityReview && securityAgent is null)
         {
             await RecordDeliveryAsync(db, new DeliveryInfo(
-                hook, deliveryKey, eventType, "failed", null,
+                hook, deliveryKey, eventType, DeliveryStatusFailed, null,
                 "agente canônico security-review-orchestrator indisponível",
                 securityWarning, idempotencyKey, payloadMetaJson), ct);
             return Results.UnprocessableEntity(new
@@ -1141,12 +1148,12 @@ public static class AutomationHookEndpoints
             }
         }
         var delivery = await RecordDeliveryAsync(db, new DeliveryInfo(
-            hook, deliveryKey, eventType, "accepted", run.Id, null,
+            hook, deliveryKey, eventType, DeliveryStatusAccepted, run.Id, null,
             securityWarning, idempotencyKey, payloadMetaJson), ct);
 
         if (!deps.Dispatcher.Enqueue(run.Id))
         {
-            delivery.Status = "failed";
+            delivery.Status = DeliveryStatusFailed;
             delivery.Error = "Fila de runs cheia — tente novamente em instantes.";
             await db.SaveChangesAsync(ct);
             return Results.Json(
@@ -1193,7 +1200,7 @@ public static class AutomationHookEndpoints
         var since = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 24 * 3600;
         var prev = await db.AutomationHookDeliveries.AsNoTracking()
             .Where(d => d.HookId == hook.Id && d.IdempotencyKey == idempotencyKey
-                && d.Status == "accepted" && d.ReceivedAt >= since)
+                && d.Status == DeliveryStatusAccepted && d.ReceivedAt >= since)
             .Select(d => d.RunId)
             .FirstOrDefaultAsync(ct);
         return prev is null
@@ -1212,7 +1219,7 @@ public static class AutomationHookEndpoints
         }
         var prevRunId = await db.AutomationHookDeliveries.AsNoTracking()
             .Where(d => d.HookId == hook.Id && d.DeliveryKey == deliveryKey
-                && d.Status == "accepted")
+                && d.Status == DeliveryStatusAccepted)
             .Select(d => d.RunId)
             .FirstOrDefaultAsync(ct);
         return prevRunId is null
@@ -1236,7 +1243,7 @@ public static class AutomationHookEndpoints
             if (secret is null)
             {
                 await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, "rejected", null,
+                    hook, deliveryKey, eventType, DeliveryStatusRejected, null,
                     "assinatura indisponível", null), ct);
                 return (Results.Json(new { detail = "assinatura inválida." }, statusCode: 401), null, null);
             }
@@ -1254,7 +1261,7 @@ public static class AutomationHookEndpoints
             if (ExternalWebhookProviderService.IsExternalProvider(hook.Provider))
             {
                 await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, "rejected", null,
+                    hook, deliveryKey, eventType, DeliveryStatusRejected, null,
                     "assinatura indisponível", null), ct);
                 return (Results.Json(
                     new { detail = "assinatura inválida." }, statusCode: 401), null, null);
@@ -1278,7 +1285,7 @@ public static class AutomationHookEndpoints
                 return (null, null, secret);
             }
         }
-        await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, "rejected", null, "assinatura ausente/inválida", null), ct);
+        await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, DeliveryStatusRejected, null, "assinatura ausente/inválida", null), ct);
         return (Results.Json(new { detail = "assinatura inválida." }, statusCode: 401), null, null);
     }
 
@@ -1314,7 +1321,7 @@ public static class AutomationHookEndpoints
             }
             catch (WebhookTemplateException tex)
             {
-                await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, "rejected", null, tex.Message, securityWarning), ct);
+                await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, DeliveryStatusRejected, null, tex.Message, securityWarning), ct);
                 return (null, null, Results.UnprocessableEntity(
                     new { detail = $"template: {tex.Message}" }));
             }
@@ -1380,7 +1387,7 @@ public static class AutomationHookEndpoints
         {
             return null;
         }
-        await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, "failed", null, $"repo: {bindError}", securityWarning), ct);
+        await RecordDeliveryAsync(db, new DeliveryInfo(hook, deliveryKey, eventType, DeliveryStatusFailed, null, $"repo: {bindError}", securityWarning), ct);
         return Results.UnprocessableEntity(new { detail = $"repo: {bindError}" });
     }
 
