@@ -211,6 +211,29 @@ public class LoopCommandTests
     }
 
     [Test]
+    public async Task Handle_CancelResumeSemIdOuDesconhecido_RetornaErro()
+    {
+        using var db = NewDb();
+        var (user, chat) = await LoadAsync(db);
+        var service = new LoopService(db);
+
+        var cancelEmpty = await service.HandleAsync(user, chat, "cancel", "fake:1", default);
+        var cancelUnknown = await service.HandleAsync(user, chat, "cancel deadbeef", "fake:1", default);
+        var resumeEmpty = await service.HandleAsync(user, chat, "resume", "fake:1", default);
+        var resumeUnknown = await service.HandleAsync(user, chat, "resume deadbeef", "fake:1", default);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(cancelEmpty.Kind, Is.EqualTo("error"));
+            Assert.That(cancelEmpty.Detail, Does.Contain("/loop cancel <id>"));
+            Assert.That(cancelUnknown.Kind, Is.EqualTo("error"));
+            Assert.That(resumeEmpty.Kind, Is.EqualTo("error"));
+            Assert.That(resumeEmpty.Detail, Does.Contain("/loop resume <id>"));
+            Assert.That(resumeUnknown.Kind, Is.EqualTo("error"));
+        }
+    }
+
+    [Test]
     public async Task Loops_AreIsolatedPerChat()
     {
         using var db = NewDb();

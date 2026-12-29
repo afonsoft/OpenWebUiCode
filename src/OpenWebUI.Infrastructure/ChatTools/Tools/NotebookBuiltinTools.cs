@@ -172,6 +172,8 @@ public sealed class NotebookEditBuiltinTool : IBuiltinChatTool
 /// <summary>Helpers nbformat compartilhados pelas tools de notebook.</summary>
 internal static class NotebookOps
 {
+    private const string SourceProperty = "source";
+
     /// <summary>Resolve path confinado ao workspace, exigindo extensão .ipynb.</summary>
     public static (string? Full, string Rel, string? Error) ResolveNotebookPath(
         JsonElement args, string workspace)
@@ -248,12 +250,12 @@ internal static class NotebookOps
         {
             return $"Índice {idx} fora de faixa (0..{cells.Count - 1}).";
         }
-        if (!args.TryGetProperty("source", out var s) || s.GetString() is not { } src)
+        if (!args.TryGetProperty(SourceProperty, out var s) || s.GetString() is not { } src)
         {
             return "'source' é obrigatório para replace.";
         }
         var cell = (JsonObject)cells[idx.Value]!;
-        cell["source"] = SourceNode(src);
+        cell[SourceProperty] = SourceNode(src);
         if (CellType(cell) == "code")
         {
             cell["outputs"] = new JsonArray();
@@ -272,7 +274,7 @@ internal static class NotebookOps
         {
             return "'cell_type' é obrigatório para insert (code|markdown).";
         }
-        if (!args.TryGetProperty("source", out var s) || s.GetString() is not { } src)
+        if (!args.TryGetProperty(SourceProperty, out var s) || s.GetString() is not { } src)
         {
             return "'source' é obrigatório para insert.";
         }
@@ -288,7 +290,7 @@ internal static class NotebookOps
             ["id"] = NewCellId(cells),
             ["cell_type"] = type,
             ["metadata"] = new JsonObject(),
-            ["source"] = SourceNode(src),
+            [SourceProperty] = SourceNode(src),
         };
         if (type == "code")
         {
@@ -321,7 +323,7 @@ internal static class NotebookOps
 
     /// <summary>Source como texto — nbformat aceita string ou string[].</summary>
     public static string SourceText(JsonNode cell) =>
-        cell["source"] switch
+        cell[SourceProperty] switch
         {
             JsonArray a => string.Concat(a.Select(n => n?.GetValue<string>())),
             JsonValue v when v.TryGetValue<string>(out var s) => s,
