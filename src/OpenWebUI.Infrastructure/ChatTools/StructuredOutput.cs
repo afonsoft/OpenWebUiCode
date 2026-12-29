@@ -41,17 +41,24 @@ public static class StructuredOutput
     /// <summary>Chave de <see cref="ChatRun.MetaJson"/> que armazena o contrato.</summary>
     public const string ContractMetaKey = "structuredOutputContract";
 
+    private const string AnyOfKey = "anyOf";
+    private const string OneOfKey = "oneOf";
+    private const string BooleanType = "boolean";
+    private const string PropertiesKey = "properties";
+
     private static readonly HashSet<string> SupportedKeys = new(StringComparer.Ordinal)
     {
-        "type", "properties", "required", "items", "enum",
-        "additionalProperties", "nullable", "anyOf", "oneOf",
+        "type", PropertiesKey, "required", "items", "enum",
+        "additionalProperties", "nullable", AnyOfKey, OneOfKey,
         "$schema", "title", "description", "default", "examples",
     };
 
     private static readonly HashSet<string> SupportedTypes = new(StringComparer.Ordinal)
     {
-        "object", "array", "string", "number", "integer", "boolean", "null",
+        "object", "array", "string", "number", "integer", BooleanType, "null",
     };
+
+    private static readonly string[] CompositionKeys = [AnyOfKey, OneOfKey];
 
     private const int MaxSchemaJsonChars = 16_384;
     private const int MaxSchemaDepth = 32;
@@ -531,7 +538,7 @@ public static class StructuredOutput
             error = $"{path}.enum: deve ser array não vazio.";
             return false;
         }
-        if (schema.TryGetProperty("properties", out var properties))
+        if (schema.TryGetProperty(PropertiesKey, out var properties))
         {
             if (properties.ValueKind != JsonValueKind.Object)
             {
@@ -558,7 +565,7 @@ public static class StructuredOutput
         {
             return false;
         }
-        foreach (var key in new[] { "anyOf", "oneOf" })
+        foreach (var key in CompositionKeys)
         {
             if (!schema.TryGetProperty(key, out var composition))
             {
@@ -636,7 +643,7 @@ public static class StructuredOutput
         {
             return;
         }
-        foreach (var key in new[] { "anyOf", "oneOf" })
+        foreach (var key in CompositionKeys)
         {
             if (!schema.TryGetProperty(key, out var composition))
             {
@@ -652,11 +659,11 @@ public static class StructuredOutput
                     matches++;
                 }
             }
-            if (key == "anyOf" && matches == 0)
+            if (key == AnyOfKey && matches == 0)
             {
                 errors.Add($"{path}: não corresponde a nenhum schema de anyOf");
             }
-            if (key == "oneOf" && matches != 1)
+            if (key == OneOfKey && matches != 1)
             {
                 errors.Add($"{path}: corresponde a {matches} schemas de oneOf (esperado 1)");
             }
@@ -708,7 +715,7 @@ public static class StructuredOutput
         }
 
         var declared = new HashSet<string>(StringComparer.Ordinal);
-        if (schema.TryGetProperty("properties", out var properties))
+        if (schema.TryGetProperty(PropertiesKey, out var properties))
         {
             foreach (var prop in properties.EnumerateObject())
             {
@@ -765,7 +772,7 @@ public static class StructuredOutput
             "object" => value.ValueKind == JsonValueKind.Object,
             "array" => value.ValueKind == JsonValueKind.Array,
             "string" => value.ValueKind == JsonValueKind.String,
-            "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+            BooleanType => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
             "null" => value.ValueKind == JsonValueKind.Null,
             "number" => value.ValueKind == JsonValueKind.Number,
             "integer" => value.ValueKind == JsonValueKind.Number && IsInteger(value),
@@ -788,8 +795,8 @@ public static class StructuredOutput
         JsonValueKind.Array => "array",
         JsonValueKind.String => "string",
         JsonValueKind.Number => "number",
-        JsonValueKind.True => "boolean",
-        JsonValueKind.False => "boolean",
+        JsonValueKind.True => BooleanType,
+        JsonValueKind.False => BooleanType,
         JsonValueKind.Null => "null",
         _ => "undefined",
     };
