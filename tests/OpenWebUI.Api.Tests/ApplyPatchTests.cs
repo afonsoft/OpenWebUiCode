@@ -47,6 +47,8 @@ public class ApplyPatchTests
         }
     }
 
+    private static readonly string[] expectedAddedLines = new[] { "linha1", "linha2" };
+
     [Test]
     public void Parse_AddFile_ConteudoMais()
     {
@@ -59,7 +61,7 @@ public class ApplyPatchTests
             Assert.That(ops, Has.Count.EqualTo(1));
             Assert.That(ops![0].Kind, Is.EqualTo("add"));
             Assert.That(ops[0].Path, Is.EqualTo("dir/novo.cs"));
-            Assert.That(ops[0].AddLines, Is.EqualTo(new[] { "linha1", "linha2" }));
+            Assert.That(ops[0].AddLines, Is.EqualTo(expectedAddedLines));
         }
     }
 
@@ -88,6 +90,8 @@ public class ApplyPatchTests
         }
     }
 
+    private static readonly string[] expectedHunkLines = new[] { "ctx1", "velho" };
+
     [Test]
     public void Parse_UpdateFile_HunksESeparador()
     {
@@ -101,7 +105,7 @@ public class ApplyPatchTests
             Assert.That(ops, Has.Count.EqualTo(1));
             Assert.That(ops![0].Kind, Is.EqualTo("update"));
             Assert.That(ops[0].Hunks, Has.Count.EqualTo(2));
-            Assert.That(ops[0].Hunks![0].Expected, Is.EqualTo(new[] { "ctx1", "velho" }));
+            Assert.That(ops[0].Hunks![0].Expected, Is.EqualTo(expectedHunkLines));
             Assert.That(ops[0].Hunks![0].Replacement, Is.EqualTo(new[] { "ctx1", "novo" }));
             Assert.That(ops[0].Hunks![1].Expected, Is.EqualTo(new[] { "ctx2", "outro" }));
             Assert.That(ops[0].Hunks![1].Replacement, Is.EqualTo(new[] { "ctx2", "outro2" }));

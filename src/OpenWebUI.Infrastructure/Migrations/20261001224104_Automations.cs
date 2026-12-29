@@ -7,9 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Automations : Migration
     {
-       /// <summary>
-       /// Define as alterações aplicadas quando a migration é executada.
-       /// </summary>
+        private static readonly string[] columns = new[] { "AutomationId", "StartedAt" };
+
+        /// <summary>
+        /// Define as alterações aplicadas quando a migration é executada.
+        /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -67,7 +69,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_AutomationRuns_AutomationId_StartedAt",
                 table: "AutomationRuns",
-                columns: new[] { "AutomationId", "StartedAt" });
+                columns: columns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Automations_Enabled_NextRunAt",

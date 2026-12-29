@@ -36,7 +36,7 @@ public class LocalizationServiceTests
         ["channel.typing"] = "{{name}} is typing…",
         ["settings.language"] = "Language",
     };
-
+    private static readonly string[] expected = new[] { "pt-BR", "en-US", "es-ES" };
 
     [Test]
     public void RecursoToolOutputSummary_UsaPlaceholdersDuplosNosLocales()
@@ -148,7 +148,7 @@ public class LocalizationServiceTests
         await service.InitializeAsync();
 
         Assert.That(service.Languages.Select(l => l.Code),
-            Is.EqualTo(new[] { "pt-BR", "en-US", "es-ES" }));
+            Is.EqualTo(expected));
     }
 
     [Test]

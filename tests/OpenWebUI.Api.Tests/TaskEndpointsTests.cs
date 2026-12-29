@@ -18,6 +18,7 @@ public class TaskEndpointsTests
     private string _adminToken = null!;
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
+    private static readonly string[] expected = new[] { "Pergunta um?", "Pergunta dois?" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -196,7 +197,7 @@ public class TaskEndpointsTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var result = await response.Content.ReadFromJsonAsync<TaskFollowUpsResponse>();
-        Assert.That(result!.FollowUps, Is.EqualTo(new[] { "Pergunta um?", "Pergunta dois?" }));
+        Assert.That(result!.FollowUps, Is.EqualTo(expected));
     }
 
     [Test]

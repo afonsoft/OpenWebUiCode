@@ -20,6 +20,7 @@ public class HookSandboxTests
     private string _dir = string.Empty;
     private string _bin = string.Empty;
     private string? _originalPath;
+    private static readonly string[] value = new[] { "lifecycle_hook" };
 
     [SetUp]
     public void SetUp()
@@ -273,7 +274,7 @@ public class HookSandboxTests
         await using var db = new AppDbContext(opts);
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("Sandbox:Enabled", true, CancellationToken.None);
-        await config.SetAsync("Sandbox:ExcludedTools", new[] { "lifecycle_hook" },
+        await config.SetAsync("Sandbox:ExcludedTools", value,
             CancellationToken.None);
         var trust = new HookTrustService(config,
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));

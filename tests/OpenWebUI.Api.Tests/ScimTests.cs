@@ -19,6 +19,7 @@ public class ScimTests
     private HttpClient _admin = null!;
     private HttpClient _scim = null!;
     private string _dbPath = null!;
+    private static readonly string[] value = new[] { "urn:ietf:params:scim:schemas:core:2.0:User" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -111,7 +112,7 @@ public class ScimTests
     {
         var response = await _scim.PostAsJsonAsync("/scim/v2/Users", new
         {
-            schemas = new[] { "urn:ietf:params:scim:schemas:core:2.0:User" },
+            schemas = value,
             userName = "provisionado@scim.local",
             displayName = "Usuário Provisionado",
             active = true,

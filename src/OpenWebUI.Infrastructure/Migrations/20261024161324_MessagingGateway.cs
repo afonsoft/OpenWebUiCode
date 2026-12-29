@@ -7,9 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class MessagingGateway : Migration
     {
-       /// <summary>
-       /// Define as alterações aplicadas quando a migration é executada.
-       /// </summary>
+        private static readonly string[] columns = new[] { "OwnerUserId", "Platform" };
+
+        /// <summary>
+        /// Define as alterações aplicadas quando a migration é executada.
+        /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -92,7 +94,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_GatewayChannels_OwnerUserId_Platform",
                 table: "GatewayChannels",
-                columns: new[] { "OwnerUserId", "Platform" });
+                columns: columns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_GatewayDeliveries_ChannelId_CreatedAt",

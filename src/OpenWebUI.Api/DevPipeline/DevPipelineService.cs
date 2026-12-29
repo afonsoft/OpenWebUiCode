@@ -782,6 +782,7 @@ public sealed class DevPipelineService(
     private const string ResultTrailer =
         "\nTermine com <pipeline_result>{\"files\":[\"paths\"],"
             + "\"summary\":\"resumo\"}</pipeline_result>.";
+    private static readonly string[] second = new[] { "validate", "commit" };
 
     /// <summary>Aponta o board de coordenação da pipeline
     /// (<c>builtin:pipeline_board</c>) para workers irmãos — cegos uns
@@ -2053,7 +2054,7 @@ public sealed class DevPipelineService(
     {
         var icon = state.Status == "done" ? "✅" : "❌";
         var phases = string.Join(" → ", state.Runs.Keys.Concat(
-            state.Status == "done" ? new[] { "validate", "commit" } : Array.Empty<string>()));
+            state.Status == "done" ? second : Array.Empty<string>()));
         var commit = state.CommitSha is { } sha
             ? $"commit {sha}"
             : state.Status == "done" ? "commit skipped (nada a commitar)" : "sem commit";

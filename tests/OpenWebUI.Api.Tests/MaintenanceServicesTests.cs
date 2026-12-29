@@ -27,6 +27,7 @@ public class MaintenanceServicesTests
     private string _dbPath = null!;
     private ServiceProvider _provider = null!;
     private OllamaStubHandler _handler = null!;
+    private static readonly string[] expected = new[] { "auto:recente" };
 
     [SetUp]
     public void SetUp()
@@ -490,7 +491,7 @@ public class MaintenanceServicesTests
         await using var db = NewDb();
         var titles = await db.AgentMemories
             .Where(m => m.UserId == "u1").Select(m => m.Title).ToListAsync();
-        Assert.That(titles, Is.EqualTo(new[] { "auto:recente" }));
+        Assert.That(titles, Is.EqualTo(expected));
     }
 
     [Test]
@@ -798,6 +799,7 @@ public class MaintenanceServicesTests
 
         /// <summary>Quando true, /api/chat responde 500 (provider transitório).</summary>
         public bool FailChat;
+        private static readonly string[] value = new[] { "README.md", "../secret.md" };
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -837,7 +839,7 @@ public class MaintenanceServicesTests
                         summary = "Arquitetura inferida dos artefatos",
                         content = "Camadas principais descritas no README.",
                         rationale = "Orientação inicial do agente",
-                        sources = new[] { "README.md", "../secret.md" },
+                        sources = value,
                     },
                 });
                 return System.Text.Json.JsonSerializer.Serialize(new

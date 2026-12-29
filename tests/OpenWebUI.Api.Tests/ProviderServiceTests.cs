@@ -269,7 +269,7 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(models.Select(m => m.Id), Is.EqualTo(new[] { "m1", "m2" }));
+            Assert.That(models.Select(m => m.Id), Is.EqualTo(expected));
             Assert.That(models[0].Name, Is.EqualTo("M1"));
             Assert.That(models[0].Provider, Is.EqualTo("ollama"));
             Assert.That(models[0].OwnedBy, Is.EqualTo("ollama"));
@@ -2710,6 +2710,7 @@ public class ProviderServiceTests
     private const string OverflowBody =
         "{\"error\":{\"message\":\"context_length_exceeded: this model's "
         + "maximum context length is 8192 tokens — reduce the length.\"}}";
+    private static readonly string[] expected = new[] { "m1", "m2" };
 
     [Test]
     public void RetryPolicy_Decide_ScheduleExataEClassificacao()

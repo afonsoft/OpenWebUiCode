@@ -23,6 +23,7 @@ namespace OpenWebUI.Api.Tests;
 public class ChatBranchingTests
 {
     private string _dbPath = null!;
+    private static readonly int[] expected = new[] { 0, 1, 2, 3, 4, 5 };
 
     [SetUp]
     public void SetUp()
@@ -99,7 +100,7 @@ public class ChatBranchingTests
         var path = BranchService.WalkPath(chat);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(path.Select(m => m.Position), Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5 }));
+            Assert.That(path.Select(m => m.Position), Is.EqualTo(expected));
             Assert.That(BranchService.ResolveLeaf(chat)!.Position, Is.EqualTo(5));
         }
     }

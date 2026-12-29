@@ -171,6 +171,7 @@ public class RunCoverageTests
     /// fallback de cadeia fusion/chain, SPEC-20261110). null = desligado.</summary>
     private volatile string? _chatFailModel;
     private volatile int _chatFailModelStatus = 429;
+    private static readonly string[] expected = new[] { "gpt-mock-bad", "gpt-mock-2" };
 
     private static string? TryReadModel(string body)
     {
@@ -1298,7 +1299,7 @@ public class RunCoverageTests
                 // Covers RF-004/AC-006: o provider recebe o candidato concreto
                 // de cada tentativa — nunca o ref chain nem o modelo que falhou.
                 Assert.That(_completionModels.ToArray(),
-                    Is.EqualTo(new[] { "gpt-mock-bad", "gpt-mock-2" }));
+                    Is.EqualTo(expected));
             }
 
             using var stream = await _client.GetAsync(

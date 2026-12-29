@@ -25,6 +25,7 @@ public class ServiceCoverageTests
 {
     private readonly List<IDisposable> _owned = [];
     private string _dbPath = null!;
+    private static readonly string[] stringArray = new[] { "http://ollama.local" };
 
     [SetUp]
     public void SetUp()
@@ -381,7 +382,7 @@ public class ServiceCoverageTests
     private async Task SeedConnectionsAsync() =>
         await SeedConfigAsync("connections", new
         {
-            ollamaBaseUrls = new[] { "http://ollama.local" },
+            ollamaBaseUrls = stringArray,
             ollamaApiKeys = new string[0],
             openAiBaseUrls = new[] { "http://oai.local" },
             openAiApiKeys = new[] { "key" },

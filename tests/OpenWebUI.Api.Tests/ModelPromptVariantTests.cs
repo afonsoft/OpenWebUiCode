@@ -35,6 +35,8 @@ public sealed class ModelPromptVariantTests
         Assert.That(profile, Is.Null);
     }
 
+    private static readonly string[] expected = new[] { "model-strong-tools.md" };
+
     // Covers RF-007: heurística strong tool-use para modelos capazes.
     [Test]
     public void Resolve_ModeloStrong_RetornaStrongTools()
@@ -43,7 +45,7 @@ public sealed class ModelPromptVariantTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(profile!.Id, Is.EqualTo("strong-tools"));
-            Assert.That(profile.Modules, Is.EqualTo(new[] { "model-strong-tools.md" }));
+            Assert.That(profile.Modules, Is.EqualTo(expected));
         }
     }
 

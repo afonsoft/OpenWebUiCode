@@ -10,6 +10,8 @@ namespace OpenWebUI.Api.Tests;
 /// <summary>Testes do SPEC-20261210-token-optimization.</summary>
 public class TokenOptimizationTests
 {
+    private static readonly string[] expectedFileNames = new[] { "rtk", "rtk" };
+
     [Test]
     public async Task Rewrite_RtkExit0ComStdout_UsaComandoReescrito()
     {
@@ -23,7 +25,7 @@ public class TokenOptimizationTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(rewritten, Is.EqualTo("rtk git status"));
-            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "rtk", "rtk" }));
+            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(expectedFileNames));
             Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "rewrite", "--", "git status" }));
         }
     }
@@ -145,6 +147,8 @@ public class TokenOptimizationTests
         }
     }
 
+    private static readonly string[] expectedArguments = new[] { "tools", "shrink" };
+
     [Test]
     public async Task Compress_SaidaMenor_UsaResultadoComprimido()
     {
@@ -161,7 +165,7 @@ public class TokenOptimizationTests
         {
             Assert.That(result, Is.EqualTo(compressed));
             Assert.That(runner.Calls[1].FileName, Is.EqualTo("caveman"));
-            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "tools", "shrink" }));
+            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(expectedArguments));
             Assert.That(runner.Calls[1].Stdin, Is.EqualTo(original));
         }
     }

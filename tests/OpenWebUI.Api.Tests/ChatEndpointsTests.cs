@@ -17,6 +17,7 @@ public class ChatEndpointsTests
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
+    private static readonly string[] expected = new[] { "m1", "m2", "m3" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -162,7 +163,7 @@ public class ChatEndpointsTests
             Assert.That(clone.Id, Is.Not.EqualTo(original.Id));
             Assert.That(clone.Title, Is.EqualTo("Original (Clone)"));
             Assert.That(clone.Messages, Has.Count.EqualTo(3));
-            Assert.That(clone.Messages.Select(m => m.Content), Is.EqualTo(new[] { "m1", "m2", "m3" }));
+            Assert.That(clone.Messages.Select(m => m.Content), Is.EqualTo(expected));
             Assert.That(clone.Tags, Is.EqualTo(new[] { "trabalho" }));
         }
 

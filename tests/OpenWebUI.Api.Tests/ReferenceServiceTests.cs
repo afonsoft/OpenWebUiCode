@@ -25,6 +25,7 @@ public class ReferenceServiceTests
 {
     private string _tmp = null!;
     private string _dbPath = null!;
+    private static readonly string[] expected = new[] { "b.txt", "sub/a.txt" };
 
     [SetUp]
     public void SetUp()
@@ -396,7 +397,7 @@ public class ReferenceServiceTests
 
         var resolved = await refs.ResolveAsync("u1", "lib", default);
         var tree = await ReferenceService.ListTreeAsync(resolved!, default);
-        Assert.That(tree, Is.EqualTo(new[] { "b.txt", "sub/a.txt" })
+        Assert.That(tree, Is.EqualTo(expected)
             .Or.EqualTo(new[] { "b.txt", Path.Join("sub", "a.txt") }));
     }
 

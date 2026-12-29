@@ -20,6 +20,7 @@ public class PermissionsGranularTests
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _admin = null!;
+    private static readonly string[] expected = new[] { "a.test", "b.test" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -220,7 +221,7 @@ public class PermissionsGranularTests
         var created = await _client.PostAsJsonAsync("/api/v1/groups",
             new CreateGroupRequest("dom2", null, null, ["a.test", "b.test"]));
         var group = (await created.Content.ReadFromJsonAsync<GroupResponse>())!;
-        Assert.That(group.AllowedDomains, Is.EquivalentTo(new[] { "a.test", "b.test" }));
+        Assert.That(group.AllowedDomains, Is.EquivalentTo(expected));
 
         var put = await _client.PutAsJsonAsync($"/api/v1/groups/{group.Id}",
             new UpdateGroupRequest(null, null, null, ["c.test"]));
