@@ -23,6 +23,12 @@ public sealed class DevPipelineService(
     IConfiguration cfg,
     ILogger<DevPipelineService> logger)
 {
+    private const string ImplementPhase = "implement";
+    private const string VerifyPhase = "verify";
+    private const string CommitPhase = "commit";
+    private const string IssuesVerdict = "issues";
+    private const string PipelineResultSummarySuffix = "\"summary\":\"resumo\"}</pipeline_result>.";
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>Intervalo de poll esperando o término de uma run de fase.</summary>
@@ -42,7 +48,7 @@ public sealed class DevPipelineService(
         public int MaxFixAttempts { get; init; }
         public int FixAttempts { get; set; }
         /// <summary>Fase atual: implement → test → validate → commit → report.</summary>
-        public string Phase { get; set; } = "implement";
+        public string Phase { get; set; } = ImplementPhase;
         /// <summary>Status: running | done | failed.</summary>
         public string Status { get; set; } = "running";
         public string? Error { get; set; }
@@ -232,7 +238,7 @@ public sealed class DevPipelineService(
         }
         if (!string.IsNullOrWhiteSpace(worker))
         {
-            foreach (var p in new[] { "plan", "implement", "test", "verify" })
+            foreach (var p in new[] { "plan", ImplementPhase, "test", VerifyPhase })
             {
                 state.Models[p] = worker;
             }
@@ -428,7 +434,7 @@ public sealed class DevPipelineService(
             {
                 continue;
             }
-            if (phase == "implement"
+            if (phase == ImplementPhase
                 && FanoutPlan(state) is { Fanned.Count: >= 2 } fanout
                 && await HasRepoBindingAsync(state, ct))
             {
@@ -519,7 +525,7 @@ public sealed class DevPipelineService(
             await ReportAsync(state, ct);
             return;
         }
-        state.Phase = "commit";
+        state.Phase = CommitPhase;
         await SaveAsync(null, state, ct);
         var commit = await CommitAsync(state, ct);
         state.CommitSha = commit;
@@ -552,7 +558,7 @@ public sealed class DevPipelineService(
                     + "\"files\":[\"paths\"],\"independent\":true}],"
                     + "\"summary\":\"resumo em 1 linha\"}</pipeline_result>.");
         }
-        yield return ("implement",
+        yield return (ImplementPhase,
             "[dev_pipeline — IMPLEMENTAÇÃO]\n"
                 + $"Tarefa: {state.Task}\n"
                 + (state.ExtraContext is { } xc ? $"Contexto: {xc}\n" : string.Empty)
@@ -561,7 +567,7 @@ public sealed class DevPipelineService(
                 + "ainda (fase seguinte) e NÃO faça commit — testes, "
                 + "validação e commit são orquestrados depois. Termine com "
                 + "<pipeline_result>{\"files\":[\"paths criados/alterados\"],"
-                + "\"summary\":\"resumo\"}</pipeline_result>.");
+                + PipelineResultSummarySuffix);
         yield return ("test",
             "[dev_pipeline — TESTES]\n"
                 + "A implementação anterior alterou o workdir. Escreva ou "
@@ -569,7 +575,7 @@ public sealed class DevPipelineService(
                 + "convenções do projeto. NÃO faça commit — validação e "
                 + "commit são orquestrados. Termine com "
                 + "<pipeline_result>{\"files\":[\"paths de teste\"],"
-                + "\"summary\":\"resumo\"}</pipeline_result>.");
+                + PipelineResultSummarySuffix);
     }
 
     /// <summary>Enfileira + aguarda + parseia uma fase LLM; marca failed e
@@ -641,12 +647,12 @@ public sealed class DevPipelineService(
             + "Termine com <pipeline_result>{\"verdict\":\"pass\"|\"issues\","
             + "\"issues\":[\"descrições curtas\"],\"summary\":\"resumo\"}"
             + "</pipeline_result>.";
-        if (!await RunLlmPhaseAsync(state, "verify", prompt, ct))
+        if (!await RunLlmPhaseAsync(state, VerifyPhase, prompt, ct))
         {
             return null;
         }
-        return state.PhaseResults.TryGetValue("verify", out var r)
-            && r.Verdict != "issues";
+        return state.PhaseResults.TryGetValue(VerifyPhase, out var r)
+            && r.Verdict != IssuesVerdict;
     }
 
     /// <summary>Seleção do fan-out (SPEC-20261123): itens
@@ -781,8 +787,8 @@ public sealed class DevPipelineService(
 
     private const string ResultTrailer =
         "\nTermine com <pipeline_result>{\"files\":[\"paths\"],"
-            + "\"summary\":\"resumo\"}</pipeline_result>.";
-    private static readonly string[] Second = [ "validate", "commit" ];
+            + PipelineResultSummarySuffix;
+    private static readonly string[] Second = [ "validate", CommitPhase ];
 
     /// <summary>Aponta o board de coordenação da pipeline
     /// (<c>builtin:pipeline_board</c>) para workers irmãos — cegos uns
@@ -931,7 +937,7 @@ public sealed class DevPipelineService(
         var approved = answer.StartsWith(
             "approved", StringComparison.Ordinal);
         state.PhaseResults[step.Key] = new PhaseResult(
-            null, Tail(answer, 500), approved ? "pass" : "issues",
+            null, Tail(answer, 500), approved ? "pass" : IssuesVerdict,
             null, null, null);
         if (!approved && step.Optional != true)
         {
@@ -950,7 +956,7 @@ public sealed class DevPipelineService(
         State state, WorkflowStep step, string error)
     {
         state.PhaseResults.TryAdd(step.Key, new PhaseResult(
-            null, Tail(error, 500), "issues", null, null, null));
+            null, Tail(error, 500), IssuesVerdict, null, null, null));
         return Task.FromResult(false);
     }
 
@@ -1055,7 +1061,7 @@ public sealed class DevPipelineService(
         state.ValidationOutput = outcome?.Summary;
         state.PhaseResults[step.Key] = new PhaseResult(
             null, outcome?.Summary,
-            outcome is { Passed: false } ? "issues" : "pass",
+            outcome is { Passed: false } ? IssuesVerdict : "pass",
             null, null, null);
         if (outcome is { Passed: false })
         {
@@ -1233,7 +1239,7 @@ public sealed class DevPipelineService(
         IEnumerable<PhaseResult?> results) =>
         results.Any(result => result?.Verdict is { } verdict
             && !string.Equals(verdict, "pass", StringComparison.Ordinal))
-            ? "issues"
+            ? IssuesVerdict
             : "pass";
 
     /// <summary>
@@ -1274,17 +1280,17 @@ public sealed class DevPipelineService(
             // Worker que não completou ganha retentativa em sufixo
             // -stallN — a run morta não é reusada (resume cirúrgico).
             var fresh = await EnqueuePhaseRunAsync(
-                state, "implement", prompt, ct,
+                state, ImplementPhase, prompt, ct,
                 chatId: chatId, parentRunId: PlanRunId(state));
             RecordRun(state, key, fresh);
             workers.Add((key, chatId, fresh, prompt));
         }
-        state.Phase = "implement";
+        state.Phase = ImplementPhase;
         await SaveAsync(null, state, ct);
 
         // Wait-all paralelo — stall/replace é por item (runKey).
         var results = await Task.WhenAll(workers.Select(w =>
-            WaitRunAsync(w.RunId, state, "implement", w.Prompt, ct,
+            WaitRunAsync(w.RunId, state, ImplementPhase, w.Prompt, ct,
                 w.Key, w.ChatId)));
         for (var i = 0; i < workers.Count; i++)
         {
@@ -1298,16 +1304,16 @@ public sealed class DevPipelineService(
                 return false;
             }
             await ParsePhaseResultAsync(
-                state, "implement", ct, resultKey: w.Key, chatId: w.ChatId);
+                state, ImplementPhase, ct, resultKey: w.Key, chatId: w.ChatId);
         }
-        await HarvestBoardAsync(state, "implement", ct);
+        await HarvestBoardAsync(state, ImplementPhase, ct);
 
         // Merge sequencial item a item no workdir do filho; depois os
         // itens dependentes/overflow numa run sequencial no chat filho.
         var conflicts = await MergeFanoutAsync(state, workers, ct);
         if (rest.Count > 0
             && !await RunLlmPhaseAsync(
-                state, "implement", RestPrompt(state, rest), ct,
+                state, ImplementPhase, RestPrompt(state, rest), ct,
                 runKey: "implement-rest"))
         {
             return false;
@@ -1436,7 +1442,7 @@ public sealed class DevPipelineService(
             + "paralelos e são mergeados depois. Fique no escopo, NÃO "
             + "escreva testes (fase própria após o merge) e NÃO faça "
             + "commit. Termine com <pipeline_result>{\"files\":[\"paths\"],"
-            + "\"summary\":\"resumo\"}</pipeline_result>."
+            + PipelineResultSummarySuffix
             + BoardTrailer(state);
 
     /// <summary>Prompt do implement-rest: itens dependentes/overflow no
@@ -1515,7 +1521,7 @@ public sealed class DevPipelineService(
         var previousRunId = parentRunId
             ?? (state.Runs.TryGetValue("test", out var t)
                 ? t
-                : state.Runs.TryGetValue("implement", out var i)
+                : state.Runs.TryGetValue(ImplementPhase, out var i)
                     ? i
                     : state.ParentRunId);
         var run = new ChatRun
@@ -1816,7 +1822,7 @@ public sealed class DevPipelineService(
         using var scope = scopes.CreateScope();
         var worktrees = scope.ServiceProvider.GetRequiredService<WorktreeService>();
         var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
-        return state.Runs.TryGetValue("implement", out var implRun)
+        return state.Runs.TryGetValue(ImplementPhase, out var implRun)
                 && worktrees.ResolveIsolated(state.UserId, implRun) is { } iso
             ? iso
             : await repos.ResolveWorkdirAsync(state.UserId, state.ChildChatId, ct);

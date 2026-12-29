@@ -383,6 +383,20 @@ public class DevPipelineUnitTests
     }
 
     [Test]
+    public void LlmPhases_ImplementETest_TerminamComPipelineResultCompleto()
+    {
+        var prompts = DevPipelineService.LlmPhases(NewState(enablePlan: false))
+            .Select(p => p.Prompt).ToList();
+
+        Assert.That(prompts, Has.Count.EqualTo(2));
+        foreach (var prompt in prompts)
+        {
+            Assert.That(prompt, Does.Contain(
+                "\"summary\":\"resumo\"}</pipeline_result>."));
+        }
+    }
+
+    [Test]
     public void ParsePhaseResult_BlocoValido_ExtraiCampos()
     {
         var text = "trabalho feito.\n<pipeline_result>"
