@@ -122,6 +122,12 @@ public class DebugSessionBuiltinToolTests
 
         var stop = await tool.ExecuteAsync(Args("""{"action":"stop"}"""), Ctx(), default);
         Assert.That(Meta(stop).GetProperty("state").GetString(), Is.EqualTo("terminated"));
+        var repeatedStop = await tool.ExecuteAsync(Args("""{"action":"stop"}"""), Ctx(), default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(repeatedStop.Refused, Is.False);
+            Assert.That(Meta(repeatedStop).GetProperty("state").GetString(), Is.EqualTo("terminated"));
+        }
         var afterStop = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
         using (Assert.EnterMultipleScope())
         {
