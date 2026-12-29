@@ -18,7 +18,7 @@ public class AttachmentContentTests
     [SetUp]
     public void SetUp()
     {
-        _dir = Path.Combine(Path.GetTempPath(), $"att-{Guid.NewGuid():N}");
+        _dir = Path.Join(Path.GetTempPath(), $"att-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_dir);
     }
 
@@ -33,7 +33,7 @@ public class AttachmentContentTests
 
     private FileEntry Seed(string name, byte[] bytes, string mime = "text/plain")
     {
-        var path = Path.Combine(_dir, name);
+        var path = Path.Join(_dir, name);
         File.WriteAllBytes(path, bytes);
         return new FileEntry
         {

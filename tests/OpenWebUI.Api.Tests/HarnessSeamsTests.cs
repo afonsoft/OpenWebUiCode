@@ -993,16 +993,16 @@ public class HarnessSeamsTests
     [Test]
     public void DeleteChat_Limpa_Checkpoints_Do_Workdir()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"owui-ck-{Guid.NewGuid():N}");
-        var workdir = Path.Combine(root, "workspaces", "u1", "wt", "repo", "chat1");
+        var root = Path.Join(Path.GetTempPath(), $"owui-ck-{Guid.NewGuid():N}");
+        var workdir = Path.Join(root, "workspaces", "u1", "wt", "repo", "chat1");
         Directory.CreateDirectory(workdir);
-        var dataRoot = Path.Combine(DataPaths.Root(root), "checkpoints");
+        var dataRoot = Path.Join(DataPaths.Root(root), "checkpoints");
         var hash = HashPath(workdir);
-        var repoDir = Path.Combine(dataRoot, "repo", hash);
-        var filesDir = Path.Combine(dataRoot, "files", hash);
-        Directory.CreateDirectory(Path.Combine(repoDir, "objects"));
+        var repoDir = Path.Join(dataRoot, "repo", hash);
+        var filesDir = Path.Join(dataRoot, "files", hash);
+        Directory.CreateDirectory(Path.Join(repoDir, "objects"));
         Directory.CreateDirectory(filesDir);
-        File.WriteAllText(Path.Combine(filesDir, "manifest.json"), "{}");
+        File.WriteAllText(Path.Join(filesDir, "manifest.json"), "{}");
 
         var svc = new OpenWebUI.Infrastructure.Services.CheckpointService(
             new StubEnv(root), new ConfigurationBuilder().Build(),
@@ -1022,11 +1022,11 @@ public class HarnessSeamsTests
     [Test]
     public async Task DeleteChat_Remove_Worktree_Isolado_Da_Run()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"owui-wt-{Guid.NewGuid():N}");
-        var runDir = Path.Combine(
+        var root = Path.Join(Path.GetTempPath(), $"owui-wt-{Guid.NewGuid():N}");
+        var runDir = Path.Join(
             DataPaths.Root(root), "worktrees", "u1", "run1");
         Directory.CreateDirectory(runDir);
-        File.WriteAllText(Path.Combine(runDir, "f.txt"), "x");
+        File.WriteAllText(Path.Join(runDir, "f.txt"), "x");
 
         var services = new ServiceCollection().BuildServiceProvider();
         var svc = new OpenWebUI.Infrastructure.Services.WorktreeService(
@@ -1037,7 +1037,7 @@ public class HarnessSeamsTests
                 .Instance);
 
         var removed = await svc.DeleteForRunAsync(
-            "u1", "run1", Path.Combine(root, "inexistente"),
+            "u1", "run1", Path.Join(root, "inexistente"),
             CancellationToken.None);
         using (Assert.EnterMultipleScope())
         {

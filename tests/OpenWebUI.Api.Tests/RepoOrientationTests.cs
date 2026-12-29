@@ -19,22 +19,22 @@ public class RepoOrientationTests
     [SetUp]
     public void SetUp()
     {
-        _workspace = Path.Combine(Path.GetTempPath(), "repo-orientation-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(_workspace, "src"));
-        File.WriteAllText(Path.Combine(_workspace, "src", "Program.cs"), """
+        _workspace = Path.Join(Path.GetTempPath(), "repo-orientation-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Join(_workspace, "src"));
+        File.WriteAllText(Path.Join(_workspace, "src", "Program.cs"), """
             public class Program
             {
                 public static void Main() { }
             }
             """);
-        File.WriteAllText(Path.Combine(_workspace, "src", "RepoService.cs"), """
+        File.WriteAllText(Path.Join(_workspace, "src", "RepoService.cs"), """
             public sealed class RepoService
             {
                 public string LoadMap() => "ok";
             }
             """);
-        File.WriteAllText(Path.Combine(_workspace, "README.md"), "# Demo\n");
-        File.WriteAllText(Path.Combine(_workspace, ".env"), "TOKEN=secret\n");
+        File.WriteAllText(Path.Join(_workspace, "README.md"), "# Demo\n");
+        File.WriteAllText(Path.Join(_workspace, ".env"), "TOKEN=secret\n");
     }
 
     [TearDown]
@@ -83,15 +83,15 @@ public class RepoOrientationTests
     {
         // Checkout é conteúdo potencialmente hostil: symlink de arquivo ou de
         // diretório não pode transformar o repo map em leitura arbitrária.
-        var outside = Path.Combine(Path.GetTempPath(), $"owui-orient-out-{Guid.NewGuid():N}");
+        var outside = Path.Join(Path.GetTempPath(), $"owui-orient-out-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outside);
-        File.WriteAllText(Path.Combine(outside, "OutsideSecret.cs"),
+        File.WriteAllText(Path.Join(outside, "OutsideSecret.cs"),
             "public class OutsideSecret { }\n");
         File.CreateSymbolicLink(
-            Path.Combine(_workspace, "src", "linked-secret.cs"),
-            Path.Combine(outside, "OutsideSecret.cs"));
+            Path.Join(_workspace, "src", "linked-secret.cs"),
+            Path.Join(outside, "OutsideSecret.cs"));
         Directory.CreateSymbolicLink(
-            Path.Combine(_workspace, "linked-dir"), outside);
+            Path.Join(_workspace, "linked-dir"), outside);
         try
         {
             var snapshot = new RepoOrientationService().GetSnapshot(_workspace);
@@ -114,10 +114,10 @@ public class RepoOrientationTests
     {
         // Mesmo que o diretório raiz do checkout seja substituído por symlink,
         // o repo map automático não pode virar leitura arbitrária do host.
-        var outside = Path.Combine(Path.GetTempPath(), $"owui-orient-root-{Guid.NewGuid():N}");
-        var link = Path.Combine(Path.GetTempPath(), $"owui-orient-root-link-{Guid.NewGuid():N}");
+        var outside = Path.Join(Path.GetTempPath(), $"owui-orient-root-{Guid.NewGuid():N}");
+        var link = Path.Join(Path.GetTempPath(), $"owui-orient-root-link-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outside);
-        File.WriteAllText(Path.Combine(outside, "OutsideRootSecret.cs"),
+        File.WriteAllText(Path.Join(outside, "OutsideRootSecret.cs"),
             "public class OutsideRootSecret { }\n");
         Directory.CreateSymbolicLink(link, outside);
         try
@@ -155,7 +155,7 @@ public class RepoOrientationTests
         var service = new RepoOrientationService();
         var first = service.GetSnapshot(_workspace);
         Thread.Sleep(20);
-        File.WriteAllText(Path.Combine(_workspace, "src", "NewService.cs"), """
+        File.WriteAllText(Path.Join(_workspace, "src", "NewService.cs"), """
             public class NewService
             {
                 public int Run() => 1;
@@ -177,11 +177,11 @@ public class RepoOrientationTests
     [Test]
     public void Varredura_IgnoraDiretoriosPesadosAntesDoCap()
     {
-        var heavy = Path.Combine(_workspace, "node_modules", "junk");
+        var heavy = Path.Join(_workspace, "node_modules", "junk");
         Directory.CreateDirectory(heavy);
         for (var i = 0; i < 520; i++)
         {
-            File.WriteAllText(Path.Combine(heavy, $"m{i}.js"), "export function x() {}\n");
+            File.WriteAllText(Path.Join(heavy, $"m{i}.js"), "export function x() {}\n");
         }
 
         var snapshot = new RepoOrientationService().GetSnapshot(_workspace);

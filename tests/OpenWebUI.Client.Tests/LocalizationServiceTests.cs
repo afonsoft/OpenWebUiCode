@@ -41,10 +41,10 @@ public class LocalizationServiceTests
     [Test]
     public void RecursoToolOutputSummary_UsaPlaceholdersDuplosNosLocales()
     {
-        var root = Path.GetFullPath(Path.Combine(
+        var root = Path.GetFullPath(Path.Join(
             AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         foreach (var file in Directory.GetFiles(
-            Path.Combine(root, "src/OpenWebUI.Client/wwwroot/i18n"), "*.json")
+            Path.Join(root, "src/OpenWebUI.Client/wwwroot/i18n"), "*.json")
             .Where(f => Path.GetFileName(f) != "locales.json"))
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(file));

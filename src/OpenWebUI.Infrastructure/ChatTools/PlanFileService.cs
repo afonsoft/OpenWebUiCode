@@ -38,10 +38,10 @@ public static partial class PlanFileService
     {
         if (!string.IsNullOrWhiteSpace(workspacePath))
         {
-            return Path.Combine(workspacePath, DirName);
+            return Path.Join(workspacePath, DirName);
         }
         var home = HomeResolver() ?? ".";
-        return Path.Combine(home, ".openwebui", DirName);
+        return Path.Join(home, ".openwebui", DirName);
     }
 
     /// <summary>Registra o path relativo do último plano da run.</summary>
@@ -80,7 +80,7 @@ public static partial class PlanFileService
             fileName = $"{DateTime.UtcNow:yyyy-MM-dd}-{slug}.md";
             // Sufixo para planos distintos com o mesmo slug na mesma data.
             var i = 2;
-            while (File.Exists(Path.Combine(dir, fileName)))
+            while (File.Exists(Path.Join(dir, fileName)))
             {
                 fileName = $"{DateTime.UtcNow:yyyy-MM-dd}-{slug}-{i}.md";
                 i++;
@@ -88,7 +88,7 @@ public static partial class PlanFileService
             SessionFile[sessionKey] = fileName;
         }
 
-        var full = Path.GetFullPath(Path.Combine(dir, fileName));
+        var full = Path.GetFullPath(Path.Join(dir, fileName));
         // Guard anti-traversal: o nome é gerado internamente, mas o jail é
         // reconfirmado antes de escrever.
         if (!full.StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar,

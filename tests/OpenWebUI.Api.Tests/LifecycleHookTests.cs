@@ -23,8 +23,8 @@ public class LifecycleHookTests
     [SetUp]
     public void SetUp()
     {
-        _dir = Path.Combine(Path.GetTempPath(), $"hk-{Guid.NewGuid():N}");
-        _home = Path.Combine(Path.GetTempPath(), $"hkhome-{Guid.NewGuid():N}");
+        _dir = Path.Join(Path.GetTempPath(), $"hk-{Guid.NewGuid():N}");
+        _home = Path.Join(Path.GetTempPath(), $"hkhome-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_dir);
         Directory.CreateDirectory(_home);
     }
@@ -52,9 +52,9 @@ public class LifecycleHookTests
     [Test]
     public void Loader_NativoJson_ParseHooksComMatcher()
     {
-        var dir = Path.Combine(_dir, ".openwebui");
+        var dir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "hooks.json"), """
+        File.WriteAllText(Path.Join(dir, "hooks.json"), """
             {"hooks": {"PreToolUse": [
               {"matcher": "shell_exec", "hooks": [
                 {"type": "command", "command": "./guard.sh", "timeout": 10}]}]}}
@@ -73,9 +73,9 @@ public class LifecycleHookTests
     [Test]
     public void Loader_DevinHooksV1_Compat()
     {
-        var dir = Path.Combine(_dir, ".devin");
+        var dir = Path.Join(_dir, ".devin");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "hooks.v1.json"), """
+        File.WriteAllText(Path.Join(dir, "hooks.v1.json"), """
             {"hooks": {"UserPromptSubmit": [
               {"hooks": [{"type": "prompt", "prompt": "check"}]}]}}
             """);
@@ -91,9 +91,9 @@ public class LifecycleHookTests
     [Test]
     public void Loader_ClaudeSettingsKey_Compat()
     {
-        var dir = Path.Combine(_dir, ".claude");
+        var dir = Path.Join(_dir, ".claude");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "settings.json"), """
+        File.WriteAllText(Path.Join(dir, "settings.json"), """
             {"model": "x", "hooks": {"Stop": [
               {"hooks": [{"type": "command", "command": "./stop.sh"}]}]}}
             """);
@@ -105,9 +105,9 @@ public class LifecycleHookTests
     [Test]
     public void Loader_RegexInvalido_DesabilitaHook()
     {
-        var dir = Path.Combine(_dir, ".openwebui");
+        var dir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "hooks.json"), """
+        File.WriteAllText(Path.Join(dir, "hooks.json"), """
             {"hooks": {"PreToolUse": [{"matcher": "[", "hooks":
               [{"type": "command", "command": "x"}]}]}}
             """);
@@ -117,13 +117,13 @@ public class LifecycleHookTests
     [Test]
     public void Loader_RepoAntesDoUsuario()
     {
-        var repoDir = Path.Combine(_dir, ".openwebui");
+        var repoDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(repoDir);
-        File.WriteAllText(Path.Combine(repoDir, "hooks.json"),
+        File.WriteAllText(Path.Join(repoDir, "hooks.json"),
             """{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "repo"}]}]}}""");
-        var userDir = Path.Combine(_home, ".config", "openwebui");
+        var userDir = Path.Join(_home, ".config", "openwebui");
         Directory.CreateDirectory(userDir);
-        File.WriteAllText(Path.Combine(userDir, "hooks.json"),
+        File.WriteAllText(Path.Join(userDir, "hooks.json"),
             """{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "user"}]}]}}""");
         var hooks = HookConfigLoader.Load(_dir, home: _home);
         using (Assert.EnterMultipleScope())
@@ -256,9 +256,9 @@ public class LifecycleHookTests
     [Test]
     public async Task Service_PrimeiroBlockVence()
     {
-        var dir = Path.Combine(_dir, ".openwebui");
+        var dir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "hooks.json"), """
+        File.WriteAllText(Path.Join(dir, "hooks.json"), """
             {"hooks": {"PreToolUse": [
               {"hooks": [{"type": "command", "command": "echo '{\"decision\":\"approve\"}'"}]},
               {"hooks": [{"type": "command", "command": "echo b>&2; exit 2"}]}]}}

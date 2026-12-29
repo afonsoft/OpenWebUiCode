@@ -355,7 +355,7 @@ public class ReferenceService(
         var pathValue = pathEnv ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         foreach (var dir in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
-            var candidate = Path.Combine(dir, exeName);
+            var candidate = Path.Join(dir, exeName);
             if (File.Exists(candidate))
             {
                 return candidate;
