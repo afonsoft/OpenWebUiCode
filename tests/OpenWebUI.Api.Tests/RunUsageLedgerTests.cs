@@ -65,12 +65,12 @@ public class RunUsageLedgerTests
 
         var row = await db.RunUsageRecords.SingleAsync(
             r => r.RunId == "run-2");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(row.PromptTokens, Is.Zero);
             Assert.That(row.CompletionTokens, Is.Zero);
             Assert.That(row.CostUsd, Is.Null);
-        });
+        }
     }
 
     // Covers RF-002: agregação do mês UTC ignora linhas fora da janela.
@@ -99,13 +99,13 @@ public class RunUsageLedgerTests
         var totals = await Ledger(db).MonthTotalsAsync(
             "u", now, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(totals.PromptTokens, Is.EqualTo(100));
             Assert.That(totals.CompletionTokens, Is.EqualTo(50));
             Assert.That(totals.CostUsd, Is.EqualTo(0.5).Within(1e-9));
             Assert.That(totals.Runs, Is.EqualTo(1));
-        });
+        }
     }
 
     // Covers RF-003: custo dos descendentes conta na cadeia do pai
@@ -204,13 +204,13 @@ public class RunUsageLedgerTests
         var top = await Ledger(db).TopChatsAsync(
             0, 100, 10, null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(top[0].ChatId, Is.EqualTo("dear"));
             Assert.That(top[0].CostUsd, Is.EqualTo(5).Within(1e-9));
             Assert.That(top[1].ChatId, Is.EqualTo("cheap"));
             Assert.That(top[1].CostUsd, Is.EqualTo(0.3).Within(1e-9));
-        });
+        }
     }
 
     // Covers SPEC-20261102 RF-004: top chats carrega tokens totais além
@@ -268,7 +268,7 @@ public class RunUsageLedgerTests
             day1 - 1, day2 + 86400, null, CancellationToken.None);
 
         Assert.That(series, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(series[0].Day, Is.EqualTo("2026-10-20"));
             Assert.That(series[0].PromptTokens, Is.EqualTo(300));
@@ -277,7 +277,7 @@ public class RunUsageLedgerTests
             Assert.That(series[0].CostUsd, Is.EqualTo(0.3).Within(1e-9));
             Assert.That(series[1].Day, Is.EqualTo("2026-10-21"));
             Assert.That(series[1].PromptTokens, Is.EqualTo(300));
-        });
+        }
     }
 
     // Covers SPEC-20261102 RF-002: agregado por modelo ordena por tokens
@@ -310,7 +310,7 @@ public class RunUsageLedgerTests
             0, 100, 20, null, CancellationToken.None);
 
         Assert.That(models, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models[0].ModelId, Is.EqualTo("gpt-4o"));
             Assert.That(models[0].Runs, Is.EqualTo(2));
@@ -318,7 +318,7 @@ public class RunUsageLedgerTests
             Assert.That(models[0].CostUsd, Is.EqualTo(0.5).Within(1e-9));
             Assert.That(models[1].ModelId, Is.EqualTo("unknown"));
             Assert.That(models[1].CostUsd, Is.EqualTo(0).Within(1e-9));
-        });
+        }
     }
 
     // Covers SPEC-20261102 RF-003: agregado por usuário expõe split
@@ -352,7 +352,7 @@ public class RunUsageLedgerTests
             0, 100, null, CancellationToken.None);
 
         Assert.That(users, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(users[0].UserId, Is.EqualTo("u1"));
             Assert.That(users[0].PromptTokens, Is.EqualTo(180));
@@ -361,6 +361,6 @@ public class RunUsageLedgerTests
             Assert.That(users[0].Tokens, Is.EqualTo(260));
             Assert.That(users[0].Runs, Is.EqualTo(2));
             Assert.That(users[0].CostUsd, Is.EqualTo(0.3).Within(1e-9));
-        });
+        }
     }
 }

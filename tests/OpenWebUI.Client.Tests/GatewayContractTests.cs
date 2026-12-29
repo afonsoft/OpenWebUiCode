@@ -28,14 +28,14 @@ public class GatewayContractTests
         var response = JsonSerializer.Deserialize<GatewayChannelResponse>(
             responseJson, CamelCase);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(create.SigningSecret, Is.EqualTo("signing-test"));
             Assert.That(update.SigningSecret, Is.EqualTo("signing-new"));
             Assert.That(createJson, Does.Contain("\"signingSecret\":\"signing-test\""));
             Assert.That(updateJson, Does.Contain("\"signingSecret\":\"signing-new\""));
             Assert.That(response?.VerificationSecretRef, Is.EqualTo("GATEWAY_SIGN_X"));
-        });
+        }
     }
 
     [Test]
@@ -53,7 +53,7 @@ public class GatewayContractTests
         var createJson = JsonSerializer.Serialize(create, CamelCase);
         var updateJson = JsonSerializer.Serialize(update, CamelCase);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(create.TeamsAppId, Is.EqualTo("11111111-1111-1111-1111-111111111111"));
             Assert.That(create.TeamsTenantId, Is.EqualTo("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
@@ -66,6 +66,6 @@ public class GatewayContractTests
             Assert.That(createJson, Does.Contain("teamsClientSecret").And.Contains("client-secret-test"));
             Assert.That(updateJson, Does.Contain("teamsTenantId").And.Contains("botframework.com"));
             Assert.That(updateJson, Does.Contain("teamsClientSecret").And.Contains("client-secret-new"));
-        });
+        }
     }
 }

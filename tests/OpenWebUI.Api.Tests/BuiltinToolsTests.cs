@@ -106,7 +106,7 @@ public class BuiltinToolsTests
     public void Classifier_ComandosSeguros_SaoPermitidos()
     {
         var ws = _workspace;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("ls -la", ws).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
@@ -114,7 +114,7 @@ public class BuiltinToolsTests
                 Is.EqualTo(CommandRiskLevel.Safe));
             Assert.That(CommandRiskClassifier.Classify("cat file.txt", ws).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
-        });
+        }
     }
 
     [Test]
@@ -124,7 +124,7 @@ public class BuiltinToolsTests
         // CCR/recall instruídas pelos formatos comprimidos são somente leitura
         // e não devem exigir aprovação extra no preset auto; outros subcomandos
         // seguem fail-closed.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("caveman retrieve ccr_123", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
@@ -147,7 +147,7 @@ public class BuiltinToolsTests
             Assert.That(CommandRiskClassifier.Classify("LD_PRELOAD=./evil.so caveman retrieve ccr_123", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Dangerous),
                 "override de loader pode injetar código mesmo quando o binário resolvido é o confiável");
-        });
+        }
     }
 
     [Test]
@@ -162,7 +162,7 @@ public class BuiltinToolsTests
     public void Classifier_PerigososESandboxEscape_SaoNegados()
     {
         var ws = _workspace;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("rm -rf /", ws).Allowed, Is.False);
             Assert.That(CommandRiskClassifier.Classify("sudo apt install x", ws).Allowed, Is.True);
@@ -172,19 +172,19 @@ public class BuiltinToolsTests
             Assert.That(CommandRiskClassifier.Classify("ls -la; rm -rf /etc", ws).Allowed, Is.True);
             Assert.That(CommandRiskClassifier.Classify("binario_desconhecido_xyz", ws).Allowed, Is.True);
             Assert.That(CommandRiskClassifier.Classify("", ws).Allowed, Is.False);
-        });
+        }
     }
 
     [Test]
     public void Classifier_GitPushEDotnetPublish_SaoNegados()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("git push origin main", _workspace).Allowed,
                 Is.True);
             Assert.That(CommandRiskClassifier.Classify("dotnet tool update x --global", _workspace)
                 .Allowed, Is.True);
-        });
+        }
     }
 
     // ---------------- SecretScrubber ----------------
@@ -195,13 +195,13 @@ public class BuiltinToolsTests
         var entrada = "ghp_abcdefghijklmnopqrstuvwxyz0123456789 e sk-ant-api03-abcdefghijklmno " +
                       "AKIAIOSFODNN7EXAMPLE Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc.def";
         var saida = SecretScrubber.Scrub(entrada);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(saida, Does.Contain(SecretScrubber.Redacted));
             Assert.That(saida, Does.Not.Contain("ghp_"));
             Assert.That(saida, Does.Not.Contain("AKIAIOSFODNN7EXAMPLE"));
             Assert.That(saida, Does.Not.Contain("eyJhbGciOiJIUzI1NiJ9"));
-        });
+        }
     }
 
     [Test]
@@ -218,12 +218,12 @@ public class BuiltinToolsTests
     {
         var ok = await ChatProcessRunner.RunAsync(
             "echo hello && echo err >&2 && exit 3", _workspace, TimeSpan.FromSeconds(10), ct: default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok.ExitCode, Is.EqualTo(3));
             Assert.That(ok.Output, Does.Contain("hello").And.Contain("err"));
             Assert.That(ok.TimedOut, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -235,11 +235,11 @@ public class BuiltinToolsTests
 
         var grande = await ChatProcessRunner.RunAsync(
             "seq 1 100000", _workspace, TimeSpan.FromSeconds(15), new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(grande.Truncated, Is.True);
             Assert.That(grande.Output.Length, Is.LessThanOrEqualTo(1000));
-        });
+        }
     }
 
     [Test]
@@ -254,14 +254,14 @@ public class BuiltinToolsTests
             _workspace, TimeSpan.FromSeconds(15),
             new ChatProcessRunner.RunOptions(MaxOutputChars: 1000));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(grande.Truncated, Is.True);
             Assert.That(grande.Output, Has.Length.EqualTo(1000));
             Assert.That(grande.OriginalOutputChars, Is.EqualTo(1500));
             Assert.That(exato.Truncated, Is.False);
             Assert.That(exato.OriginalOutputChars, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -304,11 +304,11 @@ public class BuiltinToolsTests
         var o = await ChatProcessRunner.RunAsync(
             "echo ghp_abcdefghijklmnopqrstuvwxyz0123456789", _workspace,
             TimeSpan.FromSeconds(10), ct: default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(o.Output, Does.Contain(SecretScrubber.Redacted));
             Assert.That(o.Output, Does.Not.Contain("ghp_abcdefghijklmnopqrstuvwxyz"));
-        });
+        }
     }
 
     // ---------------- BuiltinToolRegistry ----------------
@@ -322,14 +322,14 @@ public class BuiltinToolsTests
 
         var dbIds = new List<string>();
         var resolved = registry.ResolveIds(["db-tool-1", "builtin:fetch_url"], dbIds);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resolved, Has.Count.EqualTo(1));
             Assert.That(resolved[0].Id, Is.EqualTo("builtin:fetch_url"));
             Assert.That(resolved[0].Url, Is.EqualTo("builtin://fetch_url"));
             Assert.That(resolved[0].SpecJson, Does.Contain("fetch_url"));
             Assert.That(dbIds, Is.EqualTo(new List<string> { "db-tool-1" }));
-        });
+        }
 
         var outcome = await registry.ExecuteAsync(
             resolved[0], "{\"url\":\"http://127.0.0.1:1/x\"}", Ctx(), default);
@@ -366,7 +366,7 @@ public class BuiltinToolsTests
         // derrubar a run com InvalidOperationException.
         var unwrapped = BuiltinToolRegistry.NormalizeArgs(
             "\"{\\\"action\\\":\\\"list\\\"}\"");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(unwrapped.ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(unwrapped.GetProperty("action").GetString(), Is.EqualTo("list"));
@@ -376,7 +376,7 @@ public class BuiltinToolsTests
                 Is.EqualTo(JsonValueKind.Object));
             Assert.That(BuiltinToolRegistry.NormalizeArgs("{}").ValueKind,
                 Is.EqualTo(JsonValueKind.Object));
-        });
+        }
     }
 
     [Test]
@@ -391,11 +391,11 @@ public class BuiltinToolsTests
         // propagam InvalidOperationException que falharia a run inteira.
         var plain = await registry.ExecuteAsync(tool, "\"abc\"", Ctx(), default);
         var array = await registry.ExecuteAsync(tool, "[1,2]", Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plain!.Text, Does.Contain("esperado objeto JSON"));
             Assert.That(array!.Text, Does.Contain("esperado objeto JSON"));
-        });
+        }
     }
 
     // ---------------- FetchUrl (SSRF) ----------------
@@ -432,13 +432,13 @@ public class BuiltinToolsTests
         var tool = new ShellExecBuiltinTool(NewJobService());
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"rm -rf /\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.True);
             Assert.That(r.ErrorCode, Is.EqualTo("shell_command_denied"));
             Assert.That(r.RefuseReason, Is.Not.Null.And.Not.Empty);
             Assert.That(r.Text, Does.Contain("negado"));
-        });
+        }
     }
 
     [Test]
@@ -447,14 +447,14 @@ public class BuiltinToolsTests
         var tool = new ShellExecBuiltinTool(NewJobService());
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"tool-inexistente-xyz --versao\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Permissão total: binário desconhecido executa e falha com
             // 127 — o resultado instrui sugerir instalação + ask_user.
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("não está instalada")
                 .And.Contain("ask_user"));
-        });
+        }
     }
 
     [Test]
@@ -463,11 +463,11 @@ public class BuiltinToolsTests
         var tool = new ShellExecBuiltinTool(NewJobService());
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"echo oi-do-shell\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("oi-do-shell").And.Contain("exit 0"));
-        });
+        }
     }
 
     [Test]
@@ -482,7 +482,7 @@ public class BuiltinToolsTests
             Args(JsonSerializer.Serialize(new { command, persistent = false })),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             foreach (var result in new[] { persistente, oneShot })
             {
@@ -491,7 +491,7 @@ public class BuiltinToolsTests
                 Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
                 Assert.That(meta.TryGetProperty("outputHandle", out _), Is.False);
             }
-        });
+        }
     }
 
     [Test]
@@ -506,12 +506,12 @@ public class BuiltinToolsTests
             Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
         var meta = ResultMetadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
             Assert.That(meta.TryGetProperty("outputHandle", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -528,13 +528,13 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"printf original\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("rtk-optimized"));
             Assert.That(r.Text, Does.Not.Contain("original"));
             Assert.That(runner.Calls[1].Arguments,
                 Is.EqualTo(new[] { "rewrite", "--", "printf original" }));
-        });
+        }
     }
 
     [Test]
@@ -554,12 +554,12 @@ public class BuiltinToolsTests
             Args("{\"command\":\"i=0; while [ $i -lt 90 ]; do echo 'linha foreground repetida com padding padding padding'; i=$((i+1)); done\"}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("compressed-output"));
             Assert.That(r.Text, Does.Not.Contain("linha foreground repetida"));
             Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "caveman", "caveman" }));
-        });
+        }
     }
 
     [Test]
@@ -580,12 +580,12 @@ public class BuiltinToolsTests
             Args("{\"command\":\"caveman retrieve ccr_missing 2>/dev/null; i=0; while [ $i -lt 90 ]; do echo 'linha recuperada repetida com padding padding padding'; i=$((i+1)); done\"}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("linha recuperada repetida"));
             Assert.That(r.Text, Does.Not.Contain("compressed-output"));
             Assert.That(runner.Calls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -605,12 +605,12 @@ public class BuiltinToolsTests
             Args("{\"command\":\"rtk recall missing 2>/dev/null; i=0; while [ $i -lt 90 ]; do echo 'linha recall repetida com padding padding padding'; i=$((i+1)); done\"}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("linha recall repetida"));
             Assert.That(r.Text, Does.Not.Contain("compressed-output"));
             Assert.That(runner.Calls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -682,11 +682,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"printf '<%s>' $RESETAVEL\",\"reset\":true}"), Ctx(), default);
         var meta = JsonDocument.Parse(JsonSerializer.Serialize(r.Result!)).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("<>").And.Not.Contain("cheio"));
             Assert.That(meta.GetProperty("shellReset").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -703,7 +703,7 @@ public class BuiltinToolsTests
         var meta2 = JsonSerializer.SerializeToElement(second.Result!);
         var sessionId = meta1.GetProperty("sessionId").GetString();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta1.GetProperty("shellMode").GetString(), Is.EqualTo("persistent"));
             Assert.That(sessionId, Does.Match("^sh-[0-9a-f]{16}$"));
@@ -716,7 +716,7 @@ public class BuiltinToolsTests
                 Is.Not.EqualTo(meta1.GetProperty("chunkId").GetString()));
             Assert.That(meta1.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
             Assert.That(meta2.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
-        });
+        }
     }
 
     [Test]
@@ -732,13 +732,13 @@ public class BuiltinToolsTests
         var metaAlpha = JsonSerializer.SerializeToElement(alpha.Result!);
         var metaBeta = JsonSerializer.SerializeToElement(beta.Result!);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metaAlpha.GetProperty("sessionId").GetString(),
                 Is.Not.EqualTo(metaBeta.GetProperty("sessionId").GetString()));
             Assert.That(metaAlpha.GetProperty("sessionId").GetString(), Does.Not.Contain(_workspace));
             Assert.That(metaBeta.GetProperty("sessionId").GetString(), Does.Not.Contain(_workspace));
-        });
+        }
     }
 
     [Test]
@@ -750,14 +750,14 @@ public class BuiltinToolsTests
             Args("{\"command\":\"echo one\",\"persistent\":false}"), Ctx(), default);
         var meta = JsonSerializer.SerializeToElement(result.Result!);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("shellMode").GetString(), Is.EqualTo("one-shot"));
             Assert.That(meta.GetProperty("shellWallTimeMs").GetInt64(), Is.GreaterThanOrEqualTo(0));
             Assert.That(meta.TryGetProperty("sessionId", out _), Is.False);
             Assert.That(meta.TryGetProperty("chunkId", out _), Is.False);
             Assert.That(meta.TryGetProperty("chunkSequence", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -773,14 +773,14 @@ public class BuiltinToolsTests
         var meta1 = JsonSerializer.SerializeToElement(first.Result!);
         var meta2 = JsonSerializer.SerializeToElement(reset.Result!);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta2.GetProperty("shellReset").GetBoolean(), Is.True);
             Assert.That(meta2.GetProperty("chunkId").GetString(),
                 Is.Not.EqualTo(meta1.GetProperty("chunkId").GetString()));
             Assert.That(meta2.GetProperty("chunkSequence").GetInt32(),
                 Is.GreaterThanOrEqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -805,7 +805,7 @@ public class BuiltinToolsTests
         var shell = runtime.GetProperty("shell");
         var serialized = shell.GetRawText();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runtime.GetProperty("invocationId").GetString(),
                 Is.EqualTo("inv-0123456789abcdef0123456789abcdef"));
@@ -818,7 +818,7 @@ public class BuiltinToolsTests
             Assert.That(shell.GetProperty("wallTimeMs").GetInt64(), Is.EqualTo(42));
             Assert.That(serialized, Does.Not.Contain("echo segredo"));
             Assert.That(serialized, Does.Not.Contain("/tmp/workspace"));
-        });
+        }
 
         var nonShell = ToolResultRuntimeEnvelope.Apply(
             JsonSerializer.SerializeToElement(new { exitCode = 0 }),
@@ -835,11 +835,11 @@ public class BuiltinToolsTests
             Args("{\"command\":\"if then fi\"}"), Ctx(), default);
         var ok = await tool.ExecuteAsync(
             Args("{\"command\":\"echo depois-do-erro\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bad.Text, Does.Not.Contain("depois-do-erro"));
             Assert.That(ok.Text, Does.Contain("depois-do-erro").And.Contain("exit 0"));
-        });
+        }
     }
 
     [Test]
@@ -853,13 +853,13 @@ public class BuiltinToolsTests
         var t2 = tool.ExecuteAsync(
             Args("{\"command\":\"printf B\"}"), Ctx(), default);
         var results = await Task.WhenAll(t1, t2);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results[0].Text, Does.Contain("AZEND").And.Contain("exit 0"));
             Assert.That(results[1].Text, Does.Contain("B").And.Contain("exit 0"));
             Assert.That(results[0].Text, Does.Not.Contain("__OWUI_DONE"));
             Assert.That(results[1].Text, Does.Not.Contain("__OWUI_DONE"));
-        });
+        }
     }
 
     [Test]
@@ -874,12 +874,12 @@ public class BuiltinToolsTests
         var next = await tool.ExecuteAsync(
             Args("{\"command\":\"printf '<%s>' $TIMEOUT_STATE\"}"), Ctx(), default);
         var meta = JsonDocument.Parse(JsonSerializer.Serialize(next.Result!)).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(timeout.Text, Does.Contain("timeout"));
             Assert.That(next.Text, Does.Contain("<>").And.Not.Contain("perdido"));
             Assert.That(meta.GetProperty("shellReused").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -891,11 +891,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"echo x\",\"background\":true,\"session\":\"alpha\"}"), Ctx(), default);
         var spawned = await jobs.ListAsync("u1", "c1", true, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("background/wait_for"));
             Assert.That(spawned, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -909,13 +909,13 @@ public class BuiltinToolsTests
             Args("{\"command\":\"echo shell-novo\"}"), Ctx(), default);
         var exitedMeta = JsonDocument.Parse(JsonSerializer.Serialize(exited.Result!)).RootElement;
         var nextMeta = JsonDocument.Parse(JsonSerializer.Serialize(next.Result!)).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(exitedMeta.GetProperty("exitCode").GetInt32(), Is.EqualTo(7));
             Assert.That(exitedMeta.GetProperty("shellExited").GetBoolean(), Is.True);
             Assert.That(nextMeta.GetProperty("shellReused").GetBoolean(), Is.False);
             Assert.That(next.Text, Does.Contain("shell-novo").And.Contain("exit 0"));
-        });
+        }
     }
 
     [Test]
@@ -929,12 +929,12 @@ public class BuiltinToolsTests
         var bad = await tool.ExecuteAsync(Args("{\"command\":\"if\"}"), Ctx(), default);
         var next = await tool.ExecuteAsync(
             Args("{\"command\":\"printf '%s|%s|' $KEEP $PWD; minha_fn\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bad.Text, Does.Contain("exit 2"));
             Assert.That(next.Text, Does.Contain(
                 $"ok|{Path.Join(_workspace, "syntax-state")}|fn-ok"));
-        });
+        }
     }
 
     [Test]
@@ -987,12 +987,12 @@ public class BuiltinToolsTests
             "mkdir -p git-cwd; cd git-cwd", null, TimeSpan.FromSeconds(5),
             null, null, Launch, false, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.ExitCode, Is.Zero);
             Assert.That(shells.CurrentDirectoryForBaseKey(baseKey),
                 Is.EqualTo(Path.Join(_workspace, "git-cwd")));
-        });
+        }
     }
 
     [Test]
@@ -1013,13 +1013,13 @@ public class BuiltinToolsTests
         var count = await tool.ExecuteAsync(
             Args("""{"command":"git rev-list --count HEAD"}"""), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(blocked.Refused, Is.True, blocked.Text);
             Assert.That(blocked.Text, Does.Contain("protegida"));
             Assert.That(count.Text, Does.Contain("exit 0"));
             Assert.That(count.Text, Does.Contain("\n1\n"));
-        });
+        }
     }
 
     [Test]
@@ -1039,13 +1039,13 @@ public class BuiltinToolsTests
         var outcome = await shells.ExecuteAsync("capture-full", command, null,
             TimeSpan.FromSeconds(20), null, null, Launch, false, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.ExitCode, Is.Zero);
             Assert.That(outcome.Output, Does.Contain("line-0000-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(outcome.Output, Does.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(outcome.Output, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
-        });
+        }
     }
 
     [Test]
@@ -1086,11 +1086,11 @@ public class BuiltinToolsTests
             }
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(survived), Is.False);
             Assert.That(Directory.GetFiles(_workspace, ".owui-shell-*.out"), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -1114,7 +1114,7 @@ public class BuiltinToolsTests
             Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
         var meta = ResultMetadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
@@ -1126,25 +1126,25 @@ public class BuiltinToolsTests
             Assert.That(result.Text, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(result.Text, Does.Not.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(result.Text, Does.Not.Contain(_workspace));
-        });
+        }
 
         var handle = meta.GetProperty("outputHandle").GetString();
         var wrongOwnerPath = await outputs.TryResolveHandleAsync(
             handle, new ToolOutputOwnerScope("u2", "c2", "r2"));
         var internalPath = await outputs.TryResolveHandleAsync(
             handle, new ToolOutputOwnerScope("u1", "c1", "r1"));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wrongOwnerPath, Is.Null);
             Assert.That(internalPath, Is.Not.Null);
-        });
+        }
         var full = await File.ReadAllTextAsync(internalPath!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Does.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(full, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(Directory.GetFiles(_workspace, ".owui-shell-*.out"), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -1167,14 +1167,14 @@ public class BuiltinToolsTests
             Ctx(), default);
         var meta = ResultMetadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17_000));
             Assert.That(meta.GetProperty("outputHandle").GetString(),
                 Does.Match("^tool-output://[0-9a-f]{32}$"));
             Assert.That(result.Text, Does.Not.Contain("saída truncada em 16KB"));
-        });
+        }
     }
 
     [Test]
@@ -1199,14 +1199,14 @@ public class BuiltinToolsTests
             Ctx(), default);
         var meta = ResultMetadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("timeout"));
             Assert.That(meta.GetProperty("timedOut").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("outputHandle").GetString(),
                 Does.Match("^tool-output://[0-9a-f]{32}$"));
-        });
+        }
 
         var internalPath = await outputs.TryResolveHandleAsync(
             meta.GetProperty("outputHandle").GetString(),
@@ -1242,12 +1242,12 @@ public class BuiltinToolsTests
         Assert.That(internalPath, Is.Not.Null);
         var full = await File.ReadAllTextAsync(internalPath!);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Not.Contain(secret));
             Assert.That(full, Does.Not.Contain(secret));
             Assert.That(full, Does.Contain(SecretScrubber.Redacted));
-        });
+        }
     }
 
     [Test]
@@ -1275,13 +1275,13 @@ public class BuiltinToolsTests
         var outcome = await executor.ExecuteAsync(tools, "builtin_shell_exec",
             JsonSerializer.Serialize(new { command }), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.GreaterThan(30_000));
             Assert.That(outcome.Result!.Value.GetProperty("outputHandle").GetString(),
                 Does.Match("^tool-output://[0-9a-f]{32}$"));
-        });
+        }
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
             outcome.Result, "call-shell", "builtin_shell_exec", "success", 1,
@@ -1290,7 +1290,7 @@ public class BuiltinToolsTests
         var runtimeShell = envelope.GetProperty("runtime").GetProperty("shell");
         var serialized = envelope.GetRawText();
         var resultMetadata = outcome.Result!.Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runtimeOutput.GetProperty("outputHandle").GetString(),
                 Is.EqualTo(resultMetadata.GetProperty("outputHandle").GetString()));
@@ -1305,7 +1305,7 @@ public class BuiltinToolsTests
             Assert.That(serialized, Does.Not.Contain(command));
             Assert.That(serialized, Does.Not.Contain("envelope-0500-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(serialized, Does.Not.Contain(_workspace));
-        });
+        }
     }
 
     [Test]
@@ -1336,7 +1336,7 @@ public class BuiltinToolsTests
             Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
         var meta = ResultMetadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("compressed-output"));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
@@ -1344,17 +1344,17 @@ public class BuiltinToolsTests
                 Does.Match("^tool-output://[0-9a-f]{32}$"));
             Assert.That(result.Text, Does.Contain(
                 meta.GetProperty("outputHandle").GetString()!));
-        });
+        }
         var internalPath = await outputs.TryResolveHandleAsync(
             meta.GetProperty("outputHandle").GetString(),
             new ToolOutputOwnerScope("u1", "c1", "r1"));
         Assert.That(internalPath, Is.Not.Null);
         var full = await File.ReadAllTextAsync(internalPath!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Does.Contain("raw-0500-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(full, Does.Not.Contain("compressed-output"));
-        });
+        }
     }
 
     [Test]
@@ -1377,12 +1377,12 @@ public class BuiltinToolsTests
             Args(JsonSerializer.Serialize(new { command })), Ctx(), default);
         var meta = ResultMetadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(2_000));
             Assert.That(meta.GetProperty("totalBytes").GetInt32(), Is.EqualTo(4_000));
-        });
+        }
     }
 
     [Test]
@@ -1457,11 +1457,11 @@ public class BuiltinToolsTests
             new SandboxScope([], [], [], [], false), null, null);
         var args = psi.ArgumentList.ToArray();
         var devIndex = Array.IndexOf(args, "--dev");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(devIndex, Is.GreaterThanOrEqualTo(0));
             Assert.That(args[devIndex + 1], Is.EqualTo("/dev"));
-        });
+        }
     }
 
     [Test]
@@ -1510,11 +1510,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"sudo -n true\"}"), Ctx(), default);
         // Não é mais recusado: executa (o exit code depende do ambiente).
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("[exit"));
-        });
+        }
     }
 
     [Test]
@@ -1524,11 +1524,11 @@ public class BuiltinToolsTests
         // Simula output de sudo pedindo senha → hint de ask_user/sudo_password.
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"echo '[sudo] password for u'; exit 1\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("ask_user").And.Contain("sudo_password"));
-        });
+        }
     }
 
     [Test]
@@ -1539,11 +1539,11 @@ public class BuiltinToolsTests
         {
             var r = await tool.ExecuteAsync(
                 Args($"{{\"command\":\"{cmd}\"}}"), Ctx(), default);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(r.Refused, Is.True, cmd);
                 Assert.That(r.Text, Does.Contain("Comando negado"), cmd);
-            });
+            }
         }
     }
 
@@ -1593,12 +1593,12 @@ public class BuiltinToolsTests
 
         var meta = JsonDocument.Parse(
             JsonSerializer.Serialize(r.Result!)).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("wait_for matched"));
             Assert.That(meta.GetProperty("matched").GetBoolean(), Is.True);
-        });
+        }
         var jobId = meta.GetProperty("jobId").GetString()!;
         Assert.That((await jobs.GetAsync("u1", jobId, default))!.Status,
             Is.EqualTo(ChatJobStatus.Running), "processo sobrevive ao match");
@@ -1624,13 +1624,13 @@ public class BuiltinToolsTests
                 + "\"wait_for\":\"READY-MARKER\",\"timeout_seconds\":30}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("wait_for matched"));
             Assert.That(r.Text, Does.Contain("compressed-output"));
             Assert.That(r.Text, Does.Not.Contain("linha waitfor repetida"));
             Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "caveman", "caveman" }));
-        });
+        }
     }
 
     [Test]
@@ -1641,12 +1641,12 @@ public class BuiltinToolsTests
         var r = await shell.ExecuteAsync(
             Args("{\"command\":\"echo x\",\"wait_for\":\"([\"}"), Ctx(), default);
         var spawned = await jobs.ListAsync("u1", "c1", true, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("wait_for inválido"));
             Assert.That(spawned, Is.Empty,
                 "regex inválido não pode spawnar job");
-        });
+        }
     }
 
     [Test]
@@ -1659,11 +1659,11 @@ public class BuiltinToolsTests
                 + "\"timeout_seconds\":30}"), Ctx(), default);
         var meta = JsonDocument.Parse(
             JsonSerializer.Serialize(r.Result!)).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("job exited before match"));
             Assert.That(meta.GetProperty("jobExited").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -1673,12 +1673,12 @@ public class BuiltinToolsTests
         var r = await ShellExecBuiltinTool.PollForPatternAsync(
             _ => Task.FromResult((false, "boot... READY ok")),
             regex, TimeSpan.FromSeconds(5), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Matched, Is.True);
             Assert.That(r.TimedOut, Is.False);
             Assert.That(r.JobFinished, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -1688,12 +1688,12 @@ public class BuiltinToolsTests
         var r = await ShellExecBuiltinTool.PollForPatternAsync(
             _ => Task.FromResult((true, "exited")),
             regex, TimeSpan.FromSeconds(5), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Matched, Is.False);
             Assert.That(r.JobFinished, Is.True);
             Assert.That(r.TimedOut, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -1703,12 +1703,12 @@ public class BuiltinToolsTests
         var r = await ShellExecBuiltinTool.PollForPatternAsync(
             _ => Task.FromResult((false, "tick")),
             regex, TimeSpan.FromMilliseconds(50), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Matched, Is.False);
             Assert.That(r.TimedOut, Is.True);
             Assert.That(r.JobFinished, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -1723,11 +1723,11 @@ public class BuiltinToolsTests
                 return Task.FromResult((false, calls > 2 ? "READY" : "tick"));
             },
             regex, TimeSpan.FromSeconds(5), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Matched, Is.True);
             Assert.That(calls, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -1745,11 +1745,11 @@ public class BuiltinToolsTests
         }
 
         var output = await jobs.GetOutputAsync("u1", job.Id, 8000, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final!.Status, Is.EqualTo(ChatJobStatus.Completed));
             Assert.That(output!.Value.Output, Does.Contain("texto-persistido"));
-        });
+        }
     }
 
     [Test]
@@ -1777,13 +1777,13 @@ public class BuiltinToolsTests
         var output = await new JobOutputBuiltinTool(jobs, optimizer).ExecuteAsync(
             Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":8000}}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(output.Text, Does.Contain("compressed-output"));
             Assert.That(output.Text, Does.Not.Contain("linha repetida de log"));
             Assert.That(runner.Calls[0].Arguments, Is.EqualTo(new[] { "--version" }));
             Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "tools", "shrink" }));
-        });
+        }
     }
 
     [Test]
@@ -1813,12 +1813,12 @@ public class BuiltinToolsTests
         var output = await new JobOutputBuiltinTool(jobs, optimizer).ExecuteAsync(
             Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":8000}}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(output.Text, Does.Contain("linha job recuperada repetida"));
             Assert.That(output.Text, Does.Not.Contain("compressed-output"));
             Assert.That(runner.Calls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -1851,11 +1851,11 @@ public class BuiltinToolsTests
             if (final!.Status != ChatJobStatus.Running) break;
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final!.Status, Is.EqualTo(ChatJobStatus.Completed));
             Assert.That(final.Error ?? string.Empty, Does.Not.Contain("disposed"));
-        });
+        }
     }
 
     [Test]
@@ -1948,11 +1948,11 @@ public class BuiltinToolsTests
 
         var r = await tool.ExecuteAsync(
             Args("{\"language\":\"python3\",\"code\":\"print(40+2)\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.False);
             Assert.That(r.Text, Does.Contain("42"));
-        });
+        }
     }
 
     [Test]
@@ -1964,11 +1964,11 @@ public class BuiltinToolsTests
             Ctx(), default);
 
         var meta = ResultMetadata(r);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(17000));
-        });
+        }
     }
 
     [Test]
@@ -1992,20 +1992,20 @@ public class BuiltinToolsTests
         // Sem all_chats → só jobs do chat do contexto.
         var soChat = await new JobListBuiltinTool(jobs)
             .ExecuteAsync(Args("{\"include_finished\":true}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(soChat.Text, Does.Contain(j1.Id));
             Assert.That(soChat.Text, Does.Not.Contain(j2.Id));
-        });
+        }
 
         // include_finished=false esconde o job morto; all_chats traz os dois.
         var running = await new JobListBuiltinTool(jobs)
             .ExecuteAsync(Args("{\"all_chats\":true,\"include_finished\":false}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(running.Text, Does.Not.Contain(j1.Id));
             Assert.That(running.Text, Does.Contain(j2.Id));
-        });
+        }
 
         // job_id errado e kill em job finalizado → mensagem amigável.
         var miss = await new JobOutputBuiltinTool(jobs)
@@ -2027,13 +2027,13 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"command\":\"tail -f j.log\",\"timeout_seconds\":1}"), Ctx(), default);
         var meta = JsonSerializer.SerializeToElement(r.Result!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("timeout"));
             Assert.That(meta.GetProperty("shellWallTimeMs").GetInt64(),
                 Is.GreaterThanOrEqualTo(500));
             Assert.That(meta.GetProperty("chunkId").GetString(), Does.StartWith("chk-"));
-        });
+        }
     }
 
     // ---------------- GenerateImage / WebSearch ----------------
@@ -2122,7 +2122,7 @@ public class BuiltinToolsTests
     public void Classifier_SubComandosGit()
     {
         var ws = _workspace;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Read-only → Safe; mutações locais → WorkspaceWrite; remoto/destrutivo → Dangerous.
             Assert.That(CommandRiskClassifier.Classify("git log --oneline -5", ws).Level,
@@ -2143,14 +2143,14 @@ public class BuiltinToolsTests
             Assert.That(CommandRiskClassifier.Classify("git inventado", ws).Allowed, Is.True);
             Assert.That(CommandRiskClassifier.Classify("git", ws).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
-        });
+        }
     }
 
     [Test]
     public void Classifier_SubComandosDotnetNpmERm()
     {
         var ws = _workspace;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("dotnet test", ws).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
@@ -2169,14 +2169,14 @@ public class BuiltinToolsTests
                 Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
             Assert.That(CommandRiskClassifier.Classify("rm", ws).Allowed, Is.False);
             Assert.That(CommandRiskClassifier.Classify("rm ../fora.txt", ws).Allowed, Is.True);
-        });
+        }
     }
 
     [Test]
     public void Classifier_PathsERedirectsForaDoWorkspace()
     {
         var ws = _workspace;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("cat /etc/passwd", ws).Allowed, Is.True);
             Assert.That(CommandRiskClassifier.Classify("cat ../segredo.txt", ws).Allowed, Is.True);
@@ -2187,7 +2187,7 @@ public class BuiltinToolsTests
                 Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
             Assert.That(CommandRiskClassifier.Classify("cat $HOME/.ssh/id_rsa", ws).Allowed,
                 Is.True);
-        });
+        }
     }
 
     // ---------------- FetchUrl — caminho de sucesso ----------------
@@ -2204,14 +2204,14 @@ public class BuiltinToolsTests
         // IP público literal — não precisa de DNS e não é privado.
         var r = await tool.ExecuteAsync(
             Args("{\"url\":\"http://93.184.216.34/pagina\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("Titulo Grande"));
             Assert.That(r.Text, Does.Contain("paragrafo um"));
             Assert.That(r.Text, Does.Not.Contain("alert(1)"));
             Assert.That(r.Text, Does.Not.Contain("color:red"));
-        });
+        }
     }
 
     [Test]
@@ -2222,14 +2222,14 @@ public class BuiltinToolsTests
             new StubHttpClientFactory(new FakeHandler(HttpStatusCode.OK, body, "text/plain")));
         var r = await tool.ExecuteAsync(
             Args("{\"url\":\"http://93.184.216.34/big.txt\",\"max_chars\":600}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("truncado"));
             Assert.That(r.Text.Length, Is.LessThan(800));
             Assert.That(ResultMetadata(r).GetProperty("originalOutputChars").GetInt32(),
                 Is.EqualTo(20_000));
-        });
+        }
     }
 
     [Test]
@@ -2242,11 +2242,11 @@ public class BuiltinToolsTests
             Args("{\"url\":\"http://93.184.216.34/exato.txt\",\"max_chars\":600}"), Ctx(), default);
 
         var meta = ResultMetadata(r);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -2269,12 +2269,12 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.ErrorCode, Is.EqualTo("ssrf_guard_denied"));
             Assert.That(r.Text, Does.Contain("privado").Or.Contain("loopback"));
             Assert.That(handler.PrivateRequests, Is.Zero);
-        });
+        }
     }
 
     /// <summary>Covers hardening SSRF: redirect público continua funcionando após validação do hop.</summary>
@@ -2287,12 +2287,12 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("destino final público"));
             Assert.That(handler.FinalRequests, Is.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>Covers hardening TLS: redirect não pode rebaixar HTTPS para HTTP.</summary>
@@ -2305,12 +2305,12 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"url\":\"https://93.184.216.34/redir\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.ErrorCode, Is.EqualTo("tls_downgrade_denied"));
             Assert.That(r.Text, Does.Contain("HTTPS").And.Contain("HTTP"));
             Assert.That(handler.FinalRequests, Is.Zero);
-        });
+        }
     }
 
     /// <summary>Covers RF-002/AC-02: destino não http(s) é recusado com código seguro.</summary>
@@ -2323,11 +2323,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.True);
             Assert.That(r.ErrorCode, Is.EqualTo("invalid_redirect_denied"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002/AC-02: excesso de redirects é recusado com código seguro.</summary>
@@ -2340,11 +2340,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"url\":\"http://93.184.216.34/redir\"}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.True);
             Assert.That(r.ErrorCode, Is.EqualTo("redirect_limit_denied"));
-        });
+        }
     }
 
     // ---------------- WebSearch — resultados ----------------
@@ -2427,20 +2427,20 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"path\":\"src/a.txt\",\"content\":\"linha1\\nlinha2\\n\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.ReadAllText(Path.Join(_workspace, "src", "a.txt")),
                 Is.EqualTo("linha1\nlinha2\n"));
             Assert.That(r.Text, Does.Contain("a.txt").And.Contain("+linha1"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Write));
-        });
+        }
     }
 
     [Test]
     public async Task FileWrite_ForaDoWorkspace_ENegado()
     {
         var tool = new FileWriteBuiltinTool();
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await tool.ExecuteAsync(
                 Args("{\"path\":\"../fora.txt\",\"content\":\"x\"}"), Ctx(), default)).Text,
@@ -2451,7 +2451,7 @@ public class BuiltinToolsTests
             Assert.That((await tool.ExecuteAsync(
                 Args("{\"path\":\"~/home.txt\",\"content\":\"x\"}"), Ctx(), default)).Text,
                 Does.Contain("não resolve"));
-        });
+        }
         Assert.That(File.Exists(Path.Join(_workspace, "..", "fora.txt")), Is.False);
     }
 
@@ -2468,12 +2468,12 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"path\":\"num.txt\",\"offset\":10,\"limit\":5}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("10: l10").And.Contain("14: l14"));
             Assert.That(r.Text, Does.Not.Contain("15: l15"));
             Assert.That(r.Text, Does.Contain("truncado"));
-        });
+        }
     }
 
     [Test]
@@ -2485,11 +2485,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"path\":\"e.txt\",\"old_string\":\"bbb\",\"new_string\":\"XXX\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.ReadAllText(Path.Join(_workspace, "e.txt")), Is.EqualTo("aaa XXX ccc\n"));
             Assert.That(r.Text, Does.Contain("-aaa bbb ccc").And.Contain("+aaa XXX ccc"));
-        });
+        }
     }
 
     [Test]
@@ -2543,11 +2543,11 @@ public class BuiltinToolsTests
         var exato = await NewFileRead().ExecuteAsync(
             Args("{\"path\":\"exato.txt\",\"limit\":400}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ResultMetadata(truncado).GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(ResultMetadata(exato).GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-001: paths[] lê N arquivos ordenados numa só chamada.</summary>
@@ -2563,7 +2563,7 @@ public class BuiltinToolsTests
                  "{\"path\":\"c.txt\",\"limit\":2}]}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("a.txt").And.Contain("a1")
                 .And.Contain("a2"));
@@ -2576,7 +2576,7 @@ public class BuiltinToolsTests
                 Is.LessThan(r.Text.IndexOf("b.txt", StringComparison.Ordinal)));
             Assert.That(r.Text.IndexOf("b.txt", StringComparison.Ordinal),
                 Is.LessThan(r.Text.IndexOf("c.txt", StringComparison.Ordinal)));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: item inválido isola erro sem derrubar o lote.</summary>
@@ -2592,13 +2592,13 @@ public class BuiltinToolsTests
                  "{\"path\":\"ok2.txt\"}]}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("v1").And.Contain("v2"));
             Assert.That(r.Text, Does.Contain("nao-existe.txt"));
             Assert.That(r.Text, Does.Contain("não existe")
                 .Or.Contain("not exist").Or.Contain("erro"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001: path e paths são mutuamente exclusivos.</summary>
@@ -2655,12 +2655,12 @@ public class BuiltinToolsTests
         var r = await NewFileRead().ExecuteAsync(
             Args("{\"path\":\"s.txt\",\"offset\":2,\"limit\":3}"),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("s.txt (10 linhas)"));
             Assert.That(r.Text, Does.Contain("2: l2").And.Contain("4: l4"));
             Assert.That(r.Text, Does.Not.Contain("==="));
-        });
+        }
     }
 
     // ---------------- notebook_edit/read (SPEC-20261103-notebook-edit-tool) ----------------
@@ -2703,13 +2703,13 @@ public class BuiltinToolsTests
         var r = await new NotebookReadBuiltinTool().ExecuteAsync(
             Args("{\"path\":\"nb.ipynb\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("0").And.Contain("code"));
             Assert.That(r.Text, Does.Contain("1").And.Contain("markdown"));
             Assert.That(r.Text, Does.Contain("print(1)"));
             Assert.That(r.Text, Does.Not.Contain("nbformat_minor"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002/RF-003: replace em célula code zera
@@ -2730,7 +2730,7 @@ public class BuiltinToolsTests
 
         var doc = JsonNode.Parse(File.ReadAllText(nb))!;
         var cells = doc["cells"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("0").Or.Contain("ok"));
             var cell = cells[0]!;
@@ -2747,7 +2747,7 @@ public class BuiltinToolsTests
             Assert.That(cells[1]!["id"]!.GetValue<string>(), Is.EqualTo("m1"));
             Assert.That(doc["nbformat"]!.GetValue<int>(), Is.EqualTo(4));
             Assert.That(doc["metadata"]!["kernelspec"], Is.Not.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: replace em markdown só toca o source.</summary>
@@ -2762,7 +2762,7 @@ public class BuiltinToolsTests
             Ctx(), default);
 
         var cell = JsonNode.Parse(File.ReadAllText(nb))!["cells"]![0]!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cell["source"]!.ToJsonString(), Does.Contain("novo"));
             Assert.That(cell["id"]!.GetValue<string>(), Is.EqualTo("m1"));
@@ -2770,7 +2770,7 @@ public class BuiltinToolsTests
                 Is.EqualTo("h"));
             Assert.That(cell["cell_type"]!.GetValue<string>(),
                 Is.EqualTo("markdown"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: insert cria célula no índice com id único,
@@ -2788,7 +2788,7 @@ public class BuiltinToolsTests
             Ctx(), default);
 
         var cells = JsonNode.Parse(File.ReadAllText(nb))!["cells"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cells, Has.Count.EqualTo(3));
             var nova = cells[1]!;
@@ -2803,7 +2803,7 @@ public class BuiltinToolsTests
             Assert.That(cells[0]!["id"]!.GetValue<string>(), Is.EqualTo("c1"));
             Assert.That(cells[2]!["id"]!.GetValue<string>(), Is.EqualTo("m1"));
             Assert.That(r.Text, Does.Not.Contain("erro"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: delete remove a célula do índice.</summary>
@@ -2818,11 +2818,11 @@ public class BuiltinToolsTests
             Ctx(), default);
 
         var cells = JsonNode.Parse(File.ReadAllText(nb))!["cells"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cells, Has.Count.EqualTo(1));
             Assert.That(cells[0]!["id"]!.GetValue<string>(), Is.EqualTo("m1"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: endereçamento por cell_id alternativo.</summary>
@@ -2838,14 +2838,14 @@ public class BuiltinToolsTests
             Ctx(), default);
 
         var cells = JsonNode.Parse(File.ReadAllText(nb))!["cells"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cells, Has.Count.EqualTo(2));
             Assert.That(cells[1]!["source"]!.ToJsonString(),
                 Does.Contain("mudou"));
             Assert.That(cells[0]!["source"]!.ToJsonString(),
                 Does.Contain("a\\n"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: fora do workspace / não-ipynb → erro,
@@ -2864,12 +2864,12 @@ public class BuiltinToolsTests
             Args("{\"path\":\"x.txt\",\"operation\":\"delete\",\"index\":0}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fora.Text, Does.Contain("workspace")
                 .Or.Contain("escapa"));
             Assert.That(ext.Text, Does.Contain(".ipynb"));
-        });
+        }
     }
 
     /// <summary>Covers RF-003: notebook corrompido → erro sem escrita.</summary>
@@ -2882,13 +2882,13 @@ public class BuiltinToolsTests
             Args("{\"path\":\"bad.ipynb\",\"operation\":\"delete\",\"index\":0}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("válido")
                 .Or.Contain("inválido").Or.Contain("JSON"));
             Assert.That(File.ReadAllText(nb),
                 Is.EqualTo("{ não é json válido [[["));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: índice fora de faixa → erro claro.</summary>
@@ -2937,11 +2937,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"manager\":\"brew\",\"package\":\"x\"}"),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("allowlist"));
             Assert.That(chamou, Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-001: nome de pacote com metacaracteres de
@@ -2973,7 +2973,7 @@ public class BuiltinToolsTests
     [Test]
     public void ToolInstall_BuildCommand_Templates()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolInstallBuiltinTool
                 .BuildCommand("apt-get", "ripgrep"),
@@ -2996,14 +2996,14 @@ public class BuiltinToolsTests
             Assert.That(ToolInstallBuiltinTool
                 .BuildCommand("go", "github.com/x/y@v1"),
                 Is.EqualTo("go install github.com/x/y@v1"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: derivação do binário a partir do pacote.</summary>
     [Test]
     public void ToolInstall_DeriveBinary()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolInstallBuiltinTool
                 .DeriveBinary("@angular/cli"), Is.EqualTo("cli"));
@@ -3013,7 +3013,7 @@ public class BuiltinToolsTests
                 .DeriveBinary("pkg==1.2"), Is.EqualTo("pkg"));
             Assert.That(ToolInstallBuiltinTool
                 .DeriveBinary("ripgrep"), Is.EqualTo("ripgrep"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: check_only só verifica — nunca instala.</summary>
@@ -3031,12 +3031,12 @@ public class BuiltinToolsTests
             Args("{\"manager\":\"apt-get\",\"package\":\"ripgrep\"," +
                  "\"binary\":\"rg\",\"check_only\":true}"),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cmds, Has.Count.EqualTo(2)); // which + --version
             Assert.That(cmds.All(c => !c.Contains("install")), Is.True);
             Assert.That(r.Text, Does.Contain("/usr/bin/rg"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: check_only ausente → installed:false.</summary>
@@ -3069,12 +3069,12 @@ public class BuiltinToolsTests
             Args("{\"manager\":\"apt-get\",\"package\":\"ripgrep\"," +
                  "\"binary\":\"rg\"}"),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cmds[0], Does.Contain("apt-get install -y ripgrep"));
             Assert.That(r.Text, Does.Contain("/usr/bin/rg"));
             Assert.That(r.Text, Does.Contain("rg 14.0"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: falha do install → erro honesto com
@@ -3087,11 +3087,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"manager\":\"apt-get\",\"package\":\"nope\"}"),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("falhou"));
             Assert.That(r.Text, Does.Contain("Unable to locate"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: install ok + verify falha →
@@ -3193,7 +3193,7 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"query\":\"login\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("svc.cs"));
             Assert.That(r.Text, Does.Contain("hybrid"));
@@ -3202,7 +3202,7 @@ public class BuiltinToolsTests
             Assert.That(File.ReadAllText(
                 Path.Join(_workspace, "svc.cs")),
                 Does.Not.Contain("login"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: sem provider → lexical puro com
@@ -3219,13 +3219,13 @@ public class BuiltinToolsTests
             Args("{\"query\":\"SomaRapida\"}"), Ctx(), default);
         var payload = JsonSerializer.Serialize(r.Result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("a.cs"));
             Assert.That(r.Text, Does.Contain("degraded"));
             Assert.That(payload, Does.Contain("\"degraded\":true"));
             Assert.That(payload, Does.Contain("\"mode\":\"lexical\""));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: erro de embeddings → fallback lexical
@@ -3242,12 +3242,12 @@ public class BuiltinToolsTests
             Args("{\"query\":\"Renderiza\"}"), Ctx(), default);
         var payload = JsonSerializer.Serialize(r.Result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("b.cs"));
             Assert.That(payload, Does.Contain("\"degraded\":true"));
             Assert.That(payload, Does.Contain("provider down"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001: reindex incremental — segunda passada sem
@@ -3284,11 +3284,11 @@ public class BuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("{\"query\":\"x\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Not.Contain("img.png"));
             Assert.That(r.Text, Does.Not.Contain("huge.cs"));
-        });
+        }
     }
 
     /// <summary>Covers RF-003: path_filter restringe o escopo da busca.</summary>
@@ -3307,11 +3307,11 @@ public class BuiltinToolsTests
             Args("{\"query\":\"alvo_compartilhado\",\"path_filter\":\"src\"}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("in.cs"));
             Assert.That(r.Text, Does.Not.Contain("out.cs"));
-        });
+        }
     }
 
     /// <summary>Covers RF-003: hits trazem path/start_line/end_line —
@@ -3330,13 +3330,13 @@ public class BuiltinToolsTests
             Args("{\"query\":\"alvo_aqui\"}"), Ctx(), default);
         var payload = JsonSerializer.Serialize(r.Result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload, Does.Contain("\"path\":\"nav.cs\""));
             Assert.That(payload, Does.Contain("\"start_line\":"));
             Assert.That(payload, Does.Contain("\"end_line\":"));
             Assert.That(payload, Does.Contain("\"excerpt\":"));
-        });
+        }
     }
 
     [Test]
@@ -3372,11 +3372,11 @@ public class BuiltinToolsTests
         var excedente = await grep.ExecuteAsync(
             Args("{\"pattern\":\"alvo\",\"path\":\"excedente.txt\",\"max_results\":1}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ResultMetadata(exato).GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(ResultMetadata(excedente).GetProperty("truncated").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -3403,13 +3403,13 @@ public class BuiltinToolsTests
         var listExcedente = await list.ExecuteAsync(
             Args("{\"path\":\"cap501\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ResultMetadata(globExato).GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(ResultMetadata(globExcedente).GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(ResultMetadata(listExato).GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(ResultMetadata(listExcedente).GetProperty("truncated").GetBoolean(), Is.True);
-        });
+        }
     }
 
     // ---------------- task tracker (P10) ----------------
@@ -3424,7 +3424,7 @@ public class BuiltinToolsTests
                  + "{\"content\":\"testar\",\"status\":\"pending\"}]}"),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("3 tarefa(s)").And.Contain("1 concluída"));
             // Aponta a próxima tarefa (primeira não-completa) pra encadear a continuação.
@@ -3432,7 +3432,7 @@ public class BuiltinToolsTests
             var tasks = r.Result!.GetType().GetProperty("tasks")!.GetValue(r.Result)
                 as System.Collections.IEnumerable;
             Assert.That(tasks!.Cast<object>().Count(), Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -3457,12 +3457,12 @@ public class BuiltinToolsTests
     public void Diff_MudancaDeLinha_EmiteHunkUnificado()
     {
         var d = UnifiedDiff.Compute("a.txt", "one\ntwo\nthree", "one\nTWO\nthree");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(d.Added, Is.EqualTo(1));
             Assert.That(d.Removed, Is.EqualTo(1));
             Assert.That(d.Text, Does.Contain("--- a/a.txt").And.Contain("-two").And.Contain("+TWO"));
-        });
+        }
     }
 
     // ---------------- delegate_task repo alvo (SPEC-20261010-delegate-repo-target) ----------------
@@ -3506,7 +3506,7 @@ public class BuiltinToolsTests
         var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
         var binding = await cfg.GetAsync<WorkspaceRepoBinding?>(
             $"chat:{childChatId}:workspace.repo", null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(binding, Is.Not.Null, "chat filho sem binding do repo alvo");
             Assert.That(binding!.Repo, Is.EqualTo("b/rb"));
@@ -3514,7 +3514,7 @@ public class BuiltinToolsTests
             Assert.That(Directory.Exists(
                 Path.Join(_root, "data", "workspaces", "u1", binding.Dir)),
                 Is.True, "checkout do repo alvo nao foi criado");
-        });
+        }
     }
 
     [Test]
@@ -3543,11 +3543,11 @@ public class BuiltinToolsTests
             Args("""{"prompt":"x","wait":false,"repo":"..%2F..evil","clone_url":"x"}"""),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("Falha ao preparar o repo"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
         using var scope = _provider.CreateScope();
         var db2 = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var filha = db2.ChatRuns.Single(r => r.ParentRunId == "r1");
@@ -3591,13 +3591,13 @@ public class BuiltinToolsTests
         var filha = db2.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(req.Messages[0].Role, Is.EqualTo("system"));
             Assert.That(req.Messages[0].Content,
                 Is.EqualTo("Você é um reviewer rigoroso."));
             Assert.That(req.Messages[1].Role, Is.EqualTo("user"));
-        });
+        }
         var sysMsg = db2.ChatMessages.Single(
             m => m.ChatId == filha.ChatId && m.Role == "system");
         Assert.That(sysMsg.Position, Is.Zero);
@@ -3631,13 +3631,13 @@ public class BuiltinToolsTests
             Args("""{"prompt":"x","wait":false,"persona":"fantasma"}"""),
             Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("fantasma"));
             Assert.That(res.Text, Does.Contain("tester"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
             Assert.That(res.Refused, Is.False);
-        });
+        }
     }
 
     // ---------------- delegate_task team/resume (SPEC-20261021-harness-seams RF-E1) ----------------
@@ -3695,7 +3695,7 @@ public class BuiltinToolsTests
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var joined = string.Join("\n", req.Messages.Select(m => m.Content));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(joined, Does.Contain("[fork of r1]"));
             Assert.That(joined, Does.Contain("do not re-delegate"));
@@ -3705,9 +3705,9 @@ public class BuiltinToolsTests
             Assert.That(joined, Does.Contain("RESUMO-HEAD compactado"));
             Assert.That(joined, Does.Not.Contain("TOOL-OUT-SEGREDO"));
             Assert.That(joined, Does.Contain("continue o trabalho"));
-        });
+        }
         var iso = SubagentIsolationOf(filha);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(iso.GetProperty("kind").GetString(), Is.EqualTo("fork"));
             Assert.That(iso.GetProperty("contextInheritance").GetString(),
@@ -3719,7 +3719,7 @@ public class BuiltinToolsTests
             Assert.That(iso.GetProperty("teamSharedState").GetString(), Is.EqualTo("none"));
             Assert.That(iso.GetRawText(), Does.Not.Contain("PEDIDO-INICIAL"));
             Assert.That(iso.GetRawText(), Does.Not.Contain("continue o trabalho"));
-        });
+        }
         // O kv marca o filho como fork (RF-003).
         using var scope = _provider.CreateScope();
         var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
@@ -3743,7 +3743,7 @@ public class BuiltinToolsTests
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var iso = SubagentIsolationOf(filha);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(req.Messages, Has.Count.EqualTo(1));
             Assert.That(req.Messages[0].Content, Is.EqualTo("x"));
@@ -3751,7 +3751,7 @@ public class BuiltinToolsTests
             Assert.That(iso.GetProperty("contextInheritance").GetString(),
                 Is.EqualTo("explicit-only"));
             Assert.That(iso.GetProperty("filtersInheritedToolOutput").GetBoolean(), Is.False);
-        });
+        }
     }
 
     // RF-003: run nascida de fork não cria outro fork — fresh continua ok.
@@ -3767,11 +3767,11 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"x","subagent_type":"fork","wait":false}"""),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("forks cannot create forks"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
 
         // Fresh do fork é permitido.
         var ok = await NovaDelegateTool().ExecuteAsync(
@@ -3793,11 +3793,11 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"x","subagent_type":"fork","wait":false}"""),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("desabilitado"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     // RF-001: fork-background ≡ fork + wait=false — devolve na hora.
@@ -3811,18 +3811,18 @@ public class BuiltinToolsTests
         Assert.That(res.Refused, Is.False, res.Text);
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
             JsonSerializer.Serialize(res.Result))!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(data["status"].GetString(), Is.EqualTo("queued"));
             Assert.That(data["childRunId"].GetString(), Is.Not.Null);
-        });
+        }
         using var db = NewDb();
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var iso = SubagentIsolationOf(filha);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(req.Messages.Any(m => m.Content.Contains("[fork of")), Is.True);
             Assert.That(iso.GetProperty("kind").GetString(),
@@ -3831,7 +3831,7 @@ public class BuiltinToolsTests
                 Is.EqualTo("filtered-parent-transcript"));
             Assert.That(iso.GetProperty("backgroundPermissionConstraints").GetBoolean(),
                 Is.True);
-        });
+        }
     }
 
     [Test]
@@ -3844,11 +3844,11 @@ public class BuiltinToolsTests
             Args("""{"agent":"ext:claude","prompt":"x","subagent_type":"fork","wait":false}"""),
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("não se aplica a agentes ext"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     // RF-001: subagent_type inválido → erro claro, sem enfileirar.
@@ -3859,11 +3859,11 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"x","subagent_type":"weird"}"""),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("inválido"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     // RF-006: fork emite fork_spawned na run pai (wait=false → só spawned).
@@ -3906,7 +3906,7 @@ public class BuiltinToolsTests
         var child = db.Chats.Single(c => c.ParentChatId == "c1");
         var childRun = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var iso = SubagentIsolationOf(childRun);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(root.TeamId, Is.EqualTo("c1"));
             Assert.That(root.TeamRole, Is.EqualTo("leader"));
@@ -3917,7 +3917,7 @@ public class BuiltinToolsTests
                 Is.EqualTo("explicit-only"));
             Assert.That(iso.GetProperty("teamSharedState").GetString(),
                 Is.EqualTo("explicit-task-inbox-roster"));
-        });
+        }
     }
 
     [Test]
@@ -3946,13 +3946,13 @@ public class BuiltinToolsTests
             .Single(c => c.Id == "alvo");
         var run = db.ChatRuns.Single(r =>
             _fakeDispatcher.Enqueued.Contains(r.Id));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.ChatId, Is.EqualTo("alvo"));
             Assert.That(target.Messages.Any(
                 m => m.Role == "user" && m.Content.Contains("continue")),
                 Is.True);
-        });
+        }
     }
 
     [Test]
@@ -3975,12 +3975,12 @@ public class BuiltinToolsTests
 
         Assert.That(res.Refused, Is.False, res.Text);
         using var db = NewDb();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(db.Chats.Find("c1")!.TeamId, Is.EqualTo("c1"));
             Assert.That(db.Chats.Find("alvo2")!.TeamId, Is.EqualTo("c1"));
             Assert.That(db.Chats.Find("alvo2")!.TeamRole, Is.EqualTo("member"));
-        });
+        }
     }
 
     [Test]
@@ -3998,12 +3998,12 @@ public class BuiltinToolsTests
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var userMsg = req.Messages.Single(m => m.Role == "user");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(userMsg.Content, Does.Contain("revise"));
             Assert.That(userMsg.Content,
                 Does.Contain("Contexto adicional:\ndiff da PR"));
-        });
+        }
     }
 
     [Test]
@@ -4105,12 +4105,12 @@ public class BuiltinToolsTests
         var res = await tool.ExecuteAsync(
             Args("""{"run_id":"r-wt1"}"""), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("a.txt"));
             Assert.That(res.Text, Does.Contain("novo.txt"));
             Assert.That(res.Text, Does.Contain("alterado"));
-        });
+        }
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
             JsonSerializer.Serialize(res.Result))!;
         Assert.That(data["hasChanges"].GetBoolean(), Is.True);
@@ -4129,11 +4129,11 @@ public class BuiltinToolsTests
         var res = await tool.ExecuteAsync(
             Args("""{"run_id":"r-wt-commit-diff"}"""), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("a.txt"), res.Text);
             Assert.That(res.Text, Does.Contain("commitado"), res.Text);
-        });
+        }
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
             JsonSerializer.Serialize(res.Result))!;
         Assert.That(data["hasChanges"].GetBoolean(), Is.True);
@@ -4152,14 +4152,14 @@ public class BuiltinToolsTests
         var res = await tool.ExecuteAsync(
             Args("""{"run_id":"r-wt2","action":"merge"}"""), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("a.txt"), res.Text);
             Assert.That(File.ReadAllText(Path.Join(repo, "a.txt")),
                 Is.EqualTo("mergeado\n"));
             Assert.That(Directory.Exists(wtDir), Is.False,
                 "worktree deveria ser removido após merge completo");
-        });
+        }
     }
 
     [Test]
@@ -4175,13 +4175,13 @@ public class BuiltinToolsTests
         var res = await tool.ExecuteAsync(
             Args("""{"run_id":"r-wt3","action":"discard"}"""), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("descartado"));
             Assert.That(File.ReadAllText(Path.Join(repo, "a.txt")),
                 Is.EqualTo("base\n"));
             Assert.That(Directory.Exists(wtDir), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -4215,11 +4215,11 @@ public class BuiltinToolsTests
 
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
             JsonSerializer.Serialize(res.Result))!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(data["hasWorktreeChanges"].GetBoolean(), Is.True);
             Assert.That(res.Text, Does.Contain("worktree"), res.Text);
-        });
+        }
     }
 
     // ---------------- agent memory (SPEC-20261010-agent-memory) ----------------
@@ -4242,11 +4242,11 @@ public class BuiltinToolsTests
             Ctx(), default);
         using var db = NewDb();
         var rows = db.AgentMemories.Where(m => m.UserId == "u1").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rows, Has.Count.EqualTo(1), "mesmo título deve atualizar, não duplicar");
             Assert.That(rows[0].Content, Is.EqualTo("novo comando"));
-        });
+        }
     }
 
     [Test]
@@ -4256,11 +4256,11 @@ public class BuiltinToolsTests
         var tool = new MemorySaveBuiltinTool(NewDb(), Repos());
         var res = await tool.ExecuteAsync(
             Args("""{"title":"x","content":"y","scope":"repo"}"""), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("não tem repo"));
             Assert.That(NewDb().AgentMemories.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -4287,21 +4287,21 @@ public class BuiltinToolsTests
 
         var tool = new MemorySearchBuiltinTool(NewDb(), Repos());
         var def = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(def.Text, Does.Contain("fly deploy"));
             Assert.That(def.Text, Does.Contain("pytest -x"));
             Assert.That(def.Text, Does.Not.Contain("não deve aparecer"),
                 "memória de outro repo vazou pro escopo default");
-        });
+        }
 
         var filtered = await tool.ExecuteAsync(
             Args("""{"query":"deploy"}"""), Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(filtered.Text, Does.Contain("fly deploy"));
             Assert.That(filtered.Text, Does.Not.Contain("pytest"));
-        });
+        }
     }
 
     private static string CriarOrigemGit(string branch)
@@ -4384,7 +4384,7 @@ public class BuiltinToolsTests
         // SPEC-20261212-repo-wiki RF-012: actions search/read são read-tier;
         // suggest/refresh são write-tier confinado ao estado da aplicação.
         var tool = new Tool { Url = "builtin://repo_wiki", RequiresApproval = true };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolCallRiskClassifier.Classify(
                     tool, "{\"action\":\"search\",\"query\":\"deploy\"}", _workspace),
@@ -4398,14 +4398,14 @@ public class BuiltinToolsTests
             Assert.That(ToolCallRiskClassifier.Classify(
                     tool, "{\"action\":\"refresh\"}", _workspace),
                 Is.EqualTo(ToolCallRisk.Medium));
-        });
+        }
     }
 
     [Test]
     public void Risk_ShellExec_ClassificaPeloComando()
     {
         var tool = new Tool { Url = "builtin://shell_exec", RequiresApproval = true };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolCallRiskClassifier.Classify(
                     tool, "{\"command\":\"ls -la\"}", _workspace),
@@ -4419,7 +4419,7 @@ public class BuiltinToolsTests
             Assert.That(ToolCallRiskClassifier.Classify(
                     tool, "{\"command\":\"ls\",\"background\":true}", _workspace),
                 Is.EqualTo(ToolCallRisk.High));
-        });
+        }
     }
 
     [Test]
@@ -4428,7 +4428,7 @@ public class BuiltinToolsTests
         var mcp = new Tool { Url = "mcp://srv-1/eco" };
         var http = new Tool { Url = "http://x/tool", RequiresApproval = true };
         var python = new Tool { Url = "http://x/tool", Code = "print(1)" };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolCallRiskClassifier.Classify(mcp, "{}", _workspace),
                 Is.EqualTo(ToolCallRisk.High));
@@ -4436,7 +4436,7 @@ public class BuiltinToolsTests
                 Is.EqualTo(ToolCallRisk.High));
             Assert.That(ToolCallRiskClassifier.Classify(python, "{}", _workspace),
                 Is.EqualTo(ToolCallRisk.High));
-        });
+        }
     }
 
     private sealed class FakeHandler(HttpStatusCode status, string content, string mediaType)
@@ -4579,14 +4579,14 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var automation = await db.Automations.SingleAsync(a => a.UserId == "u1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation.ScheduleKind, Is.EqualTo("interval"));
             Assert.That(automation.IntervalMinutes, Is.EqualTo(30));
             Assert.That(automation.ModelId, Is.EqualTo("m1"));
             Assert.That(automation.NextRunAt,
                 Is.GreaterThan(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
-        });
+        }
 
         var list = await tool.ExecuteAsync(Args("""{"action":"list"}"""), Ctx(), CancellationToken.None);
         Assert.That(list.Text, Does.Contain("job diário"));
@@ -4631,11 +4631,11 @@ public class BuiltinToolsTests
         await using (var db = NewDb())
         {
             var row = await db.Automations.SingleAsync(a => a.Id == id);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(row.Enabled, Is.False);
                 Assert.That(row.NextRunAt, Is.Null);
-            });
+            }
         }
 
         var enable = await tool.ExecuteAsync(
@@ -4697,13 +4697,13 @@ public class BuiltinToolsTests
         await using var check = NewDb();
         var automation = await check.Automations.SingleAsync(a => a.UserId == "u1");
         var esperado = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation.ScheduleKind, Is.EqualTo("once"));
             Assert.That(automation.ModelId, Is.EqualTo("modelo-da-run"));
             Assert.That(automation.NextRunAt, Is.InRange(esperado - 30, esperado + 30));
             Assert.That(automation.Prompt, Does.Contain("revisar o PR"));
-        });
+        }
     }
 
     // ---------------- ToolOutputService wire (SPEC-20261016) ----------------
@@ -4780,16 +4780,16 @@ public class BuiltinToolsTests
         var outcome = await executor.ExecuteAsync(tools, "builtin_big_output",
             "{}", Ctx());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("L00001"));
             Assert.That(outcome.Text, Does.Contain("L05000"));
             Assert.That(outcome.Text, Does.Contain("output completo:"));
             Assert.That(outcome.Text.Split('\n').Length, Is.LessThan(2100));
             Assert.That(outcome.Result.HasValue, Is.True);
-        });
+        }
         var meta = outcome.Result!.Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("totalLines").GetInt32(), Is.EqualTo(5000));
@@ -4798,18 +4798,18 @@ public class BuiltinToolsTests
                 Does.Match("^tool-output://[0-9a-f]{32}$"));
             Assert.That(meta.TryGetProperty("outputPath", out _), Is.False);
             Assert.That(outcome.Text, Does.Not.Contain(_root));
-        });
+        }
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
             outcome.Result, "call-big", "builtin_big_output", "success", 1,
             outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
         var runtimeOutput = envelope.GetProperty("runtime").GetProperty("output");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runtimeOutput.GetProperty("outputHandle").GetString(),
                 Is.EqualTo(meta.GetProperty("outputHandle").GetString()));
             Assert.That(runtimeOutput.TryGetProperty("outputPath", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -4834,14 +4834,14 @@ public class BuiltinToolsTests
 
         // Result marcado truncated:true passa intacto (60KB ficam como estão).
         Assert.That(outcome.Text, Has.Length.EqualTo(60_000));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Not.Contain("output completo:"));
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(123_456));
             Assert.That(outcome.Result!.Value.GetProperty("path").GetString(),
                 Is.EqualTo("x.txt"));
-        });
+        }
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
             outcome.Result, "call-self", "builtin_self_truncated", "success", 1,
@@ -4867,12 +4867,12 @@ public class BuiltinToolsTests
             var outcome = await executor.ExecuteAsync(tools, "builtin_invalid_original_chars",
                 "{}", Ctx());
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome.Text, Is.EqualTo("saida"));
                 Assert.That(outcome.OutputTruncated, Is.True);
                 Assert.That(outcome.OriginalOutputChars, Is.Null);
-            });
+            }
         }
     }
 
@@ -4916,7 +4916,7 @@ public class BuiltinToolsTests
         var otherUserAbsolute = await NewFileRead().ExecuteAsync(
             absoluteArgs, Ctx() with { UserId = "u2" }, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(owner.Text, Does.Contain("linha-00001"));
             Assert.That(laterRun.Text, Does.Contain("linha-00001"));
@@ -4933,7 +4933,7 @@ public class BuiltinToolsTests
             Assert.That(batch.Text, Does.Not.Contain(_root));
             Assert.That(otherUser.Text, Does.Not.Contain(_root));
             Assert.That(otherChat.Text, Does.Not.Contain(_root));
-        });
+        }
     }
 
     [Test]
@@ -4947,13 +4947,13 @@ public class BuiltinToolsTests
             Ctx(), CancellationToken.None);
 
         var meta = ResultMetadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             var items = meta.GetProperty("results");
             Assert.That(items[0].GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(items[1].GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -4978,7 +4978,7 @@ public class BuiltinToolsTests
         var outcome = await executor.ExecuteAsync(tools, "builtin_file_read",
             "{\"path\":\"parcial-grande.txt\",\"limit\":400}", Ctx());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("output completo:"));
             Assert.That(outcome.OutputTruncated, Is.True);
@@ -4986,7 +4986,7 @@ public class BuiltinToolsTests
             Assert.That(outcome.Result.Value.GetProperty("outputHandle").GetString(),
                 Does.Match("^tool-output://"));
             Assert.That(outcome.Result.Value.TryGetProperty("outputPath", out _), Is.False);
-        });
+        }
     }
 
     // ---------------- memory_reflect (plano P1.16) ----------------
@@ -5008,14 +5008,14 @@ public class BuiltinToolsTests
         var tool = new MemoryReflectBuiltinTool(NewDb(), Repos());
         var r = await tool.ExecuteAsync(Args("""{"scope":"global"}"""),
             Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("2 entradas"));
             Assert.That(r.Text, Does.Contain("'nova'"),
                 "mais recente do grupo");
             Assert.That(r.Text, Does.Contain("'velha'"),
                 "candidata a stale (>30d)");
-        });
+        }
     }
 
     [Test]
@@ -5063,12 +5063,12 @@ public class BuiltinToolsTests
         // effort inválido chega à validação da tool para o erro específico
         // delegate_effort_invalid em vez de virar tool_arguments_invalid.
         var spec = NovaDelegateTool().ParametersJson;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spec, Does.Contain("model"));
             Assert.That(spec, Does.Contain("effort"));
             Assert.That(spec, Does.Contain("low, medium, high, xhigh or max"));
-        });
+        }
         using var doc = JsonDocument.Parse(spec);
         var effort = doc.RootElement.GetProperty("properties").GetProperty("effort");
         Assert.That(effort.TryGetProperty("enum", out _), Is.False);
@@ -5098,21 +5098,21 @@ public class BuiltinToolsTests
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(filha.Model, Is.EqualTo("m/strong"));
             Assert.That(req.Model, Is.EqualTo("m/strong"));
-        });
+        }
         using var meta = JsonDocument.Parse(filha.MetaJson!);
         var overrides = meta.RootElement.GetProperty("delegationOverrides");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(overrides.GetProperty("requestedModel").GetString(),
                 Is.EqualTo("m/strong"));
             Assert.That(overrides.GetProperty("effectiveModel").GetString(),
                 Is.EqualTo("m/strong"));
             Assert.That(overrides.TryGetProperty("requestedEffort", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -5142,7 +5142,7 @@ public class BuiltinToolsTests
         Assert.That(filha.Model, Is.EqualTo("m/strong#high"));
         using var meta = JsonDocument.Parse(filha.MetaJson!);
         var overrides = meta.RootElement.GetProperty("delegationOverrides");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(overrides.GetProperty("requestedModel").GetString(),
                 Is.EqualTo("m/strong"));
@@ -5150,7 +5150,7 @@ public class BuiltinToolsTests
                 Is.EqualTo("high"));
             Assert.That(overrides.GetProperty("effectiveModel").GetString(),
                 Is.EqualTo("m/strong#high"));
-        });
+        }
     }
 
     [Test]
@@ -5164,12 +5164,12 @@ public class BuiltinToolsTests
             Ctx(), CancellationToken.None);
 
         using var db = NewDb();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("delegate_effort_invalid"));
             Assert.That(db.ChatRuns.Count(r => r.ParentRunId == "r1"), Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -5194,11 +5194,11 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -5226,12 +5226,12 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var childModel = db.ChatRuns.Single(r => r.ParentRunId == "r1").Model;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Refused, Is.False, res.Text);
             Assert.That(childModel, Is.EqualTo("m/inexistente"));
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -5255,13 +5255,13 @@ public class BuiltinToolsTests
         await using var db = NewDb();
         var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
         var childChatCount = db.Chats.Count(c => c.ParentChatId == "c1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
             Assert.That(childRunCount, Is.Zero);
             Assert.That(childChatCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -5424,12 +5424,12 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
             Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     // Covers RF-002: validação precisa resolver o ref efetivo completo —
@@ -5460,12 +5460,12 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("delegate_effort_unsupported"));
             Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     // Covers RF-002: o valor já validado sem truncamento é o valor usado
@@ -5494,11 +5494,11 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var childModel = db.ChatRuns.Single(r => r.ParentRunId == "r1").Model;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Refused, Is.False, res.Text);
             Assert.That(childModel, Is.EqualTo("m/strong#high"));
-        });
+        }
     }
 
     [Test]
@@ -5584,12 +5584,12 @@ public class BuiltinToolsTests
         Assert.That(filha.Model, Is.EqualTo("m/x#low"));
         using var meta = JsonDocument.Parse(filha.MetaJson!);
         var overrides = meta.RootElement.GetProperty("delegationOverrides");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(overrides.TryGetProperty("requestedModel", out _), Is.False);
             Assert.That(overrides.GetProperty("requestedEffort").GetString(), Is.EqualTo("low"));
             Assert.That(overrides.GetProperty("effectiveModel").GetString(), Is.EqualTo("m/x#low"));
-        });
+        }
     }
 
     [Test]
@@ -5667,11 +5667,11 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(childRunCount, Is.Zero);
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -5829,26 +5829,26 @@ public class BuiltinToolsTests
         var second = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"dois","wait":false,"persistent":true,"sidekick_id":"sk-model","model":"m/strong","effort":"high"}"""),
             Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Refused, Is.False, first.Text);
             Assert.That(second.Refused, Is.False, second.Text);
-        });
+        }
 
         await using var db = NewDb();
         var runs = db.ChatRuns.Where(r => r.ParentRunId == "r1")
             .OrderBy(r => r.CreatedAt).ToList();
         Assert.That(runs, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runs[0].ChatId, Is.EqualTo(runs[1].ChatId));
             Assert.That(runs[1].Model, Is.EqualTo("m/strong#high"));
-        });
+        }
         using var meta = JsonDocument.Parse(runs[1].MetaJson!);
         Assert.That(meta.RootElement.GetProperty("delegationOverrides")
             .GetProperty("requestedEffort").GetString(), Is.EqualTo("high"));
         var firstIsolation = SubagentIsolationOf(runs[0]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(firstIsolation.GetProperty("kind").GetString(),
                 Is.EqualTo("persistent"));
@@ -5856,7 +5856,7 @@ public class BuiltinToolsTests
                 Is.EqualTo("scoped-stable-memory"));
             Assert.That(firstIsolation.GetProperty("stableScopedMemory").GetBoolean(),
                 Is.True);
-        });
+        }
     }
 
     [Test]
@@ -5905,7 +5905,7 @@ public class BuiltinToolsTests
             filha.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var contract = StructuredOutput.ReadContract(filha.MetaJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(req.Messages[0].Content,
                 Does.Contain("Structured output contract"));
@@ -5918,7 +5918,7 @@ public class BuiltinToolsTests
                 .GetProperty("delegationOverrides")
                 .GetProperty("effectiveModel").GetString(),
                 Is.EqualTo("m/structured"));
-        });
+        }
     }
 
     [Test]
@@ -5930,12 +5930,12 @@ public class BuiltinToolsTests
             Ctx(), CancellationToken.None);
         await using var db = NewDb();
         var childRunCount = db.ChatRuns.Count(r => r.ParentRunId == "r1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("fora do subconjunto"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
             Assert.That(childRunCount, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -5963,13 +5963,13 @@ public class BuiltinToolsTests
             run.RequestJson,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var contract = StructuredOutput.ReadContract(run.MetaJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.ChatId, Is.EqualTo("alvo-structured"));
             Assert.That(contract, Is.Not.Null);
             Assert.That(req.Messages[0].Content,
                 Does.Contain("Structured output contract"));
-        });
+        }
     }
 
     [Test]
@@ -5996,7 +5996,7 @@ public class BuiltinToolsTests
 
         var res = await pending.WaitAsync(TimeSpan.FromSeconds(5));
         var payload = JsonSerializer.SerializeToElement(res.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("valid"));
             Assert.That(payload.GetProperty("structured_output")
@@ -6004,7 +6004,7 @@ public class BuiltinToolsTests
             Assert.That(payload.GetProperty("outputRunId").GetString(),
                 Is.EqualTo(payload.GetProperty("childRunId").GetString()));
             Assert.That(res.Text, Does.Contain("structured output validado"));
-        });
+        }
     }
 
     [Test]
@@ -6016,13 +6016,13 @@ public class BuiltinToolsTests
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
             .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("valid"));
             Assert.That(payload.GetProperty("structured_output")
                 .GetProperty("summary").GetString(), Is.EqualTo("ok"));
             Assert.That(res.Text.Trim(), Is.EqualTo("""{"summary":"ok"}"""));
-        });
+        }
     }
 
     [Test]
@@ -6046,12 +6046,12 @@ public class BuiltinToolsTests
         var first = await tool.ExecuteAsync(
             Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var firstPayload = JsonSerializer.SerializeToElement(first.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(firstPayload.GetProperty("validation_status").GetString(),
                 Is.EqualTo("correcting"));
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
-        });
+        }
 
         var retryId = _fakeDispatcher.Enqueued[0];
         await using (var db = NewDb())
@@ -6064,7 +6064,7 @@ public class BuiltinToolsTests
                 e.Key == $"r:{retryId}:agent.depth" && e.ValueJson == "0");
             var retryForkPersisted = db.ConfigEntries.Any(e =>
                 e.Key == $"r:{retryId}:agent.fork" && e.ValueJson == "true");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(retryRequest.Messages.Select(m => m.Role),
                     Is.EqualTo(new[] { "user", "assistant", "user" }));
@@ -6077,7 +6077,7 @@ public class BuiltinToolsTests
                     "retentativa corretiva não precisa de tools nem worktree novo");
                 Assert.That(retryDepthPersisted, Is.True);
                 Assert.That(retryForkPersisted, Is.True);
-            });
+            }
             retry.Status = ChatRunStatus.Completed;
             retry.PartialContent = "ainda prosa";
             await db.SaveChangesAsync();
@@ -6086,14 +6086,14 @@ public class BuiltinToolsTests
         var second = await tool.ExecuteAsync(
             Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(second.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("invalid"));
             Assert.That(payload.GetProperty("structured_output").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
             Assert.That(payload.GetProperty("schema_mode").GetString(), Is.EqualTo("strict"));
             Assert.That(second.Text, Does.Contain("Structured output validation failed"));
-        });
+        }
     }
 
     [Test]
@@ -6107,12 +6107,12 @@ public class BuiltinToolsTests
 
         await using var db = NewDb();
         var runCount = db.ChatRuns.Count();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
             Assert.That(runCount, Is.EqualTo(2),
                 "somente a run original + uma retentativa corretiva");
-        });
+        }
     }
 
     [Test]
@@ -6135,14 +6135,14 @@ public class BuiltinToolsTests
         var res = await tool.ExecuteAsync(
             Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("validation_status").GetString(), Is.EqualTo("invalid"));
             Assert.That(payload.GetProperty("structured_output").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
             Assert.That(res.Text, Does.Contain("texto original"));
             Assert.That(res.Text, Does.Contain("structured output validation failed"));
-        });
+        }
     }
 
     [Test]
@@ -6153,12 +6153,12 @@ public class BuiltinToolsTests
                 NewDb(), NovaWorktreeService(), _fakeDispatcher)
             .ExecuteAsync(Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var payload = JsonSerializer.SerializeToElement(res.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.TryGetProperty("structured_output", out _), Is.False);
             Assert.That(payload.TryGetProperty("validation_status", out _), Is.False);
             Assert.That(res.Text, Is.EqualTo("texto legado"));
-        });
+        }
     }
 
     private sealed class FakeTokenOptimizerRunner(params TokenOptimizerProcessResult[] results)

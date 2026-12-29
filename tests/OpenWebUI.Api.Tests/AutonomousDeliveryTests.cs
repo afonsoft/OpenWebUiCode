@@ -44,23 +44,23 @@ public class AutonomousDeliveryTests
     [Test]
     public void ParseSet_Null_Cai_No_Default()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Protected.Contains("main"), Is.True);
             Assert.That(Protected.Contains("master"), Is.True);
             Assert.That(Protected.Contains("MAIN"), Is.True); // case-insensitive
-        });
+        }
     }
 
     [Test]
     public void ParseSet_Csv_Customizado_Substitui_Default()
     {
         var set = ProtectedBranchGuard.ParseSet("trunk, release ");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(set.Contains("trunk"), Is.True);
             Assert.That(set.Contains("main"), Is.False); // AC-5
-        });
+        }
     }
 
     [Test]
@@ -80,7 +80,7 @@ public class AutonomousDeliveryTests
     public void Check_Push_Origin_Main_Recusa_Mesmo_Em_Feature()
     {
         // AC-2: refspec explícito protegido bloqueia de qualquer branch.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProtectedBranchGuard.Check(
                 "git push origin main", "feature/x", Protected),
@@ -91,7 +91,7 @@ public class AutonomousDeliveryTests
             Assert.That(ProtectedBranchGuard.Check(
                 "git push origin :main", "feature/x", Protected),
                 Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -108,7 +108,7 @@ public class AutonomousDeliveryTests
     public void Check_Preparacao_Na_Main_Libera()
     {
         // AC-3: checkout -b é a correção, não pode ser bloqueado.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProtectedBranchGuard.Check(
                 "git checkout -b feature/x", "main", Protected), Is.Null);
@@ -116,13 +116,13 @@ public class AutonomousDeliveryTests
                 "git status", "main", Protected), Is.Null);
             Assert.That(ProtectedBranchGuard.Check(
                 "git add -A", "main", Protected), Is.Null);
-        });
+        }
     }
 
     [Test]
     public void Check_Comando_Encadeado_Pega_Segmento_Git()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProtectedBranchGuard.Check(
                 "cd src && git commit -m x", "main", Protected),
@@ -130,19 +130,19 @@ public class AutonomousDeliveryTests
             Assert.That(ProtectedBranchGuard.Check(
                 "FOO=1 git merge feature/x", "master", Protected),
                 Is.Not.Null);
-        });
+        }
     }
 
     [Test]
     public void Check_Merge_Rebase_Na_Main_Recusa()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProtectedBranchGuard.Check(
                 "git merge feature/x", "main", Protected), Is.Not.Null);
             Assert.That(ProtectedBranchGuard.Check(
                 "git rebase main", "main", Protected), Is.Not.Null);
-        });
+        }
     }
 
     // ---------- RF-001: guard no shell_exec (git real) ----------
@@ -197,12 +197,12 @@ public class AutonomousDeliveryTests
         var dir = NewRepo("main");
         var created = await WorktreeService.EnsureWorkBranchAsync(
             dir, "minha-tarefa", Protected, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(created, Does.StartWith("feature/agent-"));
             Assert.That(created, Does.Contain("minha-tarefa"));
             Assert.That(CurrentBranch(dir), Is.EqualTo(created));
-        });
+        }
     }
 
     [Test]
@@ -213,11 +213,11 @@ public class AutonomousDeliveryTests
         Git(dir, "checkout", "-b", "feature/existente");
         var created = await WorktreeService.EnsureWorkBranchAsync(
             dir, "x", Protected, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(created, Is.Null);
             Assert.That(CurrentBranch(dir), Is.EqualTo("feature/existente"));
-        });
+        }
     }
 
     [Test]
@@ -290,7 +290,7 @@ public class AutonomousDeliveryTests
     [Test]
     public void Slugify_Normaliza_Para_Kebab()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(DevPipelineService.Slugify("feat(login): add OAuth"),
                 Is.EqualTo("feat-login-add-oauth"));
@@ -300,7 +300,7 @@ public class AutonomousDeliveryTests
                 Is.EqualTo("task"));
             Assert.That(DevPipelineService.Slugify(
                 new string('x', 60)).Length, Is.LessThanOrEqualTo(40));
-        });
+        }
     }
 
     // ---------- AC-6: prompts carregam o ciclo de entrega ----------
@@ -324,12 +324,12 @@ public class AutonomousDeliveryTests
         var sections = await new Completions.Contributors.AgentModeContributor()
             .ContributeAsync(Ctx(mode: "build"));
         Assert.That(sections, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections[0], Does.Contain("git checkout -b feature/"));
             Assert.That(sections[0], Does.Contain("git push -u origin HEAD"));
             Assert.That(sections[0], Does.Contain("gh pr create --fill"));
-        });
+        }
     }
 
     [Test]
@@ -344,11 +344,11 @@ public class AutonomousDeliveryTests
                 new Dictionary<string, string?>()).Build())
             .ContributeAsync(Ctx(workdir));
         Assert.That(sections, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections[0], Does.Contain("feature/{slug}"));
             Assert.That(sections[0], Does.Contain("gh pr create --fill"));
-        });
+        }
     }
 
     // ---------------- helpers ----------------

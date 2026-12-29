@@ -18,12 +18,12 @@ public class OpenTelemetryConfigurationTests
     {
         var settings = OpenTelemetryConfiguration.Resolve(Configuration([]));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(settings.Enabled, Is.False);
             Assert.That(settings.ServiceName, Is.EqualTo("openwebui-dotnet"));
             Assert.That(settings.Endpoint.ToString(), Is.EqualTo("http://localhost:4317/"));
-        });
+        }
     }
 
     [Test]
@@ -38,12 +38,12 @@ public class OpenTelemetryConfigurationTests
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://env-collector:4317",
         }));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(settings.Enabled, Is.True);
             Assert.That(settings.ServiceName, Is.EqualTo("svc-config"));
             Assert.That(settings.Endpoint.ToString(), Is.EqualTo("http://collector:4317/"));
-        });
+        }
     }
 
     [Test]
@@ -56,12 +56,12 @@ public class OpenTelemetryConfigurationTests
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://collector:4317",
         }));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(settings.Enabled, Is.True);
             Assert.That(settings.ServiceName, Is.EqualTo("svc-env"));
             Assert.That(settings.Endpoint.Host, Is.EqualTo("collector"));
-        });
+        }
     }
 
     [Test]
@@ -124,7 +124,7 @@ public class SanitizingHttpActivityProcessorTests
         var httpPath = activity.GetTagItem("http.path");
         var urlQuery = activity.GetTagItem("url.query");
         var httpQuery = activity.GetTagItem("http.query");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(urlFull, Is.EqualTo("https://api.example/"));
             Assert.That(httpUrl, Is.EqualTo("https://api.example/"));
@@ -135,7 +135,7 @@ public class SanitizingHttpActivityProcessorTests
             Assert.That(urlQuery, Is.Null);
             Assert.That(httpQuery, Is.Null);
             Assert.That(serialized, Does.Not.Contain("secret-token"));
-        });
+        }
     }
 
     [Test]
@@ -157,12 +157,12 @@ public class SanitizingHttpActivityProcessorTests
         var serialized = string.Join('|', activity.Tags.Select(t => $"{t.Key}={t.Value}"));
         var urlFull = activity.GetTagItem("url.full");
         var displayName = activity.DisplayName;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(urlFull, Is.EqualTo("https://api.telegram.org/"));
             Assert.That(displayName, Is.EqualTo("GET /"));
             Assert.That(serialized + displayName, Does.Not.Contain(token));
-        });
+        }
     }
 
     private static ActivitySamplingResult SampleAllData(

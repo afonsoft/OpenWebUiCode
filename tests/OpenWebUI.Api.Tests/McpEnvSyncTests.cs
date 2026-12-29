@@ -82,19 +82,19 @@ public class McpEnvSyncTests
             using var scope = _provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var stuby = await db.McpServers.SingleAsync(s => s.Id == "env:stuby");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(stuby.Enabled, Is.True);
                 Assert.That(stuby.UserId, Is.Null); // global
                 Assert.That(stuby.LastError, Is.Not.Null.And.Not.Empty); // refresh falhou
                 Assert.That(stuby.EnvJson, Does.Contain("LITERAL").And.Contain("REF"));
-            });
+            }
             var site = await db.McpServers.SingleAsync(s => s.Id == "env:site");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(site.Url, Is.EqualTo("https://api.exemplo.com/mcp"));
                 Assert.That(site.LastError, Is.Not.Null); // http inalcançável → erro registrado
-            });
+            }
 
             // Re-sync dentro do throttle devolve 0 sem tocar nas linhas.
             Assert.That(await Service().SyncEnvServersAsync(_workdir), Is.Zero);

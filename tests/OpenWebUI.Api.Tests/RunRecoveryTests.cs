@@ -445,14 +445,14 @@ public class RunRecoveryTests
             terminalActor = terminalDoc.RootElement.GetProperty("actor").GetString();
             terminalReason = terminalDoc.RootElement.GetProperty("reason").GetString();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(terminalTo, Is.EqualTo("completed"));
             Assert.That(terminalActor, Is.EqualTo("system"));
             Assert.That(terminalReason, Is.EqualTo("executor_completed"));
             Assert.That(terminalPayload.PayloadJson,
                 Does.Not.Contain("resposta pós-tool"));
-        });
+        }
         var toolMsgs = mensagens.Where(m => m.Role == "tool").ToList();
         Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1" && m.Content == "resultado-eco"),
             Is.True, "tool result real de c1 não foi persistido");
@@ -508,7 +508,7 @@ public class RunRecoveryTests
             .Where(e => e.RunId == run.Id
                 && e.Type == RunEventWriter.Types.ToolExecutionStarted)
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1"
                     && m.Content.Contains("resultado-eco")), Is.True,
@@ -518,7 +518,7 @@ public class RunRecoveryTests
                 "call recuperada não pode receber interrupted sintético");
             Assert.That(started, Has.Count.EqualTo(1),
                 "execução recuperada deve gravar uma nova fronteira estrutural");
-        });
+        }
     }
 
     [Test]
@@ -557,7 +557,7 @@ public class RunRecoveryTests
         var toolMsgs = await db.ChatMessages.AsNoTracking()
             .Where(m => m.ChatId == chat.Id && m.Role == "tool")
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("completed"),
                 $"approval durável não destravou a retomada: {final.Status}");
@@ -567,7 +567,7 @@ public class RunRecoveryTests
                 && m.Content.Contains("resultado-eco")), Is.True);
             Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1"
                 && m.Content.Contains("approval_required")), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -620,7 +620,7 @@ public class RunRecoveryTests
             denialCode = doc.RootElement.GetProperty("result")
                 .GetProperty("errorCode").GetString();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("completed"),
                 $"denied durável não concluiu com erro estruturado: {final.Status}");
@@ -631,7 +631,7 @@ public class RunRecoveryTests
             Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1"
                 && m.Content.Contains("execução negada")), Is.True);
             Assert.That(denialCode, Is.EqualTo("approval_denied"));
-        });
+        }
     }
 
     [Test]
@@ -679,12 +679,12 @@ public class RunRecoveryTests
         Assert.That(approvalsSvc.Resolve(
             run.Id, chat.Id, "c1", approved: true, remember: false), Is.True);
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("completed"));
             Assert.That(Volatile.Read(ref _ecoHits), Is.GreaterThan(hitsBefore),
                 "aprovação reemitida não executou a tool");
-        });
+        }
     }
 
     [Test]
@@ -788,7 +788,7 @@ public class RunRecoveryTests
         var watchdogActor = doc.RootElement.GetProperty("actor").GetString();
         var watchdogReason = doc.RootElement.GetProperty("reason").GetString();
         var watchdogCorrelation = doc.RootElement.GetProperty("correlationId").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(watchdogFrom, Is.EqualTo("running"));
             Assert.That(watchdogTo, Is.EqualTo("interrupted"));
@@ -796,7 +796,7 @@ public class RunRecoveryTests
             Assert.That(watchdogReason, Is.EqualTo("watchdog_orphan"));
             Assert.That(watchdogCorrelation, Is.EqualTo(run.Id));
             Assert.That(payload, Does.Not.Contain("Servidor reiniciado"));
-        });
+        }
     }
 
     [Test]
@@ -874,13 +874,13 @@ public class RunRecoveryTests
             .FirstOrDefault(e => e.PayloadJson.Contains("\"callId\":\"q1\""));
         var reopened = db.ChatRunEvents.Count(e => e.RunId == run.Id
             && e.Type == RunEventWriter.Types.ApprovalGateOpened && e.Seq > 4);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null, "decisão durável não virou tool_result");
             Assert.That(result!.PayloadJson, Does.Contain("prod"));
             Assert.That(result.PayloadJson, Does.Not.Contain("interrupted"));
             Assert.That(reopened, Is.Zero, "gate foi perguntado de novo");
-        });
+        }
     }
 
     /// <summary>Covers RF-004/AC-07: decisão durável negada/vazia de
@@ -910,11 +910,11 @@ public class RunRecoveryTests
         Assert.That(result, Is.Not.Null, "recusa durável não virou tool_result");
         using var resultPayload = JsonDocument.Parse(result!.PayloadJson);
         var output = resultPayload.RootElement.GetProperty("output").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(output, Is.EqualTo("O usuário não respondeu."));
             Assert.That(reopened, Is.Zero, "gate negado foi perguntado de novo");
-        });
+        }
     }
 
     /// <summary>Covers RF-004/AC-08: sem decisão durável o ask_user volta a
@@ -1044,12 +1044,12 @@ public class RunRecoveryTests
         var content = await File.ReadAllTextAsync(fullVerify);
         var reloadedChat = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content, Is.EqualTo("PLANO-ORIGINAL-NAO-REESCREVER"),
                 "recovery reescreveu o artifact em vez de reusar metadata");
             Assert.That(reloadedChat?.Mode, Is.EqualTo("build"));
-        });
+        }
     }
 
     // ---- P2: ciclo completo pause → resume → restart ----
@@ -1161,7 +1161,7 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Round, Is.EqualTo(1));
             Assert.That(plan.RecoveredTools, Is.Zero);
@@ -1172,7 +1172,7 @@ public class RunRecoveryTests
                 Is.EqualTo("{\"texto\":\"oi\"}"));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"), Is.False,
                 "call recuperável não pode ganhar resultado sintético");
-        });
+        }
     }
 
     /// <summary>Covers RF-004/AC-08: ask_user completo antes da execução e
@@ -1219,13 +1219,13 @@ public class RunRecoveryTests
         });
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls!.Select(c => c.Id),
                 Is.EqualTo((string[])["q1"]));
             Assert.That(plan.RecoveredTools, Is.Zero);
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "q1"), Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-004 edge: sem gate durável o comportamento legado
@@ -1247,12 +1247,12 @@ public class RunRecoveryTests
             ToolCallsJson: toolCallsJson);
         var plan = RunRecoveryPlanner.Replay(EventosBaseCall("q1", assistant).ToList())!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Last().Content, Does.Contain("interrupted"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004/AC-10: plan_exit só volta quando o artifact
@@ -1408,14 +1408,14 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Round, Is.EqualTo(2));
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.Messages.Last().ToolCallId, Is.EqualTo("c1"));
             Assert.That(plan.Messages.Last().Content, Does.Contain("interrupted"));
-        });
+        }
     }
 
     [Test]
@@ -1446,13 +1446,13 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"
                 && m.Content.Contains("interrupted")), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -1489,13 +1489,13 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Count(m => m.ToolCallId == "c1"
                 && m.Content.Contains("interrupted")), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -1540,7 +1540,7 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Round, Is.EqualTo(1));
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
@@ -1551,7 +1551,7 @@ public class RunRecoveryTests
             Assert.That(plan.Messages.Count(m => m.ToolCallId == "c2"
                 && m.Content.Contains("interrupted")), Is.EqualTo(1));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c3"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -1586,13 +1586,13 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"
                 && m.Content.Contains("interrupted")), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -1627,13 +1627,13 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.Zero);
             Assert.That(plan.Messages.Count(m =>
                 m is { ToolCallId: "c1", Content: "ok" }), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -1667,13 +1667,13 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"
                 && m.Content.Contains("interrupted")), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -1715,13 +1715,13 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "c1"
                 && m.Content.Contains("interrupted")), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -1753,11 +1753,11 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.RecoveredTools, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -1794,14 +1794,14 @@ public class RunRecoveryTests
 
         var plan = RunRecoveryPlanner.Replay(events)!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Round, Is.EqualTo(2));
             Assert.That(plan.RecoveredTools, Is.EqualTo(2));
             Assert.That(plan.PendingToolCalls, Is.Empty);
             Assert.That(plan.Messages.Count(m =>
                 m.Content.Contains("interrupted")), Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -1996,13 +1996,13 @@ public class RunRecoveryTests
         var dispatcher = _factory.Services.GetRequiredService<ChatRunDispatcher>();
         await dispatcher.SweepOrphansAsync(CancellationToken.None, includeQueued: false);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await CarregarRunAsync(pausada.Id)).Status,
                 Is.EqualTo(ChatRunStatus.Paused));
             Assert.That((await CarregarRunAsync(viva.Id)).Status,
                 Is.EqualTo(ChatRunStatus.Running));
-        });
+        }
     }
 
     [Test]

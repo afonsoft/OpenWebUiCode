@@ -89,13 +89,13 @@ public sealed class StructuredOutputProviderTests
             "gpt-5-mini", "openai", SchemaFechado));
 
         var format = Body(http)["response_format"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(format?["type"]?.GetValue<string>(), Is.EqualTo("json_schema"));
             Assert.That(format?["json_schema"]?["name"]?.GetValue<string>(), Is.EqualTo("run_output"));
             Assert.That(format?["json_schema"]?["strict"]?.GetValue<bool>(), Is.True);
             Assert.That(format?["json_schema"]?["schema"]?["type"]?.GetValue<string>(), Is.EqualTo("object"));
-        });
+        }
     }
 
     [Test]
@@ -110,11 +110,11 @@ public sealed class StructuredOutputProviderTests
             "gpt-5-mini", "openai", SchemaAberto));
 
         var format = Body(http)["response_format"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(format?["type"]?.GetValue<string>(), Is.EqualTo("json_object"));
             Assert.That(format?["json_schema"], Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -194,11 +194,11 @@ public sealed class StructuredOutputProviderTests
         await NewService(http).CompleteAsync(Req(
             "qwen3:8b", "ollama", SchemaFechado));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Body(http)["format"]?["type"]?.GetValue<string>(), Is.EqualTo("object"));
             Assert.That(Body(http)["format"]?["properties"]?["summary"], Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -243,12 +243,12 @@ public sealed class StructuredOutputProviderTests
         var decision = await NewService(http).NegotiateStructuredOutputAsync(
             Req("qwen3:8b", null, SchemaFechado));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode,
                 Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
             Assert.That(decision.CapabilitySource, Is.EqualTo("catalog"));
-        });
+        }
     }
 
     [Test]
@@ -264,11 +264,11 @@ public sealed class StructuredOutputProviderTests
             "gemini-2.5-flash", "google", SchemaAberto));
 
         var config = Body(http)["generationConfig"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(config?["responseMimeType"]?.GetValue<string>(), Is.EqualTo("application/json"));
             Assert.That(config?["responseSchema"]?["type"]?.GetValue<string>(), Is.EqualTo("object"));
-        });
+        }
     }
 
     [Test]
@@ -284,11 +284,11 @@ public sealed class StructuredOutputProviderTests
             "gemini-2.5-flash", "google", SchemaFechado));
 
         var config = Body(http)["generationConfig"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(config?["responseMimeType"]?.GetValue<string>(), Is.EqualTo("application/json"));
             Assert.That(config?["responseSchema"], Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -308,12 +308,12 @@ public sealed class StructuredOutputProviderTests
             "gemini-2.5-flash", "google", SchemaAberto));
 
         var format = Body(http)["response_format"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(format?["type"]?.GetValue<string>(), Is.EqualTo("text"));
             Assert.That(format?["mime_type"]?.GetValue<string>(), Is.EqualTo("application/json"));
             Assert.That(format?["schema"]?["type"]?.GetValue<string>(), Is.EqualTo("object"));
-        });
+        }
     }
 
     [Test]
@@ -329,12 +329,12 @@ public sealed class StructuredOutputProviderTests
             "claude-sonnet-4-5", "anthropic", SchemaFechado));
 
         var format = Body(http)["output_config"]?["format"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(format?["type"]?.GetValue<string>(), Is.EqualTo("json_schema"));
             Assert.That(format?["schema"]?["type"]?.GetValue<string>(), Is.EqualTo("object"));
             Assert.That(http.Requests[^1].Headers["anthropic-version"], Is.EqualTo("2026-10-21"));
-        });
+        }
     }
 
     [Test]

@@ -10,7 +10,7 @@ public class ModelFilterEdgeTests
     [Test]
     public void Parse_VazioOuInvalido_RetornaListaVazia()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ModelFilterService.Parse(null), Is.Empty);
             Assert.That(ModelFilterService.Parse("   "), Is.Empty);
@@ -18,7 +18,7 @@ public class ModelFilterEdgeTests
             Assert.That(ModelFilterService.Parse("{}"), Is.Empty);
             Assert.That(ModelFilterService.Parse("""{"filters": "não-array"}"""), Is.Empty);
             Assert.That(ModelFilterService.Parse("""{"filters": [{"sem": "type"}]}"""), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -32,12 +32,12 @@ public class ModelFilterEdgeTests
     [Test]
     public void Validate_VazioOuSemFilters_RetornaNull()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ModelFilterService.Validate(null), Is.Null);
             Assert.That(ModelFilterService.Validate("   "), Is.Null);
             Assert.That(ModelFilterService.Validate("{}"), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -87,7 +87,7 @@ public class ModelFilterEdgeTests
     public void ProcessSseLine_SemRegrasOuNaoData_PassaIntacto()
     {
         var rules = new List<(Regex, string)> { (new Regex("senha"), "***") };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ModelFilterService.ProcessSseLine("event: ping", rules),
                 Is.EqualTo("event: ping"));
@@ -97,7 +97,7 @@ public class ModelFilterEdgeTests
                 Is.EqualTo("data: {quebrado"));
             Assert.That(ModelFilterService.ProcessSseLine(
                 "data: {\"x\":1}", []), Is.EqualTo("data: {\"x\":1}"));
-        });
+        }
     }
 
     [Test]
@@ -112,13 +112,13 @@ public class ModelFilterEdgeTests
         var intacto = ModelFilterService.ProcessSseLine(
             """data: {"choices":[{"delta":{"content":"nada aqui"}}]}""", rules);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(delta, Does.Contain("***"));
             Assert.That(delta, Does.Not.Contain("SEGREDO"));
             Assert.That(message, Does.Contain("***"));
             Assert.That(intacto, Is.EqualTo("""data: {"choices":[{"delta":{"content":"nada aqui"}}]}"""));
-        });
+        }
     }
 
     [Test]

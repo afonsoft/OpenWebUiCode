@@ -65,7 +65,7 @@ public sealed class ContextUsageReportTests
             JsonDocument.Parse("{}").RootElement, Ctx("run-1"), CancellationToken.None);
         using var payload = JsonDocument.Parse(result.Text);
         var root = payload.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(root.GetProperty("estimating").GetBoolean(), Is.True);
             Assert.That(root.GetProperty("totalTokens").GetInt32(), Is.GreaterThan(0));
@@ -80,7 +80,7 @@ public sealed class ContextUsageReportTests
             // Soma das seções == total reportado.
             Assert.That(sections.Values.Sum(),
                 Is.EqualTo(root.GetProperty("totalTokens").GetInt32()));
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -96,13 +96,13 @@ public sealed class ContextUsageReportTests
         var result = await tool.ExecuteAsync(
             JsonDocument.Parse("{}").RootElement, Ctx("run-1"), CancellationToken.None);
         using var payload = JsonDocument.Parse(result.Text);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.RootElement.GetProperty("percentUsed").GetInt32(),
                 Is.GreaterThan(80));
             Assert.That(payload.RootElement.GetProperty("warning").GetString(),
                 Does.Contain("80%"));
-        });
+        }
         await db.DisposeAsync();
     }
 

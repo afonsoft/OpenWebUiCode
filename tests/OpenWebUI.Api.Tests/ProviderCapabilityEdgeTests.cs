@@ -66,7 +66,7 @@ public class ProviderCapabilityEdgeTests
 
         var d = await _svc.DetectConnectionAsync("openai", 0);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(d, Is.Not.Null);
             Assert.That(d!.Image, Does.Contain("gpt-image-1"));
@@ -80,7 +80,7 @@ public class ProviderCapabilityEdgeTests
             // Mapa persistido com a chave "openai:0".
             var map = await _svc.GetConnectionMapAsync();
             Assert.That(map.ContainsKey("openai:0"), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -94,12 +94,12 @@ public class ProviderCapabilityEdgeTests
 
         var d = await _svc.DetectConnectionAsync("ollama", 0);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(d, Is.Not.Null);
             Assert.That(d!.Embed, Does.Contain("nomic-embed-text"));
             Assert.That(d.BaseUrl, Is.EqualTo("http://ollama.test"));
-        });
+        }
     }
 
     [Test]
@@ -139,7 +139,7 @@ public class ProviderCapabilityEdgeTests
 
         var agg = await _svc.GetAggregatedAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(agg, Is.Not.Null);
             Assert.That(agg!.Image, Is.EquivalentTo(new[] { "img-a", "img-b" }));
@@ -147,19 +147,19 @@ public class ProviderCapabilityEdgeTests
             Assert.That(agg.Stt, Is.EqualTo(new[] { "stt-b" }));
             Assert.That(agg.Embed, Is.EquivalentTo(new[] { "emb-a", "emb-b" }));
             Assert.That(agg.DetectedAt, Is.EqualTo(200));
-        });
+        }
     }
 
     [Test]
     public void ConnectionKey_Formato()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProviderCapabilityService.ConnectionKey("openai", 2),
                 Is.EqualTo("openai:2"));
             Assert.That(ProviderCapabilityService.ConnectionKey("ollama", 0),
                 Is.EqualTo("ollama:0"));
-        });
+        }
     }
 
     // ---------------- helpers ----------------

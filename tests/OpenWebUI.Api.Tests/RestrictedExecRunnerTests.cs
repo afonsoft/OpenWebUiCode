@@ -45,7 +45,7 @@ public class RestrictedExecRunnerTests
     {
         var result = RestrictedExecRunner.Run(_workspace, ["rg alvo"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Errors, Is.Empty);
             // a.cs tem matches nas linhas 2 e 4 (não consecutivas → 2
@@ -57,7 +57,7 @@ public class RestrictedExecRunnerTests
                 s => s.Path.EndsWith("b.cs")).Text, Does.Contain("alvo"));
             Assert.That(result.Snippets.Any(s => s.Path.Contains("bin")),
                 Is.False, "bin/ é excluído da enumeração");
-        });
+        }
     }
 
     /// <summary>rg sem padrão e regex inválida viram CommandError (não
@@ -68,13 +68,13 @@ public class RestrictedExecRunnerTests
         var result = RestrictedExecRunner.Run(_workspace,
             ["rg", "rg [unclosed"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Snippets, Is.Empty);
             Assert.That(result.Errors, Has.Count.EqualTo(2));
             Assert.That(result.Errors[0].Error, Does.Contain("padrão"));
             Assert.That(result.Errors[1].Error, Does.Contain("regex"));
-        });
+        }
     }
 
     /// <summary>readfile devolve range numerado; argumentos errados,
@@ -84,7 +84,7 @@ public class RestrictedExecRunnerTests
     {
         var ok = RestrictedExecRunner.Run(_workspace,
             ["readfile src/a.cs 2 4"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok.Errors, Is.Empty);
             var snippet = ok.Snippets.Single();
@@ -92,7 +92,7 @@ public class RestrictedExecRunnerTests
             Assert.That(snippet.Text, Does.Contain("2: alvo aqui"));
             Assert.That(snippet.Text, Does.Contain("4: alvo de novo"));
             Assert.That(snippet.Text, Does.Not.Contain("1: linha um"));
-        });
+        }
 
         var errors = RestrictedExecRunner.Run(_workspace,
         [
@@ -101,7 +101,7 @@ public class RestrictedExecRunnerTests
             "readfile src/a.cs 0 0",
             "readfile src/a.cs 9 3",
         ]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(errors.Snippets, Is.Empty);
             Assert.That(errors.Errors, Has.Count.EqualTo(4));
@@ -110,7 +110,7 @@ public class RestrictedExecRunnerTests
                 Does.Contain("não existe").Or.Contain("fora"));
             Assert.That(errors.Errors[2].Error, Does.Contain("range"));
             Assert.That(errors.Errors[3].Error, Does.Contain("range"));
-        });
+        }
     }
 
     /// <summary>tree lista a árvore respeitando profundidade; diretório
@@ -119,22 +119,22 @@ public class RestrictedExecRunnerTests
     public void Tree_ListaRespeitandoDepth()
     {
         var ok = RestrictedExecRunner.Run(_workspace, ["tree . 2"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok.Errors, Is.Empty);
             var snippet = ok.Snippets.Single();
             Assert.That(snippet.Text, Does.Contain("a.cs"));
             Assert.That(snippet.Text, Does.Contain("top.txt"));
-        });
+        }
 
         var bad = RestrictedExecRunner.Run(_workspace,
             ["tree diretorio-que-nao-existe"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bad.Snippets, Is.Empty);
             Assert.That(bad.Errors.Single().Error,
                 Does.Contain("não existe").Or.Contain("fora"));
-        });
+        }
     }
 
     /// <summary>Verbo fora da allowlist vira CommandError explicando o
@@ -144,12 +144,12 @@ public class RestrictedExecRunnerTests
     {
         var result = RestrictedExecRunner.Run(_workspace, ["curl x"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Snippets, Is.Empty);
             Assert.That(result.Errors.Single().Error,
                 Does.Contain("não permitido"));
-        });
+        }
     }
 
     /// <summary>Só os primeiros <see cref="RestrictedExecRunner.MaxCommands"/>

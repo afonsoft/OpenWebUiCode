@@ -156,22 +156,22 @@ public class AutomationScheduleAdvancedTests
 
         var run = await service.RunNowAsync(automation);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.ChatId, Is.Not.Null);
             Assert.That(run.RunId, Is.Not.Null);
             Assert.That(dispatcher.Enqueued, Has.Count.EqualTo(1));
             Assert.That(dispatcher.Enqueued[0], Is.EqualTo(run.RunId));
-        });
+        }
 
         var chatRun = await db.ChatRuns.FindAsync(run.RunId);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chatRun, Is.Not.Null);
             Assert.That(chatRun!.Status, Is.EqualTo(ChatRunStatus.Queued));
             Assert.That(chatRun.UserId, Is.EqualTo("u1"));
-        });
+        }
     }
 
     [Test]
@@ -245,11 +245,11 @@ public class AutomationScheduleAdvancedTests
     [Test]
     public void ValidateAction_Run_AllowedWithoutJson()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AutomationService.ActionKinds, Does.Contain("run"));
             Assert.That(AutomationService.ValidateAction("run", null), Is.Null);
-        });
+        }
     }
 
     // ---------- fakes ----------

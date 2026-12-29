@@ -118,12 +118,12 @@ public class CalendarEndpointsTests
         var get = await _client.GetAsync($"/api/v1/calendars/{id}");
         var put = await _client.PutAsJsonAsync($"/api/v1/calendars/{id}", new UpdateCalendarRequest("x", null));
         var del = await _client.DeleteAsync($"/api/v1/calendars/{id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -214,12 +214,12 @@ public class CalendarEndpointsTests
         var semCalendario = await _client.PostAsJsonAsync("/api/v1/calendars/events",
             new CreateEventRequest("inexistente", "ok", now, now + 10, null, null));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(semTitulo.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(invertido.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(semCalendario.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]

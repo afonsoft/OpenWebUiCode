@@ -97,11 +97,11 @@ public class AutomationSchedulerRobustnessTests
             await PersistAsync(db, NewAutomation("webhook",
                 "{\"url\":\"https://api.exemplo.com/hook\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(handler.Calls, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -115,12 +115,12 @@ public class AutomationSchedulerRobustnessTests
             await PersistAsync(db, NewAutomation("webhook",
                 "{\"url\":\"https://api.exemplo.com/hook\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("503"));
             Assert.That(handler.Calls, Is.EqualTo(AutomationService.MaxTransientAttempts));
-        });
+        }
     }
 
     [Test]
@@ -134,11 +134,11 @@ public class AutomationSchedulerRobustnessTests
             await PersistAsync(db, NewAutomation("webhook",
                 "{\"url\":\"https://api.exemplo.com/hook\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(handler.Calls, Is.EqualTo(1));
-        });
+        }
     }
 
     // ---------- RF-003: circuit breaker ----------
@@ -162,12 +162,12 @@ public class AutomationSchedulerRobustnessTests
             await service.RunNowAsync(automation);
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation.ConsecutiveFailures, Is.EqualTo(3));
             Assert.That(automation.Enabled, Is.False);
             Assert.That(automation.NextRunAt, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -211,13 +211,13 @@ public class AutomationSchedulerRobustnessTests
     {
         var now = DateTimeOffset.UtcNow;
         var baseNext = now.ToUnixTimeSeconds() + 3600;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AutomationService.ApplyJitter(baseNext, now, "once"),
                 Is.EqualTo(baseNext));
             Assert.That(AutomationService.ApplyJitter(null, now, "interval"),
                 Is.Null);
-        });
+        }
     }
 
     // ---------- RF-002: threshold de missed ----------
@@ -230,13 +230,13 @@ public class AutomationSchedulerRobustnessTests
         var daily = NewAutomation();
         daily.ScheduleKind = "daily";
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AutomationScheduler.MissedThresholdSeconds(interval),
                 Is.EqualTo(600));
             Assert.That(AutomationScheduler.MissedThresholdSeconds(daily),
                 Is.EqualTo(86400));
-        });
+        }
     }
 
     // ---------- execução agendada de loops ----------
@@ -296,13 +296,13 @@ public class AutomationSchedulerRobustnessTests
             .Select(r => r.AutomationId)
             .Distinct()
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ranIds, Is.EqualTo(new[] { due.Id }));
             Assert.That(due.NextRunAt, Is.GreaterThan(now));
             Assert.That(future.NextRunAt, Is.EqualTo(now + 3600));
             Assert.That(disabled.NextRunAt, Is.EqualTo(now - 5));
-        });
+        }
     }
 
     [Test]
@@ -331,13 +331,13 @@ public class AutomationSchedulerRobustnessTests
 
         var runCount = await db.AutomationRuns.CountAsync();
         var note = await db.ChatMessages.SingleAsync(m => m.Role == "system");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation.Enabled, Is.False);
             Assert.That(automation.NextRunAt, Is.Null);
             Assert.That(runCount, Is.Zero);
             Assert.That(note.Content, Does.Contain("expirado por inatividade"));
-        });
+        }
     }
 
     [Test]
@@ -357,13 +357,13 @@ public class AutomationSchedulerRobustnessTests
         }
 
         var run = await db.AutomationRuns.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Missed, Is.True);
             Assert.That(automation.NextRunAt, Is.GreaterThan(now));
             Assert.That(automation.Enabled, Is.True);
-        });
+        }
     }
 
     // ---------- fakes ----------

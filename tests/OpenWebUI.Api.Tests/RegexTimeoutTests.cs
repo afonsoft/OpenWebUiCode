@@ -25,7 +25,7 @@ public sealed class RegexTimeoutTests
 
     private static void AssertMultiple(params (Type Type, string Field)[] regexes)
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             foreach (var (type, field) in regexes)
             {
@@ -38,6 +38,6 @@ public sealed class RegexTimeoutTests
                 Assert.That(regex.MatchTimeout, Is.LessThanOrEqualTo(TimeSpan.FromSeconds(1)),
                     $"{type.Name}.{field} com timeout permissivo demais");
             }
-        });
+        }
     }
 }

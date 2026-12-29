@@ -66,12 +66,12 @@ public class RateLimitTests
         UseToken(_admin.Token);
         var get = await _client.GetFromJsonAsync<RateLimitConfig>("/api/v1/configs/ratelimit");
         Assert.That(get, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get!.Enabled, Is.False, "limite deve vir desligado por padrão");
             Assert.That(get.PermitLimit, Is.EqualTo(60));
             Assert.That(get.LoginMaxFailures, Is.EqualTo(5));
-        });
+        }
     }
 
     [Test, DependsOnTest(nameof(Config_GetERespostaPadrao), AllowFailure = true)]
@@ -153,13 +153,13 @@ public class RateLimitTests
         var second = await _client.PostAsJsonAsync("/api/chat/completions", body);
         var third = await _client.PostAsJsonAsync("/api/chat/completions", body);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((int)first.StatusCode, Is.Not.EqualTo(429));
             Assert.That((int)second.StatusCode, Is.Not.EqualTo(429));
             Assert.That((int)third.StatusCode, Is.EqualTo(429));
             Assert.That(third.Headers.RetryAfter?.Delta?.TotalSeconds, Is.GreaterThan(0));
-        });
+        }
     }
 
     [Test, DependsOnTest(nameof(Completions_LimitaComRetryAfterQuandoHabilitado), AllowFailure = true)]

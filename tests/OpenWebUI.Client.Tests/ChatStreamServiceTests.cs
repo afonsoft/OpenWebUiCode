@@ -162,14 +162,14 @@ public class ChatStreamServiceTests
 
         var changes = eventos.OfType<ChatStreamService.ChatStreamEvent.Changes>()
             .Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(changes.Snapshot.Changes, Has.Count.EqualTo(1));
             Assert.That(changes.Snapshot.Changes[0].Path, Is.EqualTo("saida.txt"));
             Assert.That(changes.Snapshot.Changes[0].Added, Is.EqualTo(3));
             Assert.That(changes.Snapshot.Changes[0].Removed, Is.EqualTo(0));
             Assert.That(changes.Snapshot.Changes[0].Diff, Is.EqualTo("+a"));
-        });
+        }
     }
 
     [Test]
@@ -196,13 +196,13 @@ public class ChatStreamServiceTests
             eventos.Add(evt);
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var phase = eventos.OfType<ChatStreamService.ChatStreamEvent.Phase>().Single();
             Assert.That(phase.Seq, Is.EqualTo(7));
             var delta = eventos.OfType<ChatStreamService.ChatStreamEvent.Delta>().Single();
             Assert.That(delta.Seq, Is.EqualTo(8));
-        });
+        }
     }
 
     [Test]
@@ -228,7 +228,7 @@ public class ChatStreamServiceTests
             eventos.Add(evt);
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(
                 eventos.OfType<ChatStreamService.ChatStreamEvent.Heartbeat>().Count(),
@@ -236,7 +236,7 @@ public class ChatStreamServiceTests
             Assert.That(
                 eventos.OfType<ChatStreamService.ChatStreamEvent.Delta>().Single().Text,
                 Is.EqualTo("a"));
-        });
+        }
     }
 
     [Test]
@@ -251,11 +251,11 @@ public class ChatStreamServiceTests
             seq: 42).ToList();
 
         var tasks = eventos.OfType<ChatStreamService.ChatStreamEvent.Tasks>().Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tasks.Seq, Is.EqualTo(42));
             Assert.That(tasks.Snapshot.Tasks[0].Id, Is.EqualTo("t1"));
-        });
+        }
     }
 
     [Test]
@@ -269,11 +269,11 @@ public class ChatStreamServiceTests
             .ToList();
 
         var delta = eventos.OfType<ChatStreamService.ChatStreamEvent.Delta>().Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(delta.Text, Is.EqualTo("oi"));
             Assert.That(delta.Seq, Is.EqualTo(7));
-        });
+        }
     }
 
     private ChatStreamService CreateService(string sseBody)

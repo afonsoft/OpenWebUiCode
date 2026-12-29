@@ -47,12 +47,12 @@ public class AcpTranslatorCoverageTests
     [Test]
     public void Translate_PayloadInvalidoOuDesconhecido_RetornaVazio()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AcpRunTranslator.Translate(null, "não-json", "s").Notifications, Is.Empty);
             Assert.That(AcpRunTranslator.Translate(null, "[]", "s").Notifications, Is.Empty);
             Assert.That(AcpRunTranslator.Translate("evento_desconhecido", "{}", "s").Notifications, Is.Empty);
-        });
+        }
     }
 
     /// <summary>Chunks sem choices/delta útil não emitem atualização de conteúdo.</summary>
@@ -87,7 +87,7 @@ public class AcpTranslatorCoverageTests
         var details = AcpRunTranslator.Translate(null,
             """{"choices":[{"delta":{"reasoning_details":["x",{},{"text":""},{"text":"detalhe"}]}}]}""", "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(direct.Notifications, Has.Count.EqualTo(1), "reasoning direto");
             Assert.That(fallback.Notifications, Has.Count.EqualTo(1), "reasoning_content fallback");
@@ -98,7 +98,7 @@ public class AcpTranslatorCoverageTests
                 .GetProperty("content").GetProperty("text").GetString(), Is.EqualTo("fallback"));
             Assert.That(Wire(details.Notifications[0]).GetProperty("params").GetProperty("update")
                 .GetProperty("content").GetProperty("text").GetString(), Is.EqualTo("detalhe"));
-        });
+        }
     }
 
     /// <summary>Reasoning presente sem texto útil não emite agent_thought_chunk.</summary>
@@ -123,12 +123,12 @@ public class AcpTranslatorCoverageTests
         var nullError = AcpRunTranslator.Translate(null,
             """{"error":null}""", "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(message.Error, Is.EqualTo("falha objeto"));
             Assert.That(numeric.Error, Is.EqualTo("123"));
             Assert.That(nullError.Error, Is.EqualTo("run failed"));
-        });
+        }
     }
 
     /// <summary>Tasks aceita array raiz e objeto, ignorando itens não-objeto e normalizando status.</summary>
@@ -142,13 +142,13 @@ public class AcpTranslatorCoverageTests
 
         var entries = Wire(rootArray.Notifications[0]).GetProperty("params")
             .GetProperty("update").GetProperty("entries");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entries.GetArrayLength(), Is.EqualTo(2));
             Assert.That(entries[0].GetProperty("status").GetString(), Is.EqualTo("completed"));
             Assert.That(entries[1].GetProperty("status").GetString(), Is.EqualTo("pending"));
             Assert.That(invalid.Notifications, Is.Empty);
-        });
+        }
     }
 
     /// <summary>Advisor sem texto é ignorado; advisor com texto vira pensamento.</summary>
@@ -158,19 +158,19 @@ public class AcpTranslatorCoverageTests
         var empty = AcpRunTranslator.Translate("advisor", """{"text":"  "}""", "s");
         var text = AcpRunTranslator.Translate("advisor", """{"text":"orientação"}""", "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(empty.Notifications, Is.Empty);
             Assert.That(Wire(text.Notifications[0]).GetProperty("params").GetProperty("update")
                 .GetProperty("sessionUpdate").GetString(), Is.EqualTo("agent_thought_chunk"));
-        });
+        }
     }
 
     /// <summary>Somente status terminais conhecidos geram término; demais são ignorados.</summary>
     [Test]
     public void Translate_Status_MapeiaSomenteTerminais()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AcpRunTranslator.Translate("status", """{"status":"completed"}""", "s").TerminalStatus,
                 Is.EqualTo("completed"));
@@ -180,7 +180,7 @@ public class AcpTranslatorCoverageTests
                 Is.EqualTo("failed"));
             Assert.That(AcpRunTranslator.Translate("status", """{"status":"running"}""", "s").TerminalStatus,
                 Is.Null);
-        });
+        }
     }
 
     /// <summary>tool_call/tool_result toleram campos ausentes e mantêm defaults explícitos.</summary>
@@ -192,7 +192,7 @@ public class AcpTranslatorCoverageTests
 
         var callUpdate = Wire(call.Notifications[0]).GetProperty("params").GetProperty("update");
         var resultUpdate = Wire(result.Notifications[0]).GetProperty("params").GetProperty("update");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(callUpdate.GetProperty("toolCallId").GetString(), Is.Empty);
             Assert.That(callUpdate.GetProperty("name").GetString(), Is.EqualTo("tool"));
@@ -201,7 +201,7 @@ public class AcpTranslatorCoverageTests
             Assert.That(resultUpdate.GetProperty("name").GetString(), Is.EqualTo("tool"));
             Assert.That(resultUpdate.GetProperty("status").GetString(), Is.EqualTo("failed"));
             Assert.That(resultUpdate.TryGetProperty("content", out _), Is.False);
-        });
+        }
     }
 
     /// <summary>tool_result denied sempre falha mesmo quando ok é verdadeiro.</summary>
@@ -212,11 +212,11 @@ public class AcpTranslatorCoverageTests
             """{"id":"c","name":"shell","ok":true,"denied":true,"preview":""}""", "s");
 
         var update = Wire(translation.Notifications[0]).GetProperty("params").GetProperty("update");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(update.GetProperty("status").GetString(), Is.EqualTo("failed"));
             Assert.That(translation.ToolResultDenied, Is.True);
-        });
+        }
     }
 
     /// <summary>approval_asked usa defaults seguros quando campos opcionais estão ausentes.</summary>
@@ -225,27 +225,27 @@ public class AcpTranslatorCoverageTests
     {
         var translation = AcpRunTranslator.Translate("approval_asked", "{}", "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(translation.Approval?.CallId, Is.Empty);
             Assert.That(translation.Approval?.ToolName, Is.EqualTo("tool"));
             Assert.That(translation.Approval?.Kind, Is.EqualTo("http"));
             Assert.That(translation.Approval?.CanRemember, Is.False);
-        });
+        }
     }
 
     /// <summary>TryParseJson só aceita texto JSON iniciado por objeto/array.</summary>
     [Test]
     public void TryParseJson_EntradasInvalidas_RetornamNull()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AcpRunTranslator.TryParseJson(null), Is.Null);
             Assert.That(AcpRunTranslator.TryParseJson("  "), Is.Null);
             Assert.That(AcpRunTranslator.TryParseJson("123"), Is.Null);
             Assert.That(AcpRunTranslator.TryParseJson("{truncado"), Is.Null);
             Assert.That(AcpRunTranslator.TryParseJson("[]"), Is.Not.Null);
-        });
+        }
     }
 
     /// <summary>ParseEventBlock ignora linhas auxiliares, payload vazio e marcador DONE.</summary>
@@ -257,11 +257,11 @@ public class AcpTranslatorCoverageTests
             .ToArray();
 
         Assert.That(events, Has.Length.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(events[0].EventName, Is.EqualTo("status"));
             Assert.That(events[0].Data, Is.EqualTo("{\"status\":\"completed\"}"));
-        });
+        }
     }
 
     /// <summary>Erros sem padrão de secret passam inalterados pelo sanitizador.</summary>
@@ -279,7 +279,7 @@ public class AcpTranslatorCoverageTests
 
         var result = AcpRunTranslator.Translate("question_asked", payload, "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Question, Is.Not.Null);
             Assert.That(result.Question!.CallId, Is.EqualTo("q1"));
@@ -288,7 +288,7 @@ public class AcpTranslatorCoverageTests
             Assert.That(result.Question.Tool, Is.EqualTo("builtin:ask_user"));
             Assert.That(result.Notifications, Is.Empty,
                 "roundtrip não emite nota de degradação");
-        });
+        }
     }
 
     /// <summary>RF-001: form de item único usa o item efetivo como fonte.</summary>
@@ -299,12 +299,12 @@ public class AcpTranslatorCoverageTests
 
         var result = AcpRunTranslator.Translate("question_asked", payload, "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Question, Is.Not.Null);
             Assert.That(result.Question!.Question, Is.EqualTo("Qual?"));
             Assert.That(result.Question.Options, Is.EqualTo((string[])["a", "b"]));
-        });
+        }
     }
 
     /// <summary>RF-002: formas não representáveis degradam em nota visível, nunca permissão fabricada.</summary>
@@ -315,13 +315,13 @@ public class AcpTranslatorCoverageTests
     {
         var result = AcpRunTranslator.Translate("question_asked", payload, "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Question, Is.Null, cenario);
             Assert.That(result.Notifications, Has.Count.EqualTo(1), cenario);
             var json = JsonSerializer.Serialize(result.Notifications[0]);
             Assert.That(json, Does.Contain("web UI"), cenario);
-        });
+        }
     }
 
     /// <summary>RF-003: auto-aprovação vira nota de transparência no update da tool call.</summary>
@@ -332,7 +332,7 @@ public class AcpTranslatorCoverageTests
 
         var result = AcpRunTranslator.Translate("approval_auto_granted", payload, "s");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Notifications, Has.Count.EqualTo(1));
             var json = JsonSerializer.Serialize(result.Notifications[0]);
@@ -340,6 +340,6 @@ public class AcpTranslatorCoverageTests
             Assert.That(json, Does.Contain("c1"));
             Assert.That(json, Does.Not.Contain("sig"),
                 "assinatura da regra não é copiada");
-        });
+        }
     }
 }

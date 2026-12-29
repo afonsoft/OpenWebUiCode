@@ -24,11 +24,11 @@ public sealed class ContextExtensionGuardTests
         var consumed = ContextExtensionGuard.TryConsumeWithinWindow(
             budget, "r1", estimateTokens: 999, Plan(allowance: 1_000));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(consumed, Is.True);
             Assert.That(budget.Pending("r1"), Is.Zero);
-        });
+        }
     }
 
     // Covers RF-007/AC-08: no limite duro não consome — a compactação normal segue.
@@ -41,11 +41,11 @@ public sealed class ContextExtensionGuardTests
         var consumed = ContextExtensionGuard.TryConsumeWithinWindow(
             budget, "r1", estimateTokens: 1_000, Plan(allowance: 1_000));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(consumed, Is.False);
             Assert.That(budget.Pending("r1"), Is.EqualTo(1));
-        });
+        }
     }
 
     // Covers RF-007/blueprint spec-02 RF-005: o cap duro inclui
@@ -62,11 +62,11 @@ public sealed class ContextExtensionGuardTests
         var consumed = ContextExtensionGuard.TryConsumeWithinWindow(
             budget, "r1", estimateTokens: 7_000, plan);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(consumed, Is.False);
             Assert.That(budget.Pending("r1"), Is.EqualTo(1));
-        });
+        }
     }
 
     // Covers RF-007: a extensão pode consumir a margem de segurança,
@@ -83,11 +83,11 @@ public sealed class ContextExtensionGuardTests
         var consumed = ContextExtensionGuard.TryConsumeWithinWindow(
             budget, "r1", estimateTokens: 80_000, plan);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(consumed, Is.True);
             Assert.That(budget.Pending("r1"), Is.Zero);
-        });
+        }
     }
 
     // Covers RF-007: sem concessão prévia não há skip de compactação.

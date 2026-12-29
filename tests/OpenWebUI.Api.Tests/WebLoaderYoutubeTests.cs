@@ -159,12 +159,12 @@ public class WebLoaderYoutubeTests
         var text = WebLoaderService.HtmlToText(
             "<html><head><style>body{color:red}</style></head>"
             + "<body><script>evil()</script><p>Olá <b>mundo</b></p></body></html>");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("Olá"));
             Assert.That(text, Does.Not.Contain("evil"));
             Assert.That(text, Does.Not.Contain("color:red"));
-        });
+        }
     }
 
     private sealed class DelegateHandler2(Func<string, string> map) : HttpMessageHandler
@@ -239,11 +239,11 @@ public class WebLoaderYoutubeTests
             {
                 var result = JsonSerializer.Deserialize<ProcessResponse>(
                     body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                Assert.Multiple(() =>
+                using (Assert.EnterMultipleScope())
                 {
                     Assert.That(result!.FileId, Is.Not.Empty);
                     Assert.That(result.Filename, Does.StartWith("youtube-"));
-                });
+                }
             }
             else
             {

@@ -85,11 +85,11 @@ public class JsonRpcPeerTests
         await WriteToPeerAsync(
             $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"error\":{{\"code\":-32601,\"message\":\"not found\"}}}}");
         var ex = await Assert.ThrowsAsync<LspRequestException>(async () => await request);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("not found"));
             Assert.That(ex.Message, Does.Contain("-32601"));
-        });
+        }
     }
 
     [Test]
@@ -119,11 +119,11 @@ public class JsonRpcPeerTests
             "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\"," +
             "\"params\":{\"uri\":\"file:///a.py\"}}");
         var (method, prms) = await got.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(method, Is.EqualTo("textDocument/publishDiagnostics"));
             Assert.That(prms.GetProperty("uri").GetString(), Is.EqualTo("file:///a.py"));
-        });
+        }
 
         await WriteToPeerAsync(
             $"{{\"jsonrpc\":\"2.0\",\"id\":{sent.RootElement.GetProperty("id").GetInt64()},\"result\":null}}");
@@ -142,13 +142,13 @@ public class JsonRpcPeerTests
             "\"params\":{\"items\":[{\"section\":\"a\"},{\"section\":\"b\"}]}}");
 
         using var reply = await ReadFromPeerAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reply.RootElement.GetProperty("id").GetString(), Is.EqualTo("srv-1"));
             Assert.That(reply.RootElement.GetProperty("result").GetArrayLength(), Is.EqualTo(2));
             Assert.That(reply.RootElement.GetProperty("result")[0].ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
-        });
+        }
 
         await WriteToPeerAsync(
             $"{{\"jsonrpc\":\"2.0\",\"id\":{sent.RootElement.GetProperty("id").GetInt64()},\"result\":null}}");
@@ -165,12 +165,12 @@ public class JsonRpcPeerTests
         await WriteToPeerAsync(
             "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"client/registerCapability\",\"params\":{}}");
         using var reply = await ReadFromPeerAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reply.RootElement.GetProperty("id").GetInt64(), Is.EqualTo(9));
             Assert.That(reply.RootElement.GetProperty("result").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
-        });
+        }
 
         await WriteToPeerAsync(
             $"{{\"jsonrpc\":\"2.0\",\"id\":{sent.RootElement.GetProperty("id").GetInt64()},\"result\":null}}");
@@ -198,12 +198,12 @@ public class JsonRpcPeerTests
         await _peer.NotifyAsync("textDocument/didOpen",
             new { textDocument = new { uri = "file:///a" } }, CancellationToken.None);
         using var sent = await ReadFromPeerAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sent.RootElement.GetProperty("method").GetString(),
                 Is.EqualTo("textDocument/didOpen"));
             Assert.That(sent.RootElement.TryGetProperty("id", out _), Is.False);
-        });
+        }
     }
 
     [Test]

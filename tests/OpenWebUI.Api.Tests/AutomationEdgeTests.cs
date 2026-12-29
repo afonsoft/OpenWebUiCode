@@ -229,7 +229,7 @@ public class AutomationEdgeTests
         _client.DefaultRequestHeaders.Authorization = null;
         var id = Guid.NewGuid().ToString("N");
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync("/api/v1/automations")).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
@@ -247,7 +247,7 @@ public class AutomationEdgeTests
                 Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That((await _client.PostAsync($"/api/v1/automations/{id}/run-now", null)).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
-        });
+        }
     }
 
     [Test]
@@ -262,7 +262,7 @@ public class AutomationEdgeTests
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         UseToken(ghost.Token);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync("/api/v1/automations")).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
@@ -273,7 +273,7 @@ public class AutomationEdgeTests
             Assert.That((await _client.GetAsync(
                 $"/api/v1/automations/{Guid.NewGuid():N}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
-        });
+        }
     }
 
     [Test]
@@ -283,7 +283,7 @@ public class AutomationEdgeTests
         UseToken(user.Token);
         var id = Guid.NewGuid().ToString("N");
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/automations/{id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -295,7 +295,7 @@ public class AutomationEdgeTests
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.PostAsync($"/api/v1/automations/{id}/run-now", null)).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -309,7 +309,7 @@ public class AutomationEdgeTests
         UseToken(other.Token);
 
         // FindOwnedAsync filtra por UserId: recurso alheio é 404, nunca 403.
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/automations/{automation.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -323,7 +323,7 @@ public class AutomationEdgeTests
             Assert.That((await _client.PostAsync(
                 $"/api/v1/automations/{automation.Id}/run-now", null)).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
 
         // A listagem do outro usuário também não inclui a automação.
         var list = await _client.GetFromJsonAsync<List<AutomationResponse>>("/api/v1/automations");
@@ -351,11 +351,11 @@ public class AutomationEdgeTests
         // Reschedule com Enabled=false mantém NextRunAt nulo.
         var refreshed = await _client.GetFromJsonAsync<AutomationResponse>(
             $"/api/v1/automations/{automation.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(refreshed!.Enabled, Is.False);
             Assert.That(refreshed.NextRunAt, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -367,12 +367,12 @@ public class AutomationEdgeTests
         // daily sem IntervalMinutes nem Enabled: Apply assume 60 e mantém Enabled=true.
         var automation = await CriarAutomacaoAsync(
             NovaAutomacao(kind: "daily", minutes: null, time: "08:30", enabled: null));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation.Enabled, Is.True);
             Assert.That(automation.IntervalMinutes, Is.EqualTo(60));
             Assert.That(automation.NextRunAt, Is.Not.Null);
-        });
+        }
 
         // Desabilita.
         var off = await _client.PutAsJsonAsync($"/api/v1/automations/{automation.Id}",
@@ -385,13 +385,13 @@ public class AutomationEdgeTests
                 enabled: null, name: "Renomeada"));
         Assert.That(partial.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updated = await partial.Content.ReadFromJsonAsync<AutomationResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated!.Enabled, Is.False);
             Assert.That(updated.NextRunAt, Is.Null);
             Assert.That(updated.Name, Is.EqualTo("Renomeada"));
             Assert.That(updated.TimeOfDay, Is.EqualTo("09:45"));
-        });
+        }
     }
 
     [Test]

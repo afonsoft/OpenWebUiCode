@@ -165,13 +165,13 @@ public class ModelVisibilityGateTests
         UseToken(_adminToken);
         var catalog = await _client.GetFromJsonAsync<CatalogModelListResponse>(
             "/api/v1/configs/models/catalog");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog!.Data.Select(m => m.Id),
                 Is.SupersetOf(new[] { "adm-a", "adm-b" }));
             Assert.That(catalog.Data.All(m => m.Enabled), Is.True);
             Assert.That(catalog.Data.All(m => m.Source == "global"), Is.True);
-        });
+        }
 
         var user = await SignUpAsync("NoAdm", "noadm@gate.local", "senha123");
         UseToken(user.Token);
@@ -191,11 +191,11 @@ public class ModelVisibilityGateTests
         // Cache invalidado: a mudança reflete na hora para todos.
         UseToken(user.Token);
         var models = await _client.GetFromJsonAsync<ModelListResponse>("/api/models");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models!.Data.Any(m => m.Id == "adm-a"), Is.False);
             Assert.That(models.Data.Any(m => m.Id == "adm-b"), Is.True);
-        });
+        }
         var catalog = await _client.GetFromJsonAsync<CatalogModelListResponse>(
             "/api/v1/models/all");
         Assert.That(catalog!.Data.Any(m => m.Id == "adm-a"), Is.False);
@@ -233,11 +233,11 @@ public class ModelVisibilityGateTests
         Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var models = await _client.GetFromJsonAsync<ModelsConfig>("/api/v1/configs/models");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models!.DefaultModels, Is.EqualTo(new[] { "adm-b" }));
             Assert.That(models.DisabledModels, Is.EqualTo(new[] { "ollama:adm-a" }));
-        });
+        }
         await DisableAsync();
     }
 
@@ -254,11 +254,11 @@ public class ModelVisibilityGateTests
         var get = await _client.GetAsync("/api/v1/configs/user/connections");
         var put = await _client.PostAsJsonAsync("/api/v1/configs/user/connections",
             new ConnectionsConfig([_userUrl], [], []));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        });
+        }
     }
 
     [Test]
@@ -279,13 +279,13 @@ public class ModelVisibilityGateTests
 
         var get = await _client.GetFromJsonAsync<ConnectionsConfigResponse>(
             "/api/v1/configs/user/connections");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get!.OllamaBaseUrls, Is.EqualTo(new[] { _userUrl }));
             Assert.That(get.OpenAiKeyConfigured, Is.EqualTo(new[] { true }));
             // A conexão do ADMIN nunca aparece na resposta do usuário.
             Assert.That(get.OllamaBaseUrls, Does.Not.Contain(_adminUrl));
-        });
+        }
     }
 
     [Test]
@@ -301,7 +301,7 @@ public class ModelVisibilityGateTests
 
         var catalog = await _client.GetFromJsonAsync<CatalogModelListResponse>(
             "/api/v1/models/all");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog!.Data.Single(m => m.Id == "user-a").Source,
                 Is.EqualTo("user"));
@@ -310,7 +310,7 @@ public class ModelVisibilityGateTests
                 Is.EqualTo("user"));
             Assert.That(catalog.Data.Single(m => m.Id == "adm-b").Source,
                 Is.EqualTo("global"));
-        });
+        }
     }
 
     [Test]

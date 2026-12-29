@@ -61,7 +61,7 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(artifact.ArtifactKey, Is.EqualTo("pr-review:h1:7"));
             Assert.That(artifact.Type, Is.EqualTo("pr-review"));
@@ -76,7 +76,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(github.CommentBody, Does.Contain("openwebui-pr-review"));
             Assert.That(github.CommentBody, Does.Contain("**Dedicated security:** disabled"));
             Assert.That(github.CommentBody, Does.Not.Contain("](javascript:"));
-        });
+        }
     }
 
     /// <summary>Covers RF-005 REV-1b: artifact/comentário únicos auditam a camada dedicada habilitada.</summary>
@@ -94,7 +94,7 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("securityReview").GetBoolean(), Is.True);
             Assert.That(metadata.GetProperty("securityFindings").GetInt32(), Is.EqualTo(1));
@@ -102,7 +102,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(artifact.Content, Does.Contain("Dedicated security: enabled"));
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.CommentBody, Does.Contain("**Dedicated security:** enabled"));
-        });
+        }
     }
 
     /// <summary>Covers RF-006/007: segundo push versiona artifact e atualiza o mesmo comentário.</summary>
@@ -125,7 +125,7 @@ public class PrReviewRunNotifierIntegrationTests
         var artifacts = await _db.RunArtifacts.AsNoTracking()
             .OrderBy(a => a.Version).ToListAsync();
         var metadata = MetadataJson(artifacts[^1].MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(artifacts, Has.Count.EqualTo(2));
             Assert.That(artifacts[0].Status, Is.EqualTo(RunArtifactStatus.Superseded));
@@ -134,7 +134,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.Patches, Is.EqualTo(1));
             Assert.That(github.CommentBody, Does.Contain("segundo"));
-        });
+        }
     }
 
     /// <summary>Covers RF-005/006/007: parse failure não inventa findings e permanece auditável.</summary>
@@ -152,13 +152,13 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("failed"));
             Assert.That(metadata.GetProperty("severityCounts").GetProperty("high").GetInt32(), Is.Zero);
             Assert.That(github.CommentBody, Does.Contain("parse"));
             Assert.That(github.CommentBody, Does.Not.Contain("Null no caminho feliz"));
-        });
+        }
     }
 
     /// <summary>Covers RF-005 REV-1b edge: parse failure com camada dedicada continua único e auditável.</summary>
@@ -176,7 +176,7 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("failed"));
             Assert.That(metadata.GetProperty("securityReview").GetBoolean(), Is.True);
@@ -185,7 +185,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.Patches, Is.Zero);
             Assert.That(github.CommentBody, Does.Contain("**Dedicated security:** enabled"));
-        });
+        }
     }
 
     /// <summary>Covers RF-007 corrida: comentário mais novo nunca é sobrescrito por run antiga.</summary>
@@ -207,13 +207,13 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("skipped-stale"));
             Assert.That(github.Posts, Is.Zero);
             Assert.That(github.Patches, Is.Zero);
             Assert.That(github.CommentBody, Does.Contain("novo"));
-        });
+        }
     }
 
 
@@ -232,14 +232,14 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("parseStatus").GetString(), Is.EqualTo("not-run"));
             Assert.That(metadata.GetProperty("runError").GetString(), Is.EqualTo("modelo indisponível"));
             Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
             Assert.That(github.CommentBody, Does.Contain("run failed"));
             Assert.That(github.CommentBody, Does.Contain("modelo indisponível"));
-        });
+        }
     }
 
 
@@ -258,20 +258,20 @@ public class PrReviewRunNotifierIntegrationTests
             $"provider recusou {token}", null), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(artifact.Content, Does.Not.Contain(token));
             Assert.That(artifact.Summary, Does.Not.Contain(token));
             Assert.That(artifact.MetadataJson, Does.Not.Contain(token));
             Assert.That(github.CommentBody, Does.Not.Contain(token));
-        });
+        }
     }
 
     /// <summary>Covers RF-009 defesa em profundidade: tools GitHub da review ficam confinadas ao PR alvo.</summary>
     [Test]
     public void PrReviewToolAccess_GhTools_FicamConfinadasAoPrAlvo()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PrReviewToolAccess.Validate(
                 "builtin_gh_view", """{"number":7}""", 7), Is.Null);
@@ -296,7 +296,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(PrReviewToolAccess.Validate(
                 "builtin_delegate_task", """{"prompt":"security","agent":"security-review-orchestrator","repo":"evil/repo"}""", 7),
                 Does.Contain("repositório do webhook"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004/009: lentes delegadas herdam o confinamento do PR alvo da run pai.</summary>
@@ -332,12 +332,12 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("coverageUnavailable").GetBoolean(), Is.True);
             Assert.That(metadata.GetProperty("diffSha256").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(github.CommentBody, Does.Contain("coverage unavailable"));
-        });
+        }
     }
 
 
@@ -356,11 +356,11 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("diffTruncated").GetBoolean(), Is.True);
             Assert.That(github.CommentBody, Does.Contain("diff truncated"));
-        });
+        }
     }
 
     /// <summary>Covers RF-007 edge: falha ao listar comentários vira publication failure auditável.</summary>
@@ -378,13 +378,13 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("failed"));
             Assert.That(metadata.GetProperty("publicationError").GetString(),
                 Is.EqualTo("github list comments falhou"));
             Assert.That(github.Posts, Is.Zero);
-        });
+        }
     }
 
 
@@ -403,7 +403,7 @@ public class PrReviewRunNotifierIntegrationTests
             ValidOutput(token)), CancellationToken.None);
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(artifact.Content, Does.Not.Contain(token));
             Assert.That(artifact.Summary, Does.Not.Contain(token));
@@ -411,7 +411,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(artifact.Content, Does.Contain("REDACTED"));
             Assert.That(github.CommentBody, Does.Not.Contain(token));
             Assert.That(github.CommentBody, Does.Contain("REDACTED"));
-        });
+        }
     }
 
 
@@ -438,12 +438,12 @@ public class PrReviewRunNotifierIntegrationTests
             "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
             output), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.CommentBody, Is.Not.Null);
             Assert.That(github.CommentBody!.Length, Is.LessThanOrEqualTo(60_000));
             Assert.That(github.CommentBody, Does.Contain("truncated"));
-        });
+        }
     }
 
     /// <summary>Covers RF-007 segurança: marcador copiado por terceiro não bloqueia a publicação autenticada.</summary>
@@ -466,12 +466,12 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("publicationStatus").GetString(), Is.EqualTo("created"));
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(github.Patches, Is.Zero);
-        });
+        }
     }
 
     /// <summary>Covers RF-007 segurança: markdown/HTML e caracteres de formato não viram markup no comentário.</summary>
@@ -488,12 +488,12 @@ public class PrReviewRunNotifierIntegrationTests
             "r1", "c1", "u1", "openai:gpt-test", ChatRunStatus.Completed, null,
             ValidOutput(payload)), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.CommentBody, Does.Not.Contain("<script>"));
             Assert.That(github.CommentBody, Does.Not.Contain("](https://evil.example)"));
             Assert.That(github.CommentBody, Does.Not.Contain('‮'));
-        });
+        }
     }
 
     /// <summary>Covers RF-001: hook sem opt-in mantém somente comentário-resumo mesmo com finding estruturado.</summary>
@@ -510,12 +510,12 @@ public class PrReviewRunNotifierIntegrationTests
             ValidInlineOutput()), CancellationToken.None);
 
         var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.ReviewPosts, Is.Zero);
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("enabled").GetBoolean(), Is.False);
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("disabled"));
-        });
+        }
     }
 
     /// <summary>Covers RF-005: opt-in publica Pull Request Review formal com event COMMENT e comentário posicionado.</summary>
@@ -532,7 +532,7 @@ public class PrReviewRunNotifierIntegrationTests
             ValidInlineOutput()), CancellationToken.None);
 
         var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.ReviewPosts, Is.EqualTo(1));
             Assert.That(github.ReviewEvent, Is.EqualTo("COMMENT"));
@@ -546,7 +546,7 @@ public class PrReviewRunNotifierIntegrationTests
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(1));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("reviewId").GetInt64(), Is.EqualTo(77));
             Assert.That(metadata.GetProperty("artifactSha256").GetString(), Has.Length.EqualTo(64));
-        });
+        }
     }
 
     /// <summary>Covers RF-003/AC: finding fora do diff fica summary-only sem tentar posição inválida.</summary>
@@ -563,13 +563,13 @@ public class PrReviewRunNotifierIntegrationTests
             ValidInlineOutput(line: 99)), CancellationToken.None);
 
         var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.ReviewPosts, Is.Zero);
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("summary-only"));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("invalidPositions").GetInt32(), Is.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: cap reduzido do hook é propagado à seleção e auditado como omitido.</summary>
@@ -587,13 +587,13 @@ public class PrReviewRunNotifierIntegrationTests
             ValidInlineOutput(count: 2)), CancellationToken.None);
 
         var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.ReviewPosts, Is.EqualTo(1));
             Assert.That(github.ReviewCommentCount, Is.EqualTo(1));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(1));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("omitted").GetInt32(), Is.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>Covers RF-006: fingerprint já publicado pelo mesmo hook não é duplicado.</summary>
@@ -618,13 +618,13 @@ public class PrReviewRunNotifierIntegrationTests
             ValidInlineOutput()), CancellationToken.None);
 
         var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.ReviewPosts, Is.Zero);
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("skipped-existing"));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("skippedExisting").GetInt32(), Is.EqualTo(1));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.Zero);
-        });
+        }
     }
 
     /// <summary>Covers RF-006 edge: listagem de review comments preserva o estado outdated informado pela API.</summary>
@@ -638,11 +638,11 @@ public class PrReviewRunNotifierIntegrationTests
 
         var result = await service.ListPullReviewCommentsAsync("u1", "o", "r", 7, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Github, Is.True);
             Assert.That(result.Comments.Single().IsActive, Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-006 edge: fingerprint outdated não cobre finding atual em synchronize.</summary>
@@ -667,12 +667,12 @@ public class PrReviewRunNotifierIntegrationTests
             ValidInlineOutput()), CancellationToken.None);
 
         var metadata = MetadataJson((await _db.RunArtifacts.AsNoTracking().SingleAsync()).MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.ReviewPosts, Is.EqualTo(1));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("skippedExisting").GetInt32(), Is.Zero);
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("published").GetInt32(), Is.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>Covers RF-005/AC: 422 da API degrada para summary-only auditado sem apagar artifact nem falhar a run.</summary>
@@ -690,13 +690,13 @@ public class PrReviewRunNotifierIntegrationTests
 
         var artifact = await _db.RunArtifacts.AsNoTracking().SingleAsync();
         var metadata = MetadataJson(artifact.MetadataJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(artifact.Content, Does.Contain("inline finding"));
             Assert.That(github.Posts, Is.EqualTo(1));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("status").GetString(), Is.EqualTo("failed"));
             Assert.That(metadata.GetProperty("inlineComments").GetProperty("error").GetString(), Does.Contain("422"));
-        });
+        }
     }
 
     private static JsonElement MetadataJson(string metadataJson)

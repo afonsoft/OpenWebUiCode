@@ -139,7 +139,7 @@ public class AdminUsageTests
         var root = doc.RootElement;
 
         var totals = root.GetProperty("totals");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(totals.GetProperty("runs").GetInt32(),
                 Is.GreaterThanOrEqualTo(3));
@@ -149,13 +149,13 @@ public class AdminUsageTests
                 Is.GreaterThanOrEqualTo(2));
             Assert.That(root.GetProperty("models").GetArrayLength(),
                 Is.EqualTo(2));
-        });
+        }
 
         var gpt = root.GetProperty("models").EnumerateArray()
             .First(m => m.GetProperty("modelId").GetString() == "gpt");
         var unknown = root.GetProperty("models").EnumerateArray()
             .First(m => m.GetProperty("modelId").GetString() == "unknown");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gpt.GetProperty("runs").GetInt32(),
                 Is.GreaterThanOrEqualTo(2));
@@ -164,12 +164,12 @@ public class AdminUsageTests
             // Modelo nulo agrupa como "unknown" (AC).
             Assert.That(gpt.GetProperty("tokens").GetInt64(),
                 Is.GreaterThan(unknown.GetProperty("tokens").GetInt64()));
-        });
+        }
 
         var me = root.GetProperty("users").EnumerateArray()
             .First(u => u.GetProperty("userId").GetString()
                 == _user.User.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(me.GetProperty("email").GetString(),
                 Is.EqualTo("user@adminusage.local"));
@@ -185,7 +185,7 @@ public class AdminUsageTests
             Assert.That(me.GetProperty("runs").GetInt32(), Is.EqualTo(3));
             Assert.That(me.GetProperty("costUsd").GetDouble(),
                 Is.EqualTo(0.75).Within(1e-6));
-        });
+        }
     }
 
     // Covers RF-003/AC: usuário com policy TokensPerMonth recebe
@@ -223,7 +223,7 @@ public class AdminUsageTests
             .Single(u => u.GetProperty("userId").GetString()
                 == _user.User.Id);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(me.GetProperty("capTokensPerMonth").GetInt64(),
                 Is.EqualTo(10000));
@@ -232,7 +232,7 @@ public class AdminUsageTests
             // max(2500/10000, 0.5/2.0)·100 = 25.0
             Assert.That(me.GetProperty("usedPct").GetDouble(),
                 Is.EqualTo(25.0).Within(0.1));
-        });
+        }
     }
 
     // Covers RF-003: ausência de policy → campos de cap nulos.
@@ -262,7 +262,7 @@ public class AdminUsageTests
             .Single(u => u.GetProperty("userId").GetString()
                 == _user.User.Id);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(me.GetProperty("capTokensPerMonth").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
@@ -270,7 +270,7 @@ public class AdminUsageTests
                 Is.EqualTo(JsonValueKind.Null));
             Assert.That(me.GetProperty("usedPct").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
-        });
+        }
     }
 
     // Covers RF-004: topChats traz título (join Chats) e email; chat
@@ -304,7 +304,7 @@ public class AdminUsageTests
         var top = chats.First(c => c.GetProperty("chatId").GetString()
             == chatId);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(top.GetProperty("title").GetString(),
                 Is.EqualTo("Chat admin usage"));
@@ -314,7 +314,7 @@ public class AdminUsageTests
                 Is.EqualTo(1500));
             Assert.That(top.GetProperty("costUsd").GetDouble(),
                 Is.EqualTo(0.9).Within(1e-6));
-        });
+        }
     }
 
     // Covers AC: janela sem runs → totais zerados e arrays vazios (a UI
@@ -331,7 +331,7 @@ public class AdminUsageTests
             await res.Content.ReadAsStringAsync()).RootElement;
         var totals = root.GetProperty("totals");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(totals.GetProperty("runs").GetInt32(),
                 Is.Zero);
@@ -347,7 +347,7 @@ public class AdminUsageTests
                 Is.Zero);
             Assert.That(root.GetProperty("topChats").GetArrayLength(),
                 Is.Zero);
-        });
+        }
     }
 
     // Covers RF-001 edge cases: days fora de 1..365 e to<from → 400.
@@ -355,7 +355,7 @@ public class AdminUsageTests
     public async Task AdminUsage_InvalidWindow_400()
     {
         UseToken(_admin.Token);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync(
                 "/api/v1/admin/usage?days=0")).StatusCode,
@@ -366,7 +366,7 @@ public class AdminUsageTests
             Assert.That((await _client.GetAsync(
                 "/api/v1/admin/usage?from=2026-11-02&to=2026-10-01"))
                 .StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        });
+        }
     }
 
     // Covers RF-001: ?days= gera janela de N dias UTC terminando no fim

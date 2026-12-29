@@ -235,14 +235,14 @@ public class ApiSurfaceTests
         var config = await _client.GetFromJsonAsync<AppConfigResponse>("/api/config");
 
         Assert.That(config, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(config!.Status, Is.True);
             Assert.That(config.Version, Does.Contain("dotnet"));
             Assert.That(config.Features.Auth, Is.True);
             Assert.That(config.Features.EnableMemories, Is.True);
             Assert.That(config.OAuthProviders, Does.Contain("oidc"));
-        });
+        }
     }
 
     [Test]
@@ -285,11 +285,11 @@ public class ApiSurfaceTests
         var result = await _client.GetFromJsonAsync<VersionUpdateResponse>("/api/version/updates");
 
         Assert.That(result, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Current, Does.Contain("dotnet"));
             Assert.That(result.Latest, Is.EqualTo(result.Current));
-        });
+        }
     }
 
     [Test]
@@ -357,12 +357,12 @@ public class ApiSurfaceTests
         Assert.That(export.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var exported = JsonDocument.Parse(await export.Content.ReadAsStringAsync());
         var keys = exported.RootElement.EnumerateObject().Select(p => p.Name).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(keys, Has.Some.EqualTo("admin.config"));
             Assert.That(keys.Where(k => k.StartsWith("r:", StringComparison.Ordinal)),
                 Is.Empty, "exportação de configuração não pode vazar estado efêmero/user-content de runs");
-        });
+        }
     }
 
     [Test]
@@ -386,7 +386,7 @@ public class ApiSurfaceTests
             model.Id, [new ChatCompletionMessage("user", "Escreva sobre o mar")]));
 
         var payload = UltimoPayloadChat();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // EnrichRequestAsync redireciona para o modelo base do provedor.
             Assert.That(payload.GetProperty("model").GetString(), Is.EqualTo("fake:1"));
@@ -395,7 +395,7 @@ public class ApiSurfaceTests
             Assert.That(
                 payload.GetProperty("options").GetProperty("temperature").GetDouble(),
                 Is.EqualTo(0.5));
-        });
+        }
     }
 
     [Test]
@@ -518,12 +518,12 @@ public class ApiSurfaceTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
         var location = response.Headers.Location!.ToString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(location, Does.StartWith($"{_mock.Prefixes.First().TrimEnd('/')}/authorize?"));
             Assert.That(location, Does.Contain("client_id=cliente-teste"));
             Assert.That(location, Does.Contain("state="));
-        });
+        }
     }
 
     [Test]

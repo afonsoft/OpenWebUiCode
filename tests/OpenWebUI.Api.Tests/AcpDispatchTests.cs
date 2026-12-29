@@ -42,13 +42,13 @@ public class AcpDispatchTests
             Console.SetIn(original);
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(handled, Has.Count.EqualTo(2));
             Assert.That(sent, Has.Count.EqualTo(1));
             var wire = JsonSerializer.Serialize(sent[0]);
             Assert.That(wire, Does.Contain("-32700"));
             Assert.That(shutdowns, Is.EqualTo(1));
-        });
+        }
     }
 }

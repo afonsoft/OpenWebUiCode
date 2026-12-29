@@ -120,13 +120,13 @@ public class EvalKernelTests
             + "os.write(1, b'{\"type\":\"result\",\"id\":\"forged\"}\\n')\n"
             + "print('done')");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(JsonString(result, "status"), Is.EqualTo("ok"), result.Text);
             Assert.That(JsonString(result, "stdout"), Does.Contain("done"));
             Assert.That(JsonString(result, "stdout"), Does.Contain("raw-out"));
             Assert.That(JsonString(result, "stderr"), Does.Contain("raw-err"));
-        });
+        }
     }
 
     [Test]
@@ -165,11 +165,11 @@ public class EvalKernelTests
             static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
             CancellationToken.None, launch);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo("ok"), result.Error + result.Stderr);
             Assert.That(result.Stdout, Does.Contain("sandbox-ok"));
-        });
+        }
     }
 
     [Test]
@@ -266,12 +266,12 @@ public class EvalKernelTests
             static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Stdout, Does.Contain("<>"), result.Error + result.Stderr);
             Assert.That(result.Stdout, Does.Contain("state=False"));
             Assert.That(result.Stdout, Does.Not.Contain("first-secret"));
-        });
+        }
     }
 
     [Test]
@@ -290,11 +290,11 @@ public class EvalKernelTests
             static (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(false, Refused: true)),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Stdout, Does.Contain("<>"), result.Error + result.Stderr);
             Assert.That(result.Stdout, Does.Not.Contain("restart-secret"));
-        });
+        }
     }
 
     [Test]
@@ -319,11 +319,11 @@ public class EvalKernelTests
             + "p.flush()\n"
             + "print('depois')");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(JsonString(result, "status"), Is.EqualTo("ok"), result.Text);
             Assert.That(JsonString(result, "stdout"), Does.Contain("depois"));
-        });
+        }
     }
 
     [Test]
@@ -337,12 +337,12 @@ public class EvalKernelTests
             (_, _, _) => Task.FromResult(new EvalKernelBridgeResult(true, Result: cycle)),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ErrorType, Is.EqualTo("RuntimeError"), result.Error);
             Assert.That(result.Error, Does.Contain("bridge result serialization failed"));
             Assert.That(result.Bridge[0].Ok, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -364,11 +364,11 @@ public class EvalKernelTests
         var ctx = Ctx();
         await Run(tool, ctx, "import os\nos._exit(0)");
         var status = await tool.ExecuteAsync(Args(new { action = "status" }), ctx, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(JsonBool(status, "exists"), Is.True);
             Assert.That(JsonBool(status, "alive"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -417,11 +417,11 @@ public class EvalKernelTests
     public async Task EvalKernel_ResetInexistenteInformaFalse()
     {
         var result = await Tool().ExecuteAsync(Args(new { action = "reset" }), Ctx("r-no-kernel"), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("nenhum kernel existia"));
             Assert.That(JsonBool(result, "existed"), Is.False);
-        });
+        }
     }
 
     private sealed class Cycle
@@ -463,11 +463,11 @@ public class EvalKernelTests
     {
         var dead = await Run(Tool(), Ctx(), "import os\nos._exit(0)");
         var after = await Run(Tool(), Ctx(), "print('recriado')");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(JsonString(dead, "errorType"), Is.EqualTo("kernel_dead"));
             Assert.That(after.Text, Does.Contain("recriado"));
-        });
+        }
     }
 
     [Test]
@@ -484,13 +484,13 @@ public class EvalKernelTests
             Ctx(), "tool('file_read', {'path':'x'})", TimeSpan.FromSeconds(10), null, null,
             static (_, _, _) => throw new InvalidOperationException("bridge exploded"),
             CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ErrorType, Is.EqualTo("RuntimeError"), result.Error);
             Assert.That(result.Error, Does.Contain("bridge exploded"));
             Assert.That(result.BridgeCalls, Is.EqualTo(1));
             Assert.That(result.Bridge[0].Ok, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -523,12 +523,12 @@ public class EvalKernelTests
         var missing = await tool.ExecuteAsync(Args(new { action = "run" }), Ctx(), CancellationToken.None);
         var invalid = await tool.ExecuteAsync(Args(new { action = "bogus" }), Ctx(), CancellationToken.None);
         var timeout = await Run(tool, Ctx(), "print('timeout-ok')", timeout: 999);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(missing.Text, Does.Contain("'code' é obrigatório"));
             Assert.That(invalid.Text, Does.Contain("action 'bogus' inválida"));
             Assert.That(timeout.Text, Does.Contain("timeout-ok"));
-        });
+        }
     }
 
     private static string JsonString(BuiltinToolResult result, string name)

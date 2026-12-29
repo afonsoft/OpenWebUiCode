@@ -49,12 +49,12 @@ public class LocalizationServiceTests
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(file));
             var value = doc.RootElement.GetProperty("chat.tool_output_summary").GetString()!;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(value, Does.Contain("{{kind}}"), file);
                 Assert.That(value, Does.Contain("{{lines}}"), file);
                 Assert.That(value, Does.Contain("{{chars}}"), file);
-            });
+            }
         }
     }
 
@@ -64,11 +64,11 @@ public class LocalizationServiceTests
         var (service, _) = CreateService(storedLanguage: null);
         await service.InitializeAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(service.Language, Is.EqualTo("pt-BR"));
             Assert.That(service["chat.send"], Is.EqualTo("Enviar"));
-        });
+        }
     }
 
     [Test]
@@ -95,12 +95,12 @@ public class LocalizationServiceTests
         await service.InitializeAsync();
         await service.SetLanguageAsync("en-US");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(service.Language, Is.EqualTo("en-US"));
             Assert.That(service["chat.send"], Is.EqualTo("Send"));
             Assert.That(js.Stored[LocalizationService.StorageKey], Is.EqualTo("en-US"));
-        });
+        }
     }
 
     [Test]
@@ -121,11 +121,11 @@ public class LocalizationServiceTests
         var (service, _) = CreateService(storedLanguage: "fr-FR");
         await service.InitializeAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(service.Language, Is.EqualTo("pt-BR"));
             Assert.That(service["settings.language"], Is.EqualTo("Idioma"));
-        });
+        }
     }
 
     [Test]

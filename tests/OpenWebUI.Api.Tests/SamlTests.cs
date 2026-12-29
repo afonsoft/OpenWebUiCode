@@ -107,12 +107,12 @@ public class SamlTests
         var response = await _anon.GetAsync("/saml/metadata");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var xml = await response.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(xml, Does.Contain("EntityDescriptor"));
             Assert.That(xml, Does.Contain("/saml/acs"));
             Assert.That(xml, Does.Contain("WantAssertionsSigned=\"true\""));
-        });
+        }
     }
 
     /// <summary>GET /saml/login redireciona ao IdP com SAMLRequest encodado.</summary>
@@ -122,11 +122,11 @@ public class SamlTests
         var response = await _anon.GetAsync("/saml/login");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
         var location = response.Headers.Location!.ToString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(location, Does.StartWith("https://idp.test/sso"));
             Assert.That(location, Does.Contain("SAMLRequest="));
-        });
+        }
     }
 
     /// <summary>Assertion assinada pelo IdP autentica e emite JWT (JIT user).</summary>
@@ -308,13 +308,13 @@ public class SamlTests
             new SamlConfigRequest(false, null, null, null, null, null));
         try
         {
-            Assert.Multiple(async () =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That((await _anon.GetAsync("/saml/login")).StatusCode,
                     Is.EqualTo(HttpStatusCode.NotFound));
                 Assert.That((await _anon.GetAsync("/saml/metadata")).StatusCode,
                     Is.EqualTo(HttpStatusCode.NotFound));
-            });
+            }
         }
         finally
         {

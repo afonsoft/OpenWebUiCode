@@ -120,14 +120,14 @@ public class HookEndpointsTests
         Assert.That(hooks, Has.Length.EqualTo(1));
         var hook = hooks[0];
         var hash = hook.GetProperty("trustHash").GetString()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hash, Has.Length.EqualTo(64));
             Assert.That(hook.GetProperty("trusted").GetBoolean(), Is.False);
             Assert.That(hook.GetProperty("trustScope").GetString(),
                 Does.StartWith("path:"));
             Assert.That(hook.GetProperty("userConfig").GetBoolean(), Is.False);
-        });
+        }
 
         var approved = await _client.PostAsJsonAsync(
             $"/api/v1/workspace/repo/hooks/trust?chatId={Uri.EscapeDataString(chatId)}",
@@ -163,7 +163,7 @@ public class HookEndpointsTests
             await WriteHook(workdir, "echo workspace-visible");
 
             var userHooks = await GetHooksAsync(_client, userChat);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(userHooks.Any(h =>
                     h.GetProperty("command").GetString() == "echo workspace-visible"), Is.True);
@@ -171,7 +171,7 @@ public class HookEndpointsTests
                     h.GetProperty("command").GetString() == "echo operator-only"), Is.False);
                 Assert.That(userHooks.Any(h =>
                     h.GetProperty("userConfig").GetBoolean()), Is.False);
-            });
+            }
 
             UseToken(_admin.Token);
             var adminChat = await CreateChatAsync();
@@ -302,13 +302,13 @@ public class HookEndpointsTests
         var missingDelete = await _client.DeleteAsync(
             $"/api/v1/workspace/repo/hooks/trust/{new string('b', 64)}?chatId={Uri.EscapeDataString(chatId)}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(nonString.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(invalidDelete.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(missingDelete.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]

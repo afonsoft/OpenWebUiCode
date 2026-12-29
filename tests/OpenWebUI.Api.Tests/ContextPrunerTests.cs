@@ -45,7 +45,7 @@ public class ContextPrunerTests
 
         var pruned = ContextPruner.Prune(history, "chat1");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pruned[2].Content, Does.Contain("elidido").And.Contain("a.txt"));
             Assert.That(pruned[4].Content, Is.EqualTo("arquivo gravado de novo"));
@@ -53,7 +53,7 @@ public class ContextPrunerTests
             Assert.That(pruned[0].Content, Is.EqualTo("escreve a.txt"));
             Assert.That(history[2].Content, Is.EqualTo("arquivo gravado"));
             Assert.That(pruned, Has.Count.EqualTo(history.Count));
-        });
+        }
     }
 
     [Test]
@@ -68,11 +68,11 @@ public class ContextPrunerTests
 
         var pruned = ContextPruner.Prune(history, "chat1");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pruned[1].Content, Is.EqualTo(ContextPruner.OkMarker));
             Assert.That(pruned[2].Content, Is.EqualTo(ContextPruner.OkMarker));
-        });
+        }
     }
 
     [Test]
@@ -194,7 +194,7 @@ public class ContextPrunerTests
         var ok = LlmContextSummarizer.Parse(json);
         var prose = LlmContextSummarizer.Parse("resposta em prosa sem json");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok.Text, Is.EqualTo("fez X"));
             Assert.That(ok.Files, Is.EqualTo(new[] { "a.cs" }));
@@ -202,6 +202,6 @@ public class ContextPrunerTests
             Assert.That(ok.Pending, Is.EqualTo(new[] { "testes" }));
             Assert.That(prose.Text, Is.EqualTo("resposta em prosa sem json"));
             Assert.That(prose.Files, Is.Empty);
-        });
+        }
     }
 }

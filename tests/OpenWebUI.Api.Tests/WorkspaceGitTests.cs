@@ -134,23 +134,23 @@ public class WorkspaceGitTests
 
             Assert.That(info.IsRepo, Is.True);
             var paths = info.Files.Select(f => f.Path).ToList();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(paths, Does.Contain("a.txt"), "modificação commitada");
                 Assert.That(paths, Does.Contain("b.txt"), "arquivo novo commitado");
                 Assert.That(paths, Does.Contain("velho.txt"), "deleção commitada");
                 Assert.That(paths, Does.Contain("novo.spec.md"), "untracked pós-commit");
-            });
+            }
             Assert.That(info.Files.First(f => f.Path == "a.txt").Status, Is.EqualTo("M"));
             Assert.That(info.Files.First(f => f.Path == "velho.txt").Status, Is.EqualTo("D"));
             Assert.That(info.Files.First(f => f.Path == "novo.spec.md").Status, Is.EqualTo("A"));
             Assert.That(info.Files.First(f => f.Path == "novo.spec.md").Added, Is.EqualTo(3));
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(info.Diff, Does.Contain("+linha2"), "diff cobre commit do agente");
                 Assert.That(info.Diff, Does.Contain("+s1"), "diff cobre conteúdo do untracked");
                 Assert.That(info.BaseRef, Is.EqualTo(baseBranch));
-            });
+            }
         }
         finally
         {

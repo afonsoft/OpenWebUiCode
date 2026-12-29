@@ -197,12 +197,12 @@ public class EndpointEdgeTests
             new ChatUpsertRequest("   ", null!, null!));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var chat = (await created.Content.ReadFromJsonAsync<ChatResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chat.Title, Is.EqualTo("New Chat"));
             Assert.That(chat.Models, Is.Empty);
             Assert.That(chat.Messages, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -212,7 +212,7 @@ public class EndpointEdgeTests
         UseToken(auth.Token);
         const string id = "chat-inexistente";
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/chats/{id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -240,7 +240,7 @@ public class EndpointEdgeTests
                 new MessageUpdateRequest("x"))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.DeleteAsync($"/api/v1/chats/{id}/messages/m1")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
 
         _client.DefaultRequestHeaders.Authorization = null;
         var publicView = await _client.GetAsync("/api/v1/chats/share/naoexiste");
@@ -259,7 +259,7 @@ public class EndpointEdgeTests
         var chat = (await created.Content.ReadFromJsonAsync<ChatResponse>())!;
 
         UseToken(outro.Token);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/chats/{chat.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -269,7 +269,7 @@ public class EndpointEdgeTests
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.DeleteAsync($"/api/v1/chats/{chat.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -327,11 +327,11 @@ public class EndpointEdgeTests
         var deleted = await _client.DeleteAsync($"/api/v1/chats/{chat.Id}/messages/m2");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var after = (await deleted.Content.ReadFromJsonAsync<ChatResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(after.Messages, Has.Count.EqualTo(1));
             Assert.That(after.Messages[0].Id, Is.EqualTo("m1"));
-        });
+        }
     }
 
     [Test]
@@ -557,11 +557,11 @@ public class EndpointEdgeTests
         try
         {
             var pending = await SignUpAsync("Pending", "pending@edges.local", "senha123");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(pending.Token, Is.Empty);
                 Assert.That(pending.User.Role, Is.EqualTo("pending"));
-            });
+            }
 
             _client.DefaultRequestHeaders.Authorization = null;
             var signin = await _client.PostAsJsonAsync("/api/v1/auths/signin",
@@ -584,7 +584,7 @@ public class EndpointEdgeTests
         UseToken(_adminToken);
         const string id = "grupo-inexistente";
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/groups/{id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -598,7 +598,7 @@ public class EndpointEdgeTests
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.PutAsJsonAsync($"/api/v1/groups/{id}/members/u1",
                 new UpdateGroupMembersRequest([], "admin"))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]

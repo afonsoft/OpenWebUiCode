@@ -76,11 +76,11 @@ public sealed class RunEventWriterConcurrencyTests
             .Where(e => e.RunId == "run1")
             .Select(e => e.Seq)
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(seqs, Has.Count.EqualTo(20));
             Assert.That(seqs, Is.Unique);
-        });
+        }
     }
 
     [Test]

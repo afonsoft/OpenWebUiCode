@@ -59,7 +59,7 @@ public class PromptManifestTelemetryTests
         var allocationReason = section.GetProperty("allocationReason").GetString();
         var truncationReason = section.GetProperty("truncationReason").GetString();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(version, Is.EqualTo(2));
             Assert.That(tokenEstimator, Is.EqualTo("chars_div_4_ceiling"));
@@ -74,7 +74,7 @@ public class PromptManifestTelemetryTests
             Assert.That(allocationReason, Is.EqualTo("budget_exhausted"));
             Assert.That(truncationReason, Is.EqualTo("budget_exhausted"));
             Assert.That(serialized, Does.Not.Contain(sentinel));
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-budget-enforcement RF-006: manifesto
@@ -112,7 +112,7 @@ public class PromptManifestTelemetryTests
         var budget = doc.RootElement.GetProperty("budget");
         var version = doc.RootElement.GetProperty("version").GetInt32();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(version, Is.EqualTo(2));
             Assert.That(budget.GetProperty("enforced").GetBoolean(), Is.True);
@@ -125,7 +125,7 @@ public class PromptManifestTelemetryTests
             Assert.That(budget.GetProperty("conversationReserveTokens").GetInt32(), Is.EqualTo(4_096));
             Assert.That(budget.GetProperty("maxSharePercent").GetInt32(), Is.EqualTo(25));
             Assert.That(serialized, Does.Not.Contain(sentinel));
-        });
+        }
     }
 
     // Covers RF-004/AC-04: ausência de usage/cache é unknown, nunca zero.
@@ -141,13 +141,13 @@ public class PromptManifestTelemetryTests
         var cacheReadKind = root.GetProperty("cacheReadInputTokens").ValueKind;
         var cacheWriteKind = root.GetProperty("cacheCreationInputTokens").ValueKind;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(round, Is.EqualTo(2));
             Assert.That(outcome, Is.EqualTo("unknown"));
             Assert.That(cacheReadKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
-        });
+        }
     }
 
     // Covers RF-004 edge case: uma única direção reportada já é outcome
@@ -165,12 +165,12 @@ public class PromptManifestTelemetryTests
         var cacheRead = root.GetProperty("cacheReadInputTokens").GetInt32();
         var cacheWriteKind = root.GetProperty("cacheCreationInputTokens").ValueKind;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.EqualTo("reported"));
             Assert.That(cacheRead, Is.EqualTo(11));
             Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
-        });
+        }
     }
 
     // Covers RF-004/AC-05: valores reportados pelo provider são copiados exatos.
@@ -189,12 +189,12 @@ public class PromptManifestTelemetryTests
         var cacheRead = root.GetProperty("cacheReadInputTokens").GetInt32();
         var cacheWrite = root.GetProperty("cacheCreationInputTokens").GetInt32();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(round, Is.EqualTo(3));
             Assert.That(outcome, Is.EqualTo("reported"));
             Assert.That(cacheRead, Is.EqualTo(7));
             Assert.That(cacheWrite, Is.EqualTo(5));
-        });
+        }
     }
 }

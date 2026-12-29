@@ -16,7 +16,7 @@ public sealed class LintDiagnosticsFeedbackTests
     [Test]
     public void IsFileMutatingTool_CobreVariantesDeNome()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatPipeline.IsFileMutatingTool("builtin:file_write"), Is.True);
             Assert.That(ChatPipeline.IsFileMutatingTool("builtin_file_edit"), Is.True);
@@ -24,7 +24,7 @@ public sealed class LintDiagnosticsFeedbackTests
             Assert.That(ChatPipeline.IsFileMutatingTool("builtin:file_read"), Is.False);
             Assert.That(ChatPipeline.IsFileMutatingTool("shell_exec"), Is.False);
             Assert.That(ChatPipeline.IsFileMutatingTool("file_grep"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -56,24 +56,24 @@ public sealed class LintDiagnosticsFeedbackTests
             lines.Add($"F{i}.cs({i},1): error CS{i:D4}: erro {i}"); // dup
         }
         var errors = ChatPipeline.ParseBuildErrors(string.Join('\n', lines));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(errors, Is.Not.Null);
             Assert.That(errors!, Has.Count.EqualTo(15), "cap de 15");
             Assert.That(errors!.All(e => e.Contains(": error")), Is.True);
-        });
+        }
     }
 
     [Test]
     public void Parse_SemErros_RetornaNull()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatPipeline.ParseBuildErrors(
                 "Build succeeded\n0 Error(s)"), Is.Null);
             Assert.That(ChatPipeline.ParseBuildErrors(
                 "warn: algo estranho"), Is.Null);
-        });
+        }
     }
 
     private static ChatPipeline.ToolLoopMutable NewState() => new()
@@ -106,7 +106,7 @@ public sealed class LintDiagnosticsFeedbackTests
             await ChatPipeline.InjectLintDiagnosticsAsync(
                 state, Ctx(dir), callbacks, null, CancellationToken.None,
                 collect: _ => ["a.cs(1,1): error CS1: x"]);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(state.EditsApplied, Is.Zero);
                 Assert.That(state.Messages, Has.Count.EqualTo(1));
@@ -114,7 +114,7 @@ public sealed class LintDiagnosticsFeedbackTests
                     Does.Contain("<lint_diagnostics>")
                         .And.Contain("a.cs(1,1): error CS1: x"));
                 Assert.That(published, Is.EqualTo(1));
-            });
+            }
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
@@ -130,11 +130,11 @@ public sealed class LintDiagnosticsFeedbackTests
             await ChatPipeline.InjectLintDiagnosticsAsync(
                 state, Ctx(dir), null, null, CancellationToken.None,
                 collect: _ => null);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(state.EditsApplied, Is.Zero);
                 Assert.That(state.Messages, Is.Empty);
-            });
+            }
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
@@ -150,11 +150,11 @@ public sealed class LintDiagnosticsFeedbackTests
             await ChatPipeline.InjectLintDiagnosticsAsync(
                 state, Ctx(dir), null, null, CancellationToken.None,
                 collect: _ => { collected = true; return ["e"]; });
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(collected, Is.False);
                 Assert.That(state.Messages, Is.Empty);
-            });
+            }
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
@@ -166,10 +166,10 @@ public sealed class LintDiagnosticsFeedbackTests
         state.EditsApplied = 2;
         await ChatPipeline.InjectLintDiagnosticsAsync(
             state, null, null, null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(state.EditsApplied, Is.Zero);
             Assert.That(state.Messages, Is.Empty);
-        });
+        }
     }
 }

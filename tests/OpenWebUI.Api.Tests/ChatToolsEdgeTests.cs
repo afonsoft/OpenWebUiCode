@@ -41,29 +41,29 @@ public class ChatToolsEdgeTests
     [Test]
     public void Cmd_VazioOuBranco_EhDangerous()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("", _workspace).Allowed, Is.False);
             Assert.That(CommandRiskClassifier.Classify("   ", _workspace).Allowed, Is.False);
-        });
+        }
     }
 
     [Test]
     public void Cmd_SubstituicaoDeComando_EhDangerous()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("echo $(id)", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Dangerous));
             Assert.That(CommandRiskClassifier.Classify("echo `id`", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Dangerous));
-        });
+        }
     }
 
     [Test]
     public void Cmd_AtribuicoesDeAmbiente_SaoPuladas()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("FOO=bar ls", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
@@ -73,13 +73,13 @@ public class ChatToolsEdgeTests
             Assert.That(CommandRiskClassifier.Classify("FOO=bar", _workspace).Allowed, Is.False);
             // Nome de env inválido não é tratado como atribuição.
             Assert.That(CommandRiskClassifier.Classify("1BAD=x ls", _workspace).Allowed, Is.True);
-        });
+        }
     }
 
     [Test]
     public void Cmd_Splitter_AspasEOperadores()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Pipe dentro de aspas não vira segmento: 'a|b' não é caminho → pulado.
             Assert.That(CommandRiskClassifier.Classify("echo 'a|b'", _workspace).Level,
@@ -99,7 +99,7 @@ public class ChatToolsEdgeTests
             // Aspas não fechadas: parser engole o resto — só 'echo' avaliado.
             Assert.That(CommandRiskClassifier.Classify("echo 'abc", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
-        });
+        }
     }
 
     [Test]
@@ -124,11 +124,11 @@ public class ChatToolsEdgeTests
         })
         {
             var a = CommandRiskClassifier.Classify(cmd, _workspace);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(a.Level, Is.GreaterThanOrEqualTo(CommandRiskLevel.Dangerous), cmd);
                 Assert.That(a.Allowed, Is.EqualTo(a.Level != CommandRiskLevel.Forbidden), cmd);
-            });
+            }
         }
     }
 
@@ -170,7 +170,7 @@ public class ChatToolsEdgeTests
     [Test]
     public void Cmd_SedAwk_InPlace_Escreve()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("sed -i s/a/b/ f.txt", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
@@ -179,7 +179,7 @@ public class ChatToolsEdgeTests
             // -i com alvo fora do workspace → escala para Dangerous.
             Assert.That(CommandRiskClassifier.Classify("sed -i s/a/b/ /etc/hosts", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Dangerous));
-        });
+        }
     }
 
     // ---------------- git ----------------
@@ -221,11 +221,11 @@ public class ChatToolsEdgeTests
         })
         {
             var a = CommandRiskClassifier.Classify(cmd, _workspace);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(a.Level, Is.EqualTo(CommandRiskLevel.Dangerous), cmd);
                 Assert.That(a.Allowed, Is.True, cmd);
-            });
+            }
         }
     }
 
@@ -252,7 +252,7 @@ public class ChatToolsEdgeTests
     [Test]
     public void Cmd_Dotnet_Subcomandos()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("dotnet test", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
@@ -273,13 +273,13 @@ public class ChatToolsEdgeTests
             Assert.That(CommandRiskClassifier.Classify("dotnet tool install x", _workspace).Allowed, Is.True);
             Assert.That(CommandRiskClassifier.Classify("dotnet workload install x", _workspace).Allowed, Is.True);
             Assert.That(CommandRiskClassifier.Classify("dotnet ef", _workspace).Allowed, Is.True);
-        });
+        }
     }
 
     [Test]
     public void Cmd_Npm_Subcomandos()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             foreach (var bin in new[] { "npm", "yarn", "pnpm" })
             {
@@ -305,13 +305,13 @@ public class ChatToolsEdgeTests
             Assert.That(CommandRiskClassifier.Classify("npm", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
             Assert.That(CommandRiskClassifier.Classify("npm xyz_desconhecido", _workspace).Allowed, Is.True);
-        });
+        }
     }
 
     [Test]
     public void Cmd_Rm_Alvos()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("rm", _workspace).Allowed, Is.False);
             Assert.That(CommandRiskClassifier.Classify("rm -rf", _workspace).Allowed, Is.False);
@@ -321,7 +321,7 @@ public class ChatToolsEdgeTests
             Assert.That(esc.Allowed, Is.True);
             Assert.That(esc.EscapesSandbox, Is.True);
             Assert.That(CommandRiskClassifier.Classify("rm ../fora.txt", _workspace).Allowed, Is.True);
-        });
+        }
     }
 
     // ---------------- redirects / paths ----------------
@@ -329,7 +329,7 @@ public class ChatToolsEdgeTests
     [Test]
     public void Cmd_Redirects()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.Classify("echo x > out.txt", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
@@ -351,13 +351,13 @@ public class ChatToolsEdgeTests
             // Redirect dentro com binário de leitura eleva para WorkspaceWrite.
             Assert.That(CommandRiskClassifier.Classify("cat f > copia.txt", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
-        });
+        }
     }
 
     [Test]
     public void Cmd_PathResolution_Edges()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Globs amplos puros → Dangerous.
             Assert.That(CommandRiskClassifier.Classify("cat *", _workspace).Allowed, Is.True);
@@ -396,13 +396,13 @@ public class ChatToolsEdgeTests
             // Args que não parecem caminho são pulados (flags, --, palavras).
             Assert.That(CommandRiskClassifier.Classify("grep -r --include=x -n TODO -- .", _workspace).Level,
                 Is.EqualTo(CommandRiskLevel.Safe));
-        });
+        }
     }
 
     [Test]
     public void Cmd_PathInside_PrefixoExato()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CommandRiskClassifier.PathInside(_workspace, _workspace), Is.True);
             Assert.That(CommandRiskClassifier.PathInside(_workspace,
@@ -410,7 +410,7 @@ public class ChatToolsEdgeTests
             // Irmão com prefixo comum NÃO está dentro.
             Assert.That(CommandRiskClassifier.PathInside(_workspace, _workspace + "-evil/f"), Is.False);
             Assert.That(CommandRiskClassifier.PathInside(_workspace, "/etc/passwd"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -428,7 +428,7 @@ public class ChatToolsEdgeTests
     public void Risk_ShellExec_EdgesDeJson()
     {
         var tool = MutableBuiltin("shell_exec");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Sem campo command → HIGH (fail-safe).
             Assert.That(ToolCallRiskClassifier.Classify(tool, "{}", _workspace),
@@ -453,7 +453,7 @@ public class ChatToolsEdgeTests
             // JSON vazio/whitespace → "{}" → sem command → HIGH.
             Assert.That(ToolCallRiskClassifier.Classify(tool, "  ", _workspace),
                 Is.EqualTo(ToolCallRisk.High));
-        });
+        }
     }
 
     [Test]
@@ -467,7 +467,7 @@ public class ChatToolsEdgeTests
     [Test]
     public void Risk_IsFileMutation_Matriz()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Não-mutável → false.
             Assert.That(ToolCallRiskClassifier.IsFileMutation(
@@ -494,7 +494,7 @@ public class ChatToolsEdgeTests
             // Builtin mutável desconhecido → false.
             Assert.That(ToolCallRiskClassifier.IsFileMutation(
                 MutableBuiltin("job_kill"), "{}", _workspace), Is.False);
-        });
+        }
     }
 
     // ---------------- UnifiedDiff ----------------
@@ -503,12 +503,12 @@ public class ChatToolsEdgeTests
     public void Diff_Identicos_Vazio()
     {
         var r = UnifiedDiff.Compute("f.txt", "a\nb\nc", "a\nb\nc");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Is.Empty);
             Assert.That(r.Added, Is.Zero);
             Assert.That(r.Removed, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -517,7 +517,7 @@ public class ChatToolsEdgeTests
         var a = string.Join('\n', Enumerable.Range(1, 30).Select(i => $"l{i}"));
         var b = a.Replace("l5", "L5").Replace("l25", "L25");
         var r = UnifiedDiff.Compute("f.txt", a, b);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Added, Is.EqualTo(2));
             Assert.That(r.Removed, Is.EqualTo(2));
@@ -525,14 +525,14 @@ public class ChatToolsEdgeTests
             Assert.That(r.Text.Split("@@ -").Length - 1, Is.EqualTo(2));
             Assert.That(r.Text, Does.Contain("-l5").And.Contain("+L5"));
             Assert.That(r.Text, Does.Contain("-l25").And.Contain("+L25"));
-        });
+        }
     }
 
     [Test]
     public void Diff_AdicaoPura()
     {
         var r = UnifiedDiff.Compute("f.txt", "a\nc", "a\nb\nc");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Added, Is.EqualTo(1));
             Assert.That(r.Removed, Is.Zero);
@@ -540,31 +540,31 @@ public class ChatToolsEdgeTests
             Assert.That(r.Text, Does.Contain("+++ b/f.txt"));
             Assert.That(r.Text, Does.Contain("+b"));
             Assert.That(r.Text, Does.Contain("@@"));
-        });
+        }
     }
 
     [Test]
     public void Diff_RemocaoPura()
     {
         var r = UnifiedDiff.Compute("f.txt", "a\nb\nc", "a\nc");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Removed, Is.EqualTo(1));
             Assert.That(r.Added, Is.Zero);
             Assert.That(r.Text, Does.Contain("-b"));
-        });
+        }
     }
 
     [Test]
     public void Diff_ArquivoNovo_OldNull()
     {
         var r = UnifiedDiff.Compute("novo.txt", null, "x\ny");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Added, Is.EqualTo(2));
             Assert.That(r.Text, Does.Contain("+x"));
             Assert.That(r.Text, Does.Contain("+y"));
-        });
+        }
     }
 
     [Test]
@@ -577,13 +577,13 @@ public class ChatToolsEdgeTests
         lines[25] = "ALTERADO_B";
         var r = UnifiedDiff.Compute("f.txt", oldText, string.Join('\n', lines));
         var hunkCount = Regex.Matches(r.Text, "@@").Count / 2;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hunkCount, Is.EqualTo(2), r.Text);
             Assert.That(r.Text, Does.Contain("-linha3"));
             Assert.That(r.Text, Does.Contain("+ALTERADO_A"));
             Assert.That(r.Text, Does.Contain("+ALTERADO_B"));
-        });
+        }
     }
 
     [Test]
@@ -606,12 +606,12 @@ public class ChatToolsEdgeTests
         var a = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"l{i}"));
         var b = a.Replace("l5", "L5").Replace("l20", "L20").Replace("l35", "L35");
         var r = UnifiedDiff.Compute("f.txt", a, b);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text.Split("@@ -").Length - 1, Is.EqualTo(3));
             Assert.That(r.Text, Does.Contain("-l5").And.Contain("-l20").And.Contain("-l35"));
             Assert.That(r.Text, Does.Contain("+L5").And.Contain("+L20").And.Contain("+L35"));
-        });
+        }
     }
 
     [Test]
@@ -619,26 +619,26 @@ public class ChatToolsEdgeTests
     {
         // Mudança na primeira e última linha → clamping de contexto.
         var r = UnifiedDiff.Compute("f.txt", "primeira\nmeio\nultima", "INICIO\nmeio\nFIM");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("-primeira"));
             Assert.That(r.Text, Does.Contain("+INICIO"));
             Assert.That(r.Text, Does.Contain("-ultima"));
             Assert.That(r.Text, Does.Contain("+FIM"));
-        });
+        }
     }
 
     [Test]
     public void Diff_CRLF_Normalizado()
     {
         var r = UnifiedDiff.Compute("f.txt", "a\r\nb\r\nc", "a\r\nB\r\nc");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Removed, Is.EqualTo(1));
             Assert.That(r.Added, Is.EqualTo(1));
             Assert.That(r.Text, Does.Contain("-b"));
             Assert.That(r.Text, Does.Contain("+B"));
-        });
+        }
     }
 
     [Test]
@@ -648,13 +648,13 @@ public class ChatToolsEdgeTests
         var oldText = string.Join('\n', Enumerable.Range(1, 2100).Select(i => $"o{i}"));
         var newText = string.Join('\n', Enumerable.Range(1, 2000).Select(i => $"n{i}"));
         var r = UnifiedDiff.Compute("big.txt", oldText, newText);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("arquivo reescrito por inteiro"));
             Assert.That(r.Text, Does.Contain("[diff truncado]"));
             Assert.That(r.Removed, Is.EqualTo(2100));
             Assert.That(r.Added, Is.EqualTo(2000));
-        });
+        }
     }
 
     // ---------------- WorkspaceFiles ----------------
@@ -662,7 +662,7 @@ public class ChatToolsEdgeTests
     [Test]
     public void Ws_ResolveInside_Matriz()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // null/vazio → '.' → próprio workspace.
             Assert.That(WorkspaceFiles.ResolveInside(_workspace, null, out var e1),
@@ -695,7 +695,7 @@ public class ChatToolsEdgeTests
                 Is.EqualTo(ok));
             Assert.That(WorkspaceFiles.ResolveInside(_workspace, "..\\fora", out var e6), Is.Null);
             Assert.That(e6, Does.Contain("escapa"));
-        });
+        }
     }
 
     [Test]
@@ -705,19 +705,19 @@ public class ChatToolsEdgeTests
         File.WriteAllText(text, "conteúdo puro texto");
         var bin = Path.Join(_workspace, "b.bin");
         File.WriteAllBytes(bin, new byte[] { 0x50, 0x4B, 0x00, 0x00 });
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(WorkspaceFiles.LooksBinary(text), Is.False);
             Assert.That(WorkspaceFiles.LooksBinary(bin), Is.True);
             Assert.That(WorkspaceFiles.LooksBinary(
                 Path.Join(_workspace, "nao-existe")), Is.False);
-        });
+        }
     }
 
     [Test]
     public void Ws_GlobToRegex_Padroes()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(WorkspaceFiles.GlobToRegex("*.txt").IsMatch("a.txt"), Is.True);
             Assert.That(WorkspaceFiles.GlobToRegex("*.txt").IsMatch("dir/a.txt"), Is.False);
@@ -739,7 +739,7 @@ public class ChatToolsEdgeTests
             // Caracteres especiais de regex são escapados.
             Assert.That(WorkspaceFiles.GlobToRegex("a+b.txt").IsMatch("a+b.txt"), Is.True);
             Assert.That(WorkspaceFiles.GlobToRegex("a+b.txt").IsMatch("aab.txt"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -761,13 +761,13 @@ public class ChatToolsEdgeTests
 
         var all = WorkspaceFiles.EnumerateFiles(_workspace).Select(
             f => WorkspaceFiles.RelativeOf(_workspace, f)).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Does.Contain("raiz.txt"));
             Assert.That(all, Does.Contain("d1/f1.txt"));
             Assert.That(all, Does.Contain("d1/d2/f2.txt"));
             Assert.That(all.Any(f => f.StartsWith(".git")), Is.False);
-        });
+        }
 
         // maxDepth=1 corta d1/d2.
         var shallow = WorkspaceFiles.EnumerateFiles(_workspace, maxDepth: 1)
@@ -816,13 +816,13 @@ public class ChatToolsEdgeTests
         File.WriteAllText(Path.Join(_workspace, "top.txt"), "xy");
 
         var flat = await tool.ExecuteAsync(Args("{}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(flat.Text, Does.Contain("top.txt"));
             Assert.That(flat.Text, Does.Contain("sub/"));
             Assert.That(flat.Text, Does.Not.Contain("sub/f.txt"));
             Assert.That(flat.Text, Does.Contain("B")); // tamanho formatado
-        });
+        }
 
         var rec = await tool.ExecuteAsync(Args("{\"recursive\":true}"), Ctx(), default);
         Assert.That(rec.Text, Does.Contain("f.txt"));
@@ -846,13 +846,13 @@ public class ChatToolsEdgeTests
 
         var r = await tool.ExecuteAsync(
             Args("{\"path\":\"f.txt\",\"offset\":3,\"limit\":4}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("linha 3"));
             Assert.That(r.Text, Does.Contain("linha 6"));
             Assert.That(r.Text, Does.Not.Contain("linha 7:"));
             Assert.That(r.Text, Does.Contain("[truncado — restam 4 linhas"));
-        });
+        }
 
         // Sem paginação → arquivo inteiro.
         r = await tool.ExecuteAsync(Args("{\"path\":\"f.txt\"}"), Ctx(), default);
@@ -865,7 +865,7 @@ public class ChatToolsEdgeTests
 
         // Erros: diretório, inexistente, escape.
         Directory.CreateDirectory(Path.Join(_workspace, "dir"));
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await tool.ExecuteAsync(Args("{\"path\":\"dir\"}"), Ctx(), default)).Text,
                 Does.Contain("file_list"));
@@ -873,7 +873,7 @@ public class ChatToolsEdgeTests
                 Does.Contain("não existe"));
             Assert.That((await tool.ExecuteAsync(Args("{\"path\":\"../f\"}"), Ctx(), default)).Text,
                 Does.Contain("escapa"));
-        });
+        }
 
         // Binário → negado.
         File.WriteAllBytes(Path.Join(_workspace, "b.bin"), new byte[] { 1, 0, 2 });
@@ -916,13 +916,13 @@ public class ChatToolsEdgeTests
         // Transcript inteiro paginado.
         var r = await tool.ExecuteAsync(
             Args("{\"path\":\"history://c1\",\"offset\":2,\"limit\":3}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("fala 2"));
             Assert.That(r.Text, Does.Contain("fala 4"));
             Assert.That(r.Text, Does.Not.Contain("fala 5]"));
             Assert.That(r.Text, Does.Contain("truncado"));
-        });
+        }
 
         // Erros: chat inexistente e seletor inválido propagam a mensagem.
         var missing = await tool.ExecuteAsync(
@@ -933,12 +933,12 @@ public class ChatToolsEdgeTests
             new HistoryResourceService(new AppDbContext(options)));
         var hits = await grep.ExecuteAsync(
             Args("{\"pattern\":\"fala [13]\",\"path\":\"history://c1\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hits.Text, Does.Contain("fala 1"));
             Assert.That(hits.Text, Does.Contain("fala 3"));
             Assert.That(hits.Text, Does.Not.Contain("fala 2]"));
-        });
+        }
         var noHits = await grep.ExecuteAsync(
             Args("{\"pattern\":\"zzz\",\"path\":\"history://c1\"}"), Ctx(), default);
         Assert.That(noHits.Text, Does.Contain("Sem matches"));
@@ -955,7 +955,7 @@ public class ChatToolsEdgeTests
         File.WriteAllBytes(Path.Join(_workspace, "b.bin"), new byte[] { 84, 0, 79 });
 
         // pattern obrigatório / regex inválida / escape de path.
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await tool.ExecuteAsync(Args("{}"), Ctx(), default)).Text,
                 Does.Contain("obrigatório"));
@@ -964,16 +964,16 @@ public class ChatToolsEdgeTests
             Assert.That((await tool.ExecuteAsync(
                 Args("{\"pattern\":\"x\",\"path\":\"../f\"}"), Ctx(), default)).Text,
                 Does.Contain("escapa"));
-        });
+        }
 
         // IgnoreCase default: TODO casa em ambos, binário é pulado.
         var r = await tool.ExecuteAsync(Args("{\"pattern\":\"todo\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("a.cs:2:"));
             Assert.That(r.Text, Does.Contain("b.md:2:"));
             Assert.That(r.Text, Does.Not.Contain("b.bin"));
-        });
+        }
 
         // ignore_case=false → 'todo' não casa 'TODO'.
         r = await tool.ExecuteAsync(
@@ -983,11 +983,11 @@ public class ChatToolsEdgeTests
         // glob sem '/' casa basename; com '/' casa relativo.
         r = await tool.ExecuteAsync(
             Args("{\"pattern\":\"TODO\",\"glob\":\"*.cs\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("a.cs"));
             Assert.That(r.Text, Does.Not.Contain("b.md"));
-        });
+        }
         Directory.CreateDirectory(Path.Join(_workspace, "sub"));
         File.WriteAllText(Path.Join(_workspace, "sub", "d.cs"), "TODO sub");
         r = await tool.ExecuteAsync(
@@ -1013,7 +1013,7 @@ public class ChatToolsEdgeTests
         File.WriteAllText(Path.Join(_workspace, "src", "a.cs"), "x");
         File.WriteAllText(Path.Join(_workspace, "b.txt"), "x");
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await tool.ExecuteAsync(Args("{}"), Ctx(), default)).Text,
                 Does.Contain("obrigatório"));
@@ -1030,7 +1030,7 @@ public class ChatToolsEdgeTests
 
             r = await tool.ExecuteAsync(Args("{\"pattern\":\"*.zzz\"}"), Ctx(), default);
             Assert.That(r.Text, Does.Contain("Nenhum arquivo"));
-        });
+        }
     }
 
     [Test]
@@ -1039,32 +1039,32 @@ public class ChatToolsEdgeTests
         var tool = new FileWriteBuiltinTool();
 
         // Args obrigatórios.
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await tool.ExecuteAsync(Args("{}"), Ctx(), default)).Text,
                 Does.Contain("obrigatórios"));
             Assert.That((await tool.ExecuteAsync(
                 Args("{\"path\":\"f.txt\"}"), Ctx(), default)).Text, Does.Contain("obrigatórios"));
-        });
+        }
 
         // Cria novo (com diretórios intermediários).
         var r = await tool.ExecuteAsync(
             Args("{\"path\":\"d1/d2/novo.txt\",\"content\":\"a\\nb\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("criado"));
             Assert.That(File.Exists(Path.Join(_workspace, "d1", "d2", "novo.txt")), Is.True);
-        });
+        }
 
         // Atualiza existente → diff com +/-.
         r = await tool.ExecuteAsync(
             Args("{\"path\":\"d1/d2/novo.txt\",\"content\":\"a\\nB\\nc\"}"), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("atualizado"));
             Assert.That(r.Text, Does.Contain("+B"));
             Assert.That(r.Text, Does.Contain("@@"));
-        });
+        }
 
         // Conteúdo idêntico → sem diff no texto.
         r = await tool.ExecuteAsync(
@@ -1072,7 +1072,7 @@ public class ChatToolsEdgeTests
         Assert.That(r.Text, Does.Not.Contain("@@"));
 
         // Diretório como alvo e escape → negado.
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await tool.ExecuteAsync(
                 Args("{\"path\":\"d1\",\"content\":\"x\"}"), Ctx(), default)).Text,
@@ -1080,7 +1080,7 @@ public class ChatToolsEdgeTests
             Assert.That((await tool.ExecuteAsync(
                 Args("{\"path\":\"../f\",\"content\":\"x\"}"), Ctx(), default)).Text,
                 Does.Contain("escapa"));
-        });
+        }
     }
 
     [Test]
@@ -1090,7 +1090,7 @@ public class ChatToolsEdgeTests
         File.WriteAllText(Path.Join(_workspace, "f.txt"), "alfa beta beta gama");
 
         // Args obrigatórios / arquivo inexistente / escape.
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await tool.ExecuteAsync(Args("{}"), Ctx(), default)).Text,
                 Does.Contain("obrigatórios"));
@@ -1100,7 +1100,7 @@ public class ChatToolsEdgeTests
             Assert.That((await tool.ExecuteAsync(
                 Args("{\"path\":\"../f\",\"old_string\":\"x\",\"new_string\":\"y\"}"),
                 Ctx(), default)).Text, Does.Contain("escapa"));
-        });
+        }
 
         // old_string ausente.
         var r = await tool.ExecuteAsync(
@@ -1124,12 +1124,12 @@ public class ChatToolsEdgeTests
         r = await tool.ExecuteAsync(
             Args("{\"path\":\"f.txt\",\"old_string\":\"alfa\",\"new_string\":\"ALFA\"}"),
             Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("editado"));
             Assert.That(File.ReadAllText(Path.Join(_workspace, "f.txt")),
                 Is.EqualTo("ALFA beta beta gama"));
-        });
+        }
 
         // replace_all → todas.
         r = await tool.ExecuteAsync(

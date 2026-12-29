@@ -144,11 +144,11 @@ public class NotesCollabTests
             Assert.That(newVersion, Is.GreaterThan(0));
 
             var (text, version) = await WithTimeout(updateTcs.Task, "note:update");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(text, Is.EqualTo("texto do dono"));
                 Assert.That(version, Is.EqualTo(newVersion));
-            });
+            }
         }
         finally
         {

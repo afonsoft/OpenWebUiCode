@@ -36,7 +36,7 @@ public class ToolResultRuntimeEnvelopeTests
             legacy, "call-1", "builtin:todo_write", "success", 7,
             output, outputTruncated: true, originalOutputChars: 500);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(adapted.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
             Assert.That(adapted.GetProperty("truncated").GetBoolean(), Is.True);
@@ -61,7 +61,7 @@ public class ToolResultRuntimeEnvelopeTests
                 Is.EqualTo("tool-output://0123456789abcdef0123456789abcdef"));
             Assert.That(outputInfo.GetProperty("totalLines").GetInt32(), Is.EqualTo(120));
             Assert.That(outputInfo.GetProperty("totalBytes").GetInt32(), Is.EqualTo(8192));
-        });
+        }
     }
 
     [Test]
@@ -73,13 +73,13 @@ public class ToolResultRuntimeEnvelopeTests
             "ok", providerCallId: "call-provider_1");
 
         var runtime = Runtime(adapted);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runtime.GetProperty("invocationId").GetString(),
                 Is.EqualTo("inv-0123456789abcdef0123456789abcdef"));
             Assert.That(runtime.GetProperty("providerCallId").GetString(),
                 Is.EqualTo("call-provider_1"));
-        });
+        }
     }
 
     [TestCase("CALL com espaços")]
@@ -93,12 +93,12 @@ public class ToolResultRuntimeEnvelopeTests
             "ok", providerCallId: providerCallId);
 
         var runtime = Runtime(adapted);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runtime.GetProperty("invocationId").GetString(),
                 Is.EqualTo("inv-0123456789abcdef0123456789abcdef"));
             Assert.That(runtime.TryGetProperty("providerCallId", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -107,7 +107,7 @@ public class ToolResultRuntimeEnvelopeTests
         var adapted = ToolResultRuntimeEnvelope.Apply(
             null, "call-null", "mcp__srv__tool", "success", 0, "saída");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(adapted.ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(adapted.TryGetProperty("value", out _), Is.False);
@@ -115,7 +115,7 @@ public class ToolResultRuntimeEnvelopeTests
             Assert.That(outputInfo.GetProperty("truncated").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
             Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -126,14 +126,14 @@ public class ToolResultRuntimeEnvelopeTests
         var adapted = ToolResultRuntimeEnvelope.Apply(
             legacy, "call-array", "tool", "success", 1, "ok");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(adapted.ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(adapted.GetProperty("value").GetArrayLength(), Is.EqualTo(2));
             Assert.That(adapted.GetProperty("value")[0].GetInt32(), Is.EqualTo(1));
             Assert.That(Runtime(adapted).GetProperty("invocationId").GetString(),
                 Is.EqualTo("call-array"));
-        });
+        }
     }
 
     [Test]
@@ -144,11 +144,11 @@ public class ToolResultRuntimeEnvelopeTests
             "abc", outputTruncated: false);
 
         var outputInfo = Runtime(adapted).GetProperty("output");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -160,11 +160,11 @@ public class ToolResultRuntimeEnvelopeTests
             legacy, "call-legacy", "builtin:shell_exec", "success", 3, "abc");
 
         var outputInfo = Runtime(adapted).GetProperty("output");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -177,12 +177,12 @@ public class ToolResultRuntimeEnvelopeTests
             output, outputTruncated: false);
         var serialized = adapted.GetRawText();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(serialized, Does.Not.Contain("abc123"));
             Assert.That(serialized, Does.Not.Contain("rm -rf"));
             Assert.That(serialized, Does.Not.Contain("arguments"));
-        });
+        }
     }
 
     [Test]
@@ -202,7 +202,7 @@ public class ToolResultRuntimeEnvelopeTests
 
         var runtime = Runtime(adapted);
         var error = runtime.GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error.GetProperty("code").GetString(),
                 Is.EqualTo("tool_arguments_invalid"));
@@ -210,7 +210,7 @@ public class ToolResultRuntimeEnvelopeTests
             Assert.That(error.GetRawText(), Does.Not.Contain("/tmp/x"));
             Assert.That(error.GetRawText(), Does.Not.Contain("abc123"));
             Assert.That(error.GetRawText(), Does.Not.Contain("arguments da tool"));
-        });
+        }
     }
 
     [Test]
@@ -227,12 +227,12 @@ public class ToolResultRuntimeEnvelopeTests
             legacy, "call-timeout", "http_tool", "error", 30_000, "Erro de transporte");
 
         var error = Runtime(adapted).GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error.GetProperty("code").GetString(), Is.EqualTo("tool_timeout"));
             Assert.That(error.GetProperty("retryable").GetBoolean(), Is.True);
             Assert.That(error.GetRawText(), Does.Not.Contain("transporte"));
-        });
+        }
     }
 
     [Test]

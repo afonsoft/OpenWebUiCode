@@ -45,12 +45,12 @@ public class ClientServiceEdgeTests
     public void ToHtml_LinkExterno_AbreEmNovaAba()
     {
         var html = MarkdownService.ToHtml("[doc](https://example.com/x)");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(html, Does.Contain("target=\"_blank\""));
             Assert.That(html, Does.Contain("rel=\"noopener noreferrer\""));
             Assert.That(html, Does.Contain("href=\"https://example.com/x\""));
-        });
+        }
     }
 
     [Test]
@@ -89,13 +89,13 @@ public class ClientServiceEdgeTests
 
         await theme.SetAsync("light");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(theme.Current, Is.EqualTo("light"));
             Assert.That(js["webui.theme"], Is.EqualTo("light"));
             Assert.That(changed, Is.EqualTo(1));
             Assert.That(js.ThemeCalls, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -176,14 +176,14 @@ public class ClientServiceEdgeTests
         var json = System.Text.Json.JsonSerializer.Serialize(
             GenContextClientService.ToPayload(draft));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json, Does.Contain("\"persona\":\"custom\""));
             Assert.That(json, Does.Contain("\"personaCustom\":\"designer\""));
             Assert.That(json, Does.Contain("\"title\":\"ok\""));
             Assert.That(json, Does.Contain("\"tags\":[\"a\",\"b\",\"c\"]"));
             Assert.That(json, Does.Not.Contain("NAO_DEVE_ENTRAR"));
-        });
+        }
     }
 
     [Test]

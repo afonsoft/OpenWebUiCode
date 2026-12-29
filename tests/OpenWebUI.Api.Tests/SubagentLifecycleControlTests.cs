@@ -86,7 +86,7 @@ public class SubagentLifecycleControlTests
             "u1", "r-parent", "c-parent", "children", limit: 20,
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Select(i => i.RunId),
                 Is.EqualTo(["r-child", "r-grand"]));
@@ -95,7 +95,7 @@ public class SubagentLifecycleControlTests
             Assert.That(items[1].Lifecycle, Is.EqualTo("queued"));
             Assert.That(JsonSerializer.Serialize(items), Does.Not.Contain("child title"),
                 "projeção estrutural não deve copiar títulos/conteúdo livre");
-        });
+        }
     }
 
     /// <summary>Covers RF-002/RF-003: status só autoriza descendente; uma run
@@ -117,12 +117,12 @@ public class SubagentLifecycleControlTests
         var unrelated = await service.StatusAsync(
             "u1", "r-parent", "c-parent", "r-other", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(child, Is.Not.Null);
             Assert.That(child!.Lifecycle, Is.EqualTo("paused"));
             Assert.That(unrelated, Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-002/RF-003: escopo team é explícito e inclui somente
@@ -148,12 +148,12 @@ public class SubagentLifecycleControlTests
             "u1", "r-parent", "c-parent", "team", limit: 20,
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Select(i => i.RunId), Is.EqualTo(["r-parent", "r-child"]));
             Assert.That(items.Single(i => i.RunId == "r-child").TeamRole, Is.EqualTo("worker"));
             Assert.That(items.Select(i => i.RunId), Does.Not.Contain("r-other"));
-        });
+        }
     }
 
 
@@ -207,7 +207,7 @@ public class SubagentLifecycleControlTests
         var transition = await db.ChatRunEvents.AsNoTracking()
             .Where(e => e.RunId == "r-child" && e.Type == RunEventWriter.Types.RunState)
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo(ChatRunResumeResult.Queued));
             Assert.That(saved.Status, Is.EqualTo(ChatRunStatus.Queued));
@@ -215,7 +215,7 @@ public class SubagentLifecycleControlTests
             Assert.That(control.Resumed, Is.Empty);
             Assert.That(transition.PayloadJson, Does.Contain("\"actor\":\"system\""));
             Assert.That(transition.PayloadJson, Does.Contain("subagent_resume"));
-        });
+        }
     }
 
     /// <summary>Covers RF-006: resume de run paused-started volta para running
@@ -236,13 +236,13 @@ public class SubagentLifecycleControlTests
         var result = await service.ResumeAsync(
             run, CancellationToken.None, actor: "system", reason: "subagent_resume");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo(ChatRunResumeResult.Running));
             Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Running));
             Assert.That(control.Resumed, Is.EqualTo(["r-child"]));
             Assert.That(control.Enqueued, Is.Empty);
-        });
+        }
     }
 
     /// <summary>Covers RF-007: pausa canônica de uma run running aplica o gate
@@ -264,12 +264,12 @@ public class SubagentLifecycleControlTests
             run, CancellationToken.None, actor: "system", reason: "parent_interrupted");
 
         var saved = await db.ChatRuns.AsNoTracking().FirstAsync(r => r.Id == "r-child");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo(ChatRunPauseResult.Paused));
             Assert.That(saved.Status, Is.EqualTo(ChatRunStatus.Paused));
             Assert.That(control.Paused, Is.EqualTo(["r-child"]));
-        });
+        }
     }
 
     /// <summary>Covers RF-005/RF-006: estados terminais não são ressuscitados
@@ -290,7 +290,7 @@ public class SubagentLifecycleControlTests
         var pause = await service.PauseAsync(run, CancellationToken.None);
         var resume = await service.ResumeAsync(run, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pause, Is.EqualTo(ChatRunPauseResult.InvalidState));
             Assert.That(resume, Is.EqualTo(ChatRunResumeResult.InvalidState));
@@ -298,7 +298,7 @@ public class SubagentLifecycleControlTests
             Assert.That(control.Paused, Is.Empty);
             Assert.That(control.Resumed, Is.Empty);
             Assert.That(control.Enqueued, Is.Empty);
-        });
+        }
     }
 
 
@@ -328,7 +328,7 @@ public class SubagentLifecycleControlTests
         Assert.That(result!.Outcome, Is.EqualTo("steer"));
         var steer = await db.ChatRunSteers.AsNoTracking().SingleAsync();
         var unchanged = await db.ChatRuns.AsNoTracking().FirstAsync(r => r.Id == "r-child");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Outcome, Is.EqualTo("steer"));
             Assert.That(steer.RunId, Is.EqualTo("r-child"));
@@ -336,7 +336,7 @@ public class SubagentLifecycleControlTests
             Assert.That(steer.Content, Does.Contain("conteúdo secreto da instrução"));
             Assert.That(unchanged.RequestJson, Is.EqualTo(before));
             Assert.That(JsonSerializer.Serialize(result), Does.Not.Contain("conteúdo secreto"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: alvo paused recebe queue e nunca steer imediato.</summary>
@@ -355,12 +355,12 @@ public class SubagentLifecycleControlTests
             CancellationToken.None);
 
         var steer = await db.ChatRunSteers.AsNoTracking().SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Outcome, Is.EqualTo("queue"));
             Assert.That(steer.Mode, Is.EqualTo("queue"));
             Assert.That(steer.Status, Is.EqualTo("pending"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: alvo interrupted/não ativo recebe mensagem durável
@@ -385,7 +385,7 @@ public class SubagentLifecycleControlTests
             CancellationToken.None);
 
         var durable = await db.ChatMessages.AsNoTracking().SingleOrDefaultAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(interrupted!.Outcome, Is.EqualTo("durable"));
             Assert.That(durable, Is.Not.Null);
@@ -394,7 +394,7 @@ public class SubagentLifecycleControlTests
             Assert.That(durable.Content, Does.Contain("retome por aqui"));
             Assert.That(terminal!.Outcome, Is.EqualTo("not_deliverable"));
             Assert.That(JsonSerializer.Serialize(interrupted), Does.Not.Contain("retome por aqui"));
-        });
+        }
     }
 
     /// <summary>Covers RF-005: cancel running delega ao token canônico; cancel
@@ -421,14 +421,14 @@ public class SubagentLifecycleControlTests
         var transition = await db.ChatRunEvents.AsNoTracking()
             .Where(e => e.RunId == "r-queued" && e.Type == RunEventWriter.Types.RunState)
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(running!.Outcome, Is.EqualTo("stop_requested"));
             Assert.That(control.Stopped, Is.EqualTo(["r-running"]));
             Assert.That(queued!.Outcome, Is.EqualTo("stopped"));
             Assert.That(savedQueued.Status, Is.EqualTo(ChatRunStatus.Stopped));
             Assert.That(transition.PayloadJson, Does.Contain("subagent_cancel"));
-        });
+        }
     }
 
     /// <summary>Covers RF-006: resume autorizado usa a transição canônica e
@@ -452,13 +452,13 @@ public class SubagentLifecycleControlTests
             "u1", "r-parent", "c-parent", "r-done", CancellationToken.None);
 
         var saved = await db.ChatRuns.AsNoTracking().FirstAsync(r => r.Id == "r-paused");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resumed!.Outcome, Is.EqualTo("queued"));
             Assert.That(saved.Status, Is.EqualTo(ChatRunStatus.Queued));
             Assert.That(control.Enqueued, Is.EqualTo(["r-paused"]));
             Assert.That(terminal!.Outcome, Is.EqualTo("terminal"));
-        });
+        }
     }
 
 
@@ -489,7 +489,7 @@ public class SubagentLifecycleControlTests
         var transitions = await db.ChatRunEvents.AsNoTracking()
             .Where(e => e.Type == RunEventWriter.Types.RunState)
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parked.Select(p => p.Outcome), Is.All.EqualTo("paused"));
             Assert.That(statuses.Single(s => s.Id == "r-queued").Status, Is.EqualTo(ChatRunStatus.Paused));
@@ -498,7 +498,7 @@ public class SubagentLifecycleControlTests
             Assert.That(control.Paused, Is.EqualTo(["r-running"]));
             Assert.That(transitions, Has.Count.EqualTo(2));
             Assert.That(transitions.Select(t => t.PayloadJson), Has.All.Contains("parent_interrupted"));
-        });
+        }
     }
 
     /// <summary>Covers RF-007/AC-15: parent completed é compatível com
@@ -517,11 +517,11 @@ public class SubagentLifecycleControlTests
         var parked = await service.ParkActiveChildrenAsync("r-parent", CancellationToken.None);
 
         var child = await db.ChatRuns.AsNoTracking().FirstAsync(r => r.Id == "r-child");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parked, Is.Empty);
             Assert.That(child.Status, Is.EqualTo(ChatRunStatus.Running));
-        });
+        }
     }
 
 
@@ -546,13 +546,13 @@ public class SubagentLifecycleControlTests
         var steer = await db.ChatRunSteers.AsNoTracking().SingleAsync();
         var lifecycle = await db.ChatRunEvents.AsNoTracking()
             .Where(e => e.Type == "subagent_lifecycle").SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(steer.Content.Length, Is.EqualTo("subagent c-parent: ".Length + 4000));
             Assert.That(steer.Content.EndsWith(new string('x', 100), StringComparison.Ordinal), Is.True);
             Assert.That(lifecycle.PayloadJson, Does.Not.Contain("xxxx"));
-        });
+        }
     }
 
     /// <summary>Covers RF-003 edge: metadata de isolamento corrompida é
@@ -573,12 +573,12 @@ public class SubagentLifecycleControlTests
         var item = await service.StatusAsync(
             "u1", "r-parent", "c-parent", "r-child", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(item, Is.Not.Null);
             Assert.That(item!.IsolationKind, Is.Null);
             Assert.That(item.RunId, Is.EqualTo("r-child"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001/RF-003: a tool normalizada devolve payload
@@ -601,7 +601,7 @@ public class SubagentLifecycleControlTests
             CancellationToken.None);
 
         var payload = JsonSerializer.Serialize(result.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False);
             Assert.That(payload, Does.Contain("r-child"));
@@ -613,7 +613,7 @@ public class SubagentLifecycleControlTests
             Assert.That(payload, Does.Contain("\"IsolationKind\""));
             Assert.That(payload, Does.Not.Contain("child title"));
             Assert.That(result.Text, Does.Not.Contain("child title"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: a tool falha fechado para target fora da
@@ -635,13 +635,13 @@ public class SubagentLifecycleControlTests
             new BuiltinToolContext("u1", "c-parent", "r-parent", "/tmp/w", "/tmp/u"),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.ErrorCode, Is.EqualTo("subagent_forbidden"));
             Assert.That(result.ErrorRetryable, Is.False);
             Assert.That(JsonSerializer.Serialize(result.Result), Does.Not.Contain("c-other"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004/RF-008: execução de message na tool não copia o
@@ -666,13 +666,13 @@ public class SubagentLifecycleControlTests
         var lifecycle = await db.ChatRunEvents.AsNoTracking()
             .Where(e => e.Type == "subagent_lifecycle")
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False);
             Assert.That(result.Text, Does.Not.Contain("segredo operacional"));
             Assert.That(JsonSerializer.Serialize(result.Result), Does.Not.Contain("segredo operacional"));
             Assert.That(lifecycle.PayloadJson, Does.Not.Contain("segredo operacional"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001: argumentos inválidos da tool falham fechado
@@ -702,12 +702,12 @@ public class SubagentLifecycleControlTests
             var result = await tool.ExecuteAsync(
                 doc.RootElement, context, CancellationToken.None);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Refused, Is.True, arguments);
                 Assert.That(result.ErrorCode, Is.EqualTo("subagent_invalid_args"), arguments);
                 Assert.That(result.ErrorRetryable, Is.False, arguments);
-            });
+            }
         }
     }
 
@@ -743,7 +743,7 @@ public class SubagentLifecycleControlTests
         var forbiddenResume = await tool.ExecuteAsync(
             forbiddenResumeArgs.RootElement, context, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cancel.Refused, Is.False);
             Assert.That(JsonSerializer.Serialize(cancel.Result), Does.Contain("stop_requested"));
@@ -753,7 +753,7 @@ public class SubagentLifecycleControlTests
             Assert.That(forbiddenResume.ErrorCode, Is.EqualTo("subagent_forbidden"));
             Assert.That(control.Stopped, Is.EqualTo(["r-cancel"]));
             Assert.That(control.Enqueued, Is.EqualTo(["r-resume"]));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: ids ausentes, target igual ao caller, target
@@ -788,7 +788,7 @@ public class SubagentLifecycleControlTests
         var resume = await service.ResumeAsync(
             "u1", "r-parent", "c-parent", "r-other", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(withoutRun, Is.Empty);
             Assert.That(withoutChat, Is.Empty);
@@ -799,7 +799,7 @@ public class SubagentLifecycleControlTests
             Assert.That(message, Is.Null);
             Assert.That(cancel, Is.Null);
             Assert.That(resume, Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-006: resume é idempotente para run ativa e não
@@ -821,11 +821,11 @@ public class SubagentLifecycleControlTests
         var terminal = await service.ResumeAsync(
             "u1", "r-parent", "c-parent", "r-done", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(active?.Outcome, Is.EqualTo("already_active"));
             Assert.That(terminal?.Outcome, Is.EqualTo("terminal"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: ciclos de parentesco são cortados pelo
@@ -874,13 +874,13 @@ public class SubagentLifecycleControlTests
         var missingItem = await service.StatusAsync(
             "u1", "r-parent", "c-parent", "r-missing", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(validItem?.IsolationKind, Is.EqualTo("fork"));
             Assert.That(unknownItem?.IsolationKind, Is.Null);
             Assert.That(missingItem?.IsolationKind, Is.Null);
             Assert.That(missingItem?.Lifecycle, Is.EqualTo("terminal"));
-        });
+        }
     }
 
     /// <summary>Covers RF-003/RF-007: helper do gate dinâmico reconhece somente
@@ -888,7 +888,7 @@ public class SubagentLifecycleControlTests
     [Test]
     public void ReadOnlyGate_ApenasListStatusSaoLivres()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SubagentManageBuiltinTool.IsReadOnlyOperation(
                 """{"operation":"list"}"""), Is.True);
@@ -901,7 +901,7 @@ public class SubagentLifecycleControlTests
             Assert.That(SubagentManageBuiltinTool.IsReadOnlyOperation(
                 """{"operation":"resume","run_id":"r"}"""), Is.False);
             Assert.That(SubagentManageBuiltinTool.IsReadOnlyOperation("not-json"), Is.False);
-        });
+        }
     }
 
     private sealed class FakeSubagentRunControl : ISubagentRunControl

@@ -197,11 +197,11 @@ public class CompactionSkillRehydrationTests
         var withoutContext = await compaction.ApplyAsync(
             "c1", BuildHistoryWithSkill("repo-rules"), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Contain("corpo"));
             Assert.That(withoutContext[0].Content, Does.Not.Contain("## Skill reidratada"));
-        });
+        }
     }
 
     [Test]
@@ -248,7 +248,7 @@ public class CompactionSkillRehydrationTests
             compaction, "skill-1", "skill-2", "skill-3", "skill-4");
         var summary = window[0].Content;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(summary, Does.Contain("skill-1"));
             Assert.That(summary, Does.Contain("skill-2"));
@@ -256,7 +256,7 @@ public class CompactionSkillRehydrationTests
             Assert.That(summary, Does.Not.Contain("skill-4"));
             Assert.That(summary, Does.Contain("truncada"));
             Assert.That(summary.Length, Is.LessThanOrEqualTo(5_500));
-        });
+        }
     }
 
     [Test]

@@ -96,12 +96,12 @@ public sealed class McpElicitationRunBridgeTests
 
         var reply = await ponte.ElicitAsync(FormularioSimples(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reply.Kind, Is.EqualTo(McpElicitationReplyKind.Answered));
             Assert.That(reply.Answers, Is.EqualTo((string?[])["afonso"]));
             Assert.That(callIdObservado, Does.StartWith("mcpelicit-"));
-        });
+        }
         await using var db = CreateContext();
         var fatos = await db.ChatRunEvents
             .Where(e => e.RunId == "run1" && e.Type == "approval_gate_opened")
@@ -114,18 +114,18 @@ public sealed class McpElicitationRunBridgeTests
             gate = doc.RootElement.GetProperty("gate").GetString();
             canRemember = doc.RootElement.GetProperty("canRemember").GetBoolean();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gate, Is.EqualTo("mcp_elicitation"));
             Assert.That(canRemember, Is.False);
-        });
+        }
         var (backlog, _) = broadcaster.GetEventsSince("run1", 0);
         var payloads = string.Join("\n", backlog.Select(e => e.Payload));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payloads, Does.Contain("event: question_asked"));
             Assert.That(payloads, Does.Contain("awaiting_approval"));
-        });
+        }
     }
 
     // RF-002: campo único aceita texto livre simples como resposta.
@@ -137,11 +137,11 @@ public sealed class McpElicitationRunBridgeTests
 
         var reply = await ponte.ElicitAsync(FormularioSimples(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reply.Kind, Is.EqualTo(McpElicitationReplyKind.Answered));
             Assert.That(reply.Answers, Is.EqualTo((string?[])["resposta livre"]));
-        });
+        }
     }
 
     // RF-004: rejeição explícita do dono vira Declined — nunca conteúdo.

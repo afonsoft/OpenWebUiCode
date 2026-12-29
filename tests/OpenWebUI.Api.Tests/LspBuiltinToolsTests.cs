@@ -101,12 +101,12 @@ public class LspBuiltinToolsTests
     {
         var tool = new LspDiagnosticsBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(Args("{}"), Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("Nenhum repositório vinculado"));
             Assert.That(result.Result, Is.Null,
                 "erros de guarda não fabricam metadata de truncamento");
-        });
+        }
     }
 
     [Test]
@@ -149,12 +149,12 @@ public class LspBuiltinToolsTests
         var tool = new LspSymbolsBuiltinTool(_lsp, _repos);
         var result = await tool.ExecuteAsync(
             Args("{\"path\":\"a.py\"}"), Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("Sym00"));
             Assert.That(result.Text, Does.Contain("function"));
             Assert.That(result.Text, Does.Contain("a.py"));
-        });
+        }
     }
 
     [Test]
@@ -177,12 +177,12 @@ public class LspBuiltinToolsTests
         var result = await tool.ExecuteAsync(
             Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Is.EqualTo("Nenhuma localização."));
             Assert.That(meta.GetProperty("count").GetInt32(), Is.Zero);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -194,14 +194,14 @@ public class LspBuiltinToolsTests
         var result = await tool.ExecuteAsync(
             Args("{\"path\":\"a.py\"}"), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("aviso fake"));
             Assert.That(result.Text, Does.Contain("warning"));
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(1));
             Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(1));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -214,12 +214,12 @@ public class LspBuiltinToolsTests
         var result = await tool.ExecuteAsync(
             Args("{\"path\":\"exact.py\"}"), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -232,13 +232,13 @@ public class LspBuiltinToolsTests
         var result = await tool.ExecuteAsync(
             Args("{\"path\":\"many.py\"}"), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("[...10 mais]"));
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(60));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -259,12 +259,12 @@ public class LspBuiltinToolsTests
         var result = await tool.ExecuteAsync(
             Args("{\"path\":\"a.py\",\"line\":1,\"col\":1}"), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("a.py:1"));
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]

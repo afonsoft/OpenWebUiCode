@@ -244,11 +244,11 @@ public class PtySessionBackfillTests
         var session = new PtySession(
             Path.GetTempPath(), NullLogger<PtySession>.Instance);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(session.IsRunning, Is.False);
             Assert.That(session.LastActivityUtc, Is.LessThanOrEqualTo(DateTimeOffset.UtcNow));
-        });
+        }
 
         // Write/Resize antes do Start são no-op.
         await session.WriteAsync("echo x\n");
@@ -410,12 +410,12 @@ public class PythonToolExecutorBackfillTests
                     return "x" * 9000
             """);
         var detailed = await Executor().ExecuteDetailedAsync(tool, "big", "{}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detailed.Text, Has.Length.EqualTo(4000));
             Assert.That(detailed.OutputTruncated, Is.True);
             Assert.That(detailed.OriginalOutputChars, Is.EqualTo(9000));
-        });
+        }
 
         var result = await Executor().ExecuteAsync(tool, "big", "{}");
         Assert.That(result, Is.EqualTo(detailed.Text));
@@ -424,12 +424,12 @@ public class PythonToolExecutorBackfillTests
             null, "call-python", "python_big", "success", 1,
             detailed.Text, detailed.OutputTruncated, detailed.OriginalOutputChars);
         var outputInfo = envelope.GetProperty("runtime").GetProperty("output");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
             Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(9000));
-        });
+        }
     }
 
     [Test]
@@ -439,12 +439,12 @@ public class PythonToolExecutorBackfillTests
         var noisy = "import sys\nsys.stderr.write('e' * 5000)\nsys.exit(1)\n";
         var detailed = await Executor().ExecuteDetailedAsync(
             CodeTool(noisy), "f", "{}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detailed.Text, Has.Length.EqualTo(4000));
             Assert.That(detailed.OutputTruncated, Is.True);
             Assert.That(detailed.OriginalOutputChars, Is.GreaterThan(5000));
-        });
+        }
     }
 
     [Test]
@@ -555,12 +555,12 @@ public class ChatJobServiceBackfillTests
     public async Task Start_Echo_CompletaComLog()
     {
         var job = await _svc.StartAsync("echo hello-bf", Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(job.Status, Is.EqualTo(ChatJobStatus.Running));
             Assert.That(job.Pid, Is.Not.Null);
             Assert.That(job.OutputPath, Does.Contain(".chat-jobs"));
-        });
+        }
 
         await WaitStatusAsync(() => JobAsync(job.Id), job.Id, ChatJobStatus.Completed);
         var done = (await JobAsync(job.Id))!;
@@ -624,14 +624,14 @@ public class ChatJobServiceBackfillTests
 
         await _svc.SweepOrphansAsync(default);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await JobAsync("bf-dead"))!.Status,
                 Is.EqualTo(ChatJobStatus.Killed));
             Assert.That((await JobAsync("bf-dead"))!.Error, Does.Contain("reiniciado"));
             Assert.That((await JobAsync("bf-alive"))!.Status,
                 Is.EqualTo(ChatJobStatus.Running));
-        });
+        }
     }
 }
 
@@ -948,14 +948,14 @@ public class CheckpointServiceBackfillTests
             var c1 = await svc.SnapshotAsync(dir, "r1", 1, default);
 
             var list = await svc.ListAsync(dir, 10, default);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(list, Has.Count.EqualTo(2));
                 Assert.That(list[0].Hash, Is.EqualTo(c1!.Hash));
                 Assert.That(list[0].Turn, Is.EqualTo(1));
                 Assert.That(list[1].Hash, Is.EqualTo(c0!.Hash));
                 Assert.That(list[1].Turn, Is.Zero);
-            });
+            }
         }
         finally
         {
@@ -978,11 +978,11 @@ public class CheckpointServiceBackfillTests
             var svc = Service();
             var result = await svc.RevertAsync(
                 dir, "0000000000000000000000000000000000000000", false, default);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Reverted, Is.Empty);
                 Assert.That(result.Conflicts, Is.Empty);
-            });
+            }
         }
         finally
         {
@@ -1082,12 +1082,12 @@ public class CheckpointServiceBackfillTests
             var svc = Service(root: root);
             var m0 = await svc.SnapshotAsync(dir, "r", 0, default);
             Assert.That(m0, Is.Not.Null);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(m0!.Files, Does.Contain("real.txt"));
                 Assert.That(m0.Files, Does.Not.Contain("node_modules/pkg.js"));
                 Assert.That(m0.Files, Does.Not.Contain("bin/a.dll"));
-            });
+            }
         }
         finally
         {

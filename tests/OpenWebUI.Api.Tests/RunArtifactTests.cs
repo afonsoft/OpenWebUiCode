@@ -94,7 +94,7 @@ public class RunArtifactTests
     {
         _client.DefaultRequestHeaders.Authorization = null;
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync("/api/v1/chats/x/artifacts")).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
@@ -104,7 +104,7 @@ public class RunArtifactTests
                 Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That((await _client.PostAsJsonAsync("/api/v1/artifacts/x/status", new { status = "approved" })).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
-        });
+        }
     }
 
     [Test]
@@ -127,11 +127,11 @@ public class RunArtifactTests
         var list = await _client.GetFromJsonAsync<List<JsonElement>>(
             $"/api/v1/chats/{chat.Id}/artifacts?runId={artifact.RunId}");
         Assert.That(list, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list![0].GetProperty("version").GetInt32(), Is.EqualTo(2));
             Assert.That(list[0].GetProperty("title").GetString(), Is.EqualTo("Plano v2"));
-        });
+        }
 
         using var verify = _factory.Services.CreateScope();
         var total = await verify.ServiceProvider.GetRequiredService<AppDbContext>()
@@ -139,11 +139,11 @@ public class RunArtifactTests
         var superseded = await verify.ServiceProvider.GetRequiredService<AppDbContext>()
             .RunArtifacts.CountAsync(a => a.ChatId == chat.Id
                 && a.Status == RunArtifactStatus.Superseded);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(total, Is.EqualTo(2), "histórico não pode ser apagado");
             Assert.That(superseded, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -158,13 +158,13 @@ public class RunArtifactTests
 
         var detail = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/artifacts/{artifact.Id}");
         var content = detail.GetProperty("content").GetString()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detail.GetProperty("contentTruncated").GetBoolean(), Is.True);
             Assert.That(content, Does.Not.Contain("<script"));
             Assert.That(content, Does.Contain("blocked:alert"));
             Assert.That(content.Length, Is.LessThan(RunArtifactService.MaxInlineContentChars));
-        });
+        }
     }
 
     [Test]
@@ -189,7 +189,7 @@ public class RunArtifactTests
         var stored = await db.RunArtifacts.SingleAsync(a => a.Id == artifact.Id);
         var steer = await db.ChatRunSteers.SingleAsync(s => s.RunId == runId);
         var comment = await db.RunArtifactComments.SingleAsync(c => c.ArtifactId == artifact.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored.Status, Is.EqualTo(RunArtifactStatus.Approved));
             Assert.That(stored.ReviewedByUserId, Is.EqualTo(auth.User.Id));
@@ -197,7 +197,7 @@ public class RunArtifactTests
             Assert.That(steer.Content, Does.Contain("Aprovado com ajuste"));
             Assert.That(steer.Status, Is.EqualTo("pending"));
             Assert.That(comment.Status, Is.EqualTo(RunArtifactStatus.Approved));
-        });
+        }
     }
 
     [Test]
@@ -230,13 +230,13 @@ public class RunArtifactTests
         var intruder = await SignUpAsync("ArtifactIntruder", "artifact-intruder@test.local", "senha123");
         UseToken(intruder.Token);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/artifacts/{artifact.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.GetAsync($"/api/v1/chats/{chat.Id}/artifacts")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -264,13 +264,13 @@ public class RunArtifactTests
 
             Assert.That(result.Refused, Is.False);
             var artifact = await db.RunArtifacts.SingleAsync();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(artifact.Type, Is.EqualTo("plan"));
                 Assert.That(artifact.Version, Is.EqualTo(1));
                 Assert.That(artifact.RunId, Is.EqualTo("r1"));
                 Assert.That(result.Result, Is.Not.Null);
-            });
+            }
         }
         finally
         {

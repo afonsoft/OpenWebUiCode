@@ -85,12 +85,12 @@ public class WorkspaceTestRunTests
     {
         var output = "test run\nPassed!  - Failed: 0, Passed: 42, Skipped: 3\n";
         var s = TestRunOutputParser.Parse("dotnet test", output);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s!.Passed, Is.EqualTo(42));
             Assert.That(s.Failed, Is.Zero);
             Assert.That(s.Skipped, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -99,12 +99,12 @@ public class WorkspaceTestRunTests
         var output = "Passed!  - Failed: 0, Passed: 40, Skipped: 0\n"
                    + "Failed!  - Failed: 2, Passed: 10, Skipped: 1\n";
         var s = TestRunOutputParser.Parse("dotnet test", output);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s!.Passed, Is.EqualTo(50));
             Assert.That(s.Failed, Is.EqualTo(2));
             Assert.That(s.Skipped, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -112,12 +112,12 @@ public class WorkspaceTestRunTests
     {
         var s = TestRunOutputParser.Parse("dotnet test",
             "Total tests: 55\nPassed: 50\nFailed: 3\nSkipped: 2\n");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s!.Passed, Is.EqualTo(50));
             Assert.That(s.Failed, Is.EqualTo(3));
             Assert.That(s.Skipped, Is.EqualTo(2));
-        });
+        }
 
         var s2 = TestRunOutputParser.Parse("dotnet test",
             "Total tests: 10 Passed: 9 Failed: 1");
@@ -129,11 +129,11 @@ public class WorkspaceTestRunTests
     {
         var output = "Tests:       1 failed, 9 passed, 10 total\nTime: 2.1s\n";
         var s = TestRunOutputParser.Parse("npm test", output);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s!.Passed, Is.EqualTo(9));
             Assert.That(s.Failed, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -141,12 +141,12 @@ public class WorkspaceTestRunTests
     {
         var output = "=== short test summary info ===\n==== 12 passed, 3 failed, 1 skipped in 4.56s ====\n";
         var s = TestRunOutputParser.Parse("pytest", output);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s!.Passed, Is.EqualTo(12));
             Assert.That(s.Failed, Is.EqualTo(3));
             Assert.That(s.Skipped, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -154,12 +154,12 @@ public class WorkspaceTestRunTests
     {
         var output = "--- PASS: TestA (0.01s)\n--- FAIL: TestB (0.02s)\n--- SKIP: TestC (0.00s)\nFAIL\tpkg/x\t0.05s\n";
         var s = TestRunOutputParser.Parse("go test ./...", output);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s!.Passed, Is.EqualTo(1));
             Assert.That(s.Failed, Is.EqualTo(1));
             Assert.That(s.Skipped, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -167,12 +167,12 @@ public class WorkspaceTestRunTests
     {
         var output = " 42 pass\n 1 fail\n 2 skip\nRan 45 tests across 1 files.\n";
         var s = TestRunOutputParser.Parse("bun test", output);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s!.Passed, Is.EqualTo(42));
             Assert.That(s.Failed, Is.EqualTo(1));
             Assert.That(s.Skipped, Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -212,11 +212,11 @@ public class WorkspaceTestRunTests
             new TestRunStartRequest(false));
         Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
         var body = await post.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body.GetProperty("detail").GetString(), Does.Contain("manifesto"));
             Assert.That(body.GetProperty("suggested").GetString(), Does.Contain("TestCommand"));
-        });
+        }
     }
 
     [Test]
@@ -229,12 +229,12 @@ public class WorkspaceTestRunTests
             new TestRunStartRequest(false));
         Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await post.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body.GetProperty("requiresApproval").GetBoolean(), Is.True);
             Assert.That(body.GetProperty("command").GetString(), Is.EqualTo("npm test"));
             Assert.That(body.GetProperty("jobId").ValueKind, Is.EqualTo(JsonValueKind.Null));
-        });
+        }
     }
 
     [Test]
@@ -257,12 +257,12 @@ public class WorkspaceTestRunTests
         Assert.That(jobId, Is.Not.Null.And.Not.Empty);
 
         var status = await PollTestRunAsync(ctx.Client, jobId!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.GetProperty("state").GetString(), Is.EqualTo("completed"));
             Assert.That(status.GetProperty("tail").GetString(), Does.Contain("ola-teste"));
             Assert.That(status.GetProperty("command").GetString(), Is.EqualTo("echo ola-teste"));
-        });
+        }
     }
 
     [Test]
@@ -274,12 +274,12 @@ public class WorkspaceTestRunTests
         var post = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/test-run",
             new TestRunStartRequest(false));
         var body = await post.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body.GetProperty("requiresApproval").GetBoolean(), Is.False);
             Assert.That(body.GetProperty("command").GetString(), Is.EqualTo("dotnet test"));
             Assert.That(body.GetProperty("jobId").GetString(), Is.Not.Null.And.Not.Empty);
-        });
+        }
         // Job pode falhar (projeto inválido) — o ponto é que iniciou sem gate.
     }
 

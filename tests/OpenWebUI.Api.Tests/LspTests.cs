@@ -667,11 +667,11 @@ public class LspResponseTests
     public void Records_de_contrato_lsp_e_hover_instanciam()
     {
         var hover = new LspHoverInfo("doc", 1, 2, 1, 5);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hover.Contents, Is.EqualTo("doc"));
             Assert.That(hover.EndCol, Is.EqualTo(5));
-        });
+        }
         var item = new OpenWebUI.Application.Contracts.LspDiagnosticItem(
             "a.py", 0, 1, 0, 3, 2, null, "fake", "msg");
         Assert.That(item.Path, Is.EqualTo("a.py"));

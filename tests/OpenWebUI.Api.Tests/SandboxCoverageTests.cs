@@ -22,7 +22,7 @@ public class SandboxCoverageTests
     public void Allowlist_LocalhostWildcardEExato()
     {
         var allow = new[] { "*.example.com", "api.github.com" };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(DomainAllowlist.IsAllowed("localhost", allow), Is.True);
             Assert.That(DomainAllowlist.IsAllowed("127.0.0.1", allow), Is.True);
@@ -35,7 +35,7 @@ public class SandboxCoverageTests
             Assert.That(DomainAllowlist.IsAllowed("notexample.com", allow), Is.False);
             Assert.That(DomainAllowlist.IsAllowed("", allow), Is.False);
             Assert.That(DomainAllowlist.IsAllowed("  ", allow), Is.False);
-        });
+        }
     }
 
     // ---------- SandboxProxyServer (RF-003) ----------
@@ -55,11 +55,11 @@ public class SandboxCoverageTests
 
         var response = await ReadAllAsync(stream);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response, Does.Contain("403"));
             Assert.That(proxy.DeniedHosts(), Does.Contain("evil.com"));
-        });
+        }
     }
 
     /// <summary>CONNECT para domínio negado → 403; método não-CONNECT para
@@ -82,12 +82,12 @@ public class SandboxCoverageTests
             "GET http://localhost/x HTTP/1.1\r\nHost: localhost\r\n\r\n"));
         var allowedResp = await ReadAllAsync(allowedStream);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(deniedResp, Does.Contain("403"));
             Assert.That(allowedResp, Does.Contain("501"));
             Assert.That(proxy.DeniedHosts(), Does.Contain("blocked.com"));
-        });
+        }
     }
 
     /// <summary>Predicado dinâmico permite concessões posteriores sem
@@ -164,12 +164,12 @@ public class SandboxCoverageTests
             var n = await stream.ReadAsync(buf);
             var payload = Encoding.ASCII.GetString(buf[..n]);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(Encoding.ASCII.GetString(header.ToArray()),
                     Does.Contain("200"));
                 Assert.That(payload, Does.Contain("echo:oi-tunel"));
-            });
+            }
         }
         finally
         {
@@ -209,11 +209,11 @@ public class SandboxCoverageTests
 
         var response = await ReadAllAsync(stream);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response, Is.Empty);
             Assert.That(proxy.DeniedHosts(), Is.Empty);
-        });
+        }
     }
 
     private static async Task<string> ReadAllAsync(NetworkStream stream)
@@ -259,7 +259,7 @@ public class SandboxCoverageTests
             var args = psi.ArgumentList;
             var joined = string.Join(' ', args);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(psi.FileName, Is.EqualTo("/fake/bwrap"));
                 Assert.That(joined, Does.Contain("--unshare-net"));
@@ -273,19 +273,19 @@ public class SandboxCoverageTests
                 Assert.That(args[args.Count - 3], Is.EqualTo("/bin/sh"));
                 Assert.That(args[args.Count - 2], Is.EqualTo("-c"));
                 Assert.That(args[args.Count - 1], Is.EqualTo("echo oi"));
-            });
+            }
 
             var scopeNet = scope with { NetworkEnabled = true };
             var psiNet = BwrapBuilder.Build("/fake/bwrap", "x", ws,
                 scopeNet, proxyPort: 9999, env: null);
             var joinedNet = string.Join(' ', psiNet.ArgumentList);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(joinedNet, Does.Not.Contain("--unshare-net"));
                 Assert.That(joinedNet,
                     Does.Contain("--setenv HTTP_PROXY http://127.0.0.1:9999"));
                 Assert.That(joinedNet, Does.Contain("NO_PROXY"));
-            });
+            }
         }
         finally
         {
@@ -309,12 +309,12 @@ public class SandboxCoverageTests
             new SandboxScope([], [], [], [], false),
             TimeSpan.FromSeconds(10));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.UsedSandbox, Is.False);
             Assert.That(outcome.Outcome.Output, Does.Contain("oi-degradado"));
             Assert.That(outcome.FooterText(), Does.Contain("bwrap indisponível"));
-        });
+        }
     }
 
     /// <summary>Com um bwrap fake no PATH (script que exec o comando
@@ -353,13 +353,13 @@ public class SandboxCoverageTests
                 new SandboxScope([], [], [], [], false),
                 TimeSpan.FromSeconds(10));
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome.UsedSandbox, Is.True);
                 Assert.That(outcome.Outcome.ExitCode, Is.Zero);
                 Assert.That(outcome.Outcome.Output, Does.Contain("oi-sandbox"));
                 Assert.That(outcome.FooterText(), Is.Empty);
-            });
+            }
         }
         finally
         {
@@ -374,13 +374,13 @@ public class SandboxCoverageTests
     public void CapabilitiesEFooterText_Variantes()
     {
         var caps = SandboxCapabilities.Probe();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(caps.Mode, Is.EqualTo(
                 caps.Bwrap ? "available" : "degraded"));
             Assert.That(caps.Seccomp, Is.EqualTo(caps.Bwrap));
             Assert.That(caps.Proxy, Is.True);
-        });
+        }
 
         var outcome = new SandboxedOutcome(
             new ProcessOutcome(0, "", false, false),

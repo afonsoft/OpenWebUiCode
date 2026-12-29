@@ -78,13 +78,13 @@ public sealed class UserEditsInjectionTests
     [Test]
     public void IsNoise_CasosClassicos()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(WorkspaceEditWatcher.IsNoise("/w/.git/config"), Is.True);
             Assert.That(WorkspaceEditWatcher.IsNoise("/w/bin/x.dll"), Is.True);
             Assert.That(WorkspaceEditWatcher.IsNoise("/w/x.tmp"), Is.True);
             Assert.That(WorkspaceEditWatcher.IsNoise("/w/src/App.cs"), Is.False);
-        });
+        }
     }
 
     // ---------------- Extração de paths escritos pela tool ----------------
@@ -164,14 +164,14 @@ public sealed class UserEditsInjectionTests
             });
         await ChatPipeline.ApplyUserEditsAsync(
             state, ctx, callbacks, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(state.Messages, Has.Count.EqualTo(1));
             Assert.That(state.Messages[0].Content,
                 Does.Contain("<user_edits>").And.Contain("tocado.cs"));
             Assert.That(state.Messages[0].Role, Is.EqualTo("user"));
             Assert.That(published, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]

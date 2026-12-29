@@ -63,13 +63,13 @@ public class HeadlessE2ETests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var run = await db.ChatRuns.AsNoTracking()
             .OrderByDescending(r => r.CreatedAt).FirstAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.Not.Null.And.Not.Empty);
             Assert.That(
                 db.Chats.AsNoTracking().Count(c => c.Id == run.ChatId),
                 Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -97,7 +97,7 @@ public class HeadlessE2ETests
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.That(lines, Has.Length.EqualTo(2));
         var first = System.Text.Json.JsonDocument.Parse(lines[0]).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.GetProperty("type").GetString(),
                 Is.EqualTo("event"));
@@ -105,7 +105,7 @@ public class HeadlessE2ETests
                 Is.EqualTo("r1"));
             Assert.That(first.GetProperty("eventType").GetString(),
                 Is.EqualTo("run.started"));
-        });
+        }
     }
 
     [Test]

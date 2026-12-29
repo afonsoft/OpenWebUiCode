@@ -72,14 +72,14 @@ public class ProviderUsageTests
         var result = await NewService(http).CompleteWithToolsAsync(
             Req("claude-sonnet-4", "anthropic"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Usage, Is.Not.Null);
             Assert.That(result.Usage!.PromptTokens, Is.EqualTo(25));
             Assert.That(result.Usage.CompletionTokens, Is.EqualTo(10));
             Assert.That(result.Usage.CachedTokens, Is.EqualTo(100));
             Assert.That(result.Usage.CacheWriteTokens, Is.EqualTo(40));
-        });
+        }
     }
 
     /// <summary>Covers RF-001/RF-004: stream do Claude — input/cache do
@@ -96,7 +96,7 @@ public class ProviderUsageTests
         var result = await NewService(http).CompleteWithToolsStreamingAsync(
             Req("claude-sonnet-4", "anthropic"), null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Usage, Is.Not.Null);
@@ -104,7 +104,7 @@ public class ProviderUsageTests
             Assert.That(result.Usage.CompletionTokens, Is.EqualTo(12));
             Assert.That(result.Usage.CachedTokens, Is.EqualTo(100));
             Assert.That(result.Usage.CacheWriteTokens, Is.EqualTo(40));
-        });
+        }
     }
 
     /// <summary>Covers RF-002/RF-004: usageMetadata buffered do Gemini —
@@ -121,14 +121,14 @@ public class ProviderUsageTests
         var result = await NewService(http).CompleteWithToolsAsync(
             Req("gemini-2.0-flash", "google"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Usage, Is.Not.Null);
             Assert.That(result.Usage!.PromptTokens, Is.EqualTo(5));
             Assert.That(result.Usage.CompletionTokens, Is.EqualTo(3));
             Assert.That(result.Usage.ReasoningTokens, Is.EqualTo(2));
             Assert.That(result.Usage.CachedTokens, Is.EqualTo(7));
-        });
+        }
     }
 
     /// <summary>Covers RF-002/RF-004: usageMetadata no último chunk do
@@ -145,7 +145,7 @@ public class ProviderUsageTests
         var result = await NewService(http).CompleteWithToolsStreamingAsync(
             Req("gemini-2.0-flash", "google"), null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Usage, Is.Not.Null);
@@ -153,7 +153,7 @@ public class ProviderUsageTests
             Assert.That(result.Usage.CompletionTokens, Is.EqualTo(3));
             Assert.That(result.Usage.ReasoningTokens, Is.EqualTo(2));
             Assert.That(result.Usage.CachedTokens, Is.EqualTo(7));
-        });
+        }
     }
 
     /// <summary>Covers RF-003: resposta sem usage → Usage null (nunca

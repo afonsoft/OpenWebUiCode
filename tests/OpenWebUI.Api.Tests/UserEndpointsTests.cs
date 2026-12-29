@@ -66,11 +66,11 @@ public class UserEndpointsTests
 
         var total = result.GetProperty("total").GetInt32();
         var users = result.GetProperty("users");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(total, Is.EqualTo(users.GetArrayLength()));
             Assert.That(total, Is.GreaterThanOrEqualTo(2));
-        });
+        }
         var emails = users.EnumerateArray().Select(u => u.GetProperty("email").GetString()).ToList();
         Assert.That(emails, Does.Contain("listado@users.local"));
     }
@@ -136,11 +136,11 @@ public class UserEndpointsTests
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var user = (await updated.Content.ReadFromJsonAsync<UserResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(user.Name, Is.EqualTo("Nome Editado"));
             Assert.That(user.ProfileImageUrl, Is.EqualTo("https://img.local/e.png"));
-        });
+        }
     }
 
     [Test]
@@ -226,12 +226,12 @@ public class UserEndpointsTests
 
         var perms = await _client.GetFromJsonAsync<JsonElement>("/api/v1/users/permissions");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(perms.GetProperty("workspace").GetProperty("models").GetBoolean(), Is.True);
             Assert.That(perms.GetProperty("chat").GetProperty("stt").GetBoolean(), Is.True);
             Assert.That(perms.GetProperty("features").GetProperty("notes").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -245,12 +245,12 @@ public class UserEndpointsTests
         Assert.That(saved.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var settings = await _client.GetFromJsonAsync<JsonElement>("/api/v1/users/user/settings");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(settings.GetProperty("ui").GetProperty("theme").GetString(),
                 Is.EqualTo("dark"));
             Assert.That(settings.GetProperty("ui").GetProperty("lang").GetString(),
                 Is.EqualTo("pt-BR"));
-        });
+        }
     }
 }

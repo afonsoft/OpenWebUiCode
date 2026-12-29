@@ -293,11 +293,11 @@ public class GatewayReplyTests
         await svc.RunCompletedAsync(Run(), CancellationToken.None);
 
         Assert.That(spy.Sent, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spy.Sent[0].Target.ExternalChatId, Is.EqualTo("C1"));
             Assert.That(spy.Sent[0].Target.ThreadId, Is.EqualTo("1700.1"));
-        });
+        }
     }
 
     /// <summary>Covers RF-005: MetaJson.gateway preserva serviceUrl no reply target Teams.</summary>
@@ -316,13 +316,13 @@ public class GatewayReplyTests
         await svc.RunCompletedAsync(Run(), CancellationToken.None);
 
         Assert.That(spy.Sent, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spy.Sent[0].Target.ExternalChatId, Is.EqualTo("19:channel"));
             Assert.That(spy.Sent[0].Target.ThreadId, Is.EqualTo("act-1"));
             Assert.That(spy.Sent[0].Target.ServiceUrl,
                 Is.EqualTo("https://smba.trafficmanager.net/amer/"));
-        });
+        }
     }
 
     [Test]
@@ -353,11 +353,11 @@ public class GatewayReplyTests
         Assert.That(spy.Sent, Has.Count.EqualTo(1));
         var audit = await db.SecretAccessAudits.SingleAsync(a =>
             a.Action == "server-resolve" && a.SecretRef == "GATEWAY_BOT_X");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit.Consumer, Is.EqualTo(ServerSecretConsumers.Gateway));
             Assert.That(audit.Result, Is.EqualTo("resolved"));
-        });
+        }
     }
 
     [Test]

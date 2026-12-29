@@ -80,7 +80,7 @@ public class WorkspaceEndpointsTests
     {
         _client.DefaultRequestHeaders.Authorization = null;
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync("/api/v1/folders/")).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
@@ -90,7 +90,7 @@ public class WorkspaceEndpointsTests
                 Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That((await _client.GetAsync("/api/v1/notes/")).StatusCode,
                 Is.EqualTo(HttpStatusCode.Unauthorized));
-        });
+        }
     }
 
     [Test]
@@ -103,21 +103,21 @@ public class WorkspaceEndpointsTests
         var pasta = await CriarPastaAsync("Trabalho");
 
         var fetched = await _client.GetFromJsonAsync<FolderResponse>($"/api/v1/folders/{pasta.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fetched!.Name, Is.EqualTo("Trabalho"));
             Assert.That(fetched.ParentId, Is.Null);
-        });
+        }
 
         var updated = await _client.PostAsJsonAsync(
             $"/api/v1/folders/{pasta.Id}/update", new FolderUpsertRequest("Renomeada", pai.Id));
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updatedFolder = (await updated.Content.ReadFromJsonAsync<FolderResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updatedFolder.Name, Is.EqualTo("Renomeada"));
             Assert.That(updatedFolder.ParentId, Is.EqualTo(pai.Id));
-        });
+        }
 
         var deleted = await _client.DeleteAsync($"/api/v1/folders/{pasta.Id}");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -153,7 +153,7 @@ public class WorkspaceEndpointsTests
 
         var folders = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/folders/");
         Assert.That(folders, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(folders![0].GetProperty("name").GetString(), Is.EqualTo("Alfa"));
             Assert.That(folders[1].GetProperty("name").GetString(), Is.EqualTo("Zeta"));
@@ -162,7 +162,7 @@ public class WorkspaceEndpointsTests
             Assert.That(
                 folders[1].GetProperty("items").GetProperty("chats")[0].GetProperty("id").GetString(),
                 Is.EqualTo(chat.Id));
-        });
+        }
 
         // Chats arquivados não aparecem como itens da pasta.
         var archived = await _client.PostAsync($"/api/v1/chats/{chat.Id}/archive", null);
@@ -204,7 +204,7 @@ public class WorkspaceEndpointsTests
         var outro = await SignUpAsync("OutroPasta", "outropasta@ws.local", "senha123");
         UseToken(outro.Token);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/folders/{pasta.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -213,7 +213,7 @@ public class WorkspaceEndpointsTests
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.DeleteAsync($"/api/v1/folders/{pasta.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
 
         var lista = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/folders/");
         Assert.That(lista, Is.Empty);
@@ -246,11 +246,11 @@ public class WorkspaceEndpointsTests
         var updated = await _client.PostAsJsonAsync($"/api/v1/prompts/id/{prompt.Id}/update",
             new PromptUpsertRequest("ignorado", "Novo título", "Novo conteúdo"));
         var updatedPrompt = (await updated.Content.ReadFromJsonAsync<PromptResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updatedPrompt.Title, Is.EqualTo("Novo título"));
             Assert.That(updatedPrompt.Content, Is.EqualTo("Novo conteúdo"));
-        });
+        }
 
         var deleted = await _client.DeleteAsync($"/api/v1/prompts/id/{prompt.Id}/delete");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -271,11 +271,11 @@ public class WorkspaceEndpointsTests
             new PromptUpsertRequest("alfa", "A", "a"));
 
         var list = await _client.GetFromJsonAsync<List<PromptResponse>>("/api/v1/prompts/");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list![0].Command, Is.EqualTo("alfa"));
             Assert.That(list[1].Command, Is.EqualTo("zulu"));
-        });
+        }
     }
 
     [Test]
@@ -309,7 +309,7 @@ public class WorkspaceEndpointsTests
         var outro = await SignUpAsync("OutroPrompt", "outroprompt@ws.local", "senha123");
         UseToken(outro.Token);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/prompts/id/{prompt.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -320,7 +320,7 @@ public class WorkspaceEndpointsTests
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.DeleteAsync($"/api/v1/prompts/id/{prompt.Id}/delete")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
 
         // Comando de outro usuário não bloqueia a criação do mesmo comando.
         var proprio = await _client.PostAsJsonAsync("/api/v1/prompts/create",
@@ -402,14 +402,14 @@ public class WorkspaceEndpointsTests
         var outro = await SignUpAsync("OutroMem2", "outromem2@ws.local", "senha123");
         UseToken(outro.Token);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.PostAsJsonAsync($"/api/v1/memories/{memory.Id}/update",
                     new MemoryUpsertRequest("Alterado"))).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.DeleteAsync($"/api/v1/memories/{memory.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
 
         var list = await _client.GetFromJsonAsync<List<MemoryResponse>>("/api/v1/memories/");
         Assert.That(list, Is.Empty);
@@ -436,11 +436,11 @@ public class WorkspaceEndpointsTests
         var updated = await _client.PostAsJsonAsync($"/api/v1/notes/{note.Id}/update",
             new NoteUpsertRequest(" ", "Conteúdo novo"));
         var updatedNote = (await updated.Content.ReadFromJsonAsync<NoteResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updatedNote.Title, Is.EqualTo("Ideias"));
             Assert.That(updatedNote.Content, Is.EqualTo("Conteúdo novo"));
-        });
+        }
 
         var renamed = await _client.PostAsJsonAsync($"/api/v1/notes/{note.Id}/update",
             new NoteUpsertRequest("Ideias 2", "Conteúdo novo"));
@@ -479,7 +479,7 @@ public class WorkspaceEndpointsTests
         var outro = await SignUpAsync("OutroNota", "outronota@ws.local", "senha123");
         UseToken(outro.Token);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await _client.GetAsync($"/api/v1/notes/{note.Id}")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
@@ -488,7 +488,7 @@ public class WorkspaceEndpointsTests
                 Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That((await _client.DeleteAsync($"/api/v1/notes/{note.Id}/delete")).StatusCode,
                 Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
 
         var list = await _client.GetFromJsonAsync<List<NoteResponse>>("/api/v1/notes/");
         Assert.That(list, Is.Empty);

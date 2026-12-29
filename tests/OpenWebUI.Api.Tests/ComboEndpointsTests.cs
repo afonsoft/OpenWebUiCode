@@ -199,11 +199,11 @@ public class ComboEndpointsTests
             NewCombo(models: ["fake:1", "fail:1"]));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var combo = await created.Content.ReadFromJsonAsync<ComboResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(combo!.Items, Is.EqualTo(new[] { "fake:1", "fail:1" }));
             Assert.That(combo.UserId, Is.EqualTo(user.User.Id));
-        });
+        }
 
         var dup = await _client.PostAsJsonAsync("/api/v1/combos",
             NewCombo(models: ["fake:1"]));
@@ -255,11 +255,11 @@ public class ComboEndpointsTests
         // Todos em cooldown → combo-exhausted com retryAt.
         await service.ReportAsync(combo.Id, "fake:1", ok: false);
         var ex = await CatchComboAsync(() => service.ResolveAsync(combo.Id, user.User.Id));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Code, Is.EqualTo("combo-exhausted"));
             Assert.That(ex.RetryAt, Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -310,13 +310,13 @@ public class ComboEndpointsTests
 
         var status = await _client.GetFromJsonAsync<ComboStatusResponse>(
             $"/api/v1/combos/{combo.Id}/status");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status!.EffectiveModel, Is.EqualTo("fake:1"));
             Assert.That(status.Cooldowns, Has.Count.EqualTo(1));
             Assert.That(status.Cooldowns[0].ModelId, Is.EqualTo("fail:1"));
             Assert.That(status.WindowRequests, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -339,11 +339,11 @@ public class ComboEndpointsTests
 
         var runResponse = await _client.PostAsync($"/api/v1/automations/{auto!.Id}/run-now", null);
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run!.Status, Is.EqualTo("ok"), run!.Error);
             Assert.That(run.ChatId, Is.Not.Null);
-        });
+        }
 
         var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run!.ChatId}");
         Assert.That(chat!.Messages[1].Content, Is.EqualTo("ok de fake:1"));
@@ -380,12 +380,12 @@ public class ComboEndpointsTests
         var status = await _client.GetFromJsonAsync<ComboStatusResponse>(
             $"/api/v1/combos/{combo.Id}/status");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run!.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("400"));
             Assert.That(status!.Cooldowns, Is.Empty);
-        });
+        }
     }
 
     // ---- cobertura dos caminhos de CRUD restantes ----
@@ -399,11 +399,11 @@ public class ComboEndpointsTests
             NewCombo(name: "do-user", models: ["fake:1"]));
 
         var lista = await _client.GetFromJsonAsync<List<ComboResponse>>("/api/v1/combos");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lista!.Any(c => c.Name == "do-user"), Is.True);
             Assert.That(lista!.Any(c => c.Name == "global-1"), Is.True); // global do teste Crud
-        });
+        }
     }
 
     [Test]
@@ -414,12 +414,12 @@ public class ComboEndpointsTests
         var get = await _client.GetAsync("/api/v1/combos/nope");
         var status = await _client.GetAsync("/api/v1/combos/nope/status");
         var del = await _client.DeleteAsync("/api/v1/combos/nope");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(status.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -440,13 +440,13 @@ public class ComboEndpointsTests
                 models: ["m1", "m2"]) with { Enabled = false });
         Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updated = await put.Content.ReadFromJsonAsync<ComboResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated!.Name, Is.EqualTo("combo-a2"));
             Assert.That(updated.Strategy, Is.EqualTo("round-robin"));
             Assert.That(updated.Items, Is.EqualTo(new[] { "m1", "m2" }));
             Assert.That(updated.Enabled, Is.False);
-        });
+        }
 
         // PUT com nome de outro combo → 409.
         var dup = await _client.PutAsJsonAsync($"/api/v1/combos/{a.Id}",
@@ -492,13 +492,13 @@ public class ComboEndpointsTests
             NewCombo(models: ["fake:1"]) with { TokensPerMinute = 0 });
         var itemVazio = await _client.PostAsJsonAsync("/api/v1/combos",
             NewCombo(models: [" "]));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(nomeVazio.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(rpmZero.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(tpmZero.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(itemVazio.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        });
+        }
     }
 
     // ---- cobertura de estratégia/estado no ComboService ----
@@ -524,12 +524,12 @@ public class ComboEndpointsTests
         {
             picks.Add((await service.ResolveAsync(combo!.Id, user.User.Id)).ModelId);
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Grupo de menor posição {g0-a,g0-b} rotaciona; g1-a nunca sai.
             Assert.That(picks.Distinct().Order(), Is.EqualTo(new[] { "g0-a", "g0-b" }));
             Assert.That(picks.Distinct().Count(), Is.EqualTo(2));
-        });
+        }
 
         // Status expõe o próximo do grupo via PeekRoundRobinInGroup.
         var status = await _client.GetFromJsonAsync<ComboStatusResponse>(
@@ -568,13 +568,13 @@ public class ComboEndpointsTests
 
         var status = await _client.GetFromJsonAsync<ComboStatusResponse>(
             $"/api/v1/combos/{combo.Id}/status");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status!.WindowTokens, Is.GreaterThanOrEqualTo(777));
             var cd = status.Cooldowns.Single(c => c.ModelId == "fake:1");
             var limite = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds();
             Assert.That(cd.Until, Is.LessThanOrEqualTo(limite + 10));
-        });
+        }
     }
 
     // ---- Cobertura: guards de auth/ownership dos endpoints ----

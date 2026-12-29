@@ -16,7 +16,7 @@ public class SlashControlCommandsTests
     public void Registry_ContemComandosDeTransparencia()
     {
         var commands = SlashControlCommands.Items.Select(i => i.Command).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             foreach (var expected in new[]
             {
@@ -30,20 +30,20 @@ public class SlashControlCommandsTests
             Assert.That(commands, Is.Unique);
             Assert.That(SlashControlCommands.Items.Select(i => i.Source).Distinct(),
                 Is.EqualTo((string[])["control"]));
-        });
+        }
     }
 
     [Test]
     public void ParseCommand_ExigeTokenExato()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SlashControlCommands.ParseCommand("/usage"), Is.EqualTo("usage"));
             Assert.That(SlashControlCommands.ParseCommand("/diff abc"), Is.EqualTo("diff"));
             Assert.That(SlashControlCommands.ParseCommand("/usagestats"), Is.Null);
             Assert.That(SlashControlCommands.ParseCommand("/unknown"), Is.Null);
             Assert.That(SlashControlCommands.ParseCommand("usage"), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -60,13 +60,13 @@ public class SlashControlCommandsTests
     {
         var markdown = SlashControlCommands.HelpMarkdown(
             RepoSlashCommands.Builtins.Concat(SlashControlCommands.Items), T);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("/help"));
             Assert.That(markdown, Does.Contain("/rewind"));
             Assert.That(markdown, Does.Contain("chat.slash_help_title"));
             Assert.That(markdown, Does.Contain("|"));
-        });
+        }
     }
 
     [Test]
@@ -79,13 +79,13 @@ public class SlashControlCommandsTests
         var monthly = new MyUsageResponse(
             "2026-12", 5000, 2000, 1.5, 9, new MyUsageCap(10, 15));
         var markdown = SlashControlCommands.FormatUsage(chat, monthly, T);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("1,540").Or.Contain("1540"));
             Assert.That(markdown, Does.Contain("gpt-test"));
             Assert.That(markdown, Does.Contain("2026-12"));
             Assert.That(markdown, Does.Contain("15%"));
-        });
+        }
     }
 
     [Test]
@@ -102,7 +102,7 @@ public class SlashControlCommandsTests
                 "server-account", true),
         };
         var markdown = SlashControlCommands.FormatHooks(hooks, T);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("PreToolUse"));
             Assert.That(markdown, Does.Contain("abc123"));
@@ -113,7 +113,7 @@ public class SlashControlCommandsTests
             Assert.That(markdown, Does.Contain("60s"));
             Assert.That(markdown, Does.Contain("repo:/repo"));
             Assert.That(markdown, Does.Contain(".openwebui/hooks.json"));
-        });
+        }
     }
 
     [Test]
@@ -131,14 +131,14 @@ public class SlashControlCommandsTests
             [new WorkspaceGitFileResponse("src/a.cs", 10, 2, "M")],
             "diff --git enorme", true, BaseRef: "origin/main", BaseSha: "abc");
         var markdown = SlashControlCommands.FormatDiff(diff, "run-1", T);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("feature/x"));
             Assert.That(markdown, Does.Contain("origin/main"));
             Assert.That(markdown, Does.Contain("src/a.cs"));
             Assert.That(markdown, Does.Contain("run-1"));
             Assert.That(markdown, Does.Not.Contain("diff --git enorme"));
-        });
+        }
     }
 
     [Test]
@@ -146,11 +146,11 @@ public class SlashControlCommandsTests
     {
         var markdown = SlashControlCommands.FormatRewind(
             [new WorkspaceCheckpointItem("abcdef", 2, 1_800_000_000)], T);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("abcdef"));
             Assert.That(markdown, Does.Contain("chat.slash_rewind_readonly"));
-        });
+        }
     }
     [Test]
     public void FormatContext_MostraRepoRunEPlayground()
@@ -159,12 +159,12 @@ public class SlashControlCommandsTests
             new SlashControlCommands.LocalState(
                 "c1", "Chat", "gpt", "build", "smart", 7,
                 "r1", "running", true, "owner/repo", "main"), T);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("owner/repo@main"));
             Assert.That(markdown, Does.Contain("r1 (running)"));
             Assert.That(markdown, Does.Contain("chat.slash_playground_note"));
-        });
+        }
     }
 
     [Test]
@@ -181,11 +181,11 @@ public class SlashControlCommandsTests
             new SlashControlCommands.LocalState(
                 null, null, "fusion:gpt-lead>qwen-side", "build", "smart", 0,
                 null, null, false), T);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("gpt-lead"));
             Assert.That(markdown, Does.Contain("qwen-side"));
-        });
+        }
     }
 
     [Test]
@@ -235,7 +235,7 @@ public class SlashControlCommandsTests
 
         var markdown = SlashControlCommands.FormatPermissionPromptSuggestions(response, T);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(markdown, Does.Contain("file_write:write:src/**"));
             Assert.That(markdown, Does.Contain("write:src/**"));
@@ -244,7 +244,7 @@ public class SlashControlCommandsTests
             Assert.That(markdown, Does.Contain("chat.slash_perm_suggestions_readonly"));
             Assert.That(markdown, Does.Not.Contain("curl"));
             Assert.That(markdown, Does.Not.Contain("POST"));
-        });
+        }
     }
 
 }

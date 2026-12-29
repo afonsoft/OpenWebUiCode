@@ -15,7 +15,7 @@ public sealed class StreamParserContractTests
     {
         // Covers RF-001/AC-01: spellings reais dos providers já implementados
         // convergem para o vocabulário canônico sem perder o valor bruto.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AgentStreamContract.NormalizeFinishReason("stop"), Is.EqualTo(ProviderFinishKind.Stop));
             Assert.That(AgentStreamContract.NormalizeFinishReason("end_turn"), Is.EqualTo(ProviderFinishKind.Stop));
@@ -33,14 +33,14 @@ public sealed class StreamParserContractTests
             Assert.That(AgentStreamContract.NormalizeFinishReason("RECITATION"), Is.EqualTo(ProviderFinishKind.ContentFilter));
             Assert.That(AgentStreamContract.NormalizeFinishReason("cancelled"), Is.EqualTo(ProviderFinishKind.Cancelled));
             Assert.That(AgentStreamContract.NormalizeFinishReason("failed"), Is.EqualTo(ProviderFinishKind.Error));
-        });
+        }
     }
 
     [Test]
     public void FinishReason_DesconhecidaOuAusente_NuncaViraLength()
     {
         // Covers RF-001/AC-02/AC-03: fallback conservador não aciona continuação.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AgentStreamContract.NormalizeFinishReason(null), Is.EqualTo(ProviderFinishKind.None));
             Assert.That(AgentStreamContract.NormalizeFinishReason(""), Is.EqualTo(ProviderFinishKind.None));
@@ -49,7 +49,7 @@ public sealed class StreamParserContractTests
             Assert.That(AgentStreamContract.NormalizeFinishReason(" length "), Is.EqualTo(ProviderFinishKind.Unknown));
             Assert.That(ProviderRetryPolicy.IsLengthFinish("not_length_reason"), Is.False);
             Assert.That(ProviderRetryPolicy.IsLengthFinish(null), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -60,12 +60,12 @@ public sealed class StreamParserContractTests
         var completion = new ProviderCompletion(
             string.Empty, [], "[]", FinishReason: "max_tokens");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(completion.FinishReason, Is.EqualTo("max_tokens"));
             Assert.That(completion.FinishKind, Is.EqualTo(ProviderFinishKind.Length));
             Assert.That(ProviderRetryPolicy.IsLengthFinish(completion.FinishReason), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -79,7 +79,7 @@ public sealed class StreamParserContractTests
         var truncatedValidJson = new ProviderToolCall(
             "call-4", "shell", "{}", OutputTruncated: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valid.ParseKind, Is.EqualTo(ToolCallParseKind.Valid));
             Assert.That(invalid.ParseKind, Is.EqualTo(ToolCallParseKind.InvalidJson));
@@ -89,7 +89,7 @@ public sealed class StreamParserContractTests
                 Is.EqualTo(ToolCallParseKind.Valid));
             Assert.That(AgentStreamContract.ClassifyToolCallParse("", "{}", false),
                 Is.EqualTo(ToolCallParseKind.MissingName));
-        });
+        }
     }
 
     [Test]
@@ -101,11 +101,11 @@ public sealed class StreamParserContractTests
         var kind = AgentStreamContract.ClassifyToolCallParse("shell", sensitive, false);
         var rendered = kind.ToString();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(kind, Is.EqualTo(ToolCallParseKind.Valid));
             Assert.That(rendered, Does.Not.Contain("segredo"));
             Assert.That(rendered, Does.Not.Contain("/tmp/x"));
-        });
+        }
     }
 }

@@ -15,11 +15,11 @@ public sealed class ToolArgRepairTests
     public void JsonValido_NaoRepara()
     {
         var original = """{"path":"/tmp/a.txt","n":42}""";
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolArgRepair.TryRepair(original, out var repaired), Is.False);
             Assert.That(repaired, Is.EqualTo(original));
-        });
+        }
     }
 
     [Test]
@@ -47,11 +47,11 @@ public sealed class ToolArgRepairTests
         var broken = """{"a":1,"b":[1,2,],}""";
         Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
         var doc = System.Text.Json.JsonDocument.Parse(repaired);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc.RootElement.GetProperty("a").GetInt32(), Is.EqualTo(1));
             Assert.That(doc.RootElement.GetProperty("b").GetArrayLength(), Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -76,12 +76,12 @@ public sealed class ToolArgRepairTests
               "cmd":{"type":"string","default":"ls"},
               "timeout":{"type":"number"}}}
             """;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(
                 ToolArgRepair.ApplySchemaDefaults("{}", spec, out var result), Is.True);
             Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
-        });
+        }
     }
 
     [Test]
@@ -122,13 +122,13 @@ public sealed class ToolArgRepairTests
     [Test]
     public void ArgumentosNulos_ViramObjetoVazioSemReparo()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolArgRepair.TryRepair(null, out var repaired), Is.False);
             Assert.That(repaired, Is.EqualTo("{}"));
             Assert.That(ToolArgRepair.TryRepair("   ", out var repaired2), Is.False);
             Assert.That(repaired2, Is.EqualTo("{}"));
-        });
+        }
     }
 
     [Test]
@@ -210,22 +210,22 @@ public sealed class ToolArgRepairTests
             """;
         // "null" parseia para JsonNode null — o fallback ?? new JsonObject()
         // recebe os defaults normalmente, sem falhar.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolArgRepair.ApplySchemaDefaults("null", spec, out var result), Is.True);
             Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
-        });
+        }
     }
 
     [Test]
     public void SchemaNaoObjeto_RetornaTrueSemAlterar()
     {
         // parametersJson parseia para não-objeto (número) — schema null.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolArgRepair.ApplySchemaDefaults("{}", "5", out var result), Is.True);
             Assert.That(result, Is.EqualTo("{}"));
-        });
+        }
     }
 
     [Test]
@@ -265,10 +265,10 @@ public sealed class ToolArgRepairTests
     public void SchemaSemRequiredOuProperties_SemAlteracao()
     {
         const string spec = """{"type":"object"}""";
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolArgRepair.ApplySchemaDefaults("""{"a":1}""", spec, out var result), Is.True);
             Assert.That(result, Is.EqualTo("""{"a":1}"""));
-        });
+        }
     }
 }

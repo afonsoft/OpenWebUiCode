@@ -85,12 +85,12 @@ public class ReviewContextToolTests
     public void ReviewContext_ModChatNaoAnunciadaMasPlanSim()
     {
         var tool = new Tool { Url = "builtin://review_context" };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ShouldAnnounce("chat", tool), Is.False);
             Assert.That(PermissionRuleset.ShouldAnnounce("plan", tool), Is.True);
             Assert.That(PermissionRuleset.ShouldAnnounce("build", tool), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -119,7 +119,7 @@ public class ReviewContextToolTests
         var result = await new ReviewContextBuiltinTool().ExecuteAsync(
             Args("{}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("root review guidance"));
             Assert.That(result.Text, Does.Contain("src review guidance"));
@@ -127,7 +127,7 @@ public class ReviewContextToolTests
             Assert.That(result.Text, Does.Contain("src/api/Foo.cs"));
             Assert.That(result.Text.IndexOf("root review guidance", StringComparison.Ordinal),
                 Is.LessThan(result.Text.IndexOf("src review guidance", StringComparison.Ordinal)));
-        });
+        }
     }
 
     [Test]
@@ -172,12 +172,12 @@ public class ReviewContextToolTests
         var stagedAfter = await WorktreeService.GitOutputAsync(
             _workspace, CancellationToken.None, "diff", "--cached", "--name-only");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("novo.txt"));
             Assert.That(result.Text, Does.Contain("conteúdo novo"));
             Assert.That(stagedAfter, Is.EqualTo(stagedBefore));
-        });
+        }
     }
 
     [Test]
@@ -194,12 +194,12 @@ public class ReviewContextToolTests
         var result = await new ReviewContextBuiltinTool().ExecuteAsync(
             Args("{}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("mudança visível"));
             Assert.That(result.Text, Does.Not.Contain("segredo-tracked"));
             Assert.That(result.Text, Does.Not.Contain("segredo-untracked"));
-        });
+        }
     }
 
     [Test]
@@ -244,11 +244,11 @@ public class ReviewContextToolTests
         var result = await new ReviewContextBuiltinTool().ExecuteAsync(
             Args("{}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Not.Contain(secret));
             Assert.That(result.Text, Does.Contain("[REDACTED_SECRET]"));
-        });
+        }
     }
 
     [Test]
@@ -266,13 +266,13 @@ public class ReviewContextToolTests
         var result = await new ReviewContextBuiltinTool().ExecuteAsync(
             Args("{}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CountOccurrences(result.Text, "</review_guidance>"), Is.EqualTo(1));
             Assert.That(CountOccurrences(result.Text, "</untracked_file>"), Is.EqualTo(1));
             Assert.That(result.Text, Does.Contain("<\\/review_guidance>"));
             Assert.That(result.Text, Does.Contain("<\\/untracked_file>"));
-        });
+        }
     }
 
     [Test]
@@ -288,11 +288,11 @@ public class ReviewContextToolTests
         var result = await new ReviewContextBuiltinTool().ExecuteAsync(
             Args("{}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("[…truncated]"));
             Assert.That(result.Text, Does.Not.Contain(longGuidance));
-        });
+        }
     }
 
     [Test]

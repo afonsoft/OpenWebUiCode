@@ -36,12 +36,12 @@ public class StructuredSubagentOutputTests
             """{"summary":"ok","files":["a.cs"],"risk":"low"}""",
             ObjectSchema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.True, result.Error);
             Assert.That(result.CanonicalJson, Does.Contain("\"summary\":\"ok\""));
             Assert.That(result.Output.HasValue, Is.True);
-        });
+        }
     }
 
     // RF-003: a resposta final precisa ser somente JSON — Markdown/prosa não
@@ -53,11 +53,11 @@ public class StructuredSubagentOutputTests
     {
         var result = StructuredOutput.Validate(content, ObjectSchema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Does.Contain("JSON"));
-        });
+        }
     }
 
     // RF-003/AC-04: required ausente é erro objetivo com path da propriedade.
@@ -67,12 +67,12 @@ public class StructuredSubagentOutputTests
         var result = StructuredOutput.Validate(
             """{"files":[]}""", ObjectSchema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Does.Contain("summary"));
             Assert.That(result.Error, Does.Contain("required"));
-        });
+        }
     }
 
     // RF-003: additionalProperties=false rejeita chaves desconhecidas.
@@ -82,11 +82,11 @@ public class StructuredSubagentOutputTests
         var result = StructuredOutput.Validate(
             """{"summary":"ok","files":[],"extra":1}""", ObjectSchema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Does.Contain("extra"));
-        });
+        }
     }
 
     // RF-003: items/enum são validados recursivamente.
@@ -98,13 +98,13 @@ public class StructuredSubagentOutputTests
         var badEnum = StructuredOutput.Validate(
             """{"summary":"ok","files":[],"risk":"fatal"}""", ObjectSchema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(badItem.IsValid, Is.False);
             Assert.That(badItem.Error, Does.Contain("files[1]"));
             Assert.That(badEnum.IsValid, Is.False);
             Assert.That(badEnum.Error, Does.Contain("risk"));
-        });
+        }
     }
 
     // RF-003: nullable e composições anyOf/oneOf fazem parte do subset.
@@ -156,13 +156,13 @@ public class StructuredSubagentOutputTests
 
         var ok = StructuredOutput.TryReadContract(args, out var contract, out var error);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.False);
             Assert.That(contract, Is.Null);
             Assert.That(error, Does.Contain("minLength"));
             Assert.That(error, Does.Contain("subconjunto"));
-        });
+        }
     }
 
     // RF-001: schema_mode inválido ou sem schema nunca é ignorado.
@@ -176,7 +176,7 @@ public class StructuredSubagentOutputTests
             {"schema_mode":"strict"}
             """).RootElement;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(StructuredOutput.TryReadContract(
                 invalid, out _, out var error1), Is.False);
@@ -184,7 +184,7 @@ public class StructuredSubagentOutputTests
             Assert.That(StructuredOutput.TryReadContract(
                 withoutSchema, out _, out var error2), Is.False);
             Assert.That(error2, Does.Contain("output_schema"));
-        });
+        }
     }
 
     // RF-002: o contrato anexado ao prompt exige JSON puro e inclui o schema.
@@ -193,12 +193,12 @@ public class StructuredSubagentOutputTests
     {
         var prompt = StructuredOutput.BuildPromptContract(ObjectSchema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(prompt, Does.Contain("only JSON"));
             Assert.That(prompt, Does.Contain("no Markdown"));
             Assert.That(prompt, Does.Contain("\"required\""));
-        });
+        }
     }
     [Test]
     public void TryReadContract_SubsetInvalidoEmCadaKeyword_RetornaErro()
@@ -247,12 +247,12 @@ public class StructuredSubagentOutputTests
 
         var isValid = StructuredOutput.TryReadContract(
             doc.RootElement, out _, out var error);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(isValid, Is.False);
             Assert.That(error, Does.Contain("16_384"));
             Assert.That(error, Does.Not.Contain(new string('x', 100)));
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-002: profundidade
@@ -276,11 +276,11 @@ public class StructuredSubagentOutputTests
 
         var isValid = StructuredOutput.TryReadContract(
             doc.RootElement, out _, out var error);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(isValid, Is.False);
             Assert.That(error, Does.Contain("profundidade"));
-        });
+        }
     }
 
     [Test]
@@ -308,13 +308,13 @@ public class StructuredSubagentOutputTests
     {
         using var schemaRoot = JsonDocument.Parse("""{"output_schema":true}""");
         using var mode = JsonDocument.Parse("""{"output_schema":{"type":"object"},"schema_mode":1}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(StructuredOutput.TryReadContract(schemaRoot.RootElement, out _, out var error1), Is.False);
             Assert.That(error1, Does.Contain("objeto JSON Schema"));
             Assert.That(StructuredOutput.TryReadContract(mode.RootElement, out _, out var error2), Is.False);
             Assert.That(error2, Does.Contain("schema_mode"));
-        });
+        }
     }
 
     [Test]
@@ -342,12 +342,12 @@ public class StructuredSubagentOutputTests
             """{"obj":[],"arr":{},"str":1,"num":"x","int":2.5,"bool":"x","nul":0,"either":true}""",
             schema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valid.IsValid, Is.True, valid.Error);
             Assert.That(invalid.IsValid, Is.False);
             Assert.That(invalid.Error, Does.Contain("int"));
-        });
+        }
     }
 
     [Test]
@@ -362,12 +362,12 @@ public class StructuredSubagentOutputTests
             """;
         var valid = StructuredOutput.Validate("""{"known":"x","extra":2}""", schema);
         var invalid = StructuredOutput.Validate("""{"known":"x","extra":"bad"}""", schema);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valid.IsValid, Is.True, valid.Error);
             Assert.That(invalid.IsValid, Is.False);
             Assert.That(invalid.Error, Does.Contain("extra"));
-        });
+        }
     }
 
     [Test]
@@ -386,12 +386,12 @@ public class StructuredSubagentOutputTests
         var wrongShape = StructuredOutput.Validate(
             """{"b":2.00,"a":[1,"x"]}""", schema);
         var fallback = StructuredOutputValidateFallback(schema);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valid.IsValid, Is.True, valid.Error);
             Assert.That(wrongShape.IsValid, Is.False);
             Assert.That(fallback, Is.True);
-        });
+        }
 
         static bool StructuredOutputValidateFallback(string schema) =>
             StructuredOutput.Validate("\"fallback\"", schema).IsValid;
@@ -409,33 +409,33 @@ public class StructuredSubagentOutputTests
             }
             """;
         var result = StructuredOutput.Validate("\"x\"", schema);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Does.Contain("oneOf"));
-        });
+        }
     }
 
     [Test]
     public void Validate_OutputVazio_RetornaJsonAusente()
     {
         var result = StructuredOutput.Validate(null, ObjectSchema);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Does.Contain("output vazio"));
-        });
+        }
     }
 
     [Test]
     public void ReadContract_MetaCorrompidoOuInvalido_RetornaNull()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(StructuredOutput.ReadContract("not-json"), Is.Null);
             Assert.That(StructuredOutput.ReadContract("[]"), Is.Null);
             Assert.That(StructuredOutput.ReadContract("""{"structuredOutput":{"schema":{}}}"""), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -460,12 +460,12 @@ public class StructuredSubagentOutputTests
             """{"type":"string"}""");
         var booleanoInvalido = StructuredOutput.Validate("false",
             """{"type":"string"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(nullable.IsValid, Is.True, nullable.Error);
             Assert.That(nullInvalido.Error, Does.Contain("null"));
             Assert.That(booleanoInvalido.Error, Does.Contain("boolean"));
-        });
+        }
     }
 
     [Test]
@@ -475,11 +475,11 @@ public class StructuredSubagentOutputTests
             """{"enum":[1e999]}""");
         var objeto = StructuredOutput.Validate("""{"a":1,"b":2}""",
             """{"enum":[{"a":1}]}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(numero.IsValid, Is.True, numero.Error);
             Assert.That(objeto.IsValid, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -487,11 +487,11 @@ public class StructuredSubagentOutputTests
     {
         var prompt = StructuredOutput.BuildCorrectionPrompt(
             ObjectSchema, "erro", new string('x', 2_100));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(prompt, Does.Contain("…"));
             Assert.That(prompt.Length, Is.LessThan(4_000));
-        });
+        }
     }
 
 
@@ -503,13 +503,13 @@ public class StructuredSubagentOutputTests
         var isValid = StructuredOutput.TryReadRunContract(
             null, "strict", out var contract, out var error);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(isValid, Is.False);
             Assert.That(contract, Is.Null);
             Assert.That(error, Does.Contain("schema_mode"));
             Assert.That(error, Does.Not.Contain("strict"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-001: o modo direto da
@@ -521,14 +521,14 @@ public class StructuredSubagentOutputTests
         var isValid = StructuredOutput.TryReadRunContract(
             doc.RootElement, "exact", out var contract, out var error);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(isValid, Is.False);
             Assert.That(contract, Is.Null);
             Assert.That(error, Does.Contain("permissive"));
             Assert.That(error, Does.Contain("strict"));
             Assert.That(error, Does.Not.Contain("exact"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-002/RF-006: diagnostics
@@ -541,12 +541,12 @@ public class StructuredSubagentOutputTests
             .Replace("LONG", longName, StringComparison.Ordinal);
         var result = StructuredOutput.Validate("{}", schema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Is.Not.Null);
             Assert.That(result.Error!.Length, Is.LessThanOrEqualTo(1_001));
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-002/AC-09: erro de parse
@@ -557,7 +557,7 @@ public class StructuredSubagentOutputTests
         var result = StructuredOutput.Validate(
             "segredo-invalido", ObjectSchema);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Does.Contain("output não é JSON válido"));
@@ -565,7 +565,7 @@ public class StructuredSubagentOutputTests
             Assert.That(result.Error, Does.Contain("byte"));
             Assert.That(result.Error, Does.Not.Contain("segredo"));
             Assert.That(result.Error, Does.Not.Contain("'"));
-        });
+        }
     }
 
 

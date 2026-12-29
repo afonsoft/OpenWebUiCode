@@ -16,7 +16,7 @@ public class ModelRoutingPolicyTests
             "chain:gpt-a,gpt-b", new RetryPolicyOptions(2, 3),
             TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(45));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Kind, Is.EqualTo(ModelRoutingKind.Chain));
             Assert.That(plan.Candidates.Select(c => c.ModelId),
@@ -31,7 +31,7 @@ public class ModelRoutingPolicyTests
             Assert.That(plan.MaxConsecutiveTimeoutsPerCandidate, Is.EqualTo(3));
             Assert.That(plan.RequestTimeoutSeconds, Is.EqualTo(30));
             Assert.That(plan.StreamIdleTimeoutSeconds, Is.EqualTo(45));
-        });
+        }
     }
 
     // Covers RF-001: fusion preserva leader→sidekick e herança explícita dos filhos.
@@ -42,7 +42,7 @@ public class ModelRoutingPolicyTests
             "fusion:l1,l2>s1,s2", RetryPolicyOptions.Default,
             Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Kind, Is.EqualTo(ModelRoutingKind.Fusion));
             Assert.That(plan.Candidates.Select(c => c.ModelId),
@@ -54,7 +54,7 @@ public class ModelRoutingPolicyTests
             Assert.That(plan.HasStickyProbe, Is.False);
             Assert.That(plan.RequestTimeoutSeconds, Is.Null);
             Assert.That(plan.StreamIdleTimeoutSeconds, Is.Null);
-        });
+        }
     }
 
     // Covers RF-001: modelo simples é plano de um candidato e não tem fallback.
@@ -68,7 +68,7 @@ public class ModelRoutingPolicyTests
             new ProviderHttpException(HttpStatusCode.BadGateway, null, "{}"),
             toolSideEffectsOccurred: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Kind, Is.EqualTo(ModelRoutingKind.Single));
             Assert.That(plan.Candidates, Has.Count.EqualTo(1));
@@ -76,7 +76,7 @@ public class ModelRoutingPolicyTests
             Assert.That(plan.AdaptiveStickyThreshold, Is.Null);
             Assert.That(plan.AdaptiveProbeIntervalSeconds, Is.Null);
             Assert.That(decision.Action, Is.EqualTo(RoutingFallbackAction.Exhausted));
-        });
+        }
     }
 
     // Covers RF-001: adaptive carrega sticky/probe e herança do pool completo.
@@ -87,7 +87,7 @@ public class ModelRoutingPolicyTests
             "adaptive:a,b", RetryPolicyOptions.Default,
             TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.Kind, Is.EqualTo(ModelRoutingKind.Adaptive));
             Assert.That(plan.Candidates.Select(c => c.ModelId),
@@ -97,7 +97,7 @@ public class ModelRoutingPolicyTests
             Assert.That(plan.HasStickyProbe, Is.True);
             Assert.That(plan.AdaptiveStickyThreshold, Is.EqualTo(3));
             Assert.That(plan.AdaptiveProbeIntervalSeconds, Is.EqualTo(1800));
-        });
+        }
     }
 
     // Covers RF-002: classes transientes documentadas são retryable/fallback-eligible.
@@ -112,12 +112,12 @@ public class ModelRoutingPolicyTests
         var assessment = ModelRoutingPolicy.ClassifyFailure(
             new ProviderHttpException(status, null, "{}"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(assessment.Class, Is.EqualTo(expected));
             Assert.That(assessment.Retryable, Is.True);
             Assert.That(assessment.FallbackEligible, Is.True);
-        });
+        }
     }
 
     // Covers RF-002: 4xx permanentes não podem queimar candidatos de fallback.
@@ -131,12 +131,12 @@ public class ModelRoutingPolicyTests
         var assessment = ModelRoutingPolicy.ClassifyFailure(
             new ProviderHttpException(status, null, "{}"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(assessment.Retryable, Is.False);
             Assert.That(assessment.FallbackEligible, Is.False);
             Assert.That(assessment.Terminal, Is.True);
-        });
+        }
     }
 
     // Covers RF-002: timeout/reset/stream/context-overflow têm elegibilidade explícita.
@@ -153,7 +153,7 @@ public class ModelRoutingPolicyTests
             new ProviderHttpException(HttpStatusCode.BadRequest, null,
                 "{\"error\":{\"code\":\"context_length_exceeded\"}}"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(timeout.Class, Is.EqualTo(RoutingFailureClass.NetworkTimeout));
             Assert.That(transport.Class, Is.EqualTo(RoutingFailureClass.NetworkReset));
@@ -166,7 +166,7 @@ public class ModelRoutingPolicyTests
             Assert.That(stream.FallbackEligible, Is.True);
             Assert.That(overflow.Retryable, Is.False);
             Assert.That(overflow.FallbackEligible, Is.True);
-        });
+        }
     }
 
     // Covers RF-003: avaliação tipada avança apenas falhas fallback-eligible.
@@ -181,13 +181,13 @@ public class ModelRoutingPolicyTests
         var decision = ModelRoutingPolicy.EvaluateFallback(plan, 0, ex,
             toolSideEffectsOccurred: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(RoutingFallbackAction.Advance));
             Assert.That(decision.NextPosition, Is.EqualTo(1));
             Assert.That(decision.SideEffectFree, Is.True);
             Assert.That(decision.Failure.Class, Is.EqualTo(RoutingFailureClass.Http429));
-        });
+        }
     }
 
     // Covers RF-003: 4xx permanente não avança nem consome a cadeia.
@@ -202,12 +202,12 @@ public class ModelRoutingPolicyTests
         var decision = ModelRoutingPolicy.EvaluateFallback(plan, 0, ex,
             toolSideEffectsOccurred: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action,
                 Is.EqualTo(RoutingFallbackAction.PermanentFailure));
             Assert.That(decision.NextPosition, Is.Null);
-        });
+        }
     }
 
     // Covers RF-003: efeito colateral de tool bloqueia fallback mesmo transitório.
@@ -222,13 +222,13 @@ public class ModelRoutingPolicyTests
         var decision = ModelRoutingPolicy.EvaluateFallback(plan, 0, ex,
             toolSideEffectsOccurred: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action,
                 Is.EqualTo(RoutingFallbackAction.BlockedBySideEffects));
             Assert.That(decision.SideEffectFree, Is.False);
             Assert.That(decision.NextPosition, Is.Null);
-        });
+        }
     }
 
     // Covers RF-003: último candidato transitório esgota a cadeia sem próximo.
@@ -243,11 +243,11 @@ public class ModelRoutingPolicyTests
         var decision = ModelRoutingPolicy.EvaluateFallback(plan, 1, ex,
             toolSideEffectsOccurred: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(RoutingFallbackAction.Exhausted));
             Assert.That(decision.NextPosition, Is.Null);
-        });
+        }
     }
 
     // Covers RF-002: corpo seguro de sobrecarga classifica sem copiar o body.
@@ -258,13 +258,13 @@ public class ModelRoutingPolicyTests
             new ProviderHttpException(HttpStatusCode.ServiceUnavailable, null,
                 "{\"error\":{\"type\":\"overloaded_error\"}}"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(assessment.Class,
                 Is.EqualTo(RoutingFailureClass.ProviderOverload));
             Assert.That(assessment.Retryable, Is.True);
             Assert.That(assessment.FallbackEligible, Is.True);
-        });
+        }
     }
 
     // Covers RF-002: quota/billing esgotada não retenta o mesmo modelo,
@@ -276,14 +276,14 @@ public class ModelRoutingPolicyTests
             new ProviderHttpException(HttpStatusCode.PaymentRequired, null,
                 "{\"error\":{\"type\":\"insufficient_quota\"}}"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(assessment.Class,
                 Is.EqualTo(RoutingFailureClass.ProviderQuotaExhausted));
             Assert.That(assessment.Retryable, Is.False);
             Assert.That(assessment.FallbackEligible, Is.True);
             Assert.That(assessment.Terminal, Is.False);
-        });
+        }
     }
 
     // Covers RF-002: erro mid-stream com status terminal continua terminal;
@@ -295,12 +295,12 @@ public class ModelRoutingPolicyTests
             new ProviderHttpException(HttpStatusCode.Unauthorized, null, "{}",
                 midStream: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(assessment.Class, Is.EqualTo(RoutingFailureClass.Authentication));
             Assert.That(assessment.FallbackEligible, Is.False);
             Assert.That(assessment.Terminal, Is.True);
-        });
+        }
     }
 
     // Covers RF-002: modelo bloqueado por permissão/catalog policy é terminal.
@@ -310,12 +310,12 @@ public class ModelRoutingPolicyTests
         var assessment = ModelRoutingPolicy.ClassifyFailure(
             new ModelDisabledException("openai", "gpt-x"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(assessment.Class, Is.EqualTo(RoutingFailureClass.ModelPermission));
             Assert.That(assessment.FallbackEligible, Is.False);
             Assert.That(assessment.Terminal, Is.True);
-        });
+        }
     }
 
     // Covers RF-002: cancelamento e resposta malformada são terminais.
@@ -327,13 +327,13 @@ public class ModelRoutingPolicyTests
         var malformed = ModelRoutingPolicy.ClassifyFailure(
             new JsonException("bad provider json"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cancelled.Class, Is.EqualTo(RoutingFailureClass.Cancellation));
             Assert.That(cancelled.FallbackEligible, Is.False);
             Assert.That(malformed.Class,
                 Is.EqualTo(RoutingFailureClass.MalformedProviderResponse));
             Assert.That(malformed.FallbackEligible, Is.False);
-        });
+        }
     }
 }

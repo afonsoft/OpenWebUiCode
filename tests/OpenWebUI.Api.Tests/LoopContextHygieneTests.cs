@@ -259,12 +259,12 @@ public class LoopContextHygieneTests
         await LoopService.ResumeLoopAsync(db, loop, default);
 
         var updated = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated.Enabled, Is.True);
             Assert.That(updated.ConsecutiveFailures, Is.Zero);
             Assert.That(updated.NextRunAt, Is.Not.Null);
-        });
+        }
     }
 
     [Test]

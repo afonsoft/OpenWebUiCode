@@ -40,11 +40,11 @@ public sealed class ModelPromptVariantTests
     public void Resolve_ModeloStrong_RetornaStrongTools()
     {
         var profile = ModelPromptProfiles.Resolve("openai", "gpt-5", Enabled());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(profile!.Id, Is.EqualTo("strong-tools"));
             Assert.That(profile.Modules, Is.EqualTo(new[] { "model-strong-tools.md" }));
-        });
+        }
     }
 
     // Covers RF-001/AC: override explícito vence heurística.
@@ -82,7 +82,7 @@ public sealed class ModelPromptVariantTests
         var sections = await contributor.ContributeAsync(ctx);
         var text = string.Join("\n", sections);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(((ISystemPromptContributor)contributor).CacheTier, Is.EqualTo(PromptCacheTier.Static));
             Assert.That(ctx.PromptProfileId, Is.EqualTo("strong-tools"));
@@ -90,7 +90,7 @@ public sealed class ModelPromptVariantTests
             Assert.That(text, Does.Contain("parallel"));
             Assert.That(text, Does.Not.Contain("<untrusted_input>"));
             Assert.That(text, Does.Contain("Do not weaken"));
-        });
+        }
     }
 
     // Covers AC: variants desativadas não emitem seção nem metadata de perfil.
@@ -99,10 +99,10 @@ public sealed class ModelPromptVariantTests
     {
         var ctx = Ctx("gpt-5");
         var sections = await new ModelPromptVariantContributor(Cfg()).ContributeAsync(ctx);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections, Is.Empty);
             Assert.That(ctx.PromptProfileId, Is.Null);
-        });
+        }
     }
 }

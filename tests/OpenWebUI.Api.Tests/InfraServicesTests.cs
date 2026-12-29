@@ -229,7 +229,7 @@ public class InfraServicesTests
         var result = await _client.GetFromJsonAsync<ModelListResponse>("/api/models");
 
         Assert.That(result, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var ollama = result!.Data.FirstOrDefault(m => m.Id == "fake:1");
             Assert.That(ollama, Is.Not.Null);
@@ -239,7 +239,7 @@ public class InfraServicesTests
             Assert.That(openAi, Is.Not.Null);
             Assert.That(openAi!.Provider, Is.EqualTo("openai"));
             Assert.That(openAi.OwnedBy, Is.EqualTo("mock-openai"));
-        });
+        }
     }
 
     [Test]
@@ -254,12 +254,12 @@ public class InfraServicesTests
             Stream: true));
 
         // ProviderService converte NDJSON do Ollama em chunks SSE formato OpenAI.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sse, Does.Contain("chat.completion.chunk"));
             Assert.That(sse, Does.Contain("resposta"));
             Assert.That(sse, Does.Contain("data: [DONE]"));
-        });
+        }
         // O mock recebeu o payload com stream:true.
         Assert.That(_lastOllamaChatBody, Does.Contain("\"stream\":true"));
     }
@@ -276,12 +276,12 @@ public class InfraServicesTests
             [new ChatCompletionMessage("user", "oi")],
             Stream: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sse, Does.Contain("data: {"));
             Assert.That(sse, Does.Contain(" openai"));
             Assert.That(sse, Does.Contain("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -296,13 +296,13 @@ public class InfraServicesTests
             Stream: true,
             Connection: "inexistente"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sse, Does.Contain("\"error\""));
             // A mensagem vai JSON-escapada no SSE, então asserção usa trecho ASCII.
             Assert.That(sse, Does.Contain("configurada atende ao modelo"));
             Assert.That(sse, Does.Contain("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -315,11 +315,11 @@ public class InfraServicesTests
             "O manual diz que a senha mestra é batata-frita.");
         var indexed = await IndexFileViaKnowledgeAsync(fileId, "manuais-rag");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(indexed, Is.True);
             Assert.That(_lastEmbedPath, Is.EqualTo("/api/embed"));
-        });
+        }
 
         // Chat com FileIds → RetrieveAsync embeds a query e SearchAsync injeta o chunk.
         var sse = await PostChatCompletionsAsync(new ChatCompletionRequest(
@@ -331,12 +331,12 @@ public class InfraServicesTests
 
         // attachments-v2 RF-001: FileIds anexados viram <file> inline na
         // mensagem do usuário (RAG segue só para referências "#nome").
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_lastOllamaChatBody, Does.Contain("file name="));
             Assert.That(_lastOllamaChatBody, Does.Contain("manual-rag.txt"));
             Assert.That(_lastOllamaChatBody, Does.Contain("batata-frita"));
-        });
+        }
     }
 
     [Test]
@@ -356,11 +356,11 @@ public class InfraServicesTests
             var fileId = await UploadTextFileAsync("doc-openai.txt", "conteúdo indexado via openai");
             var indexed = await IndexFileViaKnowledgeAsync(fileId, "docs-openai");
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(indexed, Is.True);
                 Assert.That(_lastEmbedPath, Is.EqualTo("/embeddings"));
-            });
+            }
         }
         finally
         {
@@ -489,19 +489,19 @@ public class InfraServicesTests
             Environment.SetEnvironmentVariable("GITHUB_CLIENT_SECRET", "ghsecret-mock");
 
             var google = OAuthProviderCatalog.Resolve("google");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(google, Is.Not.Null);
                 Assert.That(google!.AuthorizeUrl, Does.Contain("accounts.google.com"));
                 Assert.That(google.Scope, Does.Contain("openid"));
-            });
+            }
 
             var configured = OAuthProviderCatalog.ConfiguredProviders();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(configured, Does.Contain("google"));
                 Assert.That(configured, Does.Contain("github"));
-            });
+            }
 
             Assert.That(OAuthProviderCatalog.Resolve("inexistente"), Is.Null);
 

@@ -92,11 +92,11 @@ public class RunBudgetTests
         var gate = await Budgets(db).CheckStartAsync(
             "u1", "model-x", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gate.Allowed, Is.False);
             Assert.That(gate.Code, Is.EqualTo("budget_exceeded"));
-        });
+        }
     }
 
     // Covers RF-002: mês acima do cap de tokens → nega no gate.
@@ -133,7 +133,7 @@ public class RunBudgetTests
         var limits = await Budgets(db).EffectiveAsync(
             "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // usdPerRun vem da policy do usuário.
             Assert.That(limits.UsdPerRun, Is.EqualTo(1.5));
@@ -141,7 +141,7 @@ public class RunBudgetTests
             Assert.That(limits.UsdPerMonth, Is.EqualTo(20));
             // maxTier: só o global define.
             Assert.That(limits.MaxModelTier, Is.EqualTo(3));
-        });
+        }
     }
 
     // Covers RF-002: menor valor entre grupos quando o usuário está em
@@ -196,12 +196,12 @@ public class RunBudgetTests
         var local = await budgets.ModelTierAsync(
             "local", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cheap, Is.Zero);
             Assert.That(pricey, Is.EqualTo(3));
             Assert.That(local, Is.Null);
-        });
+        }
     }
 
     // Covers RF-004: policy com maxTier=0 nega modelo caro no gate;
@@ -226,12 +226,12 @@ public class RunBudgetTests
         var allowedLocal = await budgets.CheckStartAsync(
             "u1", "local", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(denied.Allowed, Is.False);
             Assert.That(denied.Code, Is.EqualTo("no_model_in_tier"));
             Assert.That(allowedLocal.Allowed, Is.True);
-        });
+        }
     }
 
     // Covers RF-004: tier herdado do pai restringe além da policy — min
@@ -252,11 +252,11 @@ public class RunBudgetTests
         var gate = await Budgets(db).CheckStartAsync(
             "u1", "mid", CancellationToken.None, inheritedMaxTier: 0);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gate.Allowed, Is.False);
             Assert.That(gate.Code, Is.EqualTo("no_model_in_tier"));
-        });
+        }
     }
 
     // Covers RF-002/RF-004: kill-switch desligado libera tudo.
@@ -377,12 +377,12 @@ public class RunBudgetTests
         var month = await budgets.MonthTotalsSafeAsync(
             "nobody", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warn, Is.EqualTo(80));
             Assert.That(month.CostUsd, Is.Zero);
             Assert.That(month.Runs, Is.Zero);
-        });
+        }
     }
     // ModelTierAsync: lookup por Name/BaseModelId, MetaJson malformado e
     // entradas inválidas nos bounds — ramos de robustez do parser.
@@ -404,7 +404,7 @@ public class RunBudgetTests
         await db.SaveChangesAsync();
 
         var budgets = Budgets(db);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await budgets.ModelTierAsync(
                 "friendly", null, CancellationToken.None), Is.EqualTo(1));
@@ -412,7 +412,7 @@ public class RunBudgetTests
                 "base-x", null, CancellationToken.None), Is.Zero);
             Assert.That(await budgets.ModelTierAsync(
                 "missing", null, CancellationToken.None), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -437,7 +437,7 @@ public class RunBudgetTests
         await db.SaveChangesAsync();
 
         var budgets = Budgets(db);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await budgets.ModelTierAsync(
                 "bad1", null, CancellationToken.None), Is.Null);
@@ -445,7 +445,7 @@ public class RunBudgetTests
                 "bad2", null, CancellationToken.None), Is.Null);
             Assert.That(await budgets.ModelTierAsync(
                 "bad3", null, CancellationToken.None), Is.Null);
-        });
+        }
     }
 
     // Covers RF-004/SPEC-20261224-delegate-model-effort-overrides: variant
@@ -468,14 +468,14 @@ public class RunBudgetTests
         var alias = await budgets.ModelCostRatesAsync(
             "flagship#high", "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(variant, Is.Not.Null);
             Assert.That(variant!.Value.Input, Is.EqualTo(30));
             Assert.That(variant.Value.Output, Is.EqualTo(60));
             Assert.That(alias, Is.Not.Null);
             Assert.That(alias!.Value.Input, Is.EqualTo(30));
-        });
+        }
     }
 
     // Covers RF-004: alias resolvível tem precedência sobre metadata de
@@ -500,12 +500,12 @@ public class RunBudgetTests
         var rates = await Budgets(db).ModelCostRatesAsync(
             "flagship#high", "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rates, Is.Not.Null);
             Assert.That(rates!.Value.Input, Is.EqualTo(30));
             Assert.That(rates.Value.Output, Is.EqualTo(60));
-        });
+        }
     }
 
     // Covers RF-004: uma entry inativa não executável não pode sombrear
@@ -530,12 +530,12 @@ public class RunBudgetTests
         var rates = await Budgets(db).ModelCostRatesAsync(
             "flagship#high", "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rates, Is.Not.Null);
             Assert.That(rates!.Value.Input, Is.EqualTo(30));
             Assert.That(rates.Value.Output, Is.EqualTo(60));
-        });
+        }
     }
 
     // Covers RF-004: duplicatas ativas com preços divergentes não podem
@@ -560,12 +560,12 @@ public class RunBudgetTests
         var rates = await Budgets(db).ModelCostRatesAsync(
             "dup-cost", "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rates, Is.Not.Null);
             Assert.That(rates!.Value.Input, Is.EqualTo(30));
             Assert.That(rates.Value.Output, Is.EqualTo(60));
-        });
+        }
     }
 
     // Covers RF-004: enquanto o usage não carrega o leaf efetivo por
@@ -598,12 +598,12 @@ public class RunBudgetTests
         {
             var rates = await budgets.ModelCostRatesAsync(
                 model, "u1", CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(rates, Is.Not.Null, model);
                 Assert.That(rates!.Value.Input, Is.EqualTo(30), model);
                 Assert.That(rates.Value.Output, Is.EqualTo(60), model);
-            });
+            }
         }
     }
 
@@ -630,12 +630,12 @@ public class RunBudgetTests
         var rates = await Budgets(db).ModelCostRatesAsync(
             "chain:input-heavy,output-heavy", "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rates, Is.Not.Null);
             Assert.That(rates!.Value.Input, Is.EqualTo(101));
             Assert.That(rates.Value.Output, Is.EqualTo(100));
-        });
+        }
     }
 
     // Covers RF-004: custo negativo não é preço válido nem desconto —
@@ -673,11 +673,11 @@ public class RunBudgetTests
         var gate = await Budgets(db).CheckStartAsync(
             "u1", "custom#high", CancellationToken.None, inheritedMaxTier: 0);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gate.Allowed, Is.False);
             Assert.That(gate.Code, Is.EqualTo("no_model_in_tier"));
-        });
+        }
     }
 
 }

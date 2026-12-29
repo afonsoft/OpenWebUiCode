@@ -117,7 +117,7 @@ public sealed class ModelVisibilityTests
         using var ctx = Setup(out _);
         var cut = OpenModelsTab(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("Ollama"));
             Assert.That(cut.Markup, Does.Contain("OpenAI"));
@@ -127,7 +127,7 @@ public sealed class ModelVisibilityTests
                 .GetAttribute("aria-checked"), Is.EqualTo("true"));
             Assert.That(switches.Single(s => s.GetAttribute("aria-label") == "GPT X")
                 .GetAttribute("aria-checked"), Is.EqualTo("false"));
-        });
+        }
     }
 
     [Test]
@@ -142,13 +142,13 @@ public sealed class ModelVisibilityTests
         using var doc = JsonDocument.Parse(posts[0]);
         var disabled = doc.RootElement.GetProperty("disabledModels")
             .EnumerateArray().Select(e => e.GetString()).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(disabled, Does.Contain("ollama:fake:1"));
             Assert.That(disabled, Does.Contain("openai:gpt-x"));
             Assert.That(cut.Find("button[role='switch'][aria-label='fake:1']")
                 .GetAttribute("aria-checked"), Is.EqualTo("false"));
-        });
+        }
     }
 
     [Test]
@@ -165,13 +165,13 @@ public sealed class ModelVisibilityTests
         // modelos em <option> sem filtro — "fake:1" segue no markup dos
         // selects de papel. A asserção de filtro mira a lista de
         // visibilidade (switches), não o markup inteiro.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("OpenAI"));
             Assert.That(cut.FindAll("button[role='switch']")
                 .Select(b => b.GetAttribute("aria-label")),
                 Is.All.Not.EqualTo("fake:1").And.Not.Empty);
-        });
+        }
     }
 
     [Test]
@@ -185,11 +185,11 @@ public sealed class ModelVisibilityTests
 
         var inputs = cut.FindAll("input[type='password']")
             .Select(i => i.GetAttribute("aria-label")).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(inputs, Is.EqualTo(new[] { "openai", "anthropic", "google" }));
             Assert.That(cut.Markup, Does.Contain("settings.byok_key_set"));
-        });
+        }
     }
 
     [Test]
@@ -207,10 +207,10 @@ public sealed class ModelVisibilityTests
         using var doc = JsonDocument.Parse(posts[0]);
         var disabled = doc.RootElement.GetProperty("disabledModels")
             .EnumerateArray().Select(e => e.GetString()).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(disabled, Does.Contain("ollama:fake:1"));
             Assert.That(disabled, Does.Contain("openai:gpt-x"));
-        });
+        }
     }
 }

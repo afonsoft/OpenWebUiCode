@@ -61,7 +61,7 @@ public class PromptGoldenManifestTests
         string[] expectedSystems = ["SAFE\n\nORIENT", "USER\n\nOPTIONAL"];
         var systems = effective.Messages
             .Where(m => m.Role == "system").Select(m => m.Content).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Is.EqualTo(expectedSystems));
             Assert.That(ManifestLines(diagnostics), Is.EqualTo(ExpectedAmpleLines()));
@@ -88,7 +88,7 @@ public class PromptGoldenManifestTests
             Assert.That(System.Text.Json.JsonSerializer.Serialize(diagnostics),
                 Does.Not.Contain("SAFE").And.Not.Contain("ORIENT")
                     .And.Not.Contain("USER\n\nOPTIONAL"));
-        });
+        }
     }
 
     // Covers RF-002/AC-02: mesma entrada repete prompt, hashes e decisões.
@@ -100,13 +100,13 @@ public class PromptGoldenManifestTests
         var first = await RunAsync(AmpleContributors());
         var second = await RunAsync(AmpleContributors());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SystemText(second.Effective), Is.EqualTo(SystemText(first.Effective)));
             Assert.That(ManifestLines(second.Diagnostics), Is.EqualTo(ManifestLines(first.Diagnostics)));
             Assert.That(second.Diagnostics.StablePrefixHash, Is.EqualTo(first.Diagnostics.StablePrefixHash));
             Assert.That(second.Diagnostics.DynamicSuffixHash, Is.EqualTo(first.Diagnostics.DynamicSuffixHash));
-        });
+        }
     }
 
     // Covers RF-003/AC-03: contributor dinâmico de baixa prioridade não
@@ -124,7 +124,7 @@ public class PromptGoldenManifestTests
         var plus = await RunAsync(plusContributors);
 
         var plusLines = ManifestLines(plus.Diagnostics);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(StableText(plus.Effective), Is.EqualTo(StableText(baseline.Effective)));
             Assert.That(plus.Diagnostics.StablePrefixHash, Is.EqualTo(baseline.Diagnostics.StablePrefixHash));
@@ -132,7 +132,7 @@ public class PromptGoldenManifestTests
             Assert.That(plusLines.Take(4).ToArray(), Is.EqualTo(ManifestLines(baseline.Diagnostics)));
             Assert.That(plusLines[4], Is.EqualTo(
                 $"golden-low|50|0|OptionalHeuristics|System|Dynamic|Included|Included|3|3|{LowHash}"));
-        });
+        }
     }
 
     // Covers RF-004/AC-04: boundary exata fixa decisão/contagem/hash sem folga artificial.
@@ -147,14 +147,14 @@ public class PromptGoldenManifestTests
 
         var result = PromptBudgeter.Allocate([section], 40);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.Ok));
             Assert.That(ManifestLine(result.Sections.Single()), Is.EqualTo(
                 "golden-exact|1|0|OptionalHeuristics|System|Static|Included|Included|40|40|"
                     + "b3d4ef923b2833b367534a6bc398f8817a1ef05c4cf959ceb16ecaf14b26592d"));
             Assert.That(result.AllocatedChars, Is.EqualTo(40));
-        });
+        }
     }
 
     // Covers RF-004/AC-05: budget escasso fixa truncamento/razão/hash sem conteúdo.
@@ -183,7 +183,7 @@ public class PromptGoldenManifestTests
             $"golden-scarce|20|0|OptionalHeuristics|System|Static|TruncatedTail|BudgetExhausted|500|398|{ScarceHash}",
         ];
         var system = effective.Messages.Single(m => m.Role == "system").Content;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(system.Length, Is.EqualTo(6_400));
             Assert.That(diagnostics.StablePrefixHash, Is.EqualTo(ScarceStableHash));
@@ -193,7 +193,7 @@ public class PromptGoldenManifestTests
             Assert.That(ManifestLines(diagnostics), Is.EqualTo(expectedLines));
             Assert.That(System.Text.Json.JsonSerializer.Serialize(diagnostics),
                 Does.Not.Contain(new string('M', 32)).And.Not.Contain(new string('O', 32)));
-        });
+        }
     }
 
     private async Task<(ChatCompletionRequest Effective, PromptCompositionDiagnostics Diagnostics)> RunAsync(

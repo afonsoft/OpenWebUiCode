@@ -106,11 +106,11 @@ public class PermissionsGranularTests
         // A permissão efetiva aparece em /api/v1/users/{id}/permissions (o próprio JSON salvo).
         var get = await _client.GetAsync($"/api/v1/users/{user.User.Id}/permissions");
         var doc = await get.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(doc.GetProperty("workspace").GetProperty("models").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -122,11 +122,11 @@ public class PermissionsGranularTests
             $"/api/v1/users/{user.User.Id}/permissions",
             JsonObj("""{"workspace":{"models":false}}""").RootElement);
         var get = await _client.GetAsync($"/api/v1/users/{user.User.Id}/permissions");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        });
+        }
     }
 
     [Test]

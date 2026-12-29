@@ -209,11 +209,11 @@ public class AgentPersonaTests
                 "crud-renomeada", "novo prompt", "fake:1", "none", null, true));
         Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var atualizada = await put.Content.ReadFromJsonAsync<AgentPersonaResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(atualizada!.Name, Is.EqualTo("crud-renomeada"));
             Assert.That(atualizada.GuardrailLevel, Is.EqualTo("none"));
-        });
+        }
 
         var del = await _client.DeleteAsync($"/api/v1/agent-personas/{persona.Id}");
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -233,25 +233,25 @@ public class AgentPersonaTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await response.Content.ReadAsStringAsync());
         var resultado = await response.Content.ReadFromJsonAsync<PersonaMessageResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resultado!.Reply, Is.EqualTo("pong"));
             Assert.That(resultado.Status, Is.EqualTo("completed"));
             Assert.That(resultado.SessionId, Is.Not.Null.And.Not.Empty);
             Assert.That(resultado.RunId, Is.Not.Null.And.Not.Empty);
-        });
+        }
 
         var audit = await _client.GetFromJsonAsync<List<AgentTurnResponse>>(
             $"/api/v1/agent-personas/{persona.Id}/audit");
         Assert.That(audit, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit![0].InText, Is.EqualTo("olá persona"));
             Assert.That(audit[0].OutText, Is.EqualTo("pong"));
             Assert.That(audit[0].Channel, Is.EqualTo("webhook"));
             Assert.That(audit[0].ChatKey, Is.EqualTo("webhook:contato-1"));
             Assert.That(audit[0].Status, Is.EqualTo("completed"));
-        });
+        }
     }
 
     [Test]
@@ -272,13 +272,13 @@ public class AgentPersonaTests
         Assert.That(s2.SessionId, Is.EqualTo(s1.SessionId));
         // O segundo request ao provider carrega o turno 1 (histórico da sessão).
         var segundo = _chatBodies.Last(b => b.Contains("segunda"));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(segundo, Does.Contain("primeira"));
             Assert.That(segundo, Does.Contain("pong"));
             Assert.That(segundo, Does.Contain("segunda"));
             Assert.That(segundo, Does.Contain("persona de teste"));
-        });
+        }
     }
 
     [Test]
@@ -295,7 +295,7 @@ public class AgentPersonaTests
             .ReadFromJsonAsync<PersonaMessageResponse>();
 
         var body = _chatBodies.Last();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Anunciadas ao provider: só leitura — o strict limita o
             // toolIds; match pelo NOME da tool (a substring "shell_exec"
@@ -304,17 +304,17 @@ public class AgentPersonaTests
             Assert.That(body, Does.Not.Contain("builtin_shell_exec"));
             Assert.That(body, Does.Contain("builtin_web_search"));
             Assert.That(body, Does.Contain("destrutivas")); // linha strict no system
-        });
+        }
 
         // O whitelist do guardrail é o ToolIds serializado na run — prova
         // que file_read entra no conjunto strict antes do filtro de modo.
         var toolIds = await RunToolIdsAsync(resultado!.RunId!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(toolIds, Does.Contain("builtin:file_read"));
             Assert.That(toolIds, Does.Not.Contain("builtin:file_write"));
             Assert.That(toolIds, Does.Not.Contain("builtin:shell_exec"));
-        });
+        }
     }
 
     [Test]
@@ -332,7 +332,7 @@ public class AgentPersonaTests
         // basic libera mutações no whitelist — a negação das tools de
         // execução acontece no guardrail, e a de workspace no modo chat.
         var toolIds = await RunToolIdsAsync(resultado!.RunId!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(toolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(toolIds, Does.Not.Contain("builtin:code_interpreter"));
@@ -341,7 +341,7 @@ public class AgentPersonaTests
             Assert.That(toolIds, Does.Not.Contain("builtin:eval_kernel"));
             Assert.That(toolIds, Does.Not.Contain("builtin:scm_loop"));
             Assert.That(toolIds, Does.Contain("builtin:file_write"));
-        });
+        }
     }
 
     [Test]
@@ -366,11 +366,11 @@ public class AgentPersonaTests
             turno = audit?.FirstOrDefault();
         }
         Assert.That(turno, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(turno!.Status, Is.EqualTo("completed"));
             Assert.That(turno.OutText, Is.EqualTo("pong"));
-        });
+        }
     }
 
     [Test]

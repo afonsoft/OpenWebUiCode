@@ -104,7 +104,7 @@ public class EvalRunnerTests
         await using var db = CreateContext();
         var results = await db.EvalResults
             .Where(r => r.EvalRunId == runId).ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.EqualTo(2));
             Assert.That(results.All(r => !r.Pass), Is.True);
@@ -112,7 +112,7 @@ public class EvalRunnerTests
                 results.All(r => r.GraderDetailJson!.Contains("timeout")),
                 Is.True);
             Assert.That(dispatcher.Enqueued, Is.EqualTo(2));
-        });
+        }
         // Chats efêmeros + runs filhas foram criados para cada caso.
         Assert.That(await db.Chats.CountAsync(c => c.IsEphemeral),
             Is.EqualTo(2));
@@ -264,13 +264,13 @@ public class EvalRunnerTests
 
         await using var check = CreateContext();
         var result = await check.EvalResults.FirstAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Pass, Is.True);
             Assert.That(result.ChatRunId, Is.Not.Null);
             Assert.That(result.ChatId, Is.Not.Null);
             Assert.That(result.FinalAnswer, Is.EqualTo("e0"));
-        });
+        }
     }
 
     [Test]

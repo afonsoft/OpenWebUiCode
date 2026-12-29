@@ -156,7 +156,7 @@ public class ChatRunRealE2eTests
             $"tool calls estruturadas={t.ToolCalls.Count}, "
             + $"pseudo tool call no texto={inlineCall}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t.Done, Is.True, "stream da run não emitiu [DONE]");
             Assert.That(t.Error, Is.Null, $"run reportou erro: {t.Error}");
@@ -173,7 +173,7 @@ public class ChatRunRealE2eTests
                     "backend não emitiu tool_calls nem escreveu a tool no texto — "
                     + "o modelo ignorou o pedido de tool call");
             }
-        });
+        }
     }
 
     /// <summary>
@@ -208,7 +208,7 @@ public class ChatRunRealE2eTests
         var t = await ConsumeRunStreamAsync(chat.Id, run.Id);
         DumpTranscript(t);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t.Done, Is.True, "stream da run não emitiu [DONE]");
             Assert.That(t.Error, Is.Null, $"run reportou erro: {t.Error}");
@@ -216,7 +216,7 @@ public class ChatRunRealE2eTests
             // pensamento — tool call executada OU resposta de texto.
             Assert.That(t.ToolCalls.Count > 0 || t.Content.Length > 0, Is.True,
                 "run encerrou sem tool calls e sem conteúdo — stall pós-thinking");
-        });
+        }
         Assert.That(t.Content.ToString(), Does.Not.Contain("DSML"),
             "markup DSML não pode vazar no conteúdo final");
     }
@@ -241,13 +241,13 @@ public class ChatRunRealE2eTests
         var t = await ConsumeRunStreamAsync(chat.Id, run.Id);
         DumpTranscript(t);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t.Done, Is.True, "stream da run não emitiu [DONE]");
             Assert.That(t.Error, Is.Null, $"run reportou erro: {t.Error}");
             Assert.That(t.Content.ToString(), Does.Contain("42"),
                 "a resposta final deveria conter 42");
-        });
+        }
     }
 
     /// <summary>
@@ -277,13 +277,13 @@ public class ChatRunRealE2eTests
             ["builtin:todo_write"]);
         var t2 = await ConsumeRunStreamAsync(chat.Id, run2.Id);
         DumpTranscript(t2, "turno 2");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t2.Done, Is.True);
             Assert.That(t2.Error, Is.Null, $"turno 2 reportou erro: {t2.Error}");
             Assert.That(t2.ToolCalls.Count > 0 || t2.Content.Length > 0, Is.True,
                 "turno 2 morreu em silêncio");
-        });
+        }
     }
 
     // ---------------------------------------------------------------

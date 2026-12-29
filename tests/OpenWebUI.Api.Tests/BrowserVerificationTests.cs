@@ -66,7 +66,7 @@ public class BrowserVerificationTests
             }
             """, chatId: "chat-a");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Status, Is.EqualTo("passed"));
             Assert.That(report.Artifacts.Trace, Is.Not.Null);
@@ -76,7 +76,7 @@ public class BrowserVerificationTests
             Assert.That(File.Exists(Path.Combine(_workspace, report.Artifacts.Markdown)), Is.True);
             Assert.That(File.Exists(Path.Combine(_workspace, report.Artifacts.Trace!)), Is.True);
             Assert.That(report.Artifacts.Report, Does.Contain("chat-a/run-1"));
-        });
+        }
     }
 
     [Test]
@@ -91,14 +91,14 @@ public class BrowserVerificationTests
             """, chatId: "chat-secret");
 
         var json = File.ReadAllText(Path.Combine(_workspace, report.Artifacts.Report));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Status, Is.EqualTo("failed"));
             Assert.That(report.Assertions.Single().Passed, Is.False);
             Assert.That(json, Does.Contain("[redacted]"));
             Assert.That(json, Does.Not.Contain("abc123"));
             Assert.That(json, Does.Not.Contain("super-secret"));
-        });
+        }
     }
 
     [Test]
@@ -113,14 +113,14 @@ public class BrowserVerificationTests
             """, chatId: "chat-net");
 
         var json = File.ReadAllText(Path.Combine(_workspace, report.Artifacts.Report));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Status, Is.EqualTo("failed"));
             Assert.That(report.NetworkFailures, Is.Not.Empty);
             Assert.That(report.NetworkFailures.Any(n => n.Status == 500), Is.True);
             Assert.That(json, Does.Contain("token=[redacted]"));
             Assert.That(json, Does.Not.Contain("token=abc123"));
-        });
+        }
     }
 
     [Test]
@@ -131,12 +131,12 @@ public class BrowserVerificationTests
         var one = await VerifyAsync(body, chatId: "chat-1");
         var two = await VerifyAsync(body, chatId: "chat-2");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(one.Artifacts.Report, Is.Not.EqualTo(two.Artifacts.Report));
             Assert.That(File.Exists(Path.Combine(_workspace, one.Artifacts.Report)), Is.True);
             Assert.That(File.Exists(Path.Combine(_workspace, two.Artifacts.Report)), Is.True);
-        });
+        }
     }
 
 
@@ -155,19 +155,19 @@ public class BrowserVerificationTests
             """, chatId: "chat-timeout");
         var elapsed = DateTimeOffset.UtcNow - started;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Status, Is.EqualTo("error"));
             Assert.That(report.Error, Is.Not.Null);
             Assert.That(elapsed, Is.LessThan(TimeSpan.FromSeconds(7)));
             Assert.That(File.Exists(Path.Combine(_workspace, report.Artifacts.Report)), Is.True);
-        });
+        }
     }
 
     [Test]
     public void Redaction_CobreQueryAuthorizationETokenEmTexto()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(BrowserVerificationService.SanitizeUrl(
                     "https://user:pass@example.com/a?token=abc&ok=1#frag"),
@@ -176,7 +176,7 @@ public class BrowserVerificationTests
             Assert.That(BrowserVerificationService.RedactSecrets(
                     "Authorization: Bearer super-secret token=abc123"),
                 Does.Not.Contain("super-secret").And.Not.Contain("abc123"));
-        });
+        }
     }
 
 
@@ -204,12 +204,12 @@ public class BrowserVerificationTests
             var tool = NewTool(db, cfg);
             var invalid = await tool.ExecuteAsync(Args("{\"url\":\"ftp://x\"}"), Ctx(), CancellationToken.None);
             var lan = await tool.ExecuteAsync(Args("{\"url\":\"http://192.168.1.10/admin\"}"), Ctx(), CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(invalid.Text, Does.Contain("URL inválida"));
                 Assert.That(lan.Text, Does.Contain("bloqueado"));
                 Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Exec));
-            });
+            }
         }
         finally { TestInfra.DeleteDb(dbPath); }
     }

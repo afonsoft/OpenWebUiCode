@@ -371,14 +371,14 @@ public class AgentPolishTests
 
         Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
         var entries = catalog.Entries;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entries, Has.Count.EqualTo(1));
             Assert.That(entries[0].Name, Is.EqualTo("alpha"));
             Assert.That(entries[0].Scope, Is.EqualTo("remote"));
             Assert.That(entries[0].Autoinvoke, Is.True);
             Assert.That(entries[0].Body, Does.Contain("Corpo remoto"));
-        });
+        }
     }
 
     [Test]
@@ -421,11 +421,11 @@ public class AgentPolishTests
             "---\nname: alpha\ndescription: local\n---\nCorpo LOCAL.");
         var scan = new SkillDiscoveryService(catalog).Scan(_root);
         var alpha = scan.Skills.Single(s => s.Name == "alpha");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(alpha.Scope, Is.EqualTo("project"));
             Assert.That(alpha.Body, Does.Contain("Corpo LOCAL"));
-        });
+        }
     }
 
     [Test]
@@ -494,7 +494,7 @@ public class AgentPolishTests
         var concreteTool = db.Tools.SingleOrDefault(
             t => t.Url == $"mcp://{server.Id}/read_resource");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(templates, Has.Count.EqualTo(1));
             Assert.That(templates[0].Name, Is.EqualTo("note-by-id"));
@@ -512,7 +512,7 @@ public class AgentPolishTests
             Assert.That(concreteTool, Is.Not.Null);
             Assert.That(concreteTool!.Description, Does.Contain("concreto"));
             Assert.That(concreteTool.Description, Does.Contain("read_resource_template"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001/AC-02: templates/list vazio ou falho degrada
@@ -539,13 +539,13 @@ public class AgentPolishTests
 
             var hasReadResource = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource");
             var hasReadTemplate = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource_template");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(count, Is.EqualTo(5),
                     "quatro tools reais + read_resource concreto permanecem disponíveis");
                 Assert.That(hasReadResource, Is.True);
                 Assert.That(hasReadTemplate, Is.False);
-            });
+            }
         }
     }
 
@@ -584,7 +584,7 @@ public class AgentPolishTests
         var templates = await mcp.ListResourceTemplatesAsync(server, default);
         var templatesAgain = await mcp.ListResourceTemplatesAsync(server, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resources, Has.Count.EqualTo(1));
             Assert.That(resourcesAgain, Has.Count.EqualTo(1));
@@ -592,7 +592,7 @@ public class AgentPolishTests
             Assert.That(templatesAgain, Has.Count.EqualTo(1));
             Assert.That(_mcp.ResourcesListRequests - resourcesBefore, Is.EqualTo(1));
             Assert.That(_mcp.ResourceTemplatesListRequests - templatesBefore, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -607,12 +607,12 @@ public class AgentPolishTests
             server, "read_resource_template",
             """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/alpha"));
             Assert.That(text, Does.Contain("conteudo-do-resource"));
             Assert.That(text, Does.Not.Contain("mcp_resource_template_invalid"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004/AC-04/AC-05: qualquer variável inválida,
@@ -659,14 +659,14 @@ public class AgentPolishTests
             var outcome = await mcp.CallToolDetailedAsync(
                 server, "read_resource_template", payload);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"), payload);
                 Assert.That(outcome.ErrorRetryable, Is.True, payload);
                 Assert.That(outcome.Text, Does.Not.Contain("linhacontrol"));
                 Assert.That(outcome.Text, Does.Not.Contain(new string('a', 257)));
                 Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore), payload);
-            });
+            }
         }
     }
 
@@ -703,11 +703,11 @@ public class AgentPolishTests
                     server, "read_resource_template",
                     """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
 
-                Assert.Multiple(() =>
+                using (Assert.EnterMultipleScope())
                 {
                     Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"), uriTemplate);
                     Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore), uriTemplate);
-                });
+                }
             }
         }
         finally
@@ -730,11 +730,11 @@ public class AgentPolishTests
             server, "read_resource_template",
             """{"template":"note-by-id","variables":{"noteId":"a b/ç"}}""", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_mcp.LastResourceUri, Is.EqualTo("memo://notes/a%20b%2F%C3%A7"));
             Assert.That(text, Does.Contain("conteudo-do-resource"));
-        });
+        }
 
         var original = _mcp.TemplateUriTemplate;
         try
@@ -821,11 +821,11 @@ public class AgentPolishTests
             outcome = await duplicateMcp.CallToolDetailedAsync(
                 duplicateServer, "read_resource_template",
                 """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
                 Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
-            });
+            }
 
             _ = await duplicateMcp.CallToolAsync(
                 duplicateServer, "read_resource_template",
@@ -946,13 +946,13 @@ public class AgentPolishTests
             server, "read_resource_template",
             """{"template":"note-by-id","variables":{"noteId":"alpha"}}""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("política").Or.Contain("policy"));
             Assert.That(outcome.ErrorCode, Is.Not.EqualTo("mcp_resource_template_invalid"));
             Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
             Assert.That(_mcp.ResourceTemplatesListRequests, Is.EqualTo(listsBefore));
-        });
+        }
     }
 
     [Test]
@@ -964,12 +964,12 @@ public class AgentPolishTests
         var mcp = NewMcpDb(db);
 
         var prompts = await mcp.ListPromptsAsync(server);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(prompts, Has.Count.EqualTo(1));
             Assert.That(prompts[0].Name, Is.EqualTo("revisao"));
             Assert.That(prompts[0].Arguments, Is.EqualTo(new[] { "arquivo" }));
-        });
+        }
 
         var text = await mcp.GetPromptAsync(server, "revisao",
             new Dictionary<string, object?> { ["arquivo"] = "a.cs" });
@@ -999,13 +999,13 @@ public class AgentPolishTests
 
         var (result, error) = await svc.ExpandAsync(
             "u1", null, "fake:revisao", "a.cs", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Prompt, Is.EqualTo("revise:a.cs"));
             Assert.That(result.Entry.Scope, Is.EqualTo("mcp"));
-        });
+        }
     }
 
     private sealed class StubEnv(string root)
@@ -1113,11 +1113,11 @@ public class AgentPolishTests
         var result = await svc.CompactNowAsync(
             "chat-c", History(40), "m-warm", "u1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Compacted, Is.True);
             Assert.That(result.Native, Is.False);
-        });
+        }
         await using var db = Db();
         var marker = db.Chats.Include(c => c.Messages)
             .First(c => c.Id == "chat-c")
@@ -1153,13 +1153,13 @@ public class AgentPolishTests
 
         var result = await svc.CompactNowAsync(
             "chat-n", History(40), "m-warm", "u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Compacted, Is.True);
             Assert.That(result.Native, Is.False);
             Assert.That(result.Warning, Does.Contain("summarizer"));
             Assert.That(native.Calls, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -1191,13 +1191,13 @@ public class AgentPolishTests
 
         var result = await svc.CompactNowAsync(
             "chat-nc", History(40), "m-warm", "u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Compacted, Is.True);
             Assert.That(result.Native, Is.True);
             Assert.That(native.Calls, Is.EqualTo(1));
             Assert.That(summarizer.Calls, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -1229,14 +1229,14 @@ public class AgentPolishTests
 
         var result = await svc.CompactNowAsync(
             "chat-nf", History(40), "m-warm", "u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Compacted, Is.True);
             Assert.That(result.Native, Is.False);
             Assert.That(result.Warning, Does.Contain("falhou"));
             Assert.That(native.Calls, Is.EqualTo(1));
             Assert.That(summarizer.Calls, Is.EqualTo(1));
-        });
+        }
     }
 
     // ---------- Cobertura extra: contributor + native compactor ----------
@@ -1265,12 +1265,12 @@ public class AgentPolishTests
         };
 
         var sections = await contributor.ContributeAsync(ctx);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("## Skill: auto1"));
             Assert.That(sections[0], Does.Contain("Corpo da auto1"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-budget-enforcement RF-003: autoinvoked
@@ -1301,14 +1301,14 @@ public class AgentPolishTests
         var full = await contributor.ContributeAsync(ctx);
         var fallback = await contributor.ContributeCatalogAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fallback, Has.Count.EqualTo(full.Count));
             Assert.That(fallback[0], Does.Contain("auto1"));
             Assert.That(fallback[0], Does.Contain("auto desc"));
             Assert.That(fallback[0], Does.Contain("builtin:skill"));
             Assert.That(fallback[0], Does.Not.Contain("Corpo da auto1"));
-        });
+        }
     }
 
     // ---------- SPEC-20261125: catálogo compacto de skills ----------
@@ -1348,7 +1348,7 @@ public class AgentPolishTests
 
         var contributor = await NewCatalogContributor();
         var sections = await contributor.ContributeAsync(CatalogCtx());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("builtin:skill"));
@@ -1357,7 +1357,7 @@ public class AgentPolishTests
             // deve duplicar na lista; corpo nunca vem no catálogo.
             Assert.That(sections[0], Does.Not.Contain("auto1"));
             Assert.That(sections[0], Does.Not.Contain("Corpo longo"));
-        });
+        }
     }
 
     [Test]
@@ -1385,7 +1385,7 @@ public class AgentPolishTests
         };
 
         var sections = await contributor.ContributeAsync(ctx);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("Modo BUILD ativo"));
@@ -1400,7 +1400,7 @@ public class AgentPolishTests
             Assert.That(sections[0], Does.Contain("git status"));
             Assert.That(sections[0], Does.Contain("TODAS as alterações"));
             Assert.That(sections[0], Does.Contain("próximos passos"));
-        });
+        }
     }
 
     [Test]
@@ -1421,14 +1421,14 @@ public class AgentPolishTests
         };
 
         var sections = await contributor.ContributeAsync(ctx);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("Modo PLAN ativo"));
             Assert.That(sections[0], Does.Contain("builtin_plan_exit"));
             Assert.That(sections[0], Does.Contain("DETALHADO"));
             Assert.That(sections[0], Does.Contain("aprov"));
-        });
+        }
     }
 
     [Test]
@@ -1448,14 +1448,14 @@ public class AgentPolishTests
         };
 
         var sections = await contributor.ContributeAsync(ctx);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("Modo CHAT ativo"));
             Assert.That(sections[0], Does.Contain("builtin_mode_switch"));
             Assert.That(sections[0], Does.Contain("'plan'"));
             Assert.That(sections[0], Does.Contain("'build'"));
-        });
+        }
     }
 
     [Test]
@@ -1734,12 +1734,12 @@ public class AgentPolishTests
 
         var outcome = await mcp.CallToolDetailedAsync(
             HttpServer(), "read_resource", """{"uri":"memo://long"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Has.Length.EqualTo(4000));
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(4500));
-        });
+        }
 
         var wrapper = await mcp.CallToolAsync(
             HttpServer(), "read_resource", """{"uri":"memo://long"}""");
@@ -1781,12 +1781,12 @@ public class AgentPolishTests
         var count = await mcp.RefreshToolsAsync(server);
         var tools = db.Tools.Where(t => (t.Url ?? "")
             .StartsWith($"mcp://{server.Id}/")).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(count, Is.EqualTo(4), "só as 4 tools reais do fake");
             Assert.That(tools.Any(t => t.Url!.EndsWith("/read_resource")), Is.False,
                 "sem resources → sem tool virtual");
-        });
+        }
         Assert.That(await mcp.ListPromptsAsync(server), Is.Empty);
     }
 
@@ -1801,17 +1801,17 @@ public class AgentPolishTests
 
         var svc = NewRepoCommandService(db);
         var (r1, e1) = await svc.ExpandAsync("u1", null, "ghost:revisao", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r1, Is.Null);
             Assert.That(e1, Is.Null, "server desconhecido não é comando — sem erro");
-        });
+        }
         var (r2, e2) = await svc.ExpandAsync("u1", null, "fake:naoexiste", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r2, Is.Null);
             Assert.That(e2, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -1834,11 +1834,11 @@ public class AgentPolishTests
 
         var (result, error) = await svc.ExpandAsync(
             "u1", null, "fake:revisao", "a.cs", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(error, Does.Contain("falha"));
-        });
+        }
     }
 
     private RepoCommandService NewRepoCommandService(AppDbContext db)
@@ -1884,11 +1884,11 @@ public class AgentPolishTests
         // Modelo fora do catálogo → capacidade não resolve → sem native.
         var result = await svc.CompactNowAsync(
             "chat-out", History(40), "m-desconhecido", "u1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Compacted, Is.True);
             Assert.That(native.Calls, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -1898,11 +1898,11 @@ public class AgentPolishTests
         await SeedChatAsync("chat-vazio", 4);
         var result = await svc.CompactNowAsync(
             "chat-vazio", History(10), "m-warm", "u1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Compacted, Is.False);
             Assert.That(result.Warning, Does.Contain("Nada para compactar"));
-        });
+        }
     }
 
     [Test]
@@ -1933,11 +1933,11 @@ public class AgentPolishTests
 
         var result = await svc.CompactNowAsync(
             "chat-throw", History(10), "m-warm", "u1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Compacted, Is.False);
             Assert.That(result.Warning, Does.Contain("falhou"));
-        });
+        }
     }
 
     [Test]

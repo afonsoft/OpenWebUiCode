@@ -135,12 +135,12 @@ public class MaintenanceServicesTests
         var memory = await db.AgentMemories.SingleOrDefaultAsync(m => m.UserId == "u1");
         Assert.That(memory, Is.Not.Null,
             "logs: " + string.Join(" | ", ListLogger.Messages));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(memory!.Title, Is.EqualTo("auto:deploy notes"));
             Assert.That(memory.Scope, Is.EqualTo("global"));
             Assert.That(memory.Content, Does.Contain("fato1"));
-        });
+        }
     }
 
     [Test]
@@ -160,11 +160,11 @@ public class MaintenanceServicesTests
         var memory = await db.AgentMemories.SingleOrDefaultAsync(m => m.UserId == "u1");
         Assert.That(memory, Is.Not.Null,
             "logs: " + string.Join(" | ", ListLogger.Messages));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(memory!.Scope, Is.EqualTo("repo"));
             Assert.That(memory.RepoSlug, Is.EqualTo("owner/repo"));
-        });
+        }
     }
 
     [Test]
@@ -201,7 +201,7 @@ public class MaintenanceServicesTests
         var suggestions = await check.RepoWikiSuggestions
             .Where(s => s.RepoSlug == "owner/repo").ToListAsync();
         var marker = await check.RepoWikiBootstraps.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(processed, Is.EqualTo(1),
                 "logs: " + string.Join(" | ", ListLogger.Messages));
@@ -213,7 +213,7 @@ public class MaintenanceServicesTests
             Assert.That(suggestions.Select(s => s.SourcesJson), Has.None.Contains("secret.md"),
                 "fontes bootstrap precisam ser artefatos seguros do próprio repo");
             Assert.That(marker.Status, Is.EqualTo("succeeded"));
-        });
+        }
         Assert.That(await check.RepoWikiPages.CountAsync(), Is.Zero,
             "bootstrap nunca publica página sem aprovação");
     }
@@ -315,11 +315,11 @@ public class MaintenanceServicesTests
         await _provider.GetRequiredService<RepoWikiBootstrapService>().RunOnceAsync(default);
 
         await using var check = NewDb();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(check.RepoWikiSuggestions.Count(), Is.Zero);
             Assert.That(_handler.LastChatModel, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -410,7 +410,7 @@ public class MaintenanceServicesTests
         await NewMemSync().RunOnceAsync(default);
 
         await using var check = NewDb();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(check.AgentMemories.Count(m =>
                 m.UserId == "u1" && m.Scope == "repo" && m.RepoSlug == "owner/a"
@@ -419,7 +419,7 @@ public class MaintenanceServicesTests
                 m.UserId == "u1" && m.Scope == "repo" && m.RepoSlug == "owner/b"
                 && m.Title.StartsWith("auto:")), Is.EqualTo(5),
                 "memórias de outro repo não podem ser podadas pela cota do repo ativo");
-        });
+        }
     }
 
     [Test]
@@ -432,12 +432,12 @@ public class MaintenanceServicesTests
         var b = await cfg.GetAsync<bool?>("zzz.missing", null);
         var c = await cfg.GetAsync("zzz.missing", true);
         TestContext.Out.WriteLine($"a={a} b={(b?.ToString() ?? "null")} c={c}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(a, Is.False);
             Assert.That(b, Is.Null);
             Assert.That(c, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -539,11 +539,11 @@ public class MaintenanceServicesTests
         var first = await tool.ExecuteAsync(args, ctx, default);
         var second = await tool.ExecuteAsync(args, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Text, Does.Contain("Lição registrada"));
             Assert.That(second.Text, Does.Contain("Lição atualizada"));
-        });
+        }
         await using var db = NewDb();
         var mems = await db.AgentMemories
             .Where(m => m.UserId == "u1" && m.Title.StartsWith("learn:")).ToListAsync();
@@ -573,11 +573,11 @@ public class MaintenanceServicesTests
         await using var db = NewDb();
         var memory = await db.AgentMemories.SingleAsync(
             m => m.UserId == "u1" && m.Title.StartsWith("learn:"));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(memory.Scope, Is.EqualTo("repo"));
             Assert.That(memory.RepoSlug, Is.EqualTo("owner/repo"));
-        });
+        }
     }
 
     [Test]
@@ -661,12 +661,12 @@ public class MaintenanceServicesTests
         await NewRetention().RunOnceAsync(default);
 
         await using var check = NewDb();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(check.AutomationRuns.Count(), Is.EqualTo(1));
             Assert.That(check.Notifications.Count(), Is.EqualTo(1));
             Assert.That(check.ChatRunSteers.Single().Content, Is.EqualTo("recente"));
-        });
+        }
     }
 
     [Test]
@@ -699,11 +699,11 @@ public class MaintenanceServicesTests
 
         var result = await NewRetention().RunCycleAsync(dryRun: false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ChatsPurged, Is.EqualTo(1));
             Assert.That(result.MemoriesSynthesized, Is.EqualTo(1));
-        });
+        }
         await using var db = NewDb();
         Assert.That(await db.Chats.FindAsync("old-chat"), Is.Null);
         Assert.That(await db.AgentMemories.AnyAsync(
@@ -774,13 +774,13 @@ public class MaintenanceServicesTests
         await NewRetention().RunCycleAsync(dryRun: false, CancellationToken.None);
         var status = await NewRetention().GetStatusAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.LastRun, Is.Not.Null);
             Assert.That(status.LastRun!.ChatsPurged, Is.EqualTo(1));
             Assert.That(status.ChatDays, Is.EqualTo(30));
             Assert.That(status.NextRunAt, Is.GreaterThan(0));
-        });
+        }
     }
 
     // ---------------- Stubs ----------------

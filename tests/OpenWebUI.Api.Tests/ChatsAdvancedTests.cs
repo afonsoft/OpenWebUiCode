@@ -91,11 +91,11 @@ public class ChatsAdvancedTests
         var versions = await _client.GetFromJsonAsync<List<ChatMessageVersionModel>>(
             $"/api/v1/chats/{_chat.Id}/messages/m2/versions");
         Assert.That(versions, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(versions![0].Content, Is.EqualTo("resposta v1"));
             Assert.That(versions[0].Model, Is.EqualTo("modelo-x"));
-        });
+        }
     }
 
     [Test]
@@ -120,13 +120,13 @@ public class ChatsAdvancedTests
         if ((int)raw.StatusCode >= 400) Assert.Fail(await raw.Content.ReadAsStringAsync());
         var page = await raw.Content.ReadFromJsonAsync<AdminChatListResponse>();
         Assert.That(page, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(page!.Total, Is.GreaterThanOrEqualTo(1));
             Assert.That(page.Items.Any(c => c.Id == _chat.Id), Is.True);
             Assert.That(page.Items.First(c => c.Id == _chat.Id).UserEmail, Is.EqualTo("user@adv.local"));
             Assert.That(page.Items.First(c => c.Id == _chat.Id).MessageCount, Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]

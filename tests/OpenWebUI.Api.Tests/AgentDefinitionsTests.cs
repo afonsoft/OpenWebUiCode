@@ -136,7 +136,7 @@ public class AgentDefinitionsTests
             Você é um revisor meticuloso.
             """, "x.agent.md", "user");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(def, Is.Not.Null);
             Assert.That(def!.Name, Is.EqualTo("revisor"));
@@ -148,7 +148,7 @@ public class AgentDefinitionsTests
             Assert.That(def.Blocking, Is.False);
             Assert.That(def.SystemPrompt, Does.Contain("revisor meticuloso"));
             Assert.That(def.Source, Is.EqualTo("user"));
-        });
+        }
         await Task.CompletedTask;
     }
 
@@ -204,17 +204,17 @@ public class AgentDefinitionsTests
         var svc = _provider.GetRequiredService<AgentDefinitionService>();
         var catalog = await svc.ListAsync("u1", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog.ContainsKey("review-orchestrator"), Is.True);
             Assert.That(catalog.ContainsKey("review-correctness"), Is.True);
             Assert.That(catalog.ContainsKey("review-security"), Is.True);
             Assert.That(catalog.ContainsKey("review-performance"), Is.True);
             Assert.That(catalog.ContainsKey("review-maintainability"), Is.True);
-        });
+        }
 
         var orchestrator = catalog["review-orchestrator"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(orchestrator.Source, Is.EqualTo("builtin"));
             Assert.That(orchestrator.Spawns, Is.EqualTo(new[]
@@ -233,7 +233,7 @@ public class AgentDefinitionsTests
             Assert.That(orchestrator.SystemPrompt, Does.Contain("deep"));
             Assert.That(orchestrator.SystemPrompt,
                 Does.Contain("dedicatedSecurity is true"));
-        });
+        }
 
         foreach (var lens in new[]
         {
@@ -242,7 +242,7 @@ public class AgentDefinitionsTests
         })
         {
             var agent = catalog[lens];
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(agent.Source, Is.EqualTo("builtin"));
                 Assert.That(agent.MaxDepth, Is.Zero, lens);
@@ -252,7 +252,7 @@ public class AgentDefinitionsTests
                 Assert.That(agent.Tools, Does.Not.Contain("file_write"), lens);
                 Assert.That(agent.Tools, Does.Not.Contain("file_edit"), lens);
                 Assert.That(agent.Tools, Does.Not.Contain("shell_exec"), lens);
-            });
+            }
         }
     }
 
@@ -267,7 +267,7 @@ public class AgentDefinitionsTests
 
         Assert.That(catalog.ContainsKey("eval-builder-orchestrator"), Is.True);
         var agent = catalog["eval-builder-orchestrator"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(agent.Source, Is.EqualTo("builtin"));
             Assert.That(agent.MaxDepth, Is.Zero);
@@ -286,7 +286,7 @@ public class AgentDefinitionsTests
             Assert.That(agent.SystemPrompt, Does.Contain("false positives"));
             Assert.That(agent.SystemPrompt, Does.Contain("ask_user"));
             Assert.That(agent.SystemPrompt, Does.Contain("Do not apply fixes"));
-        });
+        }
     }
 
 
@@ -298,14 +298,14 @@ public class AgentDefinitionsTests
         var svc = _provider.GetRequiredService<AgentDefinitionService>();
         var catalog = await svc.ListAsync("u1", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog.ContainsKey("ship-orchestrator"), Is.True);
             Assert.That(catalog.ContainsKey("steward-orchestrator"), Is.True);
-        });
+        }
 
         var ship = catalog["ship-orchestrator"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ship.Source, Is.EqualTo("builtin"));
             Assert.That(ship.MaxDepth, Is.Zero);
@@ -321,10 +321,10 @@ public class AgentDefinitionsTests
             Assert.That(ship.Tools, Does.Not.Contain("delegate_task"));
             Assert.That(ship.SystemPrompt, Does.Contain("Never merge"));
             Assert.That(ship.SystemPrompt, Does.Contain("approval"));
-        });
+        }
 
         var steward = catalog["steward-orchestrator"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(steward.Source, Is.EqualTo("builtin"));
             Assert.That(steward.MaxDepth, Is.Zero);
@@ -340,7 +340,7 @@ public class AgentDefinitionsTests
             Assert.That(steward.SystemPrompt, Does.Contain("Never merge"));
             Assert.That(steward.SystemPrompt, Does.Contain("human-decision"));
             Assert.That(steward.SystemPrompt, Does.Contain("explicit confirmation"));
-        });
+        }
     }
 
     [Test]
@@ -363,7 +363,7 @@ public class AgentDefinitionsTests
         }
 
         var orchestrator = catalog["security-review-orchestrator"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(orchestrator.Source, Is.EqualTo("builtin"));
             Assert.That(orchestrator.Spawns, Is.EqualTo(lenses));
@@ -379,12 +379,12 @@ public class AgentDefinitionsTests
             Assert.That(orchestrator.SystemPrompt, Does.Contain("deep"));
             Assert.That(orchestrator.SystemPrompt,
                 Does.Contain("Machine-readable delegated security mode"));
-        });
+        }
 
         foreach (var lens in lenses)
         {
             var agent = catalog[lens];
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(agent.Source, Is.EqualTo("builtin"), lens);
                 Assert.That(agent.MaxDepth, Is.Zero, lens);
@@ -395,7 +395,7 @@ public class AgentDefinitionsTests
                 Assert.That(agent.Tools, Does.Not.Contain("file_edit"), lens);
                 Assert.That(agent.Tools, Does.Not.Contain("shell_exec"), lens);
                 Assert.That(agent.Tools, Does.Not.Contain("apply_patch"), lens);
-            });
+            }
         }
     }
 
@@ -426,11 +426,11 @@ public class AgentDefinitionsTests
             """);
         AgentDefinitionService.Invalidate("u1");
         var catalog = await svc.ListAsync("u1", null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog["code-reviewer"].Description, Is.EqualTo("versão do usuário"));
             Assert.That(catalog["code-reviewer"].Source, Is.EqualTo("user"));
-        });
+        }
     }
 
     [Test]
@@ -456,11 +456,11 @@ public class AgentDefinitionsTests
         await Config().SetAsync("u:u1:agents.workspace.enabled", true, default);
         AgentDefinitionService.Invalidate("u1");
         var after = await svc.ListAsync("u1", workdir, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(after["ws-agent"].Source, Is.EqualTo("workspace"));
             Assert.That(after["ws-agent"].Tools, Is.EqualTo(new[] { "*" }));
-        });
+        }
     }
 
     // ---------------- Item B: dirs globais + *.md + compat Claude ----------------
@@ -486,11 +486,11 @@ public class AgentDefinitionsTests
 
         var catalog = await svc.ListAsync("u1", null, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog["global-agent"].Source, Is.EqualTo("global"));
             Assert.That(catalog["claude-agent"].Source, Is.EqualTo("global"));
-        });
+        }
     }
 
     [Test]
@@ -516,20 +516,20 @@ public class AgentDefinitionsTests
         AgentDefinitionService.Invalidate("u1");
 
         var catalog = await svc.ListAsync("u1", workdir, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog["code-reviewer"].Description,
                 Is.EqualTo("versão do projeto"));
             Assert.That(catalog["code-reviewer"].Source, Is.EqualTo("workspace"));
-        });
+        }
 
         // Sem workspace no caminho: a versão global sombreia o builtin.
         var noWs = await svc.ListAsync("u1", null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(noWs["code-reviewer"].Description, Is.EqualTo("versão global"));
             Assert.That(noWs["code-reviewer"].Source, Is.EqualTo("global"));
-        });
+        }
     }
 
     [Test]
@@ -569,13 +569,13 @@ public class AgentDefinitionsTests
             Você é um planejador.
             """, "plan.md", "global");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(def, Is.Not.Null);
             Assert.That(def!.Tools,
                 Is.EqualTo(new[] { "file_read", "file_grep", "file_glob" }));
             Assert.That(def.Model, Is.Null);
-        });
+        }
         await Task.CompletedTask;
     }
 
@@ -594,14 +594,14 @@ public class AgentDefinitionsTests
             corpo
             """, "plan.md", "global");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(def, Is.Not.Null);
             Assert.That(def!.Description,
                 Does.Contain("planejamento").And.Contain("passos."));
             Assert.That(def.Description, Does.Not.Contain(">"));
             Assert.That(def.Tools, Is.EqualTo(new[] { "file_read" }));
-        });
+        }
         await Task.CompletedTask;
     }
 
@@ -633,13 +633,13 @@ public class AgentDefinitionsTests
         var result = await tool.ExecuteAsync(
             System.Text.Json.JsonDocument.Parse("{}").RootElement, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("meu-agente"));
             Assert.That(result.Text, Does.Contain("[user]"));
             Assert.That(result.Text, Does.Contain("code-reviewer"));
             Assert.That(result.Text, Does.Contain("[builtin]"));
-        });
+        }
     }
 
     /// <summary>
@@ -681,13 +681,13 @@ public class AgentDefinitionsTests
         var result = await tool.ExecuteAsync(
             System.Text.Json.JsonDocument.Parse("{}").RootElement, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Not.Contain("danger-bot"),
                 "agente negado por glob não pode aparecer no catálogo");
             Assert.That(result.Text, Does.Contain("code-reviewer"),
                 "ask continua listado — só deny omite");
-        });
+        }
     }
 
     /// <summary>Todos negados → mensagem de catálogo vazio, não header órfão.</summary>
@@ -743,7 +743,7 @@ public class AgentDefinitionsTests
             .Where(c => c.ParentChatId == parentRun.ChatId).SingleAsync();
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ChatId == child.Id).SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(child.Title, Does.StartWith("agent:revisor:"));
             Assert.That(childRun.Model, Is.EqualTo("fake:agent"));
@@ -756,7 +756,7 @@ public class AgentDefinitionsTests
             // allowlist [file_read] ∩ pai [file_read, file_write] → só read;
             // spawns vazio → sem delegate_task.
             Assert.That(request!.ToolIds, Is.EqualTo(new[] { "builtin:file_read" }));
-        });
+        }
     }
 
 
@@ -885,11 +885,11 @@ public class AgentDefinitionsTests
 
         var result = await tool.ExecuteAsync(args, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("fantasma"));
             Assert.That(result.Text, Does.Contain("code-reviewer"));
-        });
+        }
     }
 
     [Test]
@@ -951,11 +951,11 @@ public class AgentDefinitionsTests
 
         var result = await tool.ExecuteAsync(args, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("revisor"));
             Assert.That(result.Text, Does.Contain("allowlist"));
-        });
+        }
     }
 
     [Test]
@@ -992,12 +992,12 @@ public class AgentDefinitionsTests
 
         var result = await tool.ExecuteAsync(args, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("resume_chat_id"));
             Assert.That(result.Text, Does.Contain("spawns"));
             Assert.That(_dispatcher.Enqueued, Is.Empty);
-        });
+        }
         await using var db = NewDb();
         Assert.That(await db.ChatRuns.AnyAsync(r => r.ChatId == targetId), Is.False);
     }
@@ -1046,14 +1046,14 @@ public class AgentDefinitionsTests
             $"r:{childRun.Id}:agent.spawns", null);
         var depth = await Config().GetAsync<int?>(
             $"r:{childRun.Id}:agent.depth", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Com spawns + maxDepth>0: o filho mantém delegate_task.
             Assert.That(request!.ToolIds,
                 Does.Contain("builtin:delegate_task"));
             Assert.That(spawns, Is.EqualTo("researcher,code-reviewer"));
             Assert.That(depth, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]

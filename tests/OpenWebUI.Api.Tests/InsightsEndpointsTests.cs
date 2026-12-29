@@ -204,7 +204,7 @@ public class InsightsEndpointsTests
 
         var insight = await _client.GetFromJsonAsync<ChatInsightResponse>(
             $"/api/v1/chats/{chat.Id}/insights");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // 40k in + 40k out = 80k → M; título com "bug" → bugfix.
             Assert.That(insight!.SizeClass, Is.EqualTo("M"));
@@ -215,7 +215,7 @@ public class InsightsEndpointsTests
                 Does.Contain("tool_failure"));
             Assert.That(insight.Timeline, Is.Not.Empty);
             Assert.That(insight.Analysis, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -225,12 +225,12 @@ public class InsightsEndpointsTests
         var chat = await CriarChatAsync("chat qualquer");
         var insight = await _client.GetFromJsonAsync<ChatInsightResponse>(
             $"/api/v1/chats/{chat.Id}/insights");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(insight!.SizeClass, Is.EqualTo("XS"));
             Assert.That(insight.Category, Is.EqualTo("uncategorized"));
             Assert.That(insight.Issues, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -280,14 +280,14 @@ public class InsightsEndpointsTests
         Assert.That(generated.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await generated.Content.ReadAsStringAsync());
         var insight = await generated.Content.ReadFromJsonAsync<ChatInsightResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(insight!.Analysis, Is.Not.Null);
             Assert.That(insight.Analysis!.Summary, Is.EqualTo("sessão ok"));
             Assert.That(insight.Analysis.ModelId, Is.EqualTo("adm-a"));
             Assert.That(insight.Analysis.ActionItems[0].Kind, Is.EqualTo("skill"));
             Assert.That(insight.Analysis.ImprovedPrompt, Is.EqualTo("melhore o prompt"));
-        });
+        }
 
         // GET subsequente devolve a análise persistida.
         var again = await _client.GetFromJsonAsync<ChatInsightResponse>(
@@ -309,12 +309,12 @@ public class InsightsEndpointsTests
         UseToken(_adminToken);
         var summary = await _client.GetFromJsonAsync<AdminInsightsSummary>(
             "/api/v1/admin/insights/summary?days=1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(summary!.SizeDistribution["XL"], Is.GreaterThanOrEqualTo(1));
             Assert.That(summary.UnhealthyChats, Is.GreaterThanOrEqualTo(1));
             Assert.That(summary.ByCategory, Is.Not.Empty);
-        });
+        }
     }
 
     [Test]
@@ -338,11 +338,11 @@ public class InsightsEndpointsTests
             new InsightApplyRequest([new InsightApplyItem("knowledge", "use pino v2 no plugin")]));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var result = await response.Content.ReadFromJsonAsync<InsightApplyResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Applied, Has.Count.EqualTo(1));
             Assert.That(result.Applied[0].Kind, Is.EqualTo("knowledge"));
-        });
+        }
 
         // Reaplicar → duplicate.
         var again = await _client.PostAsJsonAsync(
@@ -374,12 +374,12 @@ public class InsightsEndpointsTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var mem = await db.AgentMemories.AsNoTracking()
             .SingleAsync(m => m.Title == "prefere respostas curtas");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(mem.Scope, Is.EqualTo("global"));
             Assert.That(mem.RepoSlug, Is.Null);
             Assert.That(mem.UserId, Is.EqualTo(_userId));
-        });
+        }
     }
 
     [Test]
@@ -396,13 +396,13 @@ public class InsightsEndpointsTests
                 new InsightApplyItem("knowledge", "nota válida"),
             ]));
         var result = await response.Content.ReadFromJsonAsync<InsightApplyResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Applied, Has.Count.EqualTo(1));
             Assert.That(result.Skipped, Has.Count.EqualTo(2));
             Assert.That(result.Skipped[0].Reason, Is.EqualTo("requires_draft"));
             Assert.That(result.Skipped[1].Reason, Is.EqualTo("unsupported"));
-        });
+        }
     }
 
     [Test]

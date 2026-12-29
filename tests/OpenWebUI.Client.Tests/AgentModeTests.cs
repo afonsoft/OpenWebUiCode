@@ -46,13 +46,13 @@ public sealed class AgentModeTests
         var ctx = Setup();
         using var cut = ctx.Render<AgentModeToggle>(p => p.Add(c => c.Mode, "chat"));
         var button = cut.Find("button");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(button.GetAttribute("aria-haspopup"), Is.EqualTo("menu"));
             Assert.That(button.GetAttribute("aria-expanded"), Is.EqualTo("false"));
             Assert.That(button.TextContent, Does.Contain("chat.mode_chat"));
             Assert.That(button.GetAttribute("class"), Does.Contain("sky"));
-        });
+        }
     }
 
     [Test]
@@ -64,7 +64,7 @@ public sealed class AgentModeTests
 
         var items = cut.FindAll("[role=menuitemradio]");
         Assert.That(items, Has.Count.EqualTo(3));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items[0].TextContent, Does.Contain("chat.mode_chat"));
             Assert.That(items[1].TextContent, Does.Contain("chat.mode_plan"));
@@ -73,7 +73,7 @@ public sealed class AgentModeTests
             Assert.That(items[0].GetAttribute("aria-checked"), Is.EqualTo("false"));
             Assert.That(items[1].GetAttribute("aria-checked"), Is.EqualTo("true"));
             Assert.That(items[2].GetAttribute("aria-checked"), Is.EqualTo("false"));
-        });
+        }
     }
 
     /// <summary>SPEC-20261122: build não exige mais repo vinculado
@@ -87,7 +87,7 @@ public sealed class AgentModeTests
         cut.Find("button").Click();
 
         var items = cut.FindAll("[role=menuitemradio]");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items[0].HasAttribute("disabled"), Is.False, "chat livre");
             Assert.That(items[1].HasAttribute("disabled"), Is.False, "plan livre");
@@ -95,7 +95,7 @@ public sealed class AgentModeTests
                 "build sem repo também é selecionável");
             Assert.That(items[2].TextContent,
                 Does.Not.Contain("chat.mode_build_locked"));
-        });
+        }
     }
 
     [Test]
@@ -117,11 +117,11 @@ public sealed class AgentModeTests
         var ctx = Setup();
         using var cut = ctx.Render<AgentModeBadge>(p => p.Add(c => c.Mode, "plan"));
         var chip = cut.Find("[role=status]");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chip.TextContent, Does.Contain("chat.mode_plan"), "chip mostra 'Modo plano'");
             Assert.That(chip.GetAttribute("class"), Does.Contain("violet"));
-        });
+        }
     }
 
     [Test]
@@ -130,11 +130,11 @@ public sealed class AgentModeTests
         var ctx = Setup();
         using var cut = ctx.Render<AgentModeBadge>(p => p.Add(c => c.Mode, "chat"));
         var chip = cut.Find("[role=status]");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chip.TextContent, Does.Contain("chat.mode_chat"));
             Assert.That(chip.GetAttribute("class"), Does.Contain("sky"));
-        });
+        }
     }
 
     [Test]
@@ -143,23 +143,23 @@ public sealed class AgentModeTests
         var ctx = Setup();
         using var cut = ctx.Render<AgentModeBadge>(p => p.Add(c => c.Mode, "build"));
         var chip = cut.Find("[role=status]");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chip.TextContent, Does.Contain("chat.mode_build"));
             Assert.That(chip.GetAttribute("class"), Does.Not.Contain("violet"));
-        });
+        }
     }
 
     [Test]
     public void Normalize_Desconhecido_ViraBuild()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AgentModeVisuals.Normalize("chat"), Is.EqualTo("chat"));
             Assert.That(AgentModeVisuals.Normalize("plan"), Is.EqualTo("plan"));
             Assert.That(AgentModeVisuals.Normalize("build"), Is.EqualTo("build"));
             Assert.That(AgentModeVisuals.Normalize("yolo"), Is.EqualTo("build"));
             Assert.That(AgentModeVisuals.Normalize(null), Is.EqualTo("build"));
-        });
+        }
     }
 }

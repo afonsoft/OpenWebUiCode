@@ -16,35 +16,35 @@ public class ApplyPatchTests
     [Test]
     public void Parse_SemBeginPatch_Erro()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ApplyPatch.Parse("qualquer coisa", out var err), Is.Null);
             Assert.That(err, Does.Contain("Begin Patch"));
             Assert.That(ApplyPatch.Parse("", out var err2), Is.Null);
             Assert.That(err2, Does.Contain("Begin Patch"));
-        });
+        }
     }
 
     [Test]
     public void Parse_SemEndPatch_Erro()
     {
         var ops = ApplyPatch.Parse("*** Begin Patch\n*** Add File: a.txt\n+x", out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Is.Null);
             Assert.That(err, Does.Contain("End Patch"));
-        });
+        }
     }
 
     [Test]
     public void Parse_VazioSemOps_Erro()
     {
         var ops = ApplyPatch.Parse("*** Begin Patch\n*** End Patch\n", out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Is.Null);
             Assert.That(err, Does.Contain("vazio"));
-        });
+        }
     }
 
     [Test]
@@ -53,14 +53,14 @@ public class ApplyPatchTests
         var ops = ApplyPatch.Parse(
             "*** Begin Patch\n*** Add File: dir/novo.cs\n+linha1\n+linha2\n*** End Patch",
             out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Empty);
             Assert.That(ops, Has.Count.EqualTo(1));
             Assert.That(ops![0].Kind, Is.EqualTo("add"));
             Assert.That(ops[0].Path, Is.EqualTo("dir/novo.cs"));
             Assert.That(ops[0].AddLines, Is.EqualTo(new[] { "linha1", "linha2" }));
-        });
+        }
     }
 
     [Test]
@@ -68,11 +68,11 @@ public class ApplyPatchTests
     {
         var ops = ApplyPatch.Parse(
             "*** Begin Patch\n*** Add File: a.txt\nsem-mais\n*** End Patch", out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Is.Null);
             Assert.That(err, Does.Contain("'+'"));
-        });
+        }
     }
 
     [Test]
@@ -80,12 +80,12 @@ public class ApplyPatchTests
     {
         var ops = ApplyPatch.Parse(
             "*** Begin Patch\n*** Delete File: velho.txt\n*** End Patch", out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Has.Count.EqualTo(1));
             Assert.That(ops![0].Kind, Is.EqualTo("delete"));
             Assert.That(ops[0].Path, Is.EqualTo("velho.txt"));
-        });
+        }
     }
 
     [Test]
@@ -95,7 +95,7 @@ public class ApplyPatchTests
             "*** Begin Patch\n*** Update File: f.cs\n" +
             " ctx1\n-velho\n+novo\n@@\n ctx2\n-outro\n+outro2\n*** End Patch",
             out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Empty);
             Assert.That(ops, Has.Count.EqualTo(1));
@@ -105,7 +105,7 @@ public class ApplyPatchTests
             Assert.That(ops[0].Hunks![0].Replacement, Is.EqualTo(new[] { "ctx1", "novo" }));
             Assert.That(ops[0].Hunks![1].Expected, Is.EqualTo(new[] { "ctx2", "outro" }));
             Assert.That(ops[0].Hunks![1].Replacement, Is.EqualTo(new[] { "ctx2", "outro2" }));
-        });
+        }
     }
 
     [Test]
@@ -114,11 +114,11 @@ public class ApplyPatchTests
         var ops = ApplyPatch.Parse(
             "*** Begin Patch\n*** Update File: a.cs\n*** Move to: b.cs\n*** End Patch",
             out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Empty);
             Assert.That(ops![0].MoveTo, Is.EqualTo("b.cs"));
-        });
+        }
     }
 
     [Test]
@@ -126,11 +126,11 @@ public class ApplyPatchTests
     {
         var ops = ApplyPatch.Parse(
             "*** Begin Patch\n*** Update File: a.cs\n*** End Patch", out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Is.Null);
             Assert.That(err, Does.Contain("nenhum hunk"));
-        });
+        }
     }
 
     [Test]
@@ -138,11 +138,11 @@ public class ApplyPatchTests
     {
         var ops = ApplyPatch.Parse(
             "*** Begin Patch\n*** Update File: a.cs\n?estranho\n*** End Patch", out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Is.Null);
             Assert.That(err, Does.Contain("linha inválida"));
-        });
+        }
     }
 
     [Test]
@@ -150,11 +150,11 @@ public class ApplyPatchTests
     {
         var ops = ApplyPatch.Parse(
             "*** Begin Patch\n*** Wat: x\n*** End Patch", out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Is.Null);
             Assert.That(err, Does.Contain("inesperada"));
-        });
+        }
     }
 
     [Test]
@@ -164,13 +164,13 @@ public class ApplyPatchTests
             "*** Begin Patch\n*** Add File: a\n+x\n*** End of File\n" +
             "*** Delete File: b\n*** Update File: c\n y\n-q\n+z\n*** End Patch",
             out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ops, Has.Count.EqualTo(3));
             Assert.That(ops![0].Kind, Is.EqualTo("add"));
             Assert.That(ops[1].Kind, Is.EqualTo("delete"));
             Assert.That(ops[2].Kind, Is.EqualTo("update"));
-        });
+        }
     }
 
     // ---------- ApplyHunks ----------
@@ -180,11 +180,11 @@ public class ApplyPatchTests
     {
         var hunk = new PatchHunk(["b", "c"], ["b", "C", "c2"]);
         var result = ApplyPatch.ApplyHunks("a\nb\nc\nd\n", [hunk], out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Empty);
             Assert.That(result, Is.EqualTo("a\nb\nC\nc2\nd\n"));
-        });
+        }
     }
 
     [Test]
@@ -193,11 +193,11 @@ public class ApplyPatchTests
         // Arquivo tem espaços finais; o hunk veio sem — casa por trim-end.
         var hunk = new PatchHunk(["b"], ["B"]);
         var result = ApplyPatch.ApplyHunks("a\nb   \nc\n", [hunk], out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo("a\nB\nc\n"));
             Assert.That(err, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -214,12 +214,12 @@ public class ApplyPatchTests
     {
         var hunk = new PatchHunk(["inexistente"], ["x"]);
         var result = ApplyPatch.ApplyHunks("a\nb\n", [hunk], out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(err, Does.Contain("não encontrado"));
             Assert.That(err, Does.Contain("0 ocorrências"));
-        });
+        }
     }
 
     [Test]
@@ -227,11 +227,11 @@ public class ApplyPatchTests
     {
         var hunk = new PatchHunk(["b"], ["B"]);
         var result = ApplyPatch.ApplyHunks("a\nb\nc\nb\n", [hunk], out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(err, Does.Contain("ambíguo"));
-        });
+        }
     }
 
     [Test]
@@ -239,11 +239,11 @@ public class ApplyPatchTests
     {
         var hunk = new PatchHunk([], ["nova-linha"]);
         var result = ApplyPatch.ApplyHunks("a\nb\n", [hunk], out var err);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Empty);
             Assert.That(result, Is.EqualTo("a\nb\nnova-linha\n"));
-        });
+        }
     }
 
     [Test]

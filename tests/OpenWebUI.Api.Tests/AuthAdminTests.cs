@@ -116,11 +116,11 @@ public class AuthAdminTests
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var me = await _client.GetFromJsonAsync<UserResponse>("/api/v1/auths/");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(me!.Name, Is.EqualTo("Novo Nome"));
             Assert.That(me.ProfileImageUrl, Is.EqualTo("https://img.local/avatar.png"));
-        });
+        }
     }
 
     [Test]
@@ -163,11 +163,11 @@ public class AuthAdminTests
             new AddUserRequest("Criado", "criado@authadmin.local", "senha123", "user"));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var user = (await created.Content.ReadFromJsonAsync<UserResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(user.Role, Is.EqualTo("user"));
             Assert.That(user.Email, Is.EqualTo("criado@authadmin.local"));
-        });
+        }
 
         _client.DefaultRequestHeaders.Authorization = null;
         var signin = await _client.PostAsJsonAsync("/api/v1/auths/signin",

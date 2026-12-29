@@ -143,12 +143,12 @@ public sealed class RunResultOutputAccountingTests
             Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
             Assert.That(meta.TryGetProperty("originalOutputChars", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -161,12 +161,12 @@ public sealed class RunResultOutputAccountingTests
             Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(6001));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -179,7 +179,7 @@ public sealed class RunResultOutputAccountingTests
             Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("validation_status").GetString(), Is.EqualTo("valid"));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
@@ -188,7 +188,7 @@ public sealed class RunResultOutputAccountingTests
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("structured_output")
                 .GetProperty("summary").GetString()!.Length, Is.EqualTo(6000));
-        });
+        }
     }
 
     [Test]
@@ -200,13 +200,13 @@ public sealed class RunResultOutputAccountingTests
             Args($$"""{"run_id":"{{run.Id}}"}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("validation_status").GetString(), Is.EqualTo("invalid"));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(6001));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -223,12 +223,12 @@ public sealed class RunResultOutputAccountingTests
         var failedResult = await NewTool().ExecuteAsync(
             Args($$"""{"run_id":"{{failed.Id}}"}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             AssertNoPositiveTruncation(Metadata(strictResult));
             AssertNoPositiveTruncation(Metadata(runningResult));
             AssertNoPositiveTruncation(Metadata(failedResult));
-        });
+        }
     }
 
     private static void AssertNoPositiveTruncation(JsonElement meta)

@@ -51,12 +51,12 @@ public class LocalTerminalSpawnerTests
         using var spawner = NewSpawner(SpawnCommand);
 
         var resolved = await spawner.EnsureStartedAsync(LocalServer("local-py"));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resolved.Url, Does.StartWith("http://127.0.0.1:"));
             Assert.That(resolved.AuthType, Is.EqualTo("token"));
             Assert.That(resolved.Key, Is.Not.Empty, "token gerado para o processo local");
-        });
+        }
 
         // O processo spawnado responde qualquer HTTP (404 do http.server prova que subiu).
         using var http = new HttpClient();

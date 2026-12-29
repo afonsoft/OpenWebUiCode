@@ -55,7 +55,7 @@ public class ScmLoopBuiltinToolTests
         var wrapper = new DeliveryScmBuiltinTool(Tool());
         IBuiltinExplicitApprovalTool explicitApproval = wrapper;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(explicitApproval.AllowsDurablePreauthorization, Is.False,
                 "push/open_pr exigem consentimento fresco mesmo com regra allow.");
@@ -67,17 +67,17 @@ public class ScmLoopBuiltinToolTests
                 Args("""{"action":"commit","message":"x"}""")), Is.False);
             Assert.That(explicitApproval.RequiresExplicitApproval(
                 Args("""{"action":"status"}""")), Is.False);
-        });
+        }
 
         var pushSummary = await explicitApproval.DescribeExplicitApprovalAsync(
             Args("""{"action":"push"}"""), Ctx(Path.GetTempPath()), default);
         var statusSummary = await explicitApproval.DescribeExplicitApprovalAsync(
             Args("""{"action":"status"}"""), Ctx(Path.GetTempPath()), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pushSummary, Does.Contain("delivery_scm push"));
             Assert.That(statusSummary, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -90,7 +90,7 @@ public class ScmLoopBuiltinToolTests
         var numeric = await wrapper.ExecuteAsync(
             Args("""{"action":7}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(missing.Refused, Is.True);
             Assert.That(missing.ErrorCode, Is.EqualTo("delivery_action_denied"));
@@ -98,7 +98,7 @@ public class ScmLoopBuiltinToolTests
             Assert.That(numeric.Refused, Is.True);
             Assert.That(numeric.ErrorCode, Is.EqualTo("delivery_action_denied"));
             Assert.That(numeric.Text, Does.Contain("não está disponível"));
-        });
+        }
     }
 
     [Test]
@@ -110,12 +110,12 @@ public class ScmLoopBuiltinToolTests
         var result = await wrapper.ExecuteAsync(
             Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(Meta(result).GetProperty("success").GetBoolean(), Is.True);
             Assert.That(Meta(result).GetProperty("branch").GetString(), Is.EqualTo("main"));
-        });
+        }
     }
 
     [Test]
@@ -130,13 +130,13 @@ public class ScmLoopBuiltinToolTests
             Args("""{"action":"merge_pr","number":7,"confirm":true}"""),
             Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.ErrorCode, Is.EqualTo("delivery_action_denied"));
             Assert.That(result.Text, Does.Contain("não está disponível"));
             Assert.That(wrapper.ParametersJson, Does.Not.Contain("merge_pr"));
-        });
+        }
     }
 
     [Test]
@@ -147,11 +147,11 @@ public class ScmLoopBuiltinToolTests
         var prepare = await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"minha tarefa"}"""), Ctx(dir), default);
         Assert.That(prepare.Refused, Is.False, prepare.Text);
         var branch = Meta(prepare).GetProperty("branch").GetString()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(branch, Does.StartWith("feature/agent-"));
             Assert.That(CurrentBranch(dir), Is.EqualTo(branch));
-        });
+        }
 
         var again = await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"outra"}"""), Ctx(dir), default);
         Assert.That(Meta(again).GetProperty("branch").GetString(), Is.EqualTo(branch));
@@ -160,11 +160,11 @@ public class ScmLoopBuiltinToolTests
         WriteHook(dir, "#!/bin/sh\necho ran > hook-ran\nexit 0\n");
         var commit = await tool.ExecuteAsync(Args("""{"action":"commit","message":"feat: teste scm"}"""), Ctx(dir), default);
         Assert.That(commit.Refused, Is.False, commit.Text);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(Path.Join(dir, "hook-ran")), Is.True, "pre-commit hook executou");
             Assert.That(Meta(commit).GetProperty("sha").GetString(), Has.Length.EqualTo(40));
-        });
+        }
 
         var bare = Path.Join(_root, "remote.git");
         Git(_root, "init", "--bare", bare);
@@ -205,13 +205,13 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "remote", "add", "origin", bare);
         var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), context, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(push.Refused, Is.True, push.Text);
             Assert.That(push.Text, Does.Contain("origin"));
             Assert.That(push.Text, Does.Contain("canônico"));
             Assert.That(Git(_root, "--git-dir", bare, "branch", "--list"), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -226,11 +226,11 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "add", "README.md");
         Git(dir, "commit", "-m", "init");
         var result = await Tool().ExecuteAsync(Args("""{"action":"prepare_branch","slug":"run"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(CurrentBranch(dir), Does.StartWith("feature/agent-"));
-        });
+        }
     }
 
     [Test]
@@ -243,11 +243,11 @@ public class ScmLoopBuiltinToolTests
         WriteHook(dir, "#!/bin/sh\nexit 1\n");
         var before = Git(dir, "rev-parse", "HEAD");
         var commit = await tool.ExecuteAsync(Args("""{"action":"commit","message":"feat: deve falhar"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(commit.Refused, Is.True);
             Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]
@@ -259,13 +259,13 @@ public class ScmLoopBuiltinToolTests
         File.WriteAllText(Path.Join(dir, ".env"), "TOKEN=secret");
         var before = Git(dir, "rev-parse", "HEAD");
         var result = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("credenciais"));
             Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
             Assert.That(Git(dir, "status", "--porcelain"), Does.Contain("?? .env"));
-        });
+        }
     }
 
     [Test]
@@ -276,12 +276,12 @@ public class ScmLoopBuiltinToolTests
         var tool = Tool();
         var commit = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
         var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(commit.Refused, Is.True);
             Assert.That(push.Refused, Is.True);
             Assert.That(commit.Text + push.Text, Does.Contain("protegida"));
-        });
+        }
     }
 
     [Test]
@@ -291,22 +291,22 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "remote", "add", "origin", "https://tokenuser:secret123@github.com/acme/repo.git");
         var status = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
         var json = JsonSerializer.Serialize(status.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Refused, Is.False, status.Text);
             Assert.That(json, Does.Contain("acme/repo"));
             Assert.That(json, Does.Not.Contain("tokenuser"));
             Assert.That(json, Does.Not.Contain("secret123"));
-        });
+        }
 
         Git(dir, "remote", "set-url", "origin", "ssh://tokenuser:secret123@github.com/acme/repo.git");
         var sshStatus = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
         var sshJson = JsonSerializer.Serialize(sshStatus.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sshJson, Does.Not.Contain("tokenuser"));
             Assert.That(sshJson, Does.Not.Contain("secret123"));
-        });
+        }
     }
 
     [Test]
@@ -326,14 +326,14 @@ public class ScmLoopBuiltinToolTests
 
         var created = await apiTool.ExecuteAsync(Args("""{"action":"open_pr","title":"T","body":"B"}"""), Ctx(dir), default);
         var reused = await apiTool.ExecuteAsync(Args("""{"action":"open_pr","title":"T"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(created.Refused, Is.False, created.Text);
             Assert.That(Meta(created).GetProperty("prNumber").GetInt32(), Is.EqualTo(7));
             Assert.That(Meta(reused).GetProperty("data").GetProperty("createdReused").GetBoolean(), Is.True);
             Assert.That(http.Requests.Count(r => r.Method == "POST"), Is.EqualTo(1));
             Assert.That(http.Requests.Single(r => r.Method == "POST").Body, Does.Contain("\"head\":\"" + branch + "\""));
-        });
+        }
     }
 
     [Test]
@@ -349,12 +349,12 @@ public class ScmLoopBuiltinToolTests
         http.Enqueue(HttpStatusCode.OK, "[]");
         http.Enqueue(HttpStatusCode.Created, PrJson(branch));
         var result = await Tool(http).ExecuteAsync(Args("""{"action":"open_pr","title":"T"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(http.Requests[0].Url, Does.Contain("base=master"));
             Assert.That(http.Requests.Single(r => r.Method == "POST").Body, Does.Contain("\"base\":\"master\""));
-        });
+        }
     }
 
     [Test]
@@ -368,12 +368,12 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "remote", "add", "origin", "https://tokenuser:secret123@github.invalid/acme/repo.git");
         var result = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), CancellationToken.None);
         var json = JsonSerializer.Serialize(result.Result) + result.Text;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(json, Does.Not.Contain("tokenuser"));
             Assert.That(json, Does.Not.Contain("secret123"));
-        });
+        }
     }
 
     [Test]
@@ -391,12 +391,12 @@ public class ScmLoopBuiltinToolTests
         http.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"success"}]}""");
         http.Enqueue(HttpStatusCode.OK, """{"check_runs":[{"status":"completed","conclusion":"success"}]}""");
         var result = await Tool(http).ExecuteAsync(Args("""{"action":"checks","waitSeconds":5}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(Meta(result).GetProperty("ciState").GetString(), Is.EqualTo("success"));
             Assert.That(Meta(result).GetProperty("data").GetProperty("waited").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -422,13 +422,13 @@ public class ScmLoopBuiltinToolTests
         http.Enqueue(HttpStatusCode.NoContent, "");
         var merged = await Tool(http).ExecuteAsync(
             Args("""{"action":"merge_pr","number":7,"confirm":true,"method":"squash","deleteBranch":true}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(merged.Refused, Is.False, merged.Text);
             Assert.That(Meta(merged).GetProperty("sha").GetString(), Is.EqualTo("abc123"));
             Assert.That(http.Requests.Any(r => r.Method == "PUT" && r.Body.Contains("squash") && r.Body.Contains("\"sha\":\"abc\"")), Is.True);
             Assert.That(http.Requests.Any(r => r.Method == "DELETE" && r.Url.Contains("refs/heads/" + branch)), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -449,12 +449,12 @@ public class ScmLoopBuiltinToolTests
         http.Enqueue(HttpStatusCode.OK, """{"merged":true,"sha":"abc123","message":"Merged"}""");
         var result = await Tool(http).ExecuteAsync(
             Args("""{"action":"merge_pr","confirm":true}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(http.Requests.Count(r => r.Method == "GET" && r.Url.Contains("/pulls/7")), Is.EqualTo(1));
             Assert.That(http.Requests.Any(r => r.Method == "PUT"), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -474,11 +474,11 @@ public class ScmLoopBuiltinToolTests
         var tool = Tool();
         await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
         var result = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","files":["../outside.txt"]}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("fora do workspace"));
-        });
+        }
     }
 
     [Test]
@@ -492,11 +492,11 @@ public class ScmLoopBuiltinToolTests
         var tool = Tool();
         await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
         var result = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","files":["link-outside.txt"]}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("fora do workspace"));
-        });
+        }
     }
 
     [Test]
@@ -508,11 +508,11 @@ public class ScmLoopBuiltinToolTests
         var commit = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
         Assert.That(commit.Refused, Is.True);
         var prepare = await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"detached"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(prepare.Refused, Is.False, prepare.Text);
             Assert.That(CurrentBranch(dir), Does.StartWith("feature/agent-"));
-        });
+        }
     }
 
     [Test]
@@ -526,12 +526,12 @@ public class ScmLoopBuiltinToolTests
         WriteHook(dir, "#!/bin/sh\necho " + token + "\nexit 1\n");
         var result = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x"}"""), Ctx(dir), default);
         var json = JsonSerializer.Serialize(result.Result) + result.Text;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(json, Does.Not.Contain(token));
             Assert.That(json, Does.Contain("[REDACTED_SECRET]"));
-        });
+        }
     }
 
     [Test]
@@ -546,12 +546,12 @@ public class ScmLoopBuiltinToolTests
         http.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"pending"}]}""");
         http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
         var result = await Tool(http).ExecuteAsync(Args("""{"action":"checks","waitSeconds":0}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(Meta(result).GetProperty("ciState").GetString(), Is.EqualTo("pending"));
             Assert.That(Meta(result).GetProperty("data").GetProperty("timeout").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -569,12 +569,12 @@ public class ScmLoopBuiltinToolTests
             http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
         }
         var result = await Tool(http).ExecuteAsync(Args("""{"action":"checks","waitSeconds":1}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(Meta(result).GetProperty("ciState").GetString(), Is.EqualTo("pending"));
             Assert.That(Meta(result).GetProperty("data").GetProperty("timeout").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -588,23 +588,23 @@ public class ScmLoopBuiltinToolTests
 
         var noConfirmHttp = new StubHttpHandler();
         var noConfirm = await Tool(noConfirmHttp).ExecuteAsync(Args("""{"action":"merge_pr","number":7}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(noConfirm.Refused, Is.True);
             Assert.That(noConfirmHttp.Requests, Is.Empty);
-        });
+        }
 
         var http = new StubHttpHandler();
         http.Enqueue(HttpStatusCode.OK, pr);
         http.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"failure"}]}""");
         http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
         var failing = await Tool(http).ExecuteAsync(Args("""{"action":"merge_pr","number":7,"confirm":true}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(failing.Refused, Is.True);
             Assert.That(failing.Text, Does.Contain("checks"));
             Assert.That(http.Requests.Any(r => r.Method == "PUT"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -614,12 +614,12 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
         var http = new StubHttpHandler();
         var result = await Tool(http).ExecuteAsync(Args("""{"action":"open_pr","title":"T"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("protegida"));
             Assert.That(http.Requests, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -636,12 +636,12 @@ public class ScmLoopBuiltinToolTests
         http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
         http.Enqueue(HttpStatusCode.MethodNotAllowed, """{"merged":true,"sha":"bad","message":"Method Not Allowed"}""");
         var result = await Tool(http).ExecuteAsync(Args("""{"action":"merge_pr","number":7,"confirm":true,"deleteBranch":true}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(Meta(result).GetProperty("success").GetBoolean(), Is.False);
             Assert.That(http.Requests.Any(r => r.Method == "DELETE"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -649,20 +649,20 @@ public class ScmLoopBuiltinToolTests
     {
         var dir = await NewRepoAsync();
         var status = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), Ctx(dir), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Refused, Is.False, status.Text);
             Assert.That(Meta(status).GetProperty("data").GetProperty("defaultBranch").GetString(), Is.EqualTo("main"));
-        });
+        }
 
         var outside = Path.Join(_root, "not-repo");
         Directory.CreateDirectory(outside);
         var notRepo = await Tool().ExecuteAsync(Args("""{"action":"status"}"""), new BuiltinToolContext("u2", null, null, outside, Path.Join(outside, "uploads")), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(notRepo.Refused, Is.True);
             Assert.That(Meta(notRepo).GetProperty("data").GetProperty("isRepo").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -675,13 +675,13 @@ public class ScmLoopBuiltinToolTests
         var result = await new ScmLoopBuiltinTool(_repos,
             new GitHubService(new StubHttpFactory(http), _config), _config)
             .ExecuteAsync(Args("""{"action":"open_pr","title":"T"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(Meta(result).GetProperty("success").GetBoolean(), Is.False);
             Assert.That(result.Text, Does.Contain("token"));
             Assert.That(http.Requests, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -699,11 +699,11 @@ public class ScmLoopBuiltinToolTests
             var http = new StubHttpHandler();
             http.Enqueue(HttpStatusCode.OK, body);
             var result = await Tool(http).ExecuteAsync(Args("""{"action":"merge_pr","number":7,"confirm":true}"""), Ctx(dir), default);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Refused, Is.True);
                 Assert.That(http.Requests.Any(r => r.Method == "PUT"), Is.False);
-            });
+            }
         }
 
         var pendingHttp = new StubHttpHandler();
@@ -711,11 +711,11 @@ public class ScmLoopBuiltinToolTests
         pendingHttp.Enqueue(HttpStatusCode.OK, """{"statuses":[{"state":"pending"}]}""");
         pendingHttp.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
         var pending = await Tool(pendingHttp).ExecuteAsync(Args("""{"action":"merge_pr","number":7,"confirm":true}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pending.Refused, Is.True);
             Assert.That(pendingHttp.Requests.Any(r => r.Method == "PUT"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -732,11 +732,11 @@ public class ScmLoopBuiltinToolTests
         http.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
         http.Enqueue(HttpStatusCode.OK, """{"merged":true,"sha":"abc123","message":"Merged"}""");
         var protectedResult = await Tool(http).ExecuteAsync(Args("""{"action":"merge_pr","number":7,"confirm":true,"deleteBranch":true}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(protectedResult.Refused, Is.True);
             Assert.That(http.Requests.Any(r => r.Method == "PUT"), Is.False, "recusa antes de mutar quando deleteBranch é protegida");
-        });
+        }
 
         var forkPr = PrJson(CurrentBranch(dir)).Replace("\"full_name\":\"acme/repo\"", "\"full_name\":\"other/fork\"");
         var forkHttp = new StubHttpHandler();
@@ -745,12 +745,12 @@ public class ScmLoopBuiltinToolTests
         forkHttp.Enqueue(HttpStatusCode.OK, """{"check_runs":[]}""");
         forkHttp.Enqueue(HttpStatusCode.OK, """{"merged":true,"sha":"abc123","message":"Merged"}""");
         var forkResult = await Tool(forkHttp).ExecuteAsync(Args("""{"action":"merge_pr","number":7,"confirm":true,"deleteBranch":true}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(forkResult.Refused, Is.False, forkResult.Text);
             Assert.That(Meta(forkResult).GetProperty("data").GetProperty("deleted").GetBoolean(), Is.False);
             Assert.That(forkHttp.Requests.Any(r => r.Method == "DELETE"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -763,13 +763,13 @@ public class ScmLoopBuiltinToolTests
         var before = Git(dir, "rev-parse", "HEAD");
         var empty = await tool.ExecuteAsync(Args("""{"action":"commit","message":"  "}"""), Ctx(dir), default);
         var wrongType = await tool.ExecuteAsync(Args("""{"action":"commit","message":"x","all":"yes"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(empty.Refused, Is.True);
             Assert.That(wrongType.Refused, Is.True);
             Assert.That(wrongType.Text, Does.Contain("booleano"));
             Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]
@@ -783,12 +783,12 @@ public class ScmLoopBuiltinToolTests
 
         var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(Meta(result).GetProperty("data").GetProperty("alreadyUpToDate").GetBoolean(), Is.True);
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]
@@ -803,14 +803,14 @@ public class ScmLoopBuiltinToolTests
 
         var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(Meta(result).GetProperty("data").GetProperty("alreadyUpToDate").GetBoolean(), Is.False);
             Assert.That(Meta(result).GetProperty("data").GetProperty("afterSha").GetString(), Is.Not.EqualTo(before));
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.Not.EqualTo(before));
             Assert.That(File.ReadAllText(Path.Join(dir, "remote.txt")), Is.EqualTo("remote change\n"));
-        });
+        }
     }
 
     [Test]
@@ -827,12 +827,12 @@ public class ScmLoopBuiltinToolTests
         File.WriteAllText(Path.Join(dir, "dirty.txt"), "dirty");
         var before = Git(dir, "rev-parse", "HEAD").Trim();
         var dirty = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(dirty.Refused, Is.True);
             Assert.That(dirty.Text, Does.Contain("dirty").Or.Contain("suja"));
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]
@@ -850,13 +850,13 @@ public class ScmLoopBuiltinToolTests
 
         var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"ff-only"}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("ff-only").Or.Contain("diverg"));
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
             Assert.That(Git(dir, "status", "--porcelain"), Does.Not.Contain("UU"));
-        });
+        }
     }
 
     [Test]
@@ -876,20 +876,20 @@ public class ScmLoopBuiltinToolTests
         AdvanceRemoteMain(bare, "unused", "conflict.txt", "remote\n");
 
         var sync = await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"rebase"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sync.Refused, Is.True);
             Assert.That(JsonSerializer.Serialize(sync.Result), Does.Contain("conflicted"));
-        });
+        }
 
         var status = await tool.ExecuteAsync(Args("""{"action":"conflict_status"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Refused, Is.False, status.Text);
             Assert.That(Meta(status).GetProperty("data").GetProperty("inProgress").GetBoolean(), Is.True);
             Assert.That(Meta(status).GetProperty("data").GetProperty("operation").GetString(), Is.EqualTo("rebase"));
             Assert.That(Meta(status).GetProperty("data").GetProperty("files")[0].GetProperty("path").GetString(), Is.EqualTo("conflict.txt"));
-        });
+        }
 
         var earlyFinish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
         Assert.That(earlyFinish.Refused, Is.True);
@@ -901,12 +901,12 @@ public class ScmLoopBuiltinToolTests
         File.WriteAllText(Path.Join(dir, "conflict.txt"), "resolved\n");
         Git(dir, "add", "conflict.txt");
         var finish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(finish.Refused, Is.False, finish.Text);
             Assert.That(File.ReadAllText(Path.Join(dir, "conflict.txt")), Is.EqualTo("resolved\n"));
             Assert.That(Git(dir, "status", "--porcelain"), Does.Not.Contain("UU"));
-        });
+        }
 
         var sync2 = await tool.ExecuteAsync(Args("""{"action":"sync_branch","mode":"rebase"}"""), Ctx(dir), default);
         Assert.That(sync2.Refused, Is.False, sync2.Text);
@@ -933,12 +933,12 @@ public class ScmLoopBuiltinToolTests
 
         var aborted = await tool.ExecuteAsync(Args("""{"action":"abort_sync","confirm":true}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(aborted.Refused, Is.False, aborted.Text);
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
             Assert.That(File.ReadAllText(Path.Join(dir, "conflict.txt")), Is.EqualTo("local\n"));
-        });
+        }
     }
 
     [Test]
@@ -962,22 +962,22 @@ public class ScmLoopBuiltinToolTests
         Assert.That(process.ExitCode, Is.Not.Zero);
 
         var status = await tool.ExecuteAsync(Args("""{"action":"conflict_status"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Refused, Is.False, status.Text);
             Assert.That(Meta(status).GetProperty("data").GetProperty("operation").GetString(), Is.EqualTo("merge"));
             Assert.That(Meta(status).GetProperty("data").GetProperty("files")[0].GetProperty("path").GetString(), Is.EqualTo("conflict.txt"));
-        });
+        }
 
         File.WriteAllText(Path.Join(dir, "conflict.txt"), "resolved\n");
         Git(dir, "add", "conflict.txt");
         var finish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(finish.Refused, Is.False, finish.Text);
             Assert.That(Git(dir, "status", "--porcelain"), Does.Not.Contain("UU"));
             Assert.That(Git(dir, "rev-list", "--parents", "-n", "1", "HEAD").Trim().Split(' '), Has.Length.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -989,13 +989,13 @@ public class ScmLoopBuiltinToolTests
         var finish = await tool.ExecuteAsync(Args("""{"action":"finish_sync"}"""), Ctx(dir), default);
         var abort = await tool.ExecuteAsync(Args("""{"action":"abort_sync","confirm":true}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(finish.Refused, Is.True);
             Assert.That(finish.Text, Does.Contain("branch protegida"));
             Assert.That(abort.Refused, Is.True);
             Assert.That(abort.Text, Does.Contain("branch protegida"));
-        });
+        }
     }
 
     [Test]
@@ -1011,13 +1011,13 @@ public class ScmLoopBuiltinToolTests
         var result = await Tool().ExecuteAsync(Args("""{"action":"split_plan","groups":[{"name":"backend","files":["src/a.cs"]}]}"""), Ctx(dir), default);
 
         var data = Meta(result).GetProperty("data");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(data.GetProperty("groups")[0].GetProperty("name").GetString(), Is.EqualTo("backend"));
             Assert.That(data.GetProperty("unmatched")[0].GetString(), Is.EqualTo("tests/b.cs"));
             Assert.That(Git(dir, "status", "--porcelain", "--untracked-files=all"), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]
@@ -1029,11 +1029,11 @@ public class ScmLoopBuiltinToolTests
 
         var result = await Tool().ExecuteAsync(Args("""{"action":"split_plan","groups":[{"name":"one","files":["src/a.cs"]},{"name":"two","files":["src/a.cs"]}]}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("arquivo duplicado"));
-        });
+        }
     }
 
     [Test]
@@ -1050,7 +1050,7 @@ public class ScmLoopBuiltinToolTests
         var result = await Tool().ExecuteAsync(Args("""{"action":"split_plan"}"""), Ctx(dir), default);
 
         var data = Meta(result).GetProperty("data");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False, result.Text);
             Assert.That(data.GetProperty("dryRun").GetBoolean(), Is.True);
@@ -1058,7 +1058,7 @@ public class ScmLoopBuiltinToolTests
             Assert.That(JsonSerializer.Serialize(data), Does.Contain("src"));
             Assert.That(JsonSerializer.Serialize(data), Does.Contain("tests"));
             Assert.That(Git(dir, "status", "--porcelain", "--untracked-files=all"), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]
@@ -1072,12 +1072,12 @@ public class ScmLoopBuiltinToolTests
         var result = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
         var json = JsonSerializer.Serialize(result.Result) + result.Text;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(json, Does.Not.Contain("tokenuser"));
             Assert.That(json, Does.Not.Contain("secret123"));
-        });
+        }
     }
 
     [Test]
@@ -1089,13 +1089,13 @@ public class ScmLoopBuiltinToolTests
         await _config.SetAsync("Scm:AutoMerge", true, default);
         var method = await tool.ExecuteAsync(Args("""{"action":"merge_pr","confirm":true,"method":"bad"}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(unknown.Refused, Is.True);
             Assert.That(unknown.Text, Does.Contain("desconhecida"));
             Assert.That(method.Refused, Is.True);
             Assert.That(method.Text, Does.Contain("method inválido"));
-        });
+        }
     }
 
     [Test]
@@ -1118,14 +1118,14 @@ public class ScmLoopBuiltinToolTests
         var nothingStaged = await tool.ExecuteAsync(
             Args("""{"action":"commit","message":"x","all":false}"""), Ctx(dir), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tooLong.Text, Does.Contain("240"));
             Assert.That(explicitSecret.Text, Does.Contain("credenciais").Or.Contain("secret"));
             Assert.That(missingFile.Refused, Is.True);
             Assert.That(stagedSecret.Text, Does.Contain("staged"));
             Assert.That(nothingStaged.Refused, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -1147,7 +1147,7 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "checkout", "--detach", "HEAD");
         var detached = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalidMode.Text, Does.Contain("mode inválido"));
             Assert.That(invalidOntoDash.Text, Does.Contain("onto inválido"));
@@ -1157,7 +1157,7 @@ public class ScmLoopBuiltinToolTests
             Assert.That(abortSemSync.Text, Does.Contain("nenhuma operação"));
             Assert.That(detached.Text, Does.Contain("detached"));
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]
@@ -1185,11 +1185,11 @@ public class ScmLoopBuiltinToolTests
         }
         var nonString = await tool.ExecuteAsync(
             Args("""{"action":"split_plan","groups":[{"name":"x","files":[1]}]}"""), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(nonString.Text, Does.Contain("apenas strings"));
             Assert.That(Git(dir, "status", "--porcelain", "--untracked-files=all"), Is.EqualTo(before));
-        });
+        }
     }
 
     [Test]

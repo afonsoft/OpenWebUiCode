@@ -104,18 +104,18 @@ public class AutomationHookV2Tests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await db.AutomationHooks.AsNoTracking().SingleAsync(h => h.Id == hook.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored.Secret, Is.Null);
             Assert.That(stored.SecretRef, Is.Not.Null.And.Not.Empty);
-        });
+        }
         var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
         var entries = await secrets.GetUserSecretsAsync(auth.User.Id, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entries[stored.SecretRef!].Value, Is.EqualTo(plaintext));
             Assert.That(entries[stored.SecretRef!].Scopes, Is.EqualTo(ExpectedServerScope));
-        });
+        }
 
         var body = """{"ref":"main"}""";
         var accepted = await FireRawAsync(hook.Url, body,
@@ -147,11 +147,11 @@ public class AutomationHookV2Tests
 
         var entries = await secrets.GetUserSecretsAsync(auth.User.Id, CancellationToken.None);
         var hookExists = await db.AutomationHooks.AnyAsync(h => h.Id == hook.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entries.ContainsKey(stored.SecretRef!), Is.False);
             Assert.That(hookExists, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -175,11 +175,11 @@ public class AutomationHookV2Tests
         var depois = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
         var stored = string.Join('\n', depois!.Messages.Select(m => m.Content));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored, Does.Not.Contain(plaintext));
             Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
-        });
+        }
     }
 
     [Test]
@@ -203,13 +203,13 @@ public class AutomationHookV2Tests
         var depois = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
         var stored = string.Join('\n', depois!.Messages.Select(m => m.Content));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored, Does.Not.Contain(plaintext));
             Assert.That(stored, Does.Not.Contain("abc\\u0022def"));
             Assert.That(stored, Does.Not.Contain("abc\\\"def"));
             Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
-        });
+        }
     }
 
     [Test]
@@ -234,12 +234,12 @@ public class AutomationHookV2Tests
         var depois = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
         var stored = string.Join('\n', depois!.Messages.Select(m => m.Content));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored, Does.Not.Contain("abc\\u0022def"));
             Assert.That(stored, Does.Not.Contain("abc\\\"def"));
             Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
-        });
+        }
     }
 
     [Test]
@@ -263,11 +263,11 @@ public class AutomationHookV2Tests
         var depois = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
         var stored = string.Join('\n', depois!.Messages.Select(m => m.Content));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored, Does.Not.Contain(plaintext));
             Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
-        });
+        }
     }
 
     [Test]
@@ -308,13 +308,13 @@ public class AutomationHookV2Tests
             List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
         Assert.That(deliveries, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(deliveries!.Count(d => d.Status == "accepted"),
                 Is.EqualTo(1));
             Assert.That(deliveries.Count(d => d.Status == "rejected"),
                 Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -347,11 +347,11 @@ public class AutomationHookV2Tests
         Assert.That(push2.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
         var fired2 = (await push2.Content
             .ReadFromJsonAsync<AutomationHookFireResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fired2.Status, Is.EqualTo("duplicate"));
             Assert.That(fired2.RunId, Is.EqualTo(fired1.RunId));
-        });
+        }
 
         UseToken(auth.Token);
         var deliveries = await _client.GetFromJsonAsync<
@@ -488,12 +488,12 @@ public class AutomationHookV2Tests
         var list = await _client.GetFromJsonAsync<
             List<AutomationHookResponse>>("/api/v1/hooks");
         var found = list!.FirstOrDefault(h => h.Id == hook.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(found, Is.Not.Null);
             Assert.That(found!.Name, Is.EqualTo("list"));
             Assert.That(found.Url, Does.Contain(hook.Id));
-        });
+        }
     }
 
     [Test]
@@ -599,13 +599,13 @@ public class AutomationHookV2Tests
                 new { prompt = "p1" });
             var second = await _client.PostAsJsonAsync(hook.Url,
                 new { prompt = "p2" });
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(first.StatusCode,
                     Is.EqualTo(HttpStatusCode.Accepted));
                 Assert.That(second.StatusCode,
                     Is.EqualTo(HttpStatusCode.TooManyRequests));
-            });
+            }
         }
         finally
         {

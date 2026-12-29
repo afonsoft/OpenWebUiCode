@@ -133,12 +133,12 @@ public class ContextCompactionHookTests
               {"hooks": [{"type": "command", "command": "echo ok"}]}]}}
             """);
         var hooks = HookConfigLoader.Load(_dir, home: _home);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks, Has.Count.EqualTo(1));
             Assert.That(hooks[0].Event, Is.EqualTo("SessionCompacting"));
             Assert.That(hooks[0].Type, Is.EqualTo("command"));
-        });
+        }
     }
 
     // additionalContext de command hook anexa ao prompt do summarizer;
@@ -158,13 +158,13 @@ public class ContextCompactionHookTests
         var ok = await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True);
             Assert.That(sum.Calls, Is.EqualTo(1));
             Assert.That(sum.LastContextAppend, Is.EqualTo("CTX-HOOK"));
             Assert.That(sum.LastPromptOverride, Is.Null);
-        });
+        }
     }
 
     // Command hook até emite updatedInput, mas a trilha da SPEC exige:
@@ -184,12 +184,12 @@ public class ContextCompactionHookTests
         var ok = await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True);
             Assert.That(sum.LastPromptOverride, Is.Null);
             Assert.That(sum.LastContextAppend, Is.EqualTo("CTX2"));
-        });
+        }
     }
 
     // Hook do tipo prompt: updatedInput da resposta do modelo substitui
@@ -224,12 +224,12 @@ public class ContextCompactionHookTests
         var ok = await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True);
             Assert.That(sum.LastPromptOverride, Is.EqualTo("PROMPT-CUSTOM"));
             Assert.That(sum.LastContextAppend, Is.EqualTo("CTX-P"));
-        });
+        }
     }
 
     // Hook que falha (exit≠0) não impede a compactação — o summarizer
@@ -249,13 +249,13 @@ public class ContextCompactionHookTests
         var ok = await svc.MaybeCompactAsync("c1", Msgs(8), "m",
             CancellationToken.None, "u1", force: true, workdir: _dir);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True);
             Assert.That(sum.Calls, Is.EqualTo(1));
             Assert.That(sum.LastPromptOverride, Is.Null);
             Assert.That(sum.LastContextAppend, Is.Null);
-        });
+        }
     }
 
     // O payload do evento carrega trigger/chatId/transcriptChars —
@@ -278,12 +278,12 @@ public class ContextCompactionHookTests
         var got = Path.Combine(_dir, "got.json");
         Assert.That(File.Exists(got), Is.True);
         var payload = File.ReadAllText(got);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload, Does.Contain("\"trigger\":\"manual\""));
             Assert.That(payload, Does.Contain("\"chatId\":\"c1\""));
             Assert.That(payload, Does.Contain("\"transcriptChars\":"));
-        });
+        }
     }
 
     private sealed class CaptureSummarizer : IContextSummarizer

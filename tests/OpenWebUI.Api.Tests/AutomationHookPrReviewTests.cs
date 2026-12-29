@@ -88,13 +88,13 @@ public class AutomationHookPrReviewTests
             .Where(h => h.Id == hook!.Id)
             .Select(h => h.EventsJson)
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hook?.Pipeline, Is.EqualTo("pr-review"));
             Assert.That(hook?.ModelId, Is.EqualTo("openai:gpt-test"));
             Assert.That(hook?.Labels, Is.EqualTo((string[])["ready-for-review"]));
             Assert.That(eventsJson, Does.Contain("pull_request"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001 REV-1b: securityReview=true persiste e volta no response.</summary>
@@ -127,11 +127,11 @@ public class AutomationHookPrReviewTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await ReadSecurityReviewAsync(db, hookId);
         var securityReview = response.RootElement.GetProperty("securityReview").GetBoolean();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(securityReview, Is.True);
             Assert.That(stored, Is.True);
-        });
+        }
     }
 
     /// <summary>Covers RF-001 REV-1b: securityReview omitido mantém default false compatível.</summary>
@@ -163,11 +163,11 @@ public class AutomationHookPrReviewTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await ReadSecurityReviewAsync(db, hookId);
         var securityReview = response.RootElement.GetProperty("securityReview").GetBoolean();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(securityReview, Is.False);
             Assert.That(stored, Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-001 REV-1b: securityReview=true fora de pr-review é rejeitado sem persistir.</summary>
@@ -224,11 +224,11 @@ public class AutomationHookPrReviewTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await ReadBoolColumnAsync(db, hookId, "InlineComments");
         var inlineComments = response.RootElement.GetProperty("inlineComments").GetBoolean();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(inlineComments, Is.True);
             Assert.That(stored, Is.True);
-        });
+        }
     }
 
     /// <summary>Covers RF-001 inline: opt-in fora de pr-review é rejeitado sem persistir.</summary>
@@ -277,11 +277,11 @@ public class AutomationHookPrReviewTests
         using var response = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var inlineMaxPerReview = response.RootElement.GetProperty("inlineMaxPerReview").GetInt32();
         var inlineMaxPerFile = response.RootElement.GetProperty("inlineMaxPerFile").GetInt32();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(inlineMaxPerReview, Is.EqualTo(20));
             Assert.That(inlineMaxPerFile, Is.EqualTo(3));
-        });
+        }
 
         foreach (var (reviewCap, fileCap) in new[] { (0, 1), (21, 1), (2, 0), (2, 4) })
         {
@@ -429,12 +429,12 @@ public class AutomationHookPrReviewTests
         UseToken(auth.Token);
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(deliveries!.Count(d => d.Status == "filtered"), Is.EqualTo(3));
             Assert.That(deliveries!.Count(d => d.Status == "rejected"), Is.EqualTo(3));
             Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.Zero);
-        });
+        }
     }
 
 
@@ -488,11 +488,11 @@ public class AutomationHookPrReviewTests
             await second.Content.ReadAsStringAsync());
         var firstBody = (await first.Content.ReadFromJsonAsync<AutomationHookFireResponse>())!;
         var secondBody = (await second.Content.ReadFromJsonAsync<AutomationHookFireResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(secondBody.RunId, Is.EqualTo(firstBody.RunId));
             Assert.That(secondBody.Status, Is.EqualTo("duplicate"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: pipeline pr-review exige header GitHub pull_request explícito.</summary>
@@ -513,12 +513,12 @@ public class AutomationHookPrReviewTests
         UseToken(auth.Token);
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(deliveries!.Single(d => d.DeliveryKey == "pr-sem-evento").Status,
                 Is.EqualTo("rejected"));
             Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.Zero);
-        });
+        }
     }
 
     /// <summary>Covers RF-002: label case-insensitive e metadata estruturada são auditadas.</summary>
@@ -543,13 +543,13 @@ public class AutomationHookPrReviewTests
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
         var accepted = deliveries!.Single(d => d.DeliveryKey == "pr-valid");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(accepted.Status, Is.EqualTo("accepted"));
             Assert.That(accepted.PayloadMetaJson, Does.Contain("\"action\":\"opened\""));
             Assert.That(accepted.PayloadMetaJson, Does.Contain("\"number\":7"));
             Assert.That(accepted.PayloadMetaJson, Does.Contain("\"headSha\":\"abcdef"));
-        });
+        }
     }
 
 
@@ -572,12 +572,12 @@ public class AutomationHookPrReviewTests
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
         var rejected = deliveries!.Single(d => d.DeliveryKey == "pr-numeric-secret");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rejected.Status, Is.EqualTo("rejected"));
             Assert.That(rejected.RunId, Is.Null);
             Assert.That(rejected.PayloadMetaJson, Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003/RF-004/RF-009: enqueue usa system canônico, tools read-only,
@@ -609,7 +609,7 @@ public class AutomationHookPrReviewTests
         var messages = root.GetProperty("messages").EnumerateArray().ToArray();
         var toolIds = root.GetProperty("toolIds").EnumerateArray()
             .Select(e => e.GetString()).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(root.GetProperty("model").GetString(), Is.EqualTo("openai:gpt-test"));
             Assert.That(messages[0].GetProperty("role").GetString(), Is.EqualTo("system"));
@@ -638,7 +638,7 @@ public class AutomationHookPrReviewTests
             Assert.That(toolIds, Does.Not.Contain("builtin:file_write"));
             Assert.That(toolIds, Does.Not.Contain("builtin:file_edit"));
             Assert.That(toolIds, Does.Not.Contain("builtin:gh_comment"));
-        });
+        }
 
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
         Assert.That(await config.GetAsync<bool?>($"r:{fired.RunId}:agent.stricttools", null, CancellationToken.None), Is.True);
@@ -649,14 +649,14 @@ public class AutomationHookPrReviewTests
 
         var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
         var binding = await repos.GetChatBindingAsync(fired.ChatId, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(binding?.Repo, Is.EqualTo("owner/repo"));
             Assert.That(binding?.IsRepoVerified, Is.False);
             Assert.That(binding?.Dir, Does.StartWith("scratch/"));
             Assert.That(Directory.Exists(Path.Join(
                 repos.WorkspaceRoot(auth.User.Id), binding!.Dir)), Is.True);
-        });
+        }
     }
 
 
@@ -691,7 +691,7 @@ public class AutomationHookPrReviewTests
             .GetProperty("content").GetString()!;
         var toolIds = root.GetProperty("toolIds").EnumerateArray()
             .Select(e => e.GetString()).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(prompt, Does.Contain("\"dedicatedSecurity\":true"));
             Assert.That(prompt, Does.Contain("security-review-orchestrator"));
@@ -706,7 +706,7 @@ public class AutomationHookPrReviewTests
             Assert.That(toolIds, Does.Not.Contain("builtin:file_edit"));
             Assert.That(toolIds, Does.Not.Contain("builtin:apply_patch"));
             Assert.That(toolIds, Does.Not.Contain("builtin:gh_comment"));
-        });
+        }
 
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
         var spawns = await config.GetAsync<string?>(
@@ -715,13 +715,13 @@ public class AutomationHookPrReviewTests
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
         var delivery = deliveries!.Single(d => d.DeliveryKey == "pr-security-review");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spawns, Does.Contain("security-review-orchestrator"));
             Assert.That(spawns, Does.Contain("review-correctness"));
             Assert.That(spawns, Does.Contain("review-maintainability"));
             Assert.That(delivery.PayloadMetaJson, Does.Contain("\"dedicatedSecurity\":true"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002 inline: opt-in acrescenta os campos estruturados somente quando habilitado.</summary>
@@ -750,13 +750,13 @@ public class AutomationHookPrReviewTests
         using var json = JsonDocument.Parse(stored);
         var prompt = json.RootElement.GetProperty("messages").EnumerateArray().Last()
             .GetProperty("content").GetString()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(prompt, Does.Contain("\"side\":\"RIGHT|LEFT\""));
             Assert.That(prompt, Does.Contain("\"confidence\":\"high|medium|low\""));
             Assert.That(prompt, Does.Contain("\"fingerprint\":string"));
             Assert.That(prompt, Does.Contain("\"body\":string"));
-        });
+        }
     }
 
     /// <summary>Covers RF-003/contract: fila cheia devolve 429 e não audita a entrega como aceita.</summary>
@@ -785,11 +785,11 @@ public class AutomationHookPrReviewTests
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
         var delivery = deliveries!.Single(d => d.DeliveryKey == "pr-queue-full");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(delivery.Status, Is.EqualTo("failed"));
             Assert.That(delivery.Error, Does.Contain("Fila de runs cheia"));
-        });
+        }
     }
 
     private sealed class RejectingDispatcher : IChatRunDispatcher
@@ -827,7 +827,7 @@ public class AutomationHookPrReviewTests
         var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
             $"/api/v1/hooks/{hook.Id}/deliveries");
         var delivery = deliveries!.Single(d => d.DeliveryKey == "pr-secret-meta");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored, Does.Not.Contain(token));
             Assert.That(stored, Does.Contain("[REDACTED_SECRET]"));
@@ -835,7 +835,7 @@ public class AutomationHookPrReviewTests
             Assert.That(delivery.PayloadMetaJson, Does.Contain("[REDACTED_SECRET]"));
             Assert.That(stored, Does.Not.Contain(hookSecret));
             Assert.That(delivery.PayloadMetaJson, Does.Not.Contain(hookSecret));
-        });
+        }
     }
 
     /// <summary>Covers RF-003 segurança: metadata untrusted não pode fechar o delimitador do input.</summary>
@@ -865,11 +865,11 @@ public class AutomationHookPrReviewTests
         using var json = JsonDocument.Parse(stored);
         var prompt = json.RootElement.GetProperty("messages").EnumerateArray().Last()
             .GetProperty("content").GetString()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(CountOccurrences(prompt, "<pr_review_input>"), Is.EqualTo(1));
             Assert.That(CountOccurrences(prompt, "</pr_review_input>"), Is.EqualTo(1));
-        });
+        }
     }
 
     private static int CountOccurrences(string value, string needle)
@@ -925,12 +925,12 @@ public class AutomationHookPrReviewTests
         Assert.That(repeat.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await repeat.Content.ReadAsStringAsync());
         var enabled = await enable.Content.ReadFromJsonAsync<AutomationHookResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(enabled?.InlineComments, Is.True);
             Assert.That(enabled?.InlineMaxPerReview, Is.EqualTo(5));
             Assert.That(enabled?.InlineMaxPerFile, Is.EqualTo(2));
-        });
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -938,13 +938,13 @@ public class AutomationHookPrReviewTests
             .Where(h => h.Id == hook.Id)
             .Select(h => new { h.InlineComments, h.InlineMaxPerReview, h.InlineMaxPerFile, h.SecretRef })
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored.SecretRef, Is.EqualTo(ServerSecretRefs.AutomationHook(hook.Id)));
             Assert.That(stored.InlineComments, Is.True);
             Assert.That(stored.InlineMaxPerReview, Is.EqualTo(5));
             Assert.That(stored.InlineMaxPerFile, Is.EqualTo(2));
-        });
+        }
 
         var disable = await _client.PutAsJsonAsync(
             $"/api/v1/hooks/{hook.Id}/inline-comments",
@@ -957,7 +957,7 @@ public class AutomationHookPrReviewTests
             .Where(h => h.Id == hook.Id)
             .Select(h => new { h.InlineComments, h.InlineMaxPerReview, h.InlineMaxPerFile, h.SecretRef })
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(storedDisabled.SecretRef, Is.EqualTo(ServerSecretRefs.AutomationHook(hook.Id)));
             Assert.That(disabled?.InlineComments, Is.False);
@@ -966,7 +966,7 @@ public class AutomationHookPrReviewTests
             Assert.That(storedDisabled.InlineComments, Is.False);
             Assert.That(storedDisabled.InlineMaxPerReview, Is.Null);
             Assert.That(storedDisabled.InlineMaxPerFile, Is.Null);
-        });
+        }
 
         var defaults = await _client.PutAsJsonAsync(
             $"/api/v1/hooks/{hook.Id}/inline-comments",
@@ -974,12 +974,12 @@ public class AutomationHookPrReviewTests
         Assert.That(defaults.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await defaults.Content.ReadAsStringAsync());
         var defaultsResponse = await defaults.Content.ReadFromJsonAsync<AutomationHookResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(defaultsResponse?.InlineComments, Is.True);
             Assert.That(defaultsResponse?.InlineMaxPerReview, Is.Null);
             Assert.That(defaultsResponse?.InlineMaxPerFile, Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003/RF-004: configs inválidas ou incompletas falham sem escrita parcial.</summary>
@@ -1017,12 +1017,12 @@ public class AutomationHookPrReviewTests
             .Where(h => h.Id == hook.Id)
             .Select(h => new { h.InlineComments, h.InlineMaxPerReview, h.InlineMaxPerFile })
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored.InlineComments, Is.False);
             Assert.That(stored.InlineMaxPerReview, Is.Null);
             Assert.That(stored.InlineMaxPerFile, Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-002: somente hooks GitHub pr-review são elegíveis.</summary>
@@ -1147,7 +1147,7 @@ public class AutomationHookPrReviewTests
             using var doc = JsonDocument.Parse(toolPayload!);
             var error = doc.RootElement.GetProperty("result")
                 .GetProperty("runtime").GetProperty("error");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
                     Is.EquivalentTo(["code", "retryable"]));
@@ -1156,7 +1156,7 @@ public class AutomationHookPrReviewTests
                 Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 Assert.That(error.GetRawText(), Does.Not.Contain("owner/repo"));
                 Assert.That(error.GetRawText(), Does.Not.Contain("\"number\""));
-            });
+            }
         }
         finally
         {

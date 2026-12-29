@@ -84,14 +84,14 @@ public class ToolSearchTests
             BuiltinTool("plan_exit"), BuiltinTool("run_result"),
         };
         var deferred = index.SplitDeferred(tools);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(deferred.Select(t => t.Name),
                 Is.EquivalentTo(new[] { "file_read", "file_grep" }));
             Assert.That(deferred.Any(t => t.Name == "tool_search"
                 || t.Name == "plan_exit" || t.Name == "run_result"),
                 Is.False, "loader/modo/result nunca deferidos");
-        });
+        }
     }
 
     [Test]
@@ -106,12 +106,12 @@ public class ToolSearchTests
             BuiltinTool("file_read"),
         };
         var deferred = index.SplitDeferred(tools);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(deferred, Has.Count.EqualTo(2));
             Assert.That(deferred.All(t => t.Url.StartsWith("mcp://s")),
                 Is.True, "servidores s2/s3 deferidos; core1 e builtins ficam");
-        });
+        }
     }
 
     [Test]
@@ -121,13 +121,13 @@ public class ToolSearchTests
         var many = Enumerable.Range(0, 70)
             .Select(i => BuiltinTool($"tool_{i}", $"desc {i}")).ToList();
         var block = ToolIndexService.BuildIndex(many);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(block, Does.Contain("## Available on demand"));
             Assert.That(block, Does.Contain("builtin_tool_0: desc 0"));
             Assert.That(block, Does.Contain("…and 10 more"));
             Assert.That(ToolIndexService.BuildIndex([]), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -149,14 +149,14 @@ public class ToolSearchTests
         var ctx = new BuiltinToolContext("u1", "chat1", "run1", "/tmp", "/tmp");
         var result = await tool.ExecuteAsync(args, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("builtin_file_read"));
             Assert.That(result.Text, Does.Contain("builtin_file_grep"));
             Assert.That(state.Deferred("run1"), Is.Empty,
                 "ambas promovidas a loaded");
             Assert.That(state.Loaded("run1"), Has.Count.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -174,12 +174,12 @@ public class ToolSearchTests
         var ctx = new BuiltinToolContext("u1", null, "run1", "/tmp", "/tmp");
         var result = await tool.ExecuteAsync(args, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("No deferred tools match"));
             Assert.That(state.Deferred("run1"), Has.Count.EqualTo(1),
                 "não carrega nada sem match");
-        });
+        }
     }
 
     [Test]
@@ -210,7 +210,7 @@ public class ToolSearchTests
         var outcome = DeferredToolReissue.TryCreate(
             state, "r1", read, "builtin_file_read", """{"path":"a.txt"}""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.Output, Does.Contain("Reemita"));
@@ -221,7 +221,7 @@ public class ToolSearchTests
             Assert.That(outcome.Result.Value.GetProperty("reason").GetString(),
                 Is.EqualTo("deferred_tool_schema_loaded"));
             Assert.That(outcome.Result.Value.GetRawText(), Does.Not.Contain("a.txt"));
-        });
+        }
     }
 
     [Test]
@@ -237,7 +237,7 @@ public class ToolSearchTests
         var outcome = DeferredToolReissue.TryCreate(
             state, "r1", read, "builtin_file_read", "{}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.Output, Does.Contain("arguments inválidos"));
@@ -246,7 +246,7 @@ public class ToolSearchTests
                 "o schema já foi carregado para a próxima tentativa corrigida");
             Assert.That(outcome.Result!.Value.GetProperty("retryToolCall").GetBoolean(), Is.False);
             Assert.That(outcome.Result.Value.GetProperty("validationError").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -261,13 +261,13 @@ public class ToolSearchTests
         var outcome = DeferredToolReissue.TryCreate(
             state, "r1", read, "builtin_file_read", "{\"path\":");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.Output, Does.Contain("JSON malformado"));
             Assert.That(outcome.Result, Is.Null);
             Assert.That(state.IsDeferredOnly("r1", read), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -275,7 +275,7 @@ public class ToolSearchTests
     {
         // Covers RF-003 edge case: validação local indisponível não bloqueia
         // o reissue nem inventa campos/defaults.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolSchemaValidator.TryValidateArguments(
                 "{}", null, out var noSchemaError), Is.True);
@@ -286,7 +286,7 @@ public class ToolSearchTests
             Assert.That(ToolSchemaValidator.TryValidateArguments(
                 "{}", "{}", out var emptyError), Is.True);
             Assert.That(emptyError, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -301,14 +301,14 @@ public class ToolSearchTests
         var invalid = ToolSchemaValidator.TryValidateArguments(
             """{"path":"a.txt","token":"secret-value"}""", schema, out var invalidError);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valid, Is.True);
             Assert.That(validError, Is.Null);
             Assert.That(invalid, Is.False);
             Assert.That(invalidError, Does.Contain("additionalProperties"));
             Assert.That(invalidError, Does.Not.Contain("secret-value"));
-        });
+        }
     }
 
     [Test]
@@ -339,7 +339,7 @@ public class ToolSearchTests
         var rejection = ToolArgumentSchemaGate.Evaluate(
             tool, "schema_custom", "{\"query\":\"secret-fragment\"");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rejection, Is.Not.Null);
             Assert.That(rejection!.Output, Does.Contain("não foi executada"));
@@ -347,7 +347,7 @@ public class ToolSearchTests
             Assert.That(rejection.Output, Does.Not.Contain("LineNumber"));
             Assert.That(rejection.Result.GetProperty("reason").GetString(),
                 Is.EqualTo("tool_arguments_invalid"));
-        });
+        }
     }
 
     [Test]
@@ -358,13 +358,13 @@ public class ToolSearchTests
         var tool = BuiltinTool("file_list", parameters:
             """{"type":"object","properties":{"path":{"type":"string"}}}""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolArgumentSchemaGate.Evaluate(
                 tool, "builtin_file_list", string.Empty), Is.Null);
             Assert.That(ToolArgumentSchemaGate.Evaluate(
                 tool, "builtin_file_list", "   "), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -382,14 +382,14 @@ public class ToolSearchTests
         var rejection = ToolArgumentSchemaGate.Evaluate(
             tool, "schema_custom", """{"query":123,"token":"secret-value"}""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rejection, Is.Not.Null);
             Assert.That(rejection!.Output, Does.Contain("$.query"));
             Assert.That(rejection.Output, Does.Not.Contain("123"));
             Assert.That(rejection.Output, Does.Not.Contain("secret-value"));
             Assert.That(rejection.Result.GetRawText(), Does.Not.Contain("secret-value"));
-        });
+        }
     }
 
     [Test]
@@ -407,13 +407,13 @@ public class ToolSearchTests
         };
         var encoded = JsonSerializer.Serialize("""{"path":"a.txt"}""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolArgumentSchemaGate.Evaluate(
                 builtin, "builtin_file_read", encoded), Is.Null);
             Assert.That(ToolArgumentSchemaGate.Evaluate(
                 external, "schema_custom", encoded), Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -423,7 +423,7 @@ public class ToolSearchTests
         var read = BuiltinTool("file_read");
         state.Set("r1", "c1", new[] { read });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(state.IsDeferredOnly("r1", "builtin_file_read"), Is.True);
             Assert.That(state.IsDeferredOnly("r1", read), Is.True);
@@ -431,7 +431,7 @@ public class ToolSearchTests
                 Is.False, "escopo é por run");
             Assert.That(state.IsDeferredOnly("c1", "builtin_file_read"),
                 Is.True, "alias por chatId (contributor do prompt)");
-        });
+        }
 
         Assert.That(state.Load("r1", "builtin_file_read"), Is.SameAs(read));
         Assert.That(state.IsDeferredOnly("r1", "builtin_file_read"), Is.False);

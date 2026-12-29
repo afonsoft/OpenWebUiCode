@@ -75,13 +75,13 @@ public sealed class GhOutputAccountingTests
             Args("{}"), ToolContext(), CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(30));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
             Assert.That(_github.PullsQueries.Last(), Does.Contain("per_page=31"));
-        });
+        }
     }
 
     [Test]
@@ -92,7 +92,7 @@ public sealed class GhOutputAccountingTests
             Args("{}"), ToolContext(), CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("30 PR(s) aberto(s)"));
             Assert.That(result.Text, Does.Contain("#30 pr 30"));
@@ -100,7 +100,7 @@ public sealed class GhOutputAccountingTests
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(30));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -111,12 +111,12 @@ public sealed class GhOutputAccountingTests
             Args("""{"number":7}"""), ToolContext(), CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Not.Contain("[truncado]"));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -127,13 +127,13 @@ public sealed class GhOutputAccountingTests
             Args("""{"number":7}"""), ToolContext(), CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("[truncado]"));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalBodyChars").GetInt32(), Is.EqualTo(4_100));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -143,11 +143,11 @@ public sealed class GhOutputAccountingTests
             Args("""{"number":7}"""), ToolContext(), CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -158,11 +158,11 @@ public sealed class GhOutputAccountingTests
         var missing = await new GhPullsBuiltinTool(_service, _repos).ExecuteAsync(
             Args("{}"), new BuiltinToolContext("u1", "sem-binding", "r1", _root, _root), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalid.Result, Is.Null);
             Assert.That(missing.Result, Is.Null);
-        });
+        }
     }
 
     private static string PullsJson(int count) =>

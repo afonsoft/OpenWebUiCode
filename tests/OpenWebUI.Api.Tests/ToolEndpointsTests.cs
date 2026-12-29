@@ -178,23 +178,23 @@ public class ToolEndpointsTests
         Assert.That(created.Name, Is.EqualTo("Calculadora"));
 
         var list = await _client.GetFromJsonAsync<List<ToolResponse>>("/api/v1/tools/");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // A lista inclui a tool criada e as tools built-in do catálogo (SPEC-20261007-chat-agent-tools).
             // Não conta não-builtin == 1: o banco do fixture é compartilhado entre os testes da classe.
             Assert.That(list!.Any(t => t.Id == created.Id && t.Source != "builtin"), Is.True);
             Assert.That(list!.Count(t => t.Source == "builtin"), Is.GreaterThan(0));
-        });
+        }
 
         var updated = await _client.PutAsJsonAsync($"/api/v1/tools/{created.Id}",
             new ToolUpsertRequest("Calc", null, Spec, null, null, false));
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var tool = (await updated.Content.ReadFromJsonAsync<ToolResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Enabled, Is.False);
             Assert.That(tool.Name, Is.EqualTo("Calc"));
-        });
+        }
 
         var deleted = await _client.DeleteAsync($"/api/v1/tools/{created.Id}");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -251,11 +251,11 @@ public class ToolEndpointsTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var sse = await response.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sse, Does.Contain("resultado da tool"));
             Assert.That(_toolExecutions, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]

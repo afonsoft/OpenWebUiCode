@@ -98,7 +98,7 @@ public class ImportServicesTests
         var result = await service.ImportAsync(RepoUrl, "skills", null,
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Imported, Is.EquivalentTo(
                 new[] { "alfa-skill", "beta" }));
@@ -118,7 +118,7 @@ public class ImportServicesTests
                 Does.Contain("git/trees/main?recursive=1"));
             Assert.That(http.Requests[2].Url,
                 Does.Contain("raw.githubusercontent.com/acme/toolbox/main/"));
-        });
+        }
 
         // Idempotente: reimport atualiza sem duplicar.
         var http2 = new StubHttpHandler();
@@ -129,11 +129,11 @@ public class ImportServicesTests
         var result2 = await new SkillImportService(_db,
             new StubHttpFactory(http2)).ImportAsync(
                 RepoUrl, "skills", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result2.Imported, Has.Count.EqualTo(2));
             Assert.That(_db.Skills.Count(), Is.EqualTo(2));
-        });
+        }
     }
 
     /// <summary><paramref name="names"/> filtra por dirName: skills fora
@@ -150,14 +150,14 @@ public class ImportServicesTests
         var result = await service.ImportAsync(RepoUrl, "skills",
             ["alfa"], CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Imported, Is.EqualTo(new[] { "alfa-skill" }));
             Assert.That(result.Skipped, Has.Count.EqualTo(1));
             Assert.That(result.Skipped[0].Name, Is.EqualTo("beta"));
             Assert.That(result.Skipped[0].Reason,
                 Does.Contain("não selecionado"));
-        });
+        }
     }
 
     /// <summary>Falha do GitHub na primeira chamada → "github:" (502-level
@@ -181,13 +181,13 @@ public class ImportServicesTests
         var result = await new SkillImportService(_db,
             new StubHttpFactory(http)).ImportAsync(
                 RepoUrl, "skills", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Imported, Is.EqualTo(new[] { "alfa-skill" }));
             Assert.That(result.Skipped.Single().Name, Is.EqualTo("beta"));
             Assert.That(result.Skipped[0].Reason,
                 Does.Contain("falha no download"));
-        });
+        }
     }
 
     /// <summary>ParseSkillMarkdown: frontmatter (BOM tolerado),
@@ -199,22 +199,22 @@ public class ImportServicesTests
             SkillImportService.ParseSkillMarkdown(
                 "\uFEFF---\nname: \"quoted\"\ndescription: 'd'\n"
                 + "allowed_tools: [B, a, a]\n---\nbody");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(name, Is.EqualTo("quoted"));
             Assert.That(desc, Is.EqualTo("d"));
             Assert.That(tools, Is.EqualTo("b,a"));
             Assert.That(content, Does.Contain("body"));
-        });
+        }
 
         var (n2, d2, _, t2) = SkillImportService.ParseSkillMarkdown(
             "# sem frontmatter");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(n2, Is.Null);
             Assert.That(d2, Is.Null);
             Assert.That(t2, Is.Null);
-        });
+        }
     }
 
     // ---------- PluginImportService ----------
@@ -283,7 +283,7 @@ public class ImportServicesTests
         var result = await new PluginImportService(_db,
             new StubHttpFactory(http)).ImportAsync(RepoUrl, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ImportedSkills, Is.EquivalentTo(
                 new[] { "alfa-skill", "deploy" }));
@@ -308,7 +308,7 @@ public class ImportServicesTests
             Assert.That(local.ArgsJson, Does.Contain("-y"));
             var deploy = _db.Skills.Single(s => s.Name == "deploy");
             Assert.That(deploy.Content, Does.Contain("deploy cmd"));
-        });
+        }
     }
 
     /// <summary>Entrada de skill apontando direto para SKILL.md também
@@ -334,7 +334,7 @@ public class ImportServicesTests
         var result = await new PluginImportService(_db,
             new StubHttpFactory(http)).ImportAsync(RepoUrl, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ImportedSkills, Is.EqualTo(new[] { "alfa-skill" }));
             var web = _db.McpServers.Single(m => m.Name == "web");
@@ -343,6 +343,6 @@ public class ImportServicesTests
             Assert.That(web.Enabled, Is.True,
                 "enabled do existente é preservado (só novos nascem off)");
             Assert.That(_db.McpServers.Count(), Is.EqualTo(1));
-        });
+        }
     }
 }

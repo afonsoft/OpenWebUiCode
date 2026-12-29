@@ -72,7 +72,7 @@ public class AttachmentContentTests
     [Test]
     public void Candidatos_ExtensaoEMime()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AttachmentContentService.IsTextCandidate(
                 new FileEntry { Filename = "x.cs", ContentType = "application/octet-stream" }), Is.True);
@@ -84,7 +84,7 @@ public class AttachmentContentTests
                 new FileEntry { Filename = "x.exe", ContentType = "application/octet-stream" }), Is.False);
             Assert.That(AttachmentContentService.IsTextCandidate(
                 new FileEntry { Filename = "x", ContentType = null, ExtractedText = "y" }), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -92,13 +92,13 @@ public class AttachmentContentTests
     {
         var big = new string('x', AttachmentContentService.MaxFileChars + 100);
         var block = AttachmentContentService.WrapFile("big.txt", big);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(block, Does.StartWith("<file name=\"big.txt\">\n"));
             Assert.That(block, Does.EndWith("</file>"));
             Assert.That(block, Does.Contain("[…truncated]"));
             Assert.That(block.Length, Is.LessThan(big.Length));
-        });
+        }
     }
 
     [Test]
@@ -120,11 +120,11 @@ public class AttachmentContentTests
         var out_ = await AttachmentContentService.InjectTextFilesAsync(
             msgs, entries, ["a.txt"],
             (fe, ct) => AttachmentContentService.TryReadTextAsync(fe, ct));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(out_[0].Content, Does.StartWith("pergunta"));
             Assert.That(out_[0].Content, Does.Contain("<file name=\"a.txt\">\nconteúdo\n</file>"));
-        });
+        }
     }
 
     [Test]
@@ -150,12 +150,12 @@ public class AttachmentContentTests
             (fe, ct) => AttachmentContentService.TryReadTextAsync(fe, ct));
         var content = out_[0].Content!;
         var blockCount = content.Split("<file name=").Length - 1;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(blockCount, Is.LessThanOrEqualTo(5));
             Assert.That(content.Length,
                 Is.LessThanOrEqualTo(AttachmentContentService.MaxMessageChars + 64));
-        });
+        }
     }
 
     [Test]
@@ -229,11 +229,11 @@ public class AttachmentContentTests
         var out_ = await AttachmentContentService.InjectTextFilesAsync(
             msgs, new Dictionary<string, FileEntry> { ["m1"] = f }, null,
             (fe, ct) => AttachmentContentService.TryReadTextAsync(fe, ct));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(out_[0].Content, Does.Contain("<file name=\"m.txt\">"));
             Assert.That(out_[1].Content, Is.EqualTo("resposta"));
             Assert.That(out_[2].Content, Is.EqualTo("segunda"));
-        });
+        }
     }
 }

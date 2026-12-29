@@ -91,7 +91,7 @@ public class AgentModeTests
     [Test]
     public void Evaluate_Plan_EscritaSpecs_Allow()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.Evaluate("plan", "file_write",
                 true, """{"path":".specs/SPEC-20261030-x.md"}"""),
@@ -105,13 +105,13 @@ public class AgentModeTests
             Assert.That(PermissionRuleset.Evaluate("plan", "file_write",
                 true, """{"path":"docs/notas.md"}"""),
                 Is.EqualTo(PermissionDecision.Allow));
-        });
+        }
     }
 
     [Test]
     public void Evaluate_Plan_EscritaForaDeSpecs_Deny()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.Evaluate("plan", "file_write",
                 true, """{"path":"src/App.cs"}"""),
@@ -122,7 +122,7 @@ public class AgentModeTests
             Assert.That(PermissionRuleset.Evaluate("plan", "file_write",
                 true, """{"path":"/abs/notas.md"}"""),
                 Is.EqualTo(PermissionDecision.Deny));
-        });
+        }
     }
 
     [Test]
@@ -136,25 +136,27 @@ public class AgentModeTests
     {
         var patchSpecs = """{"patch":"*** Begin Patch\n*** Update File: docs/specs/SPEC.md\n@@\n-old\n+new\n*** End Patch"}""";
         var patchCodigo = """{"patch":"*** Begin Patch\n*** Update File: src/A.cs\n@@\n-old\n+new\n*** End Patch"}""";
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.Evaluate("plan", "apply_patch", true, patchSpecs),
                 Is.EqualTo(PermissionDecision.Allow));
             Assert.That(PermissionRuleset.Evaluate("plan", "apply_patch", true, patchCodigo),
                 Is.EqualTo(PermissionDecision.Deny));
-        });
+        }
     }
 
     [Test]
-    public void Evaluate_Plan_ToolNaoBuiltin_Deny() =>
+    public void Evaluate_Plan_ToolNaoBuiltin_Deny()
+    {
         // HTTP/MCP/python abrem rede/código arbitrário — fora do plan.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.Evaluate("plan", "eco", isBuiltin: false),
                 Is.EqualTo(PermissionDecision.Deny));
             Assert.That(PermissionRuleset.Evaluate("plan", "mcp_tool", isBuiltin: false),
                 Is.EqualTo(PermissionDecision.Deny));
-        });
+        }
+    }
 
     [Test]
     public void Evaluate_Build_NaoRestringe_Ask()
@@ -169,7 +171,7 @@ public class AgentModeTests
     [Test]
     public void Evaluate_FormasDoNome_Normaliza()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.Evaluate("plan", "builtin:file_write"),
                 Is.EqualTo(PermissionDecision.Ask));
@@ -179,7 +181,7 @@ public class AgentModeTests
                 Is.EqualTo(PermissionDecision.Allow));
             Assert.That(PermissionRuleset.Evaluate(null, "file_write"),
                 Is.EqualTo(PermissionDecision.Ask));
-        });
+        }
     }
 
     // ---- PermissionRuleset — modo chat: com scratch garantido
@@ -238,14 +240,14 @@ public class AgentModeTests
     [Test]
     public void Normalize_Chat_Reconhecido_LegadoViraBuild()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.Normalize("chat"), Is.EqualTo("chat"));
             Assert.That(PermissionRuleset.Normalize("CHAT"), Is.EqualTo("chat"));
             Assert.That(PermissionRuleset.Normalize("plan"), Is.EqualTo("plan"));
             Assert.That(PermissionRuleset.Normalize("legado"), Is.EqualTo("build"));
             Assert.That(PermissionRuleset.Normalize(null), Is.EqualTo("build"));
-        });
+        }
     }
 
     // ---- ArgPattern — assinatura da allowlist por classe de ação (RF-005) ----
@@ -253,31 +255,31 @@ public class AgentModeTests
     [Test]
     public void ArgPattern_ShellExec_PrimeiroToken()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern(
                 "builtin:shell_exec", "{\"command\":\"git status\"}"), Is.EqualTo("exec:git"));
             Assert.That(PermissionRuleset.ArgPattern(
                 "shell_exec", "{\"command\":\"  npm install --save x\"}"), Is.EqualTo("exec:npm"));
-        });
+        }
     }
 
     [Test]
     public void ArgPattern_FileWrite_Diretorio()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern(
                 "builtin:file_write", "{\"path\":\"src/a/b.txt\"}"), Is.EqualTo("write:src/a/**"));
             Assert.That(PermissionRuleset.ArgPattern(
                 "file_edit", "{\"path\":\"raiz.txt\"}"), Is.EqualTo("write:./**"));
-        });
+        }
     }
 
     [Test]
     public void ArgPattern_FetchUrl_Host()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern(
                 "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com/x/y?z=1\"}"),
@@ -285,7 +287,7 @@ public class AgentModeTests
             Assert.That(PermissionRuleset.ArgPattern(
                 "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}"),
                 Is.EqualTo("fetch:https://api.exemplo.com:8443/**"));
-        });
+        }
     }
 
     [Test]
@@ -294,7 +296,7 @@ public class AgentModeTests
         var candidates = PermissionRuleset.ArgPatternCandidates(
             "builtin:fetch_url", "{\"url\":\"https://api.exemplo.com:8443/x\"}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(candidates, Is.EqualTo([
                 "fetch:https://api.exemplo.com:8443/**",
@@ -307,13 +309,13 @@ public class AgentModeTests
                     "builtin:fetch_url:fetch:https://api.exemplo.com:8443/**",
                     "builtin:fetch_url:fetch:https://api.exemplo.com/**",
                 ]));
-        });
+        }
     }
 
     [Test]
     public void ArgPattern_FileWrite_NormalizaTraversalLexico()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern(
                 "file_write", "{\"path\":\"src/../other/x.txt\"}"),
@@ -329,13 +331,13 @@ public class AgentModeTests
             Assert.That(WorkspaceFiles
                 .GlobToRegex("file_write:write:src/**")
                 .IsMatch($"file_write:{exploit}"), Is.False);
-        });
+        }
     }
 
     [Test]
     public void ArgPattern_FileWrite_BackslashComoSeparadorLogico()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern(
                 "file_write", """{"path":"src\\x.txt"}"""),
@@ -343,7 +345,7 @@ public class AgentModeTests
             Assert.That(PermissionRuleset.ArgPattern(
                 "file_write", """{"path":"src\\..\\other\\x.txt"}"""),
                 Is.EqualTo("write:other/**"));
-        });
+        }
     }
 
     [Test]
@@ -358,7 +360,7 @@ public class AgentModeTests
     [Test]
     public void NormalizeWriteArgPattern_PreservaRaizAbsoluta()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:/**"),
                 Is.EqualTo("write:/**"));
@@ -370,7 +372,7 @@ public class AgentModeTests
                 Is.EqualTo("write:/**"));
             Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:/tmp/../**"),
                 Is.EqualTo("write:/**"));
-        });
+        }
     }
 
     [Test]
@@ -380,7 +382,7 @@ public class AgentModeTests
         var otherK = """{"op":"create_run","datasetId":"ds","modelId":"m","k":3}""";
 
         var pattern = PermissionRuleset.ArgPattern("builtin:eval_harness", args);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pattern, Does.StartWith("eval:create_run:"));
             Assert.That(pattern, Is.Not.EqualTo("*"));
@@ -388,7 +390,7 @@ public class AgentModeTests
                 Is.Not.EqualTo(pattern));
             Assert.That(PermissionRuleset.ArgPattern("builtin:eval_harness", """{"op":"results"}"""),
                 Is.EqualTo("eval:results"));
-        });
+        }
     }
 
 
@@ -397,7 +399,7 @@ public class AgentModeTests
     {
         // RF-003: aprovar commit não pode virar grant amplo que depois cubra
         // push/open_pr — cada action SCM tem assinatura própria.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern(
                 "builtin:delivery_scm", """{"action":"commit","message":"x"}"""),
@@ -411,7 +413,7 @@ public class AgentModeTests
             Assert.That(PermissionRuleset.ArgPattern(
                 "delivery_scm", """{}"""),
                 Is.EqualTo("scm:unknown"));
-        });
+        }
     }
 
     [Test]
@@ -422,7 +424,7 @@ public class AgentModeTests
     [Test]
     public void ArgPattern_DelegateTask_AgenteOuPersona()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern(
                 "builtin:delegate_task", """{"agent":"code-review","prompt":"x"}"""),
@@ -436,7 +438,7 @@ public class AgentModeTests
             Assert.That(PermissionRuleset.ArgPattern(
                 "delegate_task", """{"agent":"ext:claude","prompt":"x"}"""),
                 Is.EqualTo("agent:ext:claude"));
-        });
+        }
     }
 
     // ---- ChatRunApprovals — allowlist por padrão (RF-005) ----
@@ -453,7 +455,7 @@ public class AgentModeTests
             approved: true, remember: true), Is.True);
         Assert.That((await wait).Approved, Is.True);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Mesma classe (git *) — reaprova sem perguntar de novo.
             Assert.That(approvals.IsRemembered("chat-1", "builtin:shell_exec", "exec:git"),
@@ -463,7 +465,7 @@ public class AgentModeTests
                 Is.False);
             Assert.That(approvals.IsRemembered("chat-2", "builtin:shell_exec", "exec:git"),
                 Is.False);
-        });
+        }
     }
 
     [Test]
@@ -476,13 +478,13 @@ public class AgentModeTests
         approvals.Resolve("run-1", "chat-1", "call-2", approved: true, remember: true);
         await wait;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvals.IsRemembered("chat-1", "builtin:file_write",
                 "write:src/a/**"), Is.True);
             Assert.That(approvals.IsRemembered("chat-1", "builtin:file_write",
                 "write:src/b/**"), Is.False);
-        });
+        }
     }
 
     // ---- ChatRunApprovals.PendingAsked — polling-fallback do GET da run
@@ -505,13 +507,13 @@ public class AgentModeTests
             approved: true, remember: false);
         await wait;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Resolvida → pendência some (polling para de mostrar o card).
             Assert.That(approvals.PendingAsked("run-9"), Is.Null);
             // Outra run nunca teve pendência.
             Assert.That(approvals.PendingAsked("run-x"), Is.Null);
-        });
+        }
     }
 
     // ---- plan_exit — gravação do plano (RF-003) ----
@@ -532,19 +534,19 @@ public class AgentModeTests
                 new BuiltinToolContext("u1", "c1", "run-abc", workdir, workdir),
                 CancellationToken.None);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome.Refused, Is.False);
                 Assert.That(outcome.Text, Does.Contain(".openwebui/plans/run-abc.md"));
-            });
+            }
             var plan = File.ReadAllText(
                 Path.Join(workdir, ".openwebui", "plans", "run-abc.md"));
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(plan, Does.Contain("# Plano de teste"));
                 Assert.That(plan, Does.Contain("1. Ler X"));
                 Assert.That(plan, Does.Contain("run-abc"));
-            });
+            }
         }
         finally
         {

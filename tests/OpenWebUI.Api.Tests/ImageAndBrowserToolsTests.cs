@@ -97,7 +97,7 @@ public class ImageAndBrowserToolsTests
         var r = await _imageTool.ExecuteAsync(
             Args("{\"prompt\":\"gato\",\"size\":\"512x512\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("Imagem gerada"));
             Assert.That(r.Text, Does.Contain("/api/v1/files/"));
@@ -105,13 +105,13 @@ public class ImageAndBrowserToolsTests
                 Is.EqualTo("http://img.test/images/generations"));
             Assert.That(_handler.LastRequest.Headers.Authorization!.Scheme,
                 Is.EqualTo("Bearer"));
-        });
+        }
         var file = _db.Files.Single(f => f.UserId == "u1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(file.ContentType, Does.Contain("image"));
             Assert.That(File.Exists(file.StoragePath), Is.True);
-        });
+        }
     }
 
     [Test]

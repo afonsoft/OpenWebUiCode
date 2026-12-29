@@ -260,7 +260,7 @@ public class GatewayInboundTests
         var entries = await secrets.GetUserSecretsAsync(
             channel.OwnerUserId, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entries[channel.SecretRef].Scopes,
                 Is.EqualTo(ExpectedServerScope));
@@ -268,7 +268,7 @@ public class GatewayInboundTests
                 entries[channel.SecretRef], UserSecretsService.ShellScope), Is.False);
             Assert.That(UserSecretsService.AllowsSurface(
                 entries[channel.SecretRef], null), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -344,7 +344,7 @@ public class GatewayInboundTests
             verificationSecretRef = doc.RootElement.GetProperty("verificationSecretRef").GetString();
             setWebhookHint = doc.RootElement.GetProperty("setWebhookHint").GetString();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(webhookUrl, Does.StartWith("/api/v1/gateway/slack/"));
             Assert.That(secretRef, Does.StartWith("GATEWAY_BOT_"));
@@ -353,7 +353,7 @@ public class GatewayInboundTests
                 Does.Contain("app_mention").And.Contain("message.im").And.Contain("chat:write"));
             Assert.That(body, Does.Not.Contain("xoxb-test"));
             Assert.That(body, Does.Not.Contain("slack-signing-test"));
-        });
+        }
     }
 
     // ---------- inbound gate ----------
@@ -1484,11 +1484,11 @@ public class GatewayInboundTests
         var first = await _client.SendAsync(SlackInbound(channel, body));
         var second = await _client.SendAsync(SlackInbound(channel, body));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        });
+        }
         await using var db2 = NewDb();
         var peer = await db2.GatewayPeers.SingleAsync(
             p => p.ChannelId == channel.Id);
@@ -1703,14 +1703,14 @@ public class GatewayInboundTests
         var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
         var vault = await secrets.GetUserSecretsAsync(_teamsUser.User.Id, CancellationToken.None);
         var credential = vault[channel.SecretRef].Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(credential, Does.Contain("22222222-2222-2222-2222-222222222222"));
             Assert.That(credential, Does.Contain("botframework.com"));
             Assert.That(credential, Does.Contain("teams-client-secret-rotated"));
             Assert.That(vault[channel.VerificationSecretRef!].Value,
                 Is.EqualTo("22222222-2222-2222-2222-222222222222"));
-        });
+        }
     }
 
     /// <summary>Covers AC Teams: peer novo em DM recebe código por reply do Bot Connector.</summary>
@@ -1829,11 +1829,11 @@ public class GatewayInboundTests
         var first = await _client.SendAsync(TeamsInbound(channel, body));
         var second = await _client.SendAsync(TeamsInbound(channel, body));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        });
+        }
         await using var db2 = NewDb();
         var peer = await db2.GatewayPeers.SingleAsync(
             p => p.ChannelId == channel.Id);
@@ -1913,13 +1913,13 @@ public class GatewayInboundTests
             r => r.ChatId == session.ChatId);
         using var meta = JsonDocument.Parse(run.MetaJson!);
         var gateway = meta.RootElement.GetProperty("gateway");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gateway.GetProperty("platform").GetString(), Is.EqualTo("teams"));
             Assert.That(gateway.GetProperty("externalChatId").GetString(), Is.EqualTo("19:channel"));
             Assert.That(gateway.GetProperty("threadId").GetString(), Is.EqualTo("act-teams-1"));
             Assert.That(gateway.GetProperty("serviceUrl").GetString(), Is.EqualTo(TeamsServiceUrl));
-        });
+        }
     }
 
     /// <summary>Covers RF-007: run carrega reply target Slack com thread raiz.</summary>
@@ -1953,12 +1953,12 @@ public class GatewayInboundTests
         Assert.That(run.MetaJson, Is.Not.Null);
         using var meta = JsonDocument.Parse(run.MetaJson!);
         var gateway = meta.RootElement.GetProperty("gateway");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gateway.GetProperty("platform").GetString(), Is.EqualTo("slack"));
             Assert.That(gateway.GetProperty("externalChatId").GetString(), Is.EqualTo("C1"));
             Assert.That(gateway.GetProperty("threadId").GetString(), Is.EqualTo("1700000005.000100"));
-        });
+        }
     }
 
     private static HttpRequestMessage TeamsInbound(

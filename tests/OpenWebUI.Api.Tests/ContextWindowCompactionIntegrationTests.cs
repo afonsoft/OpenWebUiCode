@@ -126,7 +126,7 @@ public sealed class ContextWindowCompactionIntegrationTests
             "c1", history, "m1", null, TestContext.CurrentContext.CancellationToken,
             windowMeasurement: LargeReserves);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Spawned, Is.True);
             Assert.That(result.Trigger, Is.EqualTo("tokens"));
@@ -135,7 +135,7 @@ public sealed class ContextWindowCompactionIntegrationTests
             Assert.That(result.PressureCauses, Does.Contain("history"));
             Assert.That(result.PressureCauses, Does.Contain("system_prompt"));
             Assert.That(result.PressureCauses, Does.Contain("tool_schema"));
-        });
+        }
     }
 
     // Covers RF-004/AC-09: sem coordenador a construção manual preserva o legado.
@@ -153,11 +153,11 @@ public sealed class ContextWindowCompactionIntegrationTests
         var result = await svc.MaybeSpawnAsync(
             "c1", history, "m1", null, TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Spawned, Is.False);
             Assert.That(result.WindowPlan, Is.Null);
-        });
+        }
     }
 
     // Covers RF-006/AC-03: a nota efêmera usa o budget efetivo, não o threshold independente.
@@ -201,14 +201,14 @@ public sealed class ContextWindowCompactionIntegrationTests
                 ToolSchemaTokens: 4_096,
                 OutputReserveTokens: 4_096));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Spawned, Is.True);
             Assert.That(result.Trigger, Is.EqualTo("attachments"));
             Assert.That(result.WindowPlan!.MediaTokens, Is.EqualTo(50));
             Assert.That(result.PressureCauses, Does.Contain("attachments"));
             Assert.That(result.PressureCauses, Does.Contain("media"));
-        });
+        }
     }
 
     private sealed class FakeSummarizer : IContextSummarizer

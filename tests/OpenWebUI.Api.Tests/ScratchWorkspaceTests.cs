@@ -59,13 +59,13 @@ public class ScratchWorkspaceTests
     {
         var workdir = await _repos.ResolveWorkdirAsync("u1", "chat-abc", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(workdir, Is.EqualTo(ScratchPath("chat-abc")));
             Assert.That(Directory.Exists(workdir), Is.True);
             Assert.That(Directory.Exists(Path.Join(workdir, ".git")), Is.True,
                 "scratch materializa com git init — publish é só remote+push");
-        });
+        }
     }
 
     [Test]
@@ -92,11 +92,11 @@ public class ScratchWorkspaceTests
 
         var again = await _repos.ResolveWorkdirAsync("u1", "chat-1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(again, Is.EqualTo(workdir));
             Assert.That(File.ReadAllText(Path.Join(again, "f.txt")), Is.EqualTo("x"));
-        });
+        }
     }
 
     [Test]
@@ -121,14 +121,14 @@ public class ScratchWorkspaceTests
         var dotdot = await _repos.ResolveWorkdirAsync("u1", "..", CancellationToken.None);
         var dots = await _repos.ResolveWorkdirAsync("u1", "../../fora", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(dotdot, Is.EqualTo(Path.Join(scratchRoot, "_")),
                 "chatId \"..\" não pode resolver para fora de scratch/");
             Assert.That(dots.StartsWith(scratchRoot + Path.DirectorySeparatorChar,
                 StringComparison.Ordinal), Is.True);
             Assert.That(Directory.Exists(dots), Is.True);
-        });
+        }
     }
 
     // ---------------- RF-004: filho de delegate_task trabalha no scratch do pai ----------------
@@ -141,13 +141,13 @@ public class ScratchWorkspaceTests
 
         var childWorkdir = await _repos.ResolveWorkdirAsync("u1", "filho-1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // SPEC-20261201: o filho trabalha na MESMA pasta do pai —
             // mudanças ficam visíveis e saem juntas no publish.
             Assert.That(childWorkdir, Is.EqualTo(parentWorkdir));
             Assert.That(Directory.Exists(childWorkdir), Is.True);
-        });
+        }
     }
 
     // ---------------- RF-005: delete/archive removem o scratch ----------------
@@ -232,7 +232,7 @@ public class ScratchWorkspaceTests
 
         var parentMarcado = await _repos.GetScratchParentAsync(
             "filho-3", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // O filho trabalha na pasta do pai — release do filho NÃO
             // pode apagar o scratch compartilhado (trabalho é do pai).
@@ -244,7 +244,7 @@ public class ScratchWorkspaceTests
                 "agents/{filho} legado sai do scratch do pai");
             Assert.That(parentMarcado, Is.Null,
                 "a marca workspace.parent é limpa no release");
-        });
+        }
     }
 
     // ---------------- Regressão: com binding segue worktree ----------------
@@ -271,13 +271,13 @@ public class ScratchWorkspaceTests
 
         Assert.That(error, Is.Null);
         var workdir = await _repos.ResolveWorkdirAsync("u1", "chat-repo", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(workdir, Does.Contain($"{Path.DirectorySeparatorChar}worktrees{Path.DirectorySeparatorChar}"),
                 "com binding o workdir é o worktree por conversa — scratch não se aplica");
             Assert.That(workdir, Does.Not.Contain(
                 $"{Path.DirectorySeparatorChar}scratch{Path.DirectorySeparatorChar}"));
-        });
+        }
     }
 
     // ---------------- RF-006/RF-007: publish + status ----------------
@@ -287,12 +287,12 @@ public class ScratchWorkspaceTests
     {
         var status = await _repos.GetScratchStatusAsync("u1", "chat-nada", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Exists, Is.False);
             Assert.That(status.FileCount, Is.Zero);
             Assert.That(status.HasCommits, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -305,12 +305,12 @@ public class ScratchWorkspaceTests
 
         var status = await _repos.GetScratchStatusAsync("u1", "chat-st", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Exists, Is.True);
             Assert.That(status.FileCount, Is.EqualTo(2), ".git não entra na contagem");
             Assert.That(status.HasCommits, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -321,11 +321,11 @@ public class ScratchWorkspaceTests
             "u1", "chat-x", "Tester", "t@t",
             new PublishWorkspaceRequest("o/r", null, null), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(status, Is.EqualTo(404));
-        });
+        }
     }
 
     [Test]
@@ -338,12 +338,12 @@ public class ScratchWorkspaceTests
             "u1", "chat-p", "Tester", "t@t",
             new PublishWorkspaceRequest(null, null, null), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(status, Is.EqualTo(400));
             Assert.That(error, Does.Contain("repo ou remoteUrl"));
-        });
+        }
     }
 
     [Test]
@@ -357,12 +357,12 @@ public class ScratchWorkspaceTests
             "u1", "chat-vazio", "Tester", "t@t",
             new PublishWorkspaceRequest("o/r", null, null), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(status, Is.EqualTo(400));
             Assert.That(error, Does.Contain("vazia"));
-        });
+        }
     }
 
     [Test]
@@ -376,12 +376,12 @@ public class ScratchWorkspaceTests
             "u1", "chat-t", "Tester", "t@t",
             new PublishWorkspaceRequest("o/r", null, null), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(status, Is.EqualTo(400));
             Assert.That(error, Does.Contain("token"));
-        });
+        }
     }
 
     [Test]
@@ -400,13 +400,13 @@ public class ScratchWorkspaceTests
             new PublishWorkspaceRequest(null, new Uri(bare).AbsoluteUri, null),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(status, Is.Zero);
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Branch, Is.EqualTo("chat/chat-push"));
-        });
+        }
 
         // O commit chegou ao remote.
         var log = WorkspaceRepoService.RunGitAsync(
@@ -435,11 +435,11 @@ public class ScratchWorkspaceTests
             new PublishWorkspaceRequest(null, "isso-nao-e-url", null),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status, Is.EqualTo(400));
             Assert.That(error, Does.Contain("remoteUrl"));
-        });
+        }
     }
 
     [Test]
@@ -476,11 +476,11 @@ public class ScratchWorkspaceTests
             new PublishWorkspaceRequest("nome com espaço!", null, null),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status, Is.EqualTo(400));
             Assert.That(error, Does.Contain("inválido"));
-        });
+        }
     }
 
     [Test]
@@ -496,11 +496,11 @@ public class ScratchWorkspaceTests
             .PublishAsync("u1", "chat-down", "T", "t@t",
                 new PublishWorkspaceRequest("o/r", null, null), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status, Is.EqualTo(400));
             Assert.That(error, Does.Contain("inacessível"));
-        });
+        }
     }
 
     [Test]
@@ -526,11 +526,11 @@ public class ScratchWorkspaceTests
             .PublishAsync("u1", "chat-new", "T", "t@t",
                 new PublishWorkspaceRequest("repo-novo", null, null), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(posts, Is.EqualTo(1), "repo inexistente → POST /user/repos");
             Assert.That(status, Is.EqualTo(502), "push https falha sem credencial real");
-        });
+        }
     }
 
     [Test]
@@ -569,12 +569,12 @@ public class ScratchWorkspaceTests
             new PublishWorkspaceRequest(null, new Uri(bare).AbsoluteUri, null),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status, Is.Zero, error);
             Assert.That(Directory.Exists(Path.Join(dir, ".git")), Is.True);
             Assert.That(result!.Branch, Is.EqualTo("chat/chat-nogit"));
-        });
+        }
     }
 
     // ---------------- RF-006: GitHubService slug/ensure ----------------
@@ -591,13 +591,13 @@ public class ScratchWorkspaceTests
     public async Task ResolveSlug_Invalido_Null()
     {
         var github = NewGithub(_ => Json(HttpStatusCode.OK, "{}"));
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await github.ResolveRepoSlugAsync(
                 "u1", "nome com espaço", null, CancellationToken.None), Is.Null);
             Assert.That(await github.ResolveRepoSlugAsync(
                 "u1", new string('x', 201), null, CancellationToken.None), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -633,11 +633,11 @@ public class ScratchWorkspaceTests
     {
         var (ok, created) = await NewGithub(_ => Json(HttpStatusCode.OK, "{}"))
             .EnsureRepoExistsAsync("u1", "o/r", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.False);
             Assert.That(created, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -647,11 +647,11 @@ public class ScratchWorkspaceTests
         var (ok, created) = await NewGithub(_ =>
                 Json(HttpStatusCode.OK, "{\"default_branch\":\"main\"}"))
             .EnsureRepoExistsAsync("u1", "o/r", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True);
             Assert.That(created, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -679,12 +679,12 @@ public class ScratchWorkspaceTests
                 return Json(HttpStatusCode.NotFound, "{}");
             })
             .EnsureRepoExistsAsync("u1", "afonso/novo-repo", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True);
             Assert.That(created, Is.True);
             Assert.That(postedBody, Does.Contain("\"novo-repo\"").And.Contain("\"private\":true"));
-        });
+        }
     }
 
     [Test]
@@ -696,11 +696,11 @@ public class ScratchWorkspaceTests
                     ? Json(HttpStatusCode.UnprocessableEntity, "{}")
                     : Json(HttpStatusCode.NotFound, "{}"))
             .EnsureRepoExistsAsync("u1", "o/r", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True, "422 = já existia — concorrência");
             Assert.That(created, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -719,14 +719,14 @@ public class ScratchWorkspaceTests
 
         var login = await github.SetGlobalTokenAsync("tok-global", CancellationToken.None);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(login, Is.EqualTo("afonso"));
             Assert.That(await _config.GetAsync<string?>(
                 "github.token", null, CancellationToken.None), Is.EqualTo("tok-global"));
             Assert.That(await _config.GetAsync<string?>(
                 "github.login", null, CancellationToken.None), Is.EqualTo("afonso"));
-        });
+        }
     }
 
     [Test]
@@ -736,12 +736,12 @@ public class ScratchWorkspaceTests
 
         var login = await github.SetGlobalTokenAsync("tok-ruim", CancellationToken.None);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(login, Is.Null);
             Assert.That(await _config.GetAsync<string?>(
                 "github.token", null, CancellationToken.None), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -749,7 +749,7 @@ public class ScratchWorkspaceTests
     {
         // TryGetString defensivo: json nulo → null; inválido → catch.
         // Em todos os casos o padrão default da tool é devolvido.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleset.ArgPattern("shell_exec", null),
                 Is.EqualTo("exec:*"));
@@ -757,7 +757,7 @@ public class ScratchWorkspaceTests
                 Is.EqualTo("exec:*"));
             Assert.That(PermissionRuleset.ArgPattern("file_write", "\"so-string\""),
                 Is.EqualTo("write:./**"));
-        });
+        }
     }
 
     [Test]
@@ -766,11 +766,11 @@ public class ScratchWorkspaceTests
         // Workdir que não existe → Win32Exception → (-1, "", msg), nunca throw.
         var (code, _, err) = await WorkspaceRepoService.RunAsync(
             "/definitivamente/nao/existe", CancellationToken.None, null, "status");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(code, Is.EqualTo(-1));
             Assert.That(err, Is.Not.Null.And.Not.Empty);
-        });
+        }
     }
 
     [Test]
@@ -804,12 +804,12 @@ public class ScratchWorkspaceTests
 
         var pulls = await github.ListPullRequestsAsync("u1", "o", "r", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pulls, Is.Not.Null);
             Assert.That(pulls!.Pulls, Has.Count.EqualTo(1));
             Assert.That(pulls.Pulls[0].Checks.State, Is.EqualTo("pending"));
-        });
+        }
     }
 
     private GitHubService NewGithub(Func<HttpRequestMessage, HttpResponseMessage> respond) =>

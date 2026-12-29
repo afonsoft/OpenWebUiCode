@@ -58,7 +58,7 @@ public class ContextTokenThresholdTests
     public void EstimateTokens_CeilCharsPor4()
     {
         // RF-001: tokens = ceil(chars/4) — helper compartilhado.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ContextTokens.Estimate(0), Is.Zero);
             Assert.That(ContextTokens.Estimate(1), Is.EqualTo(1));
@@ -66,7 +66,7 @@ public class ContextTokenThresholdTests
             Assert.That(ContextTokens.Estimate(5), Is.EqualTo(2));
             Assert.That(ContextTokens.Estimate(8), Is.EqualTo(2));
             Assert.That(ContextTokens.Estimate(9), Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]

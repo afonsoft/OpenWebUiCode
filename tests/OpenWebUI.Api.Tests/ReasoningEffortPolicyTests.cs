@@ -18,12 +18,12 @@ public class ReasoningEffortPolicyTests
             " HIGH ", Profile(ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High),
             exactOnly: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Status, Is.EqualTo(ReasoningEffortDecisionStatus.Exact));
             Assert.That(decision.Effective, Is.EqualTo(ReasoningEffort.High));
             Assert.That(decision.CanonicalValue, Is.EqualTo("high"));
-        });
+        }
     }
 
 
@@ -35,13 +35,13 @@ public class ReasoningEffortPolicyTests
             "xhigh", Profile(ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High),
             exactOnly: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Status, Is.EqualTo(ReasoningEffortDecisionStatus.Degraded));
             Assert.That(decision.Requested, Is.EqualTo(ReasoningEffort.XHigh));
             Assert.That(decision.Effective, Is.EqualTo(ReasoningEffort.High));
             Assert.That(decision.Reason, Is.EqualTo("nearest_lower"));
-        });
+        }
     }
 
     [Test]
@@ -52,12 +52,12 @@ public class ReasoningEffortPolicyTests
             "xhigh", Profile(ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High),
             exactOnly: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Status, Is.EqualTo(ReasoningEffortDecisionStatus.Dropped));
             Assert.That(decision.Effective, Is.Null);
             Assert.That(decision.Reason, Is.EqualTo("unsupported"));
-        });
+        }
     }
 
     [Test]
@@ -67,12 +67,12 @@ public class ReasoningEffortPolicyTests
         var decision = ReasoningEffortPolicy.Normalize(
             "turbo", Profile(ReasoningEffort.High), exactOnly: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Status, Is.EqualTo(ReasoningEffortDecisionStatus.Invalid));
             Assert.That(decision.Effective, Is.Null);
             Assert.That(decision.CanonicalValue, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -82,11 +82,11 @@ public class ReasoningEffortPolicyTests
         var decision = ReasoningEffortPolicy.Normalize(
             "low", Profile(), exactOnly: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Status, Is.EqualTo(ReasoningEffortDecisionStatus.Dropped));
             Assert.That(decision.Reason, Is.EqualTo("unknown"));
-        });
+        }
     }
 
     [Test]
@@ -96,11 +96,11 @@ public class ReasoningEffortPolicyTests
         var decision = ReasoningEffortPolicy.Normalize(
             "none", Profile(ReasoningEffort.Low), exactOnly: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Status, Is.EqualTo(ReasoningEffortDecisionStatus.Dropped));
             Assert.That(decision.Effective, Is.Null);
-        });
+        }
     }
 
     private static ModelExecutionProfile Profile(params ReasoningEffort[] efforts) =>

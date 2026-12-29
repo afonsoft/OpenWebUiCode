@@ -38,12 +38,12 @@ public sealed class ResilientEditMatchingTests
         Write("a.cs", "var x = 1;\nvar y = 2;\n");
         var result = await Edit("a.cs", "var x = 1;", "var x = 3;");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Does.Contain("var x = 3;"));
             Assert.That(result.Text, Does.Contain("match_strategy=exact"));
             Assert.That(JsonSerializer.Serialize(result.Result), Does.Contain("exact"));
-        });
+        }
     }
 
 
@@ -53,11 +53,11 @@ public sealed class ResilientEditMatchingTests
         Write("a.cs", "var x = 1;\nUse(x);\nvar x = 1;\n    Use(x);\n");
         var result = await Edit("a.cs", "var x = 1;\nUse(x);", "var x = 3;\nUse(x);");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Is.EqualTo("var x = 3;\nUse(x);\nvar x = 1;\n    Use(x);\n"));
             Assert.That(result.Text, Does.Contain("match_strategy=exact"));
-        });
+        }
     }
 
     [Test]
@@ -66,11 +66,11 @@ public sealed class ResilientEditMatchingTests
         Write("a.cs", "void M()\n{\n    var x = 1;\n    Use(x);\n}\n");
         var result = await Edit("a.cs", "var x = 1;\nUse(x);", "var x = 2;\nUse(x);");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Does.Contain("    var x = 2;\n    Use(x);"));
             Assert.That(result.Text, Does.Contain("match_strategy=line_trimmed"));
-        });
+        }
     }
 
     [Test]
@@ -82,11 +82,11 @@ public sealed class ResilientEditMatchingTests
             "public int Alpha()\n{\nvar x = 1;\nreturn x;\n}",
             "public int Alpha()\n{\nvar x = 2;\nreturn x;\n}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Does.Contain("    var x = 2;"));
             Assert.That(result.Text, Does.Contain("match_strategy=block_anchor"));
-        });
+        }
     }
 
     [Test]
@@ -96,11 +96,11 @@ public sealed class ResilientEditMatchingTests
         Write("a.cs", content);
         var result = await Edit("a.cs", "  var x = 1;", "  var x = 2;");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Is.EqualTo(content));
             Assert.That(result.Text, Does.Contain("ambíguo").IgnoreCase);
-        });
+        }
     }
 
 
@@ -110,11 +110,11 @@ public sealed class ResilientEditMatchingTests
         Write("a.cs", "var x = 1;   \nvar y = 2;\n");
         var result = await Edit("a.cs", "var x = 1;\nvar y = 2;", "var x = 3;\nvar y = 2;");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Is.EqualTo("var x = 3;\nvar y = 2;\n"));
             Assert.That(result.Text, Does.Contain("match_strategy=line_trimmed"));
-        });
+        }
     }
 
 
@@ -124,11 +124,11 @@ public sealed class ResilientEditMatchingTests
         Write("a.cs", "var x = 1;\r\nvar y = 2;\r\n");
         var result = await Edit("a.cs", "var x = 1;\nvar y = 2;", "var x = 3;\nvar y = 2;");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Is.EqualTo("var x = 3;\r\nvar y = 2;\r\n"));
             Assert.That(result.Text, Does.Contain("match_strategy=line_trimmed"));
-        });
+        }
     }
 
     [Test]
@@ -141,11 +141,11 @@ public sealed class ResilientEditMatchingTests
             "public int Alpha()\n{\nvar x = 1;\nreturn x;\n}",
             "public int Alpha()\n{\nvar x = 2;\nreturn x;\n}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Is.EqualTo(block + block));
             Assert.That(result.Text, Does.Contain("block_anchor").And.Contain("ambíguo"));
-        });
+        }
     }
 
     [Test]
@@ -155,13 +155,13 @@ public sealed class ResilientEditMatchingTests
         Write("a.cs", content);
         var result = await Edit("a.cs", "var z = 9;", "var z = 10;");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.cs"), Is.EqualTo(content));
             Assert.That(result.Text, Does.Contain("old_string"));
             Assert.That(result.Text, Does.Contain("exato"));
             Assert.That(result.Text, Does.Contain("fallback"));
-        });
+        }
     }
 
     private void Write(string path, string content) =>

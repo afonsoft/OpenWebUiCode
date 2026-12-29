@@ -115,12 +115,12 @@ public class CoverageRound2Tests
     [Test]
     public void SecretScopes_Invalidos_RejeitaDesconhecidoDuplicadoEVazio()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(UserSecretsService.ValidateScopes(["host"]), Does.Contain("desconhecido"));
             Assert.That(UserSecretsService.ValidateScopes(["shell", "SHELL"]), Does.Contain("duplicado"));
             Assert.That(UserSecretsService.ValidateScopes([]), Does.Contain("ao menos"));
-        });
+        }
     }
 
 
@@ -169,12 +169,12 @@ public class CoverageRound2Tests
 
         var entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
         var resolved = (await svc.ResolveEntriesAsync("u1", CancellationToken.None))["K"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
             Assert.That(resolved.Scopes, Is.EqualTo(ExpectedEvalScope));
             Assert.That(resolved.Value, Is.EqualTo("user"));
-        });
+        }
     }
 
     // ---------------- AgentSecretsEnvService ----------------
@@ -204,7 +204,7 @@ public class CoverageRound2Tests
         var shell = await env.BuildAsync("u1", "shell", CancellationToken.None);
         var eval = await env.BuildAsync("u1", "eval", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(shell.Vars.Keys, Is.EqualTo(ExpectedLegacyAllKey));
             Assert.That(eval.Vars["EVAL_ONLY"], Is.EqualTo("eval-secret-value"));
@@ -212,7 +212,7 @@ public class CoverageRound2Tests
             Assert.That(eval.Vars, Does.Not.ContainKey("TERMINAL_ONLY"));
             Assert.That(shell.SecretsToScrub, Does.Contain("eval-secret-value"));
             Assert.That(shell.SecretsToScrub, Does.Contain("terminal-secret-value"));
-        });
+        }
     }
 
 
@@ -224,11 +224,11 @@ public class CoverageRound2Tests
         await secrets.SetUserAsync("u1", "EVAL_ONLY", "eval-secret-value", ["eval"], CancellationToken.None);
 
         var shell = await env.BuildAsync("u1", "shell", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(shell.Vars, Is.Empty);
             Assert.That(shell.SecretsToScrub, Does.Contain("eval-secret-value"));
-        });
+        }
     }
 
     [Test]

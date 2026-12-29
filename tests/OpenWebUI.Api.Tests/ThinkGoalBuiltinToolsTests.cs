@@ -47,12 +47,12 @@ public sealed class ThinkGoalBuiltinToolsTests
         var tool = new ThinkBuiltinTool();
         var r = await tool.ExecuteAsync(
             Args("""{"thought":"analisar antes de mutar"}"""), Ctx, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("registrada"));
             Assert.That(r.Result, Is.Not.Null);
             Assert.That(r.Refused, Is.False);
-        });
+        }
         var json = JsonSerializer.Serialize(r.Result);
         Assert.That(json, Does.Contain("analisar antes de mutar"));
     }
@@ -85,21 +85,21 @@ public sealed class ThinkGoalBuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("""{"goal":"migrar o layout mobile"}"""), Ctx, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("migrar o layout mobile"));
             Assert.That(r.Result, Is.Not.Null);
             Assert.That(r.Refused, Is.False);
-        });
+        }
         var state = await config.GetAsync<GoalExecutionState?>(
             GoalExecutionState.KeyFor("r1"), null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(state, Is.Not.Null);
             Assert.That(state!.Status, Is.EqualTo("active"));
             Assert.That(state.Continuations, Is.Zero);
             Assert.That(state.MaxContinuations, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -115,12 +115,12 @@ public sealed class ThinkGoalBuiltinToolsTests
 
         var state = await config.GetAsync<GoalExecutionState?>(
             GoalExecutionState.KeyFor("r1"), null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("evidence"));
             Assert.That(state!.Status, Is.EqualTo("active"));
             Assert.That(state.Evidence, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -140,14 +140,14 @@ public sealed class ThinkGoalBuiltinToolsTests
         var events = await db.ChatRunEvents
             .Where(e => e.RunId == "r1" && e.Type == RunEventWriter.Types.Goal)
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("concluído"));
             Assert.That(state!.Status, Is.EqualTo("completed"));
             Assert.That(state.Evidence, Does.Contain("ParserTests"));
             Assert.That(events.Select(e => e.PayloadJson),
                 Has.Some.Contains("\"transition\":\"completed\""));
-        });
+        }
     }
 
     [Test]
@@ -160,11 +160,11 @@ public sealed class ThinkGoalBuiltinToolsTests
             Args("""{"action":"status"}"""), Ctx, CancellationToken.None);
 
         var json = JsonSerializer.Serialize(r.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json, Does.Contain("none"));
             Assert.That(db.ConfigEntries.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -181,13 +181,13 @@ public sealed class ThinkGoalBuiltinToolsTests
 
         var state = await config.GetAsync<GoalExecutionState?>(
             GoalExecutionState.KeyFor("r1"), null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(state!.Goal, Is.EqualTo("novo objetivo"));
             Assert.That(state.Continuations, Is.EqualTo(2),
                 "redefinir não pode reiniciar o orçamento anti-loop da run");
             Assert.That(state.MaxContinuations, Is.EqualTo(5));
-        });
+        }
     }
 
     [Test]
@@ -214,11 +214,11 @@ public sealed class ThinkGoalBuiltinToolsTests
         var r = await tool.ExecuteAsync(
             Args("""{"goal":"x"}"""), semRun, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.True);
             Assert.That(r.Text, Does.Contain("run"));
-        });
+        }
     }
 
     [Test]
@@ -236,13 +236,13 @@ public sealed class ThinkGoalBuiltinToolsTests
         var (goal, _, db) = NewGoal();
         using (db)
         {
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(new ThinkBuiltinTool().Tier, Is.EqualTo(ApprovalTier.Read));
                 Assert.That(goal.Tier, Is.EqualTo(ApprovalTier.Read));
                 Assert.That(new ThinkBuiltinTool().Name, Is.EqualTo("think"));
                 Assert.That(goal.Name, Is.EqualTo("goal"));
-            });
+            }
         }
     }
 }

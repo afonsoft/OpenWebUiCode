@@ -84,13 +84,13 @@ public class PlanSpecSddTests
     public void Validate_PlanoSolto_ListaSecoesFaltantes()
     {
         var err = PlanSpecTemplate.Validate("1. Ler\n2. Escrever");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Not.Null);
             Assert.That(err, Does.Contain("SPEC SDD"));
             Assert.That(err, Does.Contain("User Story"));
             Assert.That(err, Does.Contain("RF-"));
-        });
+        }
     }
 
     [Test]
@@ -110,11 +110,11 @@ public class PlanSpecSddTests
         var r = await tool.ExecuteAsync(
             Args("{\"plan\":\"1. Ler\\n2. Escrever\"}"), Ctx(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.True);
             Assert.That(r.Text, Does.Contain("SPEC SDD"));
-        });
+        }
         var dir = Path.Join(_workspace, PlanExitBuiltinTool.PlansDir);
         Assert.That(Directory.Exists(dir) && Directory.GetFiles(dir).Length > 0,
             Is.False, "nada deve ser gravado quando a SPEC é recusada");
@@ -132,13 +132,13 @@ public class PlanSpecSddTests
         var file = Path.Join(_workspace, PlanExitBuiltinTool.PlansDir, "run-1.md");
         Assert.That(File.Exists(file), Is.True);
         var doc = File.ReadAllText(file);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc, Does.StartWith("# SPEC-20261015-login"),
                 "o heading da SPEC não pode ser precedido pelo título wrapper");
             Assert.That(doc, Does.Contain("## 4. Requirements"));
             Assert.That(doc, Does.Contain("run-1"));
-        });
+        }
     }
 
     [Test]

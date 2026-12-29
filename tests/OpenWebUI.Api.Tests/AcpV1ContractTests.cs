@@ -81,7 +81,7 @@ public class AcpV1ContractTests
         Assert.That(sent, Has.Count.EqualTo(1));
         var result = Wire(sent[0]);
         var caps = result.GetProperty("result").GetProperty("agentCapabilities");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.GetProperty("id").GetInt32(), Is.EqualTo(1));
             Assert.That(result.GetProperty("result").GetProperty("protocolVersion").GetInt32(), Is.EqualTo(1));
@@ -96,7 +96,7 @@ public class AcpV1ContractTests
             Assert.That(caps.GetProperty("sessionCapabilities").TryGetProperty("list", out _), Is.False);
             Assert.That(caps.GetProperty("sessionCapabilities").TryGetProperty("resume", out _), Is.False);
             Assert.That(result.GetProperty("result").GetProperty("authMethods").GetArrayLength(), Is.Zero);
-        });
+        }
     }
 
     /// <summary>Cliente v2+ recebe a maior versão suportada pelo agente: v1.</summary>
@@ -112,11 +112,11 @@ public class AcpV1ContractTests
             """{"id":"neg","method":"initialize","params":{"protocolVersion":2,"clientCapabilities":{}}}"""));
 
         var result = Wire(sent[0]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.GetProperty("id").GetString(), Is.EqualTo("neg"));
             Assert.That(result.GetProperty("result").GetProperty("protocolVersion").GetInt32(), Is.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>initialize tolera draft sem params e rejeita protocolVersion fora de uint16.</summary>
@@ -135,12 +135,12 @@ public class AcpV1ContractTests
         var legacy = Wire(sent[0]);
         var fractional = Wire(sent[1]);
         var overflow = Wire(sent[2]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(legacy.GetProperty("result").GetProperty("protocolVersion").GetInt32(), Is.EqualTo(1));
             Assert.That(fractional.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32602));
             Assert.That(overflow.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32602));
-        });
+        }
     }
 
     /// <summary>OPENWEBUI_ACP_TOKEN é credencial de arranque: initialize não falha,
@@ -159,11 +159,11 @@ public class AcpV1ContractTests
             """{"id":2,"method":"session/new","params":{"cwd":"/tmp/proj","mcpServers":[]}}"""));
 
         var error = Wire(sent[1]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32000));
             Assert.That(handler.Requests, Is.Empty);
-        });
+        }
     }
 
     /// <summary>session/new valida cwd absoluto e rejeita MCP dinâmico explicitamente.</summary>
@@ -185,14 +185,14 @@ public class AcpV1ContractTests
         var invalidCwd = Wire(sent[0]);
         var invalidMcp = Wire(sent[1]);
         var ok = Wire(sent[2]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalidCwd.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32602));
             Assert.That(invalidMcp.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32602));
             Assert.That(invalidMcp.GetProperty("error").GetProperty("message").GetString(), Does.Contain("mcpServers"));
             Assert.That(ok.GetProperty("result").GetProperty("sessionId").GetString(), Is.EqualTo("chat-1"));
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>auth/status reporta somente a credencial de arranque, sem enrollment interativo.</summary>
@@ -210,13 +210,13 @@ public class AcpV1ContractTests
 
         var first = Wire(sent[0]).GetProperty("result");
         var second = Wire(sent[1]).GetProperty("result");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.GetProperty("state").GetString(), Is.EqualTo("authenticated"));
             Assert.That(first.GetProperty("accounts").GetArrayLength(), Is.Zero);
             Assert.That(second.GetProperty("state").GetString(), Is.EqualTo("unauthenticated"));
             Assert.That(second.GetProperty("accounts").GetArrayLength(), Is.Zero);
-        });
+        }
     }
 
     /// <summary>session/close remove o estado e impede prompts seguintes na sessão fechada.</summary>
@@ -237,12 +237,12 @@ public class AcpV1ContractTests
 
         var close = Wire(sent[1]);
         var prompt = Wire(sent[2]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(close.GetProperty("id").GetInt32(), Is.EqualTo(2));
             Assert.That(close.GetProperty("result").ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(prompt.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32602));
-        });
+        }
     }
 
     /// <summary>session/close com prompt ativo equivale a cancelamento lógico e libera o estado.</summary>
@@ -291,12 +291,12 @@ public class AcpV1ContractTests
         var prompt = sent.Select(Wire).Last(f =>
             f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
             && id.GetInt32() == 2);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(close.GetProperty("result").ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(prompt.GetProperty("result").GetProperty("stopReason").GetString(), Is.EqualTo("cancelled"));
             Assert.That(handler.Requests.Any(r => r.Url.EndsWith("/runs/run-1/stop", StringComparison.Ordinal)), Is.True);
-        });
+        }
     }
 
     /// <summary>Segundo prompt na mesma sessão recebe -32002 enquanto o primeiro está ativo.</summary>
@@ -378,11 +378,11 @@ public class AcpV1ContractTests
         Assert.That(sent, Has.Count.EqualTo(2));
         var unknown = Wire(sent[0]);
         var invalid = Wire(sent[1]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(unknown.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32601));
             Assert.That(invalid.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32600));
-        });
+        }
     }
 
     /// <summary>Chunk OpenAI real vira agent_message_chunk + agent_thought_chunk.</summary>
@@ -396,7 +396,7 @@ public class AcpV1ContractTests
         Assert.That(translation.Notifications, Has.Count.EqualTo(2));
         var thought = Wire(translation.Notifications[0]);
         var message = Wire(translation.Notifications[1]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(thought.GetProperty("method").GetString(), Is.EqualTo("session/update"));
             Assert.That(thought.GetProperty("params").GetProperty("sessionId").GetString(), Is.EqualTo("sess-1"));
@@ -405,7 +405,7 @@ public class AcpV1ContractTests
             Assert.That(message.GetProperty("params").GetProperty("update").GetProperty("sessionUpdate").GetString(), Is.EqualTo("agent_message_chunk"));
             Assert.That(message.GetProperty("params").GetProperty("update").GetProperty("content").GetProperty("type").GetString(), Is.EqualTo("text"));
             Assert.That(message.GetProperty("params").GetProperty("update").GetProperty("content").GetProperty("text").GetString(), Is.EqualTo("resposta"));
-        });
+        }
     }
 
     /// <summary>Formato alternativo reasoning_details também vira agent_thought_chunk.</summary>
@@ -418,11 +418,11 @@ public class AcpV1ContractTests
 
         var update = Wire(translation.Notifications[0])
             .GetProperty("params").GetProperty("update");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(update.GetProperty("sessionUpdate").GetString(), Is.EqualTo("agent_thought_chunk"));
             Assert.That(update.GetProperty("content").GetProperty("text").GetString(), Is.EqualTo("pensando-detalhado"));
-        });
+        }
     }
 
     /// <summary>Status terminal interrupted do backend é falha sanitizada, nunca end_turn nem loop infinito.</summary>
@@ -433,11 +433,11 @@ public class AcpV1ContractTests
             """{"status":"interrupted","error":"processo reiniciado"}""",
             "sess-1");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(translation.TerminalStatus, Is.EqualTo("failed"));
             Assert.That(translation.Error, Is.EqualTo("processo reiniciado"));
-        });
+        }
     }
 
     /// <summary>Toda response de erro JSON-RPC passa pelo sanitizador de padrões óbvios de secret.</summary>
@@ -452,12 +452,12 @@ public class AcpV1ContractTests
         host.ReplyError(null, -32603, "falha com Bearer abcdef123456 e sk-abcdef123456789");
 
         var wire = Wire(sent[0]).GetRawText();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wire, Does.Not.Contain("Bearer abcdef123456"));
             Assert.That(wire, Does.Not.Contain("sk-abcdef123456789"));
             Assert.That(wire, Does.Contain("***"));
-        });
+        }
     }
 
     /// <summary>Erro terminal propagado ao cliente não carrega padrões óbvios de secret.</summary>
@@ -468,12 +468,12 @@ public class AcpV1ContractTests
             """{"error":"falha com Bearer abcdef123456 e sk-abcdef123456789"}""",
             "sess-1");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(translation.Error, Does.Not.Contain("abcdef123456"));
             Assert.That(translation.Error, Does.Not.Contain("sk-abcdef123456789"));
             Assert.That(translation.Error, Does.Contain("***"));
-        });
+        }
     }
 
     /// <summary>tool_call real vira frame ACP completo com kind/status/enums válidos.</summary>
@@ -487,7 +487,7 @@ public class AcpV1ContractTests
         Assert.That(translation.Notifications, Has.Count.EqualTo(1));
         var update = Wire(translation.Notifications[0])
             .GetProperty("params").GetProperty("update");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(update.GetProperty("sessionUpdate").GetString(), Is.EqualTo("tool_call"));
             Assert.That(update.GetProperty("toolCallId").GetString(), Is.EqualTo("call-1"));
@@ -497,7 +497,7 @@ public class AcpV1ContractTests
             Assert.That(update.GetProperty("content").GetArrayLength(), Is.Zero);
             Assert.That(update.GetProperty("locations").GetArrayLength(), Is.Zero);
             Assert.That(update.GetProperty("rawInput").GetProperty("cmd").GetString(), Is.EqualTo("ls"));
-        });
+        }
     }
 
     /// <summary>argsPreview truncado/malformado é omitido de rawInput sem quebrar o frame.</summary>
@@ -510,11 +510,11 @@ public class AcpV1ContractTests
 
         var update = Wire(translation.Notifications[0])
             .GetProperty("params").GetProperty("update");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(update.GetProperty("toolCallId").GetString(), Is.EqualTo("call-raw"));
             Assert.That(update.TryGetProperty("rawInput", out _), Is.False);
-        });
+        }
     }
 
     /// <summary>tool_result real vira tool_call_update completed/failed com preview textual.</summary>
@@ -527,14 +527,14 @@ public class AcpV1ContractTests
 
         var update = Wire(translation.Notifications[0])
             .GetProperty("params").GetProperty("update");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(update.GetProperty("sessionUpdate").GetString(), Is.EqualTo("tool_call_update"));
             Assert.That(update.GetProperty("toolCallId").GetString(), Is.EqualTo("call-1"));
             Assert.That(update.GetProperty("status").GetString(), Is.EqualTo("completed"));
             Assert.That(update.GetProperty("content")[0].GetProperty("type").GetString(), Is.EqualTo("content"));
             Assert.That(update.GetProperty("content")[0].GetProperty("content").GetProperty("text").GetString(), Is.EqualTo("saída"));
-        });
+        }
     }
 
     /// <summary>Snapshot de tasks do executor vira plan completo, substituível pelo cliente.</summary>
@@ -547,14 +547,14 @@ public class AcpV1ContractTests
 
         var update = Wire(translation.Notifications[0])
             .GetProperty("params").GetProperty("update");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(update.GetProperty("sessionUpdate").GetString(), Is.EqualTo("plan"));
             Assert.That(update.GetProperty("entries").GetArrayLength(), Is.EqualTo(2));
             Assert.That(update.GetProperty("entries")[0].GetProperty("content").GetString(), Is.EqualTo("Implementar"));
             Assert.That(update.GetProperty("entries")[0].GetProperty("priority").GetString(), Is.EqualTo("medium"));
             Assert.That(update.GetProperty("entries")[0].GetProperty("status").GetString(), Is.EqualTo("in_progress"));
-        });
+        }
     }
 
     /// <summary>resource_link de arquivo usa fs/read_text_file quando o cliente anuncia a capability.</summary>
@@ -576,14 +576,14 @@ public class AcpV1ContractTests
             },
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(askedSession, Is.EqualTo("sess-1"));
             Assert.That(askedPath, Is.EqualTo("/tmp/a.cs"));
             Assert.That(text, Does.Contain("resuma"));
             Assert.That(text, Does.Contain("CONTEUDO-DO-ARQUIVO"));
             Assert.That(text, Does.Contain("file:///tmp/a.cs"));
-        });
+        }
     }
 
     /// <summary>Quando o cliente anuncia fs mas falha/recusa a leitura, o adaptador
@@ -603,11 +603,11 @@ public class AcpV1ContractTests
                 (_, _, _) => Task.FromResult<string?>(null),
                 CancellationToken.None);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(text, Does.Contain("[Resource link: a.txt"));
                 Assert.That(text, Does.Not.Contain("CONTEUDO-LOCAL-PROIBIDO"));
-            });
+            }
         }
         finally
         {
@@ -628,11 +628,11 @@ public class AcpV1ContractTests
             (_, _, _) => Task.FromResult<string?>(null),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("[Resource link: missing.txt"));
             Assert.That(text, Does.Contain(missing));
-        });
+        }
     }
 
     /// <summary>Sem override de modelo no _meta, o adaptador resolve o primeiro
@@ -679,12 +679,12 @@ public class AcpV1ContractTests
             """{"id":3,"method":"session/prompt","params":{"sessionId":"chat-1","prompt":[{"type":"text","text":"hello"}]}}"""));
         await host.WaitForBackgroundAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(handler.Requests.Any(r => r.Url.EndsWith("/api/v1/models/base", StringComparison.Ordinal)), Is.True);
             Assert.That(startBody, Does.Contain("\\\"model\\\":\\\"gpt-test\\\"").Or.Contains("\"model\":\"gpt-test\""));
             Assert.That(startBody, Does.Not.Contain("\"model\":\"default\""));
-        });
+        }
     }
 
     /// <summary>Integração host↔cliente: resource_link file com capability fs emite
@@ -736,12 +736,12 @@ public class AcpV1ContractTests
             + ",\"result\":{\"content\":\"CONTEUDO-VIA-FS\"}}"));
         await host.WaitForBackgroundAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(readRequest.GetProperty("params").GetProperty("sessionId").GetString(), Is.EqualTo("chat-1"));
             Assert.That(readRequest.GetProperty("params").GetProperty("path").GetString(), Is.EqualTo("/tmp/a.cs"));
             Assert.That(startBody, Does.Contain("CONTEUDO-VIA-FS"));
-        });
+        }
     }
 
     /// <summary>Bloco não anunciado (image) é erro de params, nunca ignorado silenciosamente.</summary>
@@ -790,11 +790,11 @@ public class AcpV1ContractTests
             .Where(u => u.TryGetProperty("toolCallId", out _))
             .Select(u => u.GetProperty("status").GetString())
             .ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo("completed"));
             Assert.That(statuses, Is.EqualTo((string[])["pending", "in_progress", "completed"]));
-        });
+        }
     }
 
     /// <summary>canRemember ausente é fail-closed: sem variants always no pedido de permissão.</summary>
@@ -825,11 +825,11 @@ public class AcpV1ContractTests
             client, _ => { }, (_, _) => Task.FromResult(true),
             "sess-1", "run-1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo("failed"));
             Assert.That(result.Error, Does.Contain("falha do provider"));
-        });
+        }
     }
 
     /// <summary>Seq do SSE só avança depois do payload processado — um corte entre
@@ -863,13 +863,13 @@ public class AcpV1ContractTests
             client, sent.Add, (_, _) => Task.FromResult(true),
             "sess-1", "run-1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo("completed"));
             Assert.That(sent.Select(Wire).Any(f =>
                 f.GetProperty("params").GetProperty("update")
                     .GetProperty("toolCallId").GetString() == "c-lost"), Is.True);
-        });
+        }
     }
 
     /// <summary>Stream quebrado cai no polling durável e usa lastSeq para não duplicar eventos.</summary>
@@ -897,12 +897,12 @@ public class AcpV1ContractTests
             client, sent.Add, (_, _) => Task.FromResult(true),
             "sess-1", "run-1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo("completed"));
             Assert.That(polls, Is.GreaterThanOrEqualTo(2));
             Assert.That(sent, Has.Count.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>approval_asked vira session/request_permission oficial; allow-always
@@ -960,7 +960,7 @@ public class AcpV1ContractTests
             f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission");
         var permissionId = permission.GetProperty("id").GetString();
         var permissionParams = permission.GetProperty("params");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(permissionParams.GetProperty("sessionId").GetString(), Is.EqualTo("chat-1"));
             Assert.That(permissionParams.GetProperty("toolCall").GetProperty("toolCallId").GetString(), Is.EqualTo("c1"));
@@ -978,7 +978,7 @@ public class AcpV1ContractTests
             Assert.That(permissionParams.GetProperty("options")[2].GetProperty("kind").GetString(), Is.EqualTo("reject_once"));
             Assert.That(permissionParams.GetProperty("options")[3].GetProperty("optionId").GetString(), Is.EqualTo("reject-always"));
             Assert.That(permissionParams.GetProperty("options")[3].GetProperty("kind").GetString(), Is.EqualTo("reject_always"));
-        });
+        }
 
         await host.HandleMessageAsync(Frame(
             "{\"jsonrpc\":\"2.0\",\"id\":" + JsonSerializer.Serialize(permissionId)
@@ -989,13 +989,13 @@ public class AcpV1ContractTests
             f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
             && id.GetInt32() == 3);
         var approvalRequest = handler.Requests.Last(r => r.Url.EndsWith("/approvals/c1", StringComparison.Ordinal));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalPosts, Is.EqualTo(1));
             Assert.That(approvalRequest.Body, Does.Contain("\"decision\":\"approve\""));
             Assert.That(approvalRequest.Body, Does.Contain("\"remember\":true"));
             Assert.That(final.GetProperty("result").GetProperty("stopReason").GetString(), Is.EqualTo("end_turn"));
-        });
+        }
     }
 
     /// <summary>Sem resposta do cliente dentro do timeout a decisão é fail-closed:
@@ -1055,12 +1055,12 @@ public class AcpV1ContractTests
         var final = sent.Select(Wire).Last(f =>
             f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
             && id.GetInt32() == 3);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
             Assert.That(approvalBody, Does.Not.Contain("\"decision\":\"approve\""));
             Assert.That(final.GetProperty("result").GetProperty("stopReason").GetString(), Is.EqualTo("end_turn"));
-        });
+        }
     }
 
     /// <summary>Um optionId fora das opções oferecidas não pode virar aprovação —
@@ -1122,11 +1122,11 @@ public class AcpV1ContractTests
         var approvalBody = handler.Requests
             .Where(r => r.Url.EndsWith("/approvals/c-evil", StringComparison.Ordinal))
             .Select(r => r.Body).LastOrDefault() ?? string.Empty;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
             Assert.That(approvalBody, Does.Not.Contain("\"decision\":\"approve\""));
-        });
+        }
     }
 
     /// <summary>_meta é reservado pelo ACP: não pode virar canal implícito de seleção de modelo.</summary>
@@ -1168,11 +1168,11 @@ public class AcpV1ContractTests
         await host.WaitForBackgroundAsync();
 
         var start = handler.Requests.Last(r => r.Body.Contains("runs.start", StringComparison.Ordinal));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(start.Body, Does.Contain("\"model\":\"catalog-model\""));
             Assert.That(start.Body, Does.Not.Contain("meta-model"));
-        });
+        }
     }
 
     /// <summary>Cancel antes do runId não abandona a run: quando o start responde,
@@ -1221,12 +1221,12 @@ public class AcpV1ContractTests
         var final = sent.Select(Wire).Last(f =>
             f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
             && id.GetInt32() == 3);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(handler.Requests.Any(r =>
                 r.Method == "POST" && r.Url.EndsWith("/runs/run-late/stop", StringComparison.Ordinal)), Is.True);
             Assert.That(final.GetProperty("result").GetProperty("stopReason").GetString(), Is.EqualTo("cancelled"));
-        });
+        }
     }
 
     /// <summary>Run failed vira erro JSON-RPC -32603; nunca uma PromptResponse
@@ -1269,13 +1269,13 @@ public class AcpV1ContractTests
         var final = sent.Select(Wire).Last(f =>
             f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
             && id.GetInt32() == 3);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.GetProperty("error").GetProperty("code").GetInt32(), Is.EqualTo(-32603));
             Assert.That(final.GetProperty("error").GetProperty("message").GetString(), Does.Contain("falha sanitizada"));
             Assert.That(final.TryGetProperty("result", out _), Is.False);
             Assert.That(final.GetRawText(), Does.Not.Contain("stopReason"));
-        });
+        }
     }
 
     /// <summary>Depois de session/cancel, mesmo uma falha não-cancellation do transporte
@@ -1332,11 +1332,11 @@ public class AcpV1ContractTests
         var final = sent.Select(Wire).Last(f =>
             f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
             && id.GetInt32() == 3);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.TryGetProperty("result", out var result), Is.True);
             Assert.That(result.GetProperty("stopReason").GetString(), Is.EqualTo("cancelled"));
-        });
+        }
     }
 
     /// <summary>Shutdown em EOF/desconexão para a run ativa best-effort e nunca aprova nada.</summary>
@@ -1434,11 +1434,11 @@ public class AcpV1ContractTests
         var final = sent.Select(Wire).Last(f =>
             f.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
             && id.GetInt32() == 3);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.GetProperty("result").GetProperty("stopReason").GetString(), Is.EqualTo("cancelled"));
             Assert.That(handler.Requests.Any(r => r.Url.EndsWith("/runs/run-1/stop", StringComparison.Ordinal)), Is.True);
-        });
+        }
     }
 
     /// <summary>Cancelamento durante permissão é fail-closed: stop + deny best-effort,
@@ -1505,7 +1505,7 @@ public class AcpV1ContractTests
         var approvalBody = handler.Requests
             .Where(r => r.Url.EndsWith("/approvals/c1", StringComparison.Ordinal))
             .Select(r => r.Body).LastOrDefault() ?? string.Empty;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stopRequested, Is.True);
             Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
@@ -1517,7 +1517,7 @@ public class AcpV1ContractTests
                 .ToArray();
             Assert.That(cancelRequestIds, Is.Not.Empty);
             Assert.That(cancelRequestIds, Is.All.EqualTo(permissionId));
-        });
+        }
     }
 
     /// <summary>Frame inválido com method presente não pode completar um pedido de permissão.</summary>
@@ -1584,11 +1584,11 @@ public class AcpV1ContractTests
         var approvalBody = handler.Requests
             .Where(r => r.Url.EndsWith("/approvals/c-shape", StringComparison.Ordinal))
             .Select(r => r.Body).LastOrDefault() ?? string.Empty;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
             Assert.That(approvalBody, Does.Not.Contain("\"decision\":\"approve\""));
-        });
+        }
     }
 
     /// <summary>Cancelamento depois da resposta do cliente impede que uma aprovação ainda seja encaminhada.</summary>
@@ -1750,7 +1750,7 @@ public class AcpV1ContractTests
         var permission = sent.Select(Wire).First(f =>
             f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission");
         var permissionParams = permission.GetProperty("params");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(permissionParams.GetProperty("toolCall").GetProperty("toolCallId").GetString(), Is.EqualTo("q1"));
             Assert.That(permissionParams.GetProperty("toolCall").GetProperty("title").GetString(), Is.EqualTo("Escolha a cor"));
@@ -1761,7 +1761,7 @@ public class AcpV1ContractTests
             Assert.That(options[1].GetProperty("optionId").GetString(), Is.EqualTo("answer-1"));
             Assert.That(options[2].GetProperty("optionId").GetString(), Is.EqualTo("cancel-question"));
             Assert.That(options[2].GetProperty("kind").GetString(), Is.EqualTo("reject_once"));
-        });
+        }
 
         var permissionId = permission.GetProperty("id");
         await host.HandleMessageAsync(Frame(
@@ -1769,13 +1769,13 @@ public class AcpV1ContractTests
             + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"answer-1\"}}}"));
         await host.WaitForBackgroundAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalBody, Is.Not.Null, "resposta postada no endpoint canônico");
             Assert.That(approvalBody, Does.Contain("\"decision\":\"approve\""));
             Assert.That(approvalBody, Does.Contain("\"message\":\"blue\""));
             Assert.That(approvalBody, Does.Contain("\"remember\":false"));
-        });
+        }
     }
 
     /// <summary>RF-001: cancelamento da pergunta vira deny — nunca resposta fabricada.</summary>
@@ -1835,12 +1835,12 @@ public class AcpV1ContractTests
             + ",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"cancel-question\"}}}"));
         await host.WaitForBackgroundAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalBody, Is.Not.Null);
             Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
             Assert.That(approvalBody, Does.Not.Contain("\"blue\""));
-        });
+        }
     }
 
     private static async Task<(string? ApprovalBody, List<object> Sent)> ExecutaFluxoPerguntaAsync(
@@ -1909,11 +1909,11 @@ public class AcpV1ContractTests
         var (approvalBody, _) = await ExecutaFluxoPerguntaAsync(
             "{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"answer-9\"}}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalBody, Is.Not.Null);
             Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
-        });
+        }
     }
 
     /// <summary>RF-001: outcome malformado (sem optionId) também vira deny —
@@ -1924,11 +1924,11 @@ public class AcpV1ContractTests
         var (approvalBody, _) = await ExecutaFluxoPerguntaAsync(
             "{\"outcome\":{\"outcome\":\"selected\"}}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvalBody, Is.Not.Null);
             Assert.That(approvalBody, Does.Contain("\"decision\":\"deny\""));
-        });
+        }
     }
 
     /// <summary>RF-002: pergunta de texto livre degrada em nota visível — nenhum
@@ -1970,7 +1970,7 @@ public class AcpV1ContractTests
         await host.WaitForBackgroundAsync();
 
         var frames = sent.Select(Wire).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(frames.Any(f =>
                 f.TryGetProperty("method", out var m) && m.GetString() == "session/request_permission"),
@@ -1979,7 +1979,7 @@ public class AcpV1ContractTests
                 f.TryGetProperty("method", out var m) && m.GetString() == "session/update"
                 && f.ToString().Contains("web UI")),
                 Is.True, "nota de degradação visível");
-        });
+        }
     }
 
 }

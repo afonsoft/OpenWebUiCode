@@ -28,7 +28,7 @@ public class McpElicitationQuestionMapperTests
                 null, null, true, Choices: ["true", "false"]),
             Text("livre")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(string.Join(",", items[0].Options), Is.EqualTo("red,blue"));
             Assert.That(string.Join(",", items[1].Options), Is.EqualTo("true,false"));
@@ -36,7 +36,7 @@ public class McpElicitationQuestionMapperTests
             Assert.That(items[0].Required, Is.True);
             Assert.That(items[2].Required, Is.False);
             Assert.That(items.All(i => !i.Multiple), Is.True);
-        });
+        }
     }
 
     // A mensagem não-confiável do server é prefixada só à primeira pergunta;
@@ -49,14 +49,14 @@ public class McpElicitationQuestionMapperTests
                 "Seu nome", "como aparece no cadastro", true),
             Text("extra")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items[0].Question, Does.StartWith("server pediu dados\n\n"));
             Assert.That(items[0].Question, Does.Contain("Seu nome"));
             Assert.That(items[0].Question, Does.Contain("como aparece no cadastro"));
             Assert.That(items[1].Question, Does.Not.Contain("server pediu dados"));
             Assert.That(items[0].Header, Is.EqualTo("nome"));
-        });
+        }
     }
 
     // Form multi: answers JSON alinhados por índice, null nas posições puladas.
@@ -67,12 +67,12 @@ public class McpElicitationQuestionMapperTests
             """{"answers":["afonso",null,"red"]}""", 3, out var answers);
 
         Assert.That(ok, Is.True);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(answers[0], Is.EqualTo("afonso"));
             Assert.That(answers[1], Is.Null);
             Assert.That(answers[2], Is.EqualTo("red"));
-        });
+        }
     }
 
     // Pergunta única chega como texto solto — é a resposta do único campo.
@@ -112,7 +112,7 @@ public class McpElicitationQuestionMapperTests
         var sanitized = McpElicitationQuestionMapper.SanitizeItems(
             items, v => v.Replace("sk-abcdefgh1234", "sk-***"), 40);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sanitized[0].Question, Does.Not.Contain("sk-abcdefgh1234"));
             Assert.That(sanitized[0].Header, Does.Not.Contain("sk-abcdefgh1234"));
@@ -122,6 +122,6 @@ public class McpElicitationQuestionMapperTests
             Assert.That(sanitized[1].Header, Is.Null);
             Assert.That(sanitized[0].Required, Is.True,
                 "flags estruturais não são tocadas");
-        });
+        }
     }
 }

@@ -89,12 +89,12 @@ public class FormatterCatalogTests
     {
         var groups = FormatterCatalog.GroupByExtension(
             ["a.PY", "b.py", "c.ts", "README"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(groups[".py"], Is.EquivalentTo(new[] { "a.PY", "b.py" }));
             Assert.That(groups[".ts"], Is.EquivalentTo(new[] { "c.ts" }));
             Assert.That(groups["."], Is.EquivalentTo(new[] { "README" }));
-        });
+        }
     }
 
     [Test]
@@ -102,11 +102,11 @@ public class FormatterCatalogTests
     {
         var r = await FormatterCatalog.ResolveAsync(
             ".py", "make format {files}", "ruff format {files}", ProbeAll);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Source, Is.EqualTo("custom-binding"));
             Assert.That(r.Entry!.Command, Is.EqualTo("make format {files}"));
-        });
+        }
     }
 
     [Test]
@@ -114,11 +114,11 @@ public class FormatterCatalogTests
     {
         var r = await FormatterCatalog.ResolveAsync(
             ".py", null, "myfmt {files}", ProbeAll);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Source, Is.EqualTo("custom-user"));
             Assert.That(r.Entry!.Command, Is.EqualTo("myfmt {files}"));
-        });
+        }
     }
 
     [Test]
@@ -126,11 +126,11 @@ public class FormatterCatalogTests
     {
         var r = await FormatterCatalog.ResolveAsync(
             ".py", null, null, (b, ct) => Task.FromResult(b == "ruff"));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Source, Is.EqualTo("builtin"));
             Assert.That(r.Entry!.Name, Is.EqualTo("ruff"));
-        });
+        }
     }
 
     [Test]
@@ -138,11 +138,11 @@ public class FormatterCatalogTests
     {
         var r = await FormatterCatalog.ResolveAsync(
             ".xyz", null, null, ProbeNone);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Source, Is.EqualTo("none"));
             Assert.That(r.Entry, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -165,14 +165,14 @@ public class FormatterCatalogTests
         var warning = await Hook().RunForUserAsync("u1", _workdir,
             ["src/a.py", "src/b.py", "web/c.ts"], default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
             Assert.That(File.ReadAllText($"{_root}/ruff.log").Trim(),
                 Is.EqualTo("format src/a.py src/b.py"));
             Assert.That(File.ReadAllText($"{_root}/prettier.log").Trim(),
                 Is.EqualTo("--write web/c.ts"));
-        });
+        }
     }
 
     [Test]
@@ -185,13 +185,13 @@ public class FormatterCatalogTests
             ["Format:Commands:.py"] = $"echo done >> '{_root}/custom.log'",
         }).RunForUserAsync("u1", _workdir, ["a.py"], default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
             Assert.That(File.ReadAllText($"{_root}/custom.log").Trim(),
                 Is.EqualTo("done a.py"));
             Assert.That(File.Exists($"{_root}/ruff.log"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -203,11 +203,11 @@ public class FormatterCatalogTests
         var warning = await Hook().RunForUserAsync("u1", _workdir,
             ["a.py", "b.ts"], default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Does.Contain("ruff").And.Contain("exit 3"));
             Assert.That(File.Exists($"{_root}/prettier-ran"), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -228,11 +228,11 @@ public class FormatterCatalogTests
             ["Format:Disabled"] = "ruff",
         }).RunForUserAsync("u1", _workdir, ["a.py"], default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
             Assert.That(File.Exists($"{_root}/ruff-ran"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -244,12 +244,12 @@ public class FormatterCatalogTests
             ["Format:Command"] = $"echo \"$@\" >> '{_root}/all.log'",
         }).RunForUserAsync("u1", _workdir, ["a.py", "b.ts"], default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
             Assert.That(File.ReadAllText($"{_root}/all.log").Trim(),
                 Does.Contain("a.py").And.Contain("b.ts"));
-        });
+        }
     }
 
     [Test]
@@ -261,12 +261,12 @@ public class FormatterCatalogTests
             ["Format:Commands:.py"] = $"echo fmt >> '{_root}/per.log'; echo {{file}} >> '{_root}/per.log'",
         }).RunForUserAsync("u1", _workdir, ["a.py", "b.py"], default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
             Assert.That(File.ReadAllLines($"{_root}/per.log"),
                 Is.EqualTo(new[] { "fmt", "a.py", "fmt", "b.py" }));
-        });
+        }
     }
 
     /// <summary>IHostEnvironment apontando para a raiz temporária do teste.</summary>

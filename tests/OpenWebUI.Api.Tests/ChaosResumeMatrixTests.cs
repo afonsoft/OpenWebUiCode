@@ -292,12 +292,12 @@ public class ChaosResumeMatrixTests
         foreach (var (seq, type, payload) in semeados)
         {
             var original = eventos.Single(e => e.Seq == seq);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(original.Type, Is.EqualTo(type));
                 Assert.That(original.PayloadJson, Is.EqualTo(payload),
                     $"evento semeado seq={seq} foi reescrito — append-only violado");
-            });
+            }
         }
     }
 
@@ -334,13 +334,13 @@ public class ChaosResumeMatrixTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("completed"),
                 $"célula 1 não concluiu: {final.Status}");
             Assert.That(Volatile.Read(ref _ecoHits), Is.EqualTo(hitsAntes),
                 "efeito persistido foi re-executado — exactly-once violado");
-        });
+        }
         await AssertaAppendOnlyAsync(run.Id, cena);
 
         using var scope = _factory.Services.CreateScope();
@@ -385,13 +385,13 @@ public class ChaosResumeMatrixTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("completed"),
                 $"célula 2 não concluiu: {final.Status}");
             Assert.That(Volatile.Read(ref _ecoHits) - hitsAntes, Is.EqualTo(1),
                 "execução aprovada não foi exactly-once");
-        });
+        }
         await AssertaAppendOnlyAsync(run.Id, cena);
     }
 
@@ -427,13 +427,13 @@ public class ChaosResumeMatrixTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Volatile.Read(ref _ecoHits), Is.EqualTo(hitsAntes),
                 "call negada executou efeito — violação de segurança");
             Assert.That(final.Status, Is.EqualTo("completed"),
                 $"célula 3 não terminou honestamente: {final.Status}");
-        });
+        }
         await AssertaAppendOnlyAsync(run.Id, cena);
     }
 
@@ -467,13 +467,13 @@ public class ChaosResumeMatrixTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.Not.EqualTo("running")
                 .And.Not.EqualTo("queued"), "run zumbi detectada");
             Assert.That(final.Status, Is.EqualTo("completed"),
                 $"retomada deveria concluir esta cena: {final.Status}");
-        });
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

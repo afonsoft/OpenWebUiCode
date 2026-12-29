@@ -67,13 +67,13 @@ public sealed class ReadRichOutputAccountingTests
             Args("""{"path":"exact.zip"}"""), _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(500));
             Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(500));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -84,13 +84,13 @@ public sealed class ReadRichOutputAccountingTests
             Args("""{"path":"overflow.zip"}"""), _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(500));
             Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(501));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -101,12 +101,12 @@ public sealed class ReadRichOutputAccountingTests
             Args("""{"path":"member-exact.zip","member":"big.txt"}"""), _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("originalBytes").GetInt64(), Is.EqualTo(64 * 1024));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -117,13 +117,13 @@ public sealed class ReadRichOutputAccountingTests
             Args("""{"path":"member-overflow.zip","member":"big.txt"}"""), _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalBytes").GetInt64(), Is.EqualTo(64 * 1024 + 1));
             Assert.That(meta.GetProperty("capBytes").GetInt32(), Is.EqualTo(64 * 1024));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     private async Task MakeTablesDbAsync(string name, int tableCount)
@@ -150,13 +150,13 @@ public sealed class ReadRichOutputAccountingTests
             Args("""{"path":"tables-exact.db"}"""), _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(100));
             Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(100));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -167,13 +167,13 @@ public sealed class ReadRichOutputAccountingTests
             Args("""{"path":"tables-overflow.db"}"""), _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(100));
             Assert.That(meta.GetProperty("total").GetInt32(), Is.EqualTo(101));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     private async Task MakeWideDbAsync(string name, int rows, int columns)
@@ -209,7 +209,7 @@ public sealed class ReadRichOutputAccountingTests
             _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("rows").GetInt32(), Is.EqualTo(200));
             Assert.That(meta.GetProperty("rowTruncated").GetBoolean(), Is.False);
@@ -218,7 +218,7 @@ public sealed class ReadRichOutputAccountingTests
             Assert.That(meta.GetProperty("columnTruncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -230,7 +230,7 @@ public sealed class ReadRichOutputAccountingTests
             _ctx, CancellationToken.None);
 
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("rows").GetInt32(), Is.EqualTo(200));
             Assert.That(meta.GetProperty("rowTruncated").GetBoolean(), Is.True);
@@ -239,7 +239,7 @@ public sealed class ReadRichOutputAccountingTests
             Assert.That(meta.GetProperty("columnTruncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -252,11 +252,11 @@ public sealed class ReadRichOutputAccountingTests
 
         Assert.That(result.Text, Is.EqualTo("Query retornou 0 linhas."));
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("rows").GetInt32(), Is.Zero);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -267,10 +267,10 @@ public sealed class ReadRichOutputAccountingTests
             Args("""{"path":"select-error.db","query":"SELECT * FROM missing"}"""),
             _ctx, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.StartWith("Erro SQLite:"));
             Assert.That(result.Result, Is.Null);
-        });
+        }
     }
 }

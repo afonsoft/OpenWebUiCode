@@ -293,11 +293,11 @@ public class UserSecretsTests
                 .Where(e => e.Key == key)
                 .Select(e => e.ValueJson)
                 .SingleAsync();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(rawBefore, Does.Not.Contain(legacy));
                 Assert.That(rawBefore, Does.Not.Contain(current));
-            });
+            }
         }
 
         UseToken(_admin.Token);
@@ -329,11 +329,11 @@ public class UserSecretsTests
 
             var secrets = verifyScope.ServiceProvider.GetRequiredService<UserSecretsService>();
             var resolved = await secrets.ResolveValuesAsync(user.User.Id, CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(resolved["LEGACY_REENC"], Is.EqualTo(legacy));
                 Assert.That(resolved["CURRENT_REENC"], Is.EqualTo(current));
-            });
+            }
         }
     }
 
@@ -361,15 +361,15 @@ public class UserSecretsTests
         Assert.That(own.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await own.Content.ReadAsStringAsync());
         var ownBody = await own.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ownBody, Does.Not.Contain(plaintext));
             Assert.That(ownBody, Does.Not.Contain("AUDIT_TOKEN"));
-        });
+        }
         var ownItems = await own.Content.ReadFromJsonAsync<List<SecretAccessAuditResponse>>();
         var item = ownItems?.FirstOrDefault(e => e.Surface == UserSecretsService.ShellScope);
         Assert.That(item, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(item!.Id, Is.Not.Empty);
             Assert.That(item.UserId, Is.EqualTo(user.User.Id));
@@ -377,7 +377,7 @@ public class UserSecretsTests
             Assert.That(item.Action, Is.EqualTo("inject"));
             Assert.That(item.Count, Is.GreaterThanOrEqualTo(1));
             Assert.That(item.CreatedAt, Is.GreaterThan(0));
-        });
+        }
 
         var forbidden = await _client.GetAsync("/api/v1/configs/secrets/audit");
         Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
@@ -417,12 +417,12 @@ public class UserSecretsTests
         var items = await own.Content.ReadFromJsonAsync<List<SecretAccessAuditResponse>>();
         var audit = items?.FirstOrDefault(e => e.Action == "server-resolve");
         Assert.That(audit, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit!.Consumer, Is.EqualTo(ServerSecretConsumers.AutomationHook));
             Assert.That(audit.SecretRef, Is.EqualTo(secretRef));
             Assert.That(audit.Result, Is.EqualTo("resolved"));
-        });
+        }
     }
 
     // ---------------- Env + scrub ----------------
@@ -463,14 +463,14 @@ public class UserSecretsTests
         var envService = scope.ServiceProvider.GetRequiredService<AgentSecretsEnvService>();
         var env = await envService.BuildAsync(user.User.Id, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(env.Vars["GITHUB_TOKEN"], Does.StartWith("ghp_teste"));
             Assert.That(env.Vars["GH_TOKEN"], Is.EqualTo(env.Vars["GITHUB_TOKEN"]));
             Assert.That(env.Vars["GIT_TERMINAL_PROMPT"], Is.EqualTo("0"));
             Assert.That(env.Vars["GIT_ASKPASS"], Does.EndWith("git-askpass.sh"));
             Assert.That(env.SecretsToScrub, Does.Contain(env.Vars["GITHUB_TOKEN"]));
-        });
+        }
 
         // O script existe, é executável e NÃO contém o token literal.
         var script = File.ReadAllText(env.Vars["GIT_ASKPASS"]);

@@ -225,12 +225,12 @@ public class AudioEndpointsTests
             await update.Content.ReadAsStringAsync());
 
         var cfg = await _client.GetFromJsonAsync<JsonElement>("/api/v1/audio/config");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg.GetProperty("sttApiKey").GetString(), Is.EqualTo("********"));
             Assert.That(cfg.GetProperty("ttsApiKey").GetString(), Is.EqualTo("********"));
             Assert.That(cfg.ToString(), Does.Not.Contain("segredo-"));
-        });
+        }
     }
 
     [Test, DependsOnTest(nameof(Config_PersisteEMascaraChaves), AllowFailure = true)]
@@ -292,11 +292,11 @@ public class AudioEndpointsTests
         UseToken(_admin.Token);
 
         var caps = await _client.GetFromJsonAsync<JsonElement>("/api/v1/audio/capabilities");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(caps.GetProperty("stt").GetBoolean(), Is.True);
             Assert.That(caps.GetProperty("tts").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test, DependsOnTest(nameof(Capabilities_RefleteConfig), AllowFailure = true)]
@@ -308,11 +308,11 @@ public class AudioEndpointsTests
         var get = await _client.GetAsync("/api/v1/audio/config");
         var post = await _client.PostAsJsonAsync("/api/v1/audio/config", AudioConfig.Default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        });
+        }
     }
 
     [Test, DependsOnTest(nameof(Config_UsuarioComum_NaoAcessa), AllowFailure = true)]
@@ -350,11 +350,11 @@ public class AudioEndpointsTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await response.Content.ReadAsStringAsync());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("audio/mpeg"));
             Assert.That(_seenXiKey, Is.EqualTo("segredo-11l"));
-        });
+        }
 
         var voices = await _client.GetFromJsonAsync<JsonElement>("/api/v1/audio/voices");
         Assert.That(voices.GetProperty("voices").GetArrayLength(), Is.EqualTo(2));
@@ -375,12 +375,12 @@ public class AudioEndpointsTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await response.Content.ReadAsStringAsync());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_seenAzureKey, Is.EqualTo("segredo-azure"));
             Assert.That(_seenSsmlBody, Does.Contain("pt-BR-FranciscaNeural"));
             Assert.That(_seenSsmlBody, Does.Contain("olá mundo"));
-        });
+        }
     }
 
     [Test, DependsOnTest(nameof(Azure_Tts_EnviaSsmlEChaveDeAssinatura), AllowFailure = true)]
@@ -394,13 +394,13 @@ public class AudioEndpointsTests
             await update.Content.ReadAsStringAsync());
 
         var caps = await _client.GetFromJsonAsync<JsonElement>("/api/v1/audio/capabilities");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(caps.GetProperty("stt").GetBoolean(), Is.True);
             Assert.That(caps.GetProperty("tts").GetBoolean(), Is.True);
             Assert.That(caps.GetProperty("sttEngine").GetString(), Is.EqualTo("whisper"));
             Assert.That(caps.GetProperty("ttsEngine").GetString(), Is.EqualTo("azure"));
-        });
+        }
     }
 
     [Test, DependsOnTest(nameof(Azure_SomenteRegiao_HabilitaTtsECapabilitiesMostramEngines), AllowFailure = true)]

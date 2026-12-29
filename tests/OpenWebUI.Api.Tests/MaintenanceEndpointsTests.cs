@@ -72,12 +72,12 @@ public class MaintenanceEndpointsTests
         var resp = await _client.GetAsync("/api/v1/maintenance/status");
         Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await resp.Content.ReadFromJsonAsync<MaintenanceStatusResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body, Is.Not.Null);
             Assert.That(body!.DbSizeBytes, Is.GreaterThan(0));
             Assert.That(body.ChatDays, Is.GreaterThanOrEqualTo(0));
-        });
+        }
     }
 
     [Test]
@@ -94,11 +94,11 @@ public class MaintenanceEndpointsTests
         Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await resp.Content.ReadAsStringAsync());
         var result = await resp.Content.ReadFromJsonAsync<MaintenanceCycleResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.DryRun, Is.False);
             Assert.That(result.FinishedAt, Is.GreaterThanOrEqualTo(result.StartedAt));
-        });
+        }
 
         // Após o ciclo, o status reflete o último run.
         var status = await _client.GetFromJsonAsync<MaintenanceStatusResponse>(

@@ -60,7 +60,7 @@ public class SlackAdapterTests
         var old = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 301).ToString();
         var future = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 301).ToString();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(adapter.VerifySignatureAsync(Channel(), sig, ts, null, Body).GetAwaiter().GetResult(), Is.False);
             Assert.That(adapter.VerifySignatureAsync(Channel(), null, ts, Secret, Body).GetAwaiter().GetResult(), Is.False);
@@ -70,7 +70,7 @@ public class SlackAdapterTests
             Assert.That(adapter.VerifySignatureAsync(Channel(), sig, future, Secret, Body).GetAwaiter().GetResult(), Is.False);
             Assert.That(adapter.VerifySignatureAsync(Channel(), "v0=00", ts, Secret, Body).GetAwaiter().GetResult(), Is.False);
             Assert.That(adapter.VerifySignatureAsync(Channel(), sig.Replace("v0=", "V0="), ts, Secret, Body).GetAwaiter().GetResult(), Is.False);
-        });
+        }
     }
 
     // ---------- challenge ----------
@@ -96,7 +96,7 @@ public class SlackAdapterTests
         var msg = adapter.ParseInbound(Body);
 
         Assert.That(msg, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msg!.ExternalChatId, Is.EqualTo("C1"));
             Assert.That(msg.ExternalUserId, Is.EqualTo("T1:U1"));
@@ -105,7 +105,7 @@ public class SlackAdapterTests
             Assert.That(msg.EventId, Is.EqualTo("Ev1"));
             Assert.That(msg.ThreadId, Is.EqualTo("1700000000.000100"));
             Assert.That(msg.IsDirectMessage, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -129,13 +129,13 @@ public class SlackAdapterTests
         var msg = adapter.ParseInbound(body);
 
         Assert.That(msg, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msg!.ExternalChatId, Is.EqualTo("D1"));
             Assert.That(msg.Text, Is.EqualTo("oi direto"));
             Assert.That(msg.ThreadId, Is.Null);
             Assert.That(msg.IsDirectMessage, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -143,14 +143,14 @@ public class SlackAdapterTests
     {
         var adapter = new SlackAdapter(new StubFactory());
         const string prefix = """{"type":"event_callback","event_id":"Ev","team_id":"T1","event":""";
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(adapter.ParseInbound(prefix + """{"type":"app_mention","bot_id":"B1","user":"U1","text":"x","ts":"1","channel":"C1"}}"""), Is.Null);
             Assert.That(adapter.ParseInbound(prefix + """{"type":"message","subtype":"message_changed","channel_type":"im","user":"U1","text":"x","ts":"1","channel":"D1"}}"""), Is.Null);
             Assert.That(adapter.ParseInbound(prefix + """{"type":"reaction_added","user":"U1"}}"""), Is.Null);
             Assert.That(adapter.ParseInbound(prefix + """{"type":"app_mention","user":"U1","text":"<@UBOT>","ts":"1","channel":"C1"}}"""), Is.Null);
             Assert.That(adapter.ParseInbound("not json"), Is.Null);
-        });
+        }
     }
 
     // ---------- envio ----------
@@ -177,7 +177,7 @@ public class SlackAdapterTests
 
         Assert.That(result.Ok, Is.True);
         Assert.That(calls, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(calls[0].Auth, Is.EqualTo("Bearer xoxb-test"));
             Assert.That(calls[0].Method, Is.EqualTo(HttpMethod.Post));
@@ -186,7 +186,7 @@ public class SlackAdapterTests
             Assert.That(calls[0].Body, Does.Contain("\"channel\":\"C1\""));
             Assert.That(calls[0].Body, Does.Contain("\"thread_ts\":\"1700000000.000100\""));
             Assert.That(calls[0].Body.Length, Is.GreaterThan(4000));
-        });
+        }
     }
 
     [Test]
@@ -222,12 +222,12 @@ public class SlackAdapterTests
             Channel(), new GatewayReplyTarget("C1"), "oi", botToken,
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Ok, Is.False);
             Assert.That(result.Error, Does.Not.Contain(botToken));
             Assert.That(result.Error, Does.Contain(SecretScrubber.Redacted));
-        });
+        }
     }
 
     private sealed class StubFactory(

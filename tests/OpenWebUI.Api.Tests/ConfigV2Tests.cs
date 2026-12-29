@@ -109,11 +109,11 @@ public class ConfigV2Tests
         Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var get = await _client.GetFromJsonAsync<ModelsConfig>("/api/v1/configs/models");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get!.DefaultModels, Is.EqualTo(new[] { "llama3", "gpt-4o" }));
             Assert.That(get.PromptSuggestions[0].Title, Is.EqualTo("Resumir"));
-        });
+        }
 
         // /api/config enriquecido expõe os defaults.
         var appConfig = await _client.GetFromJsonAsync<AppConfigResponse>("/api/config");
@@ -175,11 +175,11 @@ public class ConfigV2Tests
         var code = new CodeExecutionConfig(["jupyter"], true);
         await _client.PostAsJsonAsync("/api/v1/configs/code_execution", code);
         var codeGet = await _client.GetFromJsonAsync<CodeExecutionConfig>("/api/v1/configs/code_execution");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(codeGet!.Engines, Is.EqualTo(new[] { "jupyter" }));
             Assert.That(codeGet.DirectConnections, Is.True);
-        });
+        }
         var direct = await _client.GetFromJsonAsync<FeatureToggle>("/api/v1/configs/direct_connections");
         Assert.That(direct!.Enabled, Is.True);
 
@@ -273,12 +273,12 @@ public class ConfigV2Tests
         var tokenOpt = await _client.PostAsJsonAsync("/api/v1/configs/token_optimization",
             TokenOptimizationConfig.Default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(signup.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(jwt.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(tokenOpt.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        });
+        }
     }
 }

@@ -23,7 +23,7 @@ public sealed class CacheKeepaliveTests
              "tools":[{"type":"function","function":{"name":"x"}}]}
             """;
         var ping = ChatRunExecutor.BuildKeepaliveRequest("m1", requestJson);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ping.Messages, Has.Count.EqualTo(2));
             Assert.That(ping.Messages[0].Role, Is.EqualTo("system"));
@@ -33,7 +33,7 @@ public sealed class CacheKeepaliveTests
             Assert.That(ping.Stream, Is.False);
             Assert.That(ping.Tools, Is.Not.Null.And.Not.Empty,
                 "o bloco de tools entra no prefixo cacheado");
-        });
+        }
     }
 
     [Test]
@@ -50,22 +50,22 @@ public sealed class CacheKeepaliveTests
     public void Ping_RequestJsonInvalido_PingMinimo()
     {
         var ping = ChatRunExecutor.BuildKeepaliveRequest("m1", "{lixo");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ping.Messages, Has.Count.EqualTo(1));
             Assert.That(ping.Model, Is.EqualTo("m1"));
             Assert.That(ping.CacheFormat, Is.Null);
-        });
+        }
     }
 
     [Test]
     public void Ping_SemRequest_PingMinimo()
     {
         var ping = ChatRunExecutor.BuildKeepaliveRequest("m1", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ping.Messages, Has.Count.EqualTo(1));
             Assert.That(ping.Messages[0].Content, Is.EqualTo("."));
-        });
+        }
     }
 }

@@ -68,20 +68,20 @@ public sealed class EventMonitorTests
         var start = await _tool.ExecuteAsync(
             Args("""{"op":"start","command":"printf 'linha1\\nlinha2\\n'","deadline_seconds":60}"""),
             Contexto(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(start.Text, Does.Contain("mon-"), start.Text);
             Assert.That(start.Result, Is.Not.Null);
-        });
+        }
         var monitorId = StructOf(start).GetProperty("monitorId").GetString()!;
 
         var texto = await EspereEventoAsync(_tool, monitorId, 0);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(texto, Does.Contain("linha1"));
             Assert.That(texto, Does.Contain("linha2"));
             Assert.That(texto, Does.Contain("cursor=2"));
-        });
+        }
 
         var stop = await _tool.ExecuteAsync(
             Args($$"""{"op":"stop","monitor_id":"{{monitorId}}"}"""),
@@ -107,12 +107,12 @@ public sealed class EventMonitorTests
         var stopOutro = await _tool.ExecuteAsync(
             Args($$"""{"op":"stop","monitor_id":"{{monitorId}}"}"""),
             Contexto("run2"), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stopOutro.Text, Does.Contain("inexistente"));
             Assert.That(EventMonitorRegistry.OwnerOf(monitorId), Is.Not.Null,
                 "monitor do dono segue vivo");
-        });
+        }
     }
 
     // RF-002: cap de buffer — eventos além do limite descartam os antigos
@@ -179,11 +179,11 @@ public sealed class EventMonitorTests
         var monitorId = StructOf(start).GetProperty("monitorId").GetString()!;
 
         var texto = await EspereEventoAsync(_tool, monitorId, 0);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(texto, Does.Not.Contain(segredo), "segredo nunca íntegro");
             Assert.That(texto, Does.Not.EqualTo(string.Empty), "evento chegou");
-        });
+        }
     }
 
     // RF-001: StopAllForRun encerra todos os monitores da run — o hook do
@@ -229,13 +229,13 @@ public sealed class EventMonitorTests
             Args("""{"op":"poll","monitor_id":"mon-inexistente"}"""),
             Contexto(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(opInvalida.Text, Does.Contain("start|poll|stop"));
             Assert.That(semCommand.Text, Does.Contain("command"));
             Assert.That(semId.Text, Does.Contain("monitor_id"));
             Assert.That(inexistente.Text, Does.Contain("inexistente"));
-        });
+        }
     }
 
     // RF-001: escopo — sem run/chat no contexto, start é recusado (monitores
@@ -265,14 +265,14 @@ public sealed class EventMonitorTests
     [Test]
     public void Metadata_CatalogoCompleto()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_tool.Name, Is.EqualTo("event_monitor"));
             Assert.That(_tool.Description, Does.Contain("stdout"));
             Assert.That(_tool.ParametersJson, Does.Contain("start").And.Contains("poll").And.Contains("stop"));
             Assert.That(_tool.Tier, Is.EqualTo(ApprovalTier.Exec));
             Assert.That(_tool.SafeInParallel, Is.True);
-        });
+        }
     }
 
     // RF-003: evento acima do cap de bytes é truncado com marcador explícito
@@ -288,12 +288,12 @@ public sealed class EventMonitorTests
 
         var texto = await EspereEventoAsync(_tool, monitorId, 0);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(texto, Does.Contain("[truncated]"));
             Assert.That(texto, Does.Not.Contain(new string('x', 2_100)),
                 "linha truncada no cap de bytes por evento");
-        });
+        }
     }
 
     // RF-003: cap total de bytes encerra o monitor com marcador terminal —
@@ -321,11 +321,11 @@ public sealed class EventMonitorTests
             }
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(texto, Does.Contain("total byte cap reached"));
             Assert.That(texto, Does.Contain("totalCap=hit"));
-        });
+        }
     }
 
     // RF-002: teto de monitores simultâneos por run — o quinto é recusado.
@@ -349,11 +349,11 @@ public sealed class EventMonitorTests
             }
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(iniciados, Is.EqualTo(4));
             Assert.That(ultimoErro, Does.Contain("limite"));
-        });
+        }
     }
 
     // RF-001: stop idempotente falha honesto — segunda parada reporta
@@ -373,11 +373,11 @@ public sealed class EventMonitorTests
             Args($$"""{"op":"stop","monitor_id":"{{monitorId}}"}"""),
             Contexto(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(primeiro.Text, Does.Contain("encerrado"));
             Assert.That(segundo.Text, Does.Contain("inexistente"));
-        });
+        }
     }
 
     // RF-005 (review SEC-1): com sandbox ativa e sem exclusão explícita do
@@ -394,11 +394,11 @@ public sealed class EventMonitorTests
             Args("""{"op":"start","command":"echo x","deadline_seconds":60}"""),
             Contexto(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("sandbox"));
-        });
+        }
     }
 
     // RF-005: admin que exclui event_monitor explicitamente aceita a
@@ -427,11 +427,11 @@ public sealed class EventMonitorTests
             Args("""{"op":"start","command":"git add .env","deadline_seconds":30}"""),
             Contexto(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("secret").Or.Contains("credenciais").Or.Contains(".env"));
-        });
+        }
     }
 
     // RF-005 (review SEC-3): commit em branch protegida é barrado pela
@@ -463,10 +463,10 @@ public sealed class EventMonitorTests
             Args("""{"op":"start","command":"git commit -m x","deadline_seconds":30}"""),
             contextoRepo, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.Text, Does.Contain("protegida").Or.Contains("protected"));
-        });
+        }
     }
 }

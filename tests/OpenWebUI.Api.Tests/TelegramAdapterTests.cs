@@ -159,12 +159,12 @@ public class TelegramAdapterTests
             Channel(), new GatewayReplyTarget(Peer().ExternalChatId),
             "oi", botToken, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Ok, Is.False);
             Assert.That(result.Error, Does.Not.Contain(botToken));
             Assert.That(result.Error, Does.Contain(SecretScrubber.Redacted));
-        });
+        }
     }
 
     [Test]

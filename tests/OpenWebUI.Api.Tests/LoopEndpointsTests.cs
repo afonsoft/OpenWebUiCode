@@ -78,11 +78,11 @@ public class LoopEndpointsTests
             new LoopHandleRequest("list", "fake:1"));
         var get = await _client.GetAsync("/api/v1/chats/c1/loops");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        });
+        }
     }
 
     [Test]
@@ -95,11 +95,11 @@ public class LoopEndpointsTests
             new LoopHandleRequest("list", "fake:1"));
         var get = await _client.GetAsync("/api/v1/chats/inexistente/loops");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -112,25 +112,25 @@ public class LoopEndpointsTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var outcome = await created.Content.ReadFromJsonAsync<LoopHandleResponse>();
         Assert.That(outcome, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.Kind, Is.EqualTo("created"));
             Assert.That(outcome.IntervalMinutes, Is.EqualTo(5));
             Assert.That(outcome.LoopId, Is.Not.Null.And.Not.Empty);
-        });
+        }
 
         var list = await _client.GetAsync($"/api/v1/chats/{chat.Id}/loops");
         Assert.That(list.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var loops = await list.Content.ReadFromJsonAsync<List<LoopItemResponse>>();
         Assert.That(loops, Is.Not.Null.And.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(loops![0].Id, Is.EqualTo(outcome.LoopId));
             Assert.That(loops[0].ShortId, Has.Length.EqualTo(8));
             Assert.That(loops[0].IntervalMinutes, Is.EqualTo(5));
             Assert.That(loops[0].Iterations, Is.Zero);
             Assert.That(loops[0].Enabled, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -170,19 +170,19 @@ public class LoopEndpointsTests
             new LoopHandleRequest("list"));
         Assert.That(listedResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var listed = await listedResponse.Content.ReadFromJsonAsync<LoopHandleResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(listed?.Kind, Is.EqualTo("listed"));
             Assert.That(listed?.Loops, Is.Not.Null.And.Count.EqualTo(1));
-        });
+        }
 
         var get = await _client.GetAsync($"/api/v1/chats/{chat.Id}/loops");
         var loops = await get.Content.ReadFromJsonAsync<List<LoopItemResponse>>();
         Assert.That(loops, Is.Not.Null.And.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(loops![0].Prompt, Has.Length.EqualTo(61));
             Assert.That(loops[0].Prompt, Does.EndWith("…"));
-        });
+        }
     }
 }

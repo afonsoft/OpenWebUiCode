@@ -37,7 +37,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
             [Item("decision", "usar tokens"), Item("note", "nota")],
             "none", compacted: false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Null);
             Assert.That(snap, Is.Not.Null);
@@ -45,7 +45,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
             Assert.That(snap.ChatId, Is.EqualTo("c1"));
             Assert.That(snap.RepoKey, Is.Null);
             Assert.That(snap.CreatedByUserId, Is.EqualTo("u1"));
-        });
+        }
 
         var items = ContextSnapshotService.DeserializeItems(snap.PayloadJson);
         Assert.That(items, Has.Count.EqualTo(2));
@@ -66,13 +66,13 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         var (b, _) = await svc.SaveAsync("c1", "u1", null, items, "none", false, CancellationToken.None);
         var (other, _) = await svc.SaveAsync("c2", "u1", null, items, "none", false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(a!.Version, Is.EqualTo(1));
             Assert.That(b!.Version, Is.EqualTo(2));
             // Chat diferente tem sequência própria.
             Assert.That(other!.Version, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -90,12 +90,12 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         var (third, _) = await svc.SaveAsync("c1", "u1", null, items, "none", false, CancellationToken.None);
 
         var all = await svc.ListAsync("c1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Has.Count.EqualTo(2));
             Assert.That(all.Select(s => s.Version), Is.EquivalentTo(new[] { 2, 3 }));
             Assert.That(third!.Version, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -140,12 +140,12 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         var (snap, err) = await svc.SaveAsync("c1", "u1", null,
             [Item("note", $"token: {secret}")], "none", false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snap, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("secret_detected"));
             Assert.That(db.ContextSnapshots.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -161,11 +161,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         var items = Enumerable.Range(0, 5).Select(_ => Item("note", big)).ToList();
         var (snap, err) = await svc.SaveAsync("c1", "u1", null, items, "none", false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snap, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("payload_too_large"));
-        });
+        }
     }
 
     [Test]
@@ -177,11 +177,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         var (snap, err) = await svc.SaveAsync("c1", "u1", null,
             [Item("note", new string('x', 16_001))], "none", false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snap, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("invalid_payload"));
-        });
+        }
     }
 
     [Test]
@@ -193,11 +193,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         var (snap, err) = await svc.SaveAsync("c1", "u1", null,
             [Item("note", "a\u0007b")], "none", false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snap, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("invalid_payload"));
-        });
+        }
     }
 
     [Test]
@@ -212,11 +212,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
             [Item("note", "a"), Item("note", "b"), Item("note", "c")],
             "none", false, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snap, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("invalid_payload"));
-        });
+        }
     }
 
     [Test]
@@ -225,11 +225,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         // Edge: {"foo":1} no item → invalid_payload.
         var doc = JsonDocument.Parse("""[{"kind":"note","content":"x","foo":1}]""");
         var (items, err) = ContextSnapshotService.ParseItems(doc.RootElement, 200);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("invalid_payload"));
-        });
+        }
     }
 
     [Test]
@@ -237,11 +237,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
     {
         var doc = JsonDocument.Parse("""[{"kind":"weird","content":"x"}]""");
         var (items, err) = ContextSnapshotService.ParseItems(doc.RootElement, 200);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("invalid_payload"));
-        });
+        }
     }
 
     [Test]
@@ -251,12 +251,12 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
             """[{"kind":"decision","title":"t","content":"c","score":0.5,"elided":true}]""");
         var (items, err) = ContextSnapshotService.ParseItems(doc.RootElement, 200);
         Assert.That(err, Is.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items![0].Kind, Is.EqualTo("decision"));
             Assert.That(items[0].Score, Is.EqualTo(0.5));
             Assert.That(items[0].Elided, Is.True);
-        });
+        }
 
         var back = ContextSnapshotService.ParseItems(
             JsonDocument.Parse(ContextSnapshotService.SerializeItems(items!)).RootElement, 200);
@@ -281,7 +281,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
 
         var (result, stats) = await ContextSnapshotCompactor.ApplyBudgetAsync(new ContextSnapshotCompactor.BudgetRequest(items, "elision", 512, Summarizer: null, Model: null, UserId: null, "c1", TimeSpan.FromSeconds(5)), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result[1].Content, Does.Contain("elidido"));
             Assert.That(result[1].Elided, Is.True);
@@ -289,7 +289,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
             Assert.That(result[2].Content, Is.EqualTo("nota"));
             Assert.That(items[1].Content, Is.EqualTo(originalContent)); // entrada intacta
             Assert.That(stats.ElidedCount, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -305,12 +305,12 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
 
         var (result, stats) = await ContextSnapshotCompactor.ApplyBudgetAsync(new ContextSnapshotCompactor.BudgetRequest(items, "elision+summary", 512, new ThrowingSummarizer(), "m", "u1", "c1", TimeSpan.FromSeconds(5)), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stats.SummaryFallback, Is.True);
             Assert.That(stats.SummaryUsed, Is.False);
             Assert.That(result, Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -325,7 +325,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
 
         var (result, stats) = await ContextSnapshotCompactor.ApplyBudgetAsync(new ContextSnapshotCompactor.BudgetRequest(items, "elision+summary", 512, new FakeSummarizer("RESUMO X"), "m", "u1", "c1", TimeSpan.FromSeconds(5)), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stats.SummaryUsed, Is.True);
             Assert.That(result.Any(i => i.Kind == "summary"
@@ -333,7 +333,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
             Assert.That(result[0].Kind, Is.EqualTo("decision"));
             Assert.That(result.Count(i => i.Kind == "passage"
                 || i.Kind == "tool_output"), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -355,7 +355,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
 
         var (result, stats) = await ContextSnapshotCompactor.ApplyBudgetAsync(new ContextSnapshotCompactor.BudgetRequest(items, "none", 120, Summarizer: null, Model: null, UserId: null, "c1", TimeSpan.FromSeconds(5)), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // strategy none → elidedCount 0 e só cortes.
             Assert.That(stats.ElidedCount, Is.Zero);
@@ -368,7 +368,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
             Assert.That(contents.Any(c => c.StartsWith("recente")), Is.True);
             Assert.That(stats.WithinBudget, Is.True);
             Assert.That(ContextSnapshotService.EstimateTokens(result), Is.LessThanOrEqualTo(120));
-        });
+        }
     }
 
     [Test]

@@ -62,7 +62,7 @@ public class ExternalWebhookProviderServiceTests
         var pager = new DefaultHttpContext().Request;
         pager.Headers["X-PagerDuty-Signature"] = $"v1=deadbeef, v1={signature}";
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ExternalWebhookProviderService.VerifySignature(
                 "linear", secret, body, linear), Is.True);
@@ -71,7 +71,7 @@ public class ExternalWebhookProviderServiceTests
             linear.Headers["Linear-Signature"] = "00";
             Assert.That(ExternalWebhookProviderService.VerifySignature(
                 "linear", secret, body, linear), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -91,14 +91,14 @@ public class ExternalWebhookProviderServiceTests
         var invalid = ExternalWebhookProviderService.ExtractMetadata(
             "jira", request, """{"broken""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(linear.Success, Is.False);
             Assert.That(missingEvent.Success, Is.False);
             Assert.That(pager.Success, Is.False);
             Assert.That(invalid.Success, Is.False);
             Assert.That(linear.Error, Does.Not.Contain("Issue"));
-        });
+        }
     }
 
     [Test]
@@ -111,11 +111,11 @@ public class ExternalWebhookProviderServiceTests
         var result = ExternalWebhookProviderService.ExtractMetadata(
             "pagerduty", new DefaultHttpContext().Request, body);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Success, Is.False);
             Assert.That(result.Error, Is.EqualTo("metadata do webhook excede o limite"));
-        });
+        }
     }
 
     [Test]
@@ -130,12 +130,12 @@ public class ExternalWebhookProviderServiceTests
         var withoutFilters = ExternalWebhookProviderService.EvaluateFilters(
             "linear", null, doc.RootElement);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalidJson, Is.False);
             Assert.That(unknownProvider, Is.False);
             Assert.That(withoutFilters, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -146,12 +146,12 @@ public class ExternalWebhookProviderServiceTests
         var rendered = ExternalWebhookProviderService.RenderDefaultTemplate(
             "jira", doc.RootElement, "hook:test");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rendered, Does.Contain("Project: -"));
             Assert.That(rendered, Does.Contain("Assignee: -"));
             Assert.That(rendered, Does.Contain("ENG-1"));
-        });
+        }
     }
 
     [Test]
@@ -178,13 +178,13 @@ public class ExternalWebhookProviderServiceTests
         var rendered = ExternalWebhookProviderService.RenderDefaultTemplate(
             "linear", doc.RootElement, "hook:test");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rendered.Length, Is.LessThanOrEqualTo(
                 WebhookPromptTemplate.MaxRenderedChars));
             Assert.That(rendered, Does.Contain("<untrusted_input"));
             Assert.That(rendered, Does.Contain("</untrusted_input>"));
-        });
+        }
     }
 
     [Test]
@@ -198,11 +198,11 @@ public class ExternalWebhookProviderServiceTests
         var result = ExternalWebhookProviderService.ExtractMetadata(
             "linear", request, body);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Success, Is.False);
             Assert.That(result.AuthenticationFailure, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -221,11 +221,11 @@ public class ExternalWebhookProviderServiceTests
             "linear", Filters("data.assignee.displayName", new(Exists: false)),
             doc.RootElement);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(containsMiss, Is.False);
             Assert.That(absentField, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -252,7 +252,7 @@ public class ExternalWebhookProviderServiceTests
             .ToDictionary(i => i == 0 ? "action" : $"type{i}",
                 _ => new AutomationHookFilterRule(Eq: "x"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ExternalWebhookProviderService.ValidateConfiguration(
                 "linear", null, null,
@@ -278,13 +278,13 @@ public class ExternalWebhookProviderServiceTests
                 "linear", null, null,
                 One("action", new(In: Enumerable.Range(0, 21).Select(i => i.ToString()).ToArray()))),
                 Is.Not.Null);
-        });
+        }
     }
 
     [Test]
     public void EffectiveTemplateKey_DefaultOverrideEProviderLegado_SaoDeterministicos()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ExternalWebhookProviderService.EffectiveTemplateKey(
                 "linear", null, null), Is.EqualTo("linear.issue.default"));
@@ -294,7 +294,7 @@ public class ExternalWebhookProviderServiceTests
                 "linear", null, "{{data.title}}"), Is.Null);
             Assert.That(ExternalWebhookProviderService.EffectiveTemplateKey(
                 "github", null, null), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -302,7 +302,7 @@ public class ExternalWebhookProviderServiceTests
     {
         var request = new DefaultHttpContext().Request;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ExternalWebhookProviderService.VerifySignature(
                 "linear", "secret", "{}", request), Is.False);
@@ -311,7 +311,7 @@ public class ExternalWebhookProviderServiceTests
             request.Headers["X-PagerDuty-Signature"] = "v2=abc,other";
             Assert.That(ExternalWebhookProviderService.VerifySignature(
                 "pagerduty", "secret", "{}", request), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -325,7 +325,7 @@ public class ExternalWebhookProviderServiceTests
         var futureMs = DateTimeOffset.UtcNow.AddMinutes(6).ToUnixTimeMilliseconds();
         var future = "{\"type\":\"Issue\",\"webhookTimestamp\":" + futureMs + ",\"data\":{}}";
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ExternalWebhookProviderService.ExtractMetadata(
                 "linear", request, valid).Success, Is.True);
@@ -333,13 +333,13 @@ public class ExternalWebhookProviderServiceTests
                 "linear", request, future);
             Assert.That(stale.Success, Is.False);
             Assert.That(stale.AuthenticationFailure, Is.True);
-        });
+        }
     }
 
     [Test]
     public void ValidateConfiguration_RejeitaOperadoresVaziosEConflitoDeTemplate()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ExternalWebhookProviderService.ValidateConfiguration(
                 "linear", null, null,
@@ -355,6 +355,6 @@ public class ExternalWebhookProviderServiceTests
                 "linear", "linear.issue.v1", null, null), Is.Null);
             Assert.That(ExternalWebhookProviderService.ValidateConfiguration(
                 "linear", "linear.issue.v2", null, null), Is.Not.Null);
-        });
+        }
     }
 }

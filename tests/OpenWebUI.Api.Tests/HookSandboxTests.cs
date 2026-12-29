@@ -96,16 +96,16 @@ public class HookSandboxTests
                 CancellationToken.None,
                 sandboxScope: new SandboxScope([], [], [], [], NetworkEnabled: false));
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(raw.ExitCode, Is.Zero);
                 Assert.That(raw.Stdout, Is.EqualTo("ok"));
                 Assert.That(raw.UsedSandbox, Is.True);
                 Assert.That(raw.SandboxMode, Is.EqualTo("sandboxed"));
                 Assert.That(File.Exists(log), Is.True);
-            });
+            }
             var args = await File.ReadAllTextAsync(log);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(args, Does.Contain("--clearenv"));
                 Assert.That(args, Does.Contain("--unshare-net"));
@@ -116,14 +116,14 @@ public class HookSandboxTests
                 Assert.That(args, Does.Contain("sess-hook"));
                 Assert.That(args, Does.Not.Contain(name));
                 Assert.That(args, Does.Not.Contain(sentinel));
-            });
+            }
             var launcherEnv = await File.ReadAllTextAsync(
                 Path.Combine(_dir, "bwrap-env.log"));
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(launcherEnv, Does.Not.Contain(name));
                 Assert.That(launcherEnv, Does.Not.Contain(sentinel));
-            });
+            }
         }
         finally
         {
@@ -162,12 +162,12 @@ public class HookSandboxTests
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(log), Is.True,
                 "hook deveria ter passado pelo bwrap fake");
-        });
+        }
         var args = await File.ReadAllTextAsync(log);
         Assert.That(args, Does.Contain(
             "--ro-bind\n/dev/null\n" + Path.Combine(_dir, ".env")),
@@ -207,11 +207,11 @@ public class HookSandboxTests
 
         var evt = db.ChatRunEvents.Single(e =>
             e.RunId == "r" && e.Type == "hook.decision");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxed\":true"));
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxMode\":\"sandboxed\""));
-        });
+        }
     }
 
     [Test]
@@ -246,14 +246,14 @@ public class HookSandboxTests
 
         var evt = db.ChatRunEvents.Single(e =>
             e.RunId == "r" && e.Type == "hook.decision");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(log), Is.False,
                 "sandbox desligada não pode invocar o bwrap");
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxed\":false"));
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxMode\":\"disabled\""));
-        });
+        }
     }
 
     [Test]
@@ -291,14 +291,14 @@ public class HookSandboxTests
 
         var evt = db.ChatRunEvents.Single(e =>
             e.RunId == "r" && e.Type == "hook.decision");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(log), Is.False,
                 "lifecycle_hook excluído não pode invocar o bwrap");
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxed\":false"));
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxMode\":\"excluded\""));
-        });
+        }
     }
 
     [Test]
@@ -329,12 +329,12 @@ public class HookSandboxTests
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(log), Is.True,
                 "hook da conta do servidor deveria passar pelo bwrap fake");
-        });
+        }
     }
 
     [Test]
@@ -368,12 +368,12 @@ public class HookSandboxTests
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(log), Is.True,
                 "tipo desconhecido executa como command e deve usar o bwrap fake");
-        });
+        }
     }
 
     [Test]
@@ -420,7 +420,7 @@ public class HookSandboxTests
             .Where(e => e.RunId == "r" && e.Type == "hook.decision")
             .OrderBy(e => e.Seq)
             .ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(events, Has.Count.EqualTo(2));
             Assert.That(events[0].PayloadJson, Does.Contain("\"type\":\"prompt\""));
@@ -428,7 +428,7 @@ public class HookSandboxTests
             Assert.That(events[0].PayloadJson, Does.Contain("\"sandboxMode\":null"));
             Assert.That(events[1].PayloadJson, Does.Contain("\"type\":\"command\""));
             Assert.That(events[1].PayloadJson, Does.Contain("\"sandboxMode\":\"sandboxed\""));
-        });
+        }
     }
 
     [Test]
@@ -465,12 +465,12 @@ public class HookSandboxTests
 
         var evt = db.ChatRunEvents.Single(e =>
             e.RunId == "r" && e.Type == "hook.decision");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxed\":false"));
             Assert.That(evt.PayloadJson, Does.Contain("\"sandboxMode\":\"degraded\""));
-        });
+        }
     }
 
     [Test]
@@ -486,13 +486,13 @@ public class HookSandboxTests
             EmptyPayload(), _dir, null, null, CancellationToken.None,
             sandboxScope: new SandboxScope([], [], [], [], NetworkEnabled: false));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(raw.TimedOut, Is.True);
             Assert.That(raw.ExitCode, Is.EqualTo(-1));
             Assert.That(raw.UsedSandbox, Is.True);
             Assert.That(raw.SandboxMode, Is.EqualTo("sandboxed"));
-        });
+        }
     }
 
     [Test]
@@ -506,13 +506,13 @@ public class HookSandboxTests
             EmptyPayload(), _dir, null, null, CancellationToken.None,
             sandboxScope: new SandboxScope([], [], [], [], NetworkEnabled: false));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(raw.ExitCode, Is.Zero);
             Assert.That(raw.Stdout, Is.EqualTo("ok"));
             Assert.That(raw.UsedSandbox, Is.False);
             Assert.That(raw.SandboxMode, Is.EqualTo("degraded"));
-        });
+        }
     }
 
     [Test]
@@ -542,12 +542,12 @@ public class HookSandboxTests
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(log), Is.False,
                 "hook untrusted não pode chegar ao bwrap");
-        });
+        }
     }
 
     [Test]
@@ -569,7 +569,7 @@ public class HookSandboxTests
             EmptyPayload(), _dir, null, null, CancellationToken.None,
             sandboxScope: new SandboxScope([], [], [], [], NetworkEnabled: false));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(raw.ExitCode, Is.Zero);
             Assert.That(raw.Stdout, Is.EqualTo("ok"));
@@ -577,7 +577,7 @@ public class HookSandboxTests
             Assert.That(raw.SandboxMode, Is.EqualTo("spawn-fallback"));
             Assert.That(File.Exists(countFile), Is.True);
             Assert.That(File.ReadAllLines(countFile), Has.Length.EqualTo(1));
-        });
+        }
     }
 
 }

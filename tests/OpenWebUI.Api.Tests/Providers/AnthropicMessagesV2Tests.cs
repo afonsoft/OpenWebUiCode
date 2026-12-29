@@ -79,7 +79,7 @@ public class AnthropicMessagesV2Tests
 
         var blocks = body["messages"]![0]!["content"]!.AsArray();
         var doc = blocks.Last()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc["type"]!.GetValue<string>(), Is.EqualTo("document"));
             Assert.That(doc["source"]!["type"]!.GetValue<string>(),
@@ -90,7 +90,7 @@ public class AnthropicMessagesV2Tests
                 Is.EqualTo("QUJD"));
             Assert.That(doc["citations"]!["enabled"]!.GetValue<bool>(),
                 Is.True);
-        });
+        }
     }
 
     /// <summary>Covers RF-001: imagem comum segue como bloco image —
@@ -109,13 +109,13 @@ public class AnthropicMessagesV2Tests
         var body = await CaptureAnthropicPayloadAsync(http, req);
 
         var doc = body["messages"]![0]!["content"]!.AsArray().Last()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc["type"]!.GetValue<string>(), Is.EqualTo("image"));
             Assert.That(doc["source"]!["media_type"]!.GetValue<string>(),
                 Is.EqualTo("image/png"));
             Assert.That(doc["citations"], Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: userId da run vira metadata.user_id.</summary>
@@ -165,7 +165,7 @@ public class AnthropicMessagesV2Tests
         var midStream = new ProviderHttpException(
             HttpStatusCode.BadGateway, null, "{}", midStream: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProviderRetryPolicy.Classify(overloaded),
                 Is.EqualTo(ProviderRetryReason.ServerError));
@@ -180,6 +180,6 @@ public class AnthropicMessagesV2Tests
                 rateLimit, attempt: 0, consecutiveTimeouts: 0,
                 jitter: false).Delay,
                 Is.EqualTo(TimeSpan.FromSeconds(30)));
-        });
+        }
     }
 }

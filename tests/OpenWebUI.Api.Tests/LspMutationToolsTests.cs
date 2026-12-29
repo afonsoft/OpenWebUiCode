@@ -97,12 +97,12 @@ public sealed class LspMutationToolsTests
         var result = await new LspImplementationBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"a.py","line":1,"col":2}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("a.py:1"));
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -114,11 +114,11 @@ public sealed class LspMutationToolsTests
         var result = await new LspImplementationBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"a.py","line":1,"col":1}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -129,12 +129,12 @@ public sealed class LspMutationToolsTests
         var result = await new LspTypeDefinitionBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"a.py","line":1,"col":2}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("a.py:1"));
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -146,11 +146,11 @@ public sealed class LspMutationToolsTests
         var result = await new LspTypeDefinitionBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"a.py","line":1,"col":1}"""), Ctx(), CancellationToken.None);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("count").GetInt32(), Is.EqualTo(50));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -163,13 +163,13 @@ public sealed class LspMutationToolsTests
         var result = await tool.ExecuteAsync(
             Args("""{"path":"a.py","line":1,"col":1,"new_name":"renamed"}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Write));
             Assert.That(Read("a.py"), Is.EqualTo("renamed = 1\n"));
             Assert.That(Read("b.py"), Is.EqualTo("renamed = 2\n"));
             Assert.That(result.Text, Does.Contain("a.py").And.Contain("b.py"));
-        });
+        }
     }
 
     [Test]
@@ -182,12 +182,12 @@ public sealed class LspMutationToolsTests
         var result = await tool.ExecuteAsync(
             Args("""{"path":"a.py","new_path":"renamed.py"}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("não suporta rename de arquivo"));
             Assert.That(File.Exists(Path.Join(_workdir, "a.py")), Is.True);
             Assert.That(File.Exists(Path.Join(_workdir, "renamed.py")), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -202,13 +202,13 @@ public sealed class LspMutationToolsTests
         var result = await tool.ExecuteAsync(
             Args("""{"path":"a.py","new_path":"pkg/renamed.py"}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(Path.Join(_workdir, "a.py")), Is.False);
             Assert.That(Read("pkg/renamed.py"), Is.EqualTo("old = 1\n"));
             Assert.That(Read("use.py"), Is.EqualTo("import renamed\n"));
             Assert.That(result.Text, Does.Contain("pkg/renamed.py"));
-        });
+        }
         var deadline = DateTime.UtcNow.AddSeconds(2);
         var logText = File.Exists(log) ? await File.ReadAllTextAsync(log) : string.Empty;
         while (!logText.Contains("workspace/didRenameFiles") && DateTime.UtcNow < deadline)
@@ -227,12 +227,12 @@ public sealed class LspMutationToolsTests
         var result = await new LspCodeActionsBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"a.py","line":1,"col":1}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("1. Mark cleaned"));
             Assert.That(result.Text, Does.Contain("Diagnostics: 1"));
             Assert.That(result.Text, Does.Not.Contain("Command only"));
-        });
+        }
     }
 
     [Test]
@@ -243,11 +243,11 @@ public sealed class LspMutationToolsTests
         var result = await new LspCodeActionsBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"a.py","line":1,"col":1,"apply":1}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.py"), Is.EqualTo("clean = 1\n"));
             Assert.That(result.Text, Does.Contain("Mark cleaned").And.Contain("a.py"));
-        });
+        }
     }
 
     [Test]
@@ -270,12 +270,12 @@ public sealed class LspMutationToolsTests
         var ex = await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
             LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("fora do workspace"));
             Assert.That(Read("a.py"), Is.EqualTo("old = 1\n"));
             Assert.That(File.ReadAllText(outside), Is.EqualTo("outside = 1\n"));
-        });
+        }
     }
 
     [Test]
@@ -296,11 +296,11 @@ public sealed class LspMutationToolsTests
 
         await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
             LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.py"), Is.EqualTo("old = 1\n"));
             Assert.That(Read("b.py"), Is.EqualTo("x = 1\n"));
-        });
+        }
     }
 
 
@@ -333,14 +333,14 @@ public sealed class LspMutationToolsTests
 
         var result = await LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("created.py"), Is.EqualTo("created = 1\n"));
             Assert.That(File.Exists(Path.Join(_workdir, "a.py")), Is.False);
             Assert.That(Read("moved.py"), Is.EqualTo("old = 1\n"));
             Assert.That(File.Exists(Path.Join(_workdir, "b.py")), Is.False);
             Assert.That(result.Files, Does.Contain("created.py"));
-        });
+        }
     }
 
     [Test]
@@ -371,11 +371,11 @@ public sealed class LspMutationToolsTests
             File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Read("a.py"), Is.EqualTo("old = 1\n"));
             Assert.That(Read("b.py"), Is.EqualTo("locked = 1\n"));
-        });
+        }
     }
 
     [Test]
@@ -387,12 +387,12 @@ public sealed class LspMutationToolsTests
         var result = await new LspRenameFileBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"a.py","new_path":"renamed.py"}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("já existe"));
             Assert.That(Read("a.py"), Is.EqualTo("old = 1\n"));
             Assert.That(Read("renamed.py"), Is.EqualTo("existing = 1\n"));
-        });
+        }
     }
 
 
@@ -404,11 +404,11 @@ public sealed class LspMutationToolsTests
         var result = await new LspRenameBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":".env","line":1,"col":1,"new_name":"renamed"}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("credenciais/segredos"));
             Assert.That(Read(".env"), Is.EqualTo("TOKEN=secret\n"));
-        });
+        }
     }
 
     [Test]
@@ -430,12 +430,12 @@ public sealed class LspMutationToolsTests
         var ex = await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
             LspWorkspaceEditApplier.ApplyAsync(_workdir, edit, CancellationToken.None));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("credenciais/segredos"));
             Assert.That(Read("a.py"), Is.EqualTo("old = 1\n"));
             Assert.That(Read(".env"), Is.EqualTo("TOKEN=secret\n"));
-        });
+        }
     }
 
 
@@ -469,12 +469,12 @@ public sealed class LspMutationToolsTests
         var result = await new LspRenameFileBuiltinTool(_lsp, _repos).ExecuteAsync(
             Args("""{"path":"link.py","new_path":"moved.py"}"""), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("link simbólico"));
             Assert.That(File.Exists(Path.Join(_workdir, "real.py")), Is.True);
             Assert.That(File.Exists(Path.Join(_workdir, "moved.py")), Is.False);
-        });
+        }
     }
 
     private static object Range(int sl, int sc, int el, int ec) => new

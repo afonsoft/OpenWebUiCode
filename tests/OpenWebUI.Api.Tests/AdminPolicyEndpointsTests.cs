@@ -98,12 +98,12 @@ public class AdminPolicyEndpointsTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
         var policy = (await created.Content.ReadFromJsonAsync<PolicyDto>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(policy.Effect, Is.EqualTo("deny"));
             Assert.That(policy.Action, Is.EqualTo("tool.use"));
             Assert.That(policy.Order, Is.GreaterThanOrEqualTo(1));
-        });
+        }
 
         // ---- list ----
         var list = await _client.GetFromJsonAsync<PolicyDto[]>("/api/v1/admin/policies/");
@@ -116,11 +116,11 @@ public class AdminPolicyEndpointsTests
             new { action = "tool.use", resource = "shell:sudo *", order = 5 });
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var after = (await updated.Content.ReadFromJsonAsync<PolicyDto>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(after.Resource, Is.EqualTo("shell:sudo *"));
             Assert.That(after.Order, Is.EqualTo(5));
-        });
+        }
         var missing = await _client.PutAsJsonAsync(
             "/api/v1/admin/policies/nope",
             new { action = "tool.use", resource = "x" });

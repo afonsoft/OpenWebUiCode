@@ -73,11 +73,11 @@ public class SkillsAllowedToolsTests
     {
         var (name, _, _, allowed) = SkillImportService.ParseSkillMarkdown(
             "---\nname: skill-x\ndescription: d\nallowed-tools: file_read, todo_write\n---\nbody");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(name, Is.EqualTo("skill-x"));
             Assert.That(allowed, Is.EqualTo("file_read,todo_write"));
-        });
+        }
     }
 
     // ---------------- Permits (match de nomes) ----------------
@@ -103,12 +103,12 @@ public class SkillsAllowedToolsTests
             Url = "builtin://shell_exec",
             SpecJson = """{"type":"function","function":{"name":"builtin_shell_exec"}}""",
         };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SkillToolRestrictionService.Permits(allowed, builtin), Is.True);
             Assert.That(SkillToolRestrictionService.Permits(allowed, mcp), Is.True);
             Assert.That(SkillToolRestrictionService.Permits(allowed, outra), Is.False);
-        });
+        }
     }
 
     // ---------------- ResolveAsync (interseção) ----------------

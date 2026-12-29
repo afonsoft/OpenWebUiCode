@@ -182,11 +182,11 @@ public class ModelEndpointsTests
         // usuário comum (não admin) recebe 200 com a própria flag.
         var catalog = await _client.GetFromJsonAsync<CatalogModelListResponse>("/api/v1/models/all");
         var fake = catalog!.Data.Single(m => m.Id == "fake:1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fake.Provider, Is.EqualTo("ollama"));
             Assert.That(fake.Enabled, Is.False);
-        });
+        }
 
         var dave = await SignUpAsync("Dave", "dave@models.local", "senha123");
         UseToken(dave.Token);
@@ -205,11 +205,11 @@ public class ModelEndpointsTests
 
         var doc = await _client.GetFromJsonAsync<JsonObject>("/api/v1/users/user/settings");
         var disabled = doc!["disabledModels"]!.AsArray().Select(e => e!.GetValue<string>()).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(disabled, Is.EqualTo(new[] { "openai:gpt-x" }));
             Assert.That(doc["ui"]!["theme"]!.GetValue<string>(), Is.EqualTo("dark"));
-        });
+        }
     }
 
     [Test]
@@ -234,11 +234,11 @@ public class ModelEndpointsTests
             new ModelEntryUpsertRequest("Assistente", "fake:1", "Seja direto", null, null));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var model = (await created.Content.ReadFromJsonAsync<ModelEntryResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(model.IsActive, Is.True);
             Assert.That(model.BaseModelId, Is.EqualTo("fake:1"));
-        });
+        }
 
         // Listagem por /list (alias de /) e leitura individual por query string.
         var list = await _client.GetFromJsonAsync<List<ModelEntryResponse>>("/api/v1/models/list");
@@ -253,12 +253,12 @@ public class ModelEndpointsTests
             new { id = model.Id, name = "Assistente v2", systemPrompt = "Seja formal" });
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updatedModel = (await updated.Content.ReadFromJsonAsync<ModelEntryResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updatedModel.Name, Is.EqualTo("Assistente v2"));
             Assert.That(updatedModel.SystemPrompt, Is.EqualTo("Seja formal"));
             Assert.That(updatedModel.UpdatedAt, Is.GreaterThanOrEqualTo(model.UpdatedAt));
-        });
+        }
 
         // Toggle desativa: some do seletor (/api/models agrega só ativos).
         var toggled = await _client.PostAsJsonAsync("/api/v1/models/model/toggle",
@@ -306,14 +306,14 @@ public class ModelEndpointsTests
             new { id = model.Id });
         var list = await _client.GetFromJsonAsync<List<ModelEntryResponse>>("/api/v1/models/");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(toggle.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(delete.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(list!.Any(m => m.Id == model.Id), Is.False);
-        });
+        }
     }
 
     [Test]

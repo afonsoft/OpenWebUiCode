@@ -55,7 +55,7 @@ public sealed class ModelExecutionProfileResolverTests
         var profile = await resolver.ResolveAsync(
             "custom", "modelo-desconhecido", reported: null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(profile.ConnectionId, Is.EqualTo("custom"));
             Assert.That(profile.ModelId, Is.EqualTo("modelo-desconhecido"));
@@ -72,7 +72,7 @@ public sealed class ModelExecutionProfileResolverTests
             Assert.That(profile.SupportsDocuments, Is.False);
             Assert.That(profile.SupportsProviderNativeCompaction, Is.False);
             Assert.That(profile.ReasoningEfforts, Is.Empty);
-        });
+        }
     }
 
     // Covers RF-002/AC-08: override parcial só altera cache e preserva
@@ -91,13 +91,13 @@ public sealed class ModelExecutionProfileResolverTests
         var profile = await resolver.ResolveAsync(
             "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.ProviderManaged));
             Assert.That(profile.CapabilitySource, Is.EqualTo("override"));
             Assert.That(profile.SupportsTools, Is.True);
             Assert.That(profile.SupportsVision, Is.True);
-        });
+        }
     }
 
     // Covers RF-002: capacidades reportadas pelo provider têm precedência
@@ -110,12 +110,12 @@ public sealed class ModelExecutionProfileResolverTests
         var profile = await resolver.ResolveAsync(
             "anthropic", "claude-sonnet-4-5", reported: ["tools"], CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(profile.CapabilitySource, Is.EqualTo("reported"));
             Assert.That(profile.SupportsTools, Is.True);
             Assert.That(profile.SupportsVision, Is.False);
-        });
+        }
     }
 
 
@@ -150,11 +150,11 @@ public sealed class ModelExecutionProfileResolverTests
         var profile = await resolver.ResolveAsync(
             "anthropic", "claude-sonnet-4-5", reported: null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(profile.PromptCache, Is.EqualTo(PromptCacheMode.Unknown));
             Assert.That(profile.CapabilitySource, Is.EqualTo("catalog"));
-        });
+        }
     }
 
     // Covers RF-002: regra específica vence glob menos específico.
@@ -244,7 +244,7 @@ public sealed class ModelExecutionProfileResolverTests
         var ollama = await resolver.ResolveAsync(
             "ollama", "qwen3:8b", reported: null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(openAi.ReasoningEfforts, Is.EquivalentTo(
                 [ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High]));
@@ -253,7 +253,7 @@ public sealed class ModelExecutionProfileResolverTests
             Assert.That(gemini.ReasoningEfforts, Is.EquivalentTo(
                 [ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High]));
             Assert.That(ollama.ReasoningEfforts, Is.EquivalentTo([ReasoningEffort.Low]));
-        });
+        }
     }
 
     // Covers SPEC-20261225-reasoning-baseline RF-002: override explícito de
@@ -295,7 +295,7 @@ public sealed class ModelExecutionProfileResolverTests
         var profile = await resolver.ResolveAsync(
             "openai", "modelo-x", reported: null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(profile.ReasoningEfforts, Is.EquivalentTo(
             [
@@ -306,7 +306,7 @@ public sealed class ModelExecutionProfileResolverTests
                 Is.EqualTo(StructuredOutputMode.LocalValidationOnly));
             Assert.That(profile.SupportsStreaming, Is.True);
             Assert.That(profile.SupportsParallelToolCalls, Is.True);
-        });
+        }
     }
 
     // Covers SPEC-20261225-structured-output-negotiation RF-003: catálogo
@@ -332,7 +332,7 @@ public sealed class ModelExecutionProfileResolverTests
         var ollama = await resolver.ResolveAsync(
             "ollama", "qwen3:8b", reported: null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gpt5.StructuredOutput,
                 Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
@@ -348,7 +348,7 @@ public sealed class ModelExecutionProfileResolverTests
                 Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
             Assert.That(ollama.StructuredOutput,
                 Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
-        });
+        }
     }
 
     // Covers RF-001: contrato serializado usa strings kebab-case estáveis,
@@ -365,14 +365,14 @@ public sealed class ModelExecutionProfileResolverTests
         var json = JsonSerializer.Serialize(profile,
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json, Does.Contain("\"promptCache\":\"client-controlled\""));
             Assert.That(json, Does.Contain("\"structuredOutput\":\"provider-native-json-schema\""));
             Assert.That(json, Does.Contain("\"xhigh\""));
             Assert.That(json, Does.Not.Contain("ClientControlled"));
             Assert.That(json, Does.Not.Contain("structuredOutputSource"));
-        });
+        }
     }
 
     // Covers RF-002: bare model exato é mais específico que glob de provider.

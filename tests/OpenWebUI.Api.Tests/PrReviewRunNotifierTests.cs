@@ -27,14 +27,14 @@ public class PrReviewRunNotifierTests
         }
         """);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Success, Is.True, result.Error);
             Assert.That(result.Output?.Summary, Does.Contain("Duas regressões"));
             Assert.That(result.Output?.Findings, Has.Count.EqualTo(1));
             Assert.That(result.Output?.Findings[0].Severity, Is.EqualTo("high"));
             Assert.That(result.Output?.Findings[0].Regression, Is.True);
-        });
+        }
     }
 
     /// <summary>Covers RF-005: texto fora do JSON, severity inválida e campos obrigatórios falham.</summary>
@@ -68,11 +68,11 @@ public class PrReviewRunNotifierTests
         const string missingRegression = """
         {"summary":"x","findings":[{"severity":"high","path":"a","line":1,"lens":"l","title":"t","evidence":"e","impact":"i","recommendation":"r"}],"coverage":"c","residualRisk":"r"}
         """;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PrReviewOutputParser.Parse(missingLine).Success, Is.False);
             Assert.That(PrReviewOutputParser.Parse(missingRegression).Success, Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-005: fence única é aceita, mas fence malformada/conteúdo extra falha.</summary>

@@ -138,11 +138,11 @@ public class ImageEndpointsTests
 
         var config = await _client.GetFromJsonAsync<ImagesConfig>("/api/v1/images/config");
         Assert.That(config, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(config!.ApiKey, Is.EqualTo(ImagesConfig.MaskedApiKey));
             Assert.That(config.Model, Is.EqualTo("gpt-image-1"));
-        });
+        }
     }
 
     [Test]

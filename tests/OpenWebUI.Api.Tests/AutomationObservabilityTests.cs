@@ -182,7 +182,7 @@ public class AutomationObservabilityTests
         var badStats = await _client.GetFromJsonAsync<AutomationStatsResponse>(
             $"/api/v1/automations/{bad.Id}/stats");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(okStats!.Total, Is.GreaterThanOrEqualTo(2));
             Assert.That(okStats.Ok, Is.GreaterThanOrEqualTo(2));
@@ -196,7 +196,7 @@ public class AutomationObservabilityTests
             Assert.That(badStats.LastError, Is.Not.Null.And.Not.Empty);
             Assert.That(badStats.ConsecutiveFailures,
                 Is.GreaterThanOrEqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -249,11 +249,11 @@ public class AutomationObservabilityTests
 
         var a = await FireRawAsync(hook.Url, """{"prompt":"payload 1"}""");
         var b = await FireRawAsync(hook.Url, """{"prompt":"payload 2"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(a.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
             Assert.That(b.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
-        });
+        }
         var runA = await a.Content
             .ReadFromJsonAsync<AutomationHookFireResponse>();
         var runB = await b.Content
@@ -267,7 +267,7 @@ public class AutomationObservabilityTests
         static AutomationStatsResponse Stats(int total, int ok, double rate) =>
             new(total, ok, total - ok, rate, 1000, null, 0, []);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Verde: ≥90% ou sem runs.
             Assert.That(AutomationHealth.Level(true, 0, Stats(20, 19, 95)),
@@ -286,6 +286,6 @@ public class AutomationObservabilityTests
                 Is.EqualTo("bad"));
             Assert.That(AutomationHealth.Level(false, 5, Stats(20, 19, 95)),
                 Is.EqualTo("bad"));
-        });
+        }
     }
 }

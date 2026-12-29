@@ -19,11 +19,11 @@ public class LspResponseEdgeTests
     [Test]
     public void Locations_Null_ou_Undefined_DevolveVazio()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(LspResponse.FlattenLocations(Parse("null"), 10), Is.Empty);
             Assert.That(LspResponse.FlattenLocations(default, 10), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -33,14 +33,14 @@ public class LspResponseEdgeTests
             "{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":3,\"character\":7},\"end\":{\"line\":3,\"character\":12}}}");
         var locs = LspResponse.FlattenLocations(result, 10);
         Assert.That(locs, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(locs[0].Path, Is.EqualTo("/w/a.cs"));
             Assert.That(locs[0].Line, Is.EqualTo(3));
             Assert.That(locs[0].Col, Is.EqualTo(7));
             Assert.That(locs[0].EndLine, Is.EqualTo(3));
             Assert.That(locs[0].EndCol, Is.EqualTo(12));
-        });
+        }
     }
 
     [Test]
@@ -51,14 +51,14 @@ public class LspResponseEdgeTests
             "{\"targetUri\":\"file:///w/c.cs\",\"targetSelectionRange\":{\"start\":{\"line\":5,\"character\":2}}}]");
         var locs = LspResponse.FlattenLocations(result, 10);
         Assert.That(locs, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(locs[0].Path, Is.EqualTo("/w/b.cs"));
             Assert.That(locs[0].EndLine, Is.EqualTo(2));
             // Sem "end" o range colapsa no start.
             Assert.That(locs[1].Path, Is.EqualTo("/w/c.cs"));
             Assert.That(locs[1].EndCol, Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -69,11 +69,11 @@ public class LspResponseEdgeTests
             "{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}," +
             "{\"uri\":\"file:///w/b.cs\",\"range\":{\"start\":{\"line\":1,\"character\":1}}}]");
         var locs = LspResponse.FlattenLocations(result, 1);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(locs, Has.Count.EqualTo(1), "cap=1 limita");
             Assert.That(locs[0].Path, Is.EqualTo("/w/a.cs"));
-        });
+        }
     }
 
     // ---------- FormatLocations ----------
@@ -99,11 +99,11 @@ public class LspResponseEdgeTests
     [Test]
     public void Symbols_NaoArray_DevolveVazio()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(LspResponse.FlattenSymbols(Parse("{}"), "/w/a.cs", 10), Is.Empty);
             Assert.That(LspResponse.FlattenSymbols(Parse("null"), "/w/a.cs", 10), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -119,7 +119,7 @@ public class LspResponseEdgeTests
             "{\"kind\":12}]");
         var syms = LspResponse.FlattenSymbols(result, "/w/a.cs", 10);
         Assert.That(syms, Has.Count.EqualTo(2), "filho sem name e símbolo sem name são pulados");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(syms[0].Name, Is.EqualTo("MinhaClasse"));
             Assert.That(syms[0].Kind, Is.EqualTo(5));
@@ -129,7 +129,7 @@ public class LspResponseEdgeTests
             Assert.That(syms[1].Name, Is.EqualTo("Metodo"));
             Assert.That(syms[1].Container, Is.EqualTo("MinhaClasse"));
             Assert.That(syms[1].Line, Is.EqualTo(10));
-        });
+        }
     }
 
     [Test]
@@ -141,13 +141,13 @@ public class LspResponseEdgeTests
             "\"range\":{\"start\":{\"line\":2,\"character\":3}}}}]");
         var syms = LspResponse.FlattenSymbols(result, "/w/a.cs", 10);
         Assert.That(syms, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(syms[0].Path, Is.EqualTo("/w/outro.cs"));
             Assert.That(syms[0].Line, Is.EqualTo(2));
             Assert.That(syms[0].Col, Is.EqualTo(3));
             Assert.That(syms[0].Container, Is.EqualTo("Mod"));
-        });
+        }
     }
 
     [Test]
@@ -158,12 +158,12 @@ public class LspResponseEdgeTests
             "{\"name\":\"B\",\"kind\":6},{\"name\":\"C\",\"kind\":6}]}," +
             "{\"name\":\"D\",\"kind\":5}]");
         var syms = LspResponse.FlattenSymbols(result, "/w/a.cs", 2);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(syms, Has.Count.EqualTo(2));
             Assert.That(syms[0].Name, Is.EqualTo("A"));
             Assert.That(syms[1].Name, Is.EqualTo("B"));
-        });
+        }
     }
 
     [Test]
@@ -178,13 +178,13 @@ public class LspResponseEdgeTests
         var excedente = LspResponse.FlattenSymbolsWithAccounting(
             Parse(Symbols(51)), "/w/a.cs", 50);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(exato.Items, Has.Count.EqualTo(50));
             Assert.That(exato.Truncated, Is.False);
             Assert.That(excedente.Items, Has.Count.EqualTo(50));
             Assert.That(excedente.Truncated, Is.True);
-        });
+        }
     }
 
     // ---------- FlattenWorkspaceSymbols ----------
@@ -201,13 +201,13 @@ public class LspResponseEdgeTests
             "42,{}]");
         var syms = LspResponse.FlattenWorkspaceSymbols(result, "/tmp/w", 10);
         Assert.That(syms, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(syms[0].Name, Is.EqualTo("Ok"));
             Assert.That(syms[0].Path, Is.EqualTo("src/x.cs"));
             Assert.That(syms[0].Line, Is.EqualTo(7));
             Assert.That(syms[0].Kind, Is.EqualTo(6));
-        });
+        }
     }
 
     [Test]
@@ -230,13 +230,13 @@ public class LspResponseEdgeTests
         var excedente = LspResponse.FlattenWorkspaceSymbolsWithAccounting(
             Parse(Symbols(51)), "/tmp/w", 50);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(exato.Items, Has.Count.EqualTo(50));
             Assert.That(exato.Truncated, Is.False);
             Assert.That(excedente.Items, Has.Count.EqualTo(50));
             Assert.That(excedente.Truncated, Is.True);
-        });
+        }
     }
 
     // ---------- HoverText ----------
@@ -260,14 +260,14 @@ public class LspResponseEdgeTests
     [Test]
     public void Hover_StringSimples_EFormatosVazios()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(LspResponse.HoverText(Parse("{\"contents\":\"ola\"}")), Is.EqualTo("ola"));
             Assert.That(LspResponse.HoverText(Parse("{\"contents\":\"  \"}")), Is.Null);
             Assert.That(LspResponse.HoverText(Parse("{}")), Is.Null);
             Assert.That(LspResponse.HoverText(Parse("[]")), Is.Null);
             Assert.That(LspResponse.HoverText(Parse("{\"contents\":42}")), Is.Null);
-        });
+        }
     }
 
     // ---------- SymbolKindName ----------
@@ -275,7 +275,7 @@ public class LspResponseEdgeTests
     [Test]
     public void SymbolKindName_MapeiaConhecidosEFallback()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(LspResponse.SymbolKindName(5), Is.EqualTo("class"));
             Assert.That(LspResponse.SymbolKindName(6), Is.EqualTo("method"));
@@ -284,7 +284,7 @@ public class LspResponseEdgeTests
             Assert.That(LspResponse.SymbolKindName(0), Is.EqualTo("symbol"));
             Assert.That(LspResponse.SymbolKindName(99), Is.EqualTo("symbol"));
             Assert.That(LspResponse.SymbolKindName(-1), Is.EqualTo("symbol"));
-        });
+        }
     }
 
     // ---------- RelPath ----------
@@ -297,12 +297,12 @@ public class LspResponseEdgeTests
         try
         {
             var dentro = Path.Join(workdir, "sub", "a.cs");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(LspResponse.RelPath(workdir, dentro), Is.EqualTo("sub/a.cs"));
                 Assert.That(LspResponse.RelPath(workdir, "/x/y.cs"),
                     Is.EqualTo(Path.GetRelativePath(workdir, "/x/y.cs")));
-            });
+            }
         }
         finally
         {
@@ -343,11 +343,11 @@ public class LspResponseEdgeTests
         var syms = "[{\"name\":\"x\",\"kind\":12,\"location\":{\"uri\":\"file:///w/a.cs\"}}]";
         using var doc = JsonDocument.Parse(syms);
         var list = LspResponse.FlattenWorkspaceSymbols(doc.RootElement, "/w", 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list[0].Line, Is.Zero);
             Assert.That(list[0].Col, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -396,11 +396,11 @@ public class LspResponseEdgeTests
             "{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":3,\"character\":7}," +
             "\"end\":{\"line\":\"x\",\"character\":true}}}");
         var locs = LspResponse.FlattenLocations(result, 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(locs[0].EndLine, Is.EqualTo(3));
             Assert.That(locs[0].EndCol, Is.EqualTo(7));
-        });
+        }
     }
 
     [Test]
@@ -409,11 +409,11 @@ public class LspResponseEdgeTests
         var result = Parse(
             "{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":\"x\",\"character\":false}}}");
         var locs = LspResponse.FlattenLocations(result, 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(locs[0].Line, Is.Zero);
             Assert.That(locs[0].Col, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -422,11 +422,11 @@ public class LspResponseEdgeTests
         var result = Parse(
             "{\"uri\":\"file:///w/a.cs\",\"range\":{\"end\":{\"line\":9,\"character\":9}}}");
         var locs = LspResponse.FlattenLocations(result, 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(locs[0].Line, Is.Zero);
             Assert.That(locs[0].Col, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -436,12 +436,12 @@ public class LspResponseEdgeTests
             "{\"name\":\"kind-string\",\"kind\":\"class\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}]";
         using var doc = JsonDocument.Parse(syms);
         var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list, Has.Count.EqualTo(2));
             Assert.That(list[0].Kind, Is.Zero);
             Assert.That(list[1].Kind, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -459,11 +459,11 @@ public class LspResponseEdgeTests
         var syms = "[{\"name\":\"x\",\"kind\":5,\"location\":{\"range\":{\"start\":{\"line\":4,\"character\":2}}}}]";
         using var doc = JsonDocument.Parse(syms);
         var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/original.cs", 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list[0].Path, Is.EqualTo("/w/original.cs"));
             Assert.That(list[0].Line, Is.EqualTo(4));
-        });
+        }
     }
 
     [Test]
@@ -481,12 +481,12 @@ public class LspResponseEdgeTests
         var syms = "[{\"name\":\"x\",\"kind\":5,\"location\":{\"uri\":\"file:///w/b.cs\"}}]";
         using var doc = JsonDocument.Parse(syms);
         var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list[0].Line, Is.Zero);
             Assert.That(list[0].Col, Is.Zero);
             Assert.That(list[0].Path, Is.EqualTo("/w/b.cs"));
-        });
+        }
     }
 
     [Test]
@@ -496,11 +496,11 @@ public class LspResponseEdgeTests
         var syms = "[{\"name\":\"x\",\"kind\":5,\"range\":{\"start\":{\"line\":8,\"character\":3}}}]";
         using var doc = JsonDocument.Parse(syms);
         var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list[0].Line, Is.EqualTo(8));
             Assert.That(list[0].Col, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -537,11 +537,11 @@ public class LspResponseEdgeTests
             "{\"name\":\"y\",\"kind\":5,\"location\":{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":1,\"character\":0}}}}]";
         using var doc = JsonDocument.Parse(syms);
         var list = LspResponse.FlattenWorkspaceSymbols(doc.RootElement, "/w", 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list[0].Container, Is.EqualTo("MyClass"));
             Assert.That(list[1].Container, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -551,11 +551,11 @@ public class LspResponseEdgeTests
         var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(
             Locations(50), 50);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items, Has.Count.EqualTo(50));
             Assert.That(truncated, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -565,12 +565,12 @@ public class LspResponseEdgeTests
         var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(
             Locations(51), 50);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items, Has.Count.EqualTo(50));
             Assert.That(items[49].Path, Does.EndWith("f49.cs"));
             Assert.That(truncated, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -588,11 +588,11 @@ public class LspResponseEdgeTests
 
         var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(result, 2);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items, Has.Count.EqualTo(2));
             Assert.That(truncated, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -602,11 +602,11 @@ public class LspResponseEdgeTests
         var (items, truncated) = LspResponse.FlattenLocationsWithAccounting(
             Locations(1), int.MaxValue);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items, Has.Count.EqualTo(1));
             Assert.That(truncated, Is.False);
-        });
+        }
     }
 
     private static JsonElement Locations(int count) =>

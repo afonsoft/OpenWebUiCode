@@ -66,12 +66,12 @@ public class ApiTests
 
         Assert.That(signin.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var auth = (await signin.Content.ReadFromJsonAsync<AuthResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(auth.Token, Is.Not.Empty);
             Assert.That(auth.User.Role, Is.EqualTo("admin"));
             Assert.That(auth.User.Email, Is.EqualTo("admin@test.local"));
-        });
+        }
     }
 
     [Test]
@@ -147,11 +147,11 @@ public class ApiTests
             "/api/v1/chats/", new ChatUpsertRequest("Meu chat", ["llama3"], messages));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var chat = (await created.Content.ReadFromJsonAsync<ChatResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chat.Title, Is.EqualTo("Meu chat"));
             Assert.That(chat.Messages, Has.Count.EqualTo(2));
-        });
+        }
 
         var list = await _client.GetFromJsonAsync<List<ChatSummaryResponse>>("/api/v1/chats/");
         Assert.That(list, Has.Count.EqualTo(1));
@@ -289,11 +289,11 @@ public class ApiTests
 
         var after = await _client.GetFromJsonAsync<ConnectionsConfigResponse>(
             "/api/v1/configs/connections");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(after!.OpenAiBaseUrls, Does.Contain("https://api.openai.com/v1"));
             Assert.That(after.OpenAiKeyConfigured[0], Is.True);
-        });
+        }
     }
 
     [Test]

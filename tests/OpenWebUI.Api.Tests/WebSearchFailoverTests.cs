@@ -124,7 +124,7 @@ public class WebSearchFailoverTests
 
         var outcome = await search.SearchDetailedAsync("devin", 5);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.Error, Is.Null);
@@ -132,7 +132,7 @@ public class WebSearchFailoverTests
             Assert.That(outcome.FailoverChain, Is.EqualTo("tavily→brave"));
             Assert.That(outcome.Results, Has.Count.EqualTo(1));
             Assert.That(outcome.Results[0].Title, Is.EqualTo("B1"));
-        });
+        }
     }
 
     /// <summary>AC2: provider em cooldown nem é tentado na busca seguinte.</summary>
@@ -149,12 +149,12 @@ public class WebSearchFailoverTests
         await search.SearchDetailedAsync("q1", 5);
         await search.SearchDetailedAsync("q2", 5);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(router.Hits["api.tavily.com"], Is.EqualTo(1),
                 "tavily em cooldown não pode ser chamado de novo");
             Assert.That(router.Hits["api.search.brave.com"], Is.EqualTo(2));
-        });
+        }
     }
 
     /// <summary>AC3: todos os candidatos falhando → all-providers-cooling.</summary>
@@ -171,12 +171,12 @@ public class WebSearchFailoverTests
 
         var outcome = await search.SearchDetailedAsync("devin", 5);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.Error, Is.EqualTo("all-providers-cooling"));
             Assert.That(outcome.RetryAfterSeconds, Is.InRange(1, 60));
             Assert.That(outcome.Results, Is.Empty);
-        });
+        }
     }
 
     /// <summary>Auto sem chaves → só duckduckgo é candidato.</summary>
@@ -191,12 +191,12 @@ public class WebSearchFailoverTests
 
         var outcome = await search.SearchDetailedAsync("devin", 5);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.Provider, Is.EqualTo("duckduckgo"));
             Assert.That(outcome.Results, Has.Count.EqualTo(1));
             Assert.That(router.Hits.Keys, Is.EquivalentTo(new[] { "api.duckduckgo.com" }));
-        });
+        }
     }
 
     /// <summary>AC4: engine fixa falhando propaga o erro (sem failover).</summary>
@@ -219,11 +219,11 @@ public class WebSearchFailoverTests
 
         var ex = await Assert.ThrowsAsync<WebSearchProviderException>(
             () => search.SearchAsync("devin", 5));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Provider, Is.EqualTo("tavily"));
             Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
-        });
+        }
     }
 
     /// <summary>RF-003: tool registra provider efetivo no output.</summary>
@@ -242,11 +242,11 @@ public class WebSearchFailoverTests
             JsonDocument.Parse("{\"query\":\"devin\"}").RootElement,
             new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp"), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.StartWith("[via tavily→brave]"));
             Assert.That(result.Text, Does.Contain("B1"));
-        });
+        }
     }
 
     /// <summary>Cooldown expira — provider volta a ser tentado.</summary>
@@ -275,10 +275,10 @@ public class WebSearchFailoverTests
         now = now.AddSeconds(61);
         tavilyOk = true;
         var second = await search.SearchDetailedAsync("q2", 5);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(second!.Provider, Is.EqualTo("tavily"));
             Assert.That(second.FailoverChain, Is.Null);
-        });
+        }
     }
 }

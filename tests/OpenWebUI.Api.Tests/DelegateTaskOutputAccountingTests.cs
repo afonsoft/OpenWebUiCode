@@ -157,7 +157,7 @@ public sealed class DelegateTaskOutputAccountingTests
 
         var result = await AwaitDelegateAsync(pending);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.EqualTo(expectedTruncated));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
@@ -167,7 +167,7 @@ public sealed class DelegateTaskOutputAccountingTests
             {
                 Assert.That(original.GetInt32(), Is.EqualTo(chars));
             }
-        });
+        }
     }
 
     [Test]
@@ -182,7 +182,7 @@ public sealed class DelegateTaskOutputAccountingTests
 
         var result = await AwaitDelegateAsync(pending);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("validation_status").GetString(), Is.EqualTo("valid"));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
@@ -191,7 +191,7 @@ public sealed class DelegateTaskOutputAccountingTests
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("structured_output")
                 .GetProperty("summary").GetString()!.Length, Is.EqualTo(6000));
-        });
+        }
     }
 
     [Test]
@@ -207,13 +207,13 @@ public sealed class DelegateTaskOutputAccountingTests
 
         var result = await AwaitDelegateAsync(pending);
         var meta = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("validation_status").GetString(), Is.EqualTo("invalid"));
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(6001));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -233,11 +233,11 @@ public sealed class DelegateTaskOutputAccountingTests
         await CompleteRunAsync(failedId, null, ChatRunStatus.Failed);
         var failedResult = await AwaitDelegateAsync(failedPending);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             AssertNoPositiveTruncation(Metadata(strictResult));
             AssertNoPositiveTruncation(Metadata(failedResult));
-        });
+        }
     }
 
     private static void AssertNoPositiveTruncation(JsonElement meta)

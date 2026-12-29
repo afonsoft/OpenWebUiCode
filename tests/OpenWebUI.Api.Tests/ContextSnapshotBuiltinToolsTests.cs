@@ -48,22 +48,22 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
                 """),
             Ctx(), CancellationToken.None);
         var saved = ResultJson(save);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(saved.GetProperty("version").GetInt32(), Is.EqualTo(1));
             Assert.That(saved.GetProperty("tokenEstimate").GetInt32(), Is.GreaterThan(0));
-        });
+        }
 
         var rec = await RecoveryTool(db, config).ExecuteAsync(
             Args("{}"), Ctx(), CancellationToken.None);
         var payload = ResultJson(rec);
         var items = payload.GetProperty("items").EnumerateArray().ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("version").GetInt32(), Is.EqualTo(1));
             Assert.That(items, Has.Count.EqualTo(2));
             Assert.That(items[0].GetProperty("content").GetString(), Is.EqualTo("usar tokens"));
-        });
+        }
     }
 
     [Test]
@@ -102,11 +102,11 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
         var res = await SaveTool(db, config).ExecuteAsync(
             Args($$"""{"items":[{"kind":"note","content":"x {{secret}}"}]}"""),
             Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("secret_detected"));
             Assert.That(db.ContextSnapshots.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -127,12 +127,12 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
         var rec = await RecoveryTool(db, config).ExecuteAsync(
             Args("""{"tokenBudget":256}"""), Ctx(), CancellationToken.None);
         var items = ResultJson(rec).GetProperty("items").EnumerateArray().ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items[1].GetProperty("content").GetString(), Does.Contain("elidido"));
             Assert.That(items[1].GetProperty("elided").GetBoolean(), Is.True);
             Assert.That(items[0].GetProperty("content").GetString(), Is.EqualTo("d"));
-        });
+        }
 
         var persisted = await db.ContextSnapshots.SingleAsync();
         Assert.That(persisted.PayloadJson, Does.Contain(new string('y', 100)));
@@ -153,11 +153,11 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
             Args("""{"items":[{"kind":"note","content":"n"}],"fromVersion":1}"""),
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sem.Text, Does.Contain("invalid_payload"));
             Assert.That(ambas.Text, Does.Contain("invalid_payload"));
-        });
+        }
     }
 
     [Test]
@@ -184,19 +184,19 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
             Args("""{"fromVersion":1,"strategy":"none","tokenBudget":16000,"save":true}"""),
             Ctx(), CancellationToken.None);
         var payload = ResultJson(res);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("savedVersion").GetInt32(), Is.EqualTo(2));
             Assert.That(payload.GetProperty("compacted").GetArrayLength(), Is.EqualTo(1));
-        });
+        }
 
         var snaps = await db.ContextSnapshots.OrderBy(s => s.Version).ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snaps, Has.Count.EqualTo(2));
             Assert.That(snaps[1].Compacted, Is.True);
             Assert.That(snaps[1].Strategy, Is.EqualTo("none"));
-        });
+        }
     }
 
     [Test]
@@ -217,13 +217,13 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
                 """),
             Ctx(), CancellationToken.None);
         var payload = ResultJson(res);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("stats")
                 .GetProperty("summaryUsed").GetBoolean(), Is.True);
             Assert.That(payload.GetProperty("compacted").EnumerateArray()
                 .Any(i => i.GetProperty("kind").GetString() == "summary"), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -257,13 +257,13 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
             Args("""{"items":[{"kind":"note","content":"n"}]}"""),
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(save.Text, Does.Contain("desabilitadas"));
             Assert.That(rec.Text, Does.Contain("desabilitadas"));
             Assert.That(compact.Text, Does.Contain("desabilitadas"));
             Assert.That(db.ContextSnapshots.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -290,13 +290,13 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
         foreach (var t in tools)
         {
             var doc = JsonDocument.Parse(t.ParametersJson);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(doc.RootElement.GetProperty("type").GetString(),
                     Is.EqualTo("object"));
                 Assert.That(doc.RootElement.GetProperty("properties")
                     .ValueKind, Is.EqualTo(JsonValueKind.Object));
-            });
+            }
         }
     }
 
@@ -304,12 +304,12 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
     public void Gate_CobreAsTresTools()
     {
         // O gate de anúncio/execução (IsContextTool) reconhece as 3 tools.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ContextBoundaryService.IsContextTool("context_save"), Is.True);
             Assert.That(ContextBoundaryService.IsContextTool("context_recovery"), Is.True);
             Assert.That(ContextBoundaryService.IsContextTool("context_compact"), Is.True);
-        });
+        }
     }
 
 }

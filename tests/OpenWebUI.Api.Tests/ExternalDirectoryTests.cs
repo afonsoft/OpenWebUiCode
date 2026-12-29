@@ -173,12 +173,12 @@ public class ExternalDirectoryTests
                 Args(JsonSerializer.Serialize(new { path = logical, content = "gravado" })),
                 Ctx(_workspace), CancellationToken.None);
 
-            await Assert.MultipleAsync(async () =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(res.Text, Does.Not.Contain("negad"));
                 Assert.That(File.Exists(outside), Is.True);
                 Assert.That(await File.ReadAllTextAsync(outside), Is.EqualTo("gravado"));
-            });
+            }
         }
         finally
         {
@@ -196,11 +196,11 @@ public class ExternalDirectoryTests
         registry.Allow("r1", "/tmp/a");
         registry.Allow("r2", "/tmp/b");
         registry.Clear("r1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(registry.IsAllowed("r1", "/tmp/a"), Is.False);
             Assert.That(registry.IsAllowed("r2", "/tmp/b"), Is.True);
-        });
+        }
     }
 
     [Test]

@@ -266,7 +266,7 @@ public class OAuthEndpointsTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
         var location = response.Headers.Location!.ToString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(location, Does.StartWith($"{_mockBase}/authorize?"));
             Assert.That(location, Does.Contain("client_id=test-oidc-client"));
@@ -275,7 +275,7 @@ public class OAuthEndpointsTests
             Assert.That(location, Does.Contain("state="));
             Assert.That(location, Does.Contain(
                 "redirect_uri=" + Uri.EscapeDataString("http://localhost/oauth/oidc/callback")));
-        });
+        }
     }
 
     [Test]
@@ -295,13 +295,13 @@ public class OAuthEndpointsTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
         var location = response.Headers.Location!.ToString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(location,
                 Does.StartWith("https://github.com/login/oauth/authorize?"));
             Assert.That(location, Does.Contain("client_id=test-gh-client"));
             Assert.That(location, Does.Contain("state="));
-        });
+        }
     }
 
     // ---- Callback (GET /oauth/{provider}/callback) ----
@@ -425,12 +425,12 @@ public class OAuthEndpointsTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var account = await db.OAuthAccounts.Include(a => a.User)
             .FirstOrDefaultAsync(a => a.ProviderAccountId == "sub-novo");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(account, Is.Not.Null);
             Assert.That(account!.User!.Email, Is.EqualTo("novo@oauth.local"));
             Assert.That(account.User.Role, Is.EqualTo("user"));
-        });
+        }
     }
 
     [Test]
@@ -512,12 +512,12 @@ public class OAuthEndpointsTests
         var result = await task;
 
         Assert.That(result, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Value.Subject, Is.EqualTo("4242"));
             Assert.That(result.Value.Email, Is.EqualTo("pri@gh.dev"));
             Assert.That(result.Value.Name, Is.EqualTo("octo"));
-        });
+        }
     }
 
     [Test]
@@ -539,11 +539,11 @@ public class OAuthEndpointsTests
             null, [config, doc.RootElement, factory, CancellationToken.None])!;
         var result = await task;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Value.Subject, Is.EqualTo("1"));
             Assert.That(result.Value.Email, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -605,11 +605,11 @@ public class OAuthEndpointsTests
         await db.SaveChangesAsync();
         var filled = (string)method.Invoke(null, [db])!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(empty, Is.EqualTo(string.Empty));
             Assert.That(filled, Is.EqualTo("segredo-x"));
-        });
+        }
         TestInfra.DeleteDb(dbPath);
     }
 
@@ -628,13 +628,13 @@ public class OAuthEndpointsTests
         var first = await service.LinkOrCreateAsync("oidc", "sub-1", "a@b.c", "A");
         var second = await service.LinkOrCreateAsync("oidc", "sub-1", "a@b.c", "A");
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(second.UserId, Is.EqualTo(first.UserId));
             Assert.That(second.NewUser, Is.False);
             Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
             Assert.That(await db.OAuthAccounts.CountAsync(), Is.EqualTo(1));
-        });
+        }
         TestInfra.DeleteDb(dbPath);
     }
 
@@ -657,18 +657,18 @@ public class OAuthEndpointsTests
 
         var link = await service.LinkOrCreateAsync(" OIDC ", "sub-9", " exist@b.c ", null);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(link.UserId, Is.EqualTo(existente.Id));
             Assert.That(link.NewUser, Is.False);
             Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
-        });
+        }
         var account = await db.OAuthAccounts.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(account.Provider, Is.EqualTo("oidc"));
             Assert.That(account.Email, Is.EqualTo("exist@b.c"));
-        });
+        }
         TestInfra.DeleteDb(dbPath);
     }
 
@@ -684,12 +684,12 @@ public class OAuthEndpointsTests
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite($"Data Source={dbPath}").Options);
         var user = await db.Users.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(user.Role, Is.EqualTo(UserRoles.Admin));
             Assert.That(user.Name, Is.EqualTo("first@b.c")); // name em branco → e-mail
             Assert.That(user.PasswordHash, Is.EqualTo(string.Empty));
-        });
+        }
         TestInfra.DeleteDb(dbPath);
     }
 

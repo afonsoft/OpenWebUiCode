@@ -267,7 +267,7 @@ public class ProviderServiceTests
 
         var models = await NewService().ListModelsAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models.Select(m => m.Id), Is.EqualTo(new[] { "m1", "m2" }));
             Assert.That(models[0].Name, Is.EqualTo("M1"));
@@ -277,7 +277,7 @@ public class ProviderServiceTests
             // A URL em branco e a fora do ar não geraram erro.
             Assert.That(
                 _requests.Count(r => r.Path == "/api/tags"), Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -295,7 +295,7 @@ public class ProviderServiceTests
         var models = await NewService().ListModelsAsync();
 
         var calls = _requests.Where(r => r.Path == "/models").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models.Select(m => m.Id), Is.EqualTo(new[] { "gpt-1", "gpt-2" }));
             Assert.That(models[0].Provider, Is.EqualTo("openai"));
@@ -304,7 +304,7 @@ public class ProviderServiceTests
             Assert.That(calls, Has.Count.EqualTo(2));
             Assert.That(calls[0].Authorization, Is.EqualTo("Bearer sk-a"));
             Assert.That(calls[1].Authorization, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -387,14 +387,14 @@ public class ProviderServiceTests
 
         var text = await NewService().CompleteAsync(Req("gpt-9"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Is.EqualTo("oi openai"));
             // "gpt-9" não está no Ollama e há URL OpenAI → provider openai.
             Assert.That(
                 _requests.Last(r => r.Path == "/chat/completions").Authorization,
                 Is.EqualTo("Bearer sk-b"));
-        });
+        }
     }
 
     [Test]
@@ -408,12 +408,12 @@ public class ProviderServiceTests
         // m1 existe no Ollama, mas Connection="openai" manda direto pro OpenAI.
         var text = await NewService().CompleteAsync(Req("m1", connection: "openai"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Is.EqualTo("oi openai"));
             // A resolução não consultou a listagem de modelos.
             Assert.That(_requests.Any(r => r.Path == "/api/tags"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -462,7 +462,7 @@ public class ProviderServiceTests
         await SetConnectionsAsync([_mockUrl], [_mockUrl], []);
         var svc = NewService();
 
-        await Assert.MultipleAsync(async () =>
+        using (Assert.EnterMultipleScope())
         {
             // ProviderHttpException é HttpRequestException — InstanceOf por
             // ser o tipo concreto lançado desde provider-resilience.
@@ -478,7 +478,7 @@ public class ProviderServiceTests
             await Assert.ThatAsync(
                 async () => await DrainAsync(svc.StreamCompletionAsync(Req("g", connection: "openai"))),
                 Throws.InstanceOf<HttpRequestException>());
-        });
+        }
     }
 
     [Test]
@@ -494,7 +494,7 @@ public class ProviderServiceTests
         var lines = await DrainAsync(
             NewService().StreamCompletionAsync(Req("m1", connection: "ollama")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Count.EqualTo(3));
             var chunk1 = JsonNode.Parse(lines[0]["data: ".Length..])!;
@@ -508,7 +508,7 @@ public class ProviderServiceTests
             Assert.That(chunk2["choices"]![0]!["finish_reason"]!.GetValue<string>(),
                 Is.EqualTo("stop"));
             Assert.That(lines[2], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -547,7 +547,7 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(request));
 
         var sent = JsonNode.Parse(_requests.Last(r => r.Path == "/api/chat").Body)!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Count.EqualTo(2)); // chunk done + [DONE]
             var options = sent["options"]!;
@@ -574,7 +574,7 @@ public class ProviderServiceTests
             Assert.That(sent["messages"]![1]!["tool_call_id"], Is.Null);
             Assert.That(sent["tools"], Is.Not.Null);
             Assert.That(sent["stream"]!.GetValue<bool>(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -590,7 +590,7 @@ public class ProviderServiceTests
         var lines = await DrainAsync(
             NewService().StreamCompletionAsync(Req("g", connection: "openai")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Is.EqualTo(new[]
             {
@@ -600,7 +600,7 @@ public class ProviderServiceTests
             Assert.That(
                 _requests.Last(r => r.Path == "/chat/completions").Authorization,
                 Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -615,7 +615,7 @@ public class ProviderServiceTests
 
         var result = await NewService().CompleteWithToolsAsync(Req("g", connection: "openai"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ToolCalls, Has.Count.EqualTo(2));
             Assert.That(result.ToolCalls[0].Id, Is.EqualTo("c1"));
@@ -627,7 +627,7 @@ public class ProviderServiceTests
             Assert.That(result.ToolCalls[1].Name, Is.EqualTo("f2"));
             Assert.That(result.ToolCalls[1].ArgumentsJson, Is.EqualTo("{\"b\":2}"));
             Assert.That(result.ToolCallsJson, Does.Contain("f1"));
-        });
+        }
     }
 
     [Test]
@@ -638,12 +638,12 @@ public class ProviderServiceTests
 
         var result = await NewService().CompleteWithToolsAsync(Req("m1", connection: "ollama"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Is.EqualTo("so texto"));
             Assert.That(result.ToolCalls, Is.Empty);
             Assert.That(result.ToolCallsJson, Is.EqualTo("[]"));
-        });
+        }
     }
 
     // ---- Fake-200 (SPEC-20261118-masked-provider-failure, OmniRoute-style) ----
@@ -714,11 +714,11 @@ public class ProviderServiceTests
             await NewService().CompleteWithToolsStreamingAsync(
                 Req("g", connection: "openai"),
                 (d, _) => { deltas.Add(d); return Task.CompletedTask; }));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.PaymentRequired));
             Assert.That(deltas, Is.Empty);
-        });
+        }
     }
 
     // Resposta curta real (<512 chars) sem marcador: segura até o fim,
@@ -738,11 +738,11 @@ public class ProviderServiceTests
             Req("g", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("Olá, mundo!"));
             Assert.That(deltas, Is.EqualTo(new[] { "Olá, ", "mundo!" }));
-        });
+        }
     }
 
     // Prosa longa: ao passar do teto de 512 chars o portão libera na
@@ -763,11 +763,11 @@ public class ProviderServiceTests
             Req("g", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo(longText + "fim"));
             Assert.That(deltas, Is.EqualTo(new[] { longText, "fim" }));
-        });
+        }
     }
 
     // Usage>0 reportado pelo upstream: mesmo com a frase no conteúdo,
@@ -788,11 +788,11 @@ public class ProviderServiceTests
             Req("g", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Does.Contain("enough credits"));
             Assert.That(deltas, Has.Count.EqualTo(1));
-        });
+        }
     }
 
     // Regressão (chat 9ead0a1f): Pollinations devolve o aviso de "sem
@@ -831,11 +831,11 @@ public class ProviderServiceTests
             await NewService().CompleteWithToolsStreamingAsync(
                 Req("g", connection: "openai"),
                 (d, _) => { deltas.Add(d); return Task.CompletedTask; }));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.PaymentRequired));
             Assert.That(deltas, Is.Empty);
-        });
+        }
     }
 
     // Anti-falso-positivo do aviso forte: prosa LONGA (>640) com os dois
@@ -857,11 +857,11 @@ public class ProviderServiceTests
             Req("g", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo(prosa));
             Assert.That(deltas, Is.Not.Empty);
-        });
+        }
     }
 
     // ---------------- Conexões tipadas (anthropic / google) ----------------
@@ -879,21 +879,21 @@ public class ProviderServiceTests
 
         var models = await NewService().ListModelsAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models, Has.Count.EqualTo(2));
             Assert.That(models[0].Id, Is.EqualTo("claude-3-5-sonnet-20241022"));
             Assert.That(models[0].Name, Is.EqualTo("Claude 3.5 Sonnet"));
             Assert.That(models[0].Provider, Is.EqualTo("anthropic"));
             Assert.That(models[1].Name, Is.EqualTo("claude-3-haiku-20240307"));
-        });
+        }
         var req = _requests.Single(r => r.Path == "/v1/models");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(req.XApiKey, Is.EqualTo("sk-ant-test"));
             Assert.That(req.AnthropicVersion, Is.EqualTo("2023-06-01"));
             Assert.That(req.Authorization, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -906,13 +906,13 @@ public class ProviderServiceTests
 
         var models = await NewService().ListModelsAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models, Has.Count.EqualTo(2));
             Assert.That(models[0].Id, Is.EqualTo("gemini-2.0-flash"));
             Assert.That(models[0].Name, Is.EqualTo("Gemini 2.0 Flash"));
             Assert.That(models[0].Provider, Is.EqualTo("google"));
-        });
+        }
         var req = _requests.Single(r => r.Path == "/models");
         Assert.That(req.XGoogApiKey, Is.EqualTo("gk-test"));
     }
@@ -931,12 +931,12 @@ public class ProviderServiceTests
         var google = await service.ListModelsForConnectionAsync("google", 0);
         var outOfRange = await service.ListModelsForConnectionAsync("google", 5);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(anthropic.Select(m => m.Id), Is.EqualTo(new[] { "c1" }));
             Assert.That(google.Select(m => m.Id), Is.EqualTo(new[] { "g1" }));
             Assert.That(outOfRange, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -946,11 +946,11 @@ public class ProviderServiceTests
 
         var models = await NewService().ListModelsAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models, Is.Empty);
             Assert.That(_requests, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -965,18 +965,18 @@ public class ProviderServiceTests
 
         Assert.That(result.Content, Is.EqualTo("resposta claude"));
         var req = _requests.Single(r => r.Path == "/v1/messages");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(req.XApiKey, Is.EqualTo("k"));
             Assert.That(req.AnthropicVersion, Is.EqualTo("2023-06-01"));
-        });
+        }
         var body = JsonNode.Parse(req.Body)!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["model"]!.GetValue<string>(), Is.EqualTo("claude-x"));
             Assert.That(body["max_tokens"]!.GetValue<int>(), Is.EqualTo(4096));
             Assert.That(body["stream"]!.GetValue<bool>(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -1007,18 +1007,18 @@ public class ProviderServiceTests
 
         var result = await NewService().CompleteWithToolsAsync(request);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Is.EqualTo("ok"));
             Assert.That(result.ToolCalls, Has.Count.EqualTo(1));
             Assert.That(result.ToolCalls[0].Id, Is.EqualTo("tu_1"));
             Assert.That(result.ToolCalls[0].ArgumentsJson, Is.EqualTo("{\"tz\":\"UTC\"}"));
             Assert.That(result.ToolCallsJson, Does.Contain("\"name\":\"get_time\""));
-        });
+        }
 
         var body = JsonNode.Parse(_requests.Single(r => r.Path == "/v1/messages").Body)!;
         var messages = body["messages"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // SPEC-20261103-agent-prompt-cache RF-002: system é array de blocos.
             Assert.That(body["system"]!.AsArray()[0]!["text"]!.GetValue<string>(),
@@ -1038,7 +1038,7 @@ public class ProviderServiceTests
                 Is.Not.Null);
             Assert.That(body["tools"]!.AsArray()[0]!["description"]!.GetValue<string>(),
                 Is.EqualTo("hora"));
-        });
+        }
     }
 
     [Test]
@@ -1056,12 +1056,12 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("claude", connection: "anthropic")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines[0], Does.Contain("\"content\":\"oi\""));
             Assert.That(lines[1], Does.Contain("\"content\":\" mundo\""));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
         var body = JsonNode.Parse(_requests.Single(r => r.Path == "/v1/messages").Body)!;
         Assert.That(body["stream"]!.GetValue<bool>(), Is.True);
     }
@@ -1089,7 +1089,7 @@ public class ProviderServiceTests
             Req("claude", connection: "anthropic"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Content, Is.EqualTo("vou chamar"));
@@ -1099,7 +1099,7 @@ public class ProviderServiceTests
             Assert.That(result.ToolCalls[0].Name, Is.EqualTo("get_time"));
             Assert.That(result.ToolCalls[0].ArgumentsJson, Is.EqualTo("{\"tz\":\"UTC\"}"));
             Assert.That(result.ToolCallsJson, Does.Contain("\"id\":\"tu_9\""));
-        });
+        }
     }
 
     [Test]
@@ -1123,13 +1123,13 @@ public class ProviderServiceTests
         await NewService().CompleteAsync(request);
 
         var body = JsonNode.Parse(_requests.Single(r => r.Path == "/v1/messages").Body)!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["max_tokens"]!.GetValue<int>(), Is.EqualTo(128));
             Assert.That(body["temperature"]!.GetValue<double>(), Is.EqualTo(0.5));
             Assert.That(body["stop_sequences"]!.AsArray()[0]!.GetValue<string>(), Is.EqualTo("FIM"));
             Assert.That(body["frequency_penalty"], Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -1160,19 +1160,19 @@ public class ProviderServiceTests
 
         var result = await NewService().CompleteWithToolsAsync(request);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Is.EqualTo("certo"));
             Assert.That(result.ToolCalls, Has.Count.EqualTo(1));
             Assert.That(result.ToolCalls[0].Name, Is.EqualTo("get_time"));
             Assert.That(result.ToolCalls[0].ArgumentsJson, Is.EqualTo("{\"tz\":\"UTC\"}"));
-        });
+        }
 
         var req = _requests.Single(r => r.Path == "/models/gemini-2.0-flash:generateContent");
         Assert.That(req.XGoogApiKey, Is.EqualTo("gk"));
         var body = JsonNode.Parse(req.Body)!;
         var contents = body["contents"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["systemInstruction"]!["parts"]![0]!["text"]!.GetValue<string>(),
                 Is.EqualTo("seja breve"));
@@ -1188,7 +1188,7 @@ public class ProviderServiceTests
             Assert.That(body["tools"]!.AsArray()[0]!["functionDeclarations"]!.AsArray()[0]!["name"]!.GetValue<string>(),
                 Is.EqualTo("get_time"));
             Assert.That(body["generationConfig"]!["maxOutputTokens"]!.GetValue<int>(), Is.EqualTo(64));
-        });
+        }
     }
 
     [Test]
@@ -1205,14 +1205,14 @@ public class ProviderServiceTests
             Req("g1", connection: "google"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("vou ver"));
             Assert.That(deltas, Is.EqualTo(new[] { "vou", " ver" }));
             Assert.That(result.ToolCalls, Has.Count.EqualTo(1));
             Assert.That(result.ToolCalls[0].Name, Is.EqualTo("f"));
             Assert.That(result.ToolCalls[0].ArgumentsJson, Is.EqualTo("{\"a\":1}"));
-        });
+        }
     }
 
     [Test]
@@ -1245,13 +1245,13 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("g1", connection: "google")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Count.EqualTo(3));
             Assert.That(lines[0], Does.Contain("\"delta\":{\"content\":\"oi\"}"));
             Assert.That(lines[1], Does.Contain("\"content\":\" la\""));
             Assert.That(lines[2], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     // ---- SPEC-20261013-chat-media-attachments RF-006: payload multimodal por provider ----
@@ -1273,11 +1273,11 @@ public class ProviderServiceTests
 
         var body = JsonNode.Parse(_requests.Single(r => r.Path == "/api/chat").Body)!;
         var msg = body["messages"]!.AsArray()[0]!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msg["content"]!.GetValue<string>(), Is.EqualTo("olha"));
             Assert.That(msg["images"]!.AsArray()[0]!.GetValue<string>(), Is.EqualTo(b64));
-        });
+        }
     }
 
     [Test]
@@ -1297,14 +1297,14 @@ public class ProviderServiceTests
 
         var body = JsonNode.Parse(_requests.Single(r => r.Path == "/chat/completions").Body)!;
         var content = body["messages"]!.AsArray()[0]!["content"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content[0]!["type"]!.GetValue<string>(), Is.EqualTo("text"));
             Assert.That(content[0]!["text"]!.GetValue<string>(), Is.EqualTo("olha"));
             Assert.That(content[1]!["type"]!.GetValue<string>(), Is.EqualTo("image_url"));
             Assert.That(content[1]!["image_url"]!["url"]!.GetValue<string>(),
                 Is.EqualTo("data:image/png;base64,QUJD"));
-        });
+        }
     }
 
     [Test]
@@ -1323,14 +1323,14 @@ public class ProviderServiceTests
 
         var body = JsonNode.Parse(_requests.Single(r => r.Path == "/v1/messages").Body)!;
         var content = body["messages"]!.AsArray()[0]!["content"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content[0]!["type"]!.GetValue<string>(), Is.EqualTo("text"));
             Assert.That(content[1]!["type"]!.GetValue<string>(), Is.EqualTo("image"));
             Assert.That(content[1]!["source"]!["type"]!.GetValue<string>(), Is.EqualTo("base64"));
             Assert.That(content[1]!["source"]!["media_type"]!.GetValue<string>(), Is.EqualTo("image/png"));
             Assert.That(content[1]!["source"]!["data"]!.GetValue<string>(), Is.EqualTo("QUJD"));
-        });
+        }
     }
 
     [Test]
@@ -1343,11 +1343,11 @@ public class ProviderServiceTests
 
         var body = JsonNode.Parse(_requests.Single(r => r.Path == "/api/chat").Body)!;
         var msg = body["messages"]!.AsArray()[0]!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msg["content"]!.GetValue<string>(), Is.EqualTo("oi"));
             Assert.That(msg["images"], Is.Null);
-        });
+        }
     }
 
     // ---- SPEC-20261015-chat-thinking-stream: reasoning/thinking por provider ----
@@ -1374,12 +1374,12 @@ public class ProviderServiceTests
             (d, _) => { deltas.Add(d); return Task.CompletedTask; },
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reasoning, Is.EqualTo(new[] { "pensando ", "mais ", "detalhe " }));
             Assert.That(deltas, Is.EqualTo(new[] { "resp" }));
             Assert.That(result!.Content, Is.EqualTo("resp"));
-        });
+        }
     }
 
     [Test]
@@ -1394,11 +1394,11 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsStreamingAsync(
             Req("m1", connection: "openai"), null, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("resp"));
             Assert.That(result.Reasoning, Is.EqualTo("pensei"));
-        });
+        }
     }
 
     [Test]
@@ -1424,12 +1424,12 @@ public class ProviderServiceTests
             (d, _) => { deltas.Add(d); return Task.CompletedTask; },
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reasoning, Is.EqualTo(new[] { "hmm " }));
             Assert.That(deltas, Is.EqualTo(new[] { "oi" }));
             Assert.That(result!.Content, Is.EqualTo("oi"));
-        });
+        }
     }
 
     [Test]
@@ -1449,12 +1449,12 @@ public class ProviderServiceTests
             (d, _) => { deltas.Add(d); return Task.CompletedTask; },
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reasoning, Is.EqualTo(new[] { "pensando " }));
             Assert.That(deltas, Is.EqualTo(new[] { "oi" }));
             Assert.That(result!.Content, Is.EqualTo("oi"));
-        });
+        }
     }
 
     [Test]
@@ -1474,12 +1474,12 @@ public class ProviderServiceTests
             (d, _) => { deltas.Add(d); return Task.CompletedTask; },
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reasoning, Is.EqualTo(new[] { "hmm " }));
             Assert.That(deltas, Is.EqualTo(new[] { "oi" }));
             Assert.That(result!.Content, Is.EqualTo("oi"));
-        });
+        }
     }
 
     [Test]
@@ -1501,13 +1501,13 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("claude", connection: "anthropic")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines[0], Does.Contain("\"reasoning\":\"hmm \""));
             Assert.That(lines[1], Does.Contain("\"content\":\"oi\""));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
             Assert.That(lines, Has.Count.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -1522,12 +1522,12 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("g1", connection: "google")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines[0], Does.Contain("\"reasoning\":\"pensando \""));
             Assert.That(lines[1], Does.Contain("\"content\":\"oi\""));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -1542,12 +1542,12 @@ public class ProviderServiceTests
 
         var lines = await DrainAsync(NewService().StreamCompletionAsync(Req("m1")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines[0], Does.Contain("\"reasoning\":\"hmm \""));
             Assert.That(lines[1], Does.Contain("\"content\":\"oi\""));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -1565,11 +1565,11 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("m1", connection: "openai")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines[0], Does.Contain("reasoning_content"));
             Assert.That(lines[1], Does.Contain("\"content\":\"oi\""));
-        });
+        }
     }
 
     [Test]
@@ -1586,11 +1586,11 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsAsync(
             Req("g1", connection: "google"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Is.EqualTo("oi"));
             Assert.That(result.Reasoning, Is.EqualTo("pensando "));
-        });
+        }
     }
 
     [Test]
@@ -1606,11 +1606,11 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsAsync(
             Req("claude", connection: "anthropic"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Is.EqualTo("oi"));
             Assert.That(result.Reasoning, Is.EqualTo("pensei "));
-        });
+        }
     }
 
     // ---- DeepSeek DSML: tool calls entregues como markup no texto ----
@@ -1636,7 +1636,7 @@ public class ProviderServiceTests
             (d, _) => { deltas.Add(d); return Task.CompletedTask; },
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var call = result!.ToolCalls.Single();
             Assert.That(call.Name, Is.EqualTo("file_read"));
@@ -1647,7 +1647,7 @@ public class ProviderServiceTests
             Assert.That(deltas, Is.EqualTo(new[] { "ok" }));
             // Echo no formato tool_calls p/ o modelo ver na próxima rodada.
             Assert.That(result.ToolCallsJson, Does.Contain("\"file_read\""));
-        });
+        }
     }
 
     [Test]
@@ -1666,7 +1666,7 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; }, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var call = result!.ToolCalls.Single();
             Assert.That(call.Name, Is.EqualTo("search"));
@@ -1674,7 +1674,7 @@ public class ProviderServiceTests
                 Is.EqualTo("x"));
             Assert.That(result.Content, Is.EqualTo("vou ler  pronto"));
             Assert.That(string.Concat(deltas), Does.Not.Contain("DSML"));
-        });
+        }
     }
 
     [Test]
@@ -1691,13 +1691,13 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsAsync(
             Req("m1", connection: "openai"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Is.EqualTo("feito"));
             var call = result.ToolCalls.Single();
             Assert.That(call.Name, Is.EqualTo("git_commit"));
             Assert.That(result.ToolCallsJson, Does.Contain("\"git_commit\""));
-        });
+        }
     }
 
     [Test]
@@ -1714,14 +1714,14 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("m1", connection: "openai")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var all = string.Concat(lines);
             Assert.That(all, Does.Not.Contain("DSML"));
             Assert.That(all, Does.Contain("lendo "));
             Assert.That(all, Does.Contain("pensou"));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -1759,12 +1759,12 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; }, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.ToolCalls.Select(c => c.Name),
                 Is.EqualTo(new[] { "a" }));
             Assert.That(string.Concat(deltas), Is.EqualTo("ok "));
-        });
+        }
     }
 
     [Test]
@@ -1782,11 +1782,11 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => Task.CompletedTask, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.ToolCalls, Is.Empty);
             Assert.That(result.Content, Is.EqualTo("a <｜DSML｜tool_x> b"));
-        });
+        }
     }
 
     [Test]
@@ -1806,7 +1806,7 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => Task.CompletedTask, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.ToolCalls.Select(c => c.Name),
                 Is.EqualTo(new[] { "f1", "f2", "f3" }));
@@ -1814,7 +1814,7 @@ public class ProviderServiceTests
                 .AsArray(), Has.Count.EqualTo(2));
             Assert.That(result.ToolCalls.Select(c => c.Id),
                 Is.EqualTo(new[] { "dsml_0", "dsml_1", "dsml_2" }));
-        });
+        }
     }
 
     // ---- DSML: variantes observadas em produção (chat a7ef2949) ----
@@ -1835,7 +1835,7 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; }, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var call = result!.ToolCalls.Single();
             Assert.That(call.Name, Is.EqualTo("file_read"));
@@ -1843,7 +1843,7 @@ public class ProviderServiceTests
                 .GetValue<string>(), Is.EqualTo("a.md"));
             Assert.That(result.Content, Is.EqualTo("vou ler  pronto"));
             Assert.That(string.Concat(deltas), Does.Not.Contain("DSML"));
-        });
+        }
     }
 
     [Test]
@@ -1861,7 +1861,7 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; }, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var call = result!.ToolCalls.Single();
             Assert.That(call.Name, Is.EqualTo("search"));
@@ -1869,7 +1869,7 @@ public class ProviderServiceTests
                 .GetValue<string>(), Is.EqualTo("x"));
             Assert.That(result.Content, Is.EqualTo("ok "));
             Assert.That(string.Concat(deltas), Does.Not.Contain("DSML"));
-        });
+        }
     }
 
     [Test]
@@ -1890,7 +1890,7 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; }, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var call = result!.ToolCalls.Single();
             Assert.That(call.Name, Is.EqualTo("builtin_worktree_diff"));
@@ -1901,7 +1901,7 @@ public class ProviderServiceTests
                 Does.Contain("To address the tasks, I will proceed:"));
             Assert.That(result.Content, Does.Not.Contain("DSML"));
             Assert.That(string.Concat(deltas), Is.EqualTo(result.Content));
-        });
+        }
     }
 
     [Test]
@@ -1916,12 +1916,12 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsAsync(
             Req("m1", connection: "openai"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ToolCalls.Single().Name, Is.EqualTo("r"));
             Assert.That(result.Reasoning, Is.EqualTo("pe"));
             Assert.That(result.Content, Is.EqualTo("oi"));
-        });
+        }
     }
 
     // ---- SSE idle watchdog + timeout explícito de request ----
@@ -1969,13 +1969,13 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => Task.CompletedTask, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null,
                 "timeout de request conta como transporte morto → null");
             Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(12)),
                 "o timeout de request tem que disparar bem antes do mock responder");
-        });
+        }
     }
 
     [Test]
@@ -1992,11 +1992,11 @@ public class ProviderServiceTests
 
         // O "<" chega no delta sintético, escapado pelo encoder JSON.
         var all = string.Concat(lines);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Does.Contain("abc "));
             Assert.That(all, Does.Contain("\\u003C"));
-        });
+        }
     }
 
     [Test]
@@ -2013,7 +2013,7 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("m1", connection: "openai")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var all = string.Concat(lines);
             Assert.That(all, Does.Contain("fim "));
@@ -2024,7 +2024,7 @@ public class ProviderServiceTests
             var delta = JsonNode.Parse(tail["data:".Length..])!["choices"]![0]!["delta"]!;
             Assert.That(delta["content"]!.GetValue<string>(), Is.EqualTo("<｜DSML｜tool_"));
             Assert.That(delta["reasoning"]!.GetValue<string>(), Is.EqualTo("<｜DSML｜"));
-        });
+        }
     }
 
     [Test]
@@ -2045,7 +2045,7 @@ public class ProviderServiceTests
         var lines = await DrainAsync(NewService().StreamCompletionAsync(
             Req("m1", connection: "openai")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Member(": keep-alive"));
             Assert.That(lines, Has.Member("event: ping"));
@@ -2055,7 +2055,7 @@ public class ProviderServiceTests
                 "data: {\"choices\":[{\"index\":0,\"finish_reason\":\"stop\"}]}"));
             Assert.That(string.Concat(lines), Does.Contain("oi"));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -2073,12 +2073,12 @@ public class ProviderServiceTests
             Req("m1", connection: "openai")));
 
         var all = string.Concat(lines);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Does.Contain("ok "));
             Assert.That(all, Does.Not.Contain("invoke"));
             Assert.That(all, Does.Not.Contain("DSML"));
-        });
+        }
     }
 
     [Test]
@@ -2099,12 +2099,12 @@ public class ProviderServiceTests
             (d, _) => { deltas.Add(d); return Task.CompletedTask; },
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(string.Concat(deltas), Is.EqualTo("fim <｜DSML｜tool_"));
             Assert.That(string.Concat(reasoning), Is.EqualTo("pensei <｜DSML｜"));
             Assert.That(result!.ToolCalls, Is.Empty);
-        });
+        }
     }
 
     // ---- ChatPipeline.RunToolLoopAsync: steer, notas, queued e teto ----
@@ -2256,13 +2256,13 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance,
                 ToolProgressInterval: TimeSpan.FromSeconds(1)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(phases.Count(p => p == "tool_wait"),
                 Is.GreaterThanOrEqualTo(2),
                 "tool de ~2.4s com intervalo de 1s deve emitir ≥2 sinais");
-        });
+        }
     }
 
     private static ChatCompletionRequest ToolReq() =>
@@ -2314,14 +2314,14 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.ToolMessages.Count(m => m.Role == "tool"), Is.EqualTo(5));
             Assert.That(outcome.ToolMessages.Count(m => m.Role == "assistant"), Is.EqualTo(5));
             Assert.That(steerInjected, Is.True);
             Assert.That(noteInjected, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -2342,14 +2342,14 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(queuedCalls, Is.EqualTo(2));
             // Um request por rodada — o turno reiniciado conta de novo.
             Assert.That(
                 _requests.Count(r => r.Path == "/chat/completions"), Is.EqualTo(2));
-        });
+        }
     }
 
     // ---- Tolerância do stream OpenAI + diagnóstico de round vazio ----
@@ -2368,13 +2368,13 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsStreamingAsync(
             Req("m1", connection: "openai"), null, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.ToolCalls, Has.Count.EqualTo(1));
             Assert.That(result.ToolCalls[0].Name, Is.EqualTo("minha_tool"));
             Assert.That(result.ToolCalls[0].ArgumentsJson,
                 Does.Contain("\"path\":\"/tmp\""));
-        });
+        }
     }
 
     [Test]
@@ -2391,12 +2391,12 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsStreamingAsync(
             Req("m1", connection: "openai"), null, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.ToolCalls, Is.Empty);
             Assert.That(result.Content, Is.EqualTo("ok"));
-        });
+        }
     }
 
     [Test]
@@ -2415,12 +2415,12 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"), null,
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reasoning, Is.EqualTo(new[] { "hmm" }));
             Assert.That(result!.Content, Is.Empty);
             Assert.That(result.ToolCalls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -2449,12 +2449,12 @@ public class ProviderServiceTests
         var assistantContent = body["messages"]!.AsArray()
             .First(m => m!["role"]!.GetValue<string>() == "assistant")!
             ["content"]!.GetValue<string>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content, Is.EqualTo("ok"));
             Assert.That(assistantContent, Does.Not.Contain("DSML"));
             Assert.That(assistantContent, Does.Contain("vou ler"));
-        });
+        }
     }
 
     [Test]
@@ -2479,7 +2479,7 @@ public class ProviderServiceTests
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(
                 OnDeltaAsync: (d, _) => { deltas.Add(d); return Task.CompletedTask; }), UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.FinalContent, Is.EqualTo("resposta"));
@@ -2493,7 +2493,7 @@ public class ProviderServiceTests
             Assert.That(lastMsg["role"]!.GetValue<string>(), Is.EqualTo("user"));
             Assert.That(lastMsg["content"]!.GetValue<string>(),
                 Does.Contain("veio vazia"));
-        });
+        }
     }
 
     [Test]
@@ -2508,14 +2508,14 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.FinalContent, Is.Empty);
             // r0..r3: 4 requests — 3 nudges injetados, 4º vazio encerra.
             Assert.That(
                 _requests.Count(r => r.Path == "/chat/completions"), Is.EqualTo(4));
-        });
+        }
     }
 
     // ---- SPEC-20261016-agent-steps-usage: steps, wrap-up e usage ----
@@ -2539,7 +2539,7 @@ public class ProviderServiceTests
 
         var bodies = _requests.Where(r => r.Path == "/chat/completions")
             .Select(r => r.Body).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bodies, Has.Count.EqualTo(2));
             Assert.That(bodies[0], Does.Contain("\"tools\""));
@@ -2549,7 +2549,7 @@ public class ProviderServiceTests
             Assert.That(outcome.TotalSteps, Is.EqualTo(2));
             Assert.That(
                 outcome.ToolMessages.Count(m => m.Role == "tool"), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -2570,14 +2570,14 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.TotalSteps, Is.EqualTo(2));
             Assert.That(outcome.StepUsages, Has.Count.EqualTo(2));
             Assert.That(outcome.StepUsages![0].PromptTokens, Is.EqualTo(10));
             Assert.That(outcome.StepUsages[1].CompletionTokens, Is.EqualTo(8));
             Assert.That(outcome.StepUsages[1].ReasoningTokens, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -2592,11 +2592,11 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.TotalSteps, Is.EqualTo(1));
             Assert.That(outcome.StepUsages, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -2634,14 +2634,14 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance, MaxSteps: 2));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // r0 toolcall → steer reseta → r0' toolcall → r1' (last) wrap-up.
             Assert.That(
                 _requests.Count(r => r.Path == "/chat/completions"), Is.EqualTo(3));
             Assert.That(outcome!.FinalContent, Is.EqualTo("pos-steer"));
             Assert.That(outcome.TotalSteps, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -2656,7 +2656,7 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsStreamingAsync(
             Req("m1", connection: "openai"), null, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Usage, Is.Not.Null);
             Assert.That(result.Usage!.PromptTokens, Is.EqualTo(42));
@@ -2667,7 +2667,7 @@ public class ProviderServiceTests
             Assert.That(
                 sent["stream_options"]?["include_usage"]?.GetValue<bool>(),
                 Is.True);
-        });
+        }
     }
 
     [Test]
@@ -2679,7 +2679,7 @@ public class ProviderServiceTests
             "{\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"completion_tokens_details\":{\"reasoning_tokens\":2}}}")!;
         var vazio = JsonNode.Parse("{\"done\":false}")!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProviderService.ParseUsage(ollama, openAi: false),
                 Is.EqualTo(new ProviderUsage(11, 6, null)));
@@ -2687,7 +2687,7 @@ public class ProviderServiceTests
                 Is.EqualTo(new ProviderUsage(10, 5, 2)));
             Assert.That(ProviderService.ParseUsage(vazio, openAi: false), Is.Null);
             Assert.That(ProviderService.ParseUsage(vazio, openAi: true), Is.Null);
-        });
+        }
         await Task.CompletedTask;
     }
 
@@ -2715,7 +2715,7 @@ public class ProviderServiceTests
         var rl = new ProviderHttpException(HttpStatusCode.TooManyRequests, null, "{}");
         var se = new ProviderHttpException(HttpStatusCode.InternalServerError, null, "{}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Backoff 2s→4s→8s→cap10s, sem jitter para delays exatos.
             Assert.That(ProviderRetryPolicy.Decide(rl, 0, 0, jitter: false).Delay,
@@ -2731,7 +2731,7 @@ public class ProviderServiceTests
                 Is.False);
             Assert.That(ProviderRetryPolicy.Decide(se, 0, 0).Reason,
                 Is.EqualTo(ProviderRetryReason.ServerError));
-        });
+        }
     }
 
     [Test]
@@ -2742,7 +2742,7 @@ public class ProviderServiceTests
         var longo = new ProviderHttpException(
             HttpStatusCode.TooManyRequests, TimeSpan.FromMinutes(20), "{}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Retry-After=5s > base 2s → piso de 5s.
             Assert.That(ProviderRetryPolicy.Decide(curto, 0, 0, jitter: false).Delay,
@@ -2750,7 +2750,7 @@ public class ProviderServiceTests
             // 20min capado em 15min.
             Assert.That(ProviderRetryPolicy.Decide(longo, 0, 0, jitter: false).Delay,
                 Is.EqualTo(ProviderRetryPolicy.MaxRetryAfter));
-        });
+        }
     }
 
     [Test]
@@ -2762,7 +2762,7 @@ public class ProviderServiceTests
         var ovf = new ProviderHttpException(
             HttpStatusCode.BadRequest, null, OverflowBody);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProviderRetryPolicy.Decide(tce, 0, 3, jitter: false).Retry, Is.True);
             // 4º timeout consecutivo encerra a chamada.
@@ -2779,7 +2779,7 @@ public class ProviderServiceTests
             Assert.That(ProviderRetryPolicy.IsLengthFinish("length"), Is.True);
             Assert.That(ProviderRetryPolicy.IsLengthFinish("MAX_TOKENS"), Is.True);
             Assert.That(ProviderRetryPolicy.IsLengthFinish("stop"), Is.False);
-        });
+        }
     }
 
     // Covers RF-002: reset de stream/transporte sem status HTTP permanece
@@ -2789,13 +2789,13 @@ public class ProviderServiceTests
     {
         var reset = new IOException("stream reset");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProviderRetryPolicy.Classify(reset),
                 Is.EqualTo(ProviderRetryReason.Transport));
             Assert.That(ProviderRetryPolicy.Decide(reset, 0, 0, jitter: false).Retry,
                 Is.True);
-        });
+        }
     }
 
     // Covers RF-002: HTTP 425 é transitório e usa o mesmo retry do candidato.
@@ -2804,13 +2804,13 @@ public class ProviderServiceTests
     {
         var tooEarly = new ProviderHttpException((HttpStatusCode)425, null, "{}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ProviderRetryPolicy.Classify(tooEarly),
                 Is.EqualTo(ProviderRetryReason.RateLimit));
             Assert.That(ProviderRetryPolicy.Decide(tooEarly, 0, 0, jitter: false).Retry,
                 Is.True);
-        });
+        }
     }
 
     [Test]
@@ -2833,7 +2833,7 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("recuperado"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
@@ -2844,7 +2844,7 @@ public class ProviderServiceTests
             // Backoff puro seria ~2s; o piso de 5s (±25% → ≥3.75s) prova o
             // Retry-After sendo honrado.
             Assert.That(retries[0].Delay, Is.GreaterThan(TimeSpan.FromSeconds(3)));
-        });
+        }
     }
 
     [Test]
@@ -2864,14 +2864,14 @@ public class ProviderServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("rate-limit"));
             // 6 tentativas × (stream + buffered) = 12 requests; 5 retryings.
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(12));
             Assert.That(retries, Is.EqualTo(5));
-        });
+        }
     }
 
     [Test]
@@ -2891,11 +2891,11 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("de volta"));
             Assert.That(reasons, Is.EqualTo(new[] { "ServerError" }));
-        });
+        }
     }
 
     [Test]
@@ -2907,7 +2907,7 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("parte1parte2"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
@@ -2920,7 +2920,7 @@ public class ProviderServiceTests
             Assert.That(
                 _requests.Last(r => r.Path == "/chat/completions").Body,
                 Does.Contain("Continue exatamente de onde parou"));
-        });
+        }
     }
 
     [Test]
@@ -2937,12 +2937,12 @@ public class ProviderServiceTests
                 new ChatPipeline.ToolLoopCallbacks(), UserId: "u1",
                 Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("resposta"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -2954,13 +2954,13 @@ public class ProviderServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), UserId: "u1", Log: NullLogger.Instance)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("output-limit"));
             // Round truncado + 3 continuações truncadas → 4 requests, erro.
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(4));
-        });
+        }
     }
 
     [Test]
@@ -2982,13 +2982,13 @@ public class ProviderServiceTests
                 new ChatPipeline.ToolLoopCallbacks(), TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Calls, Is.Zero);
             Assert.That(outcome!.FinalContent, Is.EqualTo("fim"));
             Assert.That(outcome.ToolMessages.Any(m =>
                 m.Role == "tool" && m.Content!.Contains("Argumentos inválidos", StringComparison.Ordinal)), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -3009,11 +3009,11 @@ public class ProviderServiceTests
                 new ChatPipeline.ToolLoopCallbacks(), TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Calls, Is.EqualTo(1));
             Assert.That(outcome!.FinalContent, Is.EqualTo("fim"));
-        });
+        }
     }
 
     [Test]
@@ -3035,7 +3035,7 @@ public class ProviderServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance, MaxLengthContinuations: 1)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("output-limit"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
@@ -3049,7 +3049,7 @@ public class ProviderServiceTests
             Assert.That(notices[0].WillContinue, Is.True);
             Assert.That(notices[1].Continuation, Is.EqualTo(1));
             Assert.That(notices[1].WillContinue, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -3071,7 +3071,7 @@ public class ProviderServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance, MaxLengthContinuations: 0)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("output-limit"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
@@ -3080,7 +3080,7 @@ public class ProviderServiceTests
             Assert.That(notices[0].Continuation, Is.Zero);
             Assert.That(notices[0].MaxContinuations, Is.Zero);
             Assert.That(notices[0].WillContinue, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -3116,7 +3116,7 @@ public class ProviderServiceTests
                 new ChatPipeline.ToolLoopCallbacks(), TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance, Resume: resume));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(toolA.Calls, Is.EqualTo(1),
                 "primeira call pendente de pré-execução deve executar uma vez");
@@ -3127,7 +3127,7 @@ public class ProviderServiceTests
             Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(1), "depois da call recuperada só pode haver o completion seguinte");
-        });
+        }
     }
 
     [Test]
@@ -3154,13 +3154,13 @@ public class ProviderServiceTests
                     }),
                 TestCtx(), UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Calls, Is.EqualTo(1));
             Assert.That(started, Has.Count.EqualTo(1));
             Assert.That(started[0], Does.StartWith("inv-"));
             Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
-        });
+        }
     }
 
     [Test]
@@ -3182,12 +3182,12 @@ public class ProviderServiceTests
                         throw new InvalidOperationException("falha de persistência")),
                 TestCtx(), UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Calls, Is.Zero,
                 "side effect não pode começar sem fronteira durável");
             Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
-        });
+        }
     }
 
     [Test]
@@ -3199,27 +3199,27 @@ public class ProviderServiceTests
         var invalid = ChatPipeline.CanonicalizeToolInvocationId("inv-XYZ");
         var empty = ChatPipeline.CanonicalizeToolInvocationId(null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatPipeline.CanonicalizeToolInvocationId(valid), Is.EqualTo(valid));
             Assert.That(invalid, Does.Match("^inv-[0-9a-f]{32}$"));
             Assert.That(empty, Does.Match("^inv-[0-9a-f]{32}$"));
             Assert.That(invalid, Is.Not.EqualTo(empty));
-        });
+        }
     }
 
     [Test]
     public void ChatPipeline_NormalizeMaxLengthContinuations_ClampaFaixa()
     {
         // Covers RF-001: ausente preserva default 3; zero desliga; hard cap 10.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(null), Is.EqualTo(3));
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(-1), Is.Zero);
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(0), Is.Zero);
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(3), Is.EqualTo(3));
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(99), Is.EqualTo(10));
-        });
+        }
     }
 
     [Test]
@@ -3244,13 +3244,13 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("apos compactar"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(5));
             Assert.That(scales, Is.EqualTo(new[] { 0.7, 0.5 }));
-        });
+        }
     }
 
     [Test]
@@ -3287,14 +3287,14 @@ public class ProviderServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("context-overflow"));
             // 4 overflows (stream+buffered cada) → 8 requests; 3 compactações.
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(8));
             Assert.That(scales, Is.EqualTo(new[] { 0.7, 0.5, 0.35 }));
-        });
+        }
     }
 
     [Test]
@@ -3317,14 +3317,14 @@ public class ProviderServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), NewService(), default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Message, Does.Contain("provider-timeout"));
             // Cada tentativa = stream (TCE engolido) + buffered (TCE lançado).
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(8));
             Assert.That(retries, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -3383,14 +3383,14 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), [NewTool("minha_tool")], NewExecutor(), service, default, new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo(" resto"));
             Assert.That(deltas, Is.EqualTo(new[] { "parte", " resto" }));
             // Continuação: a parte vai como assistant + prompt de stream-break.
             Assert.That(bodies[1], Does.Contain("parte"));
             Assert.That(bodies[1], Does.Contain("falha de transporte"));
-        });
+        }
     }
 
     // ---- Parallel tool calls (SPEC-20261016): grupos contíguos de
@@ -3520,12 +3520,12 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance));
 
         var toolMessage = outcome!.ToolMessages.Single(m => m.Role == "tool");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(seenByCallback, Is.EqualTo("ok-t1\n\nprobe-warning"));
             Assert.That(toolMessage.Content,
                 Is.EqualTo("ok-t1\n\nprobe-warning\n\nFOOTER"));
-        });
+        }
     }
 
     [Test]
@@ -3555,12 +3555,12 @@ public class ProviderServiceTests
                 BuiltinContext: TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(transformCalls, Is.Zero);
             Assert.That(outcome!.ToolMessages.Single(m => m.Role == "tool").Content,
                 Does.Not.Contain("probe-warning"));
-        });
+        }
     }
 
     [Test]
@@ -3597,7 +3597,7 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance,
                 UnifiedToolResultEnvelope: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(published, Is.Not.Null);
@@ -3608,7 +3608,7 @@ public class ProviderServiceTests
             var error = runtime.GetProperty("error");
             Assert.That(error.GetProperty("code").GetString(), Is.EqualTo("approval_denied"));
             Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -3639,7 +3639,7 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance,
                 UnifiedToolResultEnvelope: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(published, Is.Not.Null);
@@ -3648,7 +3648,7 @@ public class ProviderServiceTests
             Assert.That(runtime.GetProperty("invocationId").GetString(),
                 Does.Match("^inv-[0-9a-f]{32}$"));
             Assert.That(runtime.GetProperty("providerCallId").GetString(), Is.EqualTo("c0"));
-        });
+        }
     }
 
     [Test]
@@ -3679,7 +3679,7 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance,
                 UnifiedToolResultEnvelope: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(contexts, Has.Count.EqualTo(2));
@@ -3693,7 +3693,7 @@ public class ProviderServiceTests
             var runtimeIds = published.Select(p =>
                 p!.Value.GetProperty("runtime").GetProperty("invocationId").GetString()).ToArray();
             Assert.That(runtimeIds, Is.EquivalentTo(contextIds));
-        });
+        }
     }
 
     [Test]
@@ -3723,7 +3723,7 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance,
                 UnifiedToolResultEnvelope: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(contexts, Has.Count.EqualTo(1));
@@ -3733,7 +3733,7 @@ public class ProviderServiceTests
             Assert.That(invocationId, Does.Match("^inv-[0-9a-f]{32}$"));
             Assert.That(contexts.Single().InvocationId, Is.EqualTo(invocationId));
             Assert.That(contexts.Single().ProviderCallId, Is.EqualTo("c0"));
-        });
+        }
     }
 
     [Test]
@@ -3755,13 +3755,13 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance,
                 UnifiedToolResultEnvelope: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(contexts, Has.Count.EqualTo(3));
             Assert.That(contexts.Select(c => c.InvocationId).Distinct().Count(), Is.EqualTo(1));
             Assert.That(contexts.Select(c => c.ProviderCallId), Is.All.EqualTo("c0"));
-        });
+        }
     }
 
     [Test]
@@ -3790,7 +3790,7 @@ public class ProviderServiceTests
                 UserId: "u1", Log: NullLogger.Instance,
                 UnifiedToolResultEnvelope: true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(published, Is.Not.Null);
@@ -3798,7 +3798,7 @@ public class ProviderServiceTests
             Assert.That(runtime.GetProperty("invocationId").GetString(),
                 Does.Match("^inv-[0-9a-f]{32}$"));
             Assert.That(runtime.TryGetProperty("providerCallId", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -3821,7 +3821,7 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(probe.Max, Is.GreaterThanOrEqualTo(2),
                 "3 leituras sequenciais não chegariam a 2 em paralelo");
@@ -3830,7 +3830,7 @@ public class ProviderServiceTests
                     .Select(m => m.Content).ToArray(),
                 Is.EqualTo(new[] { "ok-t1", "ok-t2", "ok-t3" }));
             Assert.That(outcome.FinalContent, Is.EqualTo("fim"));
-        });
+        }
     }
 
     [Test]
@@ -3857,7 +3857,7 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(probe.Max, Is.EqualTo(2),
                 "cada run contíguo de leituras chega a 2 concorrentes");
@@ -3866,7 +3866,7 @@ public class ProviderServiceTests
                     .Select(m => m.Content).ToArray(),
                 Is.EqualTo(new[]
                     { "ok-s1", "ok-s2", "mut-m1", "ok-s3", "ok-s4" }));
-        });
+        }
     }
 
     [Test]
@@ -3896,13 +3896,13 @@ public class ProviderServiceTests
 
         var results = outcome!.ToolMessages.Where(m => m.Role == "tool")
             .Select(m => m.Content).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Length.EqualTo(3));
             Assert.That(results[0], Is.EqualTo("ok-t1"));
             Assert.That(results[1], Does.Contain("negada"));
             Assert.That(results[2], Is.EqualTo("ok-t3"));
-        });
+        }
     }
 
     [Test]
@@ -3920,13 +3920,13 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5, MaxParallelTools: 2));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(probe.Max, Is.EqualTo(2));
             Assert.That(
                 outcome!.ToolMessages.Count(m => m.Role == "tool"),
                 Is.EqualTo(5));
-        });
+        }
         // O cap também sai da config BuiltinTools:MaxParallel no registry.
         var cfg = new ConfigurationBuilder()
             .AddInMemoryCollection(
@@ -3957,12 +3957,12 @@ public class ProviderServiceTests
 
         var results = outcome!.ToolMessages.Where(m => m.Role == "tool")
             .Select(m => m.Content).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results[0], Is.EqualTo("ok-t1"));
             Assert.That(results[1], Does.Contain("falhou-t2"));
             Assert.That(results[2], Is.EqualTo("ok-t3"));
-        });
+        }
     }
 
     [Test]
@@ -4016,7 +4016,7 @@ public class ProviderServiceTests
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
         Assert.That(cancelamento, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(published, Has.Count.EqualTo(2));
             var results = published.Select(p => p!.Value).ToArray();
@@ -4036,7 +4036,7 @@ public class ProviderServiceTests
                 Assert.That(runtime.GetProperty("error").GetProperty("retryable").GetBoolean(),
                     Is.False);
             }
-        });
+        }
     }
 
     [Test]
@@ -4090,7 +4090,7 @@ public class ProviderServiceTests
 
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cancelamento, Is.Not.Null);
             Assert.That(published, Has.Count.EqualTo(3));
@@ -4102,7 +4102,7 @@ public class ProviderServiceTests
                 Is.All.EqualTo("tool_cancelled"));
             Assert.That(mutating.Calls, Is.Zero,
                 "a call mutável do grupo posterior não pode iniciar");
-        });
+        }
     }
 
     [Test]
@@ -4138,7 +4138,7 @@ public class ProviderServiceTests
 
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cancelamento, Is.Not.Null);
             Assert.That(published, Has.Count.EqualTo(1));
@@ -4146,7 +4146,7 @@ public class ProviderServiceTests
                 Is.EqualTo("tool_cancelled"));
             Assert.That(published[0]!.Value.GetProperty("errorRetryable").GetBoolean(),
                 Is.False);
-        });
+        }
     }
 
     [Test]
@@ -4182,7 +4182,7 @@ public class ProviderServiceTests
         var cancelamento = await Assert.CatchAsync<OperationCanceledException>(
             async () => await runTask);
         Assert.That(cancelamento, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(published, Has.Count.EqualTo(1));
             var result = published[0]!.Value;
@@ -4194,7 +4194,7 @@ public class ProviderServiceTests
                 Is.EquivalentTo(expectedKeys),
                 "metadata de cancelamento não pode carregar output/args/exceção/paths");
             Assert.That(result.GetRawText(), Does.Not.Contain("operation was canceled"));
-        });
+        }
     }
 
     [Test]
@@ -4230,14 +4230,14 @@ public class ProviderServiceTests
                 callbacks, TestCtx(), UserId: "u1",
                 Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Calls, Is.Zero);
             Assert.That(observed, Is.Not.Null);
             Assert.That(observed!.Value.GetProperty("retryToolCall").GetBoolean(), Is.True);
             Assert.That(outcome!.ToolMessages.Single(m => m.Role == "tool").Content,
                 Is.EqualTo("reemitir"));
-        });
+        }
     }
 
     // ---- Autonomia: retry de tool que lança exceção + auto-continue
@@ -4289,14 +4289,14 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(flaky.Calls, Is.EqualTo(3), "2 falhas + sucesso na 3ª");
             string[] expectedToolOutputs = ["recuperou"];
             Assert.That(outcome!.ToolMessages.Where(m => m.Role == "tool")
                 .Select(m => m.Content), Is.EqualTo(expectedToolOutputs));
             Assert.That(outcome.FinalContent, Is.EqualTo("fim"));
-        });
+        }
     }
 
     [Test]
@@ -4313,13 +4313,13 @@ public class ProviderServiceTests
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(new ChatPipeline.ToolLoopCallbacks(), TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
         var toolText = outcome!.ToolMessages.Single(m => m.Role == "tool").Content;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(flaky.Calls, Is.EqualTo(3));
             Assert.That(toolText, Does.Contain("3 tentativas"));
             Assert.That(toolText, Does.Contain("transiente-"));
             Assert.That(outcome.FinalContent, Is.EqualTo("fim"));
-        });
+        }
     }
 
     [Test]
@@ -4350,7 +4350,7 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("Tudo feito."));
             Assert.That(injected.Count(m =>
@@ -4358,7 +4358,7 @@ public class ProviderServiceTests
                 Is.EqualTo(1), "exatamente 1 nudge de tarefas pendentes");
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(4), "tool + texto + tool + texto final");
-        });
+        }
     }
 
     [Test]
@@ -4385,7 +4385,7 @@ public class ProviderServiceTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(ToolReq(), tools, executor, NewService(), CancellationToken.None, new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(), UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
             Assert.That(injected.Count(m =>
@@ -4393,7 +4393,7 @@ public class ProviderServiceTests
                 Is.EqualTo(3), "3 nudges e para — o teto respeita o modelo");
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(5));
-        });
+        }
     }
 
     [Test]
@@ -4428,7 +4428,7 @@ public class ProviderServiceTests
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance, MaxSteps: 10));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("agora sim, de verdade"));
             Assert.That(injected.Any(m =>
@@ -4436,7 +4436,7 @@ public class ProviderServiceTests
                 Is.True, "nudge de falso sucesso injetado");
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(4), "tool + falso sucesso + tool + final");
-        });
+        }
     }
 
     [Test]
@@ -4465,13 +4465,13 @@ public class ProviderServiceTests
             new ChatPipeline.ToolLoopOptions(callbacks, TestCtx(),
                 UserId: "u1", Log: NullLogger.Instance, MaxSteps: 5));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(injected.Any(m =>
                 m.Content?.Contains("NÃO rodaram") == true),
                 Is.False, "lista fechada: claim não dispara o guard");
             Assert.That(outcome, Is.Not.Null);
-        });
+        }
     }
 
     // ---- SPEC-20261019-gemini-response-shape: parse defensivo de shape ----
@@ -4560,13 +4560,13 @@ public class ProviderServiceTests
             Req("m1", connection: "openai")));
 
         var all = string.Concat(lines);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Does.Not.Contain("<|"));
             Assert.That(all, Does.Not.Contain("|>"));
             Assert.That(all, Does.Contain("resp"));
             Assert.That(all, Does.Contain("segue"));
-        });
+        }
     }
 
     [Test]
@@ -4585,11 +4585,11 @@ public class ProviderServiceTests
             (d, _) => Task.CompletedTask,
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("resposta"));
             Assert.That(string.Concat(reasoning), Does.Contain("segredo"));
-        });
+        }
     }
 
     [Test]
@@ -4621,11 +4621,11 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsAsync(
             Req("m1", connection: "openai"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("resposta"));
             Assert.That(result.Reasoning, Is.EqualTo("análise"));
-        });
+        }
     }
 
     [Test]
@@ -4674,11 +4674,11 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsStreamingAsync(
             Req("m1", connection: "openai"), null, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("texto "));
             Assert.That(result.Content, Does.Not.Contain("<|"));
-        });
+        }
     }
 
     [Test]
@@ -4695,11 +4695,11 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"), null,
             (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("b"));
             Assert.That(string.Concat(reasoning), Does.Contain("ideia"));
-        });
+        }
     }
 
     [Test]
@@ -4731,12 +4731,12 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsStreamingAsync(
             Req("m1", connection: "openai"), null, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             string[] expectedToolNames = ["f"];
             Assert.That(result!.ToolCalls.Select(c => c.Name), Is.EqualTo(expectedToolNames));
             Assert.That(result.Content, Is.EqualTo("ab"));
-        });
+        }
     }
 
     [Test]
@@ -4754,14 +4754,14 @@ public class ProviderServiceTests
             Req("m1", connection: "openai"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; }, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Does.Not.Contain("<|"));
             Assert.That(result.Content, Does.Not.Contain("|>"));
             Assert.That(result.Content, Does.Contain("Stack Tecnológica"));
             Assert.That(result.Content, Does.Contain("O arquivo foi criado"));
             Assert.That(string.Concat(deltas), Does.Not.Contain("channel"));
-        });
+        }
     }
 
     [Test]
@@ -4776,12 +4776,12 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsAsync(
             Req("m1", connection: "ollama"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Does.Not.Contain("<|"));
             Assert.That(result.Content, Does.Contain("oi"));
             Assert.That(result.Content, Does.Contain("lá"));
-        });
+        }
     }
 
     [Test]
@@ -4799,11 +4799,11 @@ public class ProviderServiceTests
             Req("m1", connection: "ollama"),
             (d, _) => { deltas.Add(d); return Task.CompletedTask; }, null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("abc"));
             Assert.That(string.Concat(deltas), Does.Not.Contain("<|"));
-        });
+        }
     }
 
     [Test]
@@ -4814,13 +4814,13 @@ public class ProviderServiceTests
         var sujo = "a<|channel>thought\n<channel|>b<|im_end|>c";
         var limpo = ReasoningMarkupFilter.Strip(sujo);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(limpo, Is.EqualTo("abc"));
             Assert.That(ReasoningMarkupFilter.Strip(limpo), Is.EqualTo(limpo));
             Assert.That(ReasoningMarkupFilter.Strip("texto <code>x</code>"),
                 Is.EqualTo("texto <code>x</code>"));
-        });
+        }
     }
 
     [Test]
@@ -4836,11 +4836,11 @@ public class ProviderServiceTests
         var result = await NewService().CompleteWithToolsStreamingAsync(
             Req("m1", connection: "openai"), null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("resposta final"));
             Assert.That(result.Content, Does.Not.Contain("<|"));
-        });
+        }
     }
 
     [Test]
@@ -4856,7 +4856,7 @@ public class ProviderServiceTests
         var lines = await DrainAsync(
             NewService().StreamCompletionAsync(Req("m1", connection: "ollama")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
             var all = string.Concat(lines);
@@ -4869,7 +4869,7 @@ public class ProviderServiceTests
                 Does.Contain("reason nunca fecha"));
             Assert.That(tail["choices"]![0]!["finish_reason"]!.GetValue<string>(),
                 Is.EqualTo("stop"));
-        });
+        }
     }
 
     [Test]
@@ -4883,12 +4883,12 @@ public class ProviderServiceTests
             new ChatCompletionMessage("compaction", "relatorio de contexto"),
             ProviderTypes.OpenAi);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(node["role"]!.GetValue<string>(), Is.EqualTo("user"));
             Assert.That(node["content"]!.GetValue<string>(),
                 Is.EqualTo("relatorio de contexto"));
-        });
+        }
     }
 
     [Test]

@@ -46,14 +46,14 @@ public class ContextCompactionDietTests
         // o transcript bruto (~10k).
         var t = ContextCompactionService.ApplyTranscriptDiet(
             head, 0, 8_000);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t, Does.Contain("[elided"));
             Assert.That(t, Does.Contain(tool[..2000]));
             Assert.That(t, Does.Contain(tool[^2000..]));
             Assert.That(t, Does.Contain("rode o teste"));
             Assert.That(t, Does.Contain("falhou em 2 testes"));
-        });
+        }
     }
 
     // Escada inteira: budget apertado passa por todos os degraus — o
@@ -71,14 +71,14 @@ public class ContextCompactionDietTests
         };
         var t = ContextCompactionService.ApplyTranscriptDiet(
             head, 0, 5_000);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t, Does.Not.Contain("[0] user"));
             Assert.That(t, Does.Contain("[3] user"));
             Assert.That(t, Does.Contain("[4] assistant"));
             Assert.That(t.Length, Is.LessThanOrEqualTo(5_000 + 100),
                 "a última troca pode exceder o budget, mas só ela");
-        });
+        }
     }
 
     // Última troca nunca é omitida: head de 1 troca gigante sai clipada,
@@ -93,12 +93,12 @@ public class ContextCompactionDietTests
         };
         var t = ContextCompactionService.ApplyTranscriptDiet(
             head, 7, 1_000);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t, Does.Contain("[7] user"));
             Assert.That(t, Does.Contain("[8] assistant"));
             Assert.That(t, Does.Contain("[elided"));
-        });
+        }
     }
 
     // Mídia inline (data-URL) vira marcador — nunca binário pro
@@ -113,11 +113,11 @@ public class ContextCompactionDietTests
         };
         var t = ContextCompactionService.ApplyTranscriptDiet(
             head, 0, 100_000);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t, Does.Contain("[image/png omitted]"));
             Assert.That(t, Does.Not.Contain("base64,"));
-        });
+        }
     }
 
     // Após omissões, os marcadores [pos] seguem absolutos — âncoras dos
@@ -134,11 +134,11 @@ public class ContextCompactionDietTests
         };
         var t = ContextCompactionService.ApplyTranscriptDiet(
             head, 10, 2_000);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(t, Does.Not.Contain("[10] user"));
             Assert.That(t, Does.Contain("[12] user"));
             Assert.That(t, Does.Contain("[13] assistant"));
-        });
+        }
     }
 }

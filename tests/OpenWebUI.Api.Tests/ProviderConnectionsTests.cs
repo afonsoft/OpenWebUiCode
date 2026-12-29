@@ -61,22 +61,22 @@ public class ProviderConnectionsTests
 
         var get = await _client.GetAsync("/api/v1/configs/connections");
         var raw = await get.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(raw, Does.Not.Contain("sk-ant-1"));
             Assert.That(raw, Does.Not.Contain("gk-1"));
-        });
+        }
 
         var body = JsonDocument.Parse(raw).RootElement.GetProperty("providers");
         Assert.That(body.GetArrayLength(), Is.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body[0].GetProperty("type").GetString(), Is.EqualTo("anthropic"));
             Assert.That(body[0].GetProperty("keyConfigured").GetBoolean(), Is.True);
             Assert.That(body[0].GetProperty("name").GetString(), Is.EqualTo("Claude"));
             Assert.That(body[1].GetProperty("type").GetString(), Is.EqualTo("google"));
             Assert.That(body[1].GetProperty("keyConfigured").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]

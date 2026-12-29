@@ -94,13 +94,13 @@ public class RpcEndpointsTests
         var notFound = await CallAsync(_client, "runs.get",
             new { runId = "run-inexistente" });
         var err = notFound.GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err.GetProperty("code").GetInt32(),
                 Is.EqualTo(-32000));
             Assert.That(err.GetProperty("message").GetString(),
                 Does.Contain("não encontrada"));
-        });
+        }
     }
 
     [Test]

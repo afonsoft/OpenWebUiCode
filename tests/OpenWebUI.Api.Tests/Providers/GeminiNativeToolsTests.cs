@@ -89,12 +89,12 @@ public class GeminiNativeToolsTests
 
         TestContext.Out.WriteLine(http.Requests[^1].Body);
         var tools = body["tools"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tools.Any(t => t?["google_search"] is not null), Is.True);
             Assert.That(tools.Any(t => t?["code_execution"] is not null), Is.True);
             Assert.That(tools.Any(t => t?["url_context"] is not null), Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-001: natives coexistem com functionDeclarations.</summary>
@@ -113,11 +113,11 @@ public class GeminiNativeToolsTests
                 [toolDef.RootElement.Clone()]));
 
         var tools = body["tools"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tools.Any(t => t?["functionDeclarations"] is not null), Is.True);
             Assert.That(tools.Any(t => t?["url_context"] is not null), Is.True);
-        });
+        }
     }
 
     /// <summary>Covers RF-005: sem native_tools → nenhuma entry nativa e,
@@ -170,7 +170,7 @@ public class GeminiNativeToolsTests
                 Connection: "google"),
             null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             var content = result!.Content;
@@ -184,7 +184,7 @@ public class GeminiNativeToolsTests
             // dedupe: Site A aparece uma única vez.
             Assert.That(
                 content.Split("https://ex.com/a").Length - 1, Is.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: grounding buffered também vira lista de
@@ -204,10 +204,10 @@ public class GeminiNativeToolsTests
         var result = await NewService(http).CompleteWithToolsAsync(
             Req());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Does.Contain("achei"));
             Assert.That(result.Content, Does.Contain("[Fonte](https://f.com)"));
-        });
+        }
     }
 }

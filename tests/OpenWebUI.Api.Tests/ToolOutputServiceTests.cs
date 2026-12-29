@@ -62,12 +62,12 @@ public class ToolOutputServiceTests
 
         var bound = await service.BoundAsync(text, "file_grep", Owner());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bound.Truncated, Is.False);
             Assert.That(bound.Text, Is.EqualTo(text));
             Assert.That(bound.OutputHandle, Is.Null);
-        });
+        }
         Assert.That(Directory.Exists(OutputDir), Is.False);
     }
 
@@ -80,7 +80,7 @@ public class ToolOutputServiceTests
 
         var bound = await service.BoundAsync(text, "file_grep", Owner());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bound.Truncated, Is.True);
             Assert.That(bound.OutputHandle, Does.Match("^tool-output://[0-9a-f]{32}$"));
@@ -91,7 +91,7 @@ public class ToolOutputServiceTests
             Assert.That(bound.Text, Does.Contain("output completo: tool-output://"));
             Assert.That(bound.Text, Does.Not.Contain(_root));
             Assert.That(bound.Text.Split('\n').Length, Is.LessThan(2100));
-        });
+        }
 
         var resolved = await service.TryResolveHandleAsync(bound.OutputHandle, Owner());
         Assert.That(resolved, Is.Not.Null);
@@ -115,11 +115,11 @@ public class ToolOutputServiceTests
             Enumerable.Range(1, 200).Select(i => new string('x', 100)));
         var bound = await service.BoundAsync(text, "shell_exec", Owner());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bound.Truncated, Is.True);
             Assert.That(bound.Text.Length, Is.LessThan(6000));
-        });
+        }
     }
 
     [Test]
@@ -138,14 +138,14 @@ public class ToolOutputServiceTests
         var full = await File.ReadAllTextAsync(resolved!);
         var sidecar = await File.ReadAllTextAsync(
             Path.ChangeExtension(resolved!, ".json"));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Does.Not.Contain(secret));
             Assert.That(full, Does.Contain("[REDACTED_SECRET]"));
             Assert.That(sidecar, Does.Not.Contain(secret));
             Assert.That(sidecar, Does.Not.Contain("linha-03000"));
             Assert.That(sidecar, Does.Not.Contain(_root));
-        });
+        }
     }
 
     /// <summary>Covers RF-001 edge: falha de escrita cai no fallback sem vazar path.</summary>
@@ -161,14 +161,14 @@ public class ToolOutputServiceTests
 
         var bound = await service.BoundAsync(text, "shell_exec", Owner());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bound.Truncated, Is.True);
             Assert.That(bound.OutputHandle, Is.Null);
             Assert.That(bound.Text, Does.Contain("output excedeu o limite"));
             Assert.That(bound.Text, Does.Not.Contain("output completo:"));
             Assert.That(bound.Text, Does.Not.Contain(_root));
-        });
+        }
     }
 
     /// <summary>Covers RF-002/AC-03/AC-04: handles novos preservam user/chat sem prender à run.</summary>
@@ -180,7 +180,7 @@ public class ToolOutputServiceTests
             Enumerable.Range(1, 3000).Select(i => $"linha-{i:D5}"));
         var bound = await service.BoundAsync(text, "shell_exec", Owner(run: "r-origem"));
 
-        await Assert.MultipleAsync(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(run: "r-depois")), Is.Not.Null);
             Assert.That(await service.TryResolveHandleAsync(bound.OutputHandle, Owner(user: "u2")), Is.Null);
@@ -189,17 +189,17 @@ public class ToolOutputServiceTests
             Assert.That(await service.TryResolveHandleAsync("tool-output://00000000000000000000000000000000", Owner()), Is.Null);
             Assert.That(await service.TryResolveHandleAsync("tool-output://nao-e-guid", Owner()), Is.Null);
             Assert.That(await service.TryResolveHandleAsync(null, Owner()), Is.Null);
-        });
+        }
 
         var semChat = await service.BoundAsync(
             text, "shell_exec", Owner(chat: null, run: null));
-        await Assert.MultipleAsync(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await service.TryResolveHandleAsync(
                 semChat.OutputHandle, Owner(chat: null, run: null)), Is.Not.Null);
             Assert.That(await service.TryResolveHandleAsync(
                 semChat.OutputHandle, Owner(user: "u2", chat: null, run: null)), Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-002/AC-05: sidecar ausente ou corrompido fecha o handle.</summary>
@@ -254,13 +254,13 @@ public class ToolOutputServiceTests
 
         var removed = await service.CleanupAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(removed, Is.EqualTo(3));
             Assert.That(File.Exists(resolved!), Is.False);
             Assert.That(File.Exists(sidecar), Is.False);
             Assert.That(File.Exists(orphanSidecar), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -278,13 +278,13 @@ public class ToolOutputServiceTests
 
         var removed = await service.CleanupAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(removed, Is.EqualTo(1));
             Assert.That(File.Exists(velho), Is.False);
             Assert.That(File.Exists(novo), Is.True);
             Assert.That(File.Exists(estranho), Is.True); // fora do padrão
-        });
+        }
     }
 
     [Test]
@@ -300,7 +300,7 @@ public class ToolOutputServiceTests
         var service = NewService();
         var dir = Path.Join(_root, "data", "tool-output");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(
                 service.TryResolveManaged(Path.Join(dir, "tool_abc.txt")),
@@ -315,7 +315,7 @@ public class ToolOutputServiceTests
                 Is.Null);
             Assert.That(service.TryResolveManaged("relativo.txt"), Is.Null);
             Assert.That(service.TryResolveManaged(null), Is.Null);
-        });
+        }
     }
 
     private sealed class StubEnv(string root) : IHostEnvironment

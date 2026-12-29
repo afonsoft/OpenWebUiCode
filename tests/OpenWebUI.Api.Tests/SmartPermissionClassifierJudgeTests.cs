@@ -88,7 +88,7 @@ public class SmartPermissionClassifierJudgeTests
             "file_read", """{"path":"src/a.cs"}""",
             "regras do projeto", "contexto", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Decision, Is.EqualTo("allow"));
             Assert.That(first.Reason, Is.EqualTo("read-only"));
@@ -105,7 +105,7 @@ public class SmartPermissionClassifierJudgeTests
                 Does.Contain("action_to_classify"));
             Assert.That(captured.Messages[1].Content,
                 Does.Contain("file_read"));
-        });
+        }
     }
 
     /// <summary>Juiz devolve deny → verdict deny também é memorizado
@@ -120,13 +120,13 @@ public class SmartPermissionClassifierJudgeTests
             "shell_exec", """{"command":"ls /tmp"}""",
             null, null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(verdict.Decision, Is.EqualTo("deny"));
             Assert.That(verdict.Reason, Is.EqualTo("perigoso"));
             Assert.That(SmartPermissionClassifier.Cached(
                 _session, verdict.Fingerprint), Is.Not.Null);
-        });
+        }
     }
 
     /// <summary>Categoria always-ask (npm install) curto-circuita antes do
@@ -145,12 +145,12 @@ public class SmartPermissionClassifierJudgeTests
             "shell_exec", """{"command":"npm install express"}""",
             null, null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(verdict.Decision, Is.EqualTo("ask"));
             Assert.That(verdict.Reason, Does.Contain("always-ask"));
             Assert.That(calls, Is.Zero);
-        });
+        }
     }
 
     /// <summary>Juiz devolve texto não-JSON → parse estrito falha → ask
@@ -165,11 +165,11 @@ public class SmartPermissionClassifierJudgeTests
             "file_glob", """{"pattern":"*.cs"}""",
             null, null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(verdict.Decision, Is.EqualTo("ask"));
             Assert.That(verdict.Reason, Does.Contain("unparseable"));
-        });
+        }
     }
 
     /// <summary>Falha do juiz (timeout/exceção do provider) → fail-safe
@@ -184,14 +184,14 @@ public class SmartPermissionClassifierJudgeTests
             "file_write", """{"path":"docs/x.md"}""",
             null, null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(verdict.Decision, Is.EqualTo("ask"));
             Assert.That(verdict.Reason, Does.Contain("unavailable"));
             // ask não é memorizado — nova tentativa consultaria o juiz.
             Assert.That(SmartPermissionClassifier.Cached(
                 _session, verdict.Fingerprint), Is.Null);
-        });
+        }
     }
 
     /// <summary><c>smartPermission.model</c> no kv vence o resolve de
@@ -214,12 +214,12 @@ public class SmartPermissionClassifierJudgeTests
                 "file_glob", """{"pattern":"*.md"}""",
                 null, null, CancellationToken.None);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(verdict.Decision, Is.EqualTo("ask"));
                 Assert.That(verdict.Model, Is.EqualTo("juiz-config"));
                 Assert.That(captured!.Model, Is.EqualTo("juiz-config"));
-            });
+            }
         }
         finally
         {

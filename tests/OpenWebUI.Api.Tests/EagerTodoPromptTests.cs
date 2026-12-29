@@ -24,12 +24,12 @@ public sealed class EagerTodoPromptTests
     [Test]
     public void TrackingPrompt_TrazFewShotsDeDisciplina()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatPipeline.TrackingPrompt, Does.Contain("in_progress"));
             Assert.That(ChatPipeline.TrackingPrompt, Does.Contain("completed"));
             Assert.That(ChatPipeline.TrackingPrompt, Does.Contain("Examples:"));
-        });
+        }
     }
 
     /// <summary>SPECT-20261128-auto-parallel (plano P1.15): delegate_task
@@ -50,7 +50,7 @@ public sealed class EagerTodoPromptTests
     [Test]
     public void DefaultSystemPrompt_CarregaModulosMd()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatPipeline.DefaultSystemPrompt,
                 Does.Contain("FIRST tool call must be builtin_todo_write"),
@@ -58,6 +58,6 @@ public sealed class EagerTodoPromptTests
             Assert.That(ChatPipeline.DefaultSystemPrompt,
                 Does.Contain("Classify every unit of work by risk"),
                 "autonomy.md não carregado");
-        });
+        }
     }
 }

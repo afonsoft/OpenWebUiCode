@@ -101,11 +101,11 @@ public class RepoCommandServiceTests
     {
         var (result, error) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-ausente", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(error, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -116,7 +116,7 @@ public class RepoCommandServiceTests
             .ExpandAsync("u1", _root, "zz-run", "a b c", CancellationToken.None);
         Assert.That(error, Is.Null);
         var r = result!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Prompt, Is.EqualTo("Execute a b c agora"));
             Assert.That(r.Entry.Name, Is.EqualTo("zz-run"));
@@ -125,7 +125,7 @@ public class RepoCommandServiceTests
             Assert.That(r.Mode, Is.Null);
             Assert.That(r.Model, Is.Null);
             Assert.That(r.Subagent, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -145,11 +145,11 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-plan", "isto", CancellationToken.None);
         Assert.That(error, Is.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Mode, Is.EqualTo("plan"));
             Assert.That(result.Agent, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -169,11 +169,11 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-withagent", "t", CancellationToken.None);
         Assert.That(error, Is.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Agent, Is.EqualTo("zz-helper"));
             Assert.That(result.Mode, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -182,11 +182,11 @@ public class RepoCommandServiceTests
         WriteCmd("zz-badagent", "agent: zz-nao-existe\n", "corpo");
         var (result, error) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-badagent", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(error, Does.Contain("zz-nao-existe"));
-        });
+        }
     }
 
     [Test]
@@ -195,11 +195,11 @@ public class RepoCommandServiceTests
         WriteCmd("zz-badmode", "mode: bogus\n", "corpo");
         var (result, error) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-badmode", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(error, Does.Contain("bogus"));
-        });
+        }
     }
 
     [Test]
@@ -210,11 +210,11 @@ public class RepoCommandServiceTests
         WriteCmd("zz-model", "model: zz-nope\n", "corpo");
         var (result, error) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-model", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(error, Does.Contain("zz-nope"));
-        });
+        }
     }
 
     [Test]
@@ -238,13 +238,13 @@ public class RepoCommandServiceTests
             .ExpandAsync("u1", _root, "zz-sub", null, CancellationToken.None);
         var (r2, e2) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-sub2", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(e1, Is.Null);
             Assert.That(e2, Is.Null);
             Assert.That(r1!.Subagent, Is.True);
             Assert.That(r2!.Subagent, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -256,13 +256,13 @@ public class RepoCommandServiceTests
         var (result, error) = await svc
             .ExpandAsync("u1", _root, "zz-shell", null, CancellationToken.None);
         Assert.That(error, Is.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Prompt,
                 Does.Contain(CommandExpansion.ShellDisabledLiteral));
             Assert.That(result.Prompt, Does.Not.Contain("segredo"));
             Assert.That(result.Prompt, Does.Not.Contain("<shell-output"));
-        });
+        }
     }
 
     [Test]
@@ -280,11 +280,11 @@ public class RepoCommandServiceTests
         var (result, error) = await svc
             .ExpandAsync("u1", _root, "zz-sh", null, CancellationToken.None);
         Assert.That(error, Is.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Prompt, Does.Contain("<shell-output"));
             Assert.That(result.Prompt, Does.Contain("oi-marcado"));
-        });
+        }
     }
 
 
@@ -301,13 +301,13 @@ public class RepoCommandServiceTests
         var (result, error) = await svc.ExpandAsync(
             "u1", _root, "verify", "!`echo pwned`", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(result!.Prompt, Does.Contain("!`echo pwned`"));
             Assert.That(result.Prompt, Does.Not.Contain("<shell-output"));
             Assert.That(result.Prompt, Does.Not.Contain("pwned</shell-output>"));
-        });
+        }
     }
 
     [Test]
@@ -316,7 +316,7 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc().ExpandAsync(
             "u1", _root, "review", "o diff atual", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(result!.Agent, Is.EqualTo("review-orchestrator"));
@@ -326,7 +326,7 @@ public class RepoCommandServiceTests
             Assert.That(result.Prompt, Does.Contain("quick"));
             Assert.That(result.Prompt, Does.Contain("standard"));
             Assert.That(result.Prompt, Does.Contain("deep"));
-        });
+        }
     }
 
     [Test]
@@ -337,7 +337,7 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc().ExpandAsync(
             "u1", _root, "security-review", "deep o diff atual", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(result!.Agent, Is.EqualTo("security-review-orchestrator"));
@@ -348,7 +348,7 @@ public class RepoCommandServiceTests
             Assert.That(result.Prompt, Does.Contain("standard"));
             Assert.That(result.Prompt, Does.Contain("deep"));
             Assert.That(result.Prompt, Does.Contain("attack scenario"));
-        });
+        }
     }
 
     [Test]
@@ -359,7 +359,7 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc().ExpandAsync(
             "u1", _root, "eval-builder", "medir review nos PRs 930-940", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(result!.Agent, Is.EqualTo("eval-builder-orchestrator"));
@@ -368,7 +368,7 @@ public class RepoCommandServiceTests
             Assert.That(result.Prompt, Does.Contain("ask_user"));
             Assert.That(result.Prompt, Does.Contain("false positives"));
             Assert.That(result.Prompt, Does.Contain("Do not apply fixes"));
-        });
+        }
     }
 
 
@@ -378,7 +378,7 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc().ExpandAsync(
             "u1", _root, "goal", "deixar os testes verdes", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(result!.Mode, Is.EqualTo("build"));
@@ -388,7 +388,7 @@ public class RepoCommandServiceTests
             Assert.That(result.Prompt, Does.Contain("action=complete"));
             Assert.That(result.Prompt, Does.Contain("concrete evidence"));
             Assert.That(result.Prompt, Does.Contain("Never bypass"));
-        });
+        }
     }
 
     [Test]
@@ -399,7 +399,7 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc().ExpandAsync(
             "u1", _root, "batch", "cobrir os módulos restantes", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error, Is.Null);
             Assert.That(result!.Mode, Is.EqualTo("build"));
@@ -410,7 +410,7 @@ public class RepoCommandServiceTests
             Assert.That(result.Prompt, Does.Contain("approve-plan"));
             Assert.That(result.Prompt, Does.Contain("builtin:batch"));
             Assert.That(result.Prompt, Does.Contain("never use raw run_workflow"));
-        });
+        }
     }
 
     [Test]
@@ -423,7 +423,7 @@ public class RepoCommandServiceTests
         var (steward, stewardError) = await NewSvc().ExpandAsync(
             "u1", _root, "steward", "observar PR 945", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(shipError, Is.Null);
             Assert.That(ship!.Agent, Is.EqualTo("ship-orchestrator"));
@@ -437,7 +437,7 @@ public class RepoCommandServiceTests
             Assert.That(steward.Prompt, Does.Contain("observe first"));
             Assert.That(steward.Prompt, Does.Contain("Never merge"));
             Assert.That(steward.Prompt, Does.Contain("explicit confirmation"));
-        });
+        }
     }
 
     private sealed class StubEnv(string root) : IHostEnvironment

@@ -113,12 +113,12 @@ public class JobOutputAccountingTests
             Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":100}}"), Ctx(), CancellationToken.None);
 
         var metadata = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(metadata.GetProperty("originalOutputChars").GetInt32(),
                 Is.EqualTo(content.Length));
-        });
+        }
     }
 
     [Test]
@@ -130,11 +130,11 @@ public class JobOutputAccountingTests
             Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":100}}"), Ctx(), CancellationToken.None);
 
         var metadata = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(metadata.TryGetProperty("originalOutputChars", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -159,12 +159,12 @@ public class JobOutputAccountingTests
             Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":2048}}"), Ctx(), CancellationToken.None);
 
         var metadata = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("compressed-output"));
             Assert.That(metadata.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(metadata.GetProperty("originalOutputChars").GetInt32(), Is.EqualTo(3_000));
-        });
+        }
     }
 
     [Test]
@@ -175,11 +175,11 @@ public class JobOutputAccountingTests
             Args($"{{\"job_id\":\"{job.Id}\",\"tail_chars\":100}}"), Ctx(), CancellationToken.None);
 
         var metadata = Metadata(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metadata.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(metadata.TryGetProperty("originalOutputChars", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -205,7 +205,7 @@ public class JobOutputAccountingTests
             outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
         var output = envelope.GetProperty("runtime").GetProperty("output");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(content.Length));
@@ -213,7 +213,7 @@ public class JobOutputAccountingTests
             Assert.That(output.GetProperty("truncationKnown").GetBoolean(), Is.True);
             Assert.That(output.GetProperty("originalChars").GetInt32(), Is.EqualTo(content.Length));
             Assert.That(envelope.GetRawText(), Does.Not.Contain(content));
-        });
+        }
     }
 
     [Test]
@@ -222,11 +222,11 @@ public class JobOutputAccountingTests
         var result = await new JobOutputBuiltinTool(NewJobService()).ExecuteAsync(
             Args("{\"job_id\":\"nao-existe\"}"), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("não encontrado"));
             Assert.That(result.Result, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -247,12 +247,12 @@ public class JobOutputAccountingTests
         }
 
         var output = await jobs.GetOutputAsync("u1", job.Id, 8_000, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final?.Status, Is.EqualTo(ChatJobStatus.Completed));
             Assert.That(output!.Value.Output, Does.Contain("watcher-output"));
             Assert.That(output.Value.Truncated, Is.False);
-        });
+        }
     }
 
     private sealed class StubHttpClientFactory : IHttpClientFactory
