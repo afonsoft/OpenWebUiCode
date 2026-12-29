@@ -58,7 +58,7 @@ public class AgentEvalHarnessTests
         TestInfra.DeleteDb(_dbPath);
     }
 
-    public static IEnumerable<TestCaseData> Scenarios()
+    private static IEnumerable<TestCaseData> Scenarios()
     {
         var dir = FindScenarioDir();
         foreach (var file in Directory.GetFiles(dir, "*.eval.json").OrderBy(f => f))
