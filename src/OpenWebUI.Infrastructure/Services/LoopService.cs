@@ -16,6 +16,8 @@ namespace OpenWebUI.Infrastructure.Services;
 /// </summary>
 public sealed class LoopService(AppDbContext db, ConfigService? config = null)
 {
+    private const string ErrorKind = "error";
+
     /// <summary>Intervalo default do prompt de manutenção (<c>/loop</c> puro).</summary>
     public const int MaintenanceIntervalMinutes = 10;
 
@@ -276,7 +278,7 @@ public sealed class LoopService(AppDbContext db, ConfigService? config = null)
             ? args["cancel".Length..].Trim() : string.Empty;
         if (idArg.Length == 0)
         {
-            return new LoopOutcome("error",
+            return new LoopOutcome(ErrorKind,
                 "Informe o id do loop: \"/loop cancel <id>\" — veja os ids em \"/loop list\".");
         }
 
@@ -285,7 +287,7 @@ public sealed class LoopService(AppDbContext db, ConfigService? config = null)
             .FirstOrDefaultAsync(a => a.Id == idArg || a.Id.StartsWith(idArg), ct);
         if (loop is null)
         {
-            return new LoopOutcome("error",
+            return new LoopOutcome(ErrorKind,
                 $"Loop \"{idArg}\" não encontrado neste chat — veja \"/loop list\".");
         }
 
@@ -308,7 +310,7 @@ public sealed class LoopService(AppDbContext db, ConfigService? config = null)
             ? args["resume".Length..].Trim() : string.Empty;
         if (idArg.Length == 0)
         {
-            return new LoopOutcome("error",
+            return new LoopOutcome(ErrorKind,
                 "Informe o id do loop: \"/loop resume <id>\" — veja os ids em \"/loop list\".");
         }
 
@@ -317,7 +319,7 @@ public sealed class LoopService(AppDbContext db, ConfigService? config = null)
             .FirstOrDefaultAsync(a => a.Id == idArg || a.Id.StartsWith(idArg), ct);
         if (loop is null)
         {
-            return new LoopOutcome("error",
+            return new LoopOutcome(ErrorKind,
                 $"Loop \"{idArg}\" não encontrado neste chat — veja \"/loop list\".");
         }
 
