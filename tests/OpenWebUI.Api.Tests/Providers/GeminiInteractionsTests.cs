@@ -346,6 +346,7 @@ public class GeminiInteractionsTests
             Assert.That(cfg["temperature"]!.GetValue<double>(), Is.EqualTo(0.4));
             Assert.That(cfg["max_output_tokens"]!.GetValue<int>(), Is.EqualTo(128));
             Assert.That(cfg["thinking_level"]!.GetValue<string>(), Is.EqualTo("high"));
+            Assert.That(cfg["thinking_budget"], Is.Null);
             Assert.That(cfg["stop_sequences"]![0]!.GetValue<string>(), Is.EqualTo("FIM"));
         }
     }

@@ -2348,6 +2348,7 @@ public class ProviderService(
     private const string UsageKey = "usage";
     private const string ParametersKey = "parameters";
     private const string ThinkingBudgetKey = "thinking_budget";
+    private const string ThinkingLevelKey = "thinking_level";
     private const string ReasoningEffortKey = "reasoning_effort";
     private const string ReasoningExactOnlyKey = "models:reasoning-exact-only";
     private const string ResultKey = "result";
@@ -4553,14 +4554,14 @@ public class ProviderService(
                         }
                         else
                         {
-                            config["thinking_level"] = ReasoningEffortPolicy.Canonical(effort);
+                            config[ThinkingLevelKey] = ReasoningEffortPolicy.Canonical(effort);
                         }
                     }
                     break;
-                case "thinking_level":
+                case ThinkingLevelKey:
                     if (Str(ToJsonNode(value)) is { Length: > 0 } level)
                     {
-                        config["thinking_level"] = level;
+                        config[ThinkingLevelKey] = level;
                     }
                     break;
             }
@@ -5227,7 +5228,7 @@ public class ProviderService(
         var normalized = new Dictionary<string, object>(request.Params);
         normalized.Remove(ReasoningEffortKey);
         normalized.Remove(ThinkingBudgetKey);
-        normalized.Remove("thinking_level");
+        normalized.Remove(ThinkingLevelKey);
         normalized.Remove("think");
         if (decision.Effective.HasValue)
         {
