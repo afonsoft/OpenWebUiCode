@@ -96,6 +96,7 @@ def elicit_params():
     return {"message": "server needs input", "requestedSchema": schema}
 
 pending = {}
+pending_roots = {}
 while True:
     line = sys.stdin.readline()
     if not line:
@@ -111,6 +112,10 @@ while True:
         rid = msg.get("id")
         if rid == "srv-roots-1":
             log("roots_result", msg.get("result", msg.get("error")))
+            original = pending_roots.pop(rid, None)
+            if original is not None:
+                send({"jsonrpc": "2.0", "id": original, "result": {"content": [
+                    {"type": "text", "text": "plain-ok"}]}})
             continue
         if rid in pending:
             log("elicit_result", msg.get("result", msg.get("error")))
@@ -132,8 +137,11 @@ while True:
             "serverInfo": {"name": "fake", "version": "0"}}})
     elif method == "notifications/initialized":
         # Após o handshake, o server consulta as roots do client — a
-        # resposta chega como mensagem sem method e é capturada acima.
-        send({"jsonrpc": "2.0", "id": "srv-roots-1", "method": "roots/list"})
+        # resposta chega como mensagem sem method e é capturada acima. O modo
+        # roots-probe adia esse pedido para dentro de tools/call, criando um
+        # ponto de sincronização determinístico antes do dispose do client.
+        if behavior != "roots-probe":
+            send({"jsonrpc": "2.0", "id": "srv-roots-1", "method": "roots/list"})
     elif method.startswith("notifications/"):
         continue
     elif method == "tools/list":
@@ -141,7 +149,11 @@ while True:
             {"name": "echo_elicit", "description": "t",
              "inputSchema": {"type": "object", "properties": {}}}]}})
     elif method == "tools/call":
-        if behavior == "plain":
+        if behavior == "roots-probe":
+            rid = "srv-roots-1"
+            pending_roots[rid] = mid
+            send({"jsonrpc": "2.0", "id": rid, "method": "roots/list"})
+        elif behavior == "plain":
             send({"jsonrpc": "2.0", "id": mid, "result": {"content": [
                 {"type": "text", "text": "plain-ok"}]}})
         elif behavior == "slow":
