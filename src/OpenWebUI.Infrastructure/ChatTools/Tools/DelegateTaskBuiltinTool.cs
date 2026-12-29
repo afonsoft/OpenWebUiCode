@@ -1011,7 +1011,7 @@ public sealed class DelegateTaskBuiltinTool(
                 sidekick ?? FusionModelRef.LeaderOrSelf(parentRun.Model),
                 requestedEffort, context.UserId, ct);
         }
-        if (!agentModel.StartsWith("role:", StringComparison.OrdinalIgnoreCase))
+        if (!agentModel.StartsWith(RolePrefix, StringComparison.OrdinalIgnoreCase))
         {
             return await ApplyEffortOverrideAsync(
                 scope, agentModel, requestedEffort, context.UserId, ct);
@@ -1019,12 +1019,12 @@ public sealed class DelegateTaskBuiltinTool(
         var resolved = await scope.ServiceProvider
             .GetRequiredService<ModelRoleResolver>()
             .ResolveForTierAsync(
-                agentModel["role:".Length..], context.UserId,
+                agentModel[RolePrefix.Length..], context.UserId,
                 FusionModelRef.LeaderOrSelf(parentRun.Model), parentMaxTier, ct);
         return resolved is null
             ? (null, new BuiltinToolResult(
                 $"no_model_in_tier: nenhum modelo do papel "
-                + $"'{agentModel["role:".Length..]}' cabe no tier "
+                + $"'{agentModel[RolePrefix.Length..]}' cabe no tier "
                 + $"máximo {parentMaxTier} herdado da run pai."))
             : await ApplyEffortOverrideAsync(
                 scope, resolved, requestedEffort, context.UserId, ct);
@@ -1715,6 +1715,7 @@ public sealed class DelegateTaskBuiltinTool(
     }
 
     private const int MaxModelRefChars = 256;
+    private const string RolePrefix = "role:";
 
     private static readonly HashSet<string> ValidEfforts =
         new(StringComparer.Ordinal) { "low", "medium", "high", "xhigh", "max" };
@@ -1743,7 +1744,7 @@ public sealed class DelegateTaskBuiltinTool(
     /// </summary>
     private static bool IsValidDirectModelRef(string model)
         => model.Length is > 0 and <= MaxModelRefChars
-            && !model.StartsWith("role:", StringComparison.OrdinalIgnoreCase)
+            && !model.StartsWith(RolePrefix, StringComparison.OrdinalIgnoreCase)
             && model.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c))
             && HasValidModelRefSyntax(model);
 
