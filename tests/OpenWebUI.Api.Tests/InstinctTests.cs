@@ -774,7 +774,7 @@ public class InstinctTests
         {
             db.Instincts.Add(Seed(trigger: $"t-{n}", conf: 0.8));
         }
-        db.SaveChanges();
+        await db.SaveChangesAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("instincts.maxInjected", 2, default);
 
