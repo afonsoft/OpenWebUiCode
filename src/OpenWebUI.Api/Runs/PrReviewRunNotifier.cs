@@ -31,10 +31,12 @@ internal sealed class PrReviewRunNotifier(
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex MarkerTimestamp = new(
-        @"\bat:(\d+)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        @"\bat:(\d+)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexDefaults.MatchTimeout);
     private static readonly Regex InlineFingerprint = new(
         @"openwebui-pr-review-inline\s+hook:(?<hook>\S+)\s+fingerprint:(?<fp>[A-Za-z0-9_.-]+)",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexDefaults.MatchTimeout);
 
     /// <inheritdoc />
     public async Task RunCompletedAsync(ChatRunFinished run, CancellationToken cancellationToken)
@@ -522,7 +524,7 @@ internal sealed class PrReviewRunNotifier(
     /// <summary>Escapa markdown e achata controles/newlines de um campo inline.</summary>
     private static string EscapeInline(string? value)
     {
-        var oneLine = Regex.Replace(value ?? string.Empty, @"\s+", " ").Trim();
+        var oneLine = Regex.Replace(value ?? string.Empty, @"\s+", " ", RegexOptions.None, RegexDefaults.MatchTimeout).Trim();
         if (oneLine.Length > 1000)
         {
             oneLine = oneLine[..1000] + "…";

@@ -144,7 +144,7 @@ public sealed class ScmLoopBuiltinTool(
         var protectedSet = ProtectedSet(await config.GetAsync<string?>("git.protectedBranches", null, ct));
         if (branch != "HEAD" && !protectedSet.Contains(branch))
             return new ScmOutcome(true, new { branch, created = false, reused = true }, Branch: branch);
-        var clean = Regex.Replace(slug.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        var clean = Regex.Replace(slug.ToLowerInvariant(), "[^a-z0-9]+", "-", RegexOptions.None, RegexDefaults.MatchTimeout).Trim('-');
         if (clean.Length == 0) clean = "task";
         var baseName = $"feature/agent-{DateTime.UtcNow:yyyyMMdd}-{clean[..Math.Min(40, clean.Length)]}";
         var name = baseName;
@@ -736,7 +736,7 @@ public sealed class ScmLoopBuiltinTool(
     private static string? ScrubText(string? value, IReadOnlyCollection<string>? secrets)
     {
         var scrubbed = SecretScrubber.Scrub(value, secrets);
-        return scrubbed is null ? null : Regex.Replace(scrubbed, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
+        return scrubbed is null ? null : Regex.Replace(scrubbed, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase, RegexDefaults.MatchTimeout);
     }
 
     /// <summary>
@@ -872,13 +872,13 @@ public sealed class ScmLoopBuiltinTool(
     /// <summary>
     /// Sanitiza remoto.
     /// </summary>
-    private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase);
+    private static string SanitizeRemote(string remote) => Regex.Replace(remote, @"\b[a-z][a-z0-9+.-]*://[^/@\s]+@", "$1", RegexOptions.IgnoreCase, RegexDefaults.MatchTimeout);
     /// <summary>
     /// Executa a operação Git de hub slug.
     /// </summary>
     private static string? GitHubSlug(string remote)
     {
-        var m = Regex.Match(remote, @"github\.com[:/](?<slug>[^/]+/[^/]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase);
+        var m = Regex.Match(remote, @"github\.com[:/](?<slug>[^/]+/[^/]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase, RegexDefaults.MatchTimeout);
         return m.Success ? m.Groups["slug"].Value : null;
     }
 }

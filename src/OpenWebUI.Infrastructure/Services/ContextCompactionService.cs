@@ -1623,7 +1623,8 @@ public sealed class ContextCompactionService(
     /// <summary>Data-URL → marcador textual (nunca binário pro summarizer).</summary>
     private static readonly System.Text.RegularExpressions.Regex DataUrlRe =
         new(@"data:([\w/+.-]+);base64,[A-Za-z0-9+/=\s]{40,}",
-            System.Text.RegularExpressions.RegexOptions.Compiled);
+            System.Text.RegularExpressions.RegexOptions.Compiled,
+            RegexDefaults.MatchTimeout);
 
     /// <summary>
     /// Substitui mídia.

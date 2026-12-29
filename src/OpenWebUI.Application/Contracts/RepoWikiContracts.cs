@@ -23,7 +23,8 @@ public static class RepoWikiValidation
         }
         var slug = raw.Trim().ToLowerInvariant();
         return System.Text.RegularExpressions.Regex.IsMatch(
-            slug, "^[a-z0-9][a-z0-9._-]{0,99}/[a-z0-9][a-z0-9._-]{0,99}$")
+            slug, "^[a-z0-9][a-z0-9._-]{0,99}/[a-z0-9][a-z0-9._-]{0,99}$",
+            System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout)
             ? slug
             : null;
     }
@@ -32,7 +33,8 @@ public static class RepoWikiValidation
     public static bool IsValidPageSlug(string? slug) =>
         !string.IsNullOrWhiteSpace(slug)
         && System.Text.RegularExpressions.Regex.IsMatch(
-            slug, "^[a-z0-9][a-z0-9-]{0,79}$");
+            slug, "^[a-z0-9][a-z0-9-]{0,79}$",
+            System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout);
 }
 
 /// <summary>Resumo de página publicada em listagens.</summary>
