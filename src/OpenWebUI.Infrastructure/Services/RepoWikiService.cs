@@ -37,6 +37,8 @@ public sealed record RepoWikiSearchResult(
 /// <summary>Serviço central da wiki organizacional por repositório.</summary>
 public sealed class RepoWikiService(AppDbContext db)
 {
+    private const string PendingStatus = "pending";
+
     /// <summary>Caps explícitos de input — acima disso a sugestão é rejeitada.</summary>
     public const int MaxTitleChars = 200;
     /// <summary>Cap do resumo proposto.</summary>
@@ -102,7 +104,7 @@ public sealed class RepoWikiService(AppDbContext db)
         }
 
         var duplicate = await db.RepoWikiSuggestions.AnyAsync(s =>
-            s.RepoSlug == repo && s.Slug == slug && s.Status == "pending", ct);
+            s.RepoSlug == repo && s.Slug == slug && s.Status == PendingStatus, ct);
         if (duplicate)
         {
             return (null, RepoWikiError.DuplicatePending);
@@ -122,7 +124,7 @@ public sealed class RepoWikiService(AppDbContext db)
             ProposedContent = request.Content.Trim(),
             Rationale = request.Rationale?.Trim() ?? string.Empty,
             SourcesJson = JsonSerializer.Serialize(request.Sources ?? []),
-            Status = "pending",
+            Status = PendingStatus,
             Source = source,
             ProposedByUserId = userId,
             CreatedAt = now,
@@ -142,7 +144,7 @@ public sealed class RepoWikiService(AppDbContext db)
         {
             return (null, RepoWikiError.NotFound);
         }
-        if (suggestion.Status != "pending")
+        if (suggestion.Status != PendingStatus)
         {
             return (null, RepoWikiError.AlreadyReviewed);
         }
@@ -193,7 +195,7 @@ public sealed class RepoWikiService(AppDbContext db)
         {
             return RepoWikiError.NotFound;
         }
-        if (suggestion.Status != "pending")
+        if (suggestion.Status != PendingStatus)
         {
             return RepoWikiError.AlreadyReviewed;
         }
@@ -290,7 +292,7 @@ public sealed class RepoWikiService(AppDbContext db)
             return false;
         }
         var hasPending = await db.RepoWikiSuggestions.AsNoTracking().AnyAsync(
-            s => s.RepoSlug == repo && s.Status == "pending", ct);
+            s => s.RepoSlug == repo && s.Status == PendingStatus, ct);
         if (hasPending)
         {
             return false;
