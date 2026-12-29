@@ -61,6 +61,77 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
 # do stage de build — dotnet tool falha sem DotnetToolSettings.xml).
 RUN dotnet tool install --tool-path /tools csharp-ls --version 0.28.0
 
+# Caveman 5.1.0 ainda não publicou binários com Go 1.26.12/x.net 0.64.0;
+# o release upstream usa Go 1.26.11/x.net 0.62.0 com CVEs HIGH no stdlib/net.
+# Compilamos o commit exato do release com o toolchain corrigido, preservando
+# os dois binários cgo/tree-sitter estáticos, em vez de degradar para pure-Go.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS caveman-build
+ARG CAVEMAN_COMMIT=35c0b3066f039a5e49f07faec2585270da15e37f
+ARG CAVEMAN_GO_VERSION=1.26.12
+ARG CAVEMAN_GO_SHA256_AMD64=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
+ARG CAVEMAN_GO_SHA256_ARM64=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428
+ARG CAVEMAN_ZIG_VERSION=0.16.0
+ARG CAVEMAN_ZIG_SHA256_AMD64=70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
+ARG CAVEMAN_ZIG_SHA256_ARM64=ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17
+WORKDIR /src/caveman
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl git xz-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && arch="$(uname -m)" \
+ && case "$arch" in \
+      x86_64) go_arch=amd64; goarch=amd64; zig_arch=x86_64; zig_target=x86_64-linux-musl; \
+        go_sha="$CAVEMAN_GO_SHA256_AMD64"; zig_sha="$CAVEMAN_ZIG_SHA256_AMD64" ;; \
+      aarch64) go_arch=arm64; goarch=arm64; zig_arch=aarch64; zig_target=aarch64-linux-musl; \
+        go_sha="$CAVEMAN_GO_SHA256_ARM64"; zig_sha="$CAVEMAN_ZIG_SHA256_ARM64" ;; \
+      *) echo "Unsupported arch: $arch" >&2; exit 1 ;; \
+    esac \
+ && curl --proto '=https' --proto-redir '=https' -fsSL \
+      "https://go.dev/dl/go${CAVEMAN_GO_VERSION}.linux-${go_arch}.tar.gz" -o /tmp/go.tar.gz \
+ && echo "$go_sha  /tmp/go.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/go \
+ && tar -xzf /tmp/go.tar.gz -C /opt/go --strip-components=1 \
+ && curl --proto '=https' --proto-redir '=https' -fsSL \
+      "https://ziglang.org/download/${CAVEMAN_ZIG_VERSION}/zig-${zig_arch}-linux-${CAVEMAN_ZIG_VERSION}.tar.xz" \
+      -o /tmp/zig.tar.xz \
+ && echo "$zig_sha  /tmp/zig.tar.xz" | sha256sum -c - \
+ && mkdir -p /opt/zig \
+ && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 \
+ && rm /tmp/go.tar.gz /tmp/zig.tar.xz \
+ && git init . \
+ && git remote add origin https://github.com/JuliusBrussee/caveman.git \
+ && git fetch --depth 1 origin "$CAVEMAN_COMMIT" \
+ && git checkout --detach FETCH_HEAD \
+ && /opt/go/bin/go mod edit -require=golang.org/x/net@v0.64.0 \
+ && /opt/go/bin/go mod tidy \
+ && mkdir -p /caveman-bin \
+ && version="$(cat packages/cli/BINARY_RELEASE)" \
+ && build_cgo() { \
+      name="$1"; pkg="$2"; \
+      env CGO_ENABLED=1 GOOS=linux GOARCH="$goarch" \
+        CC="/opt/zig/zig cc -target ${zig_target}" \
+        /opt/go/bin/go build -trimpath -tags netgo,osusergo \
+          -ldflags "-X main.version=${version} -buildid= -w -linkmode external -extldflags '-static -s'" \
+          -o "/caveman-bin/${name}" "$pkg"; \
+    } \
+ && build_pure() { \
+      name="$1"; pkg="$2"; \
+      env CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" \
+        /opt/go/bin/go build -trimpath \
+          -ldflags "-X main.version=${version}" \
+          -o "/caveman-bin/${name}" "$pkg"; \
+    } \
+ && build_cgo caveman-proxy ./proxy/cmd/caveman-proxy \
+ && build_cgo caveman-engine ./engine/cmd/caveman-engine \
+ && build_pure caveman-mcp ./mcp/cmd/caveman-mcp \
+ && build_pure cavemem ./mem/cmd/cavemem \
+ && build_pure caveman-browse ./browse/cmd/caveman-browse \
+ && build_pure caveman-shrink ./shrink/cmd/caveman-shrink \
+ && /caveman-bin/caveman-engine version --json | grep -q "$version" \
+ && /opt/go/bin/go version -m /caveman-bin/caveman-engine | grep -q "go${CAVEMAN_GO_VERSION}" \
+ && /opt/go/bin/go version -m /caveman-bin/caveman-engine | grep -q 'golang.org/x/net[[:space:]]*v0.64.0' \
+ && ldd /caveman-bin/caveman-engine 2>&1 | grep -q 'not a dynamic executable' \
+ && /caveman-bin/caveman-engine evals run >/dev/null
+
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS runtime
 
 # curl para o HEALTHCHECK; git para o workspace IDE; sudo para o agente
@@ -127,12 +198,16 @@ RUN git clone --depth 1 -b "v${NVM_VERSION}" https://github.com/nvm-sh/nvm.git "
 # OSS/Apache para rewrite/compressão de comandos e Caveman para compressão
 # recuperável de saídas grandes. Versões pinadas; o script valida checksum
 # do RTK, a instalação npm pinada do Caveman e a presença dos binários.
+# Os companions Go vêm do stage caveman-build corrigido; o download upstream
+# fica desativado para não reintroduzir os binários vulneráveis assinados.
 ARG RTK_VERSION=v1.3.0
 ARG CAVEMAN_VERSION=5.1.0
+COPY --from=caveman-build /caveman-bin/ /usr/local/bin/
 COPY scripts/install-token-optimizers.sh /tmp/install-token-optimizers.sh
 RUN chmod +x /tmp/install-token-optimizers.sh \
  && RTK_VERSION="$RTK_VERSION" CAVEMAN_VERSION="$CAVEMAN_VERSION" \
       RTK_EDITION=oss RTK_INSTALL_DIR=/usr/local/bin \
+      CAVEMAN_SKIP_BINARY_DOWNLOAD=true \
       /tmp/install-token-optimizers.sh \
  && rm /tmp/install-token-optimizers.sh
 
@@ -142,7 +217,9 @@ RUN chmod +x /tmp/install-token-optimizers.sh \
 # self-contained; o SDK também põe `dotnet` no PATH p/ o agente
 # (restore/build/test nos workspaces).
 # ROLL_FORWARD=LatestMajor: tools compiladas p/ TFM anterior rodam sobre o
-# runtime mais novo sem reinstalação.
+# runtime mais novo sem reinstalação. dotnet-user-jwts é um gerador interativo
+# de tokens de desenvolvimento fora do fluxo do agente e carrega dependência
+# vulnerável no SDK 10.0.405; remover reduz superfície sem afetar build/test.
 ARG DOTNET_SDK_CHANNEL=10.0
 ENV DOTNET_ROOT=/opt/dotnet \
     DOTNET_ROLL_FORWARD=LatestMajor
@@ -150,6 +227,7 @@ RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
  && bash /tmp/dotnet-install.sh --channel "$DOTNET_SDK_CHANNEL" \
       --install-dir /opt/dotnet \
  && rm /tmp/dotnet-install.sh \
+ && rm -rf /opt/dotnet/sdk/*/DotnetTools/dotnet-user-jwts \
  && ln -s /opt/dotnet/dotnet /usr/local/bin/dotnet
 COPY --from=build /tools /opt/tools
 ENV PATH=/opt/tools:$PATH
