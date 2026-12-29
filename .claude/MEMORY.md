@@ -155,5 +155,5 @@
 ## Handoff 2026-12-29 (retomada — SPEC Fusion dynamic routing)
 
 - PR #1155 (`docs: specify subagent parallel workspace`) já estava mergeado quando a sessão foi retomada; a falha anterior de `PR test policy` não exigiu correção adicional.
-- A SPEC `.specs/SPEC-20261229-fusion-dynamic-routing.md` foi concluída como `Draft` e enviada no PR #1184. Além do roteamento dinâmico/delegação/review/eval, a revisão final fechou a lacuna de contabilizar chamadas auxiliares de compactação/summarizer e classificador por categoria+leaf; esse custo não pode virar zero invisível nem step fictício.
+- A SPEC `.specs/SPEC-20261229-fusion-dynamic-routing.md` foi concluída como `Draft` e mergeada no PR #1184 (`8a06feee1`). Além do roteamento dinâmico/delegação/review/eval, a revisão final fechou a lacuna de contabilizar chamadas auxiliares de compactação/summarizer e classificador por categoria+leaf; esse custo não pode virar zero invisível nem step fictício.
 - A branch `feature/devin-20261229-fusion-dynamic-routing-spec` deve permanecer documental. Não iniciar implementação enquanto a SPEC não for explicitamente aprovada; após aprovação, atualizar `Status` e fragmentar em issues conforme o fluxo SDD.
