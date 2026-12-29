@@ -108,6 +108,7 @@ public class WorktreeFormatHooksTests
         }
         // Detached no HEAD do main.
         Assert.That(Git(wt, "rev-parse", "--abbrev-ref", "HEAD"), Is.EqualTo("HEAD"));
+        Assert.That(Git(main, "rev-parse", "--git-dir"), Is.EqualTo(".git"));
     }
 
     [Test]
