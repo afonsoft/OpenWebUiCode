@@ -73,7 +73,7 @@ public sealed class ThinkGoalBuiltinToolsTests
             Args($$"""{"thought":"{{new string('x', 3000)}}"}"""), Ctx, CancellationToken.None);
         var json = JsonSerializer.Serialize(r.Result);
         Assert.That(JsonDocument.Parse(json).RootElement
-            .GetProperty("thought").GetString()!.Length, Is.LessThan(2100));
+            .GetProperty("thought").GetString()!, Has.Length.LessThan(2100));
     }
 
     [Test]

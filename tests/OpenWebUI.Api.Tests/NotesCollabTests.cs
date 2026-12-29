@@ -137,7 +137,7 @@ public class NotesCollabTests
             await writerHub.InvokeAsync("JoinNote", note.Id);
 
             var roster = await WithTimeout(rosterTcs.Task, "roster de presença");
-            Assert.That(roster.Length, Is.GreaterThanOrEqualTo(2));
+            Assert.That(roster, Has.Length.GreaterThanOrEqualTo(2));
 
             var newVersion = await ownerHub.InvokeAsync<long>(
                 "NoteUpdate", note.Id, "texto do dono", note.UpdatedAt);

@@ -58,7 +58,7 @@ public class RepoOrientationTests
             Assert.That(snapshot.Map, Does.Contain("<repo_orientation>"));
             Assert.That(snapshot.Map, Does.Contain("src/Program.cs"));
             Assert.That(snapshot.Map, Does.Contain("public sealed class RepoService"));
-            Assert.That(snapshot.Map.Length, Is.LessThanOrEqualTo(1250));
+            Assert.That(snapshot.Map, Has.Length.LessThanOrEqualTo(1250));
             Assert.That(snapshot.EstimatedTokens, Is.GreaterThan(0));
             Assert.That(snapshot.Mode, Is.EqualTo("heuristic"));
         }

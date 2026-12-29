@@ -628,7 +628,7 @@ public class RepoWikiContextTests
                 Assert.That(index, Does.Contain("Deploy exige Docker"));
                 Assert.That(index, Does.Contain(".claude/wiki/arch.md"));
                 Assert.That(index, Does.Not.Contain("Corpo longo"));
-                Assert.That(index!.Length, Is.LessThanOrEqualTo(800));
+                Assert.That(index!, Has.Length.LessThanOrEqualTo(800));
             }
         }
         finally

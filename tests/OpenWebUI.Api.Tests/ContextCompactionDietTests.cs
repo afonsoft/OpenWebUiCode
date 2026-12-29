@@ -76,7 +76,7 @@ public class ContextCompactionDietTests
             Assert.That(t, Does.Not.Contain("[0] user"));
             Assert.That(t, Does.Contain("[3] user"));
             Assert.That(t, Does.Contain("[4] assistant"));
-            Assert.That(t.Length, Is.LessThanOrEqualTo(5_000 + 100),
+            Assert.That(t, Has.Length.LessThanOrEqualTo(5_000 + 100),
                 "a última troca pode exceder o budget, mas só ela");
         }
     }

@@ -17,7 +17,7 @@ public class ChatWindowTests
         var msgs = new List<ChatMessageModel> { Msg("a", "user"), Msg("b", "assistant") };
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(ChatWindow.TrimToTail(msgs, 60), Is.EqualTo(0));
+            Assert.That(ChatWindow.TrimToTail(msgs, 60), Is.Zero);
             Assert.That(msgs, Has.Count.EqualTo(2));
         }
     }
@@ -60,7 +60,7 @@ public class ChatWindowTests
     public void TrimToCharCap_AbaixoDoTeto_NaoCorta()
     {
         var msgs = new List<ChatMessageModel> { Msg("a", "user", "12345") };
-        Assert.That(ChatWindow.TrimToCharCap(msgs, 100), Is.EqualTo(0));
+        Assert.That(ChatWindow.TrimToCharCap(msgs, 100), Is.Zero);
     }
 
     [Test]

@@ -111,8 +111,8 @@ public class TelegramAdapterTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(chunks.All(c => c.Length <= TelegramAdapter.MaxMessageChars));
-            Assert.That(string.Concat(chunks).Replace("\n", "").Length,
-                Is.EqualTo(900 * 6));
+            Assert.That(string.Concat(chunks).Replace("\n", ""),
+                Has.Length.EqualTo(900 * 6));
             Assert.That(TelegramAdapter.Chunk("curto", 4000), Has.Count.EqualTo(1));
         }
     }

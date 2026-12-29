@@ -166,7 +166,7 @@ public class ThemeContractsTests
             Assert.That(ThemeValidator.Slugify("  --Espaco--  "), Is.EqualTo("espaco"));
             Assert.That(ThemeValidator.Slugify("!!!"), Is.EqualTo("tema-"));
             Assert.That(ThemeValidator.Slugify("a__b__c"), Is.EqualTo("a-b-c"));
-            Assert.That(ThemeValidator.Slugify(new string('x', 100)).Length, Is.LessThanOrEqualTo(64));
+            Assert.That(ThemeValidator.Slugify(new string('x', 100)), Has.Length.LessThanOrEqualTo(64));
         }
     }
 

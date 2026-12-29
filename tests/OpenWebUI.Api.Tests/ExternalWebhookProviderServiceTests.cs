@@ -180,7 +180,7 @@ public class ExternalWebhookProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(rendered.Length, Is.LessThanOrEqualTo(
+            Assert.That(rendered, Has.Length.LessThanOrEqualTo(
                 WebhookPromptTemplate.MaxRenderedChars));
             Assert.That(rendered, Does.Contain("<untrusted_input"));
             Assert.That(rendered, Does.Contain("</untrusted_input>"));

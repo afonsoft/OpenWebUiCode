@@ -167,7 +167,7 @@ public class ChatStreamServiceTests
             Assert.That(changes.Snapshot.Changes, Has.Count.EqualTo(1));
             Assert.That(changes.Snapshot.Changes[0].Path, Is.EqualTo("saida.txt"));
             Assert.That(changes.Snapshot.Changes[0].Added, Is.EqualTo(3));
-            Assert.That(changes.Snapshot.Changes[0].Removed, Is.EqualTo(0));
+            Assert.That(changes.Snapshot.Changes[0].Removed, Is.Zero);
             Assert.That(changes.Snapshot.Changes[0].Diff, Is.EqualTo("+a"));
         }
     }

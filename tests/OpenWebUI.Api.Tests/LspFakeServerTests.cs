@@ -622,7 +622,7 @@ public class LspFakeServerTests
             new LspPosRequest("app.py", 1, 0));
         var json = await ReadJsonAsync(response);
         var items = json.GetProperty("items").EnumerateArray().ToArray();
-        Assert.That(items.Length, Is.EqualTo(25));
+        Assert.That(items, Has.Length.EqualTo(25));
         var tipos = items.Select(i => i.GetProperty("type").GetString()).ToArray();
         using (Assert.EnterMultipleScope())
         {
@@ -666,7 +666,7 @@ public class LspFakeServerTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
-            Assert.That(loc.Length, Is.EqualTo(1));
+            Assert.That(loc, Has.Length.EqualTo(1));
             Assert.That(loc[0].GetProperty("path").GetString(), Is.EqualTo("defs.py"));
         }
     }
@@ -721,7 +721,7 @@ public class LspFakeServerTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
-            Assert.That(symbols.Length, Is.EqualTo(2));
+            Assert.That(symbols, Has.Length.EqualTo(2));
             Assert.That(symbols[0].GetProperty("name").GetString(), Is.EqualTo("flat1"));
         }
     }

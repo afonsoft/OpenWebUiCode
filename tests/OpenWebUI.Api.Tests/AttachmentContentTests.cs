@@ -97,7 +97,7 @@ public class AttachmentContentTests
             Assert.That(block, Does.StartWith("<file name=\"big.txt\">\n"));
             Assert.That(block, Does.EndWith("</file>"));
             Assert.That(block, Does.Contain("[…truncated]"));
-            Assert.That(block.Length, Is.LessThan(big.Length));
+            Assert.That(block, Has.Length.LessThan(big.Length));
         }
     }
 
@@ -153,8 +153,8 @@ public class AttachmentContentTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(blockCount, Is.LessThanOrEqualTo(5));
-            Assert.That(content.Length,
-                Is.LessThanOrEqualTo(AttachmentContentService.MaxMessageChars + 64));
+            Assert.That(content,
+                Has.Length.LessThanOrEqualTo(AttachmentContentService.MaxMessageChars + 64));
         }
     }
 

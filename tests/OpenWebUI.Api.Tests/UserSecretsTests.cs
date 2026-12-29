@@ -314,7 +314,7 @@ public class UserSecretsTests
                 Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(), Is.Zero);
                 Assert.That(doc.RootElement.GetProperty("reencrypted").GetInt32(),
                     Is.GreaterThanOrEqualTo(2));
-                Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
+                Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.Zero);
             }
         }
 

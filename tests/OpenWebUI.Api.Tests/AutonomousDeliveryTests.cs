@@ -302,7 +302,7 @@ public class AutonomousDeliveryTests
             Assert.That(DevPipelineService.Slugify(""),
                 Is.EqualTo("task"));
             Assert.That(DevPipelineService.Slugify(
-                new string('x', 60)).Length, Is.LessThanOrEqualTo(40));
+                new string('x', 60)), Has.Length.LessThanOrEqualTo(40));
         }
     }
 

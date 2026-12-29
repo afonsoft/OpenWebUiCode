@@ -219,8 +219,8 @@ public class HierarchicalContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(injection, Does.Contain("[…truncated]"));
-            Assert.That(injection!.Length,
-                Is.LessThan(HierarchicalContextService.MaxInjectionChars + 90));
+            Assert.That(injection!,
+                Has.Length.LessThan(HierarchicalContextService.MaxInjectionChars + 90));
         }
     }
 

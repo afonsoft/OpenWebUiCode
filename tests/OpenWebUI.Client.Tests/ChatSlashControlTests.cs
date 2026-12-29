@@ -536,7 +536,7 @@ public sealed class ChatSlashControlTests
         var payloadMessages = doc.RootElement.GetProperty("messages").EnumerateArray().ToArray();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(payloadMessages.Length, Is.EqualTo(2));
+            Assert.That(payloadMessages, Has.Length.EqualTo(2));
             Assert.That(payloadMessages.Any(m => m.GetProperty("content").GetString() == "contexto principal"), Is.False);
             Assert.That(payloadMessages.Last().GetProperty("content").GetString(), Is.EqualTo("pergunta lateral"));
         }

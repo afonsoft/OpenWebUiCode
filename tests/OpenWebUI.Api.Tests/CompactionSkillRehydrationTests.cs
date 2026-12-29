@@ -257,7 +257,7 @@ public class CompactionSkillRehydrationTests
             Assert.That(summary, Does.Contain("skill-3"));
             Assert.That(summary, Does.Not.Contain("skill-4"));
             Assert.That(summary, Does.Contain("truncada"));
-            Assert.That(summary.Length, Is.LessThanOrEqualTo(5_500));
+            Assert.That(summary, Has.Length.LessThanOrEqualTo(5_500));
         }
     }
 

@@ -191,7 +191,7 @@ public class SlackAdapterTests
             Assert.That(calls[0].ContentType, Is.EqualTo("application/json"));
             Assert.That(calls[0].Body, Does.Contain("\"channel\":\"C1\""));
             Assert.That(calls[0].Body, Does.Contain("\"thread_ts\":\"1700000000.000100\""));
-            Assert.That(calls[0].Body.Length, Is.GreaterThan(4000));
+            Assert.That(calls[0].Body, Has.Length.GreaterThan(4000));
         }
     }
 

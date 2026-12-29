@@ -620,7 +620,7 @@ public class InstinctTests
             Assert.That(fallback[0], Does.Contain("[dotnet]"));
             Assert.That(fallback[0], Does.Contain("when reviewing"));
             Assert.That(fallback[0], Does.Not.Contain("check coverage"));
-            Assert.That(fallback[0]!.Length, Is.LessThan(full[0].Length));
+            Assert.That(fallback[0]!, Has.Length.LessThan(full[0].Length));
         }
     }
 
@@ -678,8 +678,8 @@ public class InstinctTests
         var sections = await new InstinctContributor(
                 NewService(db), config)
             .ContributeAsync(Ctx());
-        Assert.That(sections[0].Length,
-            Is.LessThanOrEqualTo(InstinctContributor.MaxBlockChars));
+        Assert.That(sections[0],
+            Has.Length.LessThanOrEqualTo(InstinctContributor.MaxBlockChars));
         Assert.That(sections[0], Does.EndWith("</learned_instincts>"));
     }
 

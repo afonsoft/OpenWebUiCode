@@ -185,7 +185,7 @@ public class PromptGoldenManifestTests
         var system = effective.Messages.Single(m => m.Role == "system").Content;
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(system.Length, Is.EqualTo(6_400));
+            Assert.That(system, Has.Length.EqualTo(6_400));
             Assert.That(diagnostics.StablePrefixHash, Is.EqualTo(ScarceStableHash));
             Assert.That(diagnostics.BudgetChars, Is.EqualTo(6_400));
             Assert.That(diagnostics.OriginalChars, Is.EqualTo(6_500));

@@ -152,7 +152,7 @@ public sealed class ReadPdfBuiltinToolTests
         var r = await new ReadPdfBuiltinTool().ExecuteAsync(
             Args("""{"path":"big.pdf"}"""), _ctx, CancellationToken.None);
         Assert.That(r.Text, Does.Contain("truncado"));
-        Assert.That(r.Text.Length, Is.LessThan(70 * 1024));
+        Assert.That(r.Text, Has.Length.LessThan(70 * 1024));
 
         // Covers SPEC-20261223-pdf-output-accounting RF-001/RF-002: cap de
         // caracteres é separado do cap de páginas.

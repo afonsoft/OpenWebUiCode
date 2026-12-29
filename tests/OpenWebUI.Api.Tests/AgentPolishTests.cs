@@ -1694,7 +1694,7 @@ public class AgentPolishTests
 
         await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
         Assert.That(catalog.Entries, Has.Count.EqualTo(1));
-        Assert.That(catalog.Entries[0].Body.Length, Is.EqualTo(64 * 1024));
+        Assert.That(catalog.Entries[0].Body, Has.Length.EqualTo(64 * 1024));
     }
 
     [Test]

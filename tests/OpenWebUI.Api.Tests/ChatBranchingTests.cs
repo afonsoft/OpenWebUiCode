@@ -476,8 +476,8 @@ public class ChatBranchingTests
             .FirstAsync(c => c.Id == "c1");
         await NewService(db, captor).ActivateLeafAsync(tracked, alt.Id, "fake:1", default);
 
-        Assert.That(captor.LastTranscript!.Length,
-            Is.LessThanOrEqualTo(12_000));
+        Assert.That(captor.LastTranscript!,
+            Has.Length.LessThanOrEqualTo(12_000));
     }
 
     // ---------------- history:// sobre o caminho ativo ----------------

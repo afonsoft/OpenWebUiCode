@@ -149,7 +149,7 @@ public class MigrationsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(secret, Is.Not.Null);
-            Assert.That(secret!.Length, Is.GreaterThanOrEqualTo(32));
+            Assert.That(secret!, Has.Length.GreaterThanOrEqualTo(32));
         }
     }
 

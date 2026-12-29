@@ -116,7 +116,7 @@ public sealed class ToolContractBoundaryTests
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(large.Length));
             Assert.That(outcome.Text, Does.Contain("output completo: tool-output://"));
-            Assert.That(outcome.Text.Length, Is.LessThan(large.Length));
+            Assert.That(outcome.Text, Has.Length.LessThan(large.Length));
             Assert.That(outcome.Result, Is.Not.Null);
         }
         var result = outcome.Result!.Value;
@@ -125,7 +125,7 @@ public sealed class ToolContractBoundaryTests
         {
             Assert.That(handle, Does.StartWith("tool-output://"));
             Assert.That(handle, Does.Not.Contain(_root));
-            Assert.That(handle.Length, Is.EqualTo("tool-output://".Length + 32));
+            Assert.That(handle, Has.Length.EqualTo("tool-output://".Length + 32));
             Assert.That(result.GetProperty("totalBytes").GetInt32(),
                 Is.EqualTo(Encoding.UTF8.GetByteCount(large)));
             Assert.That(result.GetProperty("truncated").GetBoolean(), Is.True);

@@ -10,7 +10,7 @@ public class IdeQuickOpenFuzzyTests
     [Test]
     public void Score_SemQuery_RetornaZero()
     {
-        Assert.That(IdeQuickOpenFuzzy.Score("", "src/Api.cs"), Is.EqualTo(0));
+        Assert.That(IdeQuickOpenFuzzy.Score("", "src/Api.cs"), Is.Zero);
     }
 
     [Test]

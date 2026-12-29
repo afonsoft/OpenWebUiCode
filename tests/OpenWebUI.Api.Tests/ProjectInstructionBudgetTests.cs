@@ -61,8 +61,8 @@ public class ProjectInstructionBudgetTests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(entries, Has.Count.EqualTo(2));
-                Assert.That(entries[0].Content.Length,
-                    Is.EqualTo(SkillDiscoveryService.MaxProjectInstructionFileChars));
+                Assert.That(entries[0].Content,
+                    Has.Length.EqualTo(SkillDiscoveryService.MaxProjectInstructionFileChars));
                 Assert.That(entries[0].Truncated, Is.True);
                 Assert.That(entries[1].RelativePath, Is.EqualTo("CLAUDE.md"));
                 Assert.That(entries[1].Content, Is.EqualTo("claude-small"));

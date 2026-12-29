@@ -449,12 +449,12 @@ public class ApprovalGateRecoveryTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(durable.Question.Length, Is.LessThanOrEqualTo(512));
+            Assert.That(durable.Question, Has.Length.LessThanOrEqualTo(512));
             Assert.That(durable.Options, Has.Length.EqualTo(20));
             Assert.That(durable.Options.Max(o => o.Length), Is.LessThanOrEqualTo(512));
             Assert.That(durable.Questions, Has.Count.EqualTo(1));
-            Assert.That(durable.Questions![0].Question.Length, Is.LessThanOrEqualTo(512));
-            Assert.That(durable.Questions[0].Header!.Length, Is.LessThanOrEqualTo(128));
+            Assert.That(durable.Questions![0].Question, Has.Length.LessThanOrEqualTo(512));
+            Assert.That(durable.Questions[0].Header!, Has.Length.LessThanOrEqualTo(128));
             Assert.That(durable.Questions[0].Options, Has.Length.EqualTo(4));
             Assert.That(durable.Questions[0].Options.Max(o => o.Length),
                 Is.LessThanOrEqualTo(512));
