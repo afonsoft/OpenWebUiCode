@@ -17,6 +17,8 @@ public sealed record SlashItem(string Command, string Title, string Source);
 /// </summary>
 public static class RepoSlashCommands
 {
+    private const string BuiltinSource = "builtin";
+
     /// <summary>
     /// Comandos internos do app (SPEC-20261015-plan-spec-sdd RF-003):
     /// sempre disponíveis independente do repo vinculado. O
@@ -25,14 +27,14 @@ public static class RepoSlashCommands
     /// </summary>
     public static IReadOnlyList<SlashItem> Builtins { get; } =
     [
-        new SlashItem("plan", "chat.cmd_plan", "builtin"),
+        new SlashItem("plan", "chat.cmd_plan", BuiltinSource),
         // SPEC-20261122-mode-transitions RF-004: /code é alias de /build.
-        new SlashItem("build", "chat.cmd_build", "builtin"),
-        new SlashItem("code", "chat.cmd_build", "builtin"),
-        new SlashItem("chat", "chat.cmd_chat", "builtin"),
-        new SlashItem("compact", "chat.cmd_compact", "builtin"),
+        new SlashItem("build", "chat.cmd_build", BuiltinSource),
+        new SlashItem("code", "chat.cmd_build", BuiltinSource),
+        new SlashItem("chat", "chat.cmd_chat", BuiltinSource),
+        new SlashItem("compact", "chat.cmd_compact", BuiltinSource),
         // SPEC-20261213-loop-command: repetição agendada de prompt no chat.
-        new SlashItem("loop", "chat.cmd_loop", "builtin"),
+        new SlashItem("loop", "chat.cmd_loop", BuiltinSource),
     ];
 
     /// <summary>

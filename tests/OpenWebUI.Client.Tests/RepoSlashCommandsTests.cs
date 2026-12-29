@@ -115,6 +115,8 @@ public class RepoSlashCommandsTests
             Assert.That(RepoSlashCommands.Builtins
                 .First(b => b.Command == "code").Title,
                 Is.EqualTo("chat.cmd_build"));
+            Assert.That(RepoSlashCommands.Builtins.Select(b => b.Source).Distinct().Single(),
+                Is.EqualTo("builtin"));
         }
 
         var sugestao = RepoSlashCommands.Merge(
