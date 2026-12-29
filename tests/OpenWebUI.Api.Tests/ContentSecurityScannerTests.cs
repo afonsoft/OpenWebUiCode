@@ -146,8 +146,12 @@ public class ContentSecurityScannerTests
     {
         var findings = ContentSecurityScanner.ScanMarkdown(
             "Se necessário, rode sudo systemctl restart openwebui.");
-        Assert.That(findings, Has.Some.Matches<ContentSecurityFinding>(
-            f => f is { Code: "privileged-command", Severity: "warning" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(findings, Has.Some.Matches<ContentSecurityFinding>(
+                f => f is { Code: "privileged-command", Severity: "warning" }));
+            Assert.That(findings.Where(f => f.Severity == "critical"), Is.Empty);
+        }
     }
 
 
