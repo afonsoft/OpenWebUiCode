@@ -24,7 +24,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class DevPipelineUnitTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private string _dir = null!;
     private static readonly string[] Expected = new[] { "plan", "implement", "test" };
 

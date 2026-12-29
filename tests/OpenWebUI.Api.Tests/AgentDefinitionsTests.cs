@@ -645,7 +645,7 @@ public class AgentDefinitionsTests
         var ctx = new BuiltinToolContext("u1", null, null, _root, _root);
 
         var result = await tool.ExecuteAsync(
-            System.Text.Json.JsonDocument.Parse("{}").RootElement, ctx, default);
+            JsonDocument.Parse("{}").RootElement, ctx, default);
 
         using (Assert.EnterMultipleScope())
         {
@@ -693,7 +693,7 @@ public class AgentDefinitionsTests
             .OfType<AgentCatalogBuiltinTool>().Single();
         var ctx = new BuiltinToolContext("u1", null, null, _root, _root);
         var result = await tool.ExecuteAsync(
-            System.Text.Json.JsonDocument.Parse("{}").RootElement, ctx, default);
+            JsonDocument.Parse("{}").RootElement, ctx, default);
 
         using (Assert.EnterMultipleScope())
         {
@@ -724,7 +724,7 @@ public class AgentDefinitionsTests
             .OfType<AgentCatalogBuiltinTool>().Single();
         var ctx = new BuiltinToolContext("u1", null, null, _root, _root);
         var result = await tool.ExecuteAsync(
-            System.Text.Json.JsonDocument.Parse("{}").RootElement, ctx, default);
+            JsonDocument.Parse("{}").RootElement, ctx, default);
 
         Assert.That(result.Text, Does.Contain("Nenhum agente delegável"));
     }
@@ -745,7 +745,7 @@ public class AgentDefinitionsTests
             """);
         var (parentRun, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"revise o diff","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, default);
@@ -763,7 +763,7 @@ public class AgentDefinitionsTests
             Assert.That(childRun.Model, Is.EqualTo("fake:agent"));
             var systemMsg = child.Messages.FirstOrDefault(m => m.Role == "system");
             Assert.That(systemMsg?.Content, Is.EqualTo("system do revisor"));
-            var request = System.Text.Json.JsonSerializer
+            var request = JsonSerializer
                 .Deserialize<ChatCompletionRequest>(childRun.RequestJson,
                     CachedJsonSerializerOptions);
             // allowlist [file_read] ∩ pai [file_read, file_write] → só read;
@@ -789,7 +789,7 @@ public class AgentDefinitionsTests
             """);
         var (parentRun, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"revisor","model":"m/direct","prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, default);
@@ -816,7 +816,7 @@ public class AgentDefinitionsTests
             toolIds: ["builtin:file_read", "builtin:delegate_task"]);
         await Config().SetAsync($"r:{parentRun.Id}:agent.stricttools", true, default);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
 
         await tool.ExecuteAsync(args, ctx, default);
@@ -844,7 +844,7 @@ public class AgentDefinitionsTests
         var (parentRun, tool) = await SeedParentRunAsync(
             toolIds: ["builtin:file_read", "builtin:delegate_task"]);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"revisor","model":"fusion:m/a>m/b","prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, default);
@@ -872,7 +872,7 @@ public class AgentDefinitionsTests
         var (parentRun, tool) = await SeedParentRunAsync(
             toolIds: ["builtin:file_read"]);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"escalador","prompt":"x","wait":false}""").RootElement;
 
         await tool.ExecuteAsync(args, ctx, default);
@@ -880,7 +880,7 @@ public class AgentDefinitionsTests
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
-        var request = System.Text.Json.JsonSerializer
+        var request = JsonSerializer
             .Deserialize<ChatCompletionRequest>(childRun.RequestJson,
                 CachedJsonSerializerOptions);
         // shell_exec/file_write não existem no pai → só file_read passa.
@@ -892,7 +892,7 @@ public class AgentDefinitionsTests
     {
         var (parentRun, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"fantasma","prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, default);
@@ -925,7 +925,7 @@ public class AgentDefinitionsTests
             default);
         var (parentRun, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
 
         await tool.ExecuteAsync(args, ctx, default);
@@ -943,7 +943,7 @@ public class AgentDefinitionsTests
         var (parentRun, tool) = await SeedParentRunAsync();
         await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"researcher","prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, default);
@@ -958,7 +958,7 @@ public class AgentDefinitionsTests
         var (parentRun, tool) = await SeedParentRunAsync();
         await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"ext:claude","prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, default);
@@ -998,7 +998,7 @@ public class AgentDefinitionsTests
             await seed.SaveChangesAsync();
         }
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             $$"""{"agent":"revisor","prompt":"continue","wait":false,"resume_chat_id":"{{targetId}}"}""")
             .RootElement;
 
@@ -1020,7 +1020,7 @@ public class AgentDefinitionsTests
         var (parentRun, tool) = await SeedParentRunAsync();
         await Config().SetAsync($"r:{parentRun.Id}:agent.depth", 0);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, default);
@@ -1042,7 +1042,7 @@ public class AgentDefinitionsTests
             """);
         var (parentRun, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"orquestrador","prompt":"x","wait":false}""").RootElement;
 
         await tool.ExecuteAsync(args, ctx, default);
@@ -1050,7 +1050,7 @@ public class AgentDefinitionsTests
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
-        var request = System.Text.Json.JsonSerializer
+        var request = JsonSerializer
             .Deserialize<ChatCompletionRequest>(childRun.RequestJson,
                 CachedJsonSerializerOptions);
         var spawns = await Config().GetAsync<string?>(
@@ -1082,7 +1082,7 @@ public class AgentDefinitionsTests
             """);
         var (parentRun, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"delimitado","prompt":"x","wait":false}""").RootElement;
 
         await tool.ExecuteAsync(args, ctx, CancellationToken.None);
@@ -1102,7 +1102,7 @@ public class AgentDefinitionsTests
     {
         var (_, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", null, null, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse("""{"prompt":"  "}""").RootElement;
+        var args = JsonDocument.Parse("""{"prompt":"  "}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
@@ -1116,7 +1116,7 @@ public class AgentDefinitionsTests
         var (parentRun, tool) = await SeedParentRunAsync();
         await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"prompt":"livre","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
@@ -1145,7 +1145,7 @@ public class AgentDefinitionsTests
         AgentDefinitionService.Invalidate("u1");
         var (parentRun, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"agent":"revisor","persona":"revisor-p","prompt":"x","wait":false}""")
             .RootElement;
 
@@ -1159,7 +1159,7 @@ public class AgentDefinitionsTests
     {
         var (_, tool) = await SeedParentRunAsync();
         var ctx = new BuiltinToolContext("u1", null, null, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
@@ -1187,7 +1187,7 @@ public class AgentDefinitionsTests
         var tool = _provider.GetServices<IBuiltinChatTool>()
             .OfType<DelegateTaskBuiltinTool>().Single();
         var ctx = new BuiltinToolContext("u1", chat.Id, run.Id, _root, _root);
-        var args = System.Text.Json.JsonDocument.Parse(
+        var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
         var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
@@ -1220,7 +1220,7 @@ public class AgentDefinitionsTests
         {
             Id = $"run-{Guid.NewGuid():N}", ChatId = chat.Id, UserId = "u1",
             Model = "fake:1",
-            RequestJson = System.Text.Json.JsonSerializer.Serialize(request,
+            RequestJson = JsonSerializer.Serialize(request,
                 CachedJsonSerializerOptions),
             CreatedAt = 1,
         };

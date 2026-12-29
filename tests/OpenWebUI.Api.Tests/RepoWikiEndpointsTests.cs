@@ -14,7 +14,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RepoWikiEndpointsTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
