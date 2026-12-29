@@ -516,7 +516,7 @@ public sealed class WorktreeService(
         }
 
         runner ??= RunWithEnvAsync;
-        var (code, stdout, stderr) = await runner(workdir, ct);
+        var (code, stdout, _) = await runner(workdir, ct);
         return code == 0 && stdout.Trim().StartsWith("http", StringComparison.Ordinal)
             ? stdout.Trim()
             : null;

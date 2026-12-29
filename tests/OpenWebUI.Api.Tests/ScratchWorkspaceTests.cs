@@ -266,7 +266,7 @@ public class ScratchWorkspaceTests
         Run(seed, "remote", "add", "origin", remote);
         Run(seed, "push", "origin", "HEAD:main");
 
-        var (binding, error) = await _repos.OpenChatAsync(
+        var (_, error) = await _repos.OpenChatAsync(
             "u1", "chat-repo", "owner/repo", "main", remote, null, CancellationToken.None);
 
         Assert.That(error, Is.Null);

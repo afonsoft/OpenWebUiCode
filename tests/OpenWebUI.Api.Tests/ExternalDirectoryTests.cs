@@ -148,7 +148,7 @@ public class ExternalDirectoryTests
         registry.Allow("r1", outside);
         try
         {
-            var res = await new FileWriteBuiltinTool(external: registry).ExecuteAsync(
+            await new FileWriteBuiltinTool(external: registry).ExecuteAsync(
                 Args($"{{\"path\":\"{outside.Replace("\\", "\\\\")}\",\"content\":\"gravado\"}}"),
                 Ctx(_workspace), CancellationToken.None);
             using (Assert.EnterMultipleScope())

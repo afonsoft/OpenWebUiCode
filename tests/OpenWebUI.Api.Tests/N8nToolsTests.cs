@@ -80,22 +80,13 @@ public class N8nToolsTests
         }
 
         // env como fallback quando kv está vazio.
-        var cache1 = TestCache.Create();
-        var env = new N8nService(new StubFactory(_handler),
-            new ConfigService(_db, cache1),
-            new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["N8N:BaseUrl"] = "http://env-n8n/",
-                    ["N8N:ApiKey"] = "env-key",
-                }).Build());
         // kv do teste anterior não está na cache do novo ConfigService —
         // mas o db é o mesmo: para isolar env-only, nova base.
         using var db2 = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite($"Data Source={Path.Join(_workspace, "t2.db")}").Options);
         DatabaseMigrator.MigrateAsync(db2).GetAwaiter().GetResult();
         var cache2 = TestCache.Create();
-        env = new N8nService(new StubFactory(_handler),
+        var env = new N8nService(new StubFactory(_handler),
             new ConfigService(db2, cache2),
             new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>

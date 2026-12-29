@@ -99,7 +99,7 @@ public class WritePlanTests
         var tool = new WritePlanBuiltinTool();
         var ctx = Ctx(_dir, "r2");
         await tool.ExecuteAsync(Args("""{"content":"# A\nx"}"""), ctx, default);
-        var result = await tool.ExecuteAsync(
+        await tool.ExecuteAsync(
             Args("""{"content":"# Renamed\ny"}"""), ctx, default);
 
         var files = Directory.GetFiles(Path.Join(_dir, "plans"), "*.md");

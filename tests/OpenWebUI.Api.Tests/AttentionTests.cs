@@ -86,7 +86,7 @@ public class AttentionTests
         var key = UKey();
         await AttentionService.RaiseAsync(
             db, "u-att", key, "run_completed", "t1", "c1", default);
-        var again = await AttentionService.RaiseAsync(
+        await AttentionService.RaiseAsync(
             db, "u-att", key, "run_failed", "t2", "c1", default);
 
         var items = await AttentionService.ListAsync(db, "u-att", default);

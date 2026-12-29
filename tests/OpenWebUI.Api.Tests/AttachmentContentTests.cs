@@ -63,7 +63,7 @@ public class AttachmentContentTests
     public async Task Binario_ComNul_RetornaNull()
     {
         var bytes = new byte[] { 0x4D, 0x5A, 0x00, 0x01, 0x02, 0x03 };
-        var f = Seed("a.exe", bytes, "application/octet-stream");
+        Seed("a.exe", bytes, "application/octet-stream");
         // .exe não é candidato: IsTextCandidate já filtra — force via extensão de texto com NUL dentro.
         var f2 = Seed("b.txt", bytes);
         Assert.That(await AttachmentContentService.TryReadTextAsync(f2), Is.Null);

@@ -756,7 +756,7 @@ public class GitHubWorkspaceTests
             var dir = Path.Join(_root, "data", "workspaces", "u1", "repos", "a__b");
             Assert.That(Git(dir, "remote", "set-url", "origin", originB), Is.Not.Null);
 
-            (binding, error) = await _repos.OpenAsync(
+            (_, error) = await _repos.OpenAsync(
                 "u1", "a/b", "main", originA, null, default);
 
             using (Assert.EnterMultipleScope())
