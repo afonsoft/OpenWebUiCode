@@ -164,3 +164,10 @@ Fora de escopo provável:
   - `gh pr view 1155 --json state,mergeable,mergeStateStatus,statusCheckRollup`
   - decidir se atualiza branch com main e continua merge do PR #1155.
 - Depois criar branch nova a partir da main atualizada para a SPEC Fusion, por exemplo `feature/devin-20261228-fusion-dynamic-routing-spec` (ou data corrente se mudar).
+
+## 10. Resolução da retomada (2026-12-29)
+
+- O PR #1155 já estava `MERGED` ao reconstruir o estado; não foi necessário reabrir nem criar PR substituto.
+- A branch Fusion foi atualizada sem conflitos para a `main` vigente e recebeu a SPEC completa `.specs/SPEC-20261229-fusion-dynamic-routing.md` como documento `Draft`.
+- Uma revisão adversarial final identificou e corrigiu uma lacuna material: `CompleteAsync`/compactação/summarizer podiam descartar usage ao retornar apenas texto. A SPEC agora exige atribuição de chamadas auxiliares (`compaction`, `router_classifier`) por categoria+leaf, com degradação explícita de cobertura quando o provider não reporta usage.
+- Nenhum código de produção foi implementado. A implementação continua bloqueada até aprovação explícita da SPEC.
