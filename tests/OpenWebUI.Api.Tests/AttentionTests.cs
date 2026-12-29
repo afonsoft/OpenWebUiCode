@@ -175,7 +175,7 @@ public class AttentionTests
         var items = await _client.GetFromJsonAsync<
             List<AttentionItemResponse>>("/api/v1/attention");
         Assert.That(items, Is.Not.Null);
-        Assert.That(items!.Count, Is.EqualTo(2));
+        Assert.That(items!, Has.Count.EqualTo(2));
 
         var count = await _client.GetFromJsonAsync<AttentionCountResponse>(
             "/api/v1/chats/attention/count");

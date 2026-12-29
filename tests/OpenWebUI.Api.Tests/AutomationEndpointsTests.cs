@@ -289,7 +289,7 @@ public class AutomationEndpointsTests
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var inRange = await _client.GetFromJsonAsync<List<AutomationRunResponse>>(
             $"/api/v1/automations/runs?from={now - 3600}&to={now + 3600}");
-        Assert.That(inRange!.Count, Is.EqualTo(1));
+        Assert.That(inRange!, Has.Count.EqualTo(1));
     }
 
     [Test]

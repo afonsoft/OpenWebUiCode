@@ -170,7 +170,7 @@ public class ChatBranchingTests
 
         var path = BranchService.WalkPath(chat);
 
-        Assert.That(path.Count, Is.EqualTo(2));
+        Assert.That(path, Has.Count.EqualTo(2));
     }
 
     // ---------------- ListLeaves / ListBranchesAsync ----------------
@@ -735,7 +735,7 @@ public class ChatBranchingE2ETests
             $"/api/v1/chats/{chat.Id}");
         // Sob carga, a resposta do assistente pode entrar antes do GET:
         // 9 msgs sem ela, 10 com ela.
-        Assert.That(depois!.Messages.Count, Is.InRange(9, 10));
+        Assert.That(depois!.Messages, Has.Count.InRange(9, 10));
         var nova = MensagemUsuario(depois, "mais uma");
         Assert.That(nova.ParentId, Is.EqualTo(chat.Messages[^1].Id));
     }
@@ -791,7 +791,7 @@ public class ChatBranchingE2ETests
         // O ramo antigo (msgs 2..5 do caminho original) sobreviveu.
         var branches = await _client.GetFromJsonAsync<List<BranchLeafResponse>>(
             $"/api/v1/chats/{chat.Id}/branches");
-        Assert.That(branches!.Count, Is.EqualTo(2), "upsert apagou o ramo irmão");
+        Assert.That(branches!, Has.Count.EqualTo(2), "upsert apagou o ramo irmão");
     }
 
     [Test]
@@ -816,7 +816,7 @@ public class ChatBranchingE2ETests
             Is.True, "ids do clone devem ser novos");
         // O caminho ativo do clone espelha o do original: msg0 → pivot → alt,
         // com uma possível resposta do assistente se a run concluir antes do clone.
-        Assert.That(clone.Messages.Count, Is.InRange(3, 4));
+        Assert.That(clone.Messages, Has.Count.InRange(3, 4));
         var altClone = MensagemUsuario(clone, "alternativa");
         Assert.That(clone.Messages[2].Id, Is.EqualTo(altClone.Id));
         Assert.That(altClone.ParentId, Is.EqualTo(clone.Messages[1].Id));
@@ -926,7 +926,7 @@ public class ChatBranchingE2ETests
         var shared = await _client.GetFromJsonAsync<JsonElement>(
             $"/api/v1/chats/share/{shareId}");
         var msgs = shared.GetProperty("messages").EnumerateArray().ToList();
-        Assert.That(msgs.Count, Is.InRange(2, 3),
+        Assert.That(msgs, Has.Count.InRange(2, 3),
             "shared view deve conter só o caminho ativo (raiz + alternativa + resposta opcional)");
         Assert.That(msgs.Any(m =>
             m.GetProperty("role").GetString() == "user"

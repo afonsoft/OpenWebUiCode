@@ -240,7 +240,7 @@ public class LspClientTests
             file, TimeSpan.FromSeconds(8), CancellationToken.None);
         Assert.That(got, Is.True);
         var snap = client.DiagnosticsSnapshot();
-        Assert.That(snap[LspClient.UriForPath(file)].Count, Is.EqualTo(1));
+        Assert.That(snap[LspClient.UriForPath(file)], Has.Count.EqualTo(1));
 
         await client.DisposeAsync();
         Assert.That(client.State, Is.EqualTo(LspServerState.NotStarted));
@@ -599,14 +599,14 @@ public class LspResponseTests
             },
         });
         var list = LspResponse.FlattenSymbols(doc, "/w/a.cs", 50);
-        Assert.That(list.Count, Is.EqualTo(2));
+        Assert.That(list, Has.Count.EqualTo(2));
         Assert.That(list[0].Name, Is.EqualTo("Cls"));
         Assert.That(list[1].Name, Is.EqualTo("Run"));
         Assert.That(list[1].Container, Is.EqualTo("Cls"));
         Assert.That(list[1].Line, Is.EqualTo(2));
 
         var capped = LspResponse.FlattenSymbols(doc, "/w/a.cs", 1);
-        Assert.That(capped.Count, Is.EqualTo(1));
+        Assert.That(capped, Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -619,7 +619,7 @@ public class LspResponseTests
                   targetSelectionRange = R(0, 0, 0, 3), targetRange = R(0, 0, 5, 0) },
         });
         var list = LspResponse.FlattenLocations(loc, 50);
-        Assert.That(list.Count, Is.EqualTo(2));
+        Assert.That(list, Has.Count.EqualTo(2));
         Assert.That(list[0].Path, Does.EndWith("a.cs"));
         Assert.That(list[0].Line, Is.EqualTo(3));
         Assert.That(list[1].Path, Does.EndWith("b.cs"));

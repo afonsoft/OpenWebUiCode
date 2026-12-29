@@ -268,7 +268,7 @@ public class RetrievalEndpointsTests
         var results = body.GetProperty("results").EnumerateArray().ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(results.Count, Is.EqualTo(2));
+            Assert.That(results, Has.Count.EqualTo(2));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("Resultado A"));
             Assert.That(body.GetProperty("processed").GetProperty("chunks").GetInt32(),
                 Is.GreaterThan(0));

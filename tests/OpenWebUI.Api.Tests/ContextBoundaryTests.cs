@@ -264,7 +264,7 @@ public class ContextBoundaryTests
         {
             Assert.That(result!.Value.Report, Does.Contain("relatoA").And.Contain("relatoB"));
             var boundaries = svc.ListAsync(chat.Id, default).Result;
-            Assert.That(boundaries.Count, Is.EqualTo(1));
+            Assert.That(boundaries, Has.Count.EqualTo(1));
             Assert.That((boundaries[0].FromPos, boundaries[0].ToPos), Is.EqualTo((4, 10)));
         });
     }

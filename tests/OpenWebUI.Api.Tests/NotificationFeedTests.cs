@@ -125,7 +125,7 @@ public sealed class NotificationFeedTests
 
         var page2 = await _client.GetFromJsonAsync<NotificationPageResponse>(
             "/api/v1/notifications?page=2&pageSize=20");
-        Assert.That(page2!.Items.Count, Is.GreaterThanOrEqualTo(5));
+        Assert.That(page2!.Items, Has.Count.GreaterThanOrEqualTo(5));
     }
 
     [Test]

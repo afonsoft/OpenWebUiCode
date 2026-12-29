@@ -351,7 +351,7 @@ public sealed class ToolContractInventoryTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(validadas.Count, Is.GreaterThan(40),
+            Assert.That(validadas, Has.Count.GreaterThan(40),
                 "a maioria do inventário deve ter validação local comprovável");
             Assert.That(falhas, Is.Empty, string.Join(Environment.NewLine, falhas)
                 + $"{Environment.NewLine}sem probe: {string.Join(',', semProbe)}");

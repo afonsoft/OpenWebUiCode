@@ -629,7 +629,7 @@ public class WorkspaceFileEndpointsTests
         var r = await ctx.Client.GetFromJsonAsync<WorkspaceSearchResponse>(
             "/api/v1/workspace/repo/search?q=hello");
         Assert.That(r, Is.Not.Null);
-        Assert.That(r!.Matches.Count, Is.EqualTo(2));
+        Assert.That(r!.Matches, Has.Count.EqualTo(2));
         Assert.That(r.Matches[0].Path, Is.EqualTo("a.txt"));
         Assert.That(r.Matches[0].Line, Is.EqualTo(0));
         Assert.That(r.Matches[0].Col, Is.EqualTo(0));

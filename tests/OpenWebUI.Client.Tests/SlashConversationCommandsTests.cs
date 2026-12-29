@@ -96,7 +96,7 @@ public sealed class SlashConversationCommandsTests
         Assert.Multiple(() =>
         {
             Assert.That(request.ToolIds, Is.Null);
-            Assert.That(request.Messages.Count, Is.EqualTo(2));
+            Assert.That(request.Messages, Has.Count.EqualTo(2));
             Assert.That(request.Messages[0].Role, Is.EqualTo("system"));
             Assert.That(request.Messages[1].Role, Is.EqualTo("user"));
             Assert.That(request.Messages[1].Content, Is.EqualTo("pergunta lateral"));
