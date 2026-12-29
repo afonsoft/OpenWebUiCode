@@ -344,11 +344,56 @@ public class ServerOnlySecretsTests
         var result = await backfill.RunAsync(CancellationToken.None);
 
         var channelCount = await db.GatewayChannels.CountAsync();
+        var auditResults = await db.SecretAccessAudits.AsNoTracking()
+            .Where(a => a.Action == "server-backfill")
+            .Select(a => a.Result)
+            .ToListAsync();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Failed, Is.EqualTo(1));
             Assert.That(result.Missing, Is.EqualTo(1));
             Assert.That(channelCount, Is.EqualTo(2));
+            Assert.That(auditResults, Does.Contain("error"));
+            Assert.That(auditResults, Does.Contain("not-found"));
+        }
+    }
+
+    [Test]
+    public async Task Backfill_HooksComDadosInvalidos_ContamErroSemApagarPlaintext()
+    {
+        await using var db = NewDb();
+        db.Users.Add(new User
+        {
+            Id = "u1", Name = "U1", Email = "u1@test.local", Role = "user",
+            CreatedAt = 1, UpdatedAt = 1,
+        });
+        db.Chats.Add(new Chat
+        {
+            Id = "chat1", UserId = "u1", Title = "hook chat",
+            CreatedAt = 1, UpdatedAt = 1,
+        });
+        db.AutomationHooks.Add(new AutomationHook
+        {
+            UserId = "u1", ChatId = "chat1", Name = "empty", Secret = string.Empty,
+        });
+        db.AutomationHooks.Add(new AutomationHook
+        {
+            UserId = "u1", ChatId = "chat1", Name = "badref",
+            Secret = "hook-secret-123", SecretRef = "ref com espaço",
+        });
+        await db.SaveChangesAsync();
+        var backfill = new ServerSecretBackfillService(
+            db, Secrets(db), new SecretAccessAuditService(db));
+
+        var result = await backfill.RunAsync(CancellationToken.None);
+
+        var hooks = await db.AutomationHooks.AsNoTracking().ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Failed, Is.EqualTo(2));
+            Assert.That(hooks.Select(h => h.Secret), Has.All.Not.Null);
+            Assert.That(hooks.Single(h => h.Name == "badref").Secret,
+                Is.EqualTo("hook-secret-123"));
         }
     }
 
