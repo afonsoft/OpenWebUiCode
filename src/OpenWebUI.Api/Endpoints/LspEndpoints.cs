@@ -451,14 +451,7 @@ public static class LspEndpoints
                 var res = await lsp.RequestAsync(workdir, ready.Value.Full,
                     "textDocument/completion",
                     PosParams(ready.Value.Full, request!.Line, request.Col), ct);
-                var items = res;
-                if (res.ValueKind != JsonValueKind.Array)
-                {
-                    if (res.TryGetProperty("items", out JsonElement arr))
-                    {
-                        items = arr;
-                    }
-                }
+                var items = CompletionItems(res);
                 var list = ParseCompletionItems(items, out LspPosition? from);
                 return Results.Ok(new LspCompletionResponse(
                     true, from ?? new LspPosition(request.Line, Math.Max(0, request.Col - 1)), list));
@@ -469,6 +462,12 @@ public static class LspEndpoints
                 return Results.Ok(new LspCompletionResponse(false, null, []));
             }
         });
+
+    /// <summary>Desempacota CompletionList.object para o array de itens.</summary>
+    private static JsonElement CompletionItems(JsonElement res) =>
+        res.ValueKind != JsonValueKind.Array
+            && res.TryGetProperty("items", out JsonElement arr)
+            ? arr : res;
 
     /// <summary>Mapeia os itens LSP pro shape do CM autocomplete.</summary>
     private static List<LspCompletionItem> ParseCompletionItems(

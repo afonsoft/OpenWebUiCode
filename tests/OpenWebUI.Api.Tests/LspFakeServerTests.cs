@@ -325,6 +325,8 @@ public class LspFakeServerTests
             Assert.That(items[0].GetProperty("label").GetString(), Is.EqualTo("alpha"));
             Assert.That(items[0].GetProperty("type").GetString(), Is.EqualTo("function"));
             Assert.That(items[0].GetProperty("applyText").GetString(), Is.EqualTo("alpha()"));
+            Assert.That(items[1].GetProperty("label").GetString(), Is.EqualTo("beta"));
+            Assert.That(items[1].GetProperty("type").GetString(), Is.EqualTo("variable"));
             // from vem do textEdit.range.start (0,0).
             Assert.That(json.GetProperty("from").GetProperty("line").GetInt32(), Is.Zero);
             Assert.That(json.GetProperty("from").GetProperty("col").GetInt32(), Is.Zero);
