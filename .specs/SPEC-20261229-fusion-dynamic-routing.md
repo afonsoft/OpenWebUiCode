@@ -62,7 +62,7 @@ Esta SPEC define uma melhoria incremental e segura do Fusion existente. Ela **n�
 - Re-resolução completa do perfil do novo candidato após switch: context window, output reserve, max tokens, reasoning/effort, structured output, outlet rules, compaction/summarizer e custo/budget.
 - Revisão de qualidade Leader/Sidekick: incentivo estrutural à delegação de trabalho mecânico, validação do contrato de relatório do sidekick e gate de revisão do Leader antes da resposta final quando trabalho mutante/de risco foi delegado ou executado por leaf sidekick.
 - Telemetria estrutural aditiva em `routing_decision` e explicabilidade mínima na UI, sem prompt, conteúdo, argumentos, comandos, URLs, segredos ou payload de provider.
-- Atribuição de uso por step/leaf model, contadores de cache reportados pelo provider, agregados `perModel`, alocação de custo por leaf segundo taxas configuradas quando conhecidas, rótulo explícito de estimativa para cache sem tarifa e fallback conservador quando dados faltam.
+- Atribuição de uso por step/leaf model e por chamadas auxiliares controladas pela run (compactação/summarizer e classificador do router), contadores de cache reportados pelo provider, agregados `perModel`, alocação de custo por leaf segundo taxas configuradas quando conhecidas, rótulo explícito de estimativa para cache sem tarifa e fallback conservador quando dados faltam.
 - Métricas de economia/ROI transparentes e rotuladas como estimativa quando derivadas de baseline de Leader; nunca inventar preço, cache pricing ou qualidade.
 - Agregação de uso da cadeia de delegação: o painel/bloco Fusion do chat raiz deve considerar runs filhas/descendentes owner-scoped, não apenas rows cujo `ChatId` é o chat raiz.
 - Extensão do eval harness existente com um conjunto de casos para comparar Leader-only, Fusion com router `off`, `balanced`, `economy` e `quality` em custo, qualidade, delegação, switching e revisão.
@@ -309,7 +309,7 @@ record FusionRoutingDecision(
 
 - **Description:** Quando `delegate_task` não especificar `model` nem um `agent` com modelo/papel resolvível, escolher dinamicamente o candidato inicial da run filha dentro da cadeia Fusion herdada, em vez de sempre começar pelo primeiro sidekick.
 - **Rules:**
-  - `model` explícito no dispatch nunca é sobrescrito pelo roteador; a decisão vira `hold` telemetrado com `trigger=explicit_override` e `reasonCodes=[explicit_model_override]`. `agent` explícito sempre preserva prompt/tools/constraints da persona; quando o agente declara `model`/`role:` resolvível, esse modelo também vence o roteador. Quando o agente não declara modelo, o roteador pode escolher o leaf/cadeia sem alterar a persona.
+  - `model` explícito no dispatch nunca é sobrescrito pelo roteador; quando o roteador está ativo, a decisão vira `hold` telemetrado com `trigger=explicit_override` e `reasonCodes=[explicit_model_override]`. `agent` explícito sempre preserva prompt/tools/constraints da persona; quando o agente declara `model`/`role:` resolvível, esse modelo também vence o roteador. Quando o agente não declara modelo, o roteador pode escolher o leaf/cadeia sem alterar a persona.
   - `effort` explícito em delegação não pode ser usado para contornar a restrição atual `delegate_effort_composite_unsupported`: se a resolução herdada seria uma ref composta, o dispatch mantém o erro existente; o roteador só pode operar quando a resolução de modelo/effort já é válida sem override composto.
   - Quando `model` explícito ou `agent` com modelo/papel resolvível vence, a run filha correspondente não herda o plano dinâmico do pai; ela segue o contrato explícito existente. Se esse contrato for um modelo plain/chain manual, não há switching dinâmico; se for ele mesmo uma ref `fusion:` válida, a ref explícita forma seu próprio plano e pode receber dynamic routing dentro dos candidatos nela declarados. O `hold` telemetrado é apenas auditoria da precedência sobre a herança do pai.
   - Sem override explícito, o roteador classifica a subtarefa usando prompt/objetivo/constraints estruturais e seleciona um candidato compatível:
@@ -411,20 +411,22 @@ record FusionRoutingDecision(
     - em contratos onde cached tokens são subconjunto do prompt total (ex.: OpenAI e Gemini no contrato atual), não somar cache outra vez;
     - no contrato Anthropic atual, `input_tokens` exclui `cache_read_input_tokens` e `cache_creation_input_tokens`; o total billable de input é a soma das três buckets;
     - reasoning/thinking segue a semântica do provider: quando o campo de output já é o total billable inclusivo, não somar reasoning de novo; quando o provider separa thoughts billable de candidates, incluí-los no output billable. Se a sobreposição não for comprovada, degradar cobertura em vez de arriscar dupla contagem.
+  - A medição por leaf deve cobrir todas as chamadas de provider controladas pela run que esta SPEC movimenta: steps do tool loop, compactação nativa/fallback/summarizer e classificador LLM do router. Chamadas auxiliares não devem ser fingidas como steps do tool loop; elas precisam aparecer em metadata/agregados aditivos por categoria (`compaction`, `router_classifier`), com leaf/modelo exato e os mesmos contadores de tokens/cache/cobertura. Se a seam non-streaming atual de `ProviderService.CompleteAsync` descartar usage ao retornar apenas texto, a implementação deve estender essa seam interna para preservar `ProviderUsage`; quando o provider realmente não reportar usage, a cobertura degrada para parcial/desconhecida em vez de tratar a chamada como custo zero.
   - `run.MetaJson.usage.perStep[]` deve incluir `model`, `billableInputTokens`, `billableOutputTokens`, `cachedTokens` e `cacheWriteTokens` quando conhecidos. Para evitar crescimento ilimitado de metadata, essa lista é diagnóstica e capada em 200 entradas (primeiras 100 + últimas 100, ordenadas por step), com `perStepTruncated=true` quando houver omissão.
-  - `run.MetaJson.usage.perModel[]` é o agregado autoritativo e completo de steps/tokens billable/cache/custo por leaf; cálculo de custo e budget não podem depender da lista capada `perStep`.
+  - `run.MetaJson.usage.perModel[]` é o agregado autoritativo e completo de steps/tokens billable/cache/custo por leaf; cálculo de custo e budget não podem depender da lista capada `perStep`. Ele agrega steps e chamadas auxiliares capturadas no total do leaf, enquanto `usage.auxiliary[]` separa as auxiliares por categoria+leaf. `steps` nunca conta compactação/classificador; chamadas auxiliares não representam progresso do tool loop.
+  - `usage.auxiliary[]` é uma lista agregada por `(category, model)` com categorias fechadas iniciais `compaction` e `router_classifier`, campos `calls`, `model`, contadores crus/billable/cache quando reportados e `costUsd` quando calculável. Uma chamada executada sem usage reportado pode aparecer com `calls` e campos de tokens/custo omitidos/null; isso contribui para cobertura parcial/desconhecida, nunca para zero inventado.
   - `RunUsageRecord.ModelId` permanece o ref original por compatibilidade; o detalhe leaf fica em metadata. Não há migration de usage nesta fatia. Quando houver cobertura parcial ou cache sem tarifa, `RunUsageRecord.CostUsd` deve preservar o melhor valor conservador disponível para enforcement mensal/cadeia, sem apresentá-lo como exato; quando não houver base nenhuma de custo, permanece `null`. O significado exato/estimado é explicado em `run.MetaJson.usage.costCoverage`/`costMethod` e na superfície Fusion.
   - Durante a run, o veto de budget por rodada deve manter acumulador por leaf a partir dos steps já atribuídos. Ele usa a soma alocada por leaf quando todas as folhas acumuladas têm taxa input/output conhecida — com `cache_unpriced` tratado como estimativa de enforcement, não garantia matemática de upper bound — e fallback conservador quando qualquer folha é desconhecida. A atribuição por leaf não pode enfraquecer o enforcement existente por run/cadeia: limites `usdPerRun`/mensais continuam incluindo descendentes finalizados conforme a implementação atual.
   - Cálculo de custo:
     - quando todas as folhas usadas possuem taxas `cost.input`/`cost.output` conhecidas, `costUsd` da run deve ser a soma por leaf de `billableInputTokens × inputRate + billableOutputTokens × outputRate`;
     - quando alguma folha não possui taxa, não inventar zero nem preço: marcar cobertura como parcial e manter enforcement/conservadorismo separado;
-    - budget enforcement deve usar custo alocado quando completo/`cache_unpriced` e fallback conservador por ref composto quando parcial/desconhecido. Esse enforcement permanece best-effort nas dimensões de cache sem tarifa: ele não pode prometer upper bound matemático quando o provider tem multiplicadores/descontos de cache não representados na metadata.
+    - budget enforcement deve usar custo alocado quando completo/`cache_unpriced` e fallback conservador por ref composto quando parcial/desconhecido. Esse enforcement permanece best-effort nas dimensões de cache sem tarifa ou quando chamadas controladas não reportam usage: ele não pode prometer upper bound matemático quando o provider tem multiplicadores/descontos de cache não representados na metadata ou quando uma chamada billable não expõe contadores.
   - O tratamento de cached tokens para custo não deve ser inventado. Nesta fatia, eles são métricas obrigatórias quando reportados; tarifas diferenciadas de cache só poderão entrar se metadata explícita futura definir `cacheRead`/`cacheWrite`. Ausência de campo do provider é `null`/omitido, nunca zero; zero só pode ser persistido quando o provider explicitamente reportou zero.
   - `costCoverage` e `costMethod` têm semânticas distintas e fechadas:
-    - `costCoverage`: `leaf_exact` (todas as folhas e dimensões billable usadas têm taxa suficiente), `cache_unpriced` (há alocação por leaf, mas tokens de cache reportados não têm tarifa explícita; o total é estimativa, não exato nem upper bound garantido), `partial_leaf_known` (apenas parte das folhas tem taxa input/output) ou `unknown` (sem base suficiente);
+    - `costCoverage`: `leaf_exact` (todas as chamadas controladas atribuíveis reportaram usage e todas as folhas/dimensões billable usadas têm taxa suficiente), `cache_unpriced` (há alocação completa por leaf, mas tokens de cache reportados não têm tarifa explícita; o total é estimativa, não exato nem upper bound garantido), `partial_leaf_known` (apenas parte das folhas/chamadas controladas tem usage e taxa input/output suficientes) ou `unknown` (sem base suficiente). Quando mais de uma condição de degradação existir, usar a cobertura mais conservadora na ordem `unknown` > `partial_leaf_known` > `cache_unpriced` > `leaf_exact`;
     - `costMethod`: `leaf_allocated` (soma por leaf segundo taxas configuradas; quando coverage é `cache_unpriced`, esse total é estimativa), `composite_upper_bound` (fallback conservador pelo maior input/output entre folhas declaradas — upper bound apenas para a dimensão de escolha do leaf, não para multiplicadores/descontos de cache ausentes) ou `unavailable` (não publicar total).
   - Se houver tokens de cache reportados sem tarifas explícitas de cache, `costCoverage=cache_unpriced` mesmo quando a alocação por leaf é conhecida; nesse caso `costMethod` permanece `leaf_allocated`, mas consumidores devem rotular o total como estimativa e nunca como custo exato/upper bound garantido.
-- **Input → Output:** provider usage + leaf ativo por step → usage metadata e ledger coerentes, sem custo inventado.
+- **Input → Output:** provider usage + leaf ativo por step/chamada auxiliar → usage metadata e ledger coerentes, sem custo inventado.
 
 ### RF-009: Métricas de economia/ROI e superfície de usage
 
@@ -438,7 +440,7 @@ record FusionRoutingDecision(
     - contagem de decisões por ação (`select_child_candidate`, `switch_candidate`, `recommend_delegation`, `require_leader_review`);
     - razão de tokens/steps executados por sidekick versus leader quando atribuíveis;
     - reutilização de sidekick persistente (`persistentSidekickReuseCount`) e dispatches cold start versus warm resume quando inferíveis estruturalmente;
-    - calls/tokens/custo do classificador LLM quando habilitado;
+    - calls/tokens/custo do classificador LLM quando habilitado e das chamadas de compactação/summarizer atribuíveis à run, por categoria e leaf quando conhecido;
     - `leaderBaselineCostUsd` e `estimatedAvoidedCostUsd` quando taxas do primeiro leader e das folhas forem conhecidas.
   - Fórmula obrigatoriamente transparente: baseline usa os mesmos tokens observados tarifados como se tudo tivesse executado no primeiro leader; o resultado é uma estimativa de upper-bound/avoided cost, não ROI exato nem promessa de economia.
   - Se qualquer taxa necessária estiver ausente, os campos estimados devem ser omitidos/null e `costCoverage` deve indicar parcial/desconhecido. Quando houver cache reportado sem tarifa explícita (`cache_unpriced`), `estimatedAvoidedCostUsd` também deve ser omitido; tokens de cache continuam visíveis como métrica operacional, mas não viram economia monetária inventada.
@@ -621,6 +623,8 @@ Outras ações usam o mesmo envelope:
     "promptTokens": 120000,
     "completionTokens": 9000,
     "reasoningTokens": 1500,
+    "billableInputTokens": 120000,
+    "billableOutputTokens": 9000,
     "cachedTokens": 82000,
     "cacheWriteTokens": 30000,
     "costUsd": 0.184321,
@@ -633,6 +637,8 @@ Outras ações usam o mesmo envelope:
         "promptTokens": 18000,
         "completionTokens": 1200,
         "reasoningTokens": 100,
+        "billableInputTokens": 18000,
+        "billableOutputTokens": 1200,
         "cachedTokens": 14000,
         "cacheWriteTokens": 3000
       }
@@ -642,8 +648,10 @@ Outras ações usam o mesmo envelope:
       {
         "model": "leader-1",
         "steps": 2,
-        "promptTokens": 40000,
-        "completionTokens": 3000,
+        "promptTokens": 45000,
+        "completionTokens": 3500,
+        "billableInputTokens": 45000,
+        "billableOutputTokens": 3500,
         "cachedTokens": 20000,
         "cacheWriteTokens": 5000,
         "costUsd": 0.11
@@ -651,18 +659,34 @@ Outras ações usam o mesmo envelope:
       {
         "model": "sidekick-1",
         "steps": 5,
-        "promptTokens": 80000,
-        "completionTokens": 6000,
+        "promptTokens": 75000,
+        "completionTokens": 5500,
+        "billableInputTokens": 75000,
+        "billableOutputTokens": 5500,
         "cachedTokens": 62000,
         "cacheWriteTokens": 25000,
         "costUsd": 0.074321
+      }
+    ],
+    "auxiliary": [
+      {
+        "category": "compaction",
+        "model": "leader-1",
+        "calls": 1,
+        "promptTokens": 10000,
+        "completionTokens": 1000,
+        "billableInputTokens": 10000,
+        "billableOutputTokens": 1000,
+        "cachedTokens": 5000,
+        "cacheWriteTokens": 2000,
+        "costUsd": 0.02
       }
     ]
   }
 }
 ```
 
-Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inventado.
+Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inventado. No exemplo, `perModel` inclui steps e a compactação capturada; `auxiliary` separa essa chamada por categoria+leaf e `steps` continua contando somente rounds do tool loop.
 
 ### 5.4 Usage agregado de chat com bloco Fusion
 
@@ -684,7 +708,10 @@ Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inve
         "steps": 4,
         "promptTokens": 50000,
         "completionTokens": 4000,
+        "billableInputTokens": 50000,
+        "billableOutputTokens": 4000,
         "cachedTokens": 10000,
+        "cacheWriteTokens": 4000,
         "costUsd": 0.12
       }
     ],
@@ -697,6 +724,18 @@ Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inve
     "persistentSidekickReuseCount": 2,
     "warmResumeCount": 2,
     "coldStartCount": 1,
+    "auxiliaryUsage": [
+      {
+        "category": "compaction",
+        "modelId": "leader-1",
+        "calls": 1,
+        "promptTokens": 10000,
+        "completionTokens": 1000,
+        "billableInputTokens": 10000,
+        "billableOutputTokens": 1000,
+        "costUsd": 0.02
+      }
+    ],
     "cachedTokens": 82000,
     "cacheWriteTokens": 30000,
     "leaderBaselineCostUsd": null,
@@ -707,7 +746,7 @@ Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inve
 }
 ```
 
-`leaderBaselineCostUsd`/`estimatedAvoidedCostUsd` são estimativas explicadas pela fórmula do RF-009 e devem ser omitidos quando a cobertura de taxas for insuficiente — inclusive no exemplo acima, porque há cache reportado sem tarifa explícita.
+`leafModels` agrega tokens/custo de steps e auxiliares capturados por leaf; `steps` permanece restrito ao tool loop e `auxiliaryUsage` separa chamadas de compactação/classificador por categoria+leaf. `leaderBaselineCostUsd`/`estimatedAvoidedCostUsd` são estimativas explicadas pela fórmula do RF-009 e devem ser omitidos quando a cobertura de taxas for insuficiente — inclusive no exemplo acima, porque há cache reportado sem tarifa explícita.
 
 ### 5.5 Eval run com params reproduzíveis
 
@@ -768,6 +807,7 @@ Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inve
 - [ ] **Dado** um relatório de sidekick sem `## Evidence` ou outra seção obrigatória, **quando** o wait/result retorna ao Leader, **então** o resultado contém aviso `report_contract_status=incomplete` e o roteador não o trata como evidência plena.
 - [ ] **Dado** um Leader executando três ações mecânicas/mutantes consecutivas sem delegar, **quando** o limiar configurado é atingido, **então** uma recomendação `[fusion_router]` de delegação é injetada no máximo uma vez a cada quatro rounds.
 - [ ] **Dado** steps executados por dois leaf models diferentes, **quando** a run termina e todas as taxas input/output são conhecidas, **então** `meta.usage.perStep` identifica o leaf por step, `perModel` agrega cada leaf e `costUsd` é a soma alocada por leaf segundo essas taxas.
+- [ ] **Dado** uma compactação/summarizer ou classificador LLM executada pela run, **quando** a metadata final de usage é gravada, **então** a chamada auxiliar aparece por categoria e leaf sem virar step fictício; se o provider não reportar usage, a cobertura degrada explicitamente em vez de registrar custo zero inventado.
 - [ ] **Dado** cache read/write reportado sem tarifas explícitas de cache, **quando** o custo é calculado, **então** a alocação por leaf permanece disponível, mas `costCoverage` é `cache_unpriced` e a UI/contrato tratam o total como estimativa, não exato nem upper bound garantido.
 - [ ] **Dado** uma folha sem taxa de custo conhecida, **quando** a run termina, **então** o sistema não inventa preço, marca cobertura parcial/desconhecida e budget enforcement usa fallback conservador documentado.
 - [ ] **Dado** provider Anthropic/Gemini reportando cache read/write, **quando** o step é persistido, **então** os contadores aparecem em usage metadata sem alterar custo inventado.
@@ -799,6 +839,7 @@ Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inve
 | Sidekick sem mutations | exploração/read-only | review gate não dispara só por delegação; telemetria permanece |
 | Cost metadata parcial | um leaf conhecido e outro desconhecido | não publicar custo total como exato; marcar parcial e usar fallback conservador best-effort para enforcement |
 | Cache não reportado | provider sem campos | omitir métricas de cache; nunca assumir zero como hit/miss |
+| Usage auxiliar indisponível | provider non-streaming não reporta usage para compaction/classificador | marcar cobertura parcial/desconhecida; nunca contabilizar a chamada como zero nem fingir step de tool loop |
 | Router mode inválido | `params.fusionRouter="fast"` | rejeição 400/validation antes de criar run/gasto |
 | Eval params aninhados | `params={"fusionRouter":{"mode":"economy"}}` | rejeição 400/validation na borda; nenhum EvalRun é enfileirado |
 | Evento fora de ordem/replay | backlog SSE reapresenta decisões antigas | UI usa seq/timestamp do evento e não reexecuta efeitos locais duplicados |
@@ -854,7 +895,7 @@ Se dados faltarem, campos são omitidos/null e nunca substituídos por zero inve
 - **Security & Privacy:** não logar/persistir prompts, conteúdo, comandos, argumentos de tools, segredos, cookies, URLs credenciadas, corpos de provider ou PII em telemetria de routing.
 - **Scope:** não expandir para `fusion:auto`, especialidades inferidas, aprendizado global ou benchmark público sem nova SPEC.
 - **Architecture:** regras puras de policy fora do executor; executor apenas orquestra fronteiras/enforcement; UI consome eventos estruturais sem lógica de routing duplicada.
-- **Data/migrations:** preferir contratos aditivos sem migration nesta fatia. A única exceção já aprovada por esta SPEC é a migration aditiva de `EvalRun.ParamsJson`; qualquer migration adicional exige justificativa, rollback e revisão humana.
+- **Data/migrations:** preferir contratos aditivos sem migration nesta fatia. A única exceção contemplada por esta SPEC é a migration aditiva de `EvalRun.ParamsJson`; qualquer migration adicional exige justificativa, rollback e revisão humana.
 - **Fallback safety:** não contornar o gate de side effects, cancellation, strict tools, max tier, approval ou isolation profiles.
 - **Tests:** produção exige testes; bugfix exige reprodução red primeiro.
 
