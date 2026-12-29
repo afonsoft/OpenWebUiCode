@@ -357,6 +357,8 @@ public class PromptBudgetEnforcementTests
             Assert.That(systems, Has.Count.EqualTo(2));
             Assert.That(systems[0].Content, Is.EqualTo("STATIC"));
             Assert.That(systems[1].Content, Is.EqualTo("DYNAMIC"));
+            Assert.That(effective.Messages, Has.Count.EqualTo(3));
+            Assert.That(effective.Messages[2].Role, Is.EqualTo("user"));
         }
     }
 

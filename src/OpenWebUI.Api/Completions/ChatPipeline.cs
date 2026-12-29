@@ -23,6 +23,7 @@ namespace OpenWebUI.Api.Completions;
 public static partial class ChatPipeline
 {
     private const string RoleAssistant = "assistant";
+    private const string RoleSystem = "system";
     /// <summary>Bloco "identity": postura de agente autônomo (executa,
     /// instala ferramentas, responde no idioma do usuário).</summary>
     internal const string IdentityPrompt =
@@ -163,7 +164,7 @@ public static partial class ChatPipeline
         PromptBudgetResult? budgetResult, PromptBudgetInput budgetInput)
     {
         var systemBlocks = request.Messages
-            .Where(m => m.Role == "system")
+            .Where(m => m.Role == RoleSystem)
             .Select(m => m.Content)
             .ToList();
         string? stableText = null;
@@ -219,7 +220,7 @@ public static partial class ChatPipeline
         {
             return;
         }
-        var existing = messages.FindIndex(m => m.Role == "system");
+        var existing = messages.FindIndex(m => m.Role == RoleSystem);
         if (existing >= 0)
         {
             messages.RemoveAt(existing);
@@ -227,12 +228,12 @@ public static partial class ChatPipeline
         var dyn = string.Join("\n\n", dynamicParts);
         if (dyn.Length > 0)
         {
-            messages.Insert(0, new ChatCompletionMessage("system", dyn));
+            messages.Insert(0, new ChatCompletionMessage(RoleSystem, dyn));
         }
         if (staticParts.Count > 0)
         {
             var stat = string.Join("\n\n", staticParts);
-            messages.Insert(0, new ChatCompletionMessage("system", stat));
+            messages.Insert(0, new ChatCompletionMessage(RoleSystem, stat));
             log?.LogDebug("prompt_block sha256={Hash} chars={Chars}",
                 Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                     System.Text.Encoding.UTF8.GetBytes(stat)))[..16], stat.Length);
