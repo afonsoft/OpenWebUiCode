@@ -9,7 +9,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ExternalWebhookProviderServiceTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
 
     [Test]
     public void EvaluateFilters_InContainsExists_AplicamAndPorCampo()

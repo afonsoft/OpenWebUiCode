@@ -18,7 +18,7 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class ChatBangTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> route)
         : HttpMessageHandler

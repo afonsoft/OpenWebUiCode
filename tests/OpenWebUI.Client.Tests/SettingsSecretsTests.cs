@@ -13,7 +13,7 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class SettingsSecretsTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly string[] ExpectedEvalScope = ["eval"];
     private static readonly string[] ExpectedEvalShellScopes = ["eval", "shell"];
 
