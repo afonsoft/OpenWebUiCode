@@ -64,13 +64,13 @@ public sealed class LifecycleHookService(
     {
         if (!string.IsNullOrWhiteSpace(workdir))
         {
-            yield return Path.Combine(workdir, ".openwebui", "hooks.json");
-            yield return Path.Combine(workdir, ".devin", "hooks.v1.json");
-            yield return Path.Combine(workdir, ".devin", "config.json");
-            yield return Path.Combine(workdir, ".claude", "settings.json");
-            yield return Path.Combine(workdir, ".claude", "settings.local.json");
+            yield return Path.Join(workdir, ".openwebui", "hooks.json");
+            yield return Path.Join(workdir, ".devin", "hooks.v1.json");
+            yield return Path.Join(workdir, ".devin", "config.json");
+            yield return Path.Join(workdir, ".claude", "settings.json");
+            yield return Path.Join(workdir, ".claude", "settings.local.json");
         }
-        yield return Path.Combine(home, ".config", "openwebui", "hooks.json");
+        yield return Path.Join(home, ".config", "openwebui", "hooks.json");
     }
 
     /// <summary>Hooks resolvidos para o workdir (cache com invalidação por fingerprint de conteúdo).</summary>
@@ -233,7 +233,7 @@ public sealed class LifecycleHookService(
     internal static bool IsUserConfigHook(HookDefinition hook, string home)
     {
         var userFile = Path.GetFullPath(
-            Path.Combine(home, ".config", "openwebui", "hooks.json"));
+            Path.Join(home, ".config", "openwebui", "hooks.json"));
         return string.Equals(Path.GetFullPath(hook.Source), userFile,
             StringComparison.Ordinal);
     }

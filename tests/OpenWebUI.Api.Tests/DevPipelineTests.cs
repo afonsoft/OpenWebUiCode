@@ -53,7 +53,7 @@ public class DevPipelineUnitTests
         Run(repo, "init");
         Run(repo, "config", "user.email", "t@t.local");
         Run(repo, "config", "user.name", "t");
-        File.WriteAllText(Path.Combine(repo, "f.txt"), "x");
+        File.WriteAllText(Path.Join(repo, "f.txt"), "x");
         Run(repo, "add", ".");
         Run(repo, "commit", "-m", "init");
         return repo;
@@ -81,7 +81,7 @@ public class DevPipelineUnitTests
     [Test]
     public void Detect_Csproj_RetornaDotnetTest()
     {
-        File.WriteAllText(Path.Combine(_dir, "App.csproj"), "<Project/>");
+        File.WriteAllText(Path.Join(_dir, "App.csproj"), "<Project/>");
         Assert.That(ProjectValidation.Detect(_dir),
             Is.EqualTo("dotnet test --nologo"));
     }
@@ -89,21 +89,21 @@ public class DevPipelineUnitTests
     [Test]
     public void Detect_PackageJson_RetornaNpmTest()
     {
-        File.WriteAllText(Path.Combine(_dir, "package.json"), "{}");
+        File.WriteAllText(Path.Join(_dir, "package.json"), "{}");
         Assert.That(ProjectValidation.Detect(_dir), Is.EqualTo("npm test"));
     }
 
     [Test]
     public void Detect_Pyproject_RetornaPytest()
     {
-        File.WriteAllText(Path.Combine(_dir, "pyproject.toml"), "[project]");
+        File.WriteAllText(Path.Join(_dir, "pyproject.toml"), "[project]");
         Assert.That(ProjectValidation.Detect(_dir), Is.EqualTo("pytest -q"));
     }
 
     [Test]
     public void Detect_GoMod_RetornaGoTest()
     {
-        File.WriteAllText(Path.Combine(_dir, "go.mod"), "module x");
+        File.WriteAllText(Path.Join(_dir, "go.mod"), "module x");
         Assert.That(ProjectValidation.Detect(_dir),
             Is.EqualTo("go test ./..."));
     }
@@ -111,7 +111,7 @@ public class DevPipelineUnitTests
     [Test]
     public void Detect_CargoToml_RetornaCargoTest()
     {
-        File.WriteAllText(Path.Combine(_dir, "Cargo.toml"), "[package]");
+        File.WriteAllText(Path.Join(_dir, "Cargo.toml"), "[package]");
         Assert.That(ProjectValidation.Detect(_dir), Is.EqualTo("cargo test"));
     }
 
@@ -122,7 +122,7 @@ public class DevPipelineUnitTests
         {
             Assert.That(ProjectValidation.Detect(_dir), Is.Null);
             Assert.That(ProjectValidation.Detect(
-                Path.Combine(_dir, "nao-existe")), Is.Null);
+                Path.Join(_dir, "nao-existe")), Is.Null);
         }
     }
 
@@ -147,7 +147,7 @@ public class DevPipelineUnitTests
     public async Task RunAsync_EmRepo_ExpoePorcelain()
     {
         var repo = NewGitRepo();
-        File.WriteAllText(Path.Combine(repo, "novo.txt"), "y");
+        File.WriteAllText(Path.Join(repo, "novo.txt"), "y");
         var result = await ProjectValidation.RunAsync(
             repo, "echo ok", TimeSpan.FromSeconds(30), CancellationToken.None);
         using (Assert.EnterMultipleScope())

@@ -18,7 +18,7 @@ public class WritePlanTests
     [SetUp]
     public void SetUp()
     {
-        _dir = Path.Combine(Path.GetTempPath(), $"plans-{Guid.NewGuid():N}");
+        _dir = Path.Join(Path.GetTempPath(), $"plans-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_dir);
         WritePlanTests_SessionReset();
     }
@@ -84,7 +84,7 @@ public class WritePlanTests
             Assert.That(result.Refused, Is.False);
             Assert.That(result.Text, Does.Contain("plans/"));
         }
-        var files = Directory.GetFiles(Path.Combine(_dir, "plans"), "*.md");
+        var files = Directory.GetFiles(Path.Join(_dir, "plans"), "*.md");
         using (Assert.EnterMultipleScope())
         {
             Assert.That(files, Has.Length.EqualTo(1));
@@ -102,7 +102,7 @@ public class WritePlanTests
         var result = await tool.ExecuteAsync(
             Args("""{"content":"# Renamed\ny"}"""), ctx, default);
 
-        var files = Directory.GetFiles(Path.Combine(_dir, "plans"), "*.md");
+        var files = Directory.GetFiles(Path.Join(_dir, "plans"), "*.md");
         using (Assert.EnterMultipleScope())
         {
             Assert.That(files, Has.Length.EqualTo(1),
@@ -122,7 +122,7 @@ public class WritePlanTests
         await tool.ExecuteAsync(Args("""{"content":"# Same Title\n2"}"""),
             Ctx(_dir, "rb"), default);
 
-        var files = Directory.GetFiles(Path.Combine(_dir, "plans"), "*.md")
+        var files = Directory.GetFiles(Path.Join(_dir, "plans"), "*.md")
             .Select(Path.GetFileName).OrderBy(n => n).ToList();
         Assert.That(files, Has.Count.EqualTo(2));
         Assert.That(files.Any(f => f!.Contains("-2.md")), Is.True);
@@ -146,7 +146,7 @@ public class WritePlanTests
     [Test]
     public async Task WritePlan_SemWorkspace_FallbackHome()
     {
-        var fake = Path.Combine(_dir, "home");
+        var fake = Path.Join(_dir, "home");
         var prev = PlanFileService.HomeResolver;
         PlanFileService.HomeResolver = () => fake;
         try
@@ -158,7 +158,7 @@ public class WritePlanTests
             {
                 Assert.That(result.Refused, Is.False);
                 Assert.That(Directory.Exists(
-                    Path.Combine(fake, ".openwebui", "plans")), Is.True);
+                    Path.Join(fake, ".openwebui", "plans")), Is.True);
             }
         }
         finally
@@ -170,13 +170,13 @@ public class WritePlanTests
     [Test]
     public void List_RetornaOrdenadoPorModificacao()
     {
-        var dir = Path.Combine(_dir, "plans");
+        var dir = Path.Join(_dir, "plans");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "2026-01-01-old.md"), "# Old");
-        var newer = Path.Combine(dir, "2026-01-02-new.md");
+        File.WriteAllText(Path.Join(dir, "2026-01-01-old.md"), "# Old");
+        var newer = Path.Join(dir, "2026-01-02-new.md");
         File.WriteAllText(newer, "# New Title\nbody");
         File.SetLastWriteTimeUtc(
-            Path.Combine(dir, "2026-01-01-old.md"),
+            Path.Join(dir, "2026-01-01-old.md"),
             DateTime.UtcNow.AddDays(-1));
 
         var list = PlanFileService.List(_dir);

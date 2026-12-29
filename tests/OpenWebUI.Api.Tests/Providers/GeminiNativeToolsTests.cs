@@ -71,7 +71,7 @@ public class GeminiNativeToolsTests
     }
 
     private static string Fixture(string name) =>
-        File.ReadAllText(Path.Combine(
+        File.ReadAllText(Path.Join(
             TestContext.CurrentContext.TestDirectory,
             "Fixtures", "Providers", name));
 

@@ -20,7 +20,7 @@ public class McpElicitationTests
     [SetUp]
     public void SetUp()
     {
-        _dbPath = Path.Combine(Path.GetTempPath(), "mcp-elicit-" + Guid.NewGuid().ToString("N") + ".db");
+        _dbPath = Path.Join(Path.GetTempPath(), "mcp-elicit-" + Guid.NewGuid().ToString("N") + ".db");
         using var db = CreateContext();
         db.Database.EnsureCreated();
     }

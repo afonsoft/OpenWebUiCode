@@ -2381,8 +2381,8 @@ public class AgentLoopAutoChainTests
         await SetAgentLoopAsync(maxRounds: 2, autoChain: false, maxAutoChain: 0);
         var chat = await CriarChatBuildSemRepoAsync();
         var workdir = await WorkdirDoChatAsync(chat.Id);
-        var hookDir = Path.Combine(workdir, ".openwebui");
-        var hookFile = Path.Combine(hookDir, "hooks.json");
+        var hookDir = Path.Join(workdir, ".openwebui");
+        var hookFile = Path.Join(hookDir, "hooks.json");
         Directory.CreateDirectory(hookDir);
         await File.WriteAllTextAsync(hookFile,
             "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"todo_write\",\"hooks\":[{\"type\":\"command\",\"command\":\"printf hook-block >&2; exit 2\",\"timeout\":5}]}]}}");

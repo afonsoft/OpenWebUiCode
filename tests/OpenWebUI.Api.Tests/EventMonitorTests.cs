@@ -22,7 +22,7 @@ public sealed class EventMonitorTests
     public void SetUp()
     {
         EventMonitorRegistry.ClearAll();
-        _workspace = Path.Combine(Path.GetTempPath(), "evmon-" + Guid.NewGuid().ToString("N")[..8]);
+        _workspace = Path.Join(Path.GetTempPath(), "evmon-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_workspace);
         _tool = new EventMonitorBuiltinTool();
     }

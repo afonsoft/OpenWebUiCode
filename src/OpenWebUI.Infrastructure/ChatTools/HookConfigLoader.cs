@@ -35,21 +35,21 @@ public static class HookConfigLoader
         if (!string.IsNullOrWhiteSpace(workdir))
         {
             LoadWorkspaceFile(hooks,
-                Path.Combine(workdir, ".openwebui", "hooks.json"), workdir, log);
+                Path.Join(workdir, ".openwebui", "hooks.json"), workdir, log);
             LoadWorkspaceFile(hooks,
-                Path.Combine(workdir, ".devin", "hooks.v1.json"), workdir, log);
+                Path.Join(workdir, ".devin", "hooks.v1.json"), workdir, log);
             LoadWorkspaceKey(hooks,
-                Path.Combine(workdir, ".devin", "config.json"), "hooks", workdir, log);
-            var claude = Path.Combine(workdir, ".claude");
+                Path.Join(workdir, ".devin", "config.json"), "hooks", workdir, log);
+            var claude = Path.Join(workdir, ".claude");
             LoadWorkspaceKey(hooks,
-                Path.Combine(claude, "settings.json"), "hooks", workdir, log);
+                Path.Join(claude, "settings.json"), "hooks", workdir, log);
             LoadWorkspaceKey(hooks,
-                Path.Combine(claude, "settings.local.json"), "hooks", workdir, log);
+                Path.Join(claude, "settings.local.json"), "hooks", workdir, log);
         }
         home ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrEmpty(home))
         {
-            LoadFile(hooks, Path.Combine(home, ".config", "openwebui", "hooks.json"), log);
+            LoadFile(hooks, Path.Join(home, ".config", "openwebui", "hooks.json"), log);
         }
         return hooks;
     }

@@ -67,10 +67,10 @@ public class SandboxedExecTests
     [Test]
     public void BwrapBuilder_ArgsConfinamFilesystemERede()
     {
-        var ws = Path.Combine(Path.GetTempPath(), $"ws-{Guid.NewGuid():N}");
-        var secretDir = Path.Combine(ws, ".ssh");
+        var ws = Path.Join(Path.GetTempPath(), $"ws-{Guid.NewGuid():N}");
+        var secretDir = Path.Join(ws, ".ssh");
         Directory.CreateDirectory(secretDir);
-        File.WriteAllText(Path.Combine(ws, ".env"), "X=1");
+        File.WriteAllText(Path.Join(ws, ".env"), "X=1");
         try
         {
             var psi = BwrapBuilder.Build(
@@ -84,7 +84,7 @@ public class SandboxedExecTests
                 Assert.That(joined, Does.Contain($"--bind {ws} {ws}"));
                 // .env (arquivo) → /dev/null por cima
                 Assert.That(joined, Does.Contain(
-                    $"--ro-bind /dev/null {Path.Combine(ws, ".env")}"));
+                    $"--ro-bind /dev/null {Path.Join(ws, ".env")}"));
                 // .ssh (dir) → tmpfs
                 Assert.That(joined, Does.Contain(
                     $"--tmpfs {secretDir}"));

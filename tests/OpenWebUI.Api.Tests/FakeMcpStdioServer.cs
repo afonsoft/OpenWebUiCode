@@ -15,10 +15,10 @@ internal static class FakeMcpStdioServer
     /// <summary>Materializa o script e devolve (scriptPath, capturePath).</summary>
     public static (string ScriptPath, string CapturePath) Materialize()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "fake-mcp-stdio-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Join(Path.GetTempPath(), "fake-mcp-stdio-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
-        var script = Path.Combine(dir, "fake.py");
-        var capture = Path.Combine(dir, "capture.jsonl");
+        var script = Path.Join(dir, "fake.py");
+        var capture = Path.Join(dir, "capture.jsonl");
         File.WriteAllText(script, Script);
         return (script, capture);
     }

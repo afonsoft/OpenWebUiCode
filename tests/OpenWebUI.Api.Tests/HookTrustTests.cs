@@ -24,8 +24,8 @@ public class HookTrustTests
     [SetUp]
     public void SetUp()
     {
-        _dir = Path.Combine(Path.GetTempPath(), $"hook-trust-{Guid.NewGuid():N}");
-        _home = Path.Combine(Path.GetTempPath(), $"hook-trust-home-{Guid.NewGuid():N}");
+        _dir = Path.Join(Path.GetTempPath(), $"hook-trust-{Guid.NewGuid():N}");
+        _home = Path.Join(Path.GetTempPath(), $"hook-trust-home-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_dir);
         Directory.CreateDirectory(_home);
         var opts = new DbContextOptionsBuilder<AppDbContext>()
@@ -143,7 +143,7 @@ public class HookTrustTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
-            Assert.That(File.Exists(Path.Combine(_dir, "untrusted-ran")), Is.False);
+            Assert.That(File.Exists(Path.Join(_dir, "untrusted-ran")), Is.False);
         }
     }
 
@@ -161,15 +161,15 @@ public class HookTrustTests
         await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.That(File.Exists(Path.Combine(_dir, "trusted-ran")), Is.True);
+        Assert.That(File.Exists(Path.Join(_dir, "trusted-ran")), Is.True);
     }
 
     [Test]
     public async Task Lifecycle_HookDoUsuario_ExecutaSemGrant()
     {
-        var userDir = Path.Combine(_home, ".config", "openwebui");
+        var userDir = Path.Join(_home, ".config", "openwebui");
         Directory.CreateDirectory(userDir);
-        await File.WriteAllTextAsync(Path.Combine(userDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(userDir, "hooks.json"), """
             {"hooks": {"PreToolUse": [{"hooks": [{"type": "command",
               "command": "touch \"$OPENWEBUI_PROJECT_DIR/user-ran\""}]}]}}
             """);
@@ -179,7 +179,7 @@ public class HookTrustTests
         await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.That(File.Exists(Path.Combine(_dir, "user-ran")), Is.True);
+        Assert.That(File.Exists(Path.Join(_dir, "user-ran")), Is.True);
     }
 
     [Test]
@@ -192,7 +192,7 @@ public class HookTrustTests
         var trust = new HookTrustService(config, repos);
 
         var scope = await trust.ScopeAsync(
-            "u", "c", Path.Combine(_dir, "worktree-isolado"), CancellationToken.None);
+            "u", "c", Path.Join(_dir, "worktree-isolado"), CancellationToken.None);
 
         Assert.That(scope, Is.EqualTo("repo:owner/repo"));
     }
@@ -208,19 +208,19 @@ public class HookTrustTests
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
 
         await WriteRepoHook("touch \"$OPENWEBUI_PROJECT_DIR/changed-ran\"");
-        File.SetLastWriteTimeUtc(Path.Combine(_dir, ".openwebui", "hooks.json"),
+        File.SetLastWriteTimeUtc(Path.Join(_dir, ".openwebui", "hooks.json"),
             DateTime.UtcNow.AddSeconds(2));
         await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.That(File.Exists(Path.Combine(_dir, "changed-ran")), Is.False);
+        Assert.That(File.Exists(Path.Join(_dir, "changed-ran")), Is.False);
     }
 
     [Test]
     public async Task Lifecycle_ConteudoAlteradoComMesmoMtime_NaoExecutaVersaoAntiga()
     {
         await WriteRepoHook("touch \"$OPENWEBUI_PROJECT_DIR/first-ran\"");
-        var hookFile = Path.Combine(_dir, ".openwebui", "hooks.json");
+        var hookFile = Path.Join(_dir, ".openwebui", "hooks.json");
         var svc = NewLifecycleService();
         var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
         var scope = await _trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
@@ -228,19 +228,19 @@ public class HookTrustTests
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
         await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
-        Assert.That(File.Exists(Path.Combine(_dir, "first-ran")), Is.True);
+        Assert.That(File.Exists(Path.Join(_dir, "first-ran")), Is.True);
 
         var originalMtime = File.GetLastWriteTimeUtc(hookFile);
         await WriteRepoHook("touch \"$OPENWEBUI_PROJECT_DIR/changed-ran\"");
         File.SetLastWriteTimeUtc(hookFile, originalMtime);
-        File.Delete(Path.Combine(_dir, "first-ran"));
+        File.Delete(Path.Join(_dir, "first-ran"));
         await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(File.Exists(Path.Combine(_dir, "first-ran")), Is.False);
-            Assert.That(File.Exists(Path.Combine(_dir, "changed-ran")), Is.False);
+            Assert.That(File.Exists(Path.Join(_dir, "first-ran")), Is.False);
+            Assert.That(File.Exists(Path.Join(_dir, "changed-ran")), Is.False);
         }
     }
 
@@ -278,15 +278,15 @@ public class HookTrustTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
-            Assert.That(File.Exists(Path.Combine(_dir, "failclosed-ran")), Is.False);
+            Assert.That(File.Exists(Path.Join(_dir, "failclosed-ran")), Is.False);
         }
     }
 
     private async Task WriteRepoHook(string command)
     {
-        var dir = Path.Combine(_dir, ".openwebui");
+        var dir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(dir);
-        await File.WriteAllTextAsync(Path.Combine(dir, "hooks.json"),
+        await File.WriteAllTextAsync(Path.Join(dir, "hooks.json"),
             "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell_.*\",\"hooks\":[{\"type\":\"command\",\"command\":"
             + JsonSerializer.Serialize(command)
             + ",\"timeout\":30}]}]}}");

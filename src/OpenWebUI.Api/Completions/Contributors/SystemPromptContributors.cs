@@ -249,8 +249,8 @@ public sealed class SddWorkflowContributor(IConfiguration cfg)
     /// <summary>Superfície SDD: <c>.specs/</c> com ao menos uma
     /// <c>SPEC-*.md</c>, ou <c>docs/specs/</c> com arquivos arquivados.</summary>
     private static bool HasSpecSurface(string workdir) =>
-        ContainsSpecFile(Path.Combine(workdir, ".specs"))
-            || ContainsSpecFile(Path.Combine(workdir, "docs", "specs"));
+        ContainsSpecFile(Path.Join(workdir, ".specs"))
+            || ContainsSpecFile(Path.Join(workdir, "docs", "specs"));
 
     /// <summary>
     /// Verifica se spec arquivo está presente.

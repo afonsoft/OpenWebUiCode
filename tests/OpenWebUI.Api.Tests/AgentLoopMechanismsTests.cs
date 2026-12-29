@@ -111,12 +111,12 @@ public class AgentLoopMechanismsTests
     [Test]
     public async Task InstantContext_RgEReadfileGeramXmlRestrito()
     {
-        var ws = Path.Combine(Path.GetTempPath(), $"ic-{Guid.NewGuid():N}");
+        var ws = Path.Join(Path.GetTempPath(), $"ic-{Guid.NewGuid():N}");
         Directory.CreateDirectory(ws);
         try
         {
             await File.WriteAllTextAsync(
-                Path.Combine(ws, "a.txt"), "one\ntwo needle\nthree\n");
+                Path.Join(ws, "a.txt"), "one\ntwo needle\nthree\n");
             var tool = new InstantContextBuiltinTool();
             var args = System.Text.Json.JsonDocument.Parse(
                 """{"commands":["rg needle","readfile a.txt 1 1","rm -rf /"]}""")
@@ -137,7 +137,7 @@ public class AgentLoopMechanismsTests
     [Test]
     public async Task InstantContext_RejeitaPathForaDoWorkspace()
     {
-        var ws = Path.Combine(Path.GetTempPath(), $"ic-{Guid.NewGuid():N}");
+        var ws = Path.Join(Path.GetTempPath(), $"ic-{Guid.NewGuid():N}");
         Directory.CreateDirectory(ws);
         try
         {

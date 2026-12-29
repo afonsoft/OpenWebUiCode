@@ -82,9 +82,9 @@ public static class HookEndpoints
             return Results.Forbid();
         }
         var workdir = await repos.ResolveWorkdirAsync(user.Id, chatId, ct);
-        var dir = Path.Combine(workdir, ".openwebui");
+        var dir = Path.Join(workdir, ".openwebui");
         Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, "hooks.json");
+        var file = Path.Join(dir, "hooks.json");
         await File.WriteAllTextAsync(file, body.GetRawText(), ct);
 
         // A escrita admin do arquivo nativo já é uma aprovação explícita:

@@ -30,7 +30,7 @@ public class SkillsAllowedToolsTests
             .UseInMemoryDatabase($"allowed-tools-{Guid.NewGuid():N}")
             .Options;
         _db = new AppDbContext(opts);
-        _dir = Path.Combine(Path.GetTempPath(), $"skills-at-{Guid.NewGuid():N}");
+        _dir = Path.Join(Path.GetTempPath(), $"skills-at-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_dir);
     }
 
@@ -174,8 +174,8 @@ public class SkillsAllowedToolsTests
     public async Task Resolve_Autoinvoke_Repo_AplicaRestricao()
     {
         File.WriteAllText(
-            Path.Combine(Directory.CreateDirectory(
-                Path.Combine(_dir, ".agents", "skills", "restricted")).FullName,
+            Path.Join(Directory.CreateDirectory(
+                Path.Join(_dir, ".agents", "skills", "restricted")).FullName,
                 "SKILL.md"),
             "---\nname: restricted\nautoinvoke: true\nallowed-tools: file_read\n---\ncorpo");
         var svc = BuildService();

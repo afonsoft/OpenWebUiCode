@@ -26,7 +26,7 @@ public class BrowserVerificationTests
     [SetUp]
     public void SetUp()
     {
-        _workspace = Path.Combine(Path.GetTempPath(), "browser-verify-tests", Guid.NewGuid().ToString("N"));
+        _workspace = Path.Join(Path.GetTempPath(), "browser-verify-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_workspace);
         var port = FreePort();
         _baseUrl = $"http://127.0.0.1:{port}";
@@ -72,9 +72,9 @@ public class BrowserVerificationTests
             Assert.That(report.Artifacts.Trace, Is.Not.Null);
             Assert.That(report.Artifacts.Video, Is.Null);
             Assert.That(report.Artifacts.Screenshots, Has.Count.EqualTo(1));
-            Assert.That(File.Exists(Path.Combine(_workspace, report.Artifacts.Report)), Is.True);
-            Assert.That(File.Exists(Path.Combine(_workspace, report.Artifacts.Markdown)), Is.True);
-            Assert.That(File.Exists(Path.Combine(_workspace, report.Artifacts.Trace!)), Is.True);
+            Assert.That(File.Exists(Path.Join(_workspace, report.Artifacts.Report)), Is.True);
+            Assert.That(File.Exists(Path.Join(_workspace, report.Artifacts.Markdown)), Is.True);
+            Assert.That(File.Exists(Path.Join(_workspace, report.Artifacts.Trace!)), Is.True);
             Assert.That(report.Artifacts.Report, Does.Contain("chat-a/run-1"));
         }
     }
@@ -90,7 +90,7 @@ public class BrowserVerificationTests
             }
             """, chatId: "chat-secret");
 
-        var json = File.ReadAllText(Path.Combine(_workspace, report.Artifacts.Report));
+        var json = File.ReadAllText(Path.Join(_workspace, report.Artifacts.Report));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Status, Is.EqualTo("failed"));
@@ -112,7 +112,7 @@ public class BrowserVerificationTests
             }
             """, chatId: "chat-net");
 
-        var json = File.ReadAllText(Path.Combine(_workspace, report.Artifacts.Report));
+        var json = File.ReadAllText(Path.Join(_workspace, report.Artifacts.Report));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Status, Is.EqualTo("failed"));
@@ -134,8 +134,8 @@ public class BrowserVerificationTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(one.Artifacts.Report, Is.Not.EqualTo(two.Artifacts.Report));
-            Assert.That(File.Exists(Path.Combine(_workspace, one.Artifacts.Report)), Is.True);
-            Assert.That(File.Exists(Path.Combine(_workspace, two.Artifacts.Report)), Is.True);
+            Assert.That(File.Exists(Path.Join(_workspace, one.Artifacts.Report)), Is.True);
+            Assert.That(File.Exists(Path.Join(_workspace, two.Artifacts.Report)), Is.True);
         }
     }
 
@@ -160,7 +160,7 @@ public class BrowserVerificationTests
             Assert.That(report.Status, Is.EqualTo("error"));
             Assert.That(report.Error, Is.Not.Null);
             Assert.That(elapsed, Is.LessThan(TimeSpan.FromSeconds(7)));
-            Assert.That(File.Exists(Path.Combine(_workspace, report.Artifacts.Report)), Is.True);
+            Assert.That(File.Exists(Path.Join(_workspace, report.Artifacts.Report)), Is.True);
         }
     }
 

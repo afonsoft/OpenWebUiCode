@@ -24,8 +24,8 @@ public class HookSandboxTests
     [SetUp]
     public void SetUp()
     {
-        _dir = Path.Combine(Path.GetTempPath(), $"hk-sbx-{Guid.NewGuid():N}");
-        _bin = Path.Combine(Path.GetTempPath(), $"hk-bin-{Guid.NewGuid():N}");
+        _dir = Path.Join(Path.GetTempPath(), $"hk-sbx-{Guid.NewGuid():N}");
+        _bin = Path.Join(Path.GetTempPath(), $"hk-bin-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_dir);
         Directory.CreateDirectory(_bin);
         _originalPath = Environment.GetEnvironmentVariable("PATH");
@@ -58,9 +58,9 @@ public class HookSandboxTests
         {
             Assert.Ignore("fake bwrap depende de shell script — só Linux.");
         }
-        var log = Path.Combine(_dir, "bwrap-args.log");
-        var envLog = Path.Combine(_dir, "bwrap-env.log");
-        var bwrap = Path.Combine(_bin, "bwrap");
+        var log = Path.Join(_dir, "bwrap-args.log");
+        var envLog = Path.Join(_dir, "bwrap-env.log");
+        var bwrap = Path.Join(_bin, "bwrap");
         await File.WriteAllTextAsync(bwrap, $"""
             #!/bin/sh
             /usr/bin/env > '{envLog}' 2>/dev/null || true
@@ -118,7 +118,7 @@ public class HookSandboxTests
                 Assert.That(args, Does.Not.Contain(sentinel));
             }
             var launcherEnv = await File.ReadAllTextAsync(
-                Path.Combine(_dir, "bwrap-env.log"));
+                Path.Join(_dir, "bwrap-env.log"));
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(launcherEnv, Does.Not.Contain(name));
@@ -136,10 +136,10 @@ public class HookSandboxTests
     {
         // Covers RF-001/AC-01: lifecycle carrega o SandboxScope da run.
         var log = await InstallFakeBwrapAsync();
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(_dir, ".env"), "sentinel-ficticio");
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(_dir, ".env"), "sentinel-ficticio");
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
             """);
@@ -153,7 +153,7 @@ public class HookSandboxTests
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts: null!, events: null, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
@@ -170,7 +170,7 @@ public class HookSandboxTests
         }
         var args = await File.ReadAllTextAsync(log);
         Assert.That(args, Does.Contain(
-            "--ro-bind\n/dev/null\n" + Path.Combine(_dir, ".env")),
+            "--ro-bind\n/dev/null\n" + Path.Join(_dir, ".env")),
             "deny-read default do .env deve entrar no bwrap do hook");
     }
 
@@ -179,9 +179,9 @@ public class HookSandboxTests
     {
         // Covers RF-005: hook.decision distingue execução confinada.
         await InstallFakeBwrapAsync();
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
             """);
@@ -196,7 +196,7 @@ public class HookSandboxTests
         var writer = new RunEventWriter(db, NullLogger<RunEventWriter>.Instance);
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts: null!, events: writer, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
@@ -219,9 +219,9 @@ public class HookSandboxTests
     {
         // Covers RF-001/RF-005/AC-03: comportamento direto preservado quando off.
         var log = await InstallFakeBwrapAsync();
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
             """);
@@ -235,7 +235,7 @@ public class HookSandboxTests
         var writer = new RunEventWriter(db, NullLogger<RunEventWriter>.Instance);
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts: null!, events: writer, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
@@ -261,9 +261,9 @@ public class HookSandboxTests
     {
         // Covers RF-003/AC-04: escape hatch administrativo explícito.
         var log = await InstallFakeBwrapAsync();
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
             """);
@@ -280,7 +280,7 @@ public class HookSandboxTests
         var writer = new RunEventWriter(db, NullLogger<RunEventWriter>.Instance);
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts: null!, events: writer, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
@@ -306,10 +306,10 @@ public class HookSandboxTests
     {
         // Covers RF-001/edge: config da conta do servidor é confiável, mas também confinada.
         var log = await InstallFakeBwrapAsync();
-        var home = Path.Combine(_dir, "home");
-        var configDir = Path.Combine(home, ".config", "openwebui");
+        var home = Path.Join(_dir, "home");
+        var configDir = Path.Join(home, ".config", "openwebui");
         Directory.CreateDirectory(configDir);
-        await File.WriteAllTextAsync(Path.Combine(configDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(configDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
             """);
@@ -343,9 +343,9 @@ public class HookSandboxTests
         // Covers RF-001/compat: o runner historicamente trata qualquer tipo
         // não-prompt como command; esses hooks não podem escapar do sandbox.
         var log = await InstallFakeBwrapAsync();
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"shell","command":"printf ok"}]}]}}
             """);
@@ -359,7 +359,7 @@ public class HookSandboxTests
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts: null!, events: null, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
@@ -382,9 +382,9 @@ public class HookSandboxTests
         // Covers RF-001/RF-005/AC-06: prompt hook não vira processo nem herda
         // metadado de sandbox de um command hook do mesmo evento.
         await InstallFakeBwrapAsync();
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[
               {"hooks":[{"type":"prompt","prompt":"check"}]},
               {"hooks":[{"type":"command","command":"printf ok"}]}]}}
@@ -407,7 +407,7 @@ public class HookSandboxTests
         var writer = new RunEventWriter(db, NullLogger<RunEventWriter>.Instance);
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts, events: writer, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
@@ -437,9 +437,9 @@ public class HookSandboxTests
         // Covers RF-004/RF-005/AC-05: sem bwrap o hook executa uma vez e a
         // auditoria deixa explícito que não houve confinamento.
         CommandHookRunner.BwrapResolver = () => null;
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
             """);
@@ -454,7 +454,7 @@ public class HookSandboxTests
         var writer = new RunEventWriter(db, NullLogger<RunEventWriter>.Instance);
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts: null!, events: writer, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var scope = await trust.ScopeAsync("u", "c", _dir, CancellationToken.None);
         await trust.ApproveAsync("u", scope,
             svc.Resolve(_dir).Select(HookTrustService.HashOf), CancellationToken.None);
@@ -520,9 +520,9 @@ public class HookSandboxTests
     {
         // Covers AC-07: trust continua fail-closed antes de qualquer processo.
         var log = await InstallFakeBwrapAsync();
-        var hookDir = Path.Combine(_dir, ".openwebui");
+        var hookDir = Path.Join(_dir, ".openwebui");
         Directory.CreateDirectory(hookDir);
-        await File.WriteAllTextAsync(Path.Combine(hookDir, "hooks.json"), """
+        await File.WriteAllTextAsync(Path.Join(hookDir, "hooks.json"), """
             {"hooks":{"PreToolUse":[{"hooks":[
               {"type":"command","command":"printf ok"}]}]}}
             """);
@@ -536,7 +536,7 @@ public class HookSandboxTests
             new WorkspaceRepoService(config, new TestHostEnvironment(_dir)));
         var svc = new LifecycleHookService(new CommandHookRunner(),
             prompts: null!, events: null, trust, config,
-            homeResolver: () => Path.Combine(_dir, "home"));
+            homeResolver: () => Path.Join(_dir, "home"));
         var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
 
         var outcome = await svc.RunAsync(
@@ -558,10 +558,10 @@ public class HookSandboxTests
         {
             Assert.Ignore("execução POSIX depende de Linux.");
         }
-        var bwrap = Path.Combine(_bin, "bwrap");
+        var bwrap = Path.Join(_bin, "bwrap");
         await File.WriteAllTextAsync(bwrap, "not executable");
         CommandHookRunner.BwrapResolver = () => bwrap;
-        var countFile = Path.Combine(_dir, "count");
+        var countFile = Path.Join(_dir, "count");
         var runner = new CommandHookRunner();
 
         var raw = await runner.ExecAsync(Cmd(

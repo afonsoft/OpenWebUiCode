@@ -246,14 +246,14 @@ public class TokenOptimizationTests
         {
             Assert.Ignore("o teste cria arquivos em PATH POSIX");
         }
-        var root = Path.Combine(Path.GetTempPath(), "resolver-" + Guid.NewGuid().ToString("N"));
-        var first = Path.Combine(root, "first");
-        var second = Path.Combine(root, "second");
+        var root = Path.Join(Path.GetTempPath(), "resolver-" + Guid.NewGuid().ToString("N"));
+        var first = Path.Join(root, "first");
+        var second = Path.Join(root, "second");
         Directory.CreateDirectory(first);
         Directory.CreateDirectory(second);
         const string name = "tokenopt-cache-probe";
-        var firstPath = Path.Combine(first, name);
-        var secondPath = Path.Combine(second, name);
+        var firstPath = Path.Join(first, name);
+        var secondPath = Path.Join(second, name);
         File.WriteAllText(firstPath, "");
         File.WriteAllText(secondPath, "");
         var previousPath = Environment.GetEnvironmentVariable("PATH");
@@ -282,10 +282,10 @@ public class TokenOptimizationTests
         {
             Assert.Ignore("o teste cria scripts POSIX executáveis");
         }
-        var dir = Path.Combine(Path.GetTempPath(), "tokenopt-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Join(Path.GetTempPath(), "tokenopt-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        var rtk = Path.Combine(dir, "rtk");
-        var caveman = Path.Combine(dir, "caveman");
+        var rtk = Path.Join(dir, "rtk");
+        var caveman = Path.Join(dir, "caveman");
         await File.WriteAllTextAsync(rtk, """
             #!/bin/sh
             if [ "${1:-}" = "--version" ]; then printf 'rtk 1.3.0'; exit 0; fi
@@ -336,9 +336,9 @@ public class TokenOptimizationTests
         {
             Assert.Ignore("o teste cria scripts POSIX executáveis");
         }
-        var dir = Path.Combine(Path.GetTempPath(), "tokenopt-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Join(Path.GetTempPath(), "tokenopt-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        var caveman = Path.Combine(dir, "caveman");
+        var caveman = Path.Join(dir, "caveman");
         await File.WriteAllTextAsync(caveman, """
             #!/bin/sh
             if [ "${1:-}" = "--version" ]; then printf '{"version":"5.1.0"}'; exit 0; fi

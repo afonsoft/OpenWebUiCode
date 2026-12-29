@@ -83,7 +83,7 @@ public sealed class ApplyPatchBuiltinTool(
         (string Text, object Details)? lspFeedback = lsp is null ? null : await PostEditLspDiagnostics.CollectAsync(
             lsp, context.WorkspacePath,
             results.Where(r => r.Action != "delete")
-                .Select(r => Path.GetFullPath(Path.Combine(context.WorkspacePath, r.Path))), ct);
+                .Select(r => Path.GetFullPath(Path.Join(context.WorkspacePath, r.Path))), ct);
 
         return BuildResult(results, formatWarning, lspFeedback);
     }

@@ -21,7 +21,7 @@ public class McpRootsTests
     [SetUp]
     public void SetUp()
     {
-        _dbPath = Path.Combine(Path.GetTempPath(), "mcp-roots-" + Guid.NewGuid().ToString("N") + ".db");
+        _dbPath = Path.Join(Path.GetTempPath(), "mcp-roots-" + Guid.NewGuid().ToString("N") + ".db");
         using var db = CreateContext();
         db.Database.EnsureCreated();
     }

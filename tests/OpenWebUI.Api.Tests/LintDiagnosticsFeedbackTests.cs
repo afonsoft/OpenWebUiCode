@@ -33,7 +33,7 @@ public sealed class LintDiagnosticsFeedbackTests
         var dir = Directory.CreateTempSubdirectory("lint-empty").FullName;
         try
         {
-            File.WriteAllText(Path.Combine(dir, "README.md"), "x");
+            File.WriteAllText(Path.Join(dir, "README.md"), "x");
             Assert.That(ChatPipeline.CollectBuildDiagnostics(dir), Is.Null);
         }
         finally { Directory.Delete(dir, recursive: true); }
