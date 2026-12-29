@@ -141,6 +141,7 @@ public class ArenaTests
 
     private string _arenaModelId = string.Empty;
     private string _battleId = string.Empty;
+    private static readonly string[] expected = new[] { "A", "B" };
 
     [Test]
     public async Task ArenaModel_Criado_SemBaseModel() // RF-001
@@ -187,7 +188,7 @@ public class ArenaTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(responses.Select(r => r.GetProperty("label").GetString()),
-                    Is.EquivalentTo(new[] { "A", "B" }));
+                    Is.EquivalentTo(expected));
             // conteúdo não revela o modelo (mock ecoa "resposta de <model>")
             Assert.That(responses[0].GetProperty("content").GetString(),
                 Does.StartWith("resposta de "));

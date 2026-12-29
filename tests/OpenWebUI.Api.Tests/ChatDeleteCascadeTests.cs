@@ -24,6 +24,7 @@ public class ChatDeleteCascadeTests
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
+    private static readonly string[] expected = new[] { "outro", "sem chat" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -269,7 +270,7 @@ public class ChatDeleteCascadeTests
         {
             Assert.That(restantes, Has.Count.EqualTo(2));
             Assert.That(restantes.Select(n => n.Title),
-                Is.EqualTo(new[] { "outro", "sem chat" }));
+                Is.EqualTo(expected));
             Assert.That(restantes.Any(n => n.Link == $"/c/{pai.Id}"), Is.False);
             Assert.That(restantes.Any(n => n.Link == $"/c/{filho.Id}"), Is.False);
         }

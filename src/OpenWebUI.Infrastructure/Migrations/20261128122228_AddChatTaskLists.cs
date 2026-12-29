@@ -7,9 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddChatTaskLists : Migration
     {
-       /// <summary>
-       /// Define as alterações aplicadas quando a migration é executada.
-       /// </summary>
+        private static readonly string[] columns = new[] { "ChatId", "RunId", "Seq" };
+
+        /// <summary>
+        /// Define as alterações aplicadas quando a migration é executada.
+        /// </summary>
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -33,7 +35,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ChatTaskLists_ChatId_RunId_Seq",
                 table: "ChatTaskLists",
-                columns: new[] { "ChatId", "RunId", "Seq" });
+                columns: columns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_ChatTaskLists_Workdir_CreatedAt",

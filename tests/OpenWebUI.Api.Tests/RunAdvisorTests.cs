@@ -20,6 +20,7 @@ namespace OpenWebUI.Api.Tests;
 public class RunAdvisorTests
 {
     private string _dbPath = null!;
+    private static readonly string[] value = new[] { "modelo-advisor" };
 
     [SetUp]
     public void SetUp() => _dbPath = TestInfra.NewDbPath("run-advisor");
@@ -269,7 +270,7 @@ public class RunAdvisorTests
         var user = await db.Users.FirstAsync();
         user.SettingsJson = JsonSerializer.Serialize(new
         {
-            modelRoles = new { advisor = new[] { "modelo-advisor" } },
+            modelRoles = new { advisor = value },
         });
         await db.SaveChangesAsync();
 

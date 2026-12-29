@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class KnowledgeNoteRepoSlug : Migration
     {
+        private static readonly string[] columns = new[] { "UserId", "RepoSlug" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -19,7 +21,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_KnowledgeNotes_UserId_RepoSlug",
                 table: "KnowledgeNotes",
-                columns: new[] { "UserId", "RepoSlug" });
+                columns: columns);
         }
 
         /// <inheritdoc />

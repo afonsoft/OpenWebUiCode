@@ -26,6 +26,7 @@ public class FusionModeTests
     private string _root = null!;
     private string _dbPath = null!;
     private ServiceProvider _provider = null!;
+    private static readonly string[] expected = new[] { "auto/claude-opus", "auto/claude-sonnet" };
 
     [SetUp]
     public void SetUp()
@@ -119,7 +120,7 @@ public class FusionModeTests
                     "fusion:auto/claude-opus,auto/claude-sonnet>auto/glm,auto/kimi",
                     out var leaders, out var sidekicks), Is.True);
             Assert.That(leaders, Is.EqualTo(
-                new[] { "auto/claude-opus", "auto/claude-sonnet" }));
+                expected));
             Assert.That(sidekicks, Is.EqualTo(
                 new[] { "auto/glm", "auto/kimi" }));
         }

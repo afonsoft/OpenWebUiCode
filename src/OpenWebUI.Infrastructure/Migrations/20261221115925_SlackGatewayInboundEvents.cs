@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class SlackGatewayInboundEvents : Migration
     {
+        private static readonly string[] columns = new[] { "ChannelId", "EventId" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -28,7 +30,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_GatewayInboundEvents_ChannelId_EventId",
                 table: "GatewayInboundEvents",
-                columns: new[] { "ChannelId", "EventId" },
+                columns: columns,
                 unique: true);
         }
 

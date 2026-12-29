@@ -15,6 +15,7 @@ public class ConfigV2Tests
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _admin = null!;
+    private static readonly string[] expected = new[] { "llama3", "gpt-4o" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -111,7 +112,7 @@ public class ConfigV2Tests
         var get = await _client.GetFromJsonAsync<ModelsConfig>("/api/v1/configs/models");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(get!.DefaultModels, Is.EqualTo(new[] { "llama3", "gpt-4o" }));
+            Assert.That(get!.DefaultModels, Is.EqualTo(expected));
             Assert.That(get.PromptSuggestions[0].Title, Is.EqualTo("Resumir"));
         }
 

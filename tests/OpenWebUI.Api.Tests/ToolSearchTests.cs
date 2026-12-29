@@ -72,6 +72,8 @@ public class ToolSearchTests
         Assert.That(index.SplitDeferred(tools), Is.Empty);
     }
 
+    private static readonly string[] expected = new[] { "file_read", "file_grep" };
+
     [Test]
     public void Split_CsvDefereNomeados_NuncaLoaderOuModo()
     {
@@ -87,7 +89,7 @@ public class ToolSearchTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(deferred.Select(t => t.Name),
-                Is.EquivalentTo(new[] { "file_read", "file_grep" }));
+                Is.EquivalentTo(expected));
             Assert.That(deferred.Any(t => t.Name == "tool_search"
                 || t.Name == "plan_exit" || t.Name == "run_result"),
                 Is.False, "loader/modo/result nunca deferidos");

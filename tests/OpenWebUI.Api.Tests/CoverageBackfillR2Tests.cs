@@ -125,6 +125,8 @@ public class McpClientServiceBackfillTests
         }
     }
 
+    private static readonly string[] expected = new[] { "a", "b" };
+
     [Test]
     public void ParseStringList_ToleranteAMalformado()
     {
@@ -134,7 +136,7 @@ public class McpClientServiceBackfillTests
             Assert.That(McpClientService.ParseStringList("  "), Is.Empty);
             Assert.That(McpClientService.ParseStringList("{não json"), Is.Empty);
             Assert.That(McpClientService.ParseStringList("[\"a\",\"b\"]"),
-                Is.EqualTo(new[] { "a", "b" }));
+                Is.EqualTo(expected));
         }
     }
 

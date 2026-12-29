@@ -26,6 +26,7 @@ public class ModelVisibilityGateTests
     private HttpListener _adminMock = null!;
     private HttpListener _userMock = null!;
     private CancellationTokenSource _mockCts = null!;
+    private static readonly string[] expected = new[] { "adm-a", "adm-b" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -172,7 +173,7 @@ public class ModelVisibilityGateTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog!.Data.Select(m => m.Id),
-                Is.SupersetOf(new[] { "adm-a", "adm-b" }));
+                Is.SupersetOf(expected));
             Assert.That(catalog.Data.All(m => m.Enabled), Is.True);
             Assert.That(catalog.Data.All(m => m.Source == "global"), Is.True);
         }

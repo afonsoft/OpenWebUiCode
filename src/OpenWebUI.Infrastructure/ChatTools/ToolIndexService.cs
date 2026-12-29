@@ -25,6 +25,7 @@ public sealed class ToolIndexService(IConfiguration cfg)
     private static readonly HashSet<string> NeverDefer =
         new(StringComparer.OrdinalIgnoreCase)
             { "tool_search", "plan_exit", "run_result", "approval" };
+    private static readonly char[] separator = new[] { '_', '-', ' ' };
 
     /// <summary>
     /// Separa as tools deferidas da run (RF-001/RF-005): builtins listadas
@@ -207,7 +208,7 @@ public sealed class ToolIndexService(IConfiguration cfg)
                 ? name[BuiltinToolRegistry.SpecPrefix.Length..]
                 : name;
         return string.Join(' ', bare.Split(
-            new[] { '_', '-', ' ' },
+            separator,
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(p => p.Length > 2));
     }

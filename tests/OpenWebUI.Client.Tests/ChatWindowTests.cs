@@ -41,6 +41,8 @@ public class ChatWindowTests
         }
     }
 
+    private static readonly string[] expectedToolGroupTail = new[] { "m3", "m4", "m5", "m6", "m7", "m8" };
+
     [Test]
     public void TrimToTail_NaoAbreNoMeioDeGrupoTool()
     {
@@ -53,7 +55,7 @@ public class ChatWindowTests
         // tail=5 abriria em m4 (meio do grupo tool) — estende até m3.
         ChatWindow.TrimToTail(msgs, 5);
         Assert.That(msgs.Select(m => m.Id),
-            Is.EqualTo(new[] { "m3", "m4", "m5", "m6", "m7", "m8" }));
+            Is.EqualTo(expectedToolGroupTail));
     }
 
     [Test]
@@ -62,6 +64,8 @@ public class ChatWindowTests
         var msgs = new List<ChatMessageModel> { Msg("a", "user", "12345") };
         Assert.That(ChatWindow.TrimToCharCap(msgs, 100), Is.Zero);
     }
+
+    private static readonly string[] expectedTrimmedIds = new[] { "b", "c" };
 
     [Test]
     public void TrimToCharCap_CortaTopoAteCaber()
@@ -76,7 +80,7 @@ public class ChatWindowTests
         {
             // cap=100: 'c'(30) + 'b'(60) = 90 cabe; 'a' estoura.
             Assert.That(ChatWindow.TrimToCharCap(msgs, 100), Is.EqualTo(1));
-            Assert.That(msgs.Select(m => m.Id), Is.EqualTo(new[] { "b", "c" }));
+            Assert.That(msgs.Select(m => m.Id), Is.EqualTo(expectedTrimmedIds));
         }
     }
 

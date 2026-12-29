@@ -30,6 +30,7 @@ public sealed class DevPipelineE2ETests
     private ScriptedLlmMock _mock = null!;
     private string _dbPath = null!;
     private string _userId = null!;
+    private static readonly string[] expected = new[] { "a.cs" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -200,7 +201,7 @@ public sealed class DevPipelineE2ETests
             Assert.That(final.PhaseResults.ContainsKey("s2"), Is.True);
             Assert.That(final.PhaseResults["s1"].Verdict, Is.EqualTo("pass"));
             Assert.That(final.PhaseResults["s1"].Files,
-                Is.EqualTo(new[] { "a.cs" }));
+                Is.EqualTo(expected));
             Assert.That(final.Runs, Has.Count.EqualTo(2));
         }
         // {results:s1} interpola o Verdict da fase — prova real de que a

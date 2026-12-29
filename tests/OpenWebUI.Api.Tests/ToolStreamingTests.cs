@@ -29,6 +29,7 @@ public class ToolStreamingTests
     private string _adminToken = null!;
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
+    private static readonly int[] expected = new[] { 1, 2 };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -812,7 +813,7 @@ public class ToolStreamingTests
             Assert.That(generating, Has.Count.GreaterThanOrEqualTo(2));
             Assert.That(
                 generating.Select(e => e.GetProperty("step").GetInt32()),
-                Is.EquivalentTo(new[] { 1, 2 }));
+                Is.EquivalentTo(expected));
             Assert.That(generating.All(
                 e => e.GetProperty("maxSteps").GetInt32() == 99999), Is.True);
         }

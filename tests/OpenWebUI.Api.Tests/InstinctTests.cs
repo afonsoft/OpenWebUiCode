@@ -23,6 +23,7 @@ public class InstinctTests
 {
     private string _root = null!;
     private string _dbPath = null!;
+    private static readonly string[] expected = new[] { "t1", "t5" };
 
     [SetUp]
     public void SetUp()
@@ -248,7 +249,7 @@ public class InstinctTests
         var svc = NewService(db);
         var hits = await svc.InjectionCandidatesAsync("u1", "o/b", default);
         Assert.That(hits.Select(i => i.Trigger),
-            Is.EquivalentTo(new[] { "t1", "t5" }));
+            Is.EquivalentTo(expected));
     }
 
     [Test]

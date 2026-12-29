@@ -25,6 +25,7 @@ namespace OpenWebUI.Api.Tests;
 public class ConfigLayersTests
 {
     private string _dbPath = null!;
+    private static readonly string[] expected = new[] { "global-a", "do-a" };
 
     [SetUp]
     public void SetUp() => _dbPath = TestInfra.NewDbPath("config-layers");
@@ -103,7 +104,7 @@ public class ConfigLayersTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(a.Select(e => e.Server.Name),
-                Is.EquivalentTo(new[] { "global-a", "do-a" }));
+                Is.EquivalentTo(expected));
             Assert.That(b.Select(e => e.Server.Name),
                 Is.EquivalentTo(new[] { "global-a", "do-b" }));
             Assert.That(a.Single(e => e.Server.Name == "global-a").Source,

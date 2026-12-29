@@ -256,6 +256,8 @@ public sealed class LspClient : IAsyncDisposable
 
     private bool IsDisposed => _disposed != 0;
 
+    private static readonly string[] @params = new[] { "markdown", "plaintext" };
+
     /// <summary>
     /// Marca crashed.
     /// </summary>
@@ -376,7 +378,7 @@ public sealed class LspClient : IAsyncDisposable
                         rename = new { },
                         codeAction = new { },
                         references = new { },
-                        hover = new { contentFormat = new[] { "markdown", "plaintext" } },
+                        hover = new { contentFormat = @params},
                         documentSymbol = new
                         {
                             hierarchicalDocumentSymbolSupport = true,

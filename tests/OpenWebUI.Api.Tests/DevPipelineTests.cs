@@ -25,6 +25,7 @@ namespace OpenWebUI.Api.Tests;
 public class DevPipelineUnitTests
 {
     private string _dir = null!;
+    private static readonly string[] expected = new[] { "plan", "implement", "test" };
 
     [SetUp]
     public void SetUp()
@@ -358,7 +359,7 @@ public class DevPipelineUnitTests
     {
         var phases = DevPipelineService.LlmPhases(NewState(enablePlan: true))
             .Select(p => p.Phase).ToList();
-        Assert.That(phases, Is.EqualTo(new[] { "plan", "implement", "test" }));
+        Assert.That(phases, Is.EqualTo(expected));
     }
 
     [Test]
