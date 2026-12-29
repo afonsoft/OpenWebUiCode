@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Net;
 using NUnit.Framework;
 using NUnit.Framework.Interfaces;
 using OpenWebUI.Infrastructure.Services;
@@ -24,6 +25,29 @@ internal static class TestInfra
     /// <summary>Caminho novo para um SQLite temporário de teste.</summary>
     public static string NewDbPath(string prefix) =>
         Path.Join(Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}.db");
+
+    /// <summary>Inicia um listener HTTP numa porta localhost aleatória disponível.</summary>
+    public static HttpListener StartHttpListener(out int port)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var candidate = Random.Shared.Next(40000, 60000);
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"http://localhost:{candidate}/");
+            try
+            {
+                listener.Start();
+                port = candidate;
+                return listener;
+            }
+            catch (HttpListenerException)
+            {
+                listener.Close();
+            }
+        }
+
+        throw new InvalidOperationException("Nenhuma porta livre para o mock.");
+    }
 
     /// <summary>
     /// Remove o arquivo de banco junto com os sidecars do modo WAL
