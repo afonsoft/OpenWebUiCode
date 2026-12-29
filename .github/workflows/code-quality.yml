@@ -189,9 +189,9 @@ jobs:
           dotnet sonarscanner begin \
             /k:"afonsoft_open-webui" \
             /o:"afonsoft" \
+            /v:"$PROJECT_VERSION" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
-            /d:sonar.projectVersion="$PROJECT_VERSION" \
             /d:sonar.cpd.exclusions="**/Migrations/**" \
             /d:sonar.cs.cobertura.reportsPaths="TestResults/**/coverage.cobertura.xml" \
             /d:sonar.exclusions="docs/**,skills/**,.agents/**,.claude/**,.devin/**,.ci/**"
