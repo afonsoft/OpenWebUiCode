@@ -1262,7 +1262,7 @@ public class RunRecoveryTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.PendingToolCalls!.Select(c => c.Id),
-                Is.EqualTo((string[])["q1"]));
+                Is.EqualTo(["q1"]));
             Assert.That(plan.RecoveredTools, Is.Zero);
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "q1"), Is.False);
         }
@@ -1585,7 +1585,7 @@ public class RunRecoveryTests
             Assert.That(plan.Round, Is.EqualTo(1));
             Assert.That(plan.RecoveredTools, Is.EqualTo(1));
             Assert.That(plan.PendingToolCalls!.Select(c => c.Id),
-                Is.EqualTo((string[])["c3"]));
+                Is.EqualTo(["c3"]));
             Assert.That(plan.Messages.Count(m =>
                 m is { ToolCallId: "c1", Content: "ok" }), Is.EqualTo(1));
             Assert.That(plan.Messages.Count(m => m.ToolCallId == "c2"

@@ -40,26 +40,26 @@ public sealed class ChatBangTests
     [
         new
         {
-            id = (string?)"s1", name = "write-specs", description = (string?)"escreve spec",
+            id = "s1", name = "write-specs", description = "escreve spec",
             source = "global", enabled = true, enabledForMe = true,
             disabledByAdmin = false, editable = false,
-            content = (string?)"CORPO-WRITE-SPECS",
+            content = "CORPO-WRITE-SPECS",
         },
         new
         {
-            id = (string?)"s2", name = "denied-skill", description = (string?)null,
+            id = "s2", name = "denied-skill", description = (string?)null,
             source = "global", enabled = false, enabledForMe = false,
-            disabledByAdmin = true, editable = false, content = (string?)"x",
+            disabledByAdmin = true, editable = false, content = "x",
         },
         new
         {
-            id = (string?)"s3", name = "off-skill", description = (string?)null,
+            id = "s3", name = "off-skill", description = (string?)null,
             source = "personal", enabled = true, enabledForMe = false,
-            disabledByAdmin = false, editable = true, content = (string?)"x",
+            disabledByAdmin = false, editable = true, content = "x",
         },
         new
         {
-            id = (string?)null, name = "repo-skill", description = (string?)"do repo",
+            id = (string?)null, name = "repo-skill", description = "do repo",
             source = "repo", enabled = true, enabledForMe = true,
             disabledByAdmin = false, editable = false, content = (string?)null,
         },

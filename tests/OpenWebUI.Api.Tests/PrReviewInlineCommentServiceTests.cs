@@ -36,7 +36,7 @@ public class PrReviewInlineCommentServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(selected.Comments.Select(c => c.Fingerprint[..^13]),
-                Is.EqualTo((string[])["fp-left-11", "fp-right-1", "fp-context"]));
+                Is.EqualTo(["fp-left-11", "fp-right-1", "fp-context"]));
             Assert.That(selected.EligibleCount, Is.EqualTo(3));
             Assert.That(selected.InvalidCount, Is.Zero);
             Assert.That(selected.InvalidPositionCount, Is.Zero);

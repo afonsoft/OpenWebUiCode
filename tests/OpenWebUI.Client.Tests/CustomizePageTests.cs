@@ -96,9 +96,9 @@ public sealed class CustomizePageTests
                     {
                         new
                         {
-                            id = (string?)"s1", name = "org-skill", description = (string?)"d",
+                            id = "s1", name = "org-skill", description = "d",
                             source = "global", enabled = true, enabledForMe = true,
-                            disabledByAdmin = false, editable = false, content = (string?)"c",
+                            disabledByAdmin = false, editable = false, content = "c",
                         },
                         new
                         {
