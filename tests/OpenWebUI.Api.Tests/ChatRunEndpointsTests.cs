@@ -22,6 +22,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ChatRunEndpointsTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -1334,7 +1335,7 @@ public class ChatRunEndpointsTests
             .Select(r => r.RequestJson)
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:review_context"));
@@ -1369,7 +1370,7 @@ public class ChatRunEndpointsTests
             .Select(r => r.RequestJson)
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:review_context"));
@@ -1405,7 +1406,7 @@ public class ChatRunEndpointsTests
             .Select(r => r.RequestJson)
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:eval_harness"));
@@ -1444,7 +1445,7 @@ public class ChatRunEndpointsTests
             .Select(r => r.RequestJson)
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:goal"));
@@ -1489,7 +1490,7 @@ public class ChatRunEndpointsTests
         var requests = stored.ToDictionary(
             r => r.Id,
             r => JsonSerializer.Deserialize<ChatCompletionRequest>(r.RequestJson,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!);
+                CachedJsonSerializerOptions)!);
 
         var ship = requests[shipRun.Id];
         using (Assert.EnterMultipleScope())

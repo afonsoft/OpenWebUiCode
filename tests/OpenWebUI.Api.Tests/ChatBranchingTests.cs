@@ -557,6 +557,7 @@ public class ChatBranchingTests
 [TestFixture, IsolateEnvironment]
 public class ChatBranchingE2ETests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -670,7 +671,7 @@ public class ChatBranchingE2ETests
             .FirstAsync(r => r.Id == run.Id);
         var payload = JsonSerializer.Deserialize<ChatCompletionRequest>(
             stored.RequestJson,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            CachedJsonSerializerOptions)!;
         var historico = payload.Messages.Where(m => m.Role != "system")
             .Select(m => m.Content).ToList();
         Assert.That(historico, Has.Count.EqualTo(6),

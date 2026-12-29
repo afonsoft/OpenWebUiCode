@@ -18,6 +18,8 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class ModelVisibilityTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     private sealed class TestNav : NavigationManager
     {
         public TestNav() => Initialize("http://localhost/", "http://localhost/");
@@ -35,7 +37,7 @@ public sealed class ModelVisibilityTests
     {
         Content = new StringContent(
             JsonSerializer.Serialize(body,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }),
+                CachedJsonSerializerOptions),
             Encoding.UTF8, "application/json"),
     };
 

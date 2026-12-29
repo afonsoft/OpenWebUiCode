@@ -9,6 +9,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ExternalWebhookProviderServiceTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
     [Test]
     public void EvaluateFilters_InContainsExists_AplicamAndPorCampo()
     {
@@ -28,7 +30,7 @@ public class ExternalWebhookProviderServiceTests
                 ["action"] = new(In: ["create", "update"]),
                 ["data.title"] = new(Contains: "login"),
                 ["data.assignee.displayName"] = new(Exists: true),
-            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            }, CachedJsonSerializerOptions);
 
         Assert.That(ExternalWebhookProviderService.EvaluateFilters(
             "linear", filters, doc.RootElement), Is.True);
@@ -43,7 +45,7 @@ public class ExternalWebhookProviderServiceTests
             {
                 ["action"] = new(In: ["create"]),
                 ["data.team.key"] = new(Eq: "ENG"),
-            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            }, CachedJsonSerializerOptions);
 
         Assert.That(ExternalWebhookProviderService.EvaluateFilters(
             "linear", filters, doc.RootElement), Is.False);
@@ -212,7 +214,7 @@ public class ExternalWebhookProviderServiceTests
         static string Filters(string path, AutomationHookFilterRule rule) =>
             JsonSerializer.Serialize(
                 new Dictionary<string, AutomationHookFilterRule> { [path] = rule },
-                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                CachedJsonSerializerOptions);
 
         var containsMiss = ExternalWebhookProviderService.EvaluateFilters(
             "linear", Filters("data.title", new(Contains: "login")),
@@ -236,7 +238,7 @@ public class ExternalWebhookProviderServiceTests
             new Dictionary<string, AutomationHookFilterRule>
             {
                 ["data.assignee.displayName"] = new(Eq: "Ada"),
-            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            }, CachedJsonSerializerOptions);
 
         Assert.That(ExternalWebhookProviderService.EvaluateFilters(
             "linear", filters, doc.RootElement), Is.False);
