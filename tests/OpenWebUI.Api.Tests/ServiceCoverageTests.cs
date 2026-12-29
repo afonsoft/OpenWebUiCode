@@ -323,8 +323,11 @@ public class ServiceCoverageTests
         var engine = new OpenAiImageEngine(new StubFactory(handler));
         var images = await engine.GenerateAsync(ImgCfg(), "um gato", 2, null, default);
         Assert.That(images, Has.Count.EqualTo(2));
-        Assert.That(images[0], Is.EqualTo(new byte[] { 1, 2, 3 }));
-        Assert.That(images[1], Is.EqualTo(pngBytes));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(images[0], Is.EqualTo(new byte[] { 1, 2, 3 }));
+            Assert.That(images[1], Is.EqualTo(pngBytes));
+        }
     }
 
     [Test]
@@ -355,15 +358,18 @@ public class ServiceCoverageTests
             }
             return url.EndsWith("/models")
                 ? new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json") }
+                { Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json") }
                 : new HttpResponseMessage(HttpStatusCode.NotFound);
         });
         var engine = new OpenAiImageEngine(new StubFactory(handler));
 
         var edited = await engine.EditAsync(ImgCfg(), new byte[] { 1 }, "edit", null, default);
-        Assert.That(edited, Is.EqualTo(new byte[] { 7 }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(edited, Is.EqualTo(new byte[] { 7 }));
 
-        Assert.That((await engine.TestAsync(ImgCfg(), default)).Ok, Is.True);
+            Assert.That((await engine.TestAsync(ImgCfg(), default)).Ok, Is.True);
+        }
 
         var engineDown = new OpenAiImageEngine(new StubFactory(new ThrowingHandler()));
         var (ok, _) = await engineDown.TestAsync(ImgCfg(), default);
@@ -396,8 +402,11 @@ public class ServiceCoverageTests
         // Tudo falha → null.
         var svcDown = new EmbeddingService(
             new StubFactory(new ThrowingHandler()), NewConfig());
-        Assert.That(await svcDown.EmbedAsync("texto"), Is.Null);
-        Assert.That(await svcDown.EmbedBatchAsync(["a", "b"]), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svcDown.EmbedAsync("texto"), Is.Null);
+            Assert.That(await svcDown.EmbedBatchAsync(["a", "b"]), Is.Null);
+        }
     }
 
     [Test]
@@ -453,10 +462,13 @@ public class ServiceCoverageTests
         Assert.That(ollama.Select(m => m.Id), Does.Contain("llama3"));
 
         var openai = await svc.ListModelsForConnectionAsync("openai", 0);
-        Assert.That(openai.Select(m => m.Id), Does.Contain("gpt-x"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(openai.Select(m => m.Id), Does.Contain("gpt-x"));
 
-        Assert.That(await svc.ListModelsForConnectionAsync("openai", 9), Is.Empty);
-        Assert.That(await svc.ListModelsForConnectionAsync("outro", 0), Is.Not.Null);
+            Assert.That(await svc.ListModelsForConnectionAsync("openai", 9), Is.Empty);
+            Assert.That(await svc.ListModelsForConnectionAsync("outro", 0), Is.Not.Null);
+        }
     }
 
     // ---------------- PTY / TerminalSessionManager edges ----------------
@@ -464,8 +476,11 @@ public class ServiceCoverageTests
     [Test]
     public void PtySession_ShellQuote_EscapaAspas()
     {
-        Assert.That(PtySession.ShellQuote("a b"), Is.EqualTo("'a b'"));
-        Assert.That(PtySession.ShellQuote("o'k"), Is.EqualTo("'o'\"'\"'k'"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PtySession.ShellQuote("a b"), Is.EqualTo("'a b'"));
+            Assert.That(PtySession.ShellQuote("o'k"), Is.EqualTo("'o'\"'\"'k'"));
+        }
     }
 
     [Test]

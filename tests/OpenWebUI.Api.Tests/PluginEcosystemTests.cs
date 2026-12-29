@@ -229,11 +229,14 @@ public class PluginEcosystemTests
     public async Task T03_Functions_NaoAdmin_Retorna403()
     {
         UseToken(_userToken);
-        Assert.That((await _client.GetAsync("/api/v1/functions/")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Forbidden));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/functions/",
-            new FunctionRequest("F", "filter", null, null))).StatusCode,
-            Is.EqualTo(HttpStatusCode.Forbidden));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/functions/")).StatusCode,
+                    Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/functions/",
+                new FunctionRequest("F", "filter", null, null))).StatusCode,
+                Is.EqualTo(HttpStatusCode.Forbidden));
+        }
     }
 
     /// <summary>CRUD admin de function: create, toggle, valves, delete.</summary>
@@ -263,10 +266,13 @@ public class PluginEcosystemTests
 
         var invalid = await _client.PostAsJsonAsync("/api/v1/functions/",
             new FunctionRequest("X", "indefinido", null, null));
-        Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        Assert.That((await _client.DeleteAsync($"/api/v1/functions/{fn.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.DeleteAsync($"/api/v1/functions/{fn.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
     }
 
     // ---------------- Pipelines ----------------
@@ -318,8 +324,12 @@ public class PluginEcosystemTests
                 [new ChatCompletionMessage("user", "oi")]));
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadAsStringAsync();
-        Assert.That(body, Does.Contain("pipeline resposta"));
-        Assert.That(_lastPipeBody, Does.Contain("\"model\":\"pipe-1\""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body, Does.Contain("pipeline resposta"));
+            Assert.That(_lastPipeBody, Does.Contain("\"model\":\"pipe-1\""));
+        }
+
         Assert.That(_lastPipeBody, Does.Contain("\"valves\""));
     }
 

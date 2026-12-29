@@ -108,12 +108,19 @@ public class ReferenceEndpointsTests
         var patched = await _client.PatchAsJsonAsync(
             $"/api/v1/references/{id}", new ReferenceEndpoints.ReferenceBody(
                 "docs2", null, null, null, true));
-        Assert.That(patched.StatusCode, Is.EqualTo(HttpStatusCode.OK),
-            await patched.Content.ReadAsStringAsync());
-        Assert.That(patched.Headers, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(patched.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                    await patched.Content.ReadAsStringAsync());
+            Assert.That(patched.Headers, Is.Not.Null);
+        }
+
         var view = await patched.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.That(view.GetProperty("alias").GetString(), Is.EqualTo("docs2"));
-        Assert.That(view.GetProperty("hidden").GetBoolean(), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.GetProperty("alias").GetString(), Is.EqualTo("docs2"));
+            Assert.That(view.GetProperty("hidden").GetBoolean(), Is.True);
+        }
 
         // visible=true filtra a oculta.
         var visible = await _client.GetFromJsonAsync<JsonElement[]>(
@@ -157,19 +164,22 @@ public class ReferenceEndpointsTests
     {
         await NewUserAsync();
         var missing = Guid.NewGuid().ToString("N");
-        Assert.That((await _client.PatchAsJsonAsync(
-            $"/api/v1/references/{missing}", new ReferenceEndpoints.ReferenceBody(
-                "x", null, null, null, null)))
-            .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.DeleteAsync(
-            $"/api/v1/references/{missing}"))
-            .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.PostAsync(
-            $"/api/v1/references/{missing}/refresh", null))
-            .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.GetAsync(
-            "/api/v1/references/inexistente/tree"))
-            .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PatchAsJsonAsync(
+                    $"/api/v1/references/{missing}", new ReferenceEndpoints.ReferenceBody(
+                        "x", null, null, null, null)))
+                    .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.DeleteAsync(
+                $"/api/v1/references/{missing}"))
+                .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsync(
+                $"/api/v1/references/{missing}/refresh", null))
+                .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.GetAsync(
+                "/api/v1/references/inexistente/tree"))
+                .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     [Test]
@@ -188,21 +198,24 @@ public class ReferenceEndpointsTests
         var other = await _client.PostAsJsonAsync(
             "/api/v1/references", new ReferenceEndpoints.ReferenceBody(
                 "taken", _dir, null, null, false));
-        Assert.That(other.StatusCode, Is.EqualTo(HttpStatusCode.Created));
-        Assert.That((await _client.PatchAsJsonAsync(
-            $"/api/v1/references/{id}", new ReferenceEndpoints.ReferenceBody(
-                "Alias Ruim!", null, null, null, null)))
-            .StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That((await _client.PatchAsJsonAsync(
-            $"/api/v1/references/{id}", new ReferenceEndpoints.ReferenceBody(
-                "taken", null, null, null, null)))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(other.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            Assert.That((await _client.PatchAsJsonAsync(
+                $"/api/v1/references/{id}", new ReferenceEndpoints.ReferenceBody(
+                    "Alias Ruim!", null, null, null, null)))
+                .StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await _client.PatchAsJsonAsync(
+                $"/api/v1/references/{id}", new ReferenceEndpoints.ReferenceBody(
+                    "taken", null, null, null, null)))
+                .StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
-        // source vazia rejeitada
-        Assert.That((await _client.PatchAsJsonAsync(
-            $"/api/v1/references/{id}", new ReferenceEndpoints.ReferenceBody(
-                null, " ", null, null, null)))
-            .StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            // source vazia rejeitada
+            Assert.That((await _client.PatchAsJsonAsync(
+                $"/api/v1/references/{id}", new ReferenceEndpoints.ReferenceBody(
+                    null, " ", null, null, null)))
+                .StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
 
         // branch + description com valor → trim aplicado
         var valued = await _client.PatchAsJsonAsync(
@@ -241,19 +254,22 @@ public class ReferenceEndpointsTests
     public async Task Endpoints_ExigemAuth()
     {
         _client.DefaultRequestHeaders.Authorization = null;
-        Assert.That((await _client.GetAsync("/api/v1/references"))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/references",
-            new ReferenceEndpoints.ReferenceBody("a", _dir, null, null, null)))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.PatchAsJsonAsync("/api/v1/references/x",
-            new ReferenceEndpoints.ReferenceBody(null, null, null, null, true)))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.DeleteAsync("/api/v1/references/x"))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.GetAsync("/api/v1/references/a/tree"))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.PostAsync("/api/v1/references/x/refresh", null))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/references"))
+                    .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/references",
+                new ReferenceEndpoints.ReferenceBody("a", _dir, null, null, null)))
+                .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.PatchAsJsonAsync("/api/v1/references/x",
+                new ReferenceEndpoints.ReferenceBody(null, null, null, null, true)))
+                .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.DeleteAsync("/api/v1/references/x"))
+                .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.GetAsync("/api/v1/references/a/tree"))
+                .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.PostAsync("/api/v1/references/x/refresh", null))
+                .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
     }
 }

@@ -240,11 +240,13 @@ public class AudioEndpointsTests
 
         var response = await _client.PostAsJsonAsync("/api/v1/audio/speech",
             new { input = "olá mundo", voice = "alloy" });
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
-            await response.Content.ReadAsStringAsync());
-        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("audio/mpeg"));
-        Assert.That(await response.Content.ReadAsByteArrayAsync(), Is.EqualTo(FakeMp3));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                await response.Content.ReadAsStringAsync());
+            Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("audio/mpeg"));
+            Assert.That(await response.Content.ReadAsByteArrayAsync(), Is.EqualTo(FakeMp3));
+        }
     }
 
     [Test, DependsOnTest(nameof(Speech_ComProvider_RetornaAudio), AllowFailure = true)]

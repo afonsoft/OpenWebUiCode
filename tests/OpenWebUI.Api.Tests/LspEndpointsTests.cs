@@ -209,8 +209,11 @@ public class LspEndpointsTests
 
         var close = await _client.PostAsJsonAsync(
             "/api/v1/workspace/lsp/doc", new { path = "a.py", kind = "close" });
-        Assert.That(close.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await ReadJsonAsync(close)).GetProperty("synced").GetBoolean(), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(close.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await ReadJsonAsync(close)).GetProperty("synced").GetBoolean(), Is.True);
+        }
 
         var invalid = await _client.PostAsJsonAsync(
             "/api/v1/workspace/lsp/doc", new { path = "a.py", kind = "bogus" });
@@ -271,9 +274,12 @@ public class LspEndpointsTests
         await BindRepoAsync(user.User.Id);
         var response = await _client.GetAsync(
             "/api/v1/workspace/lsp/hover?path=a.xyz&line=1&col=1");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await ReadJsonAsync(response)).GetProperty("hover").ValueKind,
-            Is.EqualTo(JsonValueKind.Null));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await ReadJsonAsync(response)).GetProperty("hover").ValueKind,
+                Is.EqualTo(JsonValueKind.Null));
+        }
     }
 
     [Test]
@@ -287,9 +293,12 @@ public class LspEndpointsTests
         await File.WriteAllTextAsync(Path.Join(workdir, "a.py"), "x=1\n");
         var response = await _client.GetAsync(
             "/api/v1/workspace/lsp/hover?path=a.py&line=1&col=1");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await ReadJsonAsync(response)).GetProperty("hover").ValueKind,
-            Is.EqualTo(JsonValueKind.Null));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await ReadJsonAsync(response)).GetProperty("hover").ValueKind,
+                Is.EqualTo(JsonValueKind.Null));
+        }
     }
 
 

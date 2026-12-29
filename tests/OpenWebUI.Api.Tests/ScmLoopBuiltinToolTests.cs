@@ -170,11 +170,14 @@ public class ScmLoopBuiltinToolTests
         Git(_root, "init", "--bare", bare);
         Git(dir, "remote", "add", "origin", bare);
         var push = await tool.ExecuteAsync(Args("""{"action":"push"}"""), Ctx(dir), CancellationToken.None);
-        Assert.That(push.Refused, Is.False, push.Text);
-        Assert.That(Meta(push).GetProperty("data").GetProperty("remote").GetString(), Is.EqualTo("origin"));
-        Assert.That(Meta(push).GetProperty("data").GetProperty("refspec").GetString(), Does.StartWith("HEAD:"));
-        Assert.That(Git(dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}").Trim(),
-            Is.EqualTo($"origin/{branch}"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(push.Refused, Is.False, push.Text);
+            Assert.That(Meta(push).GetProperty("data").GetProperty("remote").GetString(), Is.EqualTo("origin"));
+            Assert.That(Meta(push).GetProperty("data").GetProperty("refspec").GetString(), Does.StartWith("HEAD:"));
+            Assert.That(Git(dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}").Trim(),
+                Is.EqualTo($"origin/{branch}"));
+        }
     }
 
     [Test]
@@ -409,8 +412,11 @@ public class ScmLoopBuiltinToolTests
         var branch = CurrentBranch(dir);
         var noGate = await Tool(new StubHttpHandler()).ExecuteAsync(
             Args("""{"action":"merge_pr","number":7,"confirm":true}"""), Ctx(dir), default);
-        Assert.That(noGate.Refused, Is.True);
-        Assert.That(noGate.Text, Does.Contain("desabilitado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(noGate.Refused, Is.True);
+            Assert.That(noGate.Text, Does.Contain("desabilitado"));
+        }
 
         await _config.SetAsync("Scm:AutoMerge", true, default);
         var pr = PrJson(branch);
@@ -820,8 +826,11 @@ public class ScmLoopBuiltinToolTests
         AddBareRemote(dir);
         var tool = Tool();
         var protectedResult = await tool.ExecuteAsync(Args("""{"action":"sync_branch"}"""), Ctx(dir), default);
-        Assert.That(protectedResult.Refused, Is.True);
-        Assert.That(protectedResult.Text, Does.Contain("protegida"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(protectedResult.Refused, Is.True);
+            Assert.That(protectedResult.Text, Does.Contain("protegida"));
+        }
 
         await tool.ExecuteAsync(Args("""{"action":"prepare_branch","slug":"sync"}"""), Ctx(dir), default);
         File.WriteAllText(Path.Join(dir, "dirty.txt"), "dirty");
@@ -895,8 +904,11 @@ public class ScmLoopBuiltinToolTests
         Assert.That(earlyFinish.Refused, Is.True);
 
         var abortSemConfirm = await tool.ExecuteAsync(Args("""{"action":"abort_sync"}"""), Ctx(dir), default);
-        Assert.That(abortSemConfirm.Refused, Is.True);
-        Assert.That(Git(dir, "status", "--porcelain"), Does.Contain("UU"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(abortSemConfirm.Refused, Is.True);
+            Assert.That(Git(dir, "status", "--porcelain"), Does.Contain("UU"));
+        }
 
         File.WriteAllText(Path.Join(dir, "conflict.txt"), "resolved\n");
         Git(dir, "add", "conflict.txt");

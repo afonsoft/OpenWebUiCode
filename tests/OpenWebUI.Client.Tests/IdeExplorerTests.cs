@@ -74,8 +74,11 @@ public sealed class IdeExplorerTests
         using var cut = ctx.Render<IdeExplorer>();
         var items = cut.FindAll("[role=treeitem]");
         Assert.That(items, Has.Count.EqualTo(2));
-        Assert.That(items[0].TextContent, Does.Contain("src"));
-        Assert.That(items[1].TextContent, Does.Contain("README.md"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(items[0].TextContent, Does.Contain("src"));
+            Assert.That(items[1].TextContent, Does.Contain("README.md"));
+        }
     }
 
     [Test]

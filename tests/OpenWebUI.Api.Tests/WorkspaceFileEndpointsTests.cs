@@ -208,8 +208,11 @@ public class WorkspaceFileEndpointsTests
 
         var response = await ctx.Client.GetAsync(
             "/api/v1/workspace/repo/file?path=f.txt&startLine=3&maxLines=4");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Headers.ETag, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Headers.ETag, Is.Not.Null);
+        }
 
         var body = await response.Content.ReadFromJsonAsync<WorkspaceFileReadResponse>();
         using (Assert.EnterMultipleScope())
@@ -287,8 +290,11 @@ public class WorkspaceFileEndpointsTests
 
         // etag atual vem no conflito para a UI oferecer merge/descartar
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.That(body.GetProperty("etag").GetString(), Does.StartWith("\""));
-        Assert.That(File.ReadAllText(Path.Join(ctx.Workdir!, "f.txt")), Is.EqualTo("v1\n"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.GetProperty("etag").GetString(), Does.StartWith("\""));
+            Assert.That(File.ReadAllText(Path.Join(ctx.Workdir!, "f.txt")), Is.EqualTo("v1\n"));
+        }
     }
 
     [Test]
@@ -305,8 +311,11 @@ public class WorkspaceFileEndpointsTests
         };
         request.Headers.TryAddWithoutValidation("If-Match", read!.ETag);
         var response = await ctx.Client.SendAsync(request);
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(File.ReadAllText(Path.Join(ctx.Workdir!, "f.txt")), Is.EqualTo("v2\n"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(File.ReadAllText(Path.Join(ctx.Workdir!, "f.txt")), Is.EqualTo("v2\n"));
+        }
     }
 
     [Test]
@@ -327,8 +336,11 @@ public class WorkspaceFileEndpointsTests
 
         var mk = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/mkdir",
             new WorkspaceFileMkdirRequest("novo/sub"));
-        Assert.That(mk.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(Directory.Exists(Path.Join(w, "novo/sub")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(mk.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(Directory.Exists(Path.Join(w, "novo/sub")), Is.True);
+        }
 
         var rn = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/rename",
             new WorkspaceFileRenameRequest("orig.txt", "novo/movido.txt"));
@@ -347,8 +359,11 @@ public class WorkspaceFileEndpointsTests
 
         var del = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/delete",
             new WorkspaceFileDeleteRequest("novo"));
-        Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(Directory.Exists(Path.Join(w, "novo")), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(Directory.Exists(Path.Join(w, "novo")), Is.False);
+        }
     }
 
     [Test]
@@ -358,8 +373,11 @@ public class WorkspaceFileEndpointsTests
         Directory.CreateDirectory(Path.Join(ctx.Workdir!, "pai"));
         var rn = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/rename",
             new WorkspaceFileRenameRequest("pai", "pai/filho"));
-        Assert.That(rn.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        Assert.That(Directory.Exists(Path.Join(ctx.Workdir!, "pai")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rn.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(Directory.Exists(Path.Join(ctx.Workdir!, "pai")), Is.True);
+        }
     }
 
     [Test]
@@ -390,10 +408,13 @@ public class WorkspaceFileEndpointsTests
         {
             var put = await client.PutAsJsonAsync("/api/v1/workspace/repo/file",
                 new WorkspaceFileWriteRequest("audit.txt", "x\n"));
-            Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(
-                spy.Records.Any(r => r.Contains("audit.txt") && r.Contains(uid)),
-                Is.True, $"auditoria ausente; registros: {string.Join(" | ", spy.Records)}");
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(
+                    spy.Records.Any(r => r.Contains("audit.txt") && r.Contains(uid)),
+                    Is.True, $"auditoria ausente; registros: {string.Join(" | ", spy.Records)}");
+            }
         }
         finally
         {
@@ -629,12 +650,15 @@ public class WorkspaceFileEndpointsTests
         var r = await ctx.Client.GetFromJsonAsync<WorkspaceSearchResponse>(
             "/api/v1/workspace/repo/search?q=hello");
         Assert.That(r, Is.Not.Null);
-        Assert.That(r!.Matches, Has.Count.EqualTo(2));
-        Assert.That(r.Matches[0].Path, Is.EqualTo("a.txt"));
-        Assert.That(r.Matches[0].Line, Is.Zero);
-        Assert.That(r.Matches[0].Col, Is.Zero);
-        Assert.That(r.Matches[1].Line, Is.EqualTo(1));
-        Assert.That(r.Matches[1].Col, Is.EqualTo(6));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r!.Matches, Has.Count.EqualTo(2));
+            Assert.That(r.Matches[0].Path, Is.EqualTo("a.txt"));
+            Assert.That(r.Matches[0].Line, Is.Zero);
+            Assert.That(r.Matches[0].Col, Is.Zero);
+            Assert.That(r.Matches[1].Line, Is.EqualTo(1));
+            Assert.That(r.Matches[1].Col, Is.EqualTo(6));
+        }
     }
 
     /// <summary>Arquivo em diretório colapsado (.git) é ignorado pela busca.</summary>
@@ -656,8 +680,11 @@ public class WorkspaceFileEndpointsTests
         using var ctx = await NewAppAsync(bound: true);
         var r = await ctx.Client.GetFromJsonAsync<WorkspaceSearchResponse>(
             "/api/v1/workspace/repo/search?q=");
-        Assert.That(r!.Matches, Is.Empty);
-        Assert.That(r.Truncated, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r!.Matches, Is.Empty);
+            Assert.That(r.Truncated, Is.False);
+        }
     }
 
     /// <summary>Path fora do workdir → 400 (jail ResolveInsideFinal).</summary>
@@ -715,9 +742,12 @@ public class WorkspaceFileEndpointsTests
             Assert.That(r.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             var body = await r.Content.ReadFromJsonAsync<WorkspaceCommitResponse>();
             Assert.That(body, Is.Not.Null);
-            Assert.That(body!.Ok, Is.True);
-            Assert.That(body.Commit, Is.Not.Null.And.Not.Empty);
-            Assert.That(File.Exists(Path.Join(workdir!, ".git", "HEAD")), Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(body!.Ok, Is.True);
+                Assert.That(body.Commit, Is.Not.Null.And.Not.Empty);
+                Assert.That(File.Exists(Path.Join(workdir!, ".git", "HEAD")), Is.True);
+            }
         }
         finally
         {
@@ -779,8 +809,11 @@ public class WorkspaceFileEndpointsTests
         var r = await ctx.Client.GetFromJsonAsync<LspSymbolsResponse>(
             "/api/v1/workspace/lsp/symbols?path=a.unknownext");
         Assert.That(r, Is.Not.Null);
-        Assert.That(r!.Available, Is.False);
-        Assert.That(r.Symbols, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r!.Available, Is.False);
+            Assert.That(r.Symbols, Is.Empty);
+        }
     }
 
     /// <summary>/symbols fora do jail → 400.</summary>
@@ -802,8 +835,11 @@ public class WorkspaceFileEndpointsTests
             new LspFormatRequest("a.unknownext"));
         Assert.That(r.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await r.Content.ReadFromJsonAsync<LspFormatResponse>();
-        Assert.That(body!.Available, Is.False);
-        Assert.That(body.Text, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body!.Available, Is.False);
+            Assert.That(body.Text, Is.Null);
+        }
     }
 
     /// <summary>/format em arquivo inexistente → 404; fora do jail → 400.</summary>
@@ -862,15 +898,21 @@ public class WorkspaceFileEndpointsTests
             "/api/v1/workspace/lsp/definition?path=a.py&line=0&col=0");
         Assert.That(def.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var defBody = await def.Content.ReadFromJsonAsync<LspLocationsResponse>();
-        Assert.That(defBody!.Available, Is.False);
-        Assert.That(defBody.Locations, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(defBody!.Available, Is.False);
+            Assert.That(defBody.Locations, Is.Empty);
+        }
 
         var refs = await ctx.Client.GetAsync(
             "/api/v1/workspace/lsp/references?path=a.py&line=0&col=0");
         Assert.That(refs.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var refsBody = await refs.Content.ReadFromJsonAsync<LspLocationsResponse>();
-        Assert.That(refsBody!.Available, Is.False);
-        Assert.That(refsBody.Locations, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refsBody!.Available, Is.False);
+            Assert.That(refsBody.Locations, Is.Empty);
+        }
     }
 
     /// <summary>/definition fora do jail → 400.</summary>

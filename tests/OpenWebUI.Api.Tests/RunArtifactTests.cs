@@ -215,8 +215,11 @@ public class RunArtifactTests
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.That(await db.ChatRunSteers.CountAsync(s => s.RunId == runId), Is.Zero);
-        Assert.That(await db.RunArtifactComments.CountAsync(c => c.ArtifactId == artifact.Id), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.ChatRunSteers.CountAsync(s => s.RunId == runId), Is.Zero);
+            Assert.That(await db.RunArtifactComments.CountAsync(c => c.ArtifactId == artifact.Id), Is.EqualTo(1));
+        }
     }
 
     [Test]

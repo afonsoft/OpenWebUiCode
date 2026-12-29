@@ -14,18 +14,24 @@ public class PtyIdleWatchdogTests
     public async Task Watchdog_ShouldDetectIdleAfterThreshold()
     {
         var watchdog = new PtyIdleWatchdog(idleThreshold: TimeSpan.FromMilliseconds(50), maxTimeout: TimeSpan.FromSeconds(10));
-        
+
         // Inicialmente não deve estar ocioso
         var triggered = watchdog.CheckStatus(out var timedOut);
-        Assert.That(triggered, Is.False);
-        Assert.That(timedOut, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(triggered, Is.False);
+            Assert.That(timedOut, Is.False);
+        }
 
         // Esperar passar do threshold
         await Task.Delay(80);
 
         triggered = watchdog.CheckStatus(out timedOut);
-        Assert.That(triggered, Is.True);
-        Assert.That(timedOut, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(triggered, Is.True);
+            Assert.That(timedOut, Is.False);
+        }
     }
 
     [Test]

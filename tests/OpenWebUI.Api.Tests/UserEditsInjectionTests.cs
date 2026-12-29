@@ -32,8 +32,11 @@ public sealed class UserEditsInjectionTests
         w.Track(Path.Join(_dir, "src", "App.cs"));
         w.Track(Path.Join(_dir, "src", "App.cs")); // dedup
         var drain = w.Drain();
-        Assert.That(drain, Is.EqualTo(new[] { "src/App.cs" }));
-        Assert.That(w.Drain(), Is.Empty, "segundo drain é vazio");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(drain, Is.EqualTo(new[] { "src/App.cs" }));
+            Assert.That(w.Drain(), Is.Empty, "segundo drain é vazio");
+        }
     }
 
     [Test]
@@ -124,16 +127,22 @@ public sealed class UserEditsInjectionTests
     {
         var targets = ChatPipeline.ExtractPatchTargets(
             "*** Add File: a.cs\n*** Delete File: b.cs\n*** Move to: c.cs\nfoo").ToList();
-        Assert.That(targets, Is.EqualTo(new[] { "a.cs", "b.cs", "c.cs" }));
-        Assert.That(ChatPipeline.ExtractPatchTargets(null), Is.Empty);
-        Assert.That(ChatPipeline.ExtractPatchTargets(""), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(targets, Is.EqualTo(new[] { "a.cs", "b.cs", "c.cs" }));
+            Assert.That(ChatPipeline.ExtractPatchTargets(null), Is.Empty);
+            Assert.That(ChatPipeline.ExtractPatchTargets(""), Is.Empty);
+        }
     }
 
     [Test]
     public void ExtractWrittenPaths_ArgsQuebrados_NaoLanca()
     {
-        Assert.That(ChatPipeline.ExtractWrittenPaths("{{{"), Is.Empty);
-        Assert.That(ChatPipeline.ExtractWrittenPaths("{}"), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ChatPipeline.ExtractWrittenPaths("{{{"), Is.Empty);
+            Assert.That(ChatPipeline.ExtractWrittenPaths("{}"), Is.Empty);
+        }
     }
 
     // ---------------- ApplyUserEditsAsync ----------------

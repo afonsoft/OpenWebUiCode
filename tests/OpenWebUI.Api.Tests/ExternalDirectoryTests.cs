@@ -133,8 +133,11 @@ public class ExternalDirectoryTests
         var res = await new FileWriteBuiltinTool().ExecuteAsync(
             Args($"{{\"path\":\"{outside.Replace("\\", "\\\\")}\",\"content\":\"x\"}}"),
             Ctx(_workspace), CancellationToken.None);
-        Assert.That(res.Text, Does.Contain("negad"));
-        Assert.That(File.Exists(outside), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.Text, Does.Contain("negad"));
+            Assert.That(File.Exists(outside), Is.False);
+        }
     }
 
     [Test]
@@ -148,8 +151,11 @@ public class ExternalDirectoryTests
             var res = await new FileWriteBuiltinTool(external: registry).ExecuteAsync(
                 Args($"{{\"path\":\"{outside.Replace("\\", "\\\\")}\",\"content\":\"gravado\"}}"),
                 Ctx(_workspace), CancellationToken.None);
-            Assert.That(File.Exists(outside), Is.True);
-            Assert.That(await File.ReadAllTextAsync(outside), Is.EqualTo("gravado"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(File.Exists(outside), Is.True);
+                Assert.That(await File.ReadAllTextAsync(outside), Is.EqualTo("gravado"));
+            }
         }
         finally
         {

@@ -114,8 +114,11 @@ public sealed class InsightsPanelTests
         cut.WaitForAssertion(() =>
         {
             Assert.That(cut.Markup, Does.Contain("resumo da análise"));
-            Assert.That(cut.Markup, Does.Contain("prompt melhor"));
-            Assert.That(calls, Has.Some.Contains("/insights/generate"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.Markup, Does.Contain("prompt melhor"));
+                Assert.That(calls, Has.Some.Contains("/insights/generate"));
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
@@ -151,8 +154,11 @@ public sealed class InsightsPanelTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.That(cut.Markup, Does.Contain("insights.applied"));
-            Assert.That(posts, Has.Count.EqualTo(1));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.Markup, Does.Contain("insights.applied"));
+                Assert.That(posts, Has.Count.EqualTo(1));
+            }
         }, TimeSpan.FromSeconds(5));
     }
 

@@ -1227,9 +1227,11 @@ public class ProviderServiceTests
             Providers: [new ProviderConnection("anthropic", _mockUrl, "k")]));
 
         var content = await NewService().CompleteAsync(Req("m1"));
-
-        Assert.That(content, Is.EqualTo("ok ollama"));
-        Assert.That(_requests.Any(r => r.Path == "/api/chat"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(content, Is.EqualTo("ok ollama"));
+            Assert.That(_requests.Any(r => r.Path == "/api/chat"), Is.True);
+        }
     }
 
 
@@ -3932,9 +3934,12 @@ public class ProviderServiceTests
             .AddInMemoryCollection(
                 new Dictionary<string, string?> { ["BuiltinTools:MaxParallel"] = "2" })
             .Build();
-        Assert.That(new BuiltinToolRegistry([], cfg).MaxParallel, Is.EqualTo(2));
-        Assert.That(new BuiltinToolRegistry(
-            [], new ConfigurationBuilder().Build()).MaxParallel, Is.EqualTo(4));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(new BuiltinToolRegistry([], cfg).MaxParallel, Is.EqualTo(2));
+            Assert.That(new BuiltinToolRegistry(
+                [], new ConfigurationBuilder().Build()).MaxParallel, Is.EqualTo(4));
+        }
     }
 
     [Test]

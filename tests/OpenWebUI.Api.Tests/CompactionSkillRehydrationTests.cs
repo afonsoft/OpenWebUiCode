@@ -132,10 +132,12 @@ public class CompactionSkillRehydrationTests
         var projected = await compaction.ApplyAsync(
             "c1", uncompacted, CancellationToken.None,
             userId: "u1", workdir: _workdir);
-
-        Assert.That(projected, Has.Count.EqualTo(10));
-        Assert.That(string.Join("\n", projected.Select(m => m.Content)),
-            Does.Not.Contain("corpo"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(projected, Has.Count.EqualTo(10));
+            Assert.That(string.Join("\n", projected.Select(m => m.Content)),
+                Does.Not.Contain("corpo"));
+        }
     }
 
     [Test]

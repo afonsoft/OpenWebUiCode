@@ -113,12 +113,18 @@ public class VideoTests
         var r = await tool.ExecuteAsync(
             Args("{\"prompt\":\"ondas do mar\",\"seconds\":4}"), Ctx(), default);
         Assert.That(r.Text, Does.Contain("Vídeo gerado"));
-        Assert.That(r.Text, Does.Contain("/api/v1/files/"));
-        Assert.That(JsonSerializer.Serialize(r.Result), Does.Contain("videoPath"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r.Text, Does.Contain("/api/v1/files/"));
+            Assert.That(JsonSerializer.Serialize(r.Result), Does.Contain("videoPath"));
+        }
 
         var saved = db.Files.FirstOrDefault(f => f.ContentType == "video/mp4");
-        Assert.That(saved, Is.Not.Null);
-        Assert.That(File.Exists(saved!.StoragePath), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(File.Exists(saved!.StoragePath), Is.True);
+        }
     }
 
     [Test]
@@ -183,16 +189,23 @@ public class VideoTests
         var files = await service.GenerateAsync(
             "um cometa", 4, null, "u1", _uploadDir, default);
         Assert.That(files, Has.Count.EqualTo(1)); // frame.png filtrado
-        Assert.That(files[0].Filename, Does.EndWith(".mp4"));
-        Assert.That(files[0].ContentType, Is.EqualTo("video/mp4"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(files[0].Filename, Does.EndWith(".mp4"));
+            Assert.That(files[0].ContentType, Is.EqualTo("video/mp4"));
+        }
     }
 
     [Test]
     public void VideoFactory_MotorDesconhecido_Lanca()
     {
         var factory = new VideoEngineFactory(new StubFactory());
-        Assert.That(factory.Resolve("openai").Name, Is.EqualTo("openai"));
-        Assert.That(factory.Resolve("comfyui").Name, Is.EqualTo("comfyui"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(factory.Resolve("openai").Name, Is.EqualTo("openai"));
+            Assert.That(factory.Resolve("comfyui").Name, Is.EqualTo("comfyui"));
+        }
+
         Assert.Throws<InvalidOperationException>(() => factory.Resolve("midjourney"));
     }
 

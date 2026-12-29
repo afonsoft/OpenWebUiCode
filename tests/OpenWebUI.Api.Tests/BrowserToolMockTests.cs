@@ -123,9 +123,12 @@ public class BrowserToolMockTests
         Assert.That(result.Text, Does.Contain("[0] button \"Save\""));
         await page.Received(1).GotoAsync(
             "http://localhost:9/pagina", Arg.Any<PageGotoOptions?>());
-        // Screenshot virou FileEntry no banco + arquivo em UploadDir.
-        Assert.That(db.Files.Count(), Is.EqualTo(1));
-        Assert.That(Directory.GetFiles(_uploadDir), Has.Length.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            // Screenshot virou FileEntry no banco + arquivo em UploadDir.
+            Assert.That(db.Files.Count(), Is.EqualTo(1));
+            Assert.That(Directory.GetFiles(_uploadDir), Has.Length.EqualTo(1));
+        }
     }
 
     [Test]
@@ -170,9 +173,11 @@ public class BrowserToolMockTests
             .Returns<Task<byte[]>>(_ => throw new PlaywrightException("no shot"));
 
         var result = await Observe(db, Sessions(page)).ExecuteAsync(Args("{}"), Ctx(), default);
-
-        Assert.That(result.Text, Does.Contain("My Page"));
-        Assert.That(db.Files.Count(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("My Page"));
+            Assert.That(db.Files.Count(), Is.Zero);
+        }
     }
 
     [Test]
@@ -361,13 +366,15 @@ public class BrowserToolMockTests
                 ["BrowserTools:AutoInstall"] = "false",
             }).Build();
         var svc = new BrowserSessionService(cfg, NullLogger<BrowserSessionService>.Instance);
-
-        Assert.That(svc.MaxActionsPerRun, Is.EqualTo(7));
-        Assert.That(svc.ActionTimeoutMs, Is.EqualTo(5000));
-        Assert.That(svc.Viewport.Width, Is.EqualTo(800));
-        Assert.That(svc.Viewport.Height, Is.EqualTo(600));
-        Assert.That(svc.OcrEnabled, Is.True);
-        Assert.That(svc.AutoInstall, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(svc.MaxActionsPerRun, Is.EqualTo(7));
+            Assert.That(svc.ActionTimeoutMs, Is.EqualTo(5000));
+            Assert.That(svc.Viewport.Width, Is.EqualTo(800));
+            Assert.That(svc.Viewport.Height, Is.EqualTo(600));
+            Assert.That(svc.OcrEnabled, Is.True);
+            Assert.That(svc.AutoInstall, Is.False);
+        }
         // Close/Reset de chat inexistente é no-op.
         await svc.CloseChatAsync("nada");
         await svc.ResetChatAsync("nada");
@@ -383,8 +390,12 @@ public class BrowserToolMockTests
         var ocr = new TesseractOcr(NullLogger<TesseractOcr>.Instance);
         var text = await ocr.ReadTextAsync("/tmp/inexistente-owui.png", default);
         var box = await ocr.FindTextBoxAsync("/tmp/inexistente-owui.png", "x", default);
-        Assert.That(text, Is.Null);
-        Assert.That(box, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text, Is.Null);
+            Assert.That(box, Is.Null);
+        }
+
         _ = ocr.IsAvailable;
     }
 }

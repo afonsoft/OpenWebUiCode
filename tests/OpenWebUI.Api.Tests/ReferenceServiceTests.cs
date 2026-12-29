@@ -148,25 +148,31 @@ public class ReferenceServiceTests
     [Test]
     public void Split_ParsesRefUriComSubpath()
     {
-        Assert.That(ReferenceService.TrySplitRef(
-            "ref://docs/src/a.cs", out var alias, out var sub), Is.True);
-        Assert.That(alias, Is.EqualTo("docs"));
-        Assert.That(sub, Is.EqualTo("src/a.cs"));
-        Assert.That(ReferenceService.TrySplitRef("ref:docs", out var a2, out var s2), Is.True);
-        Assert.That(a2, Is.EqualTo("docs"));
-        Assert.That(s2, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ReferenceService.TrySplitRef(
+                    "ref://docs/src/a.cs", out var alias, out var sub), Is.True);
+            Assert.That(alias, Is.EqualTo("docs"));
+            Assert.That(sub, Is.EqualTo("src/a.cs"));
+            Assert.That(ReferenceService.TrySplitRef("ref:docs", out var a2, out var s2), Is.True);
+            Assert.That(a2, Is.EqualTo("docs"));
+            Assert.That(s2, Is.Null);
+        }
     }
 
     [Test]
     public void Split_RejeitaCaminhosComuns()
     {
-        Assert.That(ReferenceService.TrySplitRef("src/a.cs", out _, out _), Is.False);
-        Assert.That(ReferenceService.TrySplitRef("../x", out _, out _), Is.False);
-        Assert.That(ReferenceService.TrySplitRef(null, out _, out _), Is.False);
-        // Maiúsculas normalizam para o alias lowercase (case-insensitive).
-        Assert.That(ReferenceService.TrySplitRef(
-            "ref://UPPER/x", out var upper, out _), Is.True);
-        Assert.That(upper, Is.EqualTo("upper"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ReferenceService.TrySplitRef("src/a.cs", out _, out _), Is.False);
+            Assert.That(ReferenceService.TrySplitRef("../x", out _, out _), Is.False);
+            Assert.That(ReferenceService.TrySplitRef(null, out _, out _), Is.False);
+            // Maiúsculas normalizam para o alias lowercase (case-insensitive).
+            Assert.That(ReferenceService.TrySplitRef(
+                "ref://UPPER/x", out var upper, out _), Is.True);
+            Assert.That(upper, Is.EqualTo("upper"));
+        }
     }
 
     // ---------- Resolve local ----------
@@ -189,8 +195,11 @@ public class ReferenceServiceTests
         await using var db = NewDb();
         var refs = NewService(db);
         await SeedRefAsync(db, "u1", "docs", Path.Join(_tmp, "nope"));
-        Assert.That(await refs.ResolveAsync("u1", "docs", default), Is.Null);
-        Assert.That(await refs.ResolveAsync("u1", "desconhecido", default), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await refs.ResolveAsync("u1", "docs", default), Is.Null);
+            Assert.That(await refs.ResolveAsync("u1", "desconhecido", default), Is.Null);
+        }
     }
 
     [Test]
@@ -214,9 +223,12 @@ public class ReferenceServiceTests
             db, "u1", "lib", $"file://{repo}");
 
         var first = await refs.ResolveAsync("u1", "lib", default);
-        Assert.That(first, Is.Not.Null);
-        Assert.That(File.Exists(Path.Join(first!.Root, "a.txt")), Is.True);
-        Assert.That(Directory.Exists(Path.Join(first.Root, ".git")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first, Is.Not.Null);
+            Assert.That(File.Exists(Path.Join(first!.Root, "a.txt")), Is.True);
+            Assert.That(Directory.Exists(Path.Join(first.Root, ".git")), Is.True);
+        }
 
         // Segundo resolve dentro da janela de 24h não re-fetcha: marca
         // um arquivo só no cache e ele continua lá.
@@ -246,8 +258,11 @@ public class ReferenceServiceTests
 
         var second = await refs.ResolveAsync("u1", "lib", default);
         Assert.That(second, Is.Not.Null);
-        Assert.That(second!.Warning, Is.Null);
-        Assert.That(File.Exists(Path.Join(second.Root, "b.txt")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(second!.Warning, Is.Null);
+            Assert.That(File.Exists(Path.Join(second.Root, "b.txt")), Is.True);
+        }
     }
 
     [Test]
@@ -267,8 +282,11 @@ public class ReferenceServiceTests
 
         var second = await refs.ResolveAsync("u1", "lib", default);
         Assert.That(second, Is.Not.Null);
-        Assert.That(second!.Warning, Does.Contain("cache antigo"));
-        Assert.That(File.Exists(Path.Join(second.Root, "a.txt")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(second!.Warning, Does.Contain("cache antigo"));
+            Assert.That(File.Exists(Path.Join(second.Root, "a.txt")), Is.True);
+        }
     }
 
     [Test]
@@ -296,8 +314,11 @@ public class ReferenceServiceTests
 
         var (target, error) = await refs.ResolveToolTargetAsync(
             "u1", "/etc/passwd", ["docs"], default);
-        Assert.That(target, Is.Null);
-        Assert.That(error, Does.Contain("não é um ref:// válido"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(target, Is.Null);
+            Assert.That(error, Does.Contain("não é um ref:// válido"));
+        }
     }
 
     [Test]
@@ -310,8 +331,11 @@ public class ReferenceServiceTests
 
         var (target, error) = await refs.ResolveToolTargetAsync(
             "u1", "ref://gone/a.txt", ["gone"], default);
-        Assert.That(target, Is.Null);
-        Assert.That(error, Does.Contain("indisponível"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(target, Is.Null);
+            Assert.That(error, Does.Contain("indisponível"));
+        }
     }
 
     [Test]
@@ -324,8 +348,11 @@ public class ReferenceServiceTests
 
         var (target, error) = await refs.ResolveToolTargetAsync(
             "u1", "ref://docs/../../etc/passwd", ["docs"], default);
-        Assert.That(target, Is.Null);
-        Assert.That(error, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(target, Is.Null);
+            Assert.That(error, Is.Not.Null);
+        }
     }
 
     [Test]
@@ -338,14 +365,20 @@ public class ReferenceServiceTests
         // Sem anexo → erro orientando o @alias.
         var (t1, e1) = await refs.ResolveToolTargetAsync(
             "u1", "ref://docs/a.txt", null, default);
-        Assert.That(t1, Is.Null);
-        Assert.That(e1, Does.Contain("não está anexada"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(t1, Is.Null);
+            Assert.That(e1, Does.Contain("não está anexada"));
+        }
 
         // Anexado → target dentro do jail.
         var (t2, e2) = await refs.ResolveToolTargetAsync(
             "u1", "ref://docs/a.txt", ["docs"], default);
-        Assert.That(e2, Is.Null);
-        Assert.That(t2!.Display, Does.StartWith("ref://docs/"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(e2, Is.Null);
+            Assert.That(t2!.Display, Does.StartWith("ref://docs/"));
+        }
     }
 
     [Test]

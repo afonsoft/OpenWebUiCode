@@ -81,9 +81,11 @@ public class McpElicitationQuestionMapperTests
     {
         var ok = McpElicitationQuestionMapper.TryExtractAnswers(
             "resposta livre do dono", 1, out var answers);
-
-        Assert.That(ok, Is.True);
-        Assert.That(answers[0], Is.EqualTo("resposta livre do dono"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(answers[0], Is.EqualTo("resposta livre do dono"));
+        }
     }
 
     // Fora do contrato (array multi-select, tamanho errado, texto solto em

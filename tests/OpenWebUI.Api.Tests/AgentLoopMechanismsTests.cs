@@ -56,8 +56,11 @@ public class AgentLoopMechanismsTests
 
         // Output diferente → reseta a streak.
         nudge = watch.Record("r1", "file_read", "{}", "different");
-        Assert.That(nudge, Is.Null);
-        Assert.That(watch.StreakOf("r1"), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(nudge, Is.Null);
+            Assert.That(watch.StreakOf("r1"), Is.Zero);
+        }
     }
 
     // RF-004: extend_context — granted até o teto, depois at_ceiling;
@@ -68,19 +71,26 @@ public class AgentLoopMechanismsTests
         var budget = new ExtendContextBudget();
         Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.Granted));
         Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.Granted));
-        Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.AtCeiling));
-        Assert.That(budget.Pending("r1"), Is.EqualTo(2),
-            "o diagnóstico expõe as concessões ainda não consumidas.");
-        Assert.That(budget.Pending("run-inexistente"), Is.Zero,
-            "run desconhecida não pode inventar concessão pendente.");
-        Assert.That(budget.TryConsume("run-inexistente"), Is.False,
-            "run desconhecida também não pode consumir extensão.");
-        Assert.That(budget.TryConsume("r1"), Is.True);
-        Assert.That(budget.TryConsume("r1"), Is.True);
-        Assert.That(budget.TryConsume("r1"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.AtCeiling));
+            Assert.That(budget.Pending("r1"), Is.EqualTo(2),
+                "o diagnóstico expõe as concessões ainda não consumidas.");
+            Assert.That(budget.Pending("run-inexistente"), Is.Zero,
+                "run desconhecida não pode inventar concessão pendente.");
+            Assert.That(budget.TryConsume("run-inexistente"), Is.False,
+                "run desconhecida também não pode consumir extensão.");
+            Assert.That(budget.TryConsume("r1"), Is.True);
+        }
 
-        // ceiling=0 → limit (desligado).
-        Assert.That(budget.Request("r2", 0), Is.EqualTo(ExtendContextBudget.Status.Limit));
+        Assert.That(budget.TryConsume("r1"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(budget.TryConsume("r1"), Is.False);
+
+            // ceiling=0 → limit (desligado).
+            Assert.That(budget.Request("r2", 0), Is.EqualTo(ExtendContextBudget.Status.Limit));
+        }
     }
 
     // RF-004 (tool): resposta JSON com status granted/at_ceiling.

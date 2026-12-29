@@ -106,14 +106,18 @@ public class AttentionTests
         var key = UKey();
         await AttentionService.RaiseAsync(
             db, "u-att", key, "terminal", "term", null, default);
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Outro usuário não consegue dispensar.
+            // Outro usuário não consegue dispensar.
+            Assert.That(await AttentionService.MarkSeenAsync(
+                db, "outro", key, default), Is.False);
+            Assert.That(await AttentionService.MarkSeenAsync(
+                db, "u-att", key, default), Is.True);
+        }
+
         Assert.That(await AttentionService.MarkSeenAsync(
-            db, "outro", key, default), Is.False);
-        Assert.That(await AttentionService.MarkSeenAsync(
-            db, "u-att", key, default), Is.True);
-        Assert.That(await AttentionService.MarkSeenAsync(
-            db, "u-att", key, default), Is.False);
+                    db, "u-att", key, default), Is.False);
     }
 
     // ---------- AttentionObserver (unitário) ----------

@@ -122,9 +122,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         await using var db = NewDb();
         var svc = NewService(db, new ConfigService(db, TestCache.Create()));
         await svc.SaveAsync("a", "u1", null, [Item("note", "n")], "none", false, CancellationToken.None);
-
-        Assert.That(await svc.LatestAsync("b", CancellationToken.None), Is.Null);
-        Assert.That(await svc.GetAsync("b", 1, CancellationToken.None), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.LatestAsync("b", CancellationToken.None), Is.Null);
+            Assert.That(await svc.GetAsync("b", 1, CancellationToken.None), Is.Null);
+        }
     }
 
     // ---------- RF-004: validação ----------
@@ -260,8 +262,11 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
 
         var back = ContextSnapshotService.ParseItems(
             JsonDocument.Parse(ContextSnapshotService.SerializeItems(items)).RootElement, 200);
-        Assert.That(back.Items![0].Kind, Is.EqualTo("decision"));
-        Assert.That(back.Items[0].Elided, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(back.Items![0].Kind, Is.EqualTo("decision"));
+            Assert.That(back.Items[0].Elided, Is.True);
+        }
     }
 
     // ---------- RF-005/RF-006: compactor ----------

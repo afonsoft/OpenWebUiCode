@@ -81,12 +81,15 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        // rm casa a deny depois da allow → deny.
-        Assert.That(await eval.EvaluateAsync("u1", "shell",
-            ["shell_exec", "shell_exec:rm -rf"]), Is.EqualTo("deny"));
-        // ls casa só a allow.
-        Assert.That(await eval.EvaluateAsync("u1", "shell",
-            ["shell_exec", "shell_exec:ls"]), Is.EqualTo("allow"));
+        using (Assert.EnterMultipleScope())
+        {
+            // rm casa a deny depois da allow → deny.
+            Assert.That(await eval.EvaluateAsync("u1", "shell",
+                ["shell_exec", "shell_exec:rm -rf"]), Is.EqualTo("deny"));
+            // ls casa só a allow.
+            Assert.That(await eval.EvaluateAsync("u1", "shell",
+                ["shell_exec", "shell_exec:ls"]), Is.EqualTo("allow"));
+        }
     }
 
     [Test]
@@ -96,16 +99,22 @@ public class PermissionRuleEvaluatorTests
         db.UserPermissionRules.Add(Rule("shell", "shell_exec:git push*", "deny", 1));
         db.SavedApprovals.Add(new SavedApproval
         {
-            UserId = "u1", Workdir = "/repo", Tool = "shell_exec",
-            ArgPattern = "git push*", Decision = "allow",
+            UserId = "u1",
+            Workdir = "/repo",
+            Tool = "shell_exec",
+            ArgPattern = "git push*",
+            Decision = "allow",
         });
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        Assert.That(await eval.EvaluateAsync("u1", "shell",
-            ["shell_exec", "shell_exec:git push origin"]), Is.EqualTo("deny"));
-        Assert.That(await eval.SavedDecisionAsync(
-            "u1", "/repo", "shell_exec", "git push origin"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await eval.EvaluateAsync("u1", "shell",
+                    ["shell_exec", "shell_exec:git push origin"]), Is.EqualTo("deny"));
+            Assert.That(await eval.SavedDecisionAsync(
+                "u1", "/repo", "shell_exec", "git push origin"), Is.True);
+        }
     }
 
     [Test]
@@ -120,14 +129,17 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        Assert.That(await eval.EvaluateAsync("u1", "read", ["file_read:main.cs"]),
-            Is.EqualTo("allow"));
-        Assert.That(await eval.EvaluateAsync("u1", "edit",
-            ["file_write", "file_write:src/x.cs"]), Is.EqualTo("ask"));
-        Assert.That(await eval.EvaluateAsync("u1", "external_directory",
-            ["/etc/passwd"]), Is.EqualTo("deny"));
-        Assert.That(await eval.EvaluateAsync("u1", "mcp",
-            ["mcp_fs_read"]), Is.EqualTo("allow"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await eval.EvaluateAsync("u1", "read", ["file_read:main.cs"]),
+                    Is.EqualTo("allow"));
+            Assert.That(await eval.EvaluateAsync("u1", "edit",
+                ["file_write", "file_write:src/x.cs"]), Is.EqualTo("ask"));
+            Assert.That(await eval.EvaluateAsync("u1", "external_directory",
+                ["/etc/passwd"]), Is.EqualTo("deny"));
+            Assert.That(await eval.EvaluateAsync("u1", "mcp",
+                ["mcp_fs_read"]), Is.EqualTo("allow"));
+        }
     }
 
     [Test]
@@ -157,35 +169,44 @@ public class PermissionRuleEvaluatorTests
         db.SavedApprovals.AddRange(
             new SavedApproval
             {
-                UserId = "u1", Workdir = "/repo", Tool = "file_write",
-                ArgPattern = "*", Decision = "allow",
+                UserId = "u1",
+                Workdir = "/repo",
+                Tool = "file_write",
+                ArgPattern = "*",
+                Decision = "allow",
             },
             new SavedApproval
             {
-                UserId = "u1", Workdir = "/repo", Tool = "shell_exec",
-                ArgPattern = "cargo build*", Decision = "deny",
+                UserId = "u1",
+                Workdir = "/repo",
+                Tool = "shell_exec",
+                ArgPattern = "cargo build*",
+                Decision = "deny",
             });
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        // allow global da file_write aplica no workdir.
-        Assert.That(await eval.SavedDecisionAsync(
-            "u1", "/repo", "file_write", "x.cs"), Is.True);
-        // deny de shell_exec: cargo build.
-        Assert.That(await eval.SavedDecisionAsync(
-            "u1", "/repo", "shell_exec", "cargo build"), Is.False);
-        // Tool sem regra → null.
-        Assert.That(await eval.SavedDecisionAsync(
-            "u1", "/repo", "file_read", "x"), Is.Null);
-        // Outro workdir → null.
-        Assert.That(await eval.SavedDecisionAsync(
-            "u1", "/outro", "shell_exec", "cargo build"), Is.Null);
-        // Outro user → null.
-        Assert.That(await eval.SavedDecisionAsync(
-            "u2", "/repo", "file_write", "x"), Is.Null);
-        // Arg glob casa prefixo.
-        Assert.That(await eval.SavedDecisionAsync(
-            "u1", "/repo", "shell_exec", "cargo build --release"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            // allow global da file_write aplica no workdir.
+            Assert.That(await eval.SavedDecisionAsync(
+                "u1", "/repo", "file_write", "x.cs"), Is.True);
+            // deny de shell_exec: cargo build.
+            Assert.That(await eval.SavedDecisionAsync(
+                "u1", "/repo", "shell_exec", "cargo build"), Is.False);
+            // Tool sem regra → null.
+            Assert.That(await eval.SavedDecisionAsync(
+                "u1", "/repo", "file_read", "x"), Is.Null);
+            // Outro workdir → null.
+            Assert.That(await eval.SavedDecisionAsync(
+                "u1", "/outro", "shell_exec", "cargo build"), Is.Null);
+            // Outro user → null.
+            Assert.That(await eval.SavedDecisionAsync(
+                "u2", "/repo", "file_write", "x"), Is.Null);
+            // Arg glob casa prefixo.
+            Assert.That(await eval.SavedDecisionAsync(
+                "u1", "/repo", "shell_exec", "cargo build --release"), Is.False);
+        }
     }
 
     [Test]

@@ -43,31 +43,37 @@ public class ModelFilterEdgeTests
     [Test]
     public void Validate_JsonMalformado_ERetornaErro()
     {
-        Assert.That(ModelFilterService.Validate("{quebrado"),
-            Does.Contain("JSON malformado"));
-        Assert.That(ModelFilterService.Validate("""{"filters": 42}"""),
-            Does.Contain("deve ser um array"));
-        Assert.That(ModelFilterService.Validate("""{"filters": [{"config": {}}]}"""),
-            Does.Contain("\"type\" obrigatório"));
-        Assert.That(ModelFilterService.Validate("""{"filters": [{"type": "xpto"}]}"""),
-            Does.Contain("tipo desconhecido"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ModelFilterService.Validate("{quebrado"),
+                    Does.Contain("JSON malformado"));
+            Assert.That(ModelFilterService.Validate("""{"filters": 42}"""),
+                Does.Contain("deve ser um array"));
+            Assert.That(ModelFilterService.Validate("""{"filters": [{"config": {}}]}"""),
+                Does.Contain("\"type\" obrigatório"));
+            Assert.That(ModelFilterService.Validate("""{"filters": [{"type": "xpto"}]}"""),
+                Does.Contain("tipo desconhecido"));
+        }
     }
 
     [Test]
     public void Validate_ConfigObrigatoriaAusente_RetornaErro()
     {
-        Assert.That(ModelFilterService.Validate(
-                """{"filters": [{"type": "system_inject", "config": {}}]}"""),
-            Does.Contain("exige config.text"));
-        Assert.That(ModelFilterService.Validate(
-                """{"filters": [{"type": "regex_redact", "config": {"pattern": "("}}]}"""),
-            Does.Contain("regex inválida"));
-        Assert.That(ModelFilterService.Validate(
-                """{"filters": [{"type": "regex_redact", "config": {}}]}"""),
-            Does.Contain("exige config.pattern"));
-        Assert.That(ModelFilterService.Validate(
-                """{"filters": [{"type": "max_tokens_cap", "config": {"max_tokens": 0}}]}"""),
-            Does.Contain("exige config.max_tokens"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ModelFilterService.Validate(
+                        """{"filters": [{"type": "system_inject", "config": {}}]}"""),
+                    Does.Contain("exige config.text"));
+            Assert.That(ModelFilterService.Validate(
+                    """{"filters": [{"type": "regex_redact", "config": {"pattern": "("}}]}"""),
+                Does.Contain("regex inválida"));
+            Assert.That(ModelFilterService.Validate(
+                    """{"filters": [{"type": "regex_redact", "config": {}}]}"""),
+                Does.Contain("exige config.pattern"));
+            Assert.That(ModelFilterService.Validate(
+                    """{"filters": [{"type": "max_tokens_cap", "config": {"max_tokens": 0}}]}"""),
+                Does.Contain("exige config.max_tokens"));
+        }
     }
 
     [Test]

@@ -44,10 +44,13 @@ public class InsightsEndpointsTests
         _adminToken = admin.Token;
         UseToken(_adminToken);
         var config = AdminConfig.Default with { DefaultUserRole = "user" };
-        Assert.That((await _client.PostAsJsonAsync(
-            "/api/v1/auths/admin/config", config)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/configs/connections",
-            new ConnectionsConfig([_mockBase], [], []))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PostAsJsonAsync(
+                    "/api/v1/auths/admin/config", config)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/configs/connections",
+                new ConnectionsConfig([_mockBase], [], []))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
 
         var user = await SignUpAsync("User", "user@insights.local");
         _userToken = user.Token;

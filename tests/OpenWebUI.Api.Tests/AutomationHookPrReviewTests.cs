@@ -402,8 +402,11 @@ public class AutomationHookPrReviewTests
                  ("X-Hub-Signature-256", Sign("segredo", payload))]);
 
         var closed = await FireAsync(PullRequestPayload(action: "closed"), "pr-closed");
-        Assert.That(closed.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await closed.Content.ReadAsStringAsync(), Does.Contain("filtered"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(closed.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await closed.Content.ReadAsStringAsync(), Does.Contain("filtered"));
+        }
 
         var outroRepo = await FireAsync(
             PullRequestPayload(repo: "owner/outro"), "pr-repo");
@@ -482,10 +485,13 @@ public class AutomationHookPrReviewTests
 
         var first = await FireRawAsync(hook.Url, payload, headers);
         var second = await FireRawAsync(hook.Url, payload, headers);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+            Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+                await second.Content.ReadAsStringAsync());
+        }
 
-        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
-        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
-            await second.Content.ReadAsStringAsync());
         var firstBody = (await first.Content.ReadFromJsonAsync<AutomationHookFireResponse>())!;
         var secondBody = (await second.Content.ReadFromJsonAsync<AutomationHookFireResponse>())!;
         using (Assert.EnterMultipleScope())
@@ -641,11 +647,14 @@ public class AutomationHookPrReviewTests
         }
 
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
-        Assert.That(await config.GetAsync<bool?>($"r:{fired.RunId}:agent.stricttools", null, CancellationToken.None), Is.True);
-        Assert.That(await config.GetAsync<string?>($"r:{fired.RunId}:agent.spawns", null, CancellationToken.None),
-            Is.EqualTo("review-correctness,review-security,review-performance,review-maintainability"));
-        Assert.That(await config.GetAsync<int?>($"r:{fired.RunId}:agent.depth", null, CancellationToken.None), Is.EqualTo(1));
-        Assert.That(await config.GetAsync<int?>($"r:{fired.RunId}:agent.steps", null, CancellationToken.None), Is.EqualTo(5));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await config.GetAsync<bool?>($"r:{fired.RunId}:agent.stricttools", null, CancellationToken.None), Is.True);
+            Assert.That(await config.GetAsync<string?>($"r:{fired.RunId}:agent.spawns", null, CancellationToken.None),
+                Is.EqualTo("review-correctness,review-security,review-performance,review-maintainability"));
+            Assert.That(await config.GetAsync<int?>($"r:{fired.RunId}:agent.depth", null, CancellationToken.None), Is.EqualTo(1));
+            Assert.That(await config.GetAsync<int?>($"r:{fired.RunId}:agent.steps", null, CancellationToken.None), Is.EqualTo(5));
+        }
 
         var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
         var binding = await repos.GetChatBindingAsync(fired.ChatId, CancellationToken.None);

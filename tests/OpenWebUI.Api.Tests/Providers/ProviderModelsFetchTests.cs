@@ -128,13 +128,16 @@ public class ProviderModelsFetchTests
         await SetProvidersAsync(new ProviderConnection(
             "anthropic", "https://anth.test", ""));
         var httpNop = new StubHttpHandler();
-        Assert.That(await NewService(httpNop)
-                .ListModelsForConnectionAsync("anthropic", 0), Is.Empty);
-        Assert.That(httpNop.Requests, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await NewService(httpNop)
+                        .ListModelsForConnectionAsync("anthropic", 0), Is.Empty);
+            Assert.That(httpNop.Requests, Is.Empty);
 
-        // Índice fora do range → [].
-        Assert.That(await NewService(httpNop)
-                .ListModelsForConnectionAsync("google", 9), Is.Empty);
+            // Índice fora do range → [].
+            Assert.That(await NewService(httpNop)
+                    .ListModelsForConnectionAsync("google", 9), Is.Empty);
+        }
     }
 
     /// <summary>Ollama /api/tags: capabilities viram o campo Caps do

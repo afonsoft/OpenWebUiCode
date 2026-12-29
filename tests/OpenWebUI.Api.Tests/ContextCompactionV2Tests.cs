@@ -57,9 +57,12 @@ public class ContextCompactionV2Tests
         await using var db = NewDb();
         var fake = new FakeSummarizer("RESUMO");
         var svc = NewService(db, fake);
-        Assert.That((await svc.MaybeSpawnAsync(
-            "c1", Msgs(4), "m", null, CancellationToken.None)).Spawned, Is.False);
-        Assert.That(fake.Calls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await svc.MaybeSpawnAsync(
+                    "c1", Msgs(4), "m", null, CancellationToken.None)).Spawned, Is.False);
+            Assert.That(fake.Calls, Is.Zero);
+        }
     }
 
     // RF-001/002: ≥ spawn e < hard → task em background grava pendente,
@@ -85,9 +88,12 @@ public class ContextCompactionV2Tests
         // Task completa em background → pendente gravado; aplicado vazio.
         var applied = await svc.WaitPendingAsync(
             "c1", TimeSpan.FromSeconds(10), CancellationToken.None);
-        Assert.That(applied.Applied, Is.True,
-            string.Join(" | ", ListLogger<ContextCompactionService>.Messages));
-        Assert.That(fake.Calls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(applied.Applied, Is.True,
+                    string.Join(" | ", ListLogger<ContextCompactionService>.Messages));
+            Assert.That(fake.Calls, Is.EqualTo(1));
+        }
 
         var window = await svc.ApplyAsync("c1", Msgs(16, 5), CancellationToken.None);
         Assert.That(window[0].Content, Does.Contain("RESUMO ASYNC"));
@@ -114,9 +120,12 @@ public class ContextCompactionV2Tests
             string.Join(" | ", ListLogger<ContextCompactionService>.Messages));
 
         slow.Release();
-        Assert.That((await svc.WaitPendingAsync(
-            "c1", TimeSpan.FromSeconds(10), CancellationToken.None)).Applied, Is.True);
-        Assert.That(slow.Calls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await svc.WaitPendingAsync(
+                    "c1", TimeSpan.FromSeconds(10), CancellationToken.None)).Applied, Is.True);
+            Assert.That(slow.Calls, Is.EqualTo(1));
+        }
     }
 
     // RF-003: pendente gravado move para o estado aplicado na fronteira —
@@ -232,15 +241,18 @@ public class ContextCompactionV2Tests
         await config.SetAsync("compaction:gpt-mini:spawn_ratio", 0.30);
         var fake = new FakeSummarizer("RESUMO MODELO");
         var svc = NewService(db, fake, config);
+        using (Assert.EnterMultipleScope())
+        {
 
-        // 200 chars: ≥30% do modelo (150), <95% do global (475).
-        Assert.That((await svc.MaybeSpawnAsync(
-            "c1", Msgs(40, 5), "gpt-mini", null, CancellationToken.None)).Spawned, Is.True);
-        Assert.That((await svc.WaitPendingAsync(
-            "c1", TimeSpan.FromSeconds(10), CancellationToken.None)).Applied, Is.True);
-        Assert.That((await svc.MaybeSpawnAsync(
-            "c1", Msgs(40, 5), "gpt-grande", null, CancellationToken.None)).Spawned, Is.False,
-            string.Join(" | ", ListLogger<ContextCompactionService>.Messages));
+            // 200 chars: ≥30% do modelo (150), <95% do global (475).
+            Assert.That((await svc.MaybeSpawnAsync(
+                "c1", Msgs(40, 5), "gpt-mini", null, CancellationToken.None)).Spawned, Is.True);
+            Assert.That((await svc.WaitPendingAsync(
+                "c1", TimeSpan.FromSeconds(10), CancellationToken.None)).Applied, Is.True);
+            Assert.That((await svc.MaybeSpawnAsync(
+                "c1", Msgs(40, 5), "gpt-grande", null, CancellationToken.None)).Spawned, Is.False,
+                string.Join(" | ", ListLogger<ContextCompactionService>.Messages));
+        }
     }
 
     // RF-001: spawn_ratio inválido cai no default 0.70 (sem disparar
@@ -409,11 +421,15 @@ public class ContextCompactionV2Tests
         Assert.That(sched.InFlight("c1"), Is.False);
         gate.SetResult();
         await Task.Delay(100);
-        // Slot limpo: WaitAsync não acha task e TryStart libera novo spawn.
-        Assert.That(await sched.WaitAsync(
-            "c1", TimeSpan.FromMilliseconds(10), CancellationToken.None),
-            Is.False);
-        Assert.That(sched.TryStart("c1", _ => Task.CompletedTask), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            // Slot limpo: WaitAsync não acha task e TryStart libera novo spawn.
+            Assert.That(await sched.WaitAsync(
+                "c1", TimeSpan.FromMilliseconds(10), CancellationToken.None),
+                Is.False);
+            Assert.That(sched.TryStart("c1", _ => Task.CompletedTask), Is.True);
+        }
+
         await Task.Delay(100);
         Assert.That(sched.InFlight("c1"), Is.False);
     }
@@ -597,12 +613,15 @@ public class ContextCompactionV2Tests
         await config.SetAsync("compaction:tail_messages", 2);
         var fake = new FakeSummarizer("RESUMO SEM-SCOPE");
         var svc = NewService(db, fake, config, withScopes: false);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await svc.MaybeSpawnAsync(
+                "c1", Msgs(16, 5), "m", null, CancellationToken.None)).Spawned, Is.True);
+            Assert.That((await svc.WaitPendingAsync(
+                "c1", TimeSpan.FromSeconds(10), CancellationToken.None)).Applied, Is.True);
+            Assert.That(fake.Calls, Is.EqualTo(1));
+        }
 
-        Assert.That((await svc.MaybeSpawnAsync(
-            "c1", Msgs(16, 5), "m", null, CancellationToken.None)).Spawned, Is.True);
-        Assert.That((await svc.WaitPendingAsync(
-            "c1", TimeSpan.FromSeconds(10), CancellationToken.None)).Applied, Is.True);
-        Assert.That(fake.Calls, Is.EqualTo(1));
         var window = await svc.ApplyAsync("c1", Msgs(16, 5), CancellationToken.None);
         Assert.That(window[0].Content, Does.Contain("RESUMO SEM-SCOPE"));
     }

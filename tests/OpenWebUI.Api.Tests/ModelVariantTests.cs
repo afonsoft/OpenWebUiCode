@@ -65,10 +65,13 @@ public class ModelVariantTests
     [Test]
     public void Split_SemVariant_ou_Invalida_DevolveNull()
     {
-        Assert.That(ModelVariantService.Split("claude-3").VariantId, Is.Null);
-        Assert.That(ModelVariantService.Split("claude-3#").VariantId, Is.Null);
-        Assert.That(ModelVariantService.Split("claude-3#UP!").VariantId, Is.Null);
-        Assert.That(ModelVariantService.Split("#solo").VariantId, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ModelVariantService.Split("claude-3").VariantId, Is.Null);
+            Assert.That(ModelVariantService.Split("claude-3#").VariantId, Is.Null);
+            Assert.That(ModelVariantService.Split("claude-3#UP!").VariantId, Is.Null);
+            Assert.That(ModelVariantService.Split("#solo").VariantId, Is.Null);
+        }
     }
 
     // ---------- RF-001: variants declaradas ----------
@@ -108,9 +111,12 @@ public class ModelVariantTests
     public void Resolve_Inexistente_DevolveNull()
     {
         const string meta = """{"variants":[{"id":"high","settings":{}}]}""";
-        Assert.That(ModelVariantService.Resolve(meta, "zzz"), Is.Null);
-        Assert.That(ModelVariantService.Resolve(null, "zzz"), Is.Null);
-        Assert.That(ModelVariantService.Resolve("lixo{", "zzz"), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ModelVariantService.Resolve(meta, "zzz"), Is.Null);
+            Assert.That(ModelVariantService.Resolve(null, "zzz"), Is.Null);
+            Assert.That(ModelVariantService.Resolve("lixo{", "zzz"), Is.Null);
+        }
     }
 
     // ---------- RF-002: variants sintéticas ----------
@@ -140,9 +146,11 @@ public class ModelVariantTests
             """;
 
         var v = ModelVariantService.Resolve(meta, "high");
-
-        Assert.That(v!.Settings?["thinking"]?.GetValue<string>(), Is.EqualTo("high"));
-        Assert.That(v.ReasoningField, Is.EqualTo("thinking"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(v!.Settings?["thinking"]?.GetValue<string>(), Is.EqualTo("high"));
+            Assert.That(v.ReasoningField, Is.EqualTo("thinking"));
+        }
     }
 
     [Test]
@@ -155,9 +163,11 @@ public class ModelVariantTests
               "capabilities": { "reasoning": { "effort": ["high"] } }
             }
             """;
-
-        Assert.That(ModelVariantService.Resolve(meta, "high"), Is.Null);
-        Assert.That(ModelVariantService.Resolve(meta, "fast"), Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ModelVariantService.Resolve(meta, "high"), Is.Null);
+            Assert.That(ModelVariantService.Resolve(meta, "fast"), Is.Not.Null);
+        }
     }
 
     // ---------- RF-003: compatibility ----------
@@ -178,16 +188,19 @@ public class ModelVariantTests
     [Test]
     public void ListVariantIds_DeclaradasESinteticas()
     {
-        Assert.That(
-            ModelVariantService.ListVariantIds(
-                """{"variants":[{"id":"a"},{"id":"b"},{"id":"INV"}]}"""),
-            Is.EqualTo(new[] { "a", "b" }));
-        Assert.That(
-            ModelVariantService.ListVariantIds(
-                """{"capabilities":{"reasoning":{"effort":["low","high"]}}}"""),
-            Is.EqualTo(new[] { "low", "high" }));
-        Assert.That(ModelVariantService.ListVariantIds("{}"), Is.Empty);
-        Assert.That(ModelVariantService.ListVariantIds(null), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                    ModelVariantService.ListVariantIds(
+                        """{"variants":[{"id":"a"},{"id":"b"},{"id":"INV"}]}"""),
+                    Is.EqualTo(new[] { "a", "b" }));
+            Assert.That(
+                ModelVariantService.ListVariantIds(
+                    """{"capabilities":{"reasoning":{"effort":["low","high"]}}}"""),
+                Is.EqualTo(new[] { "low", "high" }));
+            Assert.That(ModelVariantService.ListVariantIds("{}"), Is.Empty);
+            Assert.That(ModelVariantService.ListVariantIds(null), Is.Empty);
+        }
     }
 
     // ---------- RF-004: aliases ----------

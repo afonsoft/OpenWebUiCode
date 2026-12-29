@@ -287,11 +287,15 @@ public class FileEndpointsTests
             [new ChatCompletionMessage("user", "resuma o anexo")],
             FileIds: [file.Id]);
         var response = await _client.PostAsJsonAsync("/api/chat/completions", request);
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // attachments-v2 RF-001: o texto do arquivo vai inline na mensagem
-        // do usuário como <file name="…"> — não mais via system prompt.
-        Assert.That(_lastChatBody, Is.Not.Null);
+            // attachments-v2 RF-001: o texto do arquivo vai inline na mensagem
+            // do usuário como <file name="…"> — não mais via system prompt.
+            Assert.That(_lastChatBody, Is.Not.Null);
+        }
+
         var payload = JsonNode.Parse(_lastChatBody!)!;
         var userMsg = payload["messages"]!.AsArray()
             .FirstOrDefault(m => m?["role"]?.GetValue<string>() == "user");
@@ -323,9 +327,13 @@ public class FileEndpointsTests
             [new ChatCompletionMessage("user", "resuma")],
             FileIds: [file.Id]);
         var response = await _client.PostAsJsonAsync("/api/chat/completions", request);
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        Assert.That(_lastChatBody, Is.Not.Null);
+            Assert.That(_lastChatBody, Is.Not.Null);
+        }
+
         var payload = JsonNode.Parse(_lastChatBody!)!;
         var allText = string.Join("\n", payload["messages"]!.AsArray()
             .Select(m => m?["content"]?.GetValue<string>()));

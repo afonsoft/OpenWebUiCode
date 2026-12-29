@@ -182,8 +182,11 @@ public class TerminalEndpointsTests
             new TerminalServerRequest("Mock Jupyter", _mockBase, "token", "term-key"));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var server = await created.Content.ReadFromJsonAsync<TerminalServerResponse>();
-        Assert.That(server!.Id, Is.EqualTo("mock-jupyter"));
-        Assert.That(server.HasKey, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(server!.Id, Is.EqualTo("mock-jupyter"));
+            Assert.That(server.HasKey, Is.True);
+        }
 
         // Lista não expõe a key
         var list = await _client.GetFromJsonAsync<List<TerminalServerResponse>>("/api/v1/terminals/");
@@ -214,8 +217,11 @@ public class TerminalEndpointsTests
         UseToken(_adminToken);
         // POST proxied: servidor retorna o kernel criado
         var response = await _client.PostAsJsonAsync("/api/v1/terminals/mock-jupyter/api/kernels", new { });
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("kernel-1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("kernel-1"));
+        }
 
         // GET proxied com auth do servidor injetada (key mascarada nunca sai)
         var auth = await _client.GetAsync("/api/v1/terminals/mock-jupyter/api/auth-check");

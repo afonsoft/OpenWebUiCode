@@ -122,9 +122,12 @@ public sealed class AttentionInboxTests
         cut.WaitForAssertion(() =>
         {
             var badge = cut.Find("button[aria-pressed]");
-            Assert.That(badge.TextContent, Does.Contain("2"));
-            Assert.That(badge.GetAttribute("aria-label"),
-                Does.Contain("2 chats aguardando"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(badge.TextContent, Does.Contain("2"));
+                Assert.That(badge.GetAttribute("aria-label"),
+                    Does.Contain("2 chats aguardando"));
+            }
         }, TimeSpan.FromSeconds(5));
     }
 

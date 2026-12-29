@@ -154,8 +154,11 @@ public class TerminalLocalEndpointsTests
         // Primeiro acesso spawna o processo; o http.server devolve 404 próprio
         // ("File not found"), distinguível do 404 de rota sanitizada da API.
         var proxied = await _client.GetAsync("/api/v1/terminals/local-py/api/inexistente");
-        Assert.That(proxied.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(await proxied.Content.ReadAsStringAsync(), Does.Contain("File not found"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(proxied.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(await proxied.Content.ReadAsStringAsync(), Does.Contain("File not found"));
+        }
 
         // Remover a config para o processo (StopLocal no delete).
         var deleted = await _client.DeleteAsync("/api/v1/terminals/config/local-py");

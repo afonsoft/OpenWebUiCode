@@ -184,11 +184,14 @@ public class ArenaTests
         _battleId = arena.GetProperty("battle_id").GetString()!;
         var responses = arena.GetProperty("responses").EnumerateArray().ToList();
         Assert.That(responses, Has.Count.EqualTo(2));
-        Assert.That(responses.Select(r => r.GetProperty("label").GetString()),
-            Is.EquivalentTo(new[] { "A", "B" }));
-        // conteúdo não revela o modelo (mock ecoa "resposta de <model>")
-        Assert.That(responses[0].GetProperty("content").GetString(),
-            Does.StartWith("resposta de "));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(responses.Select(r => r.GetProperty("label").GetString()),
+                    Is.EquivalentTo(new[] { "A", "B" }));
+            // conteúdo não revela o modelo (mock ecoa "resposta de <model>")
+            Assert.That(responses[0].GetProperty("content").GetString(),
+                Does.StartWith("resposta de "));
+        }
     }
 
     [Test, DependsOnTest(nameof(ArenaCompletion_DuasRespostasAnonimas))]
@@ -202,10 +205,13 @@ public class ArenaTests
 
         var valid = new[] { "m1", "m2", "m3" };
         Assert.That(valid, Does.Contain(result.ModelA));
-        Assert.That(valid, Does.Contain(result.ModelB));
-        Assert.That(result.ModelA, Is.Not.EqualTo(result.ModelB));
-        Assert.That(result.RatingA, Is.GreaterThan(1000));
-        Assert.That(result.RatingB, Is.LessThan(1000));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(valid, Does.Contain(result.ModelB));
+            Assert.That(result.ModelA, Is.Not.EqualTo(result.ModelB));
+            Assert.That(result.RatingA, Is.GreaterThan(1000));
+            Assert.That(result.RatingB, Is.LessThan(1000));
+        }
 
         // voto duplo é rejeitado
         var again = await _client.PostAsJsonAsync("/api/v1/evaluations/arena/feedback",
@@ -221,8 +227,11 @@ public class ArenaTests
             "/api/v1/evaluations/leaderboard");
         Assert.That(board, Is.Not.Null);
         Assert.That(board!, Has.Count.EqualTo(2));
-        Assert.That(board![0].Rating, Is.GreaterThan(board[1].Rating));
-        Assert.That(board.Sum(e => e.Battles), Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board![0].Rating, Is.GreaterThan(board[1].Rating));
+            Assert.That(board.Sum(e => e.Battles), Is.EqualTo(2));
+        }
     }
 
     [Test]
@@ -237,13 +246,19 @@ public class ArenaTests
 
         UseToken(_user.Token);
         var list = await _client.GetFromJsonAsync<ModelListResponse>("/api/models");
-        Assert.That(list!.Data.Any(m => m.Id == "pub-restrito"), Is.False);
-        Assert.That(list!.Data.Any(m => m.Id == "pub-aberto"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list!.Data.Any(m => m.Id == "pub-restrito"), Is.False);
+            Assert.That(list!.Data.Any(m => m.Id == "pub-aberto"), Is.True);
+        }
 
         UseToken(_admin.Token);
         var adminList = await _client.GetFromJsonAsync<ModelListResponse>("/api/models");
-        Assert.That(adminList!.Data.Any(m => m.Id == "pub-restrito"), Is.True);
-        Assert.That(adminList!.Data.Any(m => m.Id == "pub-aberto"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(adminList!.Data.Any(m => m.Id == "pub-restrito"), Is.True);
+            Assert.That(adminList!.Data.Any(m => m.Id == "pub-aberto"), Is.True);
+        }
     }
 
     private void InsertPublicModel(string id, string? grants, long now)

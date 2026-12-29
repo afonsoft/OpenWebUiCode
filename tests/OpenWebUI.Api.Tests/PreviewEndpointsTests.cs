@@ -146,10 +146,13 @@ public class PreviewEndpointsTests
     public async Task Preview_SemAuth_401()
     {
         _client.DefaultRequestHeaders.Authorization = null;
-        Assert.That((await _client.GetAsync("/api/v1/preview/config")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.GetAsync("/preview/3000/")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Unauthorized));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/preview/config")).StatusCode,
+                    Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.GetAsync("/preview/3000/")).StatusCode,
+                Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
     }
 
     [Test]
@@ -229,16 +232,18 @@ public class PreviewEndpointsTests
             Content = new StringContent("corpo-teste", Encoding.UTF8, "text/plain"),
         };
         var response = await _client.SendAsync(post);
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Headers.GetValues("X-Echo-Method").Single(),
-            Is.EqualTo("POST"));
-        Assert.That(response.Headers.GetValues("X-Echo-Path").Single(),
-            Is.EqualTo("/deep/path/leaf?x=1&y=dois"));
-        Assert.That(response.Headers.GetValues("X-Echo-Host").Single(),
-            Is.EqualTo($"127.0.0.1:{port}"));
-        Assert.That(await response.Content.ReadAsStringAsync(),
-            Is.EqualTo("echo:corpo-teste"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Headers.GetValues("X-Echo-Method").Single(),
+                Is.EqualTo("POST"));
+            Assert.That(response.Headers.GetValues("X-Echo-Path").Single(),
+                Is.EqualTo("/deep/path/leaf?x=1&y=dois"));
+            Assert.That(response.Headers.GetValues("X-Echo-Host").Single(),
+                Is.EqualTo($"127.0.0.1:{port}"));
+            Assert.That(await response.Content.ReadAsStringAsync(),
+                Is.EqualTo("echo:corpo-teste"));
+        }
     }
 
     [Test]
@@ -248,9 +253,12 @@ public class PreviewEndpointsTests
         StartEcho(out var port);
 
         var response = await _client.GetAsync($"/preview/{port}/");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Headers.GetValues("X-Echo-Auth").Single(),
-            Is.EqualTo("none"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Headers.GetValues("X-Echo-Auth").Single(),
+                Is.EqualTo("none"));
+        }
     }
 
     [Test]

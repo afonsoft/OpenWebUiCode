@@ -86,8 +86,11 @@ public class ThemeEndpointsTests
 
         var list = await _client.GetFromJsonAsync<JsonElement>("/api/v1/themes");
         var customs = list.GetProperty("customs");
-        Assert.That(customs.GetArrayLength(), Is.EqualTo(1));
-        Assert.That(customs[0].GetProperty("name").GetString(), Is.EqualTo("Meu Tema"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(customs.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(customs[0].GetProperty("name").GetString(), Is.EqualTo("Meu Tema"));
+        }
     }
 
     // Covers RF-001/AC: token com url( é rejeitado → 400 com erro claro.
@@ -164,9 +167,12 @@ public class ThemeEndpointsTests
             var list = await _client.GetFromJsonAsync<JsonElement>("/api/v1/themes");
 
             var instance = list.GetProperty("instance");
-            Assert.That(instance.ValueKind, Is.EqualTo(JsonValueKind.Object));
-            Assert.That(instance.GetProperty("id").GetString(), Is.EqualTo("corp"));
-            Assert.That(instance.GetProperty("name").GetString(), Is.EqualTo("Corp"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(instance.ValueKind, Is.EqualTo(JsonValueKind.Object));
+                Assert.That(instance.GetProperty("id").GetString(), Is.EqualTo("corp"));
+                Assert.That(instance.GetProperty("name").GetString(), Is.EqualTo("Corp"));
+            }
         }
         finally
         {

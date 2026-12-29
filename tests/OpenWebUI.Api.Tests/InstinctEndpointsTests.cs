@@ -107,10 +107,13 @@ public class InstinctEndpointsTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await ReadJson(response);
         var items = body.GetProperty("items").EnumerateArray().ToList();
-        Assert.That(items.Any(
-            i => i.GetProperty("id").GetString() == seeded.Id), Is.True);
-        Assert.That(items.All(
-            i => i.GetProperty("status").GetString() == "active"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(items.Any(
+                    i => i.GetProperty("id").GetString() == seeded.Id), Is.True);
+            Assert.That(items.All(
+                i => i.GetProperty("status").GetString() == "active"), Is.True);
+        }
     }
 
     [Test]
@@ -142,11 +145,14 @@ public class InstinctEndpointsTests
             $"/api/v1/instincts/{seeded.Id}", new { action = "approve" });
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await ReadJson(response);
-        Assert.That(body.GetProperty("item")
-            .GetProperty("status").GetString(), Is.EqualTo("active"));
-        Assert.That(body.GetProperty("item")
-            .GetProperty("confidence").GetDouble(),
-            Is.GreaterThanOrEqualTo(0.71));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.GetProperty("item")
+                    .GetProperty("status").GetString(), Is.EqualTo("active"));
+            Assert.That(body.GetProperty("item")
+                .GetProperty("confidence").GetDouble(),
+                Is.GreaterThanOrEqualTo(0.71));
+        }
     }
 
     [Test]
@@ -194,8 +200,11 @@ public class InstinctEndpointsTests
         var body = await ReadJson(ok);
         var draft = body.GetProperty("draftSkillMd").GetString()!;
         Assert.That(draft, Does.Contain($"name: learned-{domain}"));
-        Assert.That(draft, Does.Contain("not policy"));
-        Assert.That(body.GetProperty("sources").GetArrayLength(),
-            Is.EqualTo(3));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(draft, Does.Contain("not policy"));
+            Assert.That(body.GetProperty("sources").GetArrayLength(),
+                Is.EqualTo(3));
+        }
     }
 }

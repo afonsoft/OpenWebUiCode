@@ -89,8 +89,12 @@ public sealed class IdeTestsPanelTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.That(cut.Find(".test-badge"), Is.Not.Null);
-            Assert.That(cut.Markup, Does.Contain("12"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.Find(".test-badge"), Is.Not.Null);
+                Assert.That(cut.Markup, Does.Contain("12"));
+            }
+
             Assert.That(cut.Markup, Does.Contain("Passed!"));
         }, TimeSpan.FromSeconds(5));
     }

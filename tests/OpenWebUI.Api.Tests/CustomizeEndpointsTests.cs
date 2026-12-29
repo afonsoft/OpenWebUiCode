@@ -164,13 +164,16 @@ public class CustomizeEndpointsTests
 
         var other = await SignUpAsync("Other", "other@custom.local", "senha123");
         UseToken(other.Token);
-        Assert.That((await _client.PutAsJsonAsync(
-            $"/api/v1/customize/knowledge/{created!.Id}",
-            new KnowledgeNoteRequest("Hackeada", "x", "corpo", false))).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.DeleteAsync(
-            $"/api/v1/customize/knowledge/{created.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PutAsJsonAsync(
+                    $"/api/v1/customize/knowledge/{created!.Id}",
+                    new KnowledgeNoteRequest("Hackeada", "x", "corpo", false))).StatusCode,
+                    Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.DeleteAsync(
+                $"/api/v1/customize/knowledge/{created.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     // ---------------- Skills catalog + deny (RF-006/RF-007) ----------------
@@ -282,16 +285,20 @@ public class CustomizeEndpointsTests
 
         var list = await _client.GetFromJsonAsync<JsonWrapper<SkillCatalogItem>>(
             "/api/v1/customize/skills");
-        Assert.That(list!.Data.Single(s => s.Name == "Restrita").AllowedTools,
-            Is.EqualTo("file_read,shell_exec"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list!.Data.Single(s => s.Name == "Restrita").AllowedTools,
+                    Is.EqualTo("file_read,shell_exec"));
 
-        // Update limpa a restrição.
-        Assert.That((await _client.PutAsJsonAsync(
-            $"/api/v1/customize/skills/{created.Id}",
-            new SkillUpsertRequest("Restrita", null, "corpo2", Global: true)))
-            .StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            // Update limpa a restrição.
+            Assert.That((await _client.PutAsJsonAsync(
+                $"/api/v1/customize/skills/{created.Id}",
+                new SkillUpsertRequest("Restrita", null, "corpo2", Global: true)))
+                .StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
         list = await _client.GetFromJsonAsync<JsonWrapper<SkillCatalogItem>>(
-            "/api/v1/customize/skills");
+                    "/api/v1/customize/skills");
         Assert.That(list!.Data.Single(s => s.Name == "Restrita").AllowedTools, Is.Null);
     }
 

@@ -104,13 +104,19 @@ public sealed class WorkspacePullsPanelTests
             Assert.That(cut.Markup, Does.Contain("@afonso"));
             var chips = cut.FindAll(".pull-checks");
             Assert.That(chips, Has.Count.EqualTo(2));
-            Assert.That(chips[0].TextContent, Does.Contain("✗1"));
-            Assert.That(chips[1].TextContent, Does.Contain("✓3"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(chips[0].TextContent, Does.Contain("✗1"));
+                Assert.That(chips[1].TextContent, Does.Contain("✓3"));
+            }
         }, TimeSpan.FromSeconds(5));
 
         var link = cut.Find("a[href]");
-        Assert.That(link.GetAttribute("target"), Is.EqualTo("_blank"));
-        Assert.That(link.GetAttribute("href"), Does.Contain("/pull/7"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(link.GetAttribute("target"), Is.EqualTo("_blank"));
+            Assert.That(link.GetAttribute("href"), Does.Contain("/pull/7"));
+        }
     }
 
     [Test]

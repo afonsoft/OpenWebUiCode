@@ -112,10 +112,12 @@ public class ContextBoundaryTests
         using var db = NewDb();
         var chat = await SeedChatAsync(db, 1);
         var svc = Boundaries(db);
-
-        Assert.That(await svc.MarkAsync(chat.Id, "r1", "a", default), Is.Not.Null);
-        Assert.That(await svc.MarkAsync(chat.Id, "r1", "b", default), Is.Null);
-        Assert.That((await svc.ListAsync(chat.Id, default)).Count(b => b.Open), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.MarkAsync(chat.Id, "r1", "a", default), Is.Not.Null);
+            Assert.That(await svc.MarkAsync(chat.Id, "r1", "b", default), Is.Null);
+            Assert.That((await svc.ListAsync(chat.Id, default)).Count(b => b.Open), Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -221,11 +223,14 @@ public class ContextBoundaryTests
         var msgs = await db.ChatMessages.Where(m => m.ChatId == chat.Id)
             .OrderBy(m => m.Position).ToListAsync();
         var filtered = ContextBoundaryService.FilterMessages(msgs, await svc.ListAsync(chat.Id, default));
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Boundary fechada dropa pos 1..3; a aberta (run morta) não filtra nada.
-        Assert.That(filtered.Select(m => m.Position), Is.EqualTo(new[] { 0, 4, 5 }));
-        // Persistido intacto — nada deletado.
-        Assert.That(await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id), Is.EqualTo(6));
+            // Boundary fechada dropa pos 1..3; a aberta (run morta) não filtra nada.
+            Assert.That(filtered.Select(m => m.Position), Is.EqualTo(new[] { 0, 4, 5 }));
+            // Persistido intacto — nada deletado.
+            Assert.That(await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id), Is.EqualTo(6));
+        }
     }
 
     [Test]
@@ -299,12 +304,14 @@ public class ContextBoundaryTests
         using var db = NewDb();
         var svc = Boundaries(db);
         var big = new string('x', ContextBoundaryService.MaxNoteChars + 1);
-
-        Assert.That(await svc.SetNotesAsync("c1", big, default), Is.False);
-        Assert.That(await svc.GetNotesAsync("c1", default), Is.Null);
-        // Exatamente no cap passa.
-        Assert.That(await svc.SetNotesAsync("c1",
-            new string('x', ContextBoundaryService.MaxNoteChars), default), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.SetNotesAsync("c1", big, default), Is.False);
+            Assert.That(await svc.GetNotesAsync("c1", default), Is.Null);
+            // Exatamente no cap passa.
+            Assert.That(await svc.SetNotesAsync("c1",
+                new string('x', ContextBoundaryService.MaxNoteChars), default), Is.True);
+        }
     }
 
     // ---- new_context (RF-004) ----
@@ -460,8 +467,11 @@ public class ContextBoundaryTests
 
         var ok = await tool.ExecuteAsync(JsonDocument.Parse("{}").RootElement,
             Ctx(chat.Id, "r9"), default);
-        Assert.That(ok.Text, Does.Contain("agendada"));
-        Assert.That(await Boundaries(db).ConsumeNewContextAsync("r9", default), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok.Text, Does.Contain("agendada"));
+            Assert.That(await Boundaries(db).ConsumeNewContextAsync("r9", default), Is.True);
+        }
 
         var noRun = await tool.ExecuteAsync(JsonDocument.Parse("{}").RootElement,
             Ctx(chat.Id, null), default);

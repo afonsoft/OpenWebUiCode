@@ -79,8 +79,12 @@ public class WorktreeFormatHooksTests
         var worktrees = Worktrees(new() { ["Workspace:RunIsolation"] = "worktree" });
         var origin = CriarOrigem("main");
         var (binding, error) = await _repos.OpenAsync("u1", "a/b", "main", origin, null, default);
-        Assert.That(error, Is.Null);
-        Assert.That(binding, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(binding, Is.Not.Null);
+        }
+
         return (worktrees, await _repos.ResolveWorkdirAsync("u1", default));
     }
 
@@ -692,8 +696,11 @@ public class WorktreeFormatHooksTests
         var dir = Directory.CreateDirectory(Path.Join(_root, "ws")).FullName;
         var hook = FormatHook();
         var warning = await hook.RunForUserAsync("u1", dir, ["a.txt"], default);
-        Assert.That(warning, Is.Null);
-        Assert.That(File.Exists(Path.Join(dir, "a.txt")), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(warning, Is.Null);
+            Assert.That(File.Exists(Path.Join(dir, "a.txt")), Is.False);
+        }
     }
 
     [Test]

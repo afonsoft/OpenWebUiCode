@@ -118,9 +118,12 @@ public class DevPipelineUnitTests
     [Test]
     public void Detect_VazioOuInexistente_RetornaNull()
     {
-        Assert.That(ProjectValidation.Detect(_dir), Is.Null);
-        Assert.That(ProjectValidation.Detect(
-            Path.Combine(_dir, "nao-existe")), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ProjectValidation.Detect(_dir), Is.Null);
+            Assert.That(ProjectValidation.Detect(
+                Path.Combine(_dir, "nao-existe")), Is.Null);
+        }
     }
 
     // ---------- ProjectValidation.RunAsync ----------
@@ -130,11 +133,14 @@ public class DevPipelineUnitTests
     {
         var result = await ProjectValidation.RunAsync(
             _dir, "echo ok", TimeSpan.FromSeconds(30), CancellationToken.None);
-        Assert.That(result.Passed, Is.True);
-        Assert.That(result.Outcome.ExitCode, Is.Zero);
-        Assert.That(result.GitPorcelain, Is.Null,
-            "fora de repo git, porcelain é null");
-        Assert.That(result.Uncommitted, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Passed, Is.True);
+            Assert.That(result.Outcome.ExitCode, Is.Zero);
+            Assert.That(result.GitPorcelain, Is.Null,
+                "fora de repo git, porcelain é null");
+            Assert.That(result.Uncommitted, Is.Zero);
+        }
     }
 
     [Test]
@@ -144,9 +150,12 @@ public class DevPipelineUnitTests
         File.WriteAllText(Path.Combine(repo, "novo.txt"), "y");
         var result = await ProjectValidation.RunAsync(
             repo, "echo ok", TimeSpan.FromSeconds(30), CancellationToken.None);
-        Assert.That(result.Passed, Is.True);
-        Assert.That(result.GitPorcelain, Does.Contain("novo.txt"));
-        Assert.That(result.Uncommitted, Is.GreaterThanOrEqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Passed, Is.True);
+            Assert.That(result.GitPorcelain, Does.Contain("novo.txt"));
+            Assert.That(result.Uncommitted, Is.GreaterThanOrEqualTo(1));
+        }
     }
 
     // ---------- agent_validate ----------
@@ -157,8 +166,11 @@ public class DevPipelineUnitTests
         var tool = new AgentValidateBuiltinTool();
         var result = await tool.ExecuteAsync(
             Args("{}"), Ctx(_dir), CancellationToken.None);
-        Assert.That(result.Text, Does.Contain("Nenhum stack reconhecido"));
-        Assert.That(result.Refused, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("Nenhum stack reconhecido"));
+            Assert.That(result.Refused, Is.False);
+        }
     }
 
     [Test]
@@ -179,8 +191,11 @@ public class DevPipelineUnitTests
         var result = await tool.ExecuteAsync(
             Args("""{"command":"ls /definitivamente-ausente-xyz"}"""),
             Ctx(_dir), CancellationToken.None);
-        Assert.That(result.Text, Does.Contain("FAILED"));
-        Assert.That(result.Refused, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("FAILED"));
+            Assert.That(result.Refused, Is.False);
+        }
     }
 
     [Test]
@@ -190,9 +205,12 @@ public class DevPipelineUnitTests
         var result = await tool.ExecuteAsync(
             Args("""{"command":"rm -rf /"}"""), Ctx(_dir),
             CancellationToken.None);
-        Assert.That(result.Refused, Is.True);
-        Assert.That(result.ErrorCode, Is.EqualTo("shell_command_denied"));
-        Assert.That(result.Text, Does.Contain("negado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.ErrorCode, Is.EqualTo("shell_command_denied"));
+            Assert.That(result.Text, Does.Contain("negado"));
+        }
     }
 
     [Test]
@@ -370,20 +388,26 @@ public class DevPipelineUnitTests
             + "</pipeline_result>";
         var r = DevPipelineService.ParsePhaseResult(text);
         Assert.That(r, Is.Not.Null);
-        Assert.That(r!.Files, Is.EqualTo(new[] { "a.cs", "b.cs" }));
-        Assert.That(r.Verdict, Is.EqualTo("issues"));
-        Assert.That(r.Issues, Is.EqualTo(new[] { "x", "y" }));
-        Assert.That(r.Plan, Is.EqualTo("1. passo"));
-        Assert.That(r.Summary, Is.EqualTo("ok"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r!.Files, Is.EqualTo(new[] { "a.cs", "b.cs" }));
+            Assert.That(r.Verdict, Is.EqualTo("issues"));
+            Assert.That(r.Issues, Is.EqualTo(new[] { "x", "y" }));
+            Assert.That(r.Plan, Is.EqualTo("1. passo"));
+            Assert.That(r.Summary, Is.EqualTo("ok"));
+        }
     }
 
     [Test]
     public void ParsePhaseResult_SemBlocoOuMalformado_Null()
     {
-        Assert.That(DevPipelineService.ParsePhaseResult(null), Is.Null);
-        Assert.That(DevPipelineService.ParsePhaseResult("sem bloco"), Is.Null);
-        Assert.That(DevPipelineService.ParsePhaseResult(
-            "<pipeline_result>{invalido}</pipeline_result>"), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(DevPipelineService.ParsePhaseResult(null), Is.Null);
+            Assert.That(DevPipelineService.ParsePhaseResult("sem bloco"), Is.Null);
+            Assert.That(DevPipelineService.ParsePhaseResult(
+                "<pipeline_result>{invalido}</pipeline_result>"), Is.Null);
+        }
     }
 
     [Test]
@@ -448,9 +472,12 @@ public class DevPipelineUnitTests
                 new DevPipelineService.PlanItem("i2", "t2", null, true),
             ]);
         var (fanned, rest) = DevPipelineService.FanoutPlan(state);
-        Assert.That(fanned.Select(i => i.Id),
-            Is.EqualTo(new[] { "i1", "i2" }));
-        Assert.That(rest.Select(i => i.Id), Is.EqualTo(new[] { "dep" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(fanned.Select(i => i.Id),
+                    Is.EqualTo(new[] { "i1", "i2" }));
+            Assert.That(rest.Select(i => i.Id), Is.EqualTo(new[] { "dep" }));
+        }
     }
 
     [Test]
@@ -500,11 +527,14 @@ public class DevPipelineUnitTests
                 new DevPipelineService.PlanItem("dep", null, null, false),
             ]);
         var (fanned, rest) = DevPipelineService.FanoutPlan(state);
-        Assert.That(fanned.Select(i => i.Id),
-            Is.EqualTo(new[] { "i1", "i2" }), "cap=2");
-        Assert.That(rest.Select(i => i.Id),
-            Is.EqualTo(new[] { "dep", "i3" }),
-            "dependentes primeiro, depois overflow independente");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(fanned.Select(i => i.Id),
+                    Is.EqualTo(new[] { "i1", "i2" }), "cap=2");
+            Assert.That(rest.Select(i => i.Id),
+                Is.EqualTo(new[] { "dep", "i3" }),
+                "dependentes primeiro, depois overflow independente");
+        }
     }
 
     // ---------- WaitStreamClosedAsync (wake event-driven) ----------
@@ -1064,10 +1094,13 @@ public class DevPipelineUnitTests
         var validate = new Tool { Url = "builtin://agent_validate" };
         var pipeline = new Tool { Url = "builtin://dev_pipeline" };
         var batch = new Tool { Url = "builtin://batch" };
-        Assert.That(PermissionRuleset.ShouldAnnounce("chat", validate), Is.False);
-        Assert.That(PermissionRuleset.ShouldAnnounce("chat", pipeline), Is.False);
-        Assert.That(PermissionRuleset.ShouldAnnounce("chat", batch), Is.False,
-            "batch exige binding/worktrees reais e não deve aparecer em scratch chat");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PermissionRuleset.ShouldAnnounce("chat", validate), Is.False);
+            Assert.That(PermissionRuleset.ShouldAnnounce("chat", pipeline), Is.False);
+            Assert.That(PermissionRuleset.ShouldAnnounce("chat", batch), Is.False,
+                "batch exige binding/worktrees reais e não deve aparecer em scratch chat");
+        }
     }
 
     [Test]
@@ -1075,8 +1108,11 @@ public class DevPipelineUnitTests
     {
         var validate = new Tool { Url = "builtin://agent_validate" };
         var pipeline = new Tool { Url = "builtin://dev_pipeline" };
-        Assert.That(PermissionRuleset.ShouldAnnounce("build", validate), Is.True);
-        Assert.That(PermissionRuleset.ShouldAnnounce("build", pipeline), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PermissionRuleset.ShouldAnnounce("build", validate), Is.True);
+            Assert.That(PermissionRuleset.ShouldAnnounce("build", pipeline), Is.True);
+        }
     }
 
     [Test]
@@ -1084,10 +1120,13 @@ public class DevPipelineUnitTests
     {
         var validate = new Tool { Url = "builtin://agent_validate" };
         var pipeline = new Tool { Url = "builtin://dev_pipeline" };
-        // plan pode validar para análise (gated pelo preset) mas não
-        // dispara pipeline mutante — Deny → fora do spec anunciado.
-        Assert.That(PermissionRuleset.ShouldAnnounce("plan", validate), Is.True);
-        Assert.That(PermissionRuleset.ShouldAnnounce("plan", pipeline), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            // plan pode validar para análise (gated pelo preset) mas não
+            // dispara pipeline mutante — Deny → fora do spec anunciado.
+            Assert.That(PermissionRuleset.ShouldAnnounce("plan", validate), Is.True);
+            Assert.That(PermissionRuleset.ShouldAnnounce("plan", pipeline), Is.False);
+        }
     }
 }
 
@@ -1200,11 +1239,14 @@ public class DevPipelineIntegrationTests
 
         var names = await svc.ListWorkflowsAsync("u-wf",
             CancellationToken.None);
-        Assert.That(names, Does.Contain("nightly"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(names, Does.Contain("nightly"));
 
-        // Isolamento por usuário — outro userId não enxerga.
-        Assert.That(await svc.GetWorkflowAsync("u-outro", "nightly",
-            CancellationToken.None), Is.Null);
+            // Isolamento por usuário — outro userId não enxerga.
+            Assert.That(await svc.GetWorkflowAsync("u-outro", "nightly",
+                CancellationToken.None), Is.Null);
+        }
 
         await svc.DeleteWorkflowAsync("u-wf", "nightly",
             CancellationToken.None);
@@ -1228,25 +1270,33 @@ public class DevPipelineIntegrationTests
         var state = await NewService().StartAsync(
             ctx, "tarefa de teste", "ctx extra", push: false,
             maxFixAttempts: 1, CancellationToken.None);
-
-        Assert.That(state.Id, Does.StartWith("dp-"));
-        Assert.That(state.ChildChatId, Is.Not.Null);
-        Assert.That(state.Status, Is.EqualTo("running"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.Id, Does.StartWith("dp-"));
+            Assert.That(state.ChildChatId, Is.Not.Null);
+            Assert.That(state.Status, Is.EqualTo("running"));
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var filho = await db.Chats.AsNoTracking()
             .FirstAsync(c => c.Id == state.ChildChatId);
-        Assert.That(filho.ParentChatId, Is.EqualTo(chatId));
-        Assert.That(filho.Mode, Is.EqualTo(PermissionRuleset.BuildMode));
-        Assert.That(filho.Title, Does.Contain("pipeline:"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(filho.ParentChatId, Is.EqualTo(chatId));
+            Assert.That(filho.Mode, Is.EqualTo(PermissionRuleset.BuildMode));
+            Assert.That(filho.Title, Does.Contain("pipeline:"));
+        }
 
         // kv round-trip — o estado sobrevive a um scope novo.
         var reload = await NewService().GetAsync(state.Id, CancellationToken.None);
         Assert.That(reload, Is.Not.Null);
-        Assert.That(reload!.Task, Is.EqualTo("tarefa de teste"));
-        Assert.That(reload.Phase, Is.EqualTo("implement"));
-        Assert.That(reload.MaxFixAttempts, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reload!.Task, Is.EqualTo("tarefa de teste"));
+            Assert.That(reload.Phase, Is.EqualTo("implement"));
+            Assert.That(reload.MaxFixAttempts, Is.EqualTo(1));
+        }
     }
 
     private async Task<string> SeedFinishedWorkflowStateAsync(
@@ -1442,8 +1492,11 @@ public class DevPipelineIntegrationTests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var chat = await db.Chats.FindAsync(chatId);
-        Assert.That(chat!.Mode, Is.EqualTo("plan"));
-        Assert.That(chat.ApprovalPreset, Is.EqualTo("smart"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(chat!.Mode, Is.EqualTo("plan"));
+            Assert.That(chat.ApprovalPreset, Is.EqualTo("smart"));
+        }
     }
 
     [Test]
@@ -1459,8 +1512,11 @@ public class DevPipelineIntegrationTests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var chat = await db.Chats.FindAsync(chatId);
-        Assert.That(chat!.Mode, Is.EqualTo("build"));
-        Assert.That(chat.ApprovalPreset, Is.EqualTo("smart"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(chat!.Mode, Is.EqualTo("build"));
+            Assert.That(chat.ApprovalPreset, Is.EqualTo("smart"));
+        }
     }
 
     [Test]
@@ -1543,9 +1599,12 @@ public class DevPipelineIntegrationTests
 
         var final = await service.GetAsync(state.Id, CancellationToken.None);
         Assert.That(final, Is.Not.Null);
-        Assert.That(final!.Status, Is.EqualTo("failed"));
-        Assert.That(final.Error, Does.Contain("plan"));
-        Assert.That(final.Runs, Contains.Key("plan"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final!.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error, Does.Contain("plan"));
+            Assert.That(final.Runs, Contains.Key("plan"));
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

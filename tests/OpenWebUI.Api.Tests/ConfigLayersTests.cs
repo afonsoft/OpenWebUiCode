@@ -954,9 +954,12 @@ public class ConfigLayersE2ETests
             new { workspace = new { tools = true } });
         Assert.That(permPut.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var permGet = await _client.GetAsync($"/api/v1/users/{vId}/permissions");
-        Assert.That(permGet.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await permGet.Content.ReadAsStringAsync(),
-            Does.Contain("tools"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(permGet.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await permGet.Content.ReadAsStringAsync(),
+                Does.Contain("tools"));
+        }
 
         // Admin não deleta a si mesmo; deleta outro usuário.
         var adminId = (await _client.GetFromJsonAsync<JsonElementDict>(

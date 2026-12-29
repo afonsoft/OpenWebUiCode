@@ -207,10 +207,13 @@ public class ChatRealE2eTests
         };
         using var response = await _client.SendAsync(
             httpRequest, HttpCompletionOption.ResponseHeadersRead);
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
-            await response.Content.ReadAsStringAsync());
-        Assert.That(response.Content.Headers.ContentType?.MediaType,
-            Does.Contain("text/event-stream"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                    await response.Content.ReadAsStringAsync());
+            Assert.That(response.Content.Headers.ContentType?.MediaType,
+                Does.Contain("text/event-stream"));
+        }
 
         var content = new StringBuilder();
         var done = false;

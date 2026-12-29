@@ -45,14 +45,18 @@ public class ModelVisibilityGateTests
         _adminToken = admin.Token;
         UseToken(_adminToken);
         var config = AdminConfig.Default with { DefaultUserRole = "user" };
-        Assert.That(
-            (await _client.PostAsJsonAsync("/api/v1/auths/admin/config", config))
-                .StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(
-            (await _client.PostAsJsonAsync("/api/v1/configs/connections",
-                new ConnectionsConfig([_adminUrl], [], []))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                    (await _client.PostAsJsonAsync("/api/v1/auths/admin/config", config))
+                        .StatusCode,
+                    Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                (await _client.PostAsJsonAsync("/api/v1/configs/connections",
+                    new ConnectionsConfig([_adminUrl], [], []))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
+
         _client.DefaultRequestHeaders.Authorization = null;
     }
 
@@ -214,10 +218,14 @@ public class ModelVisibilityGateTests
         var blocked = await _client.PostAsJsonAsync("/api/chat/completions",
             new ChatCompletionRequest("adm-a",
                 [new ChatCompletionMessage("user", "oi")], Stream: false));
-        Assert.That(blocked.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(blocked.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        // Reabilitar limpa a denylist e devolve o modelo às listagens.
-        Assert.That((await DisableAsync()).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            // Reabilitar limpa a denylist e devolve o modelo às listagens.
+            Assert.That((await DisableAsync()).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
         var restored = await _client.GetFromJsonAsync<ModelListResponse>("/api/models");
         Assert.That(restored!.Data.Any(m => m.Id == "adm-a"), Is.True);
     }
@@ -337,10 +345,14 @@ public class ModelVisibilityGateTests
         var ok = await _client.PostAsJsonAsync("/api/chat/completions",
             new ChatCompletionRequest("adm-a",
                 [new ChatCompletionMessage("user", "oi")], Stream: false));
-        Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK),
-            await ok.Content.ReadAsStringAsync());
-        Assert.That(await ok.Content.ReadAsStringAsync(),
-            Does.Contain("ok de adm-a"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                    await ok.Content.ReadAsStringAsync());
+            Assert.That(await ok.Content.ReadAsStringAsync(),
+                Does.Contain("ok de adm-a"));
+        }
+
         await DisableAsync();
     }
 
@@ -353,21 +365,26 @@ public class ModelVisibilityGateTests
         UseToken(_adminToken);
         var created = await _client.PostAsJsonAsync("/api/v1/combos",
             new ComboUpsertRequest("combo-off", "priority",
-                [new ComboItemRequest("adm-a")]) with { Global = true, Enabled = false });
+                [new ComboItemRequest("adm-a")]) with
+            { Global = true, Enabled = false });
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var combo = await created.Content.ReadFromJsonAsync<ComboResponse>();
 
         UseToken(user.Token);
         var list = await _client.GetFromJsonAsync<List<ComboResponse>>("/api/v1/combos");
-        Assert.That(list!.Any(c => c.Id == combo!.Id), Is.False);
-        Assert.That((await _client.GetAsync($"/api/v1/combos/{combo!.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list!.Any(c => c.Id == combo!.Id), Is.False);
+            Assert.That((await _client.GetAsync($"/api/v1/combos/{combo!.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
 
         // Habilitado volta a aparecer para o usuário.
         UseToken(_adminToken);
         var enable = await _client.PutAsJsonAsync($"/api/v1/combos/{combo.Id}",
             new ComboUpsertRequest("combo-off", "priority",
-                [new ComboItemRequest("adm-a")]) with { Enabled = true });
+                [new ComboItemRequest("adm-a")]) with
+            { Enabled = true });
         Assert.That(enable.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         UseToken(user.Token);
         var relist = await _client.GetFromJsonAsync<List<ComboResponse>>("/api/v1/combos");

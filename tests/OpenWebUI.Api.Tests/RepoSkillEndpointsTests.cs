@@ -62,9 +62,12 @@ public class RepoSkillEndpointsTests
         var items = (await list.Content
             .ReadFromJsonAsync<List<RepoSkillItemResponse>>())!;
         Assert.That(items, Has.Count.EqualTo(1));
-        Assert.That(items[0].Name, Is.EqualTo("review"));
-        Assert.That(items[0].Description, Is.EqualTo("Revisa PRs"));
-        Assert.That(items[0].Path, Does.Contain(".claude/skills/review/SKILL.md"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(items[0].Name, Is.EqualTo("review"));
+            Assert.That(items[0].Description, Is.EqualTo("Revisa PRs"));
+            Assert.That(items[0].Path, Does.Contain(".claude/skills/review/SKILL.md"));
+        }
 
         var detail = await ctx.Client.GetAsync("/api/v1/workspace/repo/skills/review");
         var det = (await detail.Content
@@ -177,9 +180,12 @@ public class RepoSkillEndpointsTests
             .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
         var project = items.Where(c => c.Scope == "project").ToList();
         Assert.That(project, Has.Count.EqualTo(1));
-        Assert.That(project[0].Name, Is.EqualTo("deploy"));
-        Assert.That(project[0].Subtask, Is.True);
-        Assert.That(items.Count(c => c.Scope == "builtin"), Is.EqualTo(11));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(project[0].Name, Is.EqualTo("deploy"));
+            Assert.That(project[0].Subtask, Is.True);
+            Assert.That(items.Count(c => c.Scope == "builtin"), Is.EqualTo(11));
+        }
 
         var detail = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands/deploy");
         var det = (await detail.Content
@@ -414,8 +420,11 @@ public class RepoSkillEndpointsTests
             File.WriteAllText(Path.Join(skillDir, "SKILL.md"), "Roda o lint e corrige.\n");
 
             var scan = new SkillDiscoveryService().Scan(dir);
-            Assert.That(scan.Skills[0].Name, Is.EqualTo("lint-fix"));
-            Assert.That(scan.Skills[0].Description, Does.Contain("lint"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(scan.Skills[0].Name, Is.EqualTo("lint-fix"));
+                Assert.That(scan.Skills[0].Description, Does.Contain("lint"));
+            }
         }
         finally { Directory.Delete(dir, true); }
     }

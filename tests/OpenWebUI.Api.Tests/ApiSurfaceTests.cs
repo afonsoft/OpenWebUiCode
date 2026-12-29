@@ -322,8 +322,11 @@ public class ApiSurfaceTests
         var export = await _client.GetAsync("/api/v1/configs/export");
         Assert.That(export.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var exported = JsonDocument.Parse(await export.Content.ReadAsStringAsync());
-        Assert.That(exported.RootElement.ValueKind, Is.EqualTo(JsonValueKind.Object));
-        Assert.That(exported.RootElement.TryGetProperty("admin.config", out _), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(exported.RootElement.ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(exported.RootElement.TryGetProperty("admin.config", out _), Is.True);
+        }
 
         var imported = await _client.PostAsJsonAsync(
             "/api/v1/configs/import", new Dictionary<string, object> { ["apitest.flag"] = true });
@@ -565,9 +568,11 @@ public class ApiSurfaceTests
         // Mesmo subject ("oidc-sub-1") já vinculado no teste anterior.
         var callback = await _noRedirect.GetAsync(
             $"/oauth/oidc/callback?code=outro-codigo&state={state}");
-
-        Assert.That(callback.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
-        Assert.That(callback.Headers.Location!.ToString(), Does.Contain("oauth_token="));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(callback.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(callback.Headers.Location!.ToString(), Does.Contain("oauth_token="));
+        }
     }
 
     [Test]

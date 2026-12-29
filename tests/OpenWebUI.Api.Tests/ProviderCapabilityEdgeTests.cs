@@ -54,8 +54,11 @@ public class ProviderCapabilityEdgeTests
     public async Task Detect_IndiceFora_RetornaNull()
     {
         await SetConnections([], ["http://ai.test"], ["k"]);
-        Assert.That(await _svc.DetectConnectionAsync("openai", 5), Is.Null);
-        Assert.That(await _svc.DetectConnectionAsync("openai", -1), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _svc.DetectConnectionAsync("openai", 5), Is.Null);
+            Assert.That(await _svc.DetectConnectionAsync("openai", -1), Is.Null);
+        }
     }
 
     [Test]

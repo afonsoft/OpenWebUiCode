@@ -109,8 +109,11 @@ public sealed class IdePreviewPanelTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.That(cut.Markup, Does.Contain("ide.preview_error"));
-            Assert.That(cut.FindAll("iframe"), Is.Empty);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.Markup, Does.Contain("ide.preview_error"));
+                Assert.That(cut.FindAll("iframe"), Is.Empty);
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
@@ -128,10 +131,12 @@ public sealed class IdePreviewPanelTests
 
         cut.Find("input").Input("80");
         cut.Find("button").Click();
-
-        Assert.That(cut.Markup, Does.Contain("ide.preview_invalid"));
-        Assert.That(probed, Is.False);
-        Assert.That(cut.FindAll("iframe"), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(cut.Markup, Does.Contain("ide.preview_invalid"));
+            Assert.That(probed, Is.False);
+            Assert.That(cut.FindAll("iframe"), Is.Empty);
+        }
     }
 
     [Test]

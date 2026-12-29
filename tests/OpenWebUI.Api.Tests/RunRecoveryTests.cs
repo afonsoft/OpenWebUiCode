@@ -337,9 +337,12 @@ public class RunRecoveryTests
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}");
 
         Assert.That(response, Is.Not.Null);
-        Assert.That(response!.PendingApproval, Is.Not.Null,
-            "gate durável íntegro não foi projetado após perda de memória");
-        Assert.That(response.PendingApproval!.CallId, Is.EqualTo("call-rehydrate"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response!.PendingApproval, Is.Not.Null,
+                    "gate durável íntegro não foi projetado após perda de memória");
+            Assert.That(response.PendingApproval!.CallId, Is.EqualTo("call-rehydrate"));
+        }
     }
 
     /// <summary>Covers RF-002/AC-02: endpoint de decisão reidrata a pendência
@@ -412,12 +415,15 @@ public class RunRecoveryTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("completed"),
-            $"run retomada não concluiu: {final.Status}");
-        Assert.That(final.Meta?.TryGetProperty("resumedCount", out var rc) == true
-            && rc.GetInt32() == 1, Is.True, "meta.resumedCount ausente");
-        Assert.That(final.Meta?.TryGetProperty("lastSeq", out _), Is.True,
-            "meta.lastSeq ausente");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("completed"),
+                    $"run retomada não concluiu: {final.Status}");
+            Assert.That(final.Meta?.TryGetProperty("resumedCount", out var rc) == true
+                && rc.GetInt32() == 1, Is.True, "meta.resumedCount ausente");
+            Assert.That(final.Meta?.TryGetProperty("lastSeq", out _), Is.True,
+                "meta.lastSeq ausente");
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -454,14 +460,17 @@ public class RunRecoveryTests
                 Does.Not.Contain("resposta pós-tool"));
         }
         var toolMsgs = mensagens.Where(m => m.Role == "tool").ToList();
-        Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1" && m.Content == "resultado-eco"),
-            Is.True, "tool result real de c1 não foi persistido");
-        Assert.That(toolMsgs.Any(m => m.ToolCallId == "c2"
-                && m.Content.Contains("\"interrupted\":true")
-                && m.Content.Contains("server restarted")),
-            Is.True, "c2 órfã não ganhou resultado sintético");
-        Assert.That(mensagens.Any(m => m.Role == "assistant"
-                && m.Content == "resposta pós-tool"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1" && m.Content == "resultado-eco"),
+                    Is.True, "tool result real de c1 não foi persistido");
+            Assert.That(toolMsgs.Any(m => m.ToolCallId == "c2"
+                    && m.Content.Contains("\"interrupted\":true")
+                    && m.Content.Contains("server restarted")),
+                Is.True, "c2 órfã não ganhou resultado sintético");
+            Assert.That(mensagens.Any(m => m.Role == "assistant"
+                    && m.Content == "resposta pós-tool"), Is.True);
+        }
     }
 
     [Test]
@@ -671,13 +680,18 @@ public class RunRecoveryTests
             }
             await Task.Delay(100);
         }
-        Assert.That(reasked, Is.True,
-            "sem decisão durável a aprovação não voltou a ficar pendente");
-        Assert.That(Volatile.Read(ref _ecoHits), Is.EqualTo(hitsBefore),
-            "tool executou antes da nova decisão do dono");
 
-        Assert.That(approvalsSvc.Resolve(
-            run.Id, chat.Id, "c1", approved: true, remember: false), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reasked, Is.True,
+                    "sem decisão durável a aprovação não voltou a ficar pendente");
+            Assert.That(Volatile.Read(ref _ecoHits), Is.EqualTo(hitsBefore),
+                "tool executou antes da nova decisão do dono");
+
+            Assert.That(approvalsSvc.Resolve(
+                run.Id, chat.Id, "c1", approved: true, remember: false), Is.True);
+        }
+
         var final = await AguardarFinalAsync(chat.Id, run.Id);
         using (Assert.EnterMultipleScope())
         {
@@ -708,9 +722,13 @@ public class RunRecoveryTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("completed"));
-        Assert.That(final.Meta?.TryGetProperty("resumedCount", out var rc) == true
-            && rc.GetInt32() == 1, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("completed"));
+            Assert.That(final.Meta?.TryGetProperty("resumedCount", out var rc) == true
+                && rc.GetInt32() == 1, Is.True);
+        }
+
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var assistant = await db.ChatMessages.AsNoTracking()
@@ -751,10 +769,13 @@ public class RunRecoveryTests
         }
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var segundo = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(segundo.Status, Is.EqualTo("completed"));
-        Assert.That(segundo.Meta?.TryGetProperty("resumedCount", out var rc) == true
-            && rc.GetInt32() == 2, Is.True,
-            $"resumedCount deveria ser 2, meta={segundo.Meta}");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(segundo.Status, Is.EqualTo("completed"));
+            Assert.That(segundo.Meta?.TryGetProperty("resumedCount", out var rc) == true
+                && rc.GetInt32() == 2, Is.True,
+                $"resumedCount deveria ser 2, meta={segundo.Meta}");
+        }
     }
 
     // ---- RF-003/005: sweep — legado, dono vivo, pausada, corrupto ----
@@ -769,8 +790,11 @@ public class RunRecoveryTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var atual = await CarregarRunAsync(run.Id);
-        Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Interrupted));
-        Assert.That(atual.Error, Is.Not.Null.And.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Interrupted));
+            Assert.That(atual.Error, Is.Not.Null.And.Not.Empty);
+        }
 
         // SPEC-20261224-run-state-transition-instrumentation RF-002: a
         // interrupção do watchdog deixa transição durável sem texto de erro.
@@ -813,8 +837,11 @@ public class RunRecoveryTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var atual = await CarregarRunAsync(run.Id);
-        Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Running));
-        Assert.That(atual.OwnerInstance, Is.EqualTo("instancia-viva"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Running));
+            Assert.That(atual.OwnerInstance, Is.EqualTo("instancia-viva"));
+        }
     }
 
     [Test]
@@ -846,8 +873,11 @@ public class RunRecoveryTests
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
 
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("interrupted"));
-        Assert.That(final.Error, Does.Contain("corrompido"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("interrupted"));
+            Assert.That(final.Error, Does.Contain("corrompido"));
+        }
     }
 
     /// <summary>Covers RF-003/RF-004/AC-06: decisão aprovada durável de
@@ -1079,20 +1109,26 @@ public class RunRecoveryTests
         // pausa em memória não existe neste "processo", então nada executa).
         var resume = await _client.PostAsync(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/resume", null);
-        Assert.That(resume.StatusCode, Is.EqualTo(HttpStatusCode.OK),
-            await resume.Content.ReadAsStringAsync());
-        Assert.That((await CarregarRunAsync(run.Id)).Status,
-            Is.EqualTo(ChatRunStatus.Running));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(resume.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                    await resume.Content.ReadAsStringAsync());
+            Assert.That((await CarregarRunAsync(run.Id)).Status,
+                Is.EqualTo(ChatRunStatus.Running));
+        }
 
         // Restart 2: dono morto + heartbeat velho → sweep reivindica,
         // faz replay do snapshot e conclui com o mock.
         await dispatcher.SweepOrphansAsync(CancellationToken.None);
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("completed"),
-            $"run pausada→resumida→restarting não concluiu: {final.Status}");
-        Assert.That(final.Meta?.TryGetProperty("resumedCount", out var rc) == true
-            && rc.GetInt32() == 1, Is.True,
-            $"resumedCount deveria ser 1, meta={final.Meta}");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("completed"),
+                    $"run pausada→resumida→restarting não concluiu: {final.Status}");
+            Assert.That(final.Meta?.TryGetProperty("resumedCount", out var rc) == true
+                && rc.GetInt32() == 1, Is.True,
+                $"resumedCount deveria ser 1, meta={final.Meta}");
+        }
     }
 
     // ---- RunRecoveryPlanner (unitário) ----
@@ -1126,11 +1162,14 @@ public class RunRecoveryTests
                     new { round = 1, calls = new[] { "x" } }, JsonOptions) },
         };
         var plan = RunRecoveryPlanner.Replay(events)!;
-        Assert.That(plan.Round, Is.EqualTo(2));
-        Assert.That(plan.RecoveredTools, Is.EqualTo(1));
-        Assert.That(plan.Messages.Last().ToolCallId, Is.EqualTo("x"));
-        Assert.That(plan.Messages.Last().Content,
-            Does.Contain("interrupted"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(plan.Round, Is.EqualTo(2));
+            Assert.That(plan.RecoveredTools, Is.EqualTo(1));
+            Assert.That(plan.Messages.Last().ToolCallId, Is.EqualTo("x"));
+            Assert.That(plan.Messages.Last().Content,
+                Does.Contain("interrupted"));
+        }
     }
 
     [Test]
@@ -1816,8 +1855,11 @@ public class RunRecoveryTests
                     new { round = 3, calls = Array.Empty<string>() }, JsonOptions) },
         };
         var plan = RunRecoveryPlanner.Replay(events)!;
-        Assert.That(plan.Round, Is.EqualTo(4));
-        Assert.That(plan.RecoveredTools, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(plan.Round, Is.EqualTo(4));
+            Assert.That(plan.RecoveredTools, Is.Zero);
+        }
     }
 
     // ---- SPEC-20261124: watchdog periódico (sweep com includeQueued:false) ----
@@ -1886,8 +1928,11 @@ public class RunRecoveryTests
             }
 
             var atual = await CarregarRunAsync(run.Id);
-            Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Interrupted));
-            Assert.That(atual.Error, Does.Contain("Watchdog"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Interrupted));
+                Assert.That(atual.Error, Does.Contain("Watchdog"));
+            }
         }
         finally
         {

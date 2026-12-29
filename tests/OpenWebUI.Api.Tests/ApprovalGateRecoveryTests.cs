@@ -67,8 +67,11 @@ public class ApprovalGateRecoveryTests
             Assert.That(gate.CanRemember, Is.True);
         }
         var payload = ApprovalGateRecovery.AskedPayload(gate);
-        Assert.That(payload, Is.TypeOf<RunApprovalAskedEvent>());
-        Assert.That(((RunApprovalAskedEvent)payload!).ToolName, Is.EqualTo("shell"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(payload, Is.TypeOf<RunApprovalAskedEvent>());
+            Assert.That(((RunApprovalAskedEvent)payload!).ToolName, Is.EqualTo("shell"));
+        }
     }
 
     /// <summary>Covers RF-002/AC-11: decisão, execução iniciada ou tool_result posterior fecha a pendência.</summary>
@@ -229,9 +232,12 @@ public class ApprovalGateRecoveryTests
             {
                 var live = approvals.WaitAsync("r1", "chat1", "c-live", "shell",
                     CancellationToken.None, "*", ApprovalAsked("c-live"));
-                Assert.That(approvals.Resolve(
-                    "r1", "chat1", "c-live", approved: false, remember: false), Is.True);
-                Assert.That((await live).Approved, Is.False);
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(approvals.Resolve(
+                                    "r1", "chat1", "c-live", approved: false, remember: false), Is.True);
+                    Assert.That((await live).Approved, Is.False);
+                }
             }
             else
             {
@@ -354,16 +360,19 @@ public class ApprovalGateRecoveryTests
     public void Resolve_DecisaoDuplicadaPerdida_NaoGravaRemember()
     {
         var approvals = new ChatRunApprovals(TimeSpan.FromMilliseconds(200));
-        Assert.That(approvals.TryRehydrate(
-            "r1", "chat1", "c1", "shell",
-            "*", ApprovalAsked("c1"), canRemember: true), Is.True);
-        Assert.That(approvals.Resolve(
-            "r1", "chat1", "c1", approved: false, remember: false), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.TryRehydrate(
+                    "r1", "chat1", "c1", "shell",
+                    "*", ApprovalAsked("c1"), canRemember: true), Is.True);
+            Assert.That(approvals.Resolve(
+                "r1", "chat1", "c1", approved: false, remember: false), Is.True);
 
-        Assert.That(approvals.Resolve(
-            "r1", "chat1", "c1", approved: true, remember: true), Is.False);
-        Assert.That(approvals.IsRemembered("chat1", "shell"), Is.False,
-            "decisão perdedora gravou grant de sessão");
+            Assert.That(approvals.Resolve(
+                "r1", "chat1", "c1", approved: true, remember: true), Is.False);
+            Assert.That(approvals.IsRemembered("chat1", "shell"), Is.False,
+                "decisão perdedora gravou grant de sessão");
+        }
     }
 
     /// <summary>Covers cleanup de pendência detached: se o worker recuperado
@@ -399,13 +408,16 @@ public class ApprovalGateRecoveryTests
     public async Task PendenciaReidratada_DecididaAntesDoWorker_AnexaEConsome()
     {
         var approvals = new ChatRunApprovals(TimeSpan.FromMilliseconds(80));
-        Assert.That(approvals.TryRehydrate(
-            "r1", "chat1", "c1", "shell",
-            "*", ApprovalAsked("c1"), canRemember: true), Is.True);
-        Assert.That(approvals.Resolve(
-            "r1", "chat1", "c1", approved: true, remember: false), Is.True);
-        Assert.That(await approvals.PendingInfoAsync("r1", "c1"), Is.Null,
-            "decisão já consumida não pode autorizar persistência duplicada");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.TryRehydrate(
+                    "r1", "chat1", "c1", "shell",
+                    "*", ApprovalAsked("c1"), canRemember: true), Is.True);
+            Assert.That(approvals.Resolve(
+                "r1", "chat1", "c1", approved: true, remember: false), Is.True);
+            Assert.That(await approvals.PendingInfoAsync("r1", "c1"), Is.Null,
+                "decisão já consumida não pode autorizar persistência duplicada");
+        }
 
         var attached = await approvals.WaitAsync(
             "r1", "chat1", "c1", "shell", CancellationToken.None,

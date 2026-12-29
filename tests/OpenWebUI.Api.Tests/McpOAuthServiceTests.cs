@@ -84,10 +84,14 @@ public class McpOAuthServiceTests
             Assert.That(done, Is.EqualTo(("u1", "s1")));
             Assert.That(_as.LastVerifier, Has.Length.GreaterThan(40));
         }
-        Assert.That(await _oauth.GetAuthStateAsync("u1", "s1", default),
-            Is.EqualTo("authorized"));
-        Assert.That(await _oauth.GetAccessTokenAsync("u1", "s1", default),
-            Is.EqualTo("access-1"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _oauth.GetAuthStateAsync("u1", "s1", default),
+                    Is.EqualTo("authorized"));
+            Assert.That(await _oauth.GetAccessTokenAsync("u1", "s1", default),
+                Is.EqualTo("access-1"));
+        }
     }
 
     [Test]
@@ -122,15 +126,19 @@ public class McpOAuthServiceTests
         await _secrets.SetUserAsync("u1", "MCP_OAUTH_S1", JsonSerializer.Serialize(
             new
             {
-                accessToken = "old", refreshToken = "r1",
+                accessToken = "old",
+                refreshToken = "r1",
                 tokenEndpoint = "http://as.local/token-fail",
-                clientId = "c1", clientSecret = (string?)null,
+                clientId = "c1",
+                clientSecret = (string?)null,
                 expiresAt = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(1),
             }), default);
-
-        Assert.That(await _oauth.GetAccessTokenAsync("u1", "s1", default), Is.Null);
-        Assert.That(await _oauth.GetAuthStateAsync("u1", "s1", default),
-            Is.EqualTo("required"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _oauth.GetAccessTokenAsync("u1", "s1", default), Is.Null);
+            Assert.That(await _oauth.GetAuthStateAsync("u1", "s1", default),
+                Is.EqualTo("required"));
+        }
     }
 
     [Test]
@@ -141,9 +149,12 @@ public class McpOAuthServiceTests
         var state = url!.Split("state=")[1].Split('&')[0];
         await _oauth.CompleteAsync(state!, "code-1", default);
         await _oauth.DisconnectAsync("u1", "s1", default);
-        Assert.That(await _oauth.GetAuthStateAsync("u1", "s1", default),
-            Is.EqualTo("none"));
-        Assert.That(await _oauth.GetAccessTokenAsync("u1", "s1", default), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _oauth.GetAuthStateAsync("u1", "s1", default),
+                    Is.EqualTo("none"));
+            Assert.That(await _oauth.GetAccessTokenAsync("u1", "s1", default), Is.Null);
+        }
     }
 
     [Test]

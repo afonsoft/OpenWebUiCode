@@ -86,8 +86,11 @@ public sealed class EventMonitorTests
         var stop = await _tool.ExecuteAsync(
             Args($$"""{"op":"stop","monitor_id":"{{monitorId}}"}"""),
             Contexto(), CancellationToken.None);
-        Assert.That(stop.Text, Does.Contain("encerrado"));
-        Assert.That(EventMonitorRegistry.OwnerOf(monitorId), Is.Null, "removido do registry");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(stop.Text, Does.Contain("encerrado"));
+            Assert.That(EventMonitorRegistry.OwnerOf(monitorId), Is.Null, "removido do registry");
+        }
     }
 
     // RF-001: posse — poll/stop de outra run/user é inexistente, nunca vaza.

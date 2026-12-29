@@ -274,9 +274,12 @@ public class UserSecretsTests
         var body = await response.Content.ReadAsStringAsync();
         using (var doc = JsonDocument.Parse(body))
         {
-            Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(),
-                Is.GreaterThanOrEqualTo(1));
-            Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.Zero);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(),
+                            Is.GreaterThanOrEqualTo(1));
+                Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.Zero);
+            }
         }
 
         UseToken(user.Token);
@@ -306,10 +309,13 @@ public class UserSecretsTests
             await second.Content.ReadAsStringAsync());
         using (var doc = JsonDocument.Parse(await second.Content.ReadAsStringAsync()))
         {
-            Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(), Is.Zero);
-            Assert.That(doc.RootElement.GetProperty("reencrypted").GetInt32(),
-                Is.GreaterThanOrEqualTo(2));
-            Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(), Is.Zero);
+                Assert.That(doc.RootElement.GetProperty("reencrypted").GetInt32(),
+                    Is.GreaterThanOrEqualTo(2));
+                Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
+            }
         }
 
         await using (var verifyScope = _factory.Services.CreateAsyncScope())
@@ -439,9 +445,12 @@ public class UserSecretsTests
             var outcome = await ChatProcessRunner.RunAsync(
                 "echo tok=$SONAR_TOKEN", dir, TimeSpan.FromSeconds(10),
                 new ChatProcessRunner.RunOptions(Env: env, SecretsToScrub: env.Values.ToList()));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(outcome.ExitCode, Is.Zero);
+                Assert.That(outcome.Output, Does.Contain($"tok={SecretScrubber.Redacted}"));
+            }
 
-            Assert.That(outcome.ExitCode, Is.Zero);
-            Assert.That(outcome.Output, Does.Contain($"tok={SecretScrubber.Redacted}"));
             Assert.That(outcome.Output, Does.Not.Contain("sqp_secreto"));
         }
         finally
@@ -486,9 +495,12 @@ public class UserSecretsTests
         await config.SetAsync($"u:{user.User.Id}:github.token", (string?)null,
             CancellationToken.None);
         var envSemPat = await envService.BuildAsync(user.User.Id, CancellationToken.None);
-        Assert.That(envSemPat.Vars.ContainsKey("GITHUB_TOKEN"), Is.False);
-        Assert.That(File.Exists(env.Vars["GIT_ASKPASS"]), Is.False,
-            "PAT removido → askpass limpo");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(envSemPat.Vars.ContainsKey("GITHUB_TOKEN"), Is.False);
+            Assert.That(File.Exists(env.Vars["GIT_ASKPASS"]), Is.False,
+                "PAT removido → askpass limpo");
+        }
     }
 
     private async Task<AuthResponse> SignUpAsync(string name, string email)

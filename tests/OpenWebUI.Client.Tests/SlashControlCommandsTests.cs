@@ -51,8 +51,11 @@ public class SlashControlCommandsTests
     {
         var merged = RepoSlashCommands.Merge([], [], [], "us",
             builtins: RepoSlashCommands.Builtins.Concat(SlashControlCommands.Items));
-        Assert.That(merged.Select(i => i.Command), Is.EqualTo((string[])["usage"]));
-        Assert.That(merged[0].Source, Is.EqualTo("control"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(merged.Select(i => i.Command), Is.EqualTo((string[])["usage"]));
+            Assert.That(merged[0].Source, Is.EqualTo("control"));
+        }
     }
 
     [Test]

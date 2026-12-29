@@ -91,9 +91,12 @@ public class PolicyServiceTests
     [Test]
     public void GlobMatch_CaseInsensitive()
     {
-        Assert.That(PolicyService.GlobMatch("OpenAI/*", "openai/gpt-5"), Is.True);
-        Assert.That(PolicyService.GlobMatch("mcp:files*", "mcp:filesystem"), Is.True);
-        Assert.That(PolicyService.GlobMatch("exact", "exactly"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PolicyService.GlobMatch("OpenAI/*", "openai/gpt-5"), Is.True);
+            Assert.That(PolicyService.GlobMatch("mcp:files*", "mcp:filesystem"), Is.True);
+            Assert.That(PolicyService.GlobMatch("exact", "exactly"), Is.False);
+        }
     }
 
     // Covers RF-002/AC: deny escreve auditoria com usuário e statement.
@@ -128,8 +131,11 @@ public class PolicyServiceTests
         var policies = new PolicyService(db);
         var denied = await policies.DenyAsync(
             PolicyService.ActionToolUse, ["shell"], "user-1");
-        Assert.That(denied, Is.Null);
-        Assert.That(await db.PolicyDenials.CountAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(denied, Is.Null);
+            Assert.That(await db.PolicyDenials.CountAsync(), Is.Zero);
+        }
     }
 
     // Covers RF-003: provider.use nega provider inteiro; model.use nega modelo.
@@ -148,10 +154,12 @@ public class PolicyServiceTests
             PolicyService.ActionModelUse, ["claude-opus-4.5", "anthropic/claude-opus-4.5"]);
         var ok = await policies.MatchAsync(
             PolicyService.ActionProviderUse, ["anthropic", "anthropic/claude"]);
-
-        Assert.That(p, Is.Not.Null);
-        Assert.That(m, Is.Not.Null);
-        Assert.That(ok, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(p, Is.Not.Null);
+            Assert.That(m, Is.Not.Null);
+            Assert.That(ok, Is.Null);
+        }
     }
 
     // Covers RF-004: integration.use por servidor específico.
@@ -168,9 +176,11 @@ public class PolicyServiceTests
             PolicyService.ActionIntegrationUse, ["mcp:abc", "mcp:filesystem"]);
         var allowed = await policies.MatchAsync(
             PolicyService.ActionIntegrationUse, ["mcp:abc", "mcp:github"]);
-
-        Assert.That(denied, Is.Not.Null);
-        Assert.That(allowed, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(denied, Is.Not.Null);
+            Assert.That(allowed, Is.Null);
+        }
     }
 
     // Covers AC: DeniedMessage nomeia a policy.

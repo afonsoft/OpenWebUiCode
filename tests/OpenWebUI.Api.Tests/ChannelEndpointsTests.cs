@@ -51,8 +51,11 @@ public class ChannelEndpointsTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
         var channel = (await created.Content.ReadFromJsonAsync<ChannelResponse>())!;
-        Assert.That(channel.MyRole, Is.EqualTo("admin"));
-        Assert.That(channel.MemberCount, Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(channel.MyRole, Is.EqualTo("admin"));
+            Assert.That(channel.MemberCount, Is.EqualTo(2));
+        }
 
         var list = await _client.GetFromJsonAsync<List<ChannelResponse>>("/api/v1/channels");
         Assert.That(list!.Any(c => c.Id == channel.Id), Is.True);
@@ -96,8 +99,11 @@ public class ChannelEndpointsTests
         var messages = await _client.GetFromJsonAsync<List<ChannelMessageResponse>>(
             $"/api/v1/channels/{channel.Id}/messages");
         Assert.That(messages, Has.Count.GreaterThanOrEqualTo(1));
-        Assert.That(messages![0].AuthorName, Is.EqualTo("Admin"));
-        Assert.That(messages[0].Content, Is.EqualTo("Olá canal"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(messages![0].AuthorName, Is.EqualTo("Admin"));
+            Assert.That(messages[0].Content, Is.EqualTo("Olá canal"));
+        }
 
         var memberPost = await _client.PostAsJsonAsync(
             $"/api/v1/channels/{channel.Id}/messages",
@@ -144,8 +150,11 @@ public class ChannelEndpointsTests
         }
         Assert.That(messages, Has.Count.GreaterThanOrEqualTo(2));
         var reply = messages![1];
-        Assert.That(reply.UserId, Is.Null);
-        Assert.That(reply.Content, Does.Contain("não encontrado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reply.UserId, Is.Null);
+            Assert.That(reply.Content, Does.Contain("não encontrado"));
+        }
     }
 
     private async Task<AuthResponse> SignUpAsync(string name, string email, string password)

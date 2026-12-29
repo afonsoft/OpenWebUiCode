@@ -117,8 +117,11 @@ public class ConfigV2Tests
 
         // /api/config enriquecido expõe os defaults.
         var appConfig = await _client.GetFromJsonAsync<AppConfigResponse>("/api/config");
-        Assert.That(appConfig!.DefaultModels, Does.Contain("llama3"));
-        Assert.That(appConfig.DefaultPromptSuggestions.Select(s => s.Title), Does.Contain("Resumir"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(appConfig!.DefaultModels, Does.Contain("llama3"));
+            Assert.That(appConfig.DefaultPromptSuggestions.Select(s => s.Title), Does.Contain("Resumir"));
+        }
     }
 
     [Test]

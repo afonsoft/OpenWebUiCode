@@ -287,8 +287,11 @@ public class RunBudgetExecutorTests
         // encerramento normal (CompleteRunAsync → completed).
         await SetPolicyAsync(usdPerRun: 1e-9);
         var (run, _) = await RunChatAsync(withTool: true);
-        Assert.That(run.Status, Is.EqualTo("failed"));
-        Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo("failed"));
+            Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        }
     }
 
     // Covers RF-003/SPEC-20261224: chain executa a primeira folha barata,
@@ -300,8 +303,11 @@ public class RunBudgetExecutorTests
         await SetPolicyAsync(usdPerRun: 0.02);
         var (run, _) = await RunChatAsync(
             withTool: true, model: "chain:fake:1,fake:2");
-        Assert.That(run.Status, Is.EqualTo("failed"));
-        Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo("failed"));
+            Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        }
     }
 
     // Covers RF-002/RF-003: o mesmo custo conservador alimenta o cap
@@ -312,8 +318,11 @@ public class RunBudgetExecutorTests
         await SetPolicyAsync(usdPerMonth: 0.02);
         var (run, _) = await RunChatAsync(
             withTool: true, model: "chain:fake:1,fake:2");
-        Assert.That(run.Status, Is.EqualTo("failed"));
-        Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo("failed"));
+            Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        }
     }
 
     // Covers RF-003: ratios divergentes não podem esconder uma folha
@@ -325,9 +334,12 @@ public class RunBudgetExecutorTests
         var (run, _) = await RunChatAsync(
             withTool: true, model: "chain:fake:3,fake:4",
             prompt: "completion-heavy");
-        Assert.That(run.Status, Is.EqualTo("failed"),
-            run.Meta?.GetRawText());
-        Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo("failed"),
+                    run.Meta?.GetRawText());
+            Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        }
     }
 
     [Test]
@@ -336,8 +348,11 @@ public class RunBudgetExecutorTests
         // Regressão: idem — veto mensal mantém status failed.
         await SetPolicyAsync(tokensPerMonth: 5);
         var (run, _) = await RunChatAsync(withTool: true);
-        Assert.That(run.Status, Is.EqualTo("failed"));
-        Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo("failed"));
+            Assert.That(run.Error, Does.Contain("budget_exceeded"));
+        }
     }
 
     [Test]

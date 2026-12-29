@@ -103,8 +103,12 @@ public class TerminalPtyTests
         await session.ResizeAsync(100, 40); // ioctl best-effort — não pode falhar
         await session.WriteAsync("exit\n");
         var code = await exited.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.That(output.ToString(), Does.Contain(marker));
-        Assert.That(code, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(output.ToString(), Does.Contain(marker));
+            Assert.That(code, Is.Zero);
+        }
+
         await session.DisposeAsync();
     }
 
@@ -248,16 +252,19 @@ public class TerminalPtyTests
         // Attach tardio → scrollback replay traz o marker.
         using var late = manager.Attach(
             "u-term", id, _ => Task.CompletedTask, _ => Task.CompletedTask);
-        Assert.That(late!.Scrollback, Does.Contain(marker));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(late!.Scrollback, Does.Contain(marker));
 
-        // Isolamento: outro usuário não anexa nem mata.
-        Assert.That(manager.Attach("outro", id, _ => Task.CompletedTask, _ => Task.CompletedTask),
-            Is.Null);
-        Assert.That(await manager.KillAsync("outro", id), Is.False);
+            // Isolamento: outro usuário não anexa nem mata.
+            Assert.That(manager.Attach("outro", id, _ => Task.CompletedTask, _ => Task.CompletedTask),
+                Is.Null);
+            Assert.That(await manager.KillAsync("outro", id), Is.False);
 
-        Assert.That(await manager.KillAsync("u-term", id), Is.True);
-        Assert.That(await exited.Task.WaitAsync(TimeSpan.FromSeconds(10)), Is.GreaterThanOrEqualTo(-1));
-        Assert.That(manager.List("u-term"), Is.Empty);
+            Assert.That(await manager.KillAsync("u-term", id), Is.True);
+            Assert.That(await exited.Task.WaitAsync(TimeSpan.FromSeconds(10)), Is.GreaterThanOrEqualTo(-1));
+            Assert.That(manager.List("u-term"), Is.Empty);
+        }
     }
 
     [Test]
@@ -377,10 +384,13 @@ public class TerminalPtyTests
     public async Task Terminal_SemAuth_401()
     {
         _client.DefaultRequestHeaders.Authorization = null;
-        Assert.That((await _client.GetAsync("/api/v1/terminal/config")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.PostAsync("/api/v1/terminal/sessions", null)).StatusCode,
-            Is.EqualTo(HttpStatusCode.Unauthorized));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/terminal/config")).StatusCode,
+                    Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.PostAsync("/api/v1/terminal/sessions", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
     }
 
     [Test]
@@ -423,14 +433,20 @@ public class TerminalPtyTests
         var id = body.GetProperty("id").GetString()!;
 
         var list = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/terminal/sessions");
-        Assert.That(list!.Any(s => s.GetProperty("id").GetString() == id), Is.True);
-        Assert.That(list!.First(s => s.GetProperty("id").GetString() == id)
-            .GetProperty("isRunning").GetBoolean(), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list!.Any(s => s.GetProperty("id").GetString() == id), Is.True);
+            Assert.That(list!.First(s => s.GetProperty("id").GetString() == id)
+                .GetProperty("isRunning").GetBoolean(), Is.True);
+        }
 
         var del = await _client.DeleteAsync($"/api/v1/terminal/sessions/{id}");
-        Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.DeleteAsync($"/api/v1/terminal/sessions/{id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.DeleteAsync($"/api/v1/terminal/sessions/{id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     [Test]

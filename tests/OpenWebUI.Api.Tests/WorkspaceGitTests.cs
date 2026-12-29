@@ -82,18 +82,28 @@ public class WorkspaceGitTests
             File.WriteAllText(Path.Join(dir, "novo.txt"), "n1\nn2\nn3\n");
 
             var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(info.IsRepo, Is.True);
+                Assert.That(info.Branch, Is.Not.Null.And.Not.Empty);
+            }
 
-            Assert.That(info.IsRepo, Is.True);
-            Assert.That(info.Branch, Is.Not.Null.And.Not.Empty);
             var tracked = info.Files.First(f => f.Path == "a.txt");
-            Assert.That(tracked.Status, Is.EqualTo("M"));
-            Assert.That(tracked.Added, Is.EqualTo(1));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(tracked.Status, Is.EqualTo("M"));
+                Assert.That(tracked.Added, Is.EqualTo(1));
+            }
+
             var untracked = info.Files.First(f => f.Path == "novo.txt");
-            Assert.That(untracked.Status, Is.EqualTo("A"));
-            Assert.That(untracked.Added, Is.EqualTo(3));
-            Assert.That(info.Added, Is.EqualTo(4));
-            Assert.That(info.Diff, Does.Contain("+linha2"));
-            Assert.That(info.DiffTruncated, Is.False);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(untracked.Status, Is.EqualTo("A"));
+                Assert.That(untracked.Added, Is.EqualTo(3));
+                Assert.That(info.Added, Is.EqualTo(4));
+                Assert.That(info.Diff, Does.Contain("+linha2"));
+                Assert.That(info.DiffTruncated, Is.False);
+            }
         }
         finally
         {
@@ -141,10 +151,15 @@ public class WorkspaceGitTests
                 Assert.That(paths, Does.Contain("velho.txt"), "deleção commitada");
                 Assert.That(paths, Does.Contain("novo.spec.md"), "untracked pós-commit");
             }
-            Assert.That(info.Files.First(f => f.Path == "a.txt").Status, Is.EqualTo("M"));
-            Assert.That(info.Files.First(f => f.Path == "velho.txt").Status, Is.EqualTo("D"));
-            Assert.That(info.Files.First(f => f.Path == "novo.spec.md").Status, Is.EqualTo("A"));
-            Assert.That(info.Files.First(f => f.Path == "novo.spec.md").Added, Is.EqualTo(3));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(info.Files.First(f => f.Path == "a.txt").Status, Is.EqualTo("M"));
+                Assert.That(info.Files.First(f => f.Path == "velho.txt").Status, Is.EqualTo("D"));
+                Assert.That(info.Files.First(f => f.Path == "novo.spec.md").Status, Is.EqualTo("A"));
+                Assert.That(info.Files.First(f => f.Path == "novo.spec.md").Added, Is.EqualTo(3));
+            }
+
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(info.Diff, Does.Contain("+linha2"), "diff cobre commit do agente");
@@ -176,11 +191,13 @@ public class WorkspaceGitTests
             File.WriteAllText(Path.Join(dir, "sujo.txt"), "x\n");
 
             var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None, baseRef: "nao-existe");
-
-            Assert.That(info.IsRepo, Is.True);
-            Assert.That(info.BaseSha, Is.EqualTo("HEAD"));
-            // vs HEAD: só o untracked aparece (comportamento antigo preservado).
-            Assert.That(info.Files.Select(f => f.Path), Is.EqualTo(new[] { "sujo.txt" }));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(info.IsRepo, Is.True);
+                Assert.That(info.BaseSha, Is.EqualTo("HEAD"));
+                // vs HEAD: só o untracked aparece (comportamento antigo preservado).
+                Assert.That(info.Files.Select(f => f.Path), Is.EqualTo(new[] { "sujo.txt" }));
+            }
         }
         finally
         {
@@ -294,11 +311,14 @@ public class WorkspaceGitTests
             var info = await _client.GetFromJsonAsync<WorkspaceGitResponse>(
                 $"/api/v1/chats/{chat.Id}/runs/{run.Id}/diff");
             Assert.That(info, Is.Not.Null);
-            Assert.That(info!.Git, Is.True);
-            Assert.That(info.Branch, Is.Not.Null.And.Not.Empty);
-            Assert.That(info.Files.Select(f => f.Path), Does.Contain("readme.md"));
-            Assert.That(info.Added, Is.EqualTo(1));
-            Assert.That(info.Diff, Does.Contain("+mundo"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(info!.Git, Is.True);
+                Assert.That(info.Branch, Is.Not.Null.And.Not.Empty);
+                Assert.That(info.Files.Select(f => f.Path), Does.Contain("readme.md"));
+                Assert.That(info.Added, Is.EqualTo(1));
+                Assert.That(info.Diff, Does.Contain("+mundo"));
+            }
         }
         finally
         {

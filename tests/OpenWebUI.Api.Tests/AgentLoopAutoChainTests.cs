@@ -1428,10 +1428,13 @@ public class AgentLoopAutoChainTests
 
         var run = await EnfileirarAsync(chat.Id, "builtin:shell_exec");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
-        Assert.That(runs.Single(r => r.Id == run.Id).Status,
-            Is.EqualTo(ChatRunStatus.Completed));
-        Assert.That(File.Exists(target), Is.False,
-            "schema inválido não pode alcançar o processo/shell");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runs.Single(r => r.Id == run.Id).Status,
+                    Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(File.Exists(target), Is.False,
+                "schema inválido não pode alcançar o processo/shell");
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -1472,10 +1475,13 @@ public class AgentLoopAutoChainTests
 
         var run = await EnfileirarAsync(chat.Id, "builtin:file_write");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
-        Assert.That(runs.Single(r => r.Id == run.Id).Status,
-            Is.EqualTo(ChatRunStatus.Completed));
-        Assert.That(File.Exists(target), Is.True);
-        Assert.That(await File.ReadAllTextAsync(target), Is.EqualTo("ok"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runs.Single(r => r.Id == run.Id).Status,
+                    Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(File.Exists(target), Is.True);
+            Assert.That(await File.ReadAllTextAsync(target), Is.EqualTo("ok"));
+        }
     }
 
     [Test]
@@ -1491,10 +1497,13 @@ public class AgentLoopAutoChainTests
 
         var run = await EnfileirarAsync(chat.Id, toolId);
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
-        Assert.That(runs.Single(r => r.Id == run.Id).Status,
-            Is.EqualTo(ChatRunStatus.Completed));
-        Assert.That(_customToolHits, Is.Zero,
-            "schema inválido não pode chegar ao endpoint HTTP da tool");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runs.Single(r => r.Id == run.Id).Status,
+                    Is.EqualTo(ChatRunStatus.Completed));
+            Assert.That(_customToolHits, Is.Zero,
+                "schema inválido não pode chegar ao endpoint HTTP da tool");
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -1676,9 +1685,12 @@ public class AgentLoopAutoChainTests
         await EnfileirarAsync(chatApprove.Id, "builtin:todo_write");
         var runsA = await AguardarRunsDoChatAsync(chatApprove.Id, 1);
         await Task.Delay(1500);
-        Assert.That(
-            (await AguardarRunsDoChatAsync(chatApprove.Id, 1)), Has.Count.EqualTo(1));
-        Assert.That(runsA[0].Status, Is.EqualTo(ChatRunStatus.Completed));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                    (await AguardarRunsDoChatAsync(chatApprove.Id, 1)), Has.Count.EqualTo(1));
+            Assert.That(runsA[0].Status, Is.EqualTo(ChatRunStatus.Completed));
+        }
 
         // always-allow mas modo chat → chain é privilégio do modo build.
         var created = await _client.PostAsJsonAsync(
@@ -1831,11 +1843,14 @@ public class AgentLoopAutoChainTests
 
         await EnfileirarAsync(chat.Id, "builtin:todo_write", "builtin:file_read");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
-        Assert.That(runs.Single().Status, Is.EqualTo(ChatRunStatus.Completed));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runs.Single().Status, Is.EqualTo(ChatRunStatus.Completed));
 
-        // O mock atende a revisão do advisor com texto → conselho "resposta
-        // final" → nota [advisor] injetada num round posterior.
-        Assert.That(_bodies.Any(b => b.Contains("[advisor]")), Is.True);
+            // O mock atende a revisão do advisor com texto → conselho "resposta
+            // final" → nota [advisor] injetada num round posterior.
+            Assert.That(_bodies.Any(b => b.Contains("[advisor]")), Is.True);
+        }
     }
 
     /// <summary>
@@ -1869,7 +1884,9 @@ public class AgentLoopAutoChainTests
             var leaf = entity.Messages.OrderByDescending(m => m.Position).FirstOrDefault();
             var msg = new ChatMessage
             {
-                ChatId = chat.Id, Role = "user", Content = "contexto anterior",
+                ChatId = chat.Id,
+                Role = "user",
+                Content = "contexto anterior",
                 Position = leaf is null ? 0 : leaf.Position + 1,
                 Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 ParentId = leaf?.Id,
@@ -1882,9 +1899,12 @@ public class AgentLoopAutoChainTests
         await EnfileirarAsync(chat.Id,
             "builtin:new_context", "builtin:todo_write", "builtin:file_read");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
-        Assert.That(runs.Single().Status, Is.EqualTo(ChatRunStatus.Completed));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runs.Single().Status, Is.EqualTo(ChatRunStatus.Completed));
 
-        Assert.That(_bodies.Any(b => b.Contains("Nova janela aplicada")), Is.True);
+            Assert.That(_bodies.Any(b => b.Contains("Nova janela aplicada")), Is.True);
+        }
     }
 
     // ---- Devin Review sweep (PRs #458/#459): gates, herança e ask_user ----
@@ -2035,12 +2055,14 @@ public class AgentLoopAutoChainTests
 
         await EnfileirarAsync(chat.Id, "builtin:ask_user");
         var runs = await AguardarRunsDoChatAsync(chat.Id, 1);
-
-        Assert.That(runs[0].Status, Is.EqualTo(ChatRunStatus.Completed));
-        // O body é JSON escapado (System.Text.Json escapa não-ASCII) —
-        // substring ASCII da AutonomousAnswer: "…decida pela melhor…".
-        Assert.That(_bodies.Any(b => b.Contains("decida pela melhor")), Is.True,
-            "A resposta autônoma deveria ter voltado ao modelo como tool result.");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runs[0].Status, Is.EqualTo(ChatRunStatus.Completed));
+            // O body é JSON escapado (System.Text.Json escapa não-ASCII) —
+            // substring ASCII da AutonomousAnswer: "…decida pela melhor…".
+            Assert.That(_bodies.Any(b => b.Contains("decida pela melhor")), Is.True,
+                "A resposta autônoma deveria ter voltado ao modelo como tool result.");
+        }
     }
 
     /// <summary>
@@ -2117,10 +2139,14 @@ public class AgentLoopAutoChainTests
                 .Where(r => r.Id == second.Id)
                 .Select(r => r.Status)
                 .SingleAsync();
-            Assert.That(status, Is.Not.EqualTo(ChatRunStatus.Completed),
-                "remember de uma aprovação paga não pode liberar repetições sem novo consentimento.");
-            Assert.That(DateTime.UtcNow, Is.LessThan(limite),
-                "a repetição de create_run deveria pedir nova aprovação explícita.");
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(status, Is.Not.EqualTo(ChatRunStatus.Completed),
+                            "remember de uma aprovação paga não pode liberar repetições sem novo consentimento.");
+                Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                    "a repetição de create_run deveria pedir nova aprovação explícita.");
+            }
+
             await Task.Delay(200);
         }
         Assert.That(approvals.Resolve(second.Id, chat.Id, "call-eval",
@@ -2273,17 +2299,24 @@ public class AgentLoopAutoChainTests
                     .Where(r => r.Id == run.Id)
                     .Select(r => r.Status)
                     .SingleAsync();
-                Assert.That(status, Is.Not.EqualTo(ChatRunStatus.Completed),
-                    "regra permanente allow não pode publicar push sem decisão fresca.");
-                Assert.That(DateTime.UtcNow, Is.LessThan(limite),
-                    "delivery_scm push deveria pedir aprovação explícita fresca.");
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(status, Is.Not.EqualTo(ChatRunStatus.Completed),
+                                    "regra permanente allow não pode publicar push sem decisão fresca.");
+                    Assert.That(DateTime.UtcNow, Is.LessThan(limite),
+                        "delivery_scm push deveria pedir aprovação explícita fresca.");
+                }
+
                 await Task.Delay(200);
             }
 
             var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
-            Assert.That(asked?.ArgsPreview, Does.Contain("delivery_scm push"));
-            Assert.That(approvals.Resolve(run.Id, chat.Id, "call-delivery-push",
-                approved: false, remember: false, message: null), Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(asked?.ArgsPreview, Does.Contain("delivery_scm push"));
+                Assert.That(approvals.Resolve(run.Id, chat.Id, "call-delivery-push",
+                    approved: false, remember: false, message: null), Is.True);
+            }
         }
         finally
         {

@@ -318,10 +318,12 @@ public class ToolStreamingTests
     {
         var approvals = new ChatRunApprovals();
         var wait = approvals.WaitAsync("run-1", "chat-1", "call-1", "eco", CancellationToken.None);
-
-        Assert.That(approvals.Resolve("run-1", "chat-1", "call-1", approved: true, remember: false), Is.True);
-        Assert.That((await wait).Approved, Is.True);
-        Assert.That(approvals.IsPending("run-1", "call-1"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.Resolve("run-1", "chat-1", "call-1", approved: true, remember: false), Is.True);
+            Assert.That((await wait).Approved, Is.True);
+            Assert.That(approvals.IsPending("run-1", "call-1"), Is.False);
+        }
     }
 
     [Test]
@@ -329,9 +331,11 @@ public class ToolStreamingTests
     {
         var approvals = new ChatRunApprovals();
         var wait = approvals.WaitAsync("run-1", "chat-1", "call-1", "eco", CancellationToken.None);
-
-        Assert.That(approvals.Resolve("run-1", "chat-1", "call-1", approved: false, remember: false), Is.True);
-        Assert.That((await wait).Approved, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.Resolve("run-1", "chat-1", "call-1", approved: false, remember: false), Is.True);
+            Assert.That((await wait).Approved, Is.False);
+        }
     }
 
     [Test]
@@ -344,8 +348,11 @@ public class ToolStreamingTests
             "run-1", "chat-1", "call-1", approved: false, remember: false,
             message: "rode ls antes"), Is.True);
         var result = await wait;
-        Assert.That(result.Approved, Is.False);
-        Assert.That(result.Message, Is.EqualTo("rode ls antes"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Approved, Is.False);
+            Assert.That(result.Message, Is.EqualTo("rode ls antes"));
+        }
     }
 
     [Test]
@@ -353,13 +360,15 @@ public class ToolStreamingTests
     {
         var approvals = new ChatRunApprovals();
         var wait = approvals.WaitAsync("run-1", "chat-1", "call-1", "eco", CancellationToken.None);
-
-        Assert.That(
-            approvals.Resolve("run-1", "chat-1", "call-1", approved: true, remember: true), Is.True);
-        Assert.That((await wait).Approved, Is.True);
-        Assert.That(approvals.IsRemembered("chat-1", "eco"), Is.True);
-        // "Lembrar" é por chat — outro chat não herda.
-        Assert.That(approvals.IsRemembered("chat-2", "eco"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                approvals.Resolve("run-1", "chat-1", "call-1", approved: true, remember: true), Is.True);
+            Assert.That((await wait).Approved, Is.True);
+            Assert.That(approvals.IsRemembered("chat-1", "eco"), Is.True);
+            // "Lembrar" é por chat — outro chat não herda.
+            Assert.That(approvals.IsRemembered("chat-2", "eco"), Is.False);
+        }
     }
 
     [Test]
@@ -377,8 +386,11 @@ public class ToolStreamingTests
         var wait = approvals.WaitAsync("run-1", "chat-1", "call-1", "eco", CancellationToken.None);
 
         approvals.Cancel("run-1");
-        Assert.That((await wait).Approved, Is.False);
-        Assert.That(approvals.IsPending("run-1", "call-1"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await wait).Approved, Is.False);
+            Assert.That(approvals.IsPending("run-1", "call-1"), Is.False);
+        }
     }
 
     // ---- Endpoints ----
@@ -849,9 +861,13 @@ public class ToolStreamingTests
         var run = await EnfileirarAsync(
             chat.Id, "executa com variant", [toolId], model: "fakev:1#high");
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
 
-        Assert.That(final.Meta, Is.Not.Null);
+            Assert.That(final.Meta, Is.Not.Null);
+        }
+
         var usage = final.Meta!.Value.GetProperty("usage");
         Assert.That(usage.GetProperty("costUsd").GetDouble(),
             Is.EqualTo(0.00002).Within(1e-9));
@@ -870,9 +886,13 @@ public class ToolStreamingTests
         var run = await EnfileirarAsync(
             chat.Id, "sem custo", [toolId], model: "nobiling:1");
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
 
-        Assert.That(final.Meta, Is.Not.Null);
+            Assert.That(final.Meta, Is.Not.Null);
+        }
+
         var usage = final.Meta!.Value.GetProperty("usage");
         using (Assert.EnterMultipleScope())
         {

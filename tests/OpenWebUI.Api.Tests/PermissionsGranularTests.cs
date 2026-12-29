@@ -191,11 +191,14 @@ public class PermissionsGranularTests
         Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         UseToken(user.Token);
-        Assert.That((await _client.GetAsync("/api/v1/knowledge")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Forbidden));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/knowledge",
-                new CreateKnowledgeRequest("x", null))).StatusCode,
-            Is.EqualTo(HttpStatusCode.Forbidden));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/knowledge")).StatusCode,
+                    Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/knowledge",
+                    new CreateKnowledgeRequest("x", null))).StatusCode,
+                Is.EqualTo(HttpStatusCode.Forbidden));
+        }
 
         UseToken(_admin.Token);
         Assert.That((await _client.GetAsync("/api/v1/knowledge")).StatusCode,

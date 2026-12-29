@@ -257,8 +257,11 @@ public class PassthroughTests
         UseToken(_adminToken);
         var response = await _client.PostAsJsonAsync("/ollama/api/chat",
             new { model = "fake:1", messages = new[] { new { role = "user", content = "oi" } } });
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("ola do fake:1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("ola do fake:1"));
+        }
     }
 
     [Test]
@@ -266,9 +269,12 @@ public class PassthroughTests
     {
         UseToken(_adminToken);
         var response = await _client.GetAsync("/openai/models");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("gpt-mock"));
-        Assert.That(_lastAuth, Is.EqualTo("Bearer test-key"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("gpt-mock"));
+            Assert.That(_lastAuth, Is.EqualTo("Bearer test-key"));
+        }
     }
 
     [Test]
@@ -280,9 +286,13 @@ public class PassthroughTests
             Content = JsonContent.Create(new { model = "gpt-mock", stream = true }),
         };
         using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Content.Headers.ContentType?.MediaType,
-            Is.EqualTo("text/event-stream"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Content.Headers.ContentType?.MediaType,
+                Is.EqualTo("text/event-stream"));
+        }
+
         var body = await response.Content.ReadAsStringAsync();
         Assert.That(body, Does.Contain("data:").And.Contain("[DONE]"));
     }
@@ -386,9 +396,12 @@ public class PassthroughTests
         UseToken(_adminToken);
         var speech = await _client.PostAsJsonAsync("/openai/audio/speech",
             new { model = "tts-1", input = "ola", voice = "alloy" });
-        Assert.That(speech.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await speech.Content.ReadAsByteArrayAsync(),
-            Is.EqualTo(Encoding.UTF8.GetBytes("FAKEAUDIOBYTES")));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(speech.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await speech.Content.ReadAsByteArrayAsync(),
+                Is.EqualTo(Encoding.UTF8.GetBytes("FAKEAUDIOBYTES")));
+        }
 
         using var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("audio")), "file", "a.wav");

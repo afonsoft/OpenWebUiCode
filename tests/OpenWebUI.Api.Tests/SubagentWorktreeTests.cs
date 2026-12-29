@@ -71,8 +71,11 @@ public class SubagentWorktreeTests
     {
         var (wt, warn) = await NewService().TryCreateForRunAsync(
             "u1", "r1", _dir, CancellationToken.None);
-        Assert.That(wt, Is.Null);
-        Assert.That(warn, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wt, Is.Null);
+            Assert.That(warn, Is.Null);
+        }
     }
 
     [Test]
@@ -82,11 +85,19 @@ public class SubagentWorktreeTests
         var svc = NewService();
         var (wt, warn) = await svc.TryCreateForRunAsync(
             "u1", "run-filha", repo, CancellationToken.None, force: true);
-        Assert.That(warn, Is.Null);
-        Assert.That(wt, Is.Not.Null);
-        Assert.That(Directory.Exists(wt), Is.True);
-        Assert.That(wt, Is.Not.EqualTo(repo));
-        Assert.That(File.Exists(Path.Combine(wt!, "f.txt")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(warn, Is.Null);
+            Assert.That(wt, Is.Not.Null);
+            Assert.That(Directory.Exists(wt), Is.True);
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wt, Is.Not.EqualTo(repo));
+            Assert.That(File.Exists(Path.Combine(wt!, "f.txt")), Is.True);
+        }
+
         await svc.RemoveAsync(repo, wt!, CancellationToken.None);
     }
 
@@ -95,8 +106,11 @@ public class SubagentWorktreeTests
     {
         var (wt, warn) = await NewService().TryCreateForRunAsync(
             "u1", "r1", _dir, CancellationToken.None, force: true);
-        Assert.That(wt, Is.Null);
-        Assert.That(warn, Does.Contain("sem repo git"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wt, Is.Null);
+            Assert.That(warn, Does.Contain("sem repo git"));
+        }
     }
 
     private sealed class StubEnv(string contentRoot) : IHostEnvironment

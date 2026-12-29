@@ -105,9 +105,11 @@ public class ContextPrunerTests
         };
 
         var pruned = ContextPruner.Prune(history, "c");
-
-        Assert.That(pruned[1].Content, Does.Contain("elidido"));
-        Assert.That(pruned[3].Content, Is.EqualTo("v2 escrito"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pruned[1].Content, Does.Contain("elidido"));
+            Assert.That(pruned[3].Content, Is.EqualTo("v2 escrito"));
+        }
     }
 
     [Test]

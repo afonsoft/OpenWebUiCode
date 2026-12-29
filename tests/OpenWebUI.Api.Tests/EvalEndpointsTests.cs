@@ -108,9 +108,12 @@ public class EvalEndpointsTests
         var id = doc.RootElement.GetProperty("id").GetString()!;
 
         var list = await _client.GetAsync("/api/v1/evals/datasets");
-        Assert.That(list.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await list.Content.ReadAsStringAsync(),
-            Does.Contain(id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await list.Content.ReadAsStringAsync(),
+                Does.Contain(id));
+        }
 
         var del = await _client.DeleteAsync($"/api/v1/evals/datasets/{id}");
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
@@ -258,12 +261,16 @@ public class EvalEndpointsTests
                 .ToListAsync();
             var baseRun = new EvalRun
             {
-                DatasetId = dsId, UserId = _user.User.Id, ModelId = "m",
+                DatasetId = dsId,
+                UserId = _user.User.Id,
+                ModelId = "m",
                 Status = "done",
             };
             var curRun = new EvalRun
             {
-                DatasetId = dsId, UserId = _user.User.Id, ModelId = "m2",
+                DatasetId = dsId,
+                UserId = _user.User.Id,
+                ModelId = "m2",
                 Status = "done",
             };
             db.EvalRuns.AddRange(baseRun, curRun);
@@ -291,9 +298,12 @@ public class EvalEndpointsTests
 
         var md = await _client.GetAsync(
             $"/api/v1/evals/runs/{curRunId}/compare?baseline=v1&format=md");
-        Assert.That(md.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await md.Content.ReadAsStringAsync(),
-            Does.Contain("| case | status |"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(md.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await md.Content.ReadAsStringAsync(),
+                Does.Contain("| case | status |"));
+        }
     }
 
     [Test]
@@ -330,16 +340,22 @@ public class EvalEndpointsTests
         await using var db = CreateDb();
         db.Chats.Add(new Chat
         {
-            UserId = _user.User.Id, Title = "eval:x:y:0",
-            IsEphemeral = true, CreatedAt = 1, UpdatedAt = 1,
+            UserId = _user.User.Id,
+            Title = "eval:x:y:0",
+            IsEphemeral = true,
+            CreatedAt = 1,
+            UpdatedAt = 1,
         });
         await db.SaveChangesAsync();
 
         UseToken(_user.Token);
         var res = await _client.GetAsync("/api/v1/chats");
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await res.Content.ReadAsStringAsync(),
-            Does.Not.Contain("eval:x:y:0"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await res.Content.ReadAsStringAsync(),
+                Does.Not.Contain("eval:x:y:0"));
+        }
     }
 
     private static EvalResult Result(string runId, string caseId, int rep,
@@ -442,8 +458,13 @@ public class EvalEndpointsTests
                 .Where(c => c.DatasetId == dsId).ToListAsync();
             var run = new EvalRun
             {
-                DatasetId = dsId, UserId = _user.User.Id, ModelId = "m",
-                Status = "done", K = 1, TotalJobs = 1, DoneJobs = 1,
+                DatasetId = dsId,
+                UserId = _user.User.Id,
+                ModelId = "m",
+                Status = "done",
+                K = 1,
+                TotalJobs = 1,
+                DoneJobs = 1,
             };
             db.EvalRuns.Add(run);
             db.EvalResults.Add(Result(run.Id, cases[0].Id, 0, true));
@@ -452,15 +473,21 @@ public class EvalEndpointsTests
         }
         UseToken(_user.Token);
         var runs = await _client.GetAsync("/api/v1/evals/runs");
-        Assert.That(runs.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await runs.Content.ReadAsStringAsync(),
-            Does.Contain(runId));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runs.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await runs.Content.ReadAsStringAsync(),
+                Does.Contain(runId));
+        }
 
         var results = await _client.GetAsync(
             $"/api/v1/evals/runs/{runId}/results");
-        Assert.That(results.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await results.Content.ReadAsStringAsync(),
-            Does.Contain("\"pass\":true"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(results.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await results.Content.ReadAsStringAsync(),
+                Does.Contain("\"pass\":true"));
+        }
 
         var missing = await _client.GetAsync("/api/v1/evals/runs/nope");
         Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));

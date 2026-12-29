@@ -89,15 +89,17 @@ public sealed class ToolContractInventoryTests
             .ToArray();
         var registry = scope.ServiceProvider.GetRequiredService<BuiltinToolRegistry>();
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
-
-        Assert.That(configuration.GetConnectionString("Default"),
-            Is.EqualTo($"Data Source={_dbPath}"),
-            "o fixture deve isolar o banco sem variáveis de ambiente process-wide");
-        Assert.That(tools.Length, Is.GreaterThan(50),
-            "o inventário deve vir da composição completa de produção, não de uma lista parcial");
-        Assert.That(registry.All.Select(t => t.Name),
-            Is.EquivalentTo(tools.Select(t => t.Name)),
-            "o registry ativo deve refletir o inventário real registrado em DI");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(configuration.GetConnectionString("Default"),
+                Is.EqualTo($"Data Source={_dbPath}"),
+                "o fixture deve isolar o banco sem variáveis de ambiente process-wide");
+            Assert.That(tools.Length, Is.GreaterThan(50),
+                "o inventário deve vir da composição completa de produção, não de uma lista parcial");
+            Assert.That(registry.All.Select(t => t.Name),
+                Is.EquivalentTo(tools.Select(t => t.Name)),
+                "o registry ativo deve refletir o inventário real registrado em DI");
+        }
 
         var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var falhas = new List<string>();

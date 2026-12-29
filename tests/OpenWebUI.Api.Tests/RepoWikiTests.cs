@@ -173,17 +173,29 @@ public class RepoWikiTests
             new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
         _db.RepoWikiPages.Add(new RepoWikiPage
         {
-            RepoSlug = "owner/a", Slug = "deploy", Title = "Deploy",
-            Kind = "operations", Summary = "deploy production",
-            Content = "conteúdo deploy", Source = "manual",
-            ContentHash = new string('e', 64), CreatedAt = 1, UpdatedAt = 1,
+            RepoSlug = "owner/a",
+            Slug = "deploy",
+            Title = "Deploy",
+            Kind = "operations",
+            Summary = "deploy production",
+            Content = "conteúdo deploy",
+            Source = "manual",
+            ContentHash = new string('e', 64),
+            CreatedAt = 1,
+            UpdatedAt = 1,
         });
         _db.RepoWikiPages.Add(new RepoWikiPage
         {
-            RepoSlug = "owner/b", Slug = "deploy", Title = "Deploy B",
-            Kind = "operations", Summary = "deploy production",
-            Content = "não pode sair", Source = "manual",
-            ContentHash = new string('f', 64), CreatedAt = 1, UpdatedAt = 1,
+            RepoSlug = "owner/b",
+            Slug = "deploy",
+            Title = "Deploy B",
+            Kind = "operations",
+            Summary = "deploy production",
+            Content = "não pode sair",
+            Source = "manual",
+            ContentHash = new string('f', 64),
+            CreatedAt = 1,
+            UpdatedAt = 1,
         });
         await _db.SaveChangesAsync();
         var tool = new RepoWikiBuiltinTool(new RepoWikiService(_db), repos);
@@ -206,10 +218,14 @@ public class RepoWikiTests
             Assert.That(read.Text, Does.Contain("conteúdo deploy"));
             Assert.That(suggest.Text, Does.Contain("pendente"));
         }
-        Assert.That(await _db.RepoWikiSuggestions.CountAsync(
-            s => s.RepoSlug == "owner/a" && s.Status == "pending"), Is.EqualTo(1));
-        Assert.That(await _db.RepoWikiPages.CountAsync(
-            p => p.RepoSlug == "owner/a" && p.Slug == "runbook"), Is.Zero);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _db.RepoWikiSuggestions.CountAsync(
+                    s => s.RepoSlug == "owner/a" && s.Status == "pending"), Is.EqualTo(1));
+            Assert.That(await _db.RepoWikiPages.CountAsync(
+                p => p.RepoSlug == "owner/a" && p.Slug == "runbook"), Is.Zero);
+        }
 
         var noBinding = await tool.ExecuteAsync(
             System.Text.Json.JsonDocument.Parse("""{"action":"search","query":"x"}""").RootElement,
@@ -414,10 +430,12 @@ public class RepoWikiTests
             new WorkspaceRepoBinding("owner/a", "main", "dir", IsRepoVerified: true));
         var user = await _db.Users.SingleAsync(u => u.Id == "u1");
         var admin = new User { Id = "adm", Name = "A", Email = "a@x", Role = "admin" };
-
-        Assert.That(await access.CanAccessAsync(user, "owner/a", default), Is.True);
-        Assert.That(await access.CanAccessAsync(user, "owner/b", default), Is.False);
-        Assert.That(await access.CanAccessAsync(admin, "owner/b", default), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await access.CanAccessAsync(user, "owner/a", default), Is.True);
+            Assert.That(await access.CanAccessAsync(user, "owner/b", default), Is.False);
+            Assert.That(await access.CanAccessAsync(admin, "owner/b", default), Is.True);
+        }
     }
 
     [Test]

@@ -62,8 +62,10 @@ public sealed class PromptQualityPreflightTests
     {
         var input = "implemente " + new string('a', 100_000);
         var started = DateTimeOffset.UtcNow;
-
-        Assert.That(PromptQualityPreflight.ShouldSuggest(input), Is.False);
-        Assert.That(DateTimeOffset.UtcNow - started, Is.LessThan(TimeSpan.FromMilliseconds(100)));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PromptQualityPreflight.ShouldSuggest(input), Is.False);
+            Assert.That(DateTimeOffset.UtcNow - started, Is.LessThan(TimeSpan.FromMilliseconds(100)));
+        }
     }
 }

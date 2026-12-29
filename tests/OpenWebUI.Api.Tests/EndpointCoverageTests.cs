@@ -75,10 +75,13 @@ public class EndpointCoverageTests
         var created = await _client.PostAsync("/api/v1/auths/api_key", null);
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await created.Content.ReadFromJsonAsync<ApiKeyCreatedResponse>();
-        Assert.That(body!.ApiKey, Does.StartWith("sk-"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body!.ApiKey, Does.StartWith("sk-"));
 
-        Assert.That((await _client.GetAsync("/api/v1/auths/api_key")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/auths/api_key")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
 
         // A chave autentica como o usuário.
         UseToken(body.ApiKey);
@@ -86,10 +89,13 @@ public class EndpointCoverageTests
             Is.EqualTo(HttpStatusCode.OK));
 
         UseToken(auth.Token);
-        Assert.That((await _client.DeleteAsync("/api/v1/auths/api_key")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync("/api/v1/auths/api_key")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.DeleteAsync("/api/v1/auths/api_key")).StatusCode,
+                    Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/auths/api_key")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     [Test]
@@ -97,19 +103,24 @@ public class EndpointCoverageTests
     {
         var auth = await SignUpAsync("Prof", "prof@ecov.local", "senha123");
         UseToken(auth.Token);
-
-        Assert.That((await _client.PutAsJsonAsync("/api/v1/auths/profile",
-            new UpdateProfileRequest("Novo Nome", null))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/update/timezone",
-            new UpdateTimezoneRequest("America/Sao_Paulo"))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PutAsJsonAsync("/api/v1/auths/profile",
+                new UpdateProfileRequest("Novo Nome", null))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/update/timezone",
+                new UpdateTimezoneRequest("America/Sao_Paulo"))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
 
         var bad = await _client.PostAsJsonAsync("/api/v1/auths/update/password",
             new UpdatePasswordRequest("errada", "novasenha1"));
-        Assert.That(bad.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bad.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
 
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/update/password",
-            new UpdatePasswordRequest("senha123", "novasenha1"))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/update/password",
+                new UpdatePasswordRequest("senha123", "novasenha1"))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
 
         _client.DefaultRequestHeaders.Authorization = null;
         var signin = await _client.PostAsJsonAsync("/api/v1/auths/signin",
@@ -118,12 +129,15 @@ public class EndpointCoverageTests
 
         // Admin cria usuário e e-mail duplicado falha.
         UseToken(_adminToken);
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/add",
-            new AddUserRequest("Criado", "criado@ecov.local", "senha123", "user"))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/add",
-            new AddUserRequest("Dup", "criado@ecov.local", "senha123", "user"))).StatusCode,
-            Is.EqualTo(HttpStatusCode.BadRequest));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/add",
+                    new AddUserRequest("Criado", "criado@ecov.local", "senha123", "user"))).StatusCode,
+                    Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/auths/add",
+                new AddUserRequest("Dup", "criado@ecov.local", "senha123", "user"))).StatusCode,
+                Is.EqualTo(HttpStatusCode.BadRequest));
+        }
     }
 
     // ---------------- Knowledge ----------------
@@ -139,36 +153,41 @@ public class EndpointCoverageTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var kb = await created.Content.ReadFromJsonAsync<KnowledgeResponse>();
         var id = kb!.Id;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/knowledge/")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync($"/api/v1/knowledge/{id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PutAsJsonAsync($"/api/v1/knowledge/{id}",
+                new UpdateKnowledgeRequest("Base2", null))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsync($"/api/v1/knowledge/{id}/reindex", null)).StatusCode,
+                Is.Not.EqualTo(HttpStatusCode.NotFound));
 
-        Assert.That((await _client.GetAsync("/api/v1/knowledge/")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync($"/api/v1/knowledge/{id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PutAsJsonAsync($"/api/v1/knowledge/{id}",
-            new UpdateKnowledgeRequest("Base2", null))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsync($"/api/v1/knowledge/{id}/reindex", null)).StatusCode,
-            Is.Not.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.GetAsync($"/api/v1/knowledge/{id}/access")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync($"/api/v1/knowledge/{id}/access/update",
+                new AccessUpdateRequest([new AccessGrant("user", auth.User.Id, "read")]))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
 
-        Assert.That((await _client.GetAsync($"/api/v1/knowledge/{id}/access")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync($"/api/v1/knowledge/{id}/access/update",
-            new AccessUpdateRequest([new AccessGrant("user", auth.User.Id, "read")]))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-
-        // Inexistente → 404 em get/update/delete/access.
-        Assert.That((await _client.GetAsync("/api/v1/knowledge/zzz")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.PutAsJsonAsync("/api/v1/knowledge/zzz",
-            new UpdateKnowledgeRequest("x", null))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            // Inexistente → 404 em get/update/delete/access.
+            Assert.That((await _client.GetAsync("/api/v1/knowledge/zzz")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PutAsJsonAsync("/api/v1/knowledge/zzz",
+                new UpdateKnowledgeRequest("x", null))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        }
 
         // Batch delete numa segunda coleção; delete individual na primeira.
         var created2 = await _client.PostAsJsonAsync("/api/v1/knowledge/",
             new CreateKnowledgeRequest("Batch", null));
         var kb2 = await created2.Content.ReadFromJsonAsync<KnowledgeResponse>();
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/knowledge/batch/delete",
-            new BatchKnowledgeRequest([kb2!.Id]))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.DeleteAsync($"/api/v1/knowledge/{id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/knowledge/batch/delete",
+                    new BatchKnowledgeRequest([kb2!.Id]))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.DeleteAsync($"/api/v1/knowledge/{id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
     }
 
     // ---------------- Skills / Functions / Pipelines ----------------
@@ -182,22 +201,24 @@ public class EndpointCoverageTests
             new SkillRequest("skill-a", "desc", "conteúdo"));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var skill = await created.Content.ReadFromJsonAsync<JsonElementShim.IdDoc>();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/skills/")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync($"/api/v1/skills/{skill!.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync($"/api/v1/skills/{skill.Id}",
+                new SkillRequest("skill-b", null, "novo"))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        Assert.That((await _client.GetAsync("/api/v1/skills/")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync($"/api/v1/skills/{skill!.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync($"/api/v1/skills/{skill.Id}",
-            new SkillRequest("skill-b", null, "novo"))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-
-        Assert.That((await _client.GetAsync("/api/v1/skills/zzz")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/skills/zzz",
-            new SkillRequest("x", null, "y"))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.DeleteAsync("/api/v1/skills/zzz")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.DeleteAsync($"/api/v1/skills/{skill.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/skills/zzz")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/skills/zzz",
+                new SkillRequest("x", null, "y"))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.DeleteAsync("/api/v1/skills/zzz")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.DeleteAsync($"/api/v1/skills/{skill.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
     }
 
     [Test]
@@ -209,44 +230,51 @@ public class EndpointCoverageTests
             new FunctionRequest("fn-a", "filter", null, null));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var fn = await created.Content.ReadFromJsonAsync<JsonElementShim.IdDoc>();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/functions/")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync($"/api/v1/functions/{fn!.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync($"/api/v1/functions/{fn.Id}",
+                new FunctionRequest("fn-b", "filter", "{}", null))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsync($"/api/v1/functions/{fn.Id}/toggle", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync($"/api/v1/functions/{fn.Id}/valves",
+                new FunctionValvesRequest("{\"a\":1}"))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        Assert.That((await _client.GetAsync("/api/v1/functions/")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync($"/api/v1/functions/{fn!.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync($"/api/v1/functions/{fn.Id}",
-            new FunctionRequest("fn-b", "filter", "{}", null))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsync($"/api/v1/functions/{fn.Id}/toggle", null)).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync($"/api/v1/functions/{fn.Id}/valves",
-            new FunctionValvesRequest("{\"a\":1}"))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-
-        Assert.That((await _client.GetAsync("/api/v1/functions/zzz")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/functions/zzz/valves",
-            new FunctionValvesRequest("{}"))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.DeleteAsync($"/api/v1/functions/{fn.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/functions/zzz")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/functions/zzz/valves",
+                new FunctionValvesRequest("{}"))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.DeleteAsync($"/api/v1/functions/{fn.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
     }
 
     [Test]
     public async Task Pipelines_ServerCrud_List()
     {
         UseToken(_adminToken);
-
-        Assert.That((await _client.GetAsync("/api/v1/pipelines/")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync("/api/v1/pipelines/list")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/pipelines/")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/pipelines/list")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
 
         var created = await _client.PostAsJsonAsync("/api/v1/pipelines/",
             new PipelineServerRequest("srv", "http://pipe.local", "key1"));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var server = await created.Content.ReadFromJsonAsync<JsonElementShim.IdDoc>();
-        Assert.That(server!.Id, Is.Not.Empty);
-        Assert.That((await _client.DeleteAsync($"/api/v1/pipelines/{server.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(server!.Id, Is.Not.Empty);
+            Assert.That((await _client.DeleteAsync($"/api/v1/pipelines/{server.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
     }
 
     // ---------------- Models ----------------
@@ -264,31 +292,33 @@ public class EndpointCoverageTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var model = await created.Content.ReadFromJsonAsync<JsonElementShim.IdDoc>();
         var id = model!.Id;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/models/model/update",
+                new ModelEndpoints.ModelUpdateRequest(id, "nome2", null, null, null, null))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync($"/api/v1/models/model/access?id={id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync($"/api/v1/models/model/access/update?id={id}",
+                new AccessUpdateRequest([new AccessGrant("user", "qualquer-id", "read")]))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync($"/api/v1/models/model/access/update?id={id}",
+                new AccessUpdateRequest([new AccessGrant("bogus", "x", "admin")]))).StatusCode,
+                Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await _client.GetAsync("/api/v1/models/model/access?id=zzz")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
 
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/models/model/update",
-            new ModelEndpoints.ModelUpdateRequest(id, "nome2", null, null, null, null))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync($"/api/v1/models/model/access?id={id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync($"/api/v1/models/model/access/update?id={id}",
-            new AccessUpdateRequest([new AccessGrant("user", "qualquer-id", "read")]))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync($"/api/v1/models/model/access/update?id={id}",
-            new AccessUpdateRequest([new AccessGrant("bogus", "x", "admin")]))).StatusCode,
-            Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That((await _client.GetAsync("/api/v1/models/model/access?id=zzz")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.GetAsync("/api/v1/models/export")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/models/import",
+                new[] { new ModelEntryUpsertRequest("importado", null, null, null, null) })).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
 
-        Assert.That((await _client.GetAsync("/api/v1/models/export")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/models/import",
-            new[] { new ModelEntryUpsertRequest("importado", null, null, null, null) })).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/models/model/toggle",
-            new ModelEndpoints.ToggleRequest(id))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/models/model/delete",
-            new ModelEndpoints.ToggleRequest(id))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/models/model/toggle",
+                new ModelEndpoints.ToggleRequest(id))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/models/model/delete",
+                new ModelEndpoints.ToggleRequest(id))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
     }
 
     // ---------------- Users ----------------
@@ -298,36 +328,42 @@ public class EndpointCoverageTests
     {
         var auth = await SignUpAsync("Usr", "usr@ecov.local", "senha123");
         UseToken(auth.Token);
+        using (Assert.EnterMultipleScope())
+        {
 
-        // active é admin-only → Forbidden para user comum; search é liberada.
-        Assert.That((await _client.GetAsync("/api/v1/users/search?q=usr")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync("/api/v1/users/active")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Forbidden));
+            // active é admin-only → Forbidden para user comum; search é liberada.
+            Assert.That((await _client.GetAsync("/api/v1/users/search?q=usr")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/users/active")).StatusCode,
+                Is.EqualTo(HttpStatusCode.Forbidden));
 
-        Assert.That((await _client.GetAsync("/api/v1/users/user/settings")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/users/user/settings",
-            new UserSettingsRequest("{\"theme\":\"dark\"}"))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/users/user/settings")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/users/user/settings",
+                new UserSettingsRequest("{\"theme\":\"dark\"}"))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+        }
 
         // Admin: search/active + get/update do usuário + permissions.
         UseToken(_adminToken);
-        Assert.That((await _client.GetAsync("/api/v1/users/search?q=usr")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync("/api/v1/users/active")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync("/api/v1/users/permissions")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync($"/api/v1/users/{auth.User.Id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync($"/api/v1/users/{auth.User.Id}/permissions")).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsJsonAsync($"/api/v1/users/{auth.User.Id}/update",
-            new AdminUpdateUserRequest("Usr2", null, null, null))).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.GetAsync("/api/v1/users/zzz")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/users/search?q=usr")).StatusCode,
+                    Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/users/active")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/users/permissions")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync($"/api/v1/users/{auth.User.Id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync($"/api/v1/users/{auth.User.Id}/permissions")).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsJsonAsync($"/api/v1/users/{auth.User.Id}/update",
+                new AdminUpdateUserRequest("Usr2", null, null, null))).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.GetAsync("/api/v1/users/zzz")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     // ---------------- Retrieval ----------------
@@ -346,16 +382,18 @@ public class EndpointCoverageTests
         var cfg = await _client.GetAsync("/api/v1/retrieval/config");
         Assert.That(cfg.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var current = (await cfg.Content.ReadFromJsonAsync<RetrievalConfig>())!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/retrieval/config/update",
+                current with { TopK = 7 })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/retrieval/config/update",
-            current with { TopK = 7 })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-
-        Assert.That((await _client.PostAsync("/api/v1/retrieval/reset/db", null)).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsync("/api/v1/retrieval/reset/uploads", null)).StatusCode,
-            Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await _client.PostAsync("/api/v1/retrieval/reset/bogus", null)).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsync("/api/v1/retrieval/reset/db", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsync("/api/v1/retrieval/reset/uploads", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await _client.PostAsync("/api/v1/retrieval/reset/bogus", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
 
         UseToken(auth.Token);
         // process/text funciona sem provider de embedding (fica pendente, mas 200).

@@ -64,23 +64,29 @@ public class FusionModeTests
     public void TryParse_RefValida_RoundTrip()
     {
         var value = FusionModelRef.Format("openai/gpt-5", "ollama:qwen3:8b");
-        Assert.That(value, Is.EqualTo("fusion:openai/gpt-5>ollama:qwen3:8b"));
-        Assert.That(FusionModelRef.TryParse(value, out var leader, out var sidekick),
-            Is.True);
-        Assert.That(leader, Is.EqualTo("openai/gpt-5"));
-        Assert.That(sidekick, Is.EqualTo("ollama:qwen3:8b"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(value, Is.EqualTo("fusion:openai/gpt-5>ollama:qwen3:8b"));
+            Assert.That(FusionModelRef.TryParse(value, out var leader, out var sidekick),
+                Is.True);
+            Assert.That(leader, Is.EqualTo("openai/gpt-5"));
+            Assert.That(sidekick, Is.EqualTo("ollama:qwen3:8b"));
+        }
     }
 
     // Refs malformadas não são fusion: sem prefixo, sem '>', lado vazio.
     [Test]
     public void TryParse_RefsInvalidas_Falham()
     {
-        Assert.That(FusionModelRef.TryParse(null, out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParse("gpt-5", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParse("fusion:", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParse("fusion:a>", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParse("fusion:>b", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParse("arena:gpt-5>mini", out _, out _), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionModelRef.TryParse(null, out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParse("gpt-5", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParse("fusion:", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParse("fusion:a>", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParse("fusion:>b", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParse("arena:gpt-5>mini", out _, out _), Is.False);
+        }
     }
 
     // IsFusion/LeaderOrSelf: caminhos sem orquestração (tasks, playground)
@@ -88,15 +94,18 @@ public class FusionModeTests
     [Test]
     public void LeaderOrSelf_ResolveAoLeader_QuandoFusion()
     {
-        Assert.That(FusionModelRef.IsFusion("fusion:a>b"), Is.True);
-        Assert.That(FusionModelRef.IsFusion("FUSION:a>b"), Is.True);
-        Assert.That(FusionModelRef.IsFusion("gpt-5"), Is.False);
-        Assert.That(FusionModelRef.LeaderOrSelf("fusion:a>b"), Is.EqualTo("a"));
-        Assert.That(FusionModelRef.LeaderOrSelf("gpt-5"), Is.EqualTo("gpt-5"));
-        // Espaços nas pontas do par são tolerados no parse.
-        Assert.That(FusionModelRef.TryParse("fusion: a > b ", out var l, out var s),
-            Is.True);
-        Assert.That((l, s), Is.EqualTo(("a", "b")));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionModelRef.IsFusion("fusion:a>b"), Is.True);
+            Assert.That(FusionModelRef.IsFusion("FUSION:a>b"), Is.True);
+            Assert.That(FusionModelRef.IsFusion("gpt-5"), Is.False);
+            Assert.That(FusionModelRef.LeaderOrSelf("fusion:a>b"), Is.EqualTo("a"));
+            Assert.That(FusionModelRef.LeaderOrSelf("gpt-5"), Is.EqualTo("gpt-5"));
+            // Espaços nas pontas do par são tolerados no parse.
+            Assert.That(FusionModelRef.TryParse("fusion: a > b ", out var l, out var s),
+                Is.True);
+            Assert.That((l, s), Is.EqualTo(("a", "b")));
+        }
     }
 
     // SPEC-20261110 fusion-fallback-chain: cada papel aceita cadeia
@@ -104,13 +113,16 @@ public class FusionModeTests
     [Test]
     public void TryParseChain_CadeiaCompleta_ExtraiOsDoisPapeis()
     {
-        Assert.That(FusionModelRef.TryParseChain(
-            "fusion:auto/claude-opus,auto/claude-sonnet>auto/glm,auto/kimi",
-            out var leaders, out var sidekicks), Is.True);
-        Assert.That(leaders, Is.EqualTo(
-            new[] { "auto/claude-opus", "auto/claude-sonnet" }));
-        Assert.That(sidekicks, Is.EqualTo(
-            new[] { "auto/glm", "auto/kimi" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionModelRef.TryParseChain(
+                    "fusion:auto/claude-opus,auto/claude-sonnet>auto/glm,auto/kimi",
+                    out var leaders, out var sidekicks), Is.True);
+            Assert.That(leaders, Is.EqualTo(
+                new[] { "auto/claude-opus", "auto/claude-sonnet" }));
+            Assert.That(sidekicks, Is.EqualTo(
+                new[] { "auto/glm", "auto/kimi" }));
+        }
     }
 
     // O par legado fusion:{L}>{S} é a cadeia de 1 — TryParse continua
@@ -118,28 +130,34 @@ public class FusionModeTests
     [Test]
     public void TryParseChain_ParLegado_CadeiaDeUm()
     {
-        Assert.That(FusionModelRef.TryParseChain("fusion:a>b",
-            out var leaders, out var sidekicks), Is.True);
-        Assert.That(leaders, Is.EqualTo(new[] { "a" }));
-        Assert.That(sidekicks, Is.EqualTo(new[] { "b" }));
-        Assert.That(FusionModelRef.TryParse(
-            "fusion:L1,L2>S1,S2", out var l, out var s), Is.True);
-        Assert.That((l, s), Is.EqualTo(("L1", "S1")));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionModelRef.TryParseChain("fusion:a>b",
+                    out var leaders, out var sidekicks), Is.True);
+            Assert.That(leaders, Is.EqualTo(new[] { "a" }));
+            Assert.That(sidekicks, Is.EqualTo(new[] { "b" }));
+            Assert.That(FusionModelRef.TryParse(
+                "fusion:L1,L2>S1,S2", out var l, out var s), Is.True);
+            Assert.That((l, s), Is.EqualTo(("L1", "S1")));
+        }
     }
 
     // Slots vazios e ref malformada são rejeitados.
     [Test]
     public void TryParseChain_SlotVazio_Falha()
     {
-        Assert.That(FusionModelRef.TryParseChain(
-            "fusion:a,>b", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParseChain(
-            "fusion:a>b,", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParseChain(
-            "fusion:a,,b>c", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParseChain(
-            "chain:a>b", out _, out _), Is.False);
-        Assert.That(FusionModelRef.TryParseChain(null, out _, out _), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionModelRef.TryParseChain(
+                    "fusion:a,>b", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParseChain(
+                "fusion:a>b,", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParseChain(
+                "fusion:a,,b>c", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParseChain(
+                "chain:a>b", out _, out _), Is.False);
+            Assert.That(FusionModelRef.TryParseChain(null, out _, out _), Is.False);
+        }
     }
 
     // Cadeia efetiva = leaders primeiro, depois sidekicks, dedup
@@ -157,16 +175,19 @@ public class FusionModeTests
     public void ChainModelRef_RoundTrip_EInvalidas()
     {
         var value = ChainModelRef.Format(["auto/glm", "auto/kimi", "auto/opus"]);
-        Assert.That(value, Is.EqualTo("chain:auto/glm,auto/kimi,auto/opus"));
-        Assert.That(ChainModelRef.TryParse(value, out var chain), Is.True);
-        Assert.That(chain, Is.EqualTo(
-            new[] { "auto/glm", "auto/kimi", "auto/opus" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(value, Is.EqualTo("chain:auto/glm,auto/kimi,auto/opus"));
+            Assert.That(ChainModelRef.TryParse(value, out var chain), Is.True);
+            Assert.That(chain, Is.EqualTo(
+                new[] { "auto/glm", "auto/kimi", "auto/opus" }));
 
-        Assert.That(ChainModelRef.TryParse("chain:", out _), Is.False);
-        Assert.That(ChainModelRef.TryParse("chain:a,,b", out _), Is.False);
-        Assert.That(ChainModelRef.TryParse("gpt-5", out _), Is.False);
-        Assert.That(ChainModelRef.TryParse(null, out _), Is.False);
-        Assert.That(ChainModelRef.IsChain("CHAIN:a,b"), Is.True);
+            Assert.That(ChainModelRef.TryParse("chain:", out _), Is.False);
+            Assert.That(ChainModelRef.TryParse("chain:a,,b", out _), Is.False);
+            Assert.That(ChainModelRef.TryParse("gpt-5", out _), Is.False);
+            Assert.That(ChainModelRef.TryParse(null, out _), Is.False);
+            Assert.That(ChainModelRef.IsChain("CHAIN:a,b"), Is.True);
+        }
     }
 
     // LeaderOrSelf com ref de cadeia: devolve a primeira posição —
@@ -174,10 +195,13 @@ public class FusionModeTests
     [Test]
     public void LeaderOrSelf_Cadeia_DevolvePrimeiroLeader()
     {
-        Assert.That(FusionModelRef.LeaderOrSelf("fusion:L1,L2>S1,S2"),
-            Is.EqualTo("L1"));
-        Assert.That(FusionModelRef.LeaderOrSelf("chain:a,b"),
-            Is.EqualTo("chain:a,b"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionModelRef.LeaderOrSelf("fusion:L1,L2>S1,S2"),
+                    Is.EqualTo("L1"));
+            Assert.That(FusionModelRef.LeaderOrSelf("chain:a,b"),
+                Is.EqualTo("chain:a,b"));
+        }
     }
 
     // RF-003: kv do par — o executor grava r:{run}:fusion.sidekick e o
@@ -196,12 +220,14 @@ public class FusionModeTests
 
         await config.SetAsync(leaderKey, "openai/gpt-5", CancellationToken.None);
         await config.SetAsync(sidekickKey, "ollama:qwen3:8b", CancellationToken.None);
-
-        Assert.That(await config.GetAsync<string?>(
-            leaderKey, null, CancellationToken.None), Is.EqualTo("openai/gpt-5"));
-        Assert.That(await config.GetAsync<string?>(
-            sidekickKey, null, CancellationToken.None),
-            Is.EqualTo("ollama:qwen3:8b"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await config.GetAsync<string?>(
+                leaderKey, null, CancellationToken.None), Is.EqualTo("openai/gpt-5"));
+            Assert.That(await config.GetAsync<string?>(
+                sidekickKey, null, CancellationToken.None),
+                Is.EqualTo("ollama:qwen3:8b"));
+        }
     }
 
     // ---- adaptive:{m1,…,m4} (SPEC-20261110 adaptive-model-pool) ----
@@ -213,14 +239,17 @@ public class FusionModeTests
     {
         var value = AdaptiveModelRef.Format(
             ["auto/claude-opus", "openai/gpt-5", "ollama:qwen3:8b"]);
-        Assert.That(value, Is.EqualTo(
-            "adaptive:auto/claude-opus,openai/gpt-5,ollama:qwen3:8b"));
-        Assert.That(AdaptiveModelRef.TryParse(value, out var pool), Is.True);
-        Assert.That(pool, Is.EqualTo(
-            new[] { "auto/claude-opus", "openai/gpt-5", "ollama:qwen3:8b" }));
-        Assert.That(AdaptiveModelRef.IsAdaptive(value), Is.True);
-        Assert.That(AdaptiveModelRef.IsAdaptive("ADAPTIVE:a,b"), Is.True);
-        Assert.That(AdaptiveModelRef.IsAdaptive("chain:a,b"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(value, Is.EqualTo(
+                    "adaptive:auto/claude-opus,openai/gpt-5,ollama:qwen3:8b"));
+            Assert.That(AdaptiveModelRef.TryParse(value, out var pool), Is.True);
+            Assert.That(pool, Is.EqualTo(
+                new[] { "auto/claude-opus", "openai/gpt-5", "ollama:qwen3:8b" }));
+            Assert.That(AdaptiveModelRef.IsAdaptive(value), Is.True);
+            Assert.That(AdaptiveModelRef.IsAdaptive("ADAPTIVE:a,b"), Is.True);
+            Assert.That(AdaptiveModelRef.IsAdaptive("chain:a,b"), Is.False);
+        }
     }
 
     // Refs malformadas não são adaptive: sem prefixo, corpo vazio, slot
@@ -228,16 +257,19 @@ public class FusionModeTests
     [Test]
     public void AdaptiveRef_Invalidas_Falham()
     {
-        Assert.That(AdaptiveModelRef.TryParse(null, out _), Is.False);
-        Assert.That(AdaptiveModelRef.TryParse("gpt-5", out _), Is.False);
-        Assert.That(AdaptiveModelRef.TryParse("adaptive:", out _), Is.False);
-        Assert.That(AdaptiveModelRef.TryParse("adaptive:a", out _), Is.False);
-        Assert.That(AdaptiveModelRef.TryParse("adaptive:a,,b", out _), Is.False);
-        Assert.That(AdaptiveModelRef.TryParse("adaptive:a,", out _), Is.False);
-        Assert.That(AdaptiveModelRef.TryParse(
-            "adaptive:a,b,c,d,e", out _), Is.False);
-        Assert.That(AdaptiveModelRef.TryParse(
-            "fusion:a>b", out _), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(AdaptiveModelRef.TryParse(null, out _), Is.False);
+            Assert.That(AdaptiveModelRef.TryParse("gpt-5", out _), Is.False);
+            Assert.That(AdaptiveModelRef.TryParse("adaptive:", out _), Is.False);
+            Assert.That(AdaptiveModelRef.TryParse("adaptive:a", out _), Is.False);
+            Assert.That(AdaptiveModelRef.TryParse("adaptive:a,,b", out _), Is.False);
+            Assert.That(AdaptiveModelRef.TryParse("adaptive:a,", out _), Is.False);
+            Assert.That(AdaptiveModelRef.TryParse(
+                "adaptive:a,b,c,d,e", out _), Is.False);
+            Assert.That(AdaptiveModelRef.TryParse(
+                "fusion:a>b", out _), Is.False);
+        }
     }
 
     // Dedup case-insensitive preserva a primeira posição; duplicados
@@ -245,11 +277,14 @@ public class FusionModeTests
     [Test]
     public void AdaptiveRef_Duplicados_DedupPrimeiraPosicao()
     {
-        Assert.That(AdaptiveModelRef.TryParse(
-            "adaptive:a,B,b,c", out var pool), Is.True);
-        Assert.That(pool, Is.EqualTo(new[] { "a", "B", "c" }));
-        Assert.That(AdaptiveModelRef.TryParse(
-            "adaptive:a,A", out _), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(AdaptiveModelRef.TryParse(
+                    "adaptive:a,B,b,c", out var pool), Is.True);
+            Assert.That(pool, Is.EqualTo(new[] { "a", "B", "c" }));
+            Assert.That(AdaptiveModelRef.TryParse(
+                "adaptive:a,A", out _), Is.False);
+        }
     }
 
     // FirstOrSelf: caminhos sem run (tasks, playground, metadata) usam
@@ -257,14 +292,17 @@ public class FusionModeTests
     [Test]
     public void AdaptiveRef_FirstOrSelf_Preferido()
     {
-        Assert.That(AdaptiveModelRef.FirstOrSelf("adaptive:m1,m2"),
-            Is.EqualTo("m1"));
-        Assert.That(AdaptiveModelRef.FirstOrSelf("gpt-5"),
-            Is.EqualTo("gpt-5"));
-        // Espaços nos slots são tolerados.
-        Assert.That(AdaptiveModelRef.TryParse(
-            "adaptive: m1 , m2 ", out var pool), Is.True);
-        Assert.That(pool, Is.EqualTo(new[] { "m1", "m2" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(AdaptiveModelRef.FirstOrSelf("adaptive:m1,m2"),
+                    Is.EqualTo("m1"));
+            Assert.That(AdaptiveModelRef.FirstOrSelf("gpt-5"),
+                Is.EqualTo("gpt-5"));
+            // Espaços nos slots são tolerados.
+            Assert.That(AdaptiveModelRef.TryParse(
+                "adaptive: m1 , m2 ", out var pool), Is.True);
+            Assert.That(pool, Is.EqualTo(new[] { "m1", "m2" }));
+        }
     }
 
     // RF-002: estado por chat — c:{chat}:adaptive.{sticky,fails,probe}
@@ -274,12 +312,14 @@ public class FusionModeTests
     {
         using var scope = _provider.CreateScope();
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
-
-        Assert.That(await config.GetAsync(
-            "c:chat-1:adaptive.sticky", 0, CancellationToken.None), Is.Zero);
-        Assert.That(await config.GetAsync(
-            "c:chat-1:adaptive.fails", new int[4], CancellationToken.None),
-            Is.EqualTo(new int[4]));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await config.GetAsync(
+                "c:chat-1:adaptive.sticky", 0, CancellationToken.None), Is.Zero);
+            Assert.That(await config.GetAsync(
+                "c:chat-1:adaptive.fails", new int[4], CancellationToken.None),
+                Is.EqualTo(new int[4]));
+        }
 
         await config.SetAsync(
             "c:chat-1:adaptive.sticky", 2, CancellationToken.None);
@@ -287,18 +327,20 @@ public class FusionModeTests
             "c:chat-1:adaptive.fails", new[] { 3, 0, 1, 0 }, CancellationToken.None);
         await config.SetAsync(
             "c:chat-1:adaptive.probe", 1_800_000_000L, CancellationToken.None);
-
-        Assert.That(await config.GetAsync(
-            "c:chat-1:adaptive.sticky", 0, CancellationToken.None), Is.EqualTo(2));
-        Assert.That(await config.GetAsync(
-            "c:chat-1:adaptive.fails", new int[4], CancellationToken.None),
-            Is.EqualTo(new[] { 3, 0, 1, 0 }));
-        Assert.That(await config.GetAsync(
-            "c:chat-1:adaptive.probe", 0L, CancellationToken.None),
-            Is.EqualTo(1_800_000_000L));
-        // Chat isolado não vê o estado do vizinho.
-        Assert.That(await config.GetAsync(
-            "c:chat-2:adaptive.sticky", 0, CancellationToken.None), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await config.GetAsync(
+                "c:chat-1:adaptive.sticky", 0, CancellationToken.None), Is.EqualTo(2));
+            Assert.That(await config.GetAsync(
+                "c:chat-1:adaptive.fails", new int[4], CancellationToken.None),
+                Is.EqualTo(new[] { 3, 0, 1, 0 }));
+            Assert.That(await config.GetAsync(
+                "c:chat-1:adaptive.probe", 0L, CancellationToken.None),
+                Is.EqualTo(1_800_000_000L));
+            // Chat isolado não vê o estado do vizinho.
+            Assert.That(await config.GetAsync(
+                "c:chat-2:adaptive.sticky", 0, CancellationToken.None), Is.Zero);
+        }
     }
 
     private sealed class FusionEnv(string root) : IHostEnvironment

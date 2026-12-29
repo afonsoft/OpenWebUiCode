@@ -54,8 +54,12 @@ public sealed class WorkspacePanelUxTests
         {
             var feed = cut.Markup.IndexOf("activity-feed-marker", StringComparison.Ordinal);
             var tabs = cut.Markup.IndexOf("role=\"tablist\"", StringComparison.Ordinal);
-            Assert.That(feed, Is.GreaterThanOrEqualTo(0));
-            Assert.That(tabs, Is.GreaterThanOrEqualTo(0));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(feed, Is.GreaterThanOrEqualTo(0));
+                Assert.That(tabs, Is.GreaterThanOrEqualTo(0));
+            }
+
             Assert.That(feed, Is.LessThan(tabs));
         }, TimeSpan.FromSeconds(5));
     }

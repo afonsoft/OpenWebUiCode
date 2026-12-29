@@ -405,14 +405,17 @@ public class InfraServicesTests
         // Exatamente agora (candidate <= now) → amanhã.
         var exact = AutomationSchedule.ComputeNextRun(
             new Automation { ScheduleKind = "daily", TimeOfDay = "10:00" }, now);
-        Assert.That(exact, Is.EqualTo(
-            new DateTimeOffset(2026, 6, 18, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds()));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(exact, Is.EqualTo(
+                    new DateTimeOffset(2026, 6, 18, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds()));
 
-        // Horário inválido ou ausente → null.
-        Assert.That(AutomationSchedule.ComputeNextRun(
-            new Automation { ScheduleKind = "daily", TimeOfDay = "lixo" }, now), Is.Null);
-        Assert.That(AutomationSchedule.ComputeNextRun(
-            new Automation { ScheduleKind = "daily" }, now), Is.Null);
+            // Horário inválido ou ausente → null.
+            Assert.That(AutomationSchedule.ComputeNextRun(
+                new Automation { ScheduleKind = "daily", TimeOfDay = "lixo" }, now), Is.Null);
+            Assert.That(AutomationSchedule.ComputeNextRun(
+                new Automation { ScheduleKind = "daily" }, now), Is.Null);
+        }
     }
 
     [Test]
@@ -441,12 +444,15 @@ public class InfraServicesTests
         // Weekday nulo cai no default 0 (domingo); fora do range é clampado.
         var sunday = AutomationSchedule.ComputeNextRun(
             new Automation { ScheduleKind = "weekly", Weekday = null, TimeOfDay = "12:00" }, now);
-        Assert.That(DateTimeOffset.FromUnixTimeSeconds(sunday!.Value).DayOfWeek,
-            Is.EqualTo(DayOfWeek.Sunday));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(DateTimeOffset.FromUnixTimeSeconds(sunday!.Value).DayOfWeek,
+                    Is.EqualTo(DayOfWeek.Sunday));
 
-        // Kind desconhecido → null.
-        Assert.That(AutomationSchedule.ComputeNextRun(
-            new Automation { ScheduleKind = "cron" }, now), Is.Null);
+            // Kind desconhecido → null.
+            Assert.That(AutomationSchedule.ComputeNextRun(
+                new Automation { ScheduleKind = "cron" }, now), Is.Null);
+        }
     }
 
     [Test]
@@ -461,8 +467,11 @@ public class InfraServicesTests
             Assert.That(second, Is.EqualTo(first));
         }
 
-        Assert.That(first, Is.Not.Null.And.Not.Empty);
-        Assert.That(Convert.FromBase64String(first), Has.Length.EqualTo(64));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first, Is.Not.Null.And.Not.Empty);
+            Assert.That(Convert.FromBase64String(first), Has.Length.EqualTo(64));
+        }
 
         // Novo escopo lê o mesmo valor já persistido no banco.
         await using var scope2 = _factory.Services.CreateAsyncScope();
@@ -540,8 +549,11 @@ public class InfraServicesTests
         var executor = scope.ServiceProvider.GetRequiredService<ToolExecutor>();
 
         var loaded = await executor.LoadEnabledAsync(user.User.Id, [tool.Id]);
-        Assert.That(loaded, Has.Count.EqualTo(1));
-        Assert.That(await executor.LoadEnabledAsync(user.User.Id, []), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(loaded, Has.Count.EqualTo(1));
+            Assert.That(await executor.LoadEnabledAsync(user.User.Id, []), Is.Empty);
+        }
 
         static Tool FakeTool(string name, string url) => new()
         {

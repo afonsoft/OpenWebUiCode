@@ -82,16 +82,22 @@ public sealed class MessageBubbleSourceViewTests
         var cut = Render(ctx, Assistant("**negrito** e `code`"));
 
         var toggle = cut.Find("button[aria-pressed]");
-        Assert.That(toggle.GetAttribute("aria-pressed"), Is.EqualTo("false"));
-        Assert.That(cut.FindAll("pre"), Is.Empty, "modo View não mostra fonte crua");
-        Assert.That(cut.Find("strong"), Is.Not.Null, "modo View renderiza markdown");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(toggle.GetAttribute("aria-pressed"), Is.EqualTo("false"));
+            Assert.That(cut.FindAll("pre"), Is.Empty, "modo View não mostra fonte crua");
+            Assert.That(cut.Find("strong"), Is.Not.Null, "modo View renderiza markdown");
+        }
 
         toggle.Click();
 
         var pre = cut.WaitForElement("pre");
-        Assert.That(pre.TextContent, Does.Contain("**negrito**"),
-            "modo Source mostra o markdown original, não o HTML");
-        Assert.That(toggle.GetAttribute("aria-pressed"), Is.EqualTo("true"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pre.TextContent, Does.Contain("**negrito**"),
+                    "modo Source mostra o markdown original, não o HTML");
+            Assert.That(toggle.GetAttribute("aria-pressed"), Is.EqualTo("true"));
+        }
     }
 
     [Test]
@@ -168,8 +174,12 @@ public sealed class MessageBubbleSourceViewTests
         var content = cut.Find("div.prose");
         Assert.That(content.InnerHtml, Does.Contain("<strong>negrito</strong>"));
         Assert.That(content.InnerHtml, Does.Contain("<em>italico</em>"));
-        Assert.That(content.InnerHtml, Does.Not.Contain("<script"));
-        Assert.That(content.GetAttribute("class"), Does.Contain("rounded-3xl"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(content.InnerHtml, Does.Not.Contain("<script"));
+            Assert.That(content.GetAttribute("class"), Does.Contain("rounded-3xl"));
+        }
+
         Assert.That(content.GetAttribute("class"), Does.Contain("bg-gray-100"));
     }
 
@@ -195,9 +205,12 @@ public sealed class MessageBubbleSourceViewTests
         var cut = Render(ctx, User("[Link](https://example.com)"));
 
         var link = cut.Find("a");
-        Assert.That(link.GetAttribute("href"), Is.EqualTo("https://example.com"));
-        Assert.That(link.GetAttribute("target"), Is.EqualTo("_blank"));
-        Assert.That(link.GetAttribute("rel"), Does.Contain("noopener"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(link.GetAttribute("href"), Is.EqualTo("https://example.com"));
+            Assert.That(link.GetAttribute("target"), Is.EqualTo("_blank"));
+            Assert.That(link.GetAttribute("rel"), Does.Contain("noopener"));
+        }
     }
 
     [Test]
@@ -206,10 +219,13 @@ public sealed class MessageBubbleSourceViewTests
         // # Covers RF-004, AC-07
         using var ctx = Setup();
         var cut = Render(ctx, User("**mensagem do usuario**"));
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Inicialmente renderizado
-        Assert.That(cut.FindAll("strong"), Has.Count.EqualTo(1));
-        Assert.That(cut.FindAll("pre"), Is.Empty);
+            // Inicialmente renderizado
+            Assert.That(cut.FindAll("strong"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("pre"), Is.Empty);
+        }
 
         // Clica no toggle ViewSource
         var toggle = cut.Find("button[aria-pressed]");

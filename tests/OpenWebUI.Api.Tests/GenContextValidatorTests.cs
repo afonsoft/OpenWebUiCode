@@ -30,9 +30,12 @@ public class GenContextValidatorTests
     [Test]
     public void TryValidate_ContextoValido_Ok()
     {
-        Assert.That(GenContextValidator.TryValidate(Ctx(), out var err),
-            Is.True, err);
-        Assert.That(err, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(GenContextValidator.TryValidate(Ctx(), out var err),
+                    Is.True, err);
+            Assert.That(err, Is.Null);
+        }
 
         var full = Ctx(
             persona: "custom", personaCustom: "pessoa devops",

@@ -282,10 +282,12 @@ public class OAuthEndpointsTests
     public async Task Login_ProviderComCasingMaiusculo_Resolve()
     {
         var response = await _client.GetAsync("/oauth/OIDC/login");
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
-        Assert.That(response.Headers.Location!.ToString(),
-            Does.StartWith($"{_mockBase}/authorize?"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(response.Headers.Location!.ToString(),
+                Does.StartWith($"{_mockBase}/authorize?"));
+        }
     }
 
     [Test]
@@ -347,10 +349,12 @@ public class OAuthEndpointsTests
         _tokenBody = """{"error":"server_error"}""";
 
         var response = await CallbackAsync("abc", await NewStateAsync());
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(await response.Content.ReadAsStringAsync(),
-            Does.Contain("Falha na autentica"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await response.Content.ReadAsStringAsync(),
+                Does.Contain("Falha na autentica"));
+        }
     }
 
     [Test]
@@ -369,10 +373,12 @@ public class OAuthEndpointsTests
         _tokenBody = """{"token_type":"Bearer"}""";
 
         var response = await CallbackAsync("abc", await NewStateAsync());
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(await response.Content.ReadAsStringAsync(),
-            Does.Contain("dados do usu"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await response.Content.ReadAsStringAsync(),
+                Does.Contain("dados do usu"));
+        }
     }
 
     [Test]
@@ -405,9 +411,12 @@ public class OAuthEndpointsTests
 
         _userInfoBody = """{"sub":"sub-x","email":123}""";
         var emailNaoString = await CallbackAsync("abc", await NewStateAsync());
-        Assert.That(emailNaoString.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(await emailNaoString.Content.ReadAsStringAsync(),
-            Does.Contain("e-mail verificado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(emailNaoString.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await emailNaoString.Content.ReadAsStringAsync(),
+                Does.Contain("e-mail verificado"));
+        }
     }
 
     [Test]
@@ -416,10 +425,12 @@ public class OAuthEndpointsTests
         _userInfoBody = """{"sub":"sub-novo","email":"novo@oauth.local","name":"Novo Oauth"}""";
 
         var response = await CallbackAsync("abc", await NewStateAsync());
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
-        Assert.That(response.Headers.Location!.OriginalString,
-            Does.StartWith("/?oauth_token="));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(response.Headers.Location!.OriginalString,
+                Does.StartWith("/?oauth_token="));
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -439,10 +450,12 @@ public class OAuthEndpointsTests
         _userInfoBody = """{"sub":"sub-novo","email":"novo@oauth.local","name":"Novo Oauth"}""";
 
         var response = await CallbackAsync("abc", await NewStateAsync());
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
-        Assert.That(response.Headers.Location!.OriginalString,
-            Does.StartWith("/?oauth_token="));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(response.Headers.Location!.OriginalString,
+                Does.StartWith("/?oauth_token="));
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -457,10 +470,12 @@ public class OAuthEndpointsTests
         _userInfoBody = """{"sub":"sub-vinculo","email":"admin@oauth.local","name":"Admin"}""";
 
         var response = await CallbackAsync("abc", await NewStateAsync());
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
-        Assert.That(response.Headers.Location!.OriginalString,
-            Does.StartWith("/?oauth_token="));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(response.Headers.Location!.OriginalString,
+                Does.StartWith("/?oauth_token="));
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -479,10 +494,12 @@ public class OAuthEndpointsTests
         _userInfoBody = """{"sub":"sub-pend","email":"pend@oauth.local","name":"Pend"}""";
 
         var response = await CallbackAsync("abc", await NewStateAsync());
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
-        Assert.That(response.Headers.Location!.OriginalString,
-            Does.StartWith("/?oauth_error=pending"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(response.Headers.Location!.OriginalString,
+                Does.StartWith("/?oauth_error=pending"));
+        }
 
         UseToken(_adminToken);
         var userRole = AdminConfig.Default with { DefaultUserRole = "user" };

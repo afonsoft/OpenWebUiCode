@@ -96,9 +96,12 @@ public class LoopDynamicPacingTests
         var payload = await config.GetAsync<string?>("loop:auto-1:pace", null, default);
         Assert.That(payload, Is.Not.Null);
         using var doc = JsonDocument.Parse(payload!);
-        Assert.That(doc.RootElement.GetProperty("minutes").GetInt32(), Is.EqualTo(15));
-        Assert.That(doc.RootElement.GetProperty("reason").GetString(),
-            Is.EqualTo("build ainda rodando"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(doc.RootElement.GetProperty("minutes").GetInt32(), Is.EqualTo(15));
+            Assert.That(doc.RootElement.GetProperty("reason").GetString(),
+                Is.EqualTo("build ainda rodando"));
+        }
     }
 
     [Test]
@@ -125,9 +128,11 @@ public class LoopDynamicPacingTests
 
         var result = await tool.ExecuteAsync(
             Args("{\"minutes\": 5, \"reason\": \"x\"}"), Ctx(), default);
-
-        Assert.That(result.Text, Does.Contain("não é uma iteração"));
-        Assert.That(await config.GetAsync<string?>("loop:auto-1:pace", null, default), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("não é uma iteração"));
+            Assert.That(await config.GetAsync<string?>("loop:auto-1:pace", null, default), Is.Null);
+        }
     }
 
     [Test]
@@ -135,8 +140,11 @@ public class LoopDynamicPacingTests
     {
         using var db = NewDb();
         var tool = new LoopPaceBuiltinTool(new ConfigService(db, TestCache.Create()));
-        Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
-        Assert.That(tool.Name, Is.EqualTo("loop_pace"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
+            Assert.That(tool.Name, Is.EqualTo("loop_pace"));
+        }
     }
 
     // ---- rearme (RF-003/004/006) ----
@@ -175,8 +183,12 @@ public class LoopDynamicPacingTests
             Assert.That(updated.IntervalMinutes, Is.EqualTo(20));
             Assert.That(updated.NextRunAt, Is.GreaterThanOrEqualTo(before + 20 * 60 - 5));
         }
-        Assert.That(await config.GetAsync<string?>($"loop:{loop.Id}:pace", null, default), Is.Null);
-        Assert.That(await config.GetAsync<string?>($"loop:{loop.Id}:run", null, default), Is.Null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await config.GetAsync<string?>($"loop:{loop.Id}:pace", null, default), Is.Null);
+            Assert.That(await config.GetAsync<string?>($"loop:{loop.Id}:run", null, default), Is.Null);
+        }
         // RF-004: nota de pacing persistida no chat.
         var note = await db.ChatMessages.SingleAsync(m => m.ChatId == "c1" && m.Role == "system");
         Assert.That(note.Content, Does.Contain("20m"));
@@ -191,8 +203,12 @@ public class LoopDynamicPacingTests
         var config = new ConfigService(db, TestCache.Create());
         db.ChatRuns.Add(new ChatRun
         {
-            Id = "r1", ChatId = "c1", UserId = "u1", Model = "fake:1",
-            RequestJson = "{}", Status = ChatRunStatus.Running,
+            Id = "r1",
+            ChatId = "c1",
+            UserId = "u1",
+            Model = "fake:1",
+            RequestJson = "{}",
+            Status = ChatRunStatus.Running,
         });
         await db.SaveChangesAsync();
         await config.SetAsync($"loop:{loop.Id}:run", "r1", default);
@@ -201,8 +217,11 @@ public class LoopDynamicPacingTests
         await AutomationScheduler.RearmOneAsync(db, config, new LoopService(db), loop, default);
 
         var updated = await db.Automations.SingleAsync();
-        Assert.That(updated.NextRunAt, Is.EqualTo(originalNext));
-        Assert.That(updated.IntervalMinutes, Is.EqualTo(10));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(updated.NextRunAt, Is.EqualTo(originalNext));
+            Assert.That(updated.IntervalMinutes, Is.EqualTo(10));
+        }
     }
 
     [Test]
@@ -237,8 +256,11 @@ public class LoopDynamicPacingTests
         // uma vez (10 → 20).
         db.ChatMessages.Add(new ChatMessage
         {
-            ChatId = "c1", Role = "assistant", Content = "nada mudou",
-            Position = 0, Timestamp = 100,
+            ChatId = "c1",
+            Role = "assistant",
+            Content = "nada mudou",
+            Position = 0,
+            Timestamp = 100,
         });
         await db.SaveChangesAsync();
         var hash = AutomationService.StableHash("nada mudou");
@@ -250,8 +272,11 @@ public class LoopDynamicPacingTests
         await AutomationScheduler.RearmOneAsync(db, config, new LoopService(db), loop, default);
 
         var updated = await db.Automations.SingleAsync();
-        Assert.That(updated.IntervalMinutes, Is.EqualTo(20));
-        Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.EqualTo(3));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(updated.IntervalMinutes, Is.EqualTo(20));
+            Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.EqualTo(3));
+        }
     }
 
     [Test]
@@ -262,8 +287,11 @@ public class LoopDynamicPacingTests
         var config = new ConfigService(db, TestCache.Create());
         db.ChatMessages.Add(new ChatMessage
         {
-            ChatId = "c1", Role = "assistant", Content = "deploy finished!",
-            Position = 0, Timestamp = 100,
+            ChatId = "c1",
+            Role = "assistant",
+            Content = "deploy finished!",
+            Position = 0,
+            Timestamp = 100,
         });
         await db.SaveChangesAsync();
         await config.SetAsync($"loop:{loop.Id}:lasthash",
@@ -275,8 +303,11 @@ public class LoopDynamicPacingTests
         await AutomationScheduler.RearmOneAsync(db, config, new LoopService(db), loop, default);
 
         var updated = await db.Automations.SingleAsync();
-        Assert.That(updated.IntervalMinutes, Is.EqualTo(5));
-        Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(updated.IntervalMinutes, Is.EqualTo(5));
+            Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.Zero);
+        }
     }
 
     [Test]
@@ -287,8 +318,11 @@ public class LoopDynamicPacingTests
         var config = new ConfigService(db, TestCache.Create());
         db.ChatMessages.Add(new ChatMessage
         {
-            ChatId = "c1", Role = "assistant", Content = "nada mudou",
-            Position = 0, Timestamp = 100,
+            ChatId = "c1",
+            Role = "assistant",
+            Content = "nada mudou",
+            Position = 0,
+            Timestamp = 100,
         });
         await db.SaveChangesAsync();
         await config.SetAsync($"loop:{loop.Id}:lasthash",
@@ -310,11 +344,15 @@ public class LoopDynamicPacingTests
             Assert.That(updated.NextRunAt, Is.Null);
             Assert.That(note.Content, Does.Contain("pausado"));
         }
-        Assert.That(await config.GetAsync<string?>(
-            $"loop:{loop.Id}:paused", null, default), Is.EqualTo("nochange"));
-        Assert.That(await config.GetAsync<string?>(
-            $"loop:{loop.Id}:pace", null, default), Is.Null);
-        Assert.That(await config.GetAsync<string?>(
-            $"loop:{loop.Id}:run", null, default), Is.Null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await config.GetAsync<string?>(
+                    $"loop:{loop.Id}:paused", null, default), Is.EqualTo("nochange"));
+            Assert.That(await config.GetAsync<string?>(
+                $"loop:{loop.Id}:pace", null, default), Is.Null);
+            Assert.That(await config.GetAsync<string?>(
+                $"loop:{loop.Id}:run", null, default), Is.Null);
+        }
     }
 }

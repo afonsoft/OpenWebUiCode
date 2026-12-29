@@ -49,9 +49,12 @@ public class AdminSeedTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await response.Content.ReadAsStringAsync());
         var auth = (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
-        Assert.That(auth.User.Role, Is.EqualTo("admin"));
-        Assert.That(auth.User.Name, Is.EqualTo("Seed Admin"));
-        Assert.That(auth.Token, Is.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(auth.User.Role, Is.EqualTo("admin"));
+            Assert.That(auth.User.Name, Is.EqualTo("Seed Admin"));
+            Assert.That(auth.Token, Is.Not.Empty);
+        }
     }
 
     [Test]

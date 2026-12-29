@@ -702,8 +702,11 @@ public class LspFakeServerTests
             Assert.That(json.GetProperty("filesUpdated").GetArrayLength(), Is.EqualTo(1));
         }
         var disk = await File.ReadAllTextAsync(Path.Join(WorkdirOf(uid), "other.py"));
-        Assert.That(disk, Is.EqualTo("beta\n"));
-        Assert.That(File.Exists(Path.Join(WorkdirOf(uid), "created.py")), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(disk, Is.EqualTo("beta\n"));
+            Assert.That(File.Exists(Path.Join(WorkdirOf(uid), "created.py")), Is.False);
+        }
     }
 
     [Test]

@@ -69,10 +69,13 @@ public class HybridCacheMigrationTests
             await db.SaveChangesAsync();
         }
         var v2 = await svc.GetAsync<string>("teste.cache", "padrao");
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Então: a segunda leitura veio do cache (valor antigo)
-        Assert.That(v1, Is.EqualTo("inicial"));
-        Assert.That(v2, Is.EqualTo("inicial"), "segunda leitura deve vir do HybridCache");
+            // Então: a segunda leitura veio do cache (valor antigo)
+            Assert.That(v1, Is.EqualTo("inicial"));
+            Assert.That(v2, Is.EqualTo("inicial"), "segunda leitura deve vir do HybridCache");
+        }
     }
 
     [Test]
@@ -145,11 +148,14 @@ public class HybridCacheMigrationTests
             await db.SaveChangesAsync();
         }
         var hit2 = await mcp.GetServerAsync(id);
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Então: segunda chamada veio do cache (server já não existe)
-        Assert.That(hit1, Is.Not.Null);
-        Assert.That(hit2, Is.Not.Null.And.Property(nameof(McpServer.Name)).EqualTo("srv-cache"),
-            "o lookup deve ser servido pelo cache de 30s");
+            // Então: segunda chamada veio do cache (server já não existe)
+            Assert.That(hit1, Is.Not.Null);
+            Assert.That(hit2, Is.Not.Null.And.Property(nameof(McpServer.Name)).EqualTo("srv-cache"),
+                "o lookup deve ser servido pelo cache de 30s");
+        }
 
         // E a invalidação por tag "mcp" derruba a entrada
         await _cache.RemoveByTagAsync("mcp");
@@ -184,8 +190,11 @@ public class HybridCacheMigrationTests
         // Então: a primeira some e a segunda permanece
         var v1 = await _cache.GetOrCreateAsync<string?>(key1, _ => ValueTask.FromResult<string?>("novo"));
         var v2 = await _cache.GetOrCreateAsync<string?>(key2, _ => ValueTask.FromResult<string?>("novo"));
-        Assert.That(v1, Is.EqualTo("novo"), "entrada evictada deve ser recriada pelo factory");
-        Assert.That(v2, Is.EqualTo("identidade2"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(v1, Is.EqualTo("novo"), "entrada evictada deve ser recriada pelo factory");
+            Assert.That(v2, Is.EqualTo("identidade2"));
+        }
     }
 
     [Test]
@@ -208,11 +217,14 @@ public class HybridCacheMigrationTests
         // Quando: primeira listagem (upstream falha → lista vazia cacheada)
         var models1 = await svc.ListModelsAsync();
         var models2 = await svc.ListModelsAsync();
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Então: mesma lista servida pelo cache sem segunda viagem ao upstream
-        Assert.That(models1, Is.Empty);
-        Assert.That(models2, Is.SameAs(models1).Or.Empty,
-            "segunda listagem deve vir do HybridCache (ou ser a mesma lista vazia)");
+            // Então: mesma lista servida pelo cache sem segunda viagem ao upstream
+            Assert.That(models1, Is.Empty);
+            Assert.That(models2, Is.SameAs(models1).Or.Empty,
+                "segunda listagem deve vir do HybridCache (ou ser a mesma lista vazia)");
+        }
     }
 
     private sealed class StubHttpClientFactoryAlwaysFails : IHttpClientFactory

@@ -108,8 +108,11 @@ public class ChatsAdvancedTests
 
         var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{_chat.Id}");
         var m1 = chat!.Messages.First(m => m.Id == "m1");
-        Assert.That(m1.Versions, Has.Count.EqualTo(1));
-        Assert.That(m1.Content, Is.EqualTo("pergunta editada"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(m1.Versions, Has.Count.EqualTo(1));
+            Assert.That(m1.Content, Is.EqualTo("pergunta editada"));
+        }
     }
 
     [Test]

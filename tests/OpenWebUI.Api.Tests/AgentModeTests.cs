@@ -450,10 +450,12 @@ public class AgentModeTests
         var wait = approvals.WaitAsync("run-1", "chat-1", "call-1",
             "builtin:shell_exec", CancellationToken.None,
             argPattern: "exec:git");
-
-        Assert.That(approvals.Resolve("run-1", "chat-1", "call-1",
-            approved: true, remember: true), Is.True);
-        Assert.That((await wait).Approved, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.Resolve("run-1", "chat-1", "call-1",
+                approved: true, remember: true), Is.True);
+            Assert.That((await wait).Approved, Is.True);
+        }
 
         using (Assert.EnterMultipleScope())
         {

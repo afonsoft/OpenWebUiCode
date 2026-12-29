@@ -333,8 +333,12 @@ public class LspResponseEdgeTests
         {
             Assert.That(LspResponse.SymbolKindName(i), Is.EqualTo(esperados[i - 1]));
         }
-        Assert.That(LspResponse.SymbolKindName(0), Is.EqualTo("symbol"));
-        Assert.That(LspResponse.SymbolKindName(99), Is.EqualTo("symbol"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LspResponse.SymbolKindName(0), Is.EqualTo("symbol"));
+            Assert.That(LspResponse.SymbolKindName(99), Is.EqualTo("symbol"));
+        }
     }
 
     [Test]
@@ -355,8 +359,11 @@ public class LspResponseEdgeTests
     {
         // GetFullPath lança em '\0' → filtro !Directory.Exists → path cru.
         var bad = "bad\0dir";
-        Assert.That(Directory.Exists(bad), Is.False);
-        Assert.That(LspResponse.RelPath(bad, "/abs/a.cs"), Is.EqualTo("/abs/a.cs"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Directory.Exists(bad), Is.False);
+            Assert.That(LspResponse.RelPath(bad, "/abs/a.cs"), Is.EqualTo("/abs/a.cs"));
+        }
     }
 
     [Test]

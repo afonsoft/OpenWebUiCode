@@ -92,8 +92,11 @@ public class ChatEndpointsTests
 
         var list = await _client.GetFromJsonAsync<List<ChatSummaryResponse>>("/api/v1/chats/");
         Assert.That(list, Has.Count.EqualTo(2));
-        Assert.That(list!.Select(c => c.Title), Does.Contain("Importado"));
-        Assert.That(list.Select(c => c.Title), Does.Contain("New Chat"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list!.Select(c => c.Title), Does.Contain("Importado"));
+            Assert.That(list.Select(c => c.Title), Does.Contain("New Chat"));
+        }
 
         // As mensagens importadas ficam acessíveis no chat completo.
         var detalhe = await _client.GetFromJsonAsync<ChatResponse>(
@@ -551,15 +554,17 @@ public class ChatEndpointsTests
     {
         var auth = await SignUpAsync("Repo404", "repo404@chats.local", "senha123");
         UseToken(auth.Token);
-
-        Assert.That(
-            (await _client.GetAsync("/api/v1/chats/nao-existe/workspace-repo"))
-                .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(
-            (await _client.PutAsJsonAsync(
-                "/api/v1/chats/nao-existe/workspace-repo",
-                new WorkspaceRepoOpenRequest("a/b", "main")))
-                .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                (await _client.GetAsync("/api/v1/chats/nao-existe/workspace-repo"))
+                    .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(
+                (await _client.PutAsJsonAsync(
+                    "/api/v1/chats/nao-existe/workspace-repo",
+                    new WorkspaceRepoOpenRequest("a/b", "main")))
+                    .StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     [Test]
@@ -667,19 +672,25 @@ public class ChatEndpointsTests
         var build = await _client.PatchAsJsonAsync(
             $"/api/v1/chats/{chat.Id}",
             new ChatPatchRequest(null, null, "build"));
-        Assert.That(build.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(
-            (await build.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
-            Is.EqualTo("build"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(build.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                (await build.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
+                Is.EqualTo("build"));
+        }
 
         // chat e plan são válidos sem repo.
         var plan = await _client.PatchAsJsonAsync(
             $"/api/v1/chats/{chat.Id}",
             new ChatPatchRequest(null, null, "plan"));
-        Assert.That(plan.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(
-            (await plan.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
-            Is.EqualTo("plan"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(plan.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                (await plan.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
+                Is.EqualTo("plan"));
+        }
     }
 
     [Test]
@@ -700,10 +711,13 @@ public class ChatEndpointsTests
         var build = await _client.PatchAsJsonAsync(
             $"/api/v1/chats/{chat.Id}",
             new ChatPatchRequest(null, null, "build"));
-        Assert.That(build.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(
-            (await build.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
-            Is.EqualTo("build"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(build.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                (await build.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
+                Is.EqualTo("build"));
+        }
 
         // Desvincular NÃO derruba mais o modo: build segue válido — o
         // trabalho migra para a pasta scratch do chat (SPEC-20261027).
@@ -737,15 +751,21 @@ public class ChatEndpointsTests
 
         var tail = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}?tail=30");
-        Assert.That(tail!.Messages, Has.Count.EqualTo(30));
-        Assert.That(tail.MessagesHasMore, Is.True);
-        Assert.That(tail.Messages[0].Id, Is.EqualTo("m91"));
-        Assert.That(tail.Messages[^1].Id, Is.EqualTo("m120"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tail!.Messages, Has.Count.EqualTo(30));
+            Assert.That(tail.MessagesHasMore, Is.True);
+            Assert.That(tail.Messages[0].Id, Is.EqualTo("m91"));
+            Assert.That(tail.Messages[^1].Id, Is.EqualTo("m120"));
+        }
 
         var full = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-        Assert.That(full!.Messages, Has.Count.EqualTo(120));
-        Assert.That(full.MessagesHasMore, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(full!.Messages, Has.Count.EqualTo(120));
+            Assert.That(full.MessagesHasMore, Is.False);
+        }
     }
 
     [Test]
@@ -760,17 +780,23 @@ public class ChatEndpointsTests
 
         var page = await _client.GetFromJsonAsync<ChatMessagesPage>(
             $"/api/v1/chats/{chat.Id}/messages?before=m91&take=50");
-        Assert.That(page!.Messages, Has.Count.EqualTo(50));
-        Assert.That(page.Messages[0].Id, Is.EqualTo("m41"));
-        Assert.That(page.Messages[^1].Id, Is.EqualTo("m90"));
-        Assert.That(page.HasMore, Is.True);
-        Assert.That(page.Total, Is.EqualTo(120));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(page!.Messages, Has.Count.EqualTo(50));
+            Assert.That(page.Messages[0].Id, Is.EqualTo("m41"));
+            Assert.That(page.Messages[^1].Id, Is.EqualTo("m90"));
+            Assert.That(page.HasMore, Is.True);
+            Assert.That(page.Total, Is.EqualTo(120));
+        }
 
         // Esgotamento no início do caminho.
         var first = await _client.GetFromJsonAsync<ChatMessagesPage>(
             $"/api/v1/chats/{chat.Id}/messages?before=m41&take=50");
-        Assert.That(first!.Messages, Has.Count.EqualTo(40));
-        Assert.That(first.HasMore, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first!.Messages, Has.Count.EqualTo(40));
+            Assert.That(first.HasMore, Is.False);
+        }
     }
 
     [Test]
@@ -794,17 +820,23 @@ public class ChatEndpointsTests
 
         var page = await _client.GetFromJsonAsync<ChatMessagesPage>(
             $"/api/v1/chats/{chat.Id}/messages?before=m7&take=2");
-        // Sem snap seria [m5(tool),m6] — feed nasceria cortado.
-        Assert.That(page!.Messages.Select(m => m.Id),
-            Is.EqualTo(new[] { "m3", "m4", "m5", "m6" }));
-        Assert.That(page.HasMore, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            // Sem snap seria [m5(tool),m6] — feed nasceria cortado.
+            Assert.That(page!.Messages.Select(m => m.Id),
+                Is.EqualTo(new[] { "m3", "m4", "m5", "m6" }));
+            Assert.That(page.HasMore, Is.True);
+        }
 
         var tail = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}?tail=5");
-        // tail=5 abriria em m4 (meio do grupo) — snap estende para m3.
-        Assert.That(tail!.Messages.Select(m => m.Id),
-            Is.EqualTo(new[] { "m3", "m4", "m5", "m6", "m7", "m8" }));
-        Assert.That(tail.MessagesHasMore, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            // tail=5 abriria em m4 (meio do grupo) — snap estende para m3.
+            Assert.That(tail!.Messages.Select(m => m.Id),
+                Is.EqualTo(new[] { "m3", "m4", "m5", "m6", "m7", "m8" }));
+            Assert.That(tail.MessagesHasMore, Is.True);
+        }
     }
 
     [Test]
@@ -816,9 +848,12 @@ public class ChatEndpointsTests
 
         var page = await _client.GetFromJsonAsync<ChatMessagesPage>(
             $"/api/v1/chats/{chat.Id}/messages?before=nope&take=2");
-        Assert.That(page!.Messages, Has.Count.EqualTo(2));
-        Assert.That(page.Messages[^1].Id, Is.EqualTo("m3"));
-        Assert.That(page.Total, Is.EqualTo(3));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(page!.Messages, Has.Count.EqualTo(2));
+            Assert.That(page.Messages[^1].Id, Is.EqualTo("m3"));
+            Assert.That(page.Total, Is.EqualTo(3));
+        }
     }
 
     // ---- RF-004 (SPEC-20261018-agent-polish): POST /chats/{id}/compact ----

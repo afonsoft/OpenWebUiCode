@@ -280,10 +280,13 @@ public class AgentModeE2ETests
 
         var plan = await _client.PatchAsJsonAsync(
             $"/api/v1/chats/{chat.Id}", new ChatPatchRequest(null, Mode: "plan"));
-        Assert.That(plan.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(
-            (await plan.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
-            Is.EqualTo("plan"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(plan.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                (await plan.Content.ReadFromJsonAsync<ChatResponse>())!.Mode,
+                Is.EqualTo("plan"));
+        }
 
         var invalido = await _client.PatchAsJsonAsync(
             $"/api/v1/chats/{chat.Id}", new ChatPatchRequest(null, Mode: "yolo"));
@@ -380,8 +383,11 @@ public class AgentModeE2ETests
             ".openwebui", "plans");
         Assert.That(Directory.Exists(planDir), Is.True, "diretório de planos não criado");
         var planFiles = Directory.GetFiles(planDir, "*.md");
-        Assert.That(planFiles, Is.Not.Empty);
-        Assert.That(File.ReadAllText(planFiles[0]), Does.Contain("1. Ler"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(planFiles, Is.Not.Empty);
+            Assert.That(File.ReadAllText(planFiles[0]), Does.Contain("1. Ler"));
+        }
     }
 
     /// <summary>SPEC-20261122 RF-001: sem repo vinculado o plano aprovado

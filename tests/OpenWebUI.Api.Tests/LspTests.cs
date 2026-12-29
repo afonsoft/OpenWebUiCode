@@ -26,8 +26,11 @@ public class LspFramingTests
 
         stream.Position = 0;
         var read = await LspFraming.ReadAsync(stream, CancellationToken.None);
-        Assert.That(read, Is.Not.Null);
-        Assert.That(Encoding.UTF8.GetString(read!), Is.EqualTo("{\"jsonrpc\":\"2.0\",\"id\":1}"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(read, Is.Not.Null);
+            Assert.That(Encoding.UTF8.GetString(read!), Is.EqualTo("{\"jsonrpc\":\"2.0\",\"id\":1}"));
+        }
         // Header exato esperado.
         var head = Encoding.UTF8.GetString(stream.GetBuffer(), 0, 21);
         Assert.That(head, Does.StartWith("Content-Length: 24\r\n"));
@@ -117,8 +120,12 @@ public class LspLanguageMapTests
             Assert.That(lang, Is.Null);
             return;
         }
-        Assert.That(lang!.ServerKey, Is.EqualTo(server));
-        Assert.That(lang.LanguageId, Is.EqualTo(languageId));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lang!.ServerKey, Is.EqualTo(server));
+            Assert.That(lang.LanguageId, Is.EqualTo(languageId));
+        }
     }
 
     [Test]
@@ -136,9 +143,12 @@ public class LspLanguageMapTests
     [Test]
     public void PathForUri_ignora_uri_nao_file()
     {
-        Assert.That(LspClient.PathForUri("https://x/y"), Is.Null);
-        Assert.That(LspClient.PathForUri(null), Is.Null);
-        Assert.That(LspClient.PathForUri("lixo"), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LspClient.PathForUri("https://x/y"), Is.Null);
+            Assert.That(LspClient.PathForUri(null), Is.Null);
+            Assert.That(LspClient.PathForUri("lixo"), Is.Null);
+        }
     }
 }
 
@@ -149,12 +159,15 @@ public class LspOptionsTests
     public void Defaults_tem_mapa_das_4_linguagens()
     {
         var o = new LspOptions();
-        Assert.That(o.Enabled, Is.True);
-        Assert.That(o.RequestTimeoutSeconds, Is.EqualTo(30));
-        Assert.That(o.MaxServersPerWorkdir, Is.EqualTo(2));
-        Assert.That(o.Servers.Keys, Is.EquivalentTo(
-            new[] { "csharp", "typescript", "javascript", "python", "json" }));
-        Assert.That(o.Servers["csharp"].Command, Is.EqualTo("csharp-ls"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(o.Enabled, Is.True);
+            Assert.That(o.RequestTimeoutSeconds, Is.EqualTo(30));
+            Assert.That(o.MaxServersPerWorkdir, Is.EqualTo(2));
+            Assert.That(o.Servers.Keys, Is.EquivalentTo(
+                new[] { "csharp", "typescript", "javascript", "python", "json" }));
+            Assert.That(o.Servers["csharp"].Command, Is.EqualTo("csharp-ls"));
+        }
     }
 
     [Test]
@@ -170,11 +183,14 @@ public class LspOptionsTests
             })
             .Build();
         var o = LspOptions.Load(cfg);
-        Assert.That(o.Enabled, Is.False);
-        Assert.That(o.RequestTimeoutSeconds, Is.EqualTo(5));
-        Assert.That(o.Servers["go"].Command, Is.EqualTo("gopls"));
-        Assert.That(o.Servers["go"].Args, Is.EqualTo(new[] { "serve" }));
-        Assert.That(o.Servers.ContainsKey("csharp"), Is.True); // defaults preservados
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(o.Enabled, Is.False);
+            Assert.That(o.RequestTimeoutSeconds, Is.EqualTo(5));
+            Assert.That(o.Servers["go"].Command, Is.EqualTo("gopls"));
+            Assert.That(o.Servers["go"].Args, Is.EqualTo(new[] { "serve" }));
+            Assert.That(o.Servers.ContainsKey("csharp"), Is.True); // defaults preservados
+        }
     }
 }
 
@@ -252,8 +268,11 @@ public class LspClientTests
         await using var client = Client();
         var result = await client.RequestAsync("textDocument/documentSymbol",
             new { textDocument = new { uri = "file:///x" } }, CancellationToken.None);
-        Assert.That(result.ValueKind, Is.EqualTo(JsonValueKind.Array));
-        Assert.That(result.GetArrayLength(), Is.EqualTo(60)); // 60 símbolos do fake
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.ValueKind, Is.EqualTo(JsonValueKind.Array));
+            Assert.That(result.GetArrayLength(), Is.EqualTo(60)); // 60 símbolos do fake
+        }
     }
 
     [Test]
@@ -262,8 +281,11 @@ public class LspClientTests
         await using var client = Client("ghost");
         Assert.That(async () => await client.EnsureRunningAsync(CancellationToken.None),
             Throws.InstanceOf<LspUnavailableException>());
-        Assert.That(client.State, Is.EqualTo(LspServerState.Unavailable));
-        Assert.That(client.Error, Does.Contain("binario-que-nao-existe-xyz"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(client.State, Is.EqualTo(LspServerState.Unavailable));
+            Assert.That(client.Error, Does.Contain("binario-que-nao-existe-xyz"));
+        }
     }
 
     [Test]
@@ -496,8 +518,11 @@ public class LspServiceTests
     {
         await using var lsp = Service();
         var diags = lsp.Diagnostics(_workdir, null, out var running);
-        Assert.That(diags, Is.Empty);
-        Assert.That(running, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(diags, Is.Empty);
+            Assert.That(running, Is.False);
+        }
     }
 
     [Test]
@@ -600,10 +625,13 @@ public class LspResponseTests
         });
         var list = LspResponse.FlattenSymbols(doc, "/w/a.cs", 50);
         Assert.That(list, Has.Count.EqualTo(2));
-        Assert.That(list[0].Name, Is.EqualTo("Cls"));
-        Assert.That(list[1].Name, Is.EqualTo("Run"));
-        Assert.That(list[1].Container, Is.EqualTo("Cls"));
-        Assert.That(list[1].Line, Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list[0].Name, Is.EqualTo("Cls"));
+            Assert.That(list[1].Name, Is.EqualTo("Run"));
+            Assert.That(list[1].Container, Is.EqualTo("Cls"));
+            Assert.That(list[1].Line, Is.EqualTo(2));
+        }
 
         var capped = LspResponse.FlattenSymbols(doc, "/w/a.cs", 1);
         Assert.That(capped, Has.Count.EqualTo(1));
@@ -620,9 +648,12 @@ public class LspResponseTests
         });
         var list = LspResponse.FlattenLocations(loc, 50);
         Assert.That(list, Has.Count.EqualTo(2));
-        Assert.That(list[0].Path, Does.EndWith("a.cs"));
-        Assert.That(list[0].Line, Is.EqualTo(3));
-        Assert.That(list[1].Path, Does.EndWith("b.cs"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list[0].Path, Does.EndWith("a.cs"));
+            Assert.That(list[0].Line, Is.EqualTo(3));
+            Assert.That(list[1].Path, Does.EndWith("b.cs"));
+        }
     }
 
     [Test]
@@ -653,8 +684,11 @@ public class LspResponseTests
                 range = R(i, 0, i, 1),
             }).ToArray());
         var text = LspResponse.FormatLocations(many, "/w", 50);
-        Assert.That(text.Split('\n').Length, Is.EqualTo(50));
-        Assert.That(text, Does.Contain("f0.cs:1:1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text.Split('\n').Length, Is.EqualTo(50));
+            Assert.That(text, Does.Contain("f0.cs:1:1"));
+        }
     }
 
     private static object R(int sl, int sc, int el, int ec) => new

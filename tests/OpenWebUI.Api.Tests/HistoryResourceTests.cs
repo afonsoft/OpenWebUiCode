@@ -72,9 +72,11 @@ public class HistoryResourceTests
         var svc = new HistoryResourceService(db);
 
         var (text, err) = await svc.ResolveAsync($"history://{chatId}", "u1", null, default);
-
-        Assert.That(err, Is.Null);
-        Assert.That(text, Does.Contain("[0] user: conteúdo 0").And.Contain("[4] user: conteúdo 4"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(err, Is.Null);
+            Assert.That(text, Does.Contain("[0] user: conteúdo 0").And.Contain("[4] user: conteúdo 4"));
+        }
     }
 
     [Test]
@@ -112,9 +114,11 @@ public class HistoryResourceTests
         var svc = new HistoryResourceService(db);
 
         var (text, err) = await svc.ResolveAsync("history://current/tail:1", "u1", "chat1", default);
-
-        Assert.That(err, Is.Null);
-        Assert.That(text, Does.Contain("conteúdo 2").And.Not.Contain("conteúdo 0"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(err, Is.Null);
+            Assert.That(text, Does.Contain("conteúdo 2").And.Not.Contain("conteúdo 0"));
+        }
     }
 
     [Test]
@@ -124,9 +128,11 @@ public class HistoryResourceTests
         var svc = new HistoryResourceService(db);
 
         var (text, err) = await svc.ResolveAsync($"history://{chatId}", "u2", null, default);
-
-        Assert.That(text, Is.Null);
-        Assert.That(err, Does.Contain("não encontrado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text, Is.Null);
+            Assert.That(err, Does.Contain("não encontrado"));
+        }
     }
 
     [Test]

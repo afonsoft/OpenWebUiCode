@@ -79,12 +79,15 @@ public class SlackAdapterTests
     public void ParseUrlVerificationChallenge_Retorna_Challenge_Valido()
     {
         var adapter = new SlackAdapter(new StubFactory());
-        Assert.That(adapter.ParseUrlVerificationChallenge(
-            """{"type":"url_verification","challenge":"abc123","token":"legacy"}"""),
-            Is.EqualTo("abc123"));
-        Assert.That(adapter.ParseUrlVerificationChallenge(
-            """{"type":"event_callback","challenge":"abc123"}"""), Is.Null);
-        Assert.That(adapter.ParseUrlVerificationChallenge("not json"), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(adapter.ParseUrlVerificationChallenge(
+                    """{"type":"url_verification","challenge":"abc123","token":"legacy"}"""),
+                    Is.EqualTo("abc123"));
+            Assert.That(adapter.ParseUrlVerificationChallenge(
+                """{"type":"event_callback","challenge":"abc123"}"""), Is.Null);
+            Assert.That(adapter.ParseUrlVerificationChallenge("not json"), Is.Null);
+        }
     }
 
     // ---------- parse ----------
@@ -174,9 +177,12 @@ public class SlackAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), target, new string('a', 4100), "xoxb-test", CancellationToken.None);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.True);
+            Assert.That(calls, Has.Count.EqualTo(2));
+        }
 
-        Assert.That(result.Ok, Is.True);
-        Assert.That(calls, Has.Count.EqualTo(2));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(calls[0].Auth, Is.EqualTo("Bearer xoxb-test"));
@@ -201,9 +207,12 @@ public class SlackAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), new GatewayReplyTarget("C1"), "oi", "xoxb-secret", CancellationToken.None);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Contain("channel_not_found"));
+        }
 
-        Assert.That(result.Ok, Is.False);
-        Assert.That(result.Error, Does.Contain("channel_not_found"));
         Assert.That(result.Error, Does.Not.Contain("xoxb-secret"));
     }
 

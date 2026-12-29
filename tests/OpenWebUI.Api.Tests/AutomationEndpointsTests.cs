@@ -277,8 +277,11 @@ public class AutomationEndpointsTests
 
         // O chat criado contém prompt + resposta do mock
         var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run!.ChatId}");
-        Assert.That(chat!.Messages, Has.Count.EqualTo(2));
-        Assert.That(chat.Messages[1].Content, Is.EqualTo("resposta do mock"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(chat!.Messages, Has.Count.EqualTo(2));
+            Assert.That(chat.Messages[1].Content, Is.EqualTo("resposta do mock"));
+        }
 
         // Run aparece na listagem
         var runs = await _client.GetFromJsonAsync<List<AutomationRunResponse>>(

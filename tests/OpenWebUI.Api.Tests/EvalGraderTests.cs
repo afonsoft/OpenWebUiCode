@@ -124,8 +124,11 @@ public class EvalGraderTests
         var bad = await Grader(db).GradeAsync(
             Case("regex", expected: @"\b\d{4}\b"), Run(), "no digits word",
             "u1", CancellationToken.None);
-        Assert.That(ok.Pass, Is.True);
-        Assert.That(bad.Pass, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok.Pass, Is.True);
+            Assert.That(bad.Pass, Is.False);
+        }
     }
 
     [Test]
@@ -135,8 +138,11 @@ public class EvalGraderTests
         var grade = await Grader(db).GradeAsync(
             Case("regex", expected: "([unclosed"), Run(), "x",
             "u1", CancellationToken.None);
-        Assert.That(grade.Pass, Is.False);
-        Assert.That(grade.Score, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(grade.Pass, Is.False);
+            Assert.That(grade.Score, Is.Null);
+        }
     }
 
     [Test]
@@ -146,8 +152,11 @@ public class EvalGraderTests
         var grade = await Grader(db, """{"score":0.8,"rationale":"good"}""")
             .GradeAsync(Case("rubric", rubric: "be accurate"), Run(),
                 "answer", "u1", CancellationToken.None);
-        Assert.That(grade.Pass, Is.True);
-        Assert.That(grade.Score, Is.EqualTo(0.8));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(grade.Pass, Is.True);
+            Assert.That(grade.Score, Is.EqualTo(0.8));
+        }
     }
 
     [Test]
@@ -167,8 +176,11 @@ public class EvalGraderTests
         var grade = await Grader(db, "not json at all")
             .GradeAsync(Case("rubric", rubric: "r"), Run(),
                 "answer", "u1", CancellationToken.None);
-        Assert.That(grade.Pass, Is.False);
-        Assert.That(grade.Score, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(grade.Pass, Is.False);
+            Assert.That(grade.Score, Is.Null);
+        }
     }
 
     [Test]
@@ -178,8 +190,11 @@ public class EvalGraderTests
         var grade = await Grader(db, judgeError: "provider down")
             .GradeAsync(Case("rubric", rubric: "r"), Run(),
                 "answer", "u1", CancellationToken.None);
-        Assert.That(grade.Pass, Is.False);
-        Assert.That(grade.Score, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(grade.Pass, Is.False);
+            Assert.That(grade.Score, Is.Null);
+        }
     }
 
     [Test]
@@ -257,9 +272,12 @@ public class EvalGraderTests
         var missing = await Grader(db).GradeAsync(
             Case("contains", expected: "zzz"), Run(), "abc",
             "u1", CancellationToken.None);
-        Assert.That(nullAnswer.Pass, Is.False);
-        Assert.That(nullExpected.Pass, Is.False);
-        Assert.That(missing.Pass, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(nullAnswer.Pass, Is.False);
+            Assert.That(nullExpected.Pass, Is.False);
+            Assert.That(missing.Pass, Is.False);
+        }
     }
 
     [Test]
@@ -272,9 +290,12 @@ public class EvalGraderTests
         var nullAnswer = await Grader(db).GradeAsync(
             Case("regex", expected: "a+"), Run(), null,
             "u1", CancellationToken.None);
-        Assert.That(noExpected.Pass, Is.False);
-        Assert.That(noExpected.Score, Is.Null);
-        Assert.That(nullAnswer.Pass, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(noExpected.Pass, Is.False);
+            Assert.That(noExpected.Score, Is.Null);
+            Assert.That(nullAnswer.Pass, Is.False);
+        }
     }
 
     [Test]
@@ -286,8 +307,11 @@ public class EvalGraderTests
         var grade = await grader.GradeAsync(
             Case("rubric", rubric: "r"), Run(), "a",
             "u1", CancellationToken.None);
-        Assert.That(grade.Pass, Is.False);
-        Assert.That(grade.Score, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(grade.Pass, Is.False);
+            Assert.That(grade.Score, Is.Null);
+        }
     }
 
     [Test]
@@ -300,9 +324,12 @@ public class EvalGraderTests
         var edge = await Grader(db, """{"score":0.49,"rationale":"x"}""")
             .GradeAsync(Case("rubric", rubric: "r"), Run(), "a",
                 "u1", CancellationToken.None);
-        Assert.That(noRationale.Pass, Is.True);
-        Assert.That(noRationale.Score, Is.EqualTo(0.5));
-        Assert.That(edge.Pass, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(noRationale.Pass, Is.True);
+            Assert.That(noRationale.Score, Is.EqualTo(0.5));
+            Assert.That(edge.Pass, Is.False);
+        }
     }
 
     [Test]

@@ -41,16 +41,19 @@ public class PrReviewRunNotifierTests
     [Test]
     public void Parser_ConteudoForaDoSchema_FalhaAuditavel()
     {
-        Assert.That(PrReviewOutputParser.Parse("olha o json: {}").Success, Is.False);
-        Assert.That(PrReviewOutputParser.Parse("""
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PrReviewOutputParser.Parse("olha o json: {}").Success, Is.False);
+            Assert.That(PrReviewOutputParser.Parse("""
         {"summary":"x","findings":[],"coverage":"c","residualRisk":"r"} trailing
         """).Success, Is.False);
-        Assert.That(PrReviewOutputParser.Parse("""
+            Assert.That(PrReviewOutputParser.Parse("""
         {"summary":"x","findings":[{"severity":"critical","path":"a","line":1,"lens":"l","title":"t","evidence":"e","impact":"i","recommendation":"r","regression":true}],"coverage":"c","residualRisk":"r"}
         """).Success, Is.False);
-        Assert.That(PrReviewOutputParser.Parse("""
+            Assert.That(PrReviewOutputParser.Parse("""
         {"summary":"x","findings":[],"coverage":"c"}
         """).Success, Is.False);
+        }
     }
 
 
@@ -84,12 +87,15 @@ public class PrReviewRunNotifierTests
         {"summary":"x","findings":[],"coverage":"c","residualRisk":"r"}
         ```
         """);
-        Assert.That(valid.Success, Is.True, valid.Error);
-        Assert.That(PrReviewOutputParser.Parse("""
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(valid.Success, Is.True, valid.Error);
+            Assert.That(PrReviewOutputParser.Parse("""
         ```json
         {"summary":"x","findings":[],"coverage":"c","residualRisk":"r"}
         ```
         comentário extra
         """).Success, Is.False);
+        }
     }
 }

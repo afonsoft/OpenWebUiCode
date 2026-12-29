@@ -125,17 +125,23 @@ public class AttentionInboxTests
 
         // A listagem normal traz a flag awaiting só nesse chat.
         var lista = await ListarAsync();
-        Assert.That(lista.First(c => c.Id == chat.Id).Awaiting, Is.True,
-            "chat com pendência vem marcado");
-        Assert.That(lista.Count(c => c.Awaiting), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lista.First(c => c.Id == chat.Id).Awaiting, Is.True,
+                    "chat com pendência vem marcado");
+            Assert.That(lista.Count(c => c.Awaiting), Is.EqualTo(1));
+        }
 
         var count = await ContagemAsync();
-        Assert.That(count, Is.EqualTo(1), "badge conta o chat aguardando");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(count, Is.EqualTo(1), "badge conta o chat aguardando");
 
-        // Resolve (aprovado) → sai do filtro, perde a flag e zera a contagem.
-        Assert.That(
-            _approvals.Resolve(runId, chat.Id, $"call-{runId}", approved: true, remember: false),
-            Is.True, "a pendência devia estar registrada");
+            // Resolve (aprovado) → sai do filtro, perde a flag e zera a contagem.
+            Assert.That(
+                _approvals.Resolve(runId, chat.Id, $"call-{runId}", approved: true, remember: false),
+                Is.True, "a pendência devia estar registrada");
+        }
 
         // O Resolve completa o TCS; a remoção do _pending acontece no
         // finally do WaitAsync (continuação assíncrona) — poll curto.
@@ -155,8 +161,11 @@ public class AttentionInboxTests
         Assert.That(depois.Select(c => c.Id), Does.Not.Contain(chat.Id),
             "resolvido some do filtro");
         var listaDepois = await ListarAsync();
-        Assert.That(listaDepois.First(c => c.Id == chat.Id).Awaiting, Is.False);
-        Assert.That(await ContagemAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(listaDepois.First(c => c.Id == chat.Id).Awaiting, Is.False);
+            Assert.That(await ContagemAsync(), Is.Zero);
+        }
     }
 
     [Test]
@@ -206,17 +215,24 @@ public class AttentionInboxTests
         UseToken(authA.Token);
         await CriarChatAsync("Normal do A");
         var filtrado = await ListarAsync("?attention=1");
-        Assert.That(filtrado.Select(c => c.Id), Is.Not.Contains(chatB.Id),
-            "pendência de outro usuário não vaza");
-        Assert.That(await ContagemAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(filtrado.Select(c => c.Id), Is.Not.Contains(chatB.Id),
+                    "pendência de outro usuário não vaza");
+            Assert.That(await ContagemAsync(), Is.Zero);
+        }
+
         var listaA = await ListarAsync();
         Assert.That(listaA.All(c => !c.Awaiting), Is.True);
 
         // B vê só o dele aguardando.
         UseToken(authB.Token);
         var filtradoB = await ListarAsync("?attention=1");
-        Assert.That(filtradoB.Select(c => c.Id), Is.EqualTo(new[] { chatB.Id }));
-        Assert.That(await ContagemAsync(), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(filtradoB.Select(c => c.Id), Is.EqualTo(new[] { chatB.Id }));
+            Assert.That(await ContagemAsync(), Is.EqualTo(1));
+        }
 
         _approvals.Cancel(runB);
     }

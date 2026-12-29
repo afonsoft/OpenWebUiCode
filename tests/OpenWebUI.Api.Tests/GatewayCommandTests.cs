@@ -30,8 +30,11 @@ public class GatewayCommandTests
         var command = GatewayCommandParser.Parse(text);
 
         Assert.That(command, Is.Not.Null);
-        Assert.That(command!.Kind, Is.EqualTo(GatewayCommandKind.Respond));
-        Assert.That(command.Answer, Is.EqualTo(expected));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(command!.Kind, Is.EqualTo(GatewayCommandKind.Respond));
+            Assert.That(command.Answer, Is.EqualTo(expected));
+        }
     }
 
     [TestCase("respond")]

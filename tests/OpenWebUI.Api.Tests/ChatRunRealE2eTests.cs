@@ -268,9 +268,12 @@ public class ChatRunRealE2eTests
             ["builtin:todo_write"]);
         var t1 = await ConsumeRunStreamAsync(chat.Id, run1.Id);
         DumpTranscript(t1, "turno 1");
-        Assert.That(t1.Done, Is.True);
-        Assert.That(t1.ToolCalls.Count > 0 || t1.Content.Length > 0, Is.True,
-            "turno 1 morreu em silêncio");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(t1.Done, Is.True);
+            Assert.That(t1.ToolCalls.Count > 0 || t1.Content.Length > 0, Is.True,
+                "turno 1 morreu em silêncio");
+        }
 
         var run2 = await EnqueueAsync(chat.Id,
             "Agora marque a tarefa t1 como concluída via builtin_todo_write e confirme.",
