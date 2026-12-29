@@ -576,7 +576,7 @@ public class HookSandboxTests
             Assert.That(raw.UsedSandbox, Is.False);
             Assert.That(raw.SandboxMode, Is.EqualTo("spawn-fallback"));
             Assert.That(File.Exists(countFile), Is.True);
-            Assert.That(File.ReadAllLines(countFile), Has.Length.EqualTo(1));
+            Assert.That(await File.ReadAllLinesAsync(countFile), Has.Length.EqualTo(1));
         }
     }
 

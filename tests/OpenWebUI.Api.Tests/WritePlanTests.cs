@@ -104,7 +104,7 @@ public class WritePlanTests
         {
             Assert.That(files, Has.Length.EqualTo(1),
                 "mesma sessão sobrescreve");
-            Assert.That(File.ReadAllText(files[0]), Does.Contain("Renamed"));
+            Assert.That(await File.ReadAllTextAsync(files[0]), Does.Contain("Renamed"));
             Assert.That(PlanFileService.LatestOf("r2"),
                 Is.EqualTo("plans/" + Path.GetFileName(files[0])));
         }

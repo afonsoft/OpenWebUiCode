@@ -360,7 +360,7 @@ public sealed class DevPipelineE2ETests
             Assert.That(state.AwaitingGate, Is.EqualTo("approve-plan"),
                 "batch não estacionou no gate humano");
             Assert.That(fixedSteps.Select(s => s.Kind),
-                Is.EqualTo(new[] { "gate", "parallel", "validate", "llm" }));
+                Is.EqualTo(["gate", "parallel", "validate", "llm"]));
             Assert.That(fixedSteps[0].Key, Is.EqualTo("approve-plan"));
             Assert.That(fixedSteps[1].Key, Is.EqualTo("fanout"));
             Assert.That(fixedSteps.Any(s => s.Kind is "commit" or "push"), Is.False);

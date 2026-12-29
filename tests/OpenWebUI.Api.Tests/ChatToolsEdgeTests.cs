@@ -1127,15 +1127,15 @@ public class ChatToolsEdgeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("editado"));
-            Assert.That(File.ReadAllText(Path.Join(_workspace, "f.txt")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(_workspace, "f.txt")),
                 Is.EqualTo("ALFA beta beta gama"));
         }
 
         // replace_all → todas.
-        r = await tool.ExecuteAsync(
+        await tool.ExecuteAsync(
             Args("{\"path\":\"f.txt\",\"old_string\":\"beta\",\"new_string\":\"B\",\"replace_all\":true}"),
             Ctx(), default);
-        Assert.That(File.ReadAllText(Path.Join(_workspace, "f.txt")),
+        Assert.That(await File.ReadAllTextAsync(Path.Join(_workspace, "f.txt")),
             Is.EqualTo("ALFA B B gama"));
     }
 

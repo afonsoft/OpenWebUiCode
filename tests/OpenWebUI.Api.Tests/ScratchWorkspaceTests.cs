@@ -95,7 +95,7 @@ public class ScratchWorkspaceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(again, Is.EqualTo(workdir));
-            Assert.That(File.ReadAllText(Path.Join(again, "f.txt")), Is.EqualTo("x"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(again, "f.txt")), Is.EqualTo("x"));
         }
     }
 
@@ -418,7 +418,7 @@ public class ScratchWorkspaceTests
         var remotes = WorkspaceRepoService.RunGitAsync(
             dir, CancellationToken.None, "remote").GetAwaiter().GetResult();
         Assert.That(remotes?.Trim(), Is.Null.Or.Empty);
-        var gitConfig = File.ReadAllText(Path.Join(dir, ".git", "config"));
+        var gitConfig = await File.ReadAllTextAsync(Path.Join(dir, ".git", "config"));
         Assert.That(gitConfig, Does.Not.Contain("destino.git"));
     }
 

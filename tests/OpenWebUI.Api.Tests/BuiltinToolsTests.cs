@@ -1747,7 +1747,7 @@ public class BuiltinToolsTests
         var output = await jobs.GetOutputAsync("u1", job.Id, 8000, default);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(final!.Status, Is.EqualTo(ChatJobStatus.Completed));
+            Assert.That(final.Status, Is.EqualTo(ChatJobStatus.Completed));
             Assert.That(output!.Value.Output, Does.Contain("texto-persistido"));
         }
     }
@@ -2429,7 +2429,7 @@ public class BuiltinToolsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(File.ReadAllText(Path.Join(_workspace, "src", "a.txt")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(_workspace, "src", "a.txt")),
                 Is.EqualTo("linha1\nlinha2\n"));
             Assert.That(r.Text, Does.Contain("a.txt").And.Contain("+linha1"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Write));
@@ -2487,7 +2487,7 @@ public class BuiltinToolsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(File.ReadAllText(Path.Join(_workspace, "e.txt")), Is.EqualTo("aaa XXX ccc\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(_workspace, "e.txt")), Is.EqualTo("aaa XXX ccc\n"));
             Assert.That(r.Text, Does.Contain("-aaa bbb ccc").And.Contain("+aaa XXX ccc"));
         }
     }
@@ -2505,7 +2505,7 @@ public class BuiltinToolsTests
         var ok = await tool.ExecuteAsync(
             Args("{\"path\":\"amb.txt\",\"old_string\":\"x\",\"new_string\":\"y\",\"replace_all\":true}"),
             Ctx(), default);
-        Assert.That(File.ReadAllText(Path.Join(_workspace, "amb.txt")), Is.EqualTo("y y y\n"));
+        Assert.That(await File.ReadAllTextAsync(Path.Join(_workspace, "amb.txt")), Is.EqualTo("y y y\n"));
         Assert.That(ok.Text, Does.Contain("editado"));
     }
 
@@ -2728,7 +2728,7 @@ public class BuiltinToolsTests
                  "\"index\":0,\"source\":\"new()\\n\"}"),
             Ctx(), default);
 
-        var doc = JsonNode.Parse(File.ReadAllText(nb))!;
+        var doc = JsonNode.Parse(await File.ReadAllTextAsync(nb))!;
         var cells = doc["cells"]!.AsArray();
         using (Assert.EnterMultipleScope())
         {
@@ -2761,7 +2761,7 @@ public class BuiltinToolsTests
                  "\"index\":0,\"source\":\"# novo\\n\"}"),
             Ctx(), default);
 
-        var cell = JsonNode.Parse(File.ReadAllText(nb))!["cells"]![0]!;
+        var cell = JsonNode.Parse(await File.ReadAllTextAsync(nb))!["cells"]![0]!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(cell["source"]!.ToJsonString(), Does.Contain("novo"));
@@ -2787,7 +2787,7 @@ public class BuiltinToolsTests
                  "\"source\":\"novo()\\n\"}"),
             Ctx(), default);
 
-        var cells = JsonNode.Parse(File.ReadAllText(nb))!["cells"]!.AsArray();
+        var cells = JsonNode.Parse(await File.ReadAllTextAsync(nb))!["cells"]!.AsArray();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(cells, Has.Count.EqualTo(3));
@@ -2817,7 +2817,7 @@ public class BuiltinToolsTests
             Args("{\"path\":\"d.ipynb\",\"operation\":\"delete\",\"index\":0}"),
             Ctx(), default);
 
-        var cells = JsonNode.Parse(File.ReadAllText(nb))!["cells"]!.AsArray();
+        var cells = JsonNode.Parse(await File.ReadAllTextAsync(nb))!["cells"]!.AsArray();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(cells, Has.Count.EqualTo(1));
@@ -2837,7 +2837,7 @@ public class BuiltinToolsTests
                  "\"cell_id\":\"m1\",\"source\":\"# mudou\\n\"}"),
             Ctx(), default);
 
-        var cells = JsonNode.Parse(File.ReadAllText(nb))!["cells"]!.AsArray();
+        var cells = JsonNode.Parse(await File.ReadAllTextAsync(nb))!["cells"]!.AsArray();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(cells, Has.Count.EqualTo(2));
@@ -2886,7 +2886,7 @@ public class BuiltinToolsTests
         {
             Assert.That(r.Text, Does.Contain("válido")
                 .Or.Contain("inválido").Or.Contain("JSON"));
-            Assert.That(File.ReadAllText(nb),
+            Assert.That(await File.ReadAllTextAsync(nb),
                 Is.EqualTo("{ não é json válido [[["));
         }
     }
@@ -3199,7 +3199,7 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("hybrid"));
             // "login" não existe como texto em svc.cs — só a dim de
             // sinônimos do embedding o encontrou.
-            Assert.That(File.ReadAllText(
+            Assert.That(await File.ReadAllTextAsync(
                 Path.Join(_workspace, "svc.cs")),
                 Does.Not.Contain("login"));
         }
@@ -3902,7 +3902,7 @@ public class BuiltinToolsTests
         Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
 
         using var db = NewDb();
-        var root = db.Chats.Find("c1")!;
+        var root = (await db.Chats.FindAsync("c1"))!;
         var child = db.Chats.Single(c => c.ParentChatId == "c1");
         var childRun = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var iso = SubagentIsolationOf(childRun);
@@ -3977,9 +3977,9 @@ public class BuiltinToolsTests
         using var db = NewDb();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(db.Chats.Find("c1")!.TeamId, Is.EqualTo("c1"));
-            Assert.That(db.Chats.Find("alvo2")!.TeamId, Is.EqualTo("c1"));
-            Assert.That(db.Chats.Find("alvo2")!.TeamRole, Is.EqualTo("member"));
+            Assert.That((await db.Chats.FindAsync("c1"))!.TeamId, Is.EqualTo("c1"));
+            Assert.That((await db.Chats.FindAsync("alvo2"))!.TeamId, Is.EqualTo("c1"));
+            Assert.That((await db.Chats.FindAsync("alvo2"))!.TeamRole, Is.EqualTo("member"));
         }
     }
 
@@ -4155,7 +4155,7 @@ public class BuiltinToolsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("a.txt"), res.Text);
-            Assert.That(File.ReadAllText(Path.Join(repo, "a.txt")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(repo, "a.txt")),
                 Is.EqualTo("mergeado\n"));
             Assert.That(Directory.Exists(wtDir), Is.False,
                 "worktree deveria ser removido após merge completo");
@@ -4178,7 +4178,7 @@ public class BuiltinToolsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("descartado"));
-            Assert.That(File.ReadAllText(Path.Join(repo, "a.txt")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(repo, "a.txt")),
                 Is.EqualTo("base\n"));
             Assert.That(Directory.Exists(wtDir), Is.False);
         }

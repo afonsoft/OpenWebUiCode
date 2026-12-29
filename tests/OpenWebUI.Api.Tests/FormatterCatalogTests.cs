@@ -168,9 +168,9 @@ public class FormatterCatalogTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
-            Assert.That(File.ReadAllText($"{_root}/ruff.log").Trim(),
+            Assert.That((await File.ReadAllTextAsync($"{_root}/ruff.log")).Trim(),
                 Is.EqualTo("format src/a.py src/b.py"));
-            Assert.That(File.ReadAllText($"{_root}/prettier.log").Trim(),
+            Assert.That((await File.ReadAllTextAsync($"{_root}/prettier.log")).Trim(),
                 Is.EqualTo("--write web/c.ts"));
         }
     }
@@ -188,7 +188,7 @@ public class FormatterCatalogTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
-            Assert.That(File.ReadAllText($"{_root}/custom.log").Trim(),
+            Assert.That((await File.ReadAllTextAsync($"{_root}/custom.log")).Trim(),
                 Is.EqualTo("done a.py"));
             Assert.That(File.Exists($"{_root}/ruff.log"), Is.False);
         }
@@ -247,7 +247,7 @@ public class FormatterCatalogTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
-            Assert.That(File.ReadAllText($"{_root}/all.log").Trim(),
+            Assert.That((await File.ReadAllTextAsync($"{_root}/all.log")).Trim(),
                 Does.Contain("a.py").And.Contain("b.ts"));
         }
     }
@@ -264,7 +264,7 @@ public class FormatterCatalogTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
-            Assert.That(File.ReadAllLines($"{_root}/per.log"),
+            Assert.That(await File.ReadAllLinesAsync($"{_root}/per.log"),
                 Is.EqualTo(new[] { "fmt", "a.py", "fmt", "b.py" }));
         }
     }

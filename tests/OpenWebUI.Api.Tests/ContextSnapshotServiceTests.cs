@@ -259,7 +259,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         }
 
         var back = ContextSnapshotService.ParseItems(
-            JsonDocument.Parse(ContextSnapshotService.SerializeItems(items!)).RootElement, 200);
+            JsonDocument.Parse(ContextSnapshotService.SerializeItems(items)).RootElement, 200);
         Assert.That(back.Items![0].Kind, Is.EqualTo("decision"));
         Assert.That(back.Items[0].Elided, Is.True);
     }

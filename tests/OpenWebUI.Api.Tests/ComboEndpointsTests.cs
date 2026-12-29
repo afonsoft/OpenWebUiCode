@@ -341,11 +341,11 @@ public class ComboEndpointsTests
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(run!.Status, Is.EqualTo("ok"), run!.Error);
+            Assert.That(run!.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.ChatId, Is.Not.Null);
         }
 
-        var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run!.ChatId}");
+        var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run.ChatId}");
         Assert.That(chat!.Messages[1].Content, Is.EqualTo("ok de fake:1"));
 
         // Status confirma cooldown do modelo que falhou.

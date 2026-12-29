@@ -227,7 +227,7 @@ public class ScimTests
         }
 
         var list = await _scim.GetFromJsonAsync<ScimListResponse<ScimGroup>>("/scim/v2/Groups");
-        Assert.That(list!.Resources.Select(g => g.Id), Does.Contain(group!.Id));
+        Assert.That(list!.Resources.Select(g => g.Id), Does.Contain(group.Id));
     }
 
     /// <summary>Desabilitar SCIM bloqueia os endpoints.</summary>

@@ -218,7 +218,7 @@ public class PermissionRulesEndpointsTests
                 x.GetProperty("argPattern").GetString() != "rm *"), Is.True);
         }
 
-        var id = list![0].GetProperty("id").GetString();
+        var id = list[0].GetProperty("id").GetString();
         var deleted = await _client.DeleteAsync($"/api/v1/permissions/approvals/{id}");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
 

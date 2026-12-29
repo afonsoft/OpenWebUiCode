@@ -308,7 +308,7 @@ public class SddOrchestratorPromptsTests
         var res = await Tool().ExecuteAsync(
             Args(new { op = "transition", name = "SPEC-20261023-demo", to = "Approved" }),
             ToolCtx(ws), CancellationToken.None);
-        var text = File.ReadAllText(
+        var text = await File.ReadAllTextAsync(
             Path.Join(ws, ".specs", "SPEC-20261023-demo.md"));
         using (Assert.EnterMultipleScope())
         {
@@ -327,7 +327,7 @@ public class SddOrchestratorPromptsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("inválida"));
-            Assert.That(File.ReadAllText(
+            Assert.That(await File.ReadAllTextAsync(
                 Path.Join(ws, ".specs", "SPEC-20261023-demo.md")),
                 Does.Contain("`Draft`"), "status não deveria mudar");
         }
@@ -347,7 +347,7 @@ public class SddOrchestratorPromptsTests
                 Path.Join(ws, ".specs", "SPEC-20261023-demo.md")), Is.False);
             var archived = Path.Join(ws, "docs", "specs", "SPEC-20261023-demo.md");
             Assert.That(File.Exists(archived), Is.True);
-            Assert.That(File.ReadAllText(archived),
+            Assert.That(await File.ReadAllTextAsync(archived),
                 Does.Contain("| Status | `Completed` |"));
         }
     }
@@ -513,10 +513,10 @@ public class SddOrchestratorPromptsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("já existe"));
-            Assert.That(File.ReadAllText(
+            Assert.That(await File.ReadAllTextAsync(
                 Path.Join(archiveDir, "SPEC-20261023-demo.md")),
                 Does.Contain("decisões entregues"), "arquivo arquivado alterado");
-            Assert.That(File.ReadAllText(
+            Assert.That(await File.ReadAllTextAsync(
                 Path.Join(ws, ".specs", "SPEC-20261023-demo.md")),
                 Does.Contain("In implementation"),
                 "SPEC ativa não deveria mudar de status");
@@ -536,7 +536,7 @@ public class SddOrchestratorPromptsTests
         var res = await Tool().ExecuteAsync(
             Args(new { op = "transition", name = "SPEC-20261023-demo", to = "Approved" }),
             ToolCtx(ws), CancellationToken.None);
-        var text = File.ReadAllText(
+        var text = await File.ReadAllTextAsync(
             Path.Join(ws, ".specs", "SPEC-20261023-demo.md"));
         using (Assert.EnterMultipleScope())
         {
@@ -557,7 +557,7 @@ public class SddOrchestratorPromptsTests
         var res = await Tool().ExecuteAsync(
             Args(new { op = "transition", name = "SPEC-20261023-demo", to = "Approved" }),
             ToolCtx(ws), CancellationToken.None);
-        Assert.That(File.ReadAllText(
+        Assert.That(await File.ReadAllTextAsync(
             Path.Join(ws, ".specs", "SPEC-20261023-demo.md")),
             Does.Contain("**Status**: Approved"));
     }
@@ -589,7 +589,7 @@ public class SddOrchestratorPromptsTests
         {
             Assert.That(show.Text, Does.Contain("link simbólico"));
             Assert.That(trans.Text, Does.Contain("link simbólico"));
-            Assert.That(File.ReadAllText(outside), Is.EqualTo("segredo"),
+            Assert.That(await File.ReadAllTextAsync(outside), Is.EqualTo("segredo"),
                 "alvo do symlink não deveria ser alterado");
         }
     }
@@ -631,7 +631,7 @@ public class SddOrchestratorPromptsTests
         {
             Environment.SetEnvironmentVariable("PATH", oldPath);
         }
-        var ghArgs = File.ReadAllText(calls);
+        var ghArgs = await File.ReadAllTextAsync(calls);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(ghArgs, Does.Contain("--add-label done"));

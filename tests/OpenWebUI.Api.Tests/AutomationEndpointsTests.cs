@@ -410,7 +410,7 @@ public class AutomationEndpointsTests
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(run!.Status, Is.EqualTo("ok"), run!.Error);
+            Assert.That(run!.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.ActionKind, Is.EqualTo("reminder"));
             Assert.That(run.Output, Does.Contain("Beber água"));
             Assert.That(run.ChatId, Is.Null); // reminder não cria chat
@@ -472,11 +472,11 @@ public class AutomationEndpointsTests
             var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(run!.Status, Is.EqualTo("ok"), run!.Error);
+                Assert.That(run!.Status, Is.EqualTo("ok"), run.Error);
                 Assert.That(run.ActionKind, Is.EqualTo("skill"));
                 Assert.That(run.ChatId, Is.Not.Null);
             }
-            var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run!.ChatId}");
+            var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run.ChatId}");
             Assert.That(chat!.Messages[0].Content, Does.Contain("MARCADOR-SKILL-42"));
         }
         finally

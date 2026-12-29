@@ -755,7 +755,7 @@ public class AgentDefinitionsTests
                         System.Text.Json.JsonSerializerDefaults.Web));
             // allowlist [file_read] ∩ pai [file_read, file_write] → só read;
             // spawns vazio → sem delegate_task.
-            Assert.That(request!.ToolIds, Is.EqualTo(new[] { "builtin:file_read" }));
+            Assert.That(request!.ToolIds, Is.EqualTo(["builtin:file_read"]));
         }
     }
 
@@ -872,7 +872,7 @@ public class AgentDefinitionsTests
                 new System.Text.Json.JsonSerializerOptions(
                     System.Text.Json.JsonSerializerDefaults.Web));
         // shell_exec/file_write não existem no pai → só file_read passa.
-        Assert.That(request!.ToolIds, Is.EqualTo(new[] { "builtin:file_read" }));
+        Assert.That(request!.ToolIds, Is.EqualTo(["builtin:file_read"]));
     }
 
     [Test]

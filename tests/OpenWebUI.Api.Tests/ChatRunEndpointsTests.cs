@@ -501,7 +501,7 @@ public class ChatRunEndpointsTests
 
         // lastSeq no fim do backlog → resposta vazia, sem duplicar.
         var vazio = await _client.GetFromJsonAsync<RunEventsResponse>(
-            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events?lastSeq={resp!.LastSeq}");
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events?lastSeq={resp.LastSeq}");
         Assert.That(vazio!.Events, Is.Empty);
     }
 

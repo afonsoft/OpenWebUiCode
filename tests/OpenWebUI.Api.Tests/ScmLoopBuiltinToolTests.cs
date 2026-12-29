@@ -809,7 +809,7 @@ public class ScmLoopBuiltinToolTests
             Assert.That(Meta(result).GetProperty("data").GetProperty("alreadyUpToDate").GetBoolean(), Is.False);
             Assert.That(Meta(result).GetProperty("data").GetProperty("afterSha").GetString(), Is.Not.EqualTo(before));
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.Not.EqualTo(before));
-            Assert.That(File.ReadAllText(Path.Join(dir, "remote.txt")), Is.EqualTo("remote change\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "remote.txt")), Is.EqualTo("remote change\n"));
         }
     }
 
@@ -904,7 +904,7 @@ public class ScmLoopBuiltinToolTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(finish.Refused, Is.False, finish.Text);
-            Assert.That(File.ReadAllText(Path.Join(dir, "conflict.txt")), Is.EqualTo("resolved\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "conflict.txt")), Is.EqualTo("resolved\n"));
             Assert.That(Git(dir, "status", "--porcelain"), Does.Not.Contain("UU"));
         }
 
@@ -937,7 +937,7 @@ public class ScmLoopBuiltinToolTests
         {
             Assert.That(aborted.Refused, Is.False, aborted.Text);
             Assert.That(Git(dir, "rev-parse", "HEAD").Trim(), Is.EqualTo(before));
-            Assert.That(File.ReadAllText(Path.Join(dir, "conflict.txt")), Is.EqualTo("local\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "conflict.txt")), Is.EqualTo("local\n"));
         }
     }
 

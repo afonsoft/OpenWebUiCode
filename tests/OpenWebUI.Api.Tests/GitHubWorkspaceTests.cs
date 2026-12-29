@@ -1827,7 +1827,7 @@ public class GitHubWorkspaceTests
         var (b1, _) = await _repos.ResolveBindingAsync("u1", "c1", default);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(b1!.Dir, Is.Not.EqualTo(b2!.Dir));
+            Assert.That(b1!.Dir, Is.Not.EqualTo(b2.Dir));
             Assert.That(b1.Dir, Does.StartWith("worktrees/"));
             Assert.That(b2.Dir, Does.StartWith("worktrees/"));
         }

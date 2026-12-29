@@ -92,7 +92,7 @@ public class CheckpointServiceTests
             {
                 Assert.That(result.Reverted, Does.Contain("a.txt").And.Contain("b.txt"));
                 Assert.That(result.Conflicts, Is.Empty);
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
                 Assert.That(File.Exists(Path.Join(dir, "b.txt")), Is.False);
             }
         }
@@ -126,7 +126,7 @@ public class CheckpointServiceTests
             {
                 Assert.That(result.Conflicts, Does.Contain("a.txt"));
                 Assert.That(result.Reverted, Does.Not.Contain("a.txt"));
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")),
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")),
                     Is.EqualTo("v3-drift\n"));
             }
 
@@ -134,7 +134,7 @@ public class CheckpointServiceTests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(forced.Reverted, Does.Contain("a.txt"));
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
             }
         }
         finally
@@ -307,7 +307,7 @@ public class CheckpointServiceTests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Reverted, Does.Contain("a.txt").And.Contain("b.txt"));
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
                 Assert.That(File.Exists(Path.Join(dir, "b.txt")), Is.False);
             }
             // Artefatos ficam fora do workdir (data/checkpoints/files/...).
@@ -384,7 +384,7 @@ public class CheckpointServiceTests
             .ReadFromJsonAsync<WorkspaceCheckpointRevertResponse>();
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.Reverted, Does.Contain("readme.md"));
-        Assert.That(File.ReadAllText(Path.Join(workdir, "readme.md")), Is.EqualTo("oi\n"));
+        Assert.That(await File.ReadAllTextAsync(Path.Join(workdir, "readme.md")), Is.EqualTo("oi\n"));
     }
 
     [Test]
