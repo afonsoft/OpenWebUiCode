@@ -344,11 +344,17 @@ public class ServerOnlySecretsTests
         var result = await backfill.RunAsync(CancellationToken.None);
 
         var channelCount = await db.GatewayChannels.CountAsync();
+        var auditResults = await db.SecretAccessAudits.AsNoTracking()
+            .Where(a => a.Action == "server-backfill")
+            .Select(a => a.Result)
+            .ToListAsync();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Failed, Is.EqualTo(1));
             Assert.That(result.Missing, Is.EqualTo(1));
             Assert.That(channelCount, Is.EqualTo(2));
+            Assert.That(auditResults, Does.Contain("error"));
+            Assert.That(auditResults, Does.Contain("not-found"));
         }
     }
 

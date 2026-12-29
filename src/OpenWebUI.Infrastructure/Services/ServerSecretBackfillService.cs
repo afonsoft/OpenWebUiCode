@@ -23,6 +23,8 @@ public sealed record ServerSecretBackfillResult(
 public sealed class ServerSecretBackfillService(
     AppDbContext db, UserSecretsService secrets, SecretAccessAuditService audit)
 {
+    private const string ErrorOutcome = "error";
+
     /// <summary>Executa o backfill; repetir a operação não duplica nem altera valores já migrados.</summary>
     public async Task<ServerSecretBackfillResult> RunAsync(CancellationToken ct)
     {
@@ -101,7 +103,7 @@ public sealed class ServerSecretBackfillService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return "error";
+            return ErrorOutcome;
         }
     }
 
@@ -110,7 +112,7 @@ public sealed class ServerSecretBackfillService(
     {
         if (string.IsNullOrWhiteSpace(hook.Secret))
         {
-            return "error";
+            return ErrorOutcome;
         }
         try
         {
@@ -119,7 +121,7 @@ public sealed class ServerSecretBackfillService(
                 hook.UserId, secretRef, hook.Secret, ct);
             if (writeError is not null)
             {
-                return "error";
+                return ErrorOutcome;
             }
 
             var entries = await secrets.GetUserSecretsStrictAsync(hook.UserId, ct);
@@ -127,7 +129,7 @@ public sealed class ServerSecretBackfillService(
                 || !UserSecretsService.IsServerOnly(migrated)
                 || !string.Equals(migrated.Value, hook.Secret, StringComparison.Ordinal))
             {
-                return "error";
+                return ErrorOutcome;
             }
 
             hook.SecretRef = secretRef;
@@ -137,7 +139,7 @@ public sealed class ServerSecretBackfillService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return "error";
+            return ErrorOutcome;
         }
     }
 
