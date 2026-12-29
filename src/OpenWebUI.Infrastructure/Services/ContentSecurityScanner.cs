@@ -17,6 +17,8 @@ public sealed record ContentSecurityFinding(
 /// </summary>
 public static class ContentSecurityScanner
 {
+    private const string CriticalSeverity = "critical";
+
     private static readonly Regex DownloadPipeShell = new(
         @"\b(?:curl|wget)\b[^\n]{0,300}(?:\||;)\s*(?:sudo\s+)?(?:/[A-Za-z0-9._-]+)*/?(?:sh|bash|zsh|python\d*(?:\.\d+)?|perl|ruby|node)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
@@ -125,7 +127,7 @@ public static class ContentSecurityScanner
     private static void ScanRule(
         List<ContentSecurityFinding> findings, string logical, string lineSource,
         bool allowNegation, Regex regex, string code, string message,
-        string severity = "critical")
+        string severity = CriticalSeverity)
     {
         Match? firstWarning = null;
         try
@@ -136,14 +138,14 @@ public static class ContentSecurityScanner
                 {
                     continue;
                 }
-                var effectiveSeverity = severity == "critical" && allowNegation
+                var effectiveSeverity = severity == CriticalSeverity && allowNegation
                     && HasSimpleNegation(lineSource, match.Index)
                         ? "warning"
                         : severity;
-                if (effectiveSeverity == "critical")
+                if (effectiveSeverity == CriticalSeverity)
                 {
                     AddFinding(findings, lineSource, match.Index,
-                        code, "critical", message);
+                        code, CriticalSeverity, message);
                     return;
                 }
                 firstWarning ??= match;
