@@ -23,7 +23,7 @@ public class InstinctTests
 {
     private string _root = null!;
     private string _dbPath = null!;
-    private static readonly string[] expected = new[] { "t1", "t5" };
+    private static readonly string[] Expected = new[] { "t1", "t5" };
 
     [SetUp]
     public void SetUp()
@@ -249,7 +249,7 @@ public class InstinctTests
         var svc = NewService(db);
         var hits = await svc.InjectionCandidatesAsync("u1", "o/b", default);
         Assert.That(hits.Select(i => i.Trigger),
-            Is.EquivalentTo(expected));
+            Is.EquivalentTo(Expected));
     }
 
     [Test]
@@ -770,7 +770,7 @@ public class InstinctTests
     [Test]
     public async Task Contributor_MaxInjected_Clampado()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         for (var n = 0; n < 4; n++)
         {
             db.Instincts.Add(Seed(trigger: $"t-{n}", conf: 0.8));

@@ -30,7 +30,7 @@ public class AgentPersonaTests
 
     /// <summary>Corpos dos POSTs /api/chat recebidos pelo mock (FIFO).</summary>
     private readonly ConcurrentQueue<string> _chatBodies = new();
-    private static readonly string[] expected = new[] { "file_read" };
+    private static readonly string[] Expected = new[] { "file_read" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -458,7 +458,7 @@ public class AgentPersonaTests
                 new List<string> { "file_read" }, null));
         Assert.That(rTools.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var comTools = (await rTools.Content.ReadFromJsonAsync<AgentPersonaResponse>())!;
-        Assert.That(comTools.Tools, Is.EqualTo(expected));
+        Assert.That(comTools.Tools, Is.EqualTo(Expected));
 
         var rClear = await _client.PutAsJsonAsync($"/api/v1/agent-personas/{persona.Id}",
             new AgentPersonaUpsertRequest("upd-edges", null, "fake:1", null,

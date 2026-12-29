@@ -27,7 +27,7 @@ public class ImageEnginesTests
     private string _mockBaseUrl = string.Empty;
     private AuthResponse _admin = null!;
     private AuthResponse _user = null!;
-    private static readonly string[] expected = new[] { "openai", "a1111", "gemini", "comfyui" };
+    private static readonly string[] Expected = new[] { "openai", "a1111", "gemini", "comfyui" };
 
     /// <summary>Sobe a app e o backend de imagens multi-engine mockado.</summary>
     [OneTimeSetUp]
@@ -179,7 +179,7 @@ public class ImageEnginesTests
     {
         UseToken(_admin.Token);
         var engines = await _client.GetFromJsonAsync<List<string>>("/api/v1/images/config/engines");
-        Assert.That(engines, Is.EquivalentTo(expected));
+        Assert.That(engines, Is.EquivalentTo(Expected));
 
         UseToken(_user.Token);
         var forbidden = await _client.GetAsync("/api/v1/images/config/engines");

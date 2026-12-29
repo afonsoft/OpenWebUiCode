@@ -19,7 +19,7 @@ public class McpServerTests
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _user = null!;
-    private static readonly string[] expected = new[]
+    private static readonly string[] Expected = new[]
         {
             "chats.list", "chats.create", "runs.start",
             "runs.status", "runs.stop", "teams.status", "attention.list",
@@ -93,7 +93,7 @@ public class McpServerTests
         var names = list.RootElement.GetProperty("result")
             .GetProperty("tools").EnumerateArray()
             .Select(t => t.GetProperty("name").GetString()).ToList();
-        Assert.That(names, Is.EquivalentTo(expected));
+        Assert.That(names, Is.EquivalentTo(Expected));
 
         // Notification sem id → sem resposta.
         var notif = await server.HandleLineAsync(

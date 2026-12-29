@@ -15,7 +15,7 @@ namespace OpenWebUI.Api.Tests;
 public class RunUsageLedgerTests
 {
     private string _dbPath = null!;
-    private static readonly string[] expected = new[] { "b", "a" };
+    private static readonly string[] Expected = new[] { "b", "a" };
 
     [SetUp]
     public async Task SetUp()
@@ -171,7 +171,7 @@ public class RunUsageLedgerTests
         var all = await Ledger(db).QueryAsync(
             null, 0, 250, CancellationToken.None);
         Assert.That(all.Select(r => r.RunId),
-            Is.EqualTo(expected));
+            Is.EqualTo(Expected));
         var u1 = await Ledger(db).QueryAsync(
             "u1", 0, 400, CancellationToken.None);
         Assert.That(u1.Select(r => r.RunId),

@@ -10,7 +10,7 @@ namespace OpenWebUI.Client.Tests;
 public class ChatStreamServiceTests
 {
     private readonly List<IDisposable> _owned = [];
-    private static readonly string[] expected = new[] { "Olá", " mundo" };
+    private static readonly string[] Expected = new[] { "Olá", " mundo" };
 
     /// <summary>Libera os HttpClients criados pelas factories de serviço.</summary>
     [TearDown]
@@ -52,7 +52,7 @@ public class ChatStreamServiceTests
             deltas.Add(delta);
         }
 
-        Assert.That(deltas, Is.EqualTo(expected));
+        Assert.That(deltas, Is.EqualTo(Expected));
     }
 
     [Test]
@@ -83,7 +83,7 @@ public class ChatStreamServiceTests
             deltas.Add(delta);
         }
 
-        Assert.That(deltas, Is.EqualTo(expected));
+        Assert.That(deltas, Is.EqualTo(Expected));
     }
 
     [Test]

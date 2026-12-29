@@ -20,7 +20,7 @@ namespace OpenWebUI.Api.Tests;
 public class RunAdvisorTests
 {
     private string _dbPath = null!;
-    private static readonly string[] value = new[] { "modelo-advisor" };
+    private static readonly string[] Value = new[] { "modelo-advisor" };
 
     [SetUp]
     public void SetUp() => _dbPath = TestInfra.NewDbPath("run-advisor");
@@ -270,7 +270,7 @@ public class RunAdvisorTests
         var user = await db.Users.FirstAsync();
         user.SettingsJson = JsonSerializer.Serialize(new
         {
-            modelRoles = new { advisor = value },
+            modelRoles = new { advisor = Value },
         });
         await db.SaveChangesAsync();
 
@@ -358,7 +358,8 @@ public class RunAdvisorTests
             .AdviseAsync(RunFor(chat), "tool_burst", [], bctx, default);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(chamadas, Is.EqualTo(new[] { "builtin_file_grep" }));
+            string[] expectedTools = ["builtin_file_grep"];
+            Assert.That(chamadas, Is.EqualTo(expectedTools));
             Assert.That(advice!.Text, Is.EqualTo("nada de errado"));
         }
     }

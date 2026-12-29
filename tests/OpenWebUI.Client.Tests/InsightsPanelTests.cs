@@ -79,7 +79,7 @@ public sealed class InsightsPanelTests
         }, TimeSpan.FromSeconds(5));
     }
 
-    private static readonly string[] stringArray = new[] { "retry" };
+    private static readonly string[] StringArray = [ "retry" ];
 
     [Test]
     public void Panel_Gerar_ChamadaPostEExibeAnalise()
@@ -99,7 +99,7 @@ public sealed class InsightsPanelTests
                     analysis = new
                     {
                         summary = "resumo da análise",
-                        issues = stringArray,
+                        issues = StringArray,
                         improvedPrompt = "prompt melhor",
                         changes = Array.Empty<object>(),
                         actionItems = new[] { new { kind = "skill", text = "criar skill" } },

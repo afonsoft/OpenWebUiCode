@@ -15,7 +15,7 @@ namespace OpenWebUI.Api.Tests;
 public sealed class UserEditsInjectionTests
 {
     private string _dir = null!;
-    private static readonly string[] expected = new[] { "src/App.cs" };
+    private static readonly string[] Expected = new[] { "src/App.cs" };
 
     [SetUp]
     public void SetUp() =>
@@ -35,7 +35,7 @@ public sealed class UserEditsInjectionTests
         var drain = w.Drain();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(drain, Is.EqualTo(expected));
+            Assert.That(drain, Is.EqualTo(Expected));
             Assert.That(w.Drain(), Is.Empty, "segundo drain é vazio");
         }
     }

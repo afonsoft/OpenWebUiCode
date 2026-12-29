@@ -23,7 +23,7 @@ public class WorkspaceGitTests
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private string _contentRoot = null!;
-    private static readonly string[] expected = new[] { "sujo.txt" };
+    private static readonly string[] Expected = new[] { "sujo.txt" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -197,7 +197,7 @@ public class WorkspaceGitTests
                 Assert.That(info.IsRepo, Is.True);
                 Assert.That(info.BaseSha, Is.EqualTo("HEAD"));
                 // vs HEAD: só o untracked aparece (comportamento antigo preservado).
-                Assert.That(info.Files.Select(f => f.Path), Is.EqualTo(expected));
+                Assert.That(info.Files.Select(f => f.Path), Is.EqualTo(Expected));
             }
         }
         finally

@@ -189,7 +189,7 @@ public class ContextPrunerTests
         Assert.That(pruned[1].Content, Is.EqualTo("gravado"));
     }
 
-    private static readonly string[] expected = new[] { "a.cs" };
+    private static readonly string[] Expected = new[] { "a.cs" };
 
     [Test]
     public void Structured_ParseJsonOuDegradaProsa()
@@ -201,7 +201,7 @@ public class ContextPrunerTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(ok.Text, Is.EqualTo("fez X"));
-            Assert.That(ok.Files, Is.EqualTo(expected));
+            Assert.That(ok.Files, Is.EqualTo(Expected));
             Assert.That(ok.Decisions, Is.EqualTo(new[] { "usar DI" }));
             Assert.That(ok.Pending, Is.EqualTo(new[] { "testes" }));
             Assert.That(prose.Text, Is.EqualTo("resposta em prosa sem json"));

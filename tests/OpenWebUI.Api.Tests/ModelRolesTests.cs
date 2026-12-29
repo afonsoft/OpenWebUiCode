@@ -19,7 +19,7 @@ public class ModelRolesTests
 {
     private string _dir = null!;
     private string _dbPath = null!;
-    private static readonly string[] expected = new[] { "tasks" };
+    private static readonly string[] Expected = new[] { "tasks" };
 
     [SetUp]
     public void SetUp()
@@ -173,7 +173,7 @@ public class ModelRolesTests
             CancellationToken.None);
 
         var stored = await roles.GetRolesAsync("u1", CancellationToken.None);
-        Assert.That(stored.Keys, Is.EquivalentTo(expected));
+        Assert.That(stored.Keys, Is.EquivalentTo(Expected));
     }
 
     // ---------------- ModelCapabilityResolver ----------------

@@ -101,7 +101,7 @@ public class EvalEndpointsTests
     {
         UseToken(_user.Token);
         var created = await _client.PostAsJsonAsync("/api/v1/evals/datasets",
-            new { name = "smoke", description = "d", tags = value });
+            new { name = "smoke", description = "d", tags = Value });
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var doc = System.Text.Json.JsonDocument
             .Parse(await created.Content.ReadAsStringAsync());
@@ -248,7 +248,7 @@ public class EvalEndpointsTests
     }
 
     private string RunId = "";
-    private static readonly string[] value = new[] { "a" };
+    private static readonly string[] Value = [ "a" ];
 
     [Test]
     public async Task BaselineAndCompare_ClassifiesCases()

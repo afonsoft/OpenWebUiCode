@@ -182,13 +182,13 @@ public sealed class OfflineInitResilienceTests
             Assert.That(cut.FindAll("[data-offline-fallback]"), Is.Not.Empty));
     }
 
-    private static readonly object[] objectArray = new object[] { };
+    private static readonly object[] ObjectArray = [];
 
     [Test]
     public void Sidebar_QuandoRedeVolta_RetryRecarregaSemReload()
     {
         using var fx = SetupFull();
-        fx.Handler.Route = _ => Json((object)objectArray);
+        fx.Handler.Route = _ => Json((object)ObjectArray);
         using var cut = fx.Ctx.Render<Sidebar>();
         cut.WaitForAssertion(() =>
             Assert.That(cut.FindAll("[data-offline-fallback]"), Is.Not.Empty));
@@ -222,7 +222,7 @@ public sealed class OfflineInitResilienceTests
             "/api/v1/workspace/repo/git" => Json(new { }),
             "/api/v1/github/config" => Json(new { configured = false }),
             // Listas (jobs/checkpoints/pulls) vêm vazias.
-            _ => Json((object)objectArray),
+            _ => Json((object)ObjectArray),
         };
         using var cut = fx.Ctx.Render<Ide>();
         cut.WaitForAssertion(() =>

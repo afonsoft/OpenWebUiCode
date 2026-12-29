@@ -35,7 +35,7 @@ public class ChaosResumeMatrixTests
     private int _ecoHits;
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
-    private static readonly string[] value = new[] { "c1", "c2" };
+    private static readonly string[] Value = [ "c1", "c2" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -308,7 +308,7 @@ public class ChaosResumeMatrixTests
         (1, RunEventWriter.Types.Snapshot, SnapshotJson(2,
             [new ChatCompletionMessage("user", "oi")], [], 1)),
         (2, RunEventWriter.Types.StepFinished,
-            JsonSerializer.Serialize(new { round = 2, calls = value }, JsonOptions)),
+            JsonSerializer.Serialize(new { round = 2, calls = Value }, JsonOptions)),
         (3, RunEventWriter.Types.MessagesAdded,
             JsonSerializer.Serialize(new { messages = new[] { assistant }, toolMessages = new[] { assistant } }, JsonOptions)),
         (4, RunEventWriter.Types.ToolCall,

@@ -155,7 +155,7 @@ public class LspLanguageMapTests
 [TestFixture, IsolateEnvironment]
 public class LspOptionsTests
 {
-    private static readonly string[] expectedLanguages = new[] { "csharp", "typescript", "javascript", "python", "json" };
+    private static readonly string[] ExpectedLanguages = new[] { "csharp", "typescript", "javascript", "python", "json" };
 
     [Test]
     public void Defaults_tem_mapa_das_4_linguagens()
@@ -167,12 +167,12 @@ public class LspOptionsTests
             Assert.That(o.RequestTimeoutSeconds, Is.EqualTo(30));
             Assert.That(o.MaxServersPerWorkdir, Is.EqualTo(2));
             Assert.That(o.Servers.Keys, Is.EquivalentTo(
-                expectedLanguages));
+                ExpectedLanguages));
             Assert.That(o.Servers["csharp"].Command, Is.EqualTo("csharp-ls"));
         }
     }
 
-    private static readonly string[] expectedServerArgs = new[] { "serve" };
+    private static readonly string[] ExpectedServerArgs = new[] { "serve" };
 
     [Test]
     public void Load_le_config_e_env_style()
@@ -192,7 +192,7 @@ public class LspOptionsTests
             Assert.That(o.Enabled, Is.False);
             Assert.That(o.RequestTimeoutSeconds, Is.EqualTo(5));
             Assert.That(o.Servers["go"].Command, Is.EqualTo("gopls"));
-            Assert.That(o.Servers["go"].Args, Is.EqualTo(expectedServerArgs));
+            Assert.That(o.Servers["go"].Args, Is.EqualTo(ExpectedServerArgs));
             Assert.That(o.Servers.ContainsKey("csharp"), Is.True); // defaults preservados
         }
     }

@@ -26,7 +26,7 @@ public class NotificationEndpointsTests
     private AuthResponse _admin = null!;
     private AuthResponse _user = null!;
     private readonly List<(string Event, string Signature, string Body)> _received = [];
-    private static readonly string[] expected = new[] { "automation.failed" };
+    private static readonly string[] Expected = new[] { "automation.failed" };
 
     /// <summary>Sobe a app e um receptor de webhooks.</summary>
     [OneTimeSetUp]
@@ -133,7 +133,7 @@ public class NotificationEndpointsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(webhook!.Url, Is.EqualTo(_sinkUrl));
-            Assert.That(webhook.Events, Is.EqualTo(expected));
+            Assert.That(webhook.Events, Is.EqualTo(Expected));
         }
 
         var fetched = await _client.GetFromJsonAsync<NotificationWebhookResponse>("/api/v1/notifications/webhook");

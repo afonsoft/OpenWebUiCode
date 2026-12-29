@@ -18,7 +18,7 @@ public class ModelEndpointsTests
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
     private volatile string? _lastChatBody;
-    private static readonly string[] expected = new[] { "openai:gpt-x" };
+    private static readonly string[] Expected = new[] { "openai:gpt-x" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -208,7 +208,7 @@ public class ModelEndpointsTests
         var disabled = doc!["disabledModels"]!.AsArray().Select(e => e!.GetValue<string>()).ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(disabled, Is.EqualTo(expected));
+            Assert.That(disabled, Is.EqualTo(Expected));
             Assert.That(doc["ui"]!["theme"]!.GetValue<string>(), Is.EqualTo("dark"));
         }
     }

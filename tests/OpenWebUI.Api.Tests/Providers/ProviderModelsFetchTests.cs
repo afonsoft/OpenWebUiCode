@@ -22,7 +22,7 @@ public class ProviderModelsFetchTests
     private string _dbPath = null!;
     private AppDbContext _db = null!;
     private ConfigService _config = null!;
-    private static readonly string[] expected = new[] { "gemini-3", "gemini-2" };
+    private static readonly string[] Expected = new[] { "gemini-3", "gemini-2" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -74,7 +74,7 @@ public class ProviderModelsFetchTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(models.Select(m => m.Id),
-                Is.EqualTo(expected));
+                Is.EqualTo(Expected));
             Assert.That(models[0].Name, Is.EqualTo("Gemini 3"));
             Assert.That(models[1].Name, Is.EqualTo("gemini-2"),
                 "displayName ausente cai no id");
