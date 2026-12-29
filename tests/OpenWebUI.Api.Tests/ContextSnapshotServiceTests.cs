@@ -144,7 +144,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         {
             Assert.That(snap, Is.Null);
             Assert.That(err!.Code, Is.EqualTo("secret_detected"));
-            Assert.That(db.ContextSnapshots.Count(), Is.EqualTo(0));
+            Assert.That(db.ContextSnapshots.Count(), Is.Zero);
         });
     }
 
@@ -332,7 +332,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
                 && i.Content.Contains("RESUMO X")), Is.True);
             Assert.That(result[0].Kind, Is.EqualTo("decision"));
             Assert.That(result.Count(i => i.Kind == "passage"
-                || i.Kind == "tool_output"), Is.EqualTo(0));
+                || i.Kind == "tool_output"), Is.Zero);
         });
     }
 
@@ -358,7 +358,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         Assert.Multiple(() =>
         {
             // strategy none → elidedCount 0 e só cortes.
-            Assert.That(stats.ElidedCount, Is.EqualTo(0));
+            Assert.That(stats.ElidedCount, Is.Zero);
             // "score-baixo" sai antes de "score-alto"; "antigo" antes de
             // "recente"; "fica" (decision) nunca sai.
             var contents = result.Select(i => i.Content).ToList();

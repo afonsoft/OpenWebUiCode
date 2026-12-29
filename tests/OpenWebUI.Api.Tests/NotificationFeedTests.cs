@@ -183,7 +183,7 @@ public sealed class NotificationFeedTests
 
         var page = await _client.GetFromJsonAsync<NotificationPageResponse>(
             "/api/v1/notifications");
-        Assert.That(page!.Unread, Is.EqualTo(0));
+        Assert.That(page!.Unread, Is.Zero);
 
         // A do outro usuário continua não-lida.
         UseToken(outro.Token);

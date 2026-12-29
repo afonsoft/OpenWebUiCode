@@ -117,7 +117,7 @@ public class RagHybridTests
         var rag = NewRag(db);
 
         var vetorial = await rag.VectorRankAsync("u1", queryVector, null);
-        Assert.That(vetorial[0].chunk.ChunkIndex, Is.EqualTo(0));
+        Assert.That(vetorial[0].chunk.ChunkIndex, Is.Zero);
 
         // Peso 0 => score 100% BM25: o chunk com os termos deve subir ao topo.
         var cfg = RetrievalConfig.Default with { Hybrid = true, HybridWeight = 0 };

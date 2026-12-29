@@ -193,7 +193,7 @@ public class AutomationObservabilityTests
                 Is.LessThanOrEqualTo(10).And.GreaterThanOrEqualTo(2));
 
             Assert.That(badStats!.Failed, Is.GreaterThanOrEqualTo(1));
-            Assert.That(badStats.SuccessRate, Is.EqualTo(0d));
+            Assert.That(badStats.SuccessRate, Is.Zero);
             Assert.That(badStats.LastError, Is.Not.Null.And.Not.Empty);
             Assert.That(badStats.ConsecutiveFailures,
                 Is.GreaterThanOrEqualTo(1));

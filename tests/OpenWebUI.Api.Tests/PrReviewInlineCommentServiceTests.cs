@@ -38,9 +38,9 @@ public class PrReviewInlineCommentServiceTests
             Assert.That(selected.Comments.Select(c => c.Fingerprint[..^13]),
                 Is.EqualTo((string[])["fp-left-11", "fp-right-1", "fp-context"]));
             Assert.That(selected.EligibleCount, Is.EqualTo(3));
-            Assert.That(selected.InvalidCount, Is.EqualTo(0));
-            Assert.That(selected.InvalidPositionCount, Is.EqualTo(0));
-            Assert.That(selected.OmittedCount, Is.EqualTo(0));
+            Assert.That(selected.InvalidCount, Is.Zero);
+            Assert.That(selected.InvalidPositionCount, Is.Zero);
+            Assert.That(selected.OmittedCount, Is.Zero);
         });
     }
 
@@ -112,7 +112,7 @@ public class PrReviewInlineCommentServiceTests
         {
             Assert.That(selected.Comments, Is.Empty);
             Assert.That(selected.InvalidCount, Is.EqualTo(7));
-            Assert.That(selected.EligibleCount, Is.EqualTo(0));
+            Assert.That(selected.EligibleCount, Is.Zero);
         });
     }
 

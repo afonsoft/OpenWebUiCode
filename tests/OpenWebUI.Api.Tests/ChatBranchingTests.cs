@@ -300,7 +300,7 @@ public class ChatBranchingTests
             .FirstAsync(c => c.Id == "c1");
         await NewService(db, summarizer).ActivateLeafAsync(tracked, alt.Id, "fake:1", default);
 
-        Assert.That(summarizer.Calls, Is.EqualTo(0));
+        Assert.That(summarizer.Calls, Is.Zero);
     }
 
     [Test]
@@ -393,7 +393,7 @@ public class ChatBranchingTests
             .ActivateLeafAsync(tracked, chat.LeafMessageId, "fake:1", default);
 
         Assert.That(ok, Is.True);
-        Assert.That(summarizer.Calls, Is.EqualTo(0));
+        Assert.That(summarizer.Calls, Is.Zero);
     }
 
     [Test]

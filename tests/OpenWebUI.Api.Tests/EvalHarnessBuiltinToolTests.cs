@@ -95,8 +95,8 @@ public class EvalHarnessBuiltinToolTests
         {
             Assert.That(result.Text, Does.Contain("case 2"));
             Assert.That(result.Text, Does.Contain("prompt"));
-            Assert.That(_db.EvalDatasets.Count(), Is.EqualTo(0));
-            Assert.That(_db.EvalCases.Count(), Is.EqualTo(0));
+            Assert.That(_db.EvalDatasets.Count(), Is.Zero);
+            Assert.That(_db.EvalCases.Count(), Is.Zero);
         });
     }
 
@@ -116,8 +116,8 @@ public class EvalHarnessBuiltinToolTests
         {
             Assert.That(oversizedExpected.Text, Does.Contain("expected excede"));
             Assert.That(oversizedDescription.Text, Does.Contain("description excede"));
-            Assert.That(_db.EvalDatasets.Count(), Is.EqualTo(0));
-            Assert.That(_db.EvalCases.Count(), Is.EqualTo(0));
+            Assert.That(_db.EvalDatasets.Count(), Is.Zero);
+            Assert.That(_db.EvalCases.Count(), Is.Zero);
         });
     }
 
@@ -140,7 +140,7 @@ public class EvalHarnessBuiltinToolTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Text, Does.Contain("MaxK"));
-            Assert.That(_db.EvalRuns.Count(), Is.EqualTo(0));
+            Assert.That(_db.EvalRuns.Count(), Is.Zero);
         });
     }
 
@@ -292,7 +292,7 @@ public class EvalHarnessBuiltinToolTests
             Assert.That(missingDataset.Text, Does.Contain("dataset not found"));
             Assert.That(missingModel.Text, Does.Contain("modelId"));
             Assert.That(invalidOp.Text, Does.Contain("op deve ser"));
-            Assert.That(_db.EvalRuns.Count(), Is.EqualTo(0));
+            Assert.That(_db.EvalRuns.Count(), Is.Zero);
         });
     }
 

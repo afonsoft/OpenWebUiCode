@@ -90,7 +90,7 @@ public class GatewayPairingTests
         var svc = Svc(db);
         var renewed = await svc.EnsureCodeAsync(expired, default);
         Assert.That(renewed, Is.Not.Null.And.Not.EqualTo("111111"));
-        Assert.That(expired.PairingAttempts, Is.EqualTo(0));
+        Assert.That(expired.PairingAttempts, Is.Zero);
 
         Assert.That(await svc.EnsureCodeAsync(blocked, default), Is.Null);
         Assert.That(blocked.PairingCode, Is.Null);

@@ -156,7 +156,7 @@ public class AttentionInboxTests
             "resolvido some do filtro");
         var listaDepois = await ListarAsync();
         Assert.That(listaDepois.First(c => c.Id == chat.Id).Awaiting, Is.False);
-        Assert.That(await ContagemAsync(), Is.EqualTo(0));
+        Assert.That(await ContagemAsync(), Is.Zero);
     }
 
     [Test]
@@ -208,7 +208,7 @@ public class AttentionInboxTests
         var filtrado = await ListarAsync("?attention=1");
         Assert.That(filtrado.Select(c => c.Id), Is.Not.Contains(chatB.Id),
             "pendência de outro usuário não vaza");
-        Assert.That(await ContagemAsync(), Is.EqualTo(0));
+        Assert.That(await ContagemAsync(), Is.Zero);
         var listaA = await ListarAsync();
         Assert.That(listaA.All(c => !c.Awaiting), Is.True);
 

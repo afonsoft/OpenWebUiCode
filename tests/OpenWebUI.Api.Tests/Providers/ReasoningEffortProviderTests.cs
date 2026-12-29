@@ -409,7 +409,7 @@ public class ReasoningEffortProviderTests
 
         Assert.That(
             Body(http)["generationConfig"]?["thinkingConfig"]?["thinkingBudget"]?.GetValue<int>(),
-            Is.EqualTo(0));
+            Is.Zero);
     }
 
     /// <summary>Covers RF-002/RF-003: capabilities reportadas pelo provider

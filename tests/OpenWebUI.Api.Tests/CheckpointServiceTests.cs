@@ -264,18 +264,18 @@ public class CheckpointServiceTests
             var orphan = GitOut(dir, "--git-dir", gd, "--work-tree", dir,
                 "hash-object", "-w", "--", "lixo.tmp").Trim();
             Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", orphan),
-                Is.EqualTo(0));
+                Is.Zero);
 
             await svc.PruneAsync(dir, CancellationToken.None);
 
             // TTL=0 → gc --prune=now: órfão some; commits do checkpoint (c0
             // pai de c1, c1 na ref) continuam acessíveis.
             Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", orphan),
-                Is.Not.EqualTo(0), "objeto órfão deveria ser podado");
+                Is.Not.Zero, "objeto órfão deveria ser podado");
             Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", c0!.Hash),
-                Is.EqualTo(0), "checkpoint pai (alcançável) permanece");
+                Is.Zero, "checkpoint pai (alcançável) permanece");
             Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", c1!.Hash),
-                Is.EqualTo(0), "checkpoint tip permanece");
+                Is.Zero, "checkpoint tip permanece");
         }
         finally
         {
@@ -573,7 +573,7 @@ public class CheckpointServiceTests
     private static void Git(string workdir, params string[] args)
     {
         var exit = GitExitCode(workdir, args);
-        Assert.That(exit, Is.EqualTo(0), $"git {string.Join(' ', args)} falhou");
+        Assert.That(exit, Is.Zero, $"git {string.Join(' ', args)} falhou");
     }
 
     private static string GitOut(string workdir, params string[] args)

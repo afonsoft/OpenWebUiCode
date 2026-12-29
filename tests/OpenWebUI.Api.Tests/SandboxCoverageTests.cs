@@ -356,7 +356,7 @@ public class SandboxCoverageTests
             Assert.Multiple(() =>
             {
                 Assert.That(outcome.UsedSandbox, Is.True);
-                Assert.That(outcome.Outcome.ExitCode, Is.EqualTo(0));
+                Assert.That(outcome.Outcome.ExitCode, Is.Zero);
                 Assert.That(outcome.Outcome.Output, Does.Contain("oi-sandbox"));
                 Assert.That(outcome.FooterText(), Is.Empty);
             });

@@ -989,7 +989,7 @@ public class BuiltinToolsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(outcome.ExitCode, Is.EqualTo(0));
+            Assert.That(outcome.ExitCode, Is.Zero);
             Assert.That(shells.CurrentDirectoryForBaseKey(baseKey),
                 Is.EqualTo(Path.Join(_workspace, "git-cwd")));
         });
@@ -1041,7 +1041,7 @@ public class BuiltinToolsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(outcome.ExitCode, Is.EqualTo(0));
+            Assert.That(outcome.ExitCode, Is.Zero);
             Assert.That(outcome.Output, Does.Contain("line-0000-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(outcome.Output, Does.Contain("line-2500-abcdefghijklmnopqrstuvwxyz"));
             Assert.That(outcome.Output, Does.Contain("line-4999-abcdefghijklmnopqrstuvwxyz"));
@@ -2273,7 +2273,7 @@ public class BuiltinToolsTests
         {
             Assert.That(r.ErrorCode, Is.EqualTo("ssrf_guard_denied"));
             Assert.That(r.Text, Does.Contain("privado").Or.Contain("loopback"));
-            Assert.That(handler.PrivateRequests, Is.EqualTo(0));
+            Assert.That(handler.PrivateRequests, Is.Zero);
         });
     }
 
@@ -2309,7 +2309,7 @@ public class BuiltinToolsTests
         {
             Assert.That(r.ErrorCode, Is.EqualTo("tls_downgrade_denied"));
             Assert.That(r.Text, Does.Contain("HTTPS").And.Contain("HTTP"));
-            Assert.That(handler.FinalRequests, Is.EqualTo(0));
+            Assert.That(handler.FinalRequests, Is.Zero);
         });
     }
 
@@ -3260,7 +3260,7 @@ public class BuiltinToolsTests
         var idx = new WorkspaceIndexService();
 
         Assert.That(idx.EnsureIndexed(_workspace), Is.EqualTo(2));
-        Assert.That(idx.EnsureIndexed(_workspace), Is.EqualTo(0));
+        Assert.That(idx.EnsureIndexed(_workspace), Is.Zero);
 
         File.SetLastWriteTimeUtc(Path.Join(_workspace, "x.cs"),
             DateTime.UtcNow.AddMinutes(1));
@@ -3600,7 +3600,7 @@ public class BuiltinToolsTests
         });
         var sysMsg = db2.ChatMessages.Single(
             m => m.ChatId == filha.ChatId && m.Role == "system");
-        Assert.That(sysMsg.Position, Is.EqualTo(0));
+        Assert.That(sysMsg.Position, Is.Zero);
     }
 
     [Test]
@@ -4259,7 +4259,7 @@ public class BuiltinToolsTests
         Assert.Multiple(() =>
         {
             Assert.That(res.Text, Does.Contain("não tem repo"));
-            Assert.That(NewDb().AgentMemories.Count(), Is.EqualTo(0));
+            Assert.That(NewDb().AgentMemories.Count(), Is.Zero);
         });
     }
 
@@ -4330,7 +4330,7 @@ public class BuiltinToolsTests
         }
         using var proc = System.Diagnostics.Process.Start(psi)!;
         proc.WaitForExit(30000);
-        Assert.That(proc.ExitCode, Is.EqualTo(0), $"git {string.Join(' ', args)} falhou");
+        Assert.That(proc.ExitCode, Is.Zero, $"git {string.Join(' ', args)} falhou");
     }
 
     private sealed class FakeRunDispatcher : IChatRunDispatcher
@@ -5934,7 +5934,7 @@ public class BuiltinToolsTests
         {
             Assert.That(res.Text, Does.Contain("fora do subconjunto"));
             Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
-            Assert.That(childRunCount, Is.EqualTo(0));
+            Assert.That(childRunCount, Is.Zero);
         });
     }
 

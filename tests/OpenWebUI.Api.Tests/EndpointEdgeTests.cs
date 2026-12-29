@@ -428,7 +428,7 @@ public class EndpointEdgeTests
         var queries = await _client.PostAsJsonAsync("/api/v1/tasks/queries/completions",
             TaskRequest("MARK_BADJSON"));
         var json = await queries.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.That(json.GetProperty("queries").GetArrayLength(), Is.EqualTo(0));
+        Assert.That(json.GetProperty("queries").GetArrayLength(), Is.Zero);
     }
 
     [Test]

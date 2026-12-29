@@ -276,7 +276,7 @@ public class UserSecretsTests
         {
             Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(),
                 Is.GreaterThanOrEqualTo(1));
-            Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
+            Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.Zero);
         }
 
         UseToken(user.Token);
@@ -306,7 +306,7 @@ public class UserSecretsTests
             await second.Content.ReadAsStringAsync());
         using (var doc = JsonDocument.Parse(await second.Content.ReadAsStringAsync()))
         {
-            Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(), Is.EqualTo(0));
+            Assert.That(doc.RootElement.GetProperty("migrated").GetInt32(), Is.Zero);
             Assert.That(doc.RootElement.GetProperty("reencrypted").GetInt32(),
                 Is.GreaterThanOrEqualTo(2));
             Assert.That(doc.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(0));
@@ -440,7 +440,7 @@ public class UserSecretsTests
                 "echo tok=$SONAR_TOKEN", dir, TimeSpan.FromSeconds(10),
                 new ChatProcessRunner.RunOptions(Env: env, SecretsToScrub: env.Values.ToList()));
 
-            Assert.That(outcome.ExitCode, Is.EqualTo(0));
+            Assert.That(outcome.ExitCode, Is.Zero);
             Assert.That(outcome.Output, Does.Contain($"tok={SecretScrubber.Redacted}"));
             Assert.That(outcome.Output, Does.Not.Contain("sqp_secreto"));
         }

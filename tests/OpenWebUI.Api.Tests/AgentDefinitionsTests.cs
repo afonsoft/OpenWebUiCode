@@ -245,7 +245,7 @@ public class AgentDefinitionsTests
             Assert.Multiple(() =>
             {
                 Assert.That(agent.Source, Is.EqualTo("builtin"));
-                Assert.That(agent.MaxDepth, Is.EqualTo(0), lens);
+                Assert.That(agent.MaxDepth, Is.Zero, lens);
                 Assert.That(agent.Spawns, Is.Empty, lens);
                 Assert.That(agent.Tools, Does.Contain("review_context"), lens);
                 Assert.That(agent.Tools, Does.Not.Contain("delegate_task"), lens);
@@ -270,7 +270,7 @@ public class AgentDefinitionsTests
         Assert.Multiple(() =>
         {
             Assert.That(agent.Source, Is.EqualTo("builtin"));
-            Assert.That(agent.MaxDepth, Is.EqualTo(0));
+            Assert.That(agent.MaxDepth, Is.Zero);
             Assert.That(agent.Spawns, Is.Empty);
             Assert.That(agent.Tools, Does.Contain("eval_harness"));
             Assert.That(agent.Tools, Does.Contain("ask_user"));
@@ -308,7 +308,7 @@ public class AgentDefinitionsTests
         Assert.Multiple(() =>
         {
             Assert.That(ship.Source, Is.EqualTo("builtin"));
-            Assert.That(ship.MaxDepth, Is.EqualTo(0));
+            Assert.That(ship.MaxDepth, Is.Zero);
             Assert.That(ship.Spawns, Is.Empty);
             Assert.That(ship.Tools, Does.Contain("delivery_scm"));
             Assert.That(ship.Tools, Does.Contain("delivery_validate"));
@@ -327,7 +327,7 @@ public class AgentDefinitionsTests
         Assert.Multiple(() =>
         {
             Assert.That(steward.Source, Is.EqualTo("builtin"));
-            Assert.That(steward.MaxDepth, Is.EqualTo(0));
+            Assert.That(steward.MaxDepth, Is.Zero);
             Assert.That(steward.Spawns, Is.Empty);
             Assert.That(steward.Tools, Does.Contain("delivery_scm"));
             Assert.That(steward.Tools, Does.Contain("delivery_validate"));
@@ -387,7 +387,7 @@ public class AgentDefinitionsTests
             Assert.Multiple(() =>
             {
                 Assert.That(agent.Source, Is.EqualTo("builtin"), lens);
-                Assert.That(agent.MaxDepth, Is.EqualTo(0), lens);
+                Assert.That(agent.MaxDepth, Is.Zero, lens);
                 Assert.That(agent.Spawns, Is.Empty, lens);
                 Assert.That(agent.Tools, Does.Contain("review_context"), lens);
                 Assert.That(agent.Tools, Does.Not.Contain("delegate_task"), lens);

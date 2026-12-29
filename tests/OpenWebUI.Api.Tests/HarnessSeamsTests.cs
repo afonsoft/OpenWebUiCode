@@ -807,7 +807,7 @@ public class HarnessSeamsTests
         {
             Assert.That(res.Text, Does.Contain("não é membro"));
             Assert.That(db.ChatMessages.Count(
-                m => m.ChatId == estrangeiro.Id), Is.EqualTo(0));
+                m => m.ChatId == estrangeiro.Id), Is.Zero);
         });
     }
 

@@ -98,7 +98,7 @@ public class HookSandboxTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(raw.ExitCode, Is.EqualTo(0));
+                Assert.That(raw.ExitCode, Is.Zero);
                 Assert.That(raw.Stdout, Is.EqualTo("ok"));
                 Assert.That(raw.UsedSandbox, Is.True);
                 Assert.That(raw.SandboxMode, Is.EqualTo("sandboxed"));
@@ -508,7 +508,7 @@ public class HookSandboxTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(raw.ExitCode, Is.EqualTo(0));
+            Assert.That(raw.ExitCode, Is.Zero);
             Assert.That(raw.Stdout, Is.EqualTo("ok"));
             Assert.That(raw.UsedSandbox, Is.False);
             Assert.That(raw.SandboxMode, Is.EqualTo("degraded"));
@@ -571,7 +571,7 @@ public class HookSandboxTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(raw.ExitCode, Is.EqualTo(0));
+            Assert.That(raw.ExitCode, Is.Zero);
             Assert.That(raw.Stdout, Is.EqualTo("ok"));
             Assert.That(raw.UsedSandbox, Is.False);
             Assert.That(raw.SandboxMode, Is.EqualTo("spawn-fallback"));

@@ -172,7 +172,7 @@ public class BrowserToolMockTests
         var result = await Observe(db, Sessions(page)).ExecuteAsync(Args("{}"), Ctx(), default);
 
         Assert.That(result.Text, Does.Contain("My Page"));
-        Assert.That(db.Files.Count(), Is.EqualTo(0));
+        Assert.That(db.Files.Count(), Is.Zero);
     }
 
     [Test]

@@ -113,7 +113,7 @@ public class ContextCompactionTests
         var svc = NewService(db, fake);
         Assert.That(await svc.MaybeCompactAsync("c1", Msgs(4), "m", CancellationToken.None),
             Is.False);
-        Assert.That(fake.Calls, Is.EqualTo(0));
+        Assert.That(fake.Calls, Is.Zero);
     }
 
     [Test]

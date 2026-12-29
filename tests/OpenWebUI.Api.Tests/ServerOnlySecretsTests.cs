@@ -265,7 +265,7 @@ public class ServerOnlySecretsTests
         Assert.Multiple(() =>
         {
             Assert.That(first.GatewayMarked, Is.EqualTo(2));
-            Assert.That(second.GatewayMarked, Is.EqualTo(0));
+            Assert.That(second.GatewayMarked, Is.Zero);
             Assert.That(second.AlreadyServerOnly, Is.GreaterThanOrEqualTo(2));
             Assert.That(entries["GATEWAY_BOT_ABC12345"].Value, Is.EqualTo(botValue));
             Assert.That(entries["GATEWAY_BOT_ABC12345"].Scopes, Is.EqualTo(ExpectedServerScope));
@@ -375,7 +375,7 @@ public class ServerOnlySecretsTests
         Assert.Multiple(() =>
         {
             Assert.That(first.HooksMigrated, Is.EqualTo(1));
-            Assert.That(second.HooksMigrated, Is.EqualTo(0));
+            Assert.That(second.HooksMigrated, Is.Zero);
             Assert.That(firstRef, Is.Not.Null.And.Not.Empty);
             Assert.That(hookAfterSecond.SecretRef, Is.EqualTo(firstRef));
             Assert.That(hookAfterFirst.Secret, Is.Null);

@@ -850,7 +850,7 @@ public class ChatRunEndpointsTests
             Assert.That(steer.Status, Is.EqualTo("cancelled"));
             var childCount = await db.ChatRuns
                 .CountAsync(r => r.ParentRunId == runId);
-            Assert.That(childCount, Is.EqualTo(0));
+            Assert.That(childCount, Is.Zero);
         }
     }
 
@@ -959,7 +959,7 @@ public class ChatRunEndpointsTests
             Assert.That(resumeReason, Is.EqualTo("user_resume"));
             Assert.That(resumeCorrelation, Is.EqualTo(queued));
             Assert.That(losingTransitions,
-                Is.EqualTo(0), "pause/resume perdedores não podem fabricar transição");
+                Is.Zero, "pause/resume perdedores não podem fabricar transição");
         });
     }
 
@@ -1012,7 +1012,7 @@ public class ChatRunEndpointsTests
         Assert.That(db.ChatRunEvents.Count(e =>
             (e.RunId == runId || e.RunId == done)
             && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType),
-            Is.EqualTo(0));
+            Is.Zero);
     }
 
     [Test]

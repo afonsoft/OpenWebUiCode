@@ -140,7 +140,7 @@ public class RagEdgeTests
             Assert.That(await rag.IndexFileAsync(NewFile(null)), Is.False);
             Assert.That(await rag.IndexFileAsync(NewFile("   ")), Is.False);
         });
-        Assert.That(await db.EmbeddingChunks.CountAsync(), Is.EqualTo(0));
+        Assert.That(await db.EmbeddingChunks.CountAsync(), Is.Zero);
     }
     /// <summary>Zera as conexões: o default aponta para localhost:11434 e um
     /// Ollama real no host tornaria o teste dependente do ambiente.</summary>
@@ -160,7 +160,7 @@ public class RagEdgeTests
         Assert.Multiple(async () =>
         {
             Assert.That(indexed, Is.False);
-            Assert.That(await db.EmbeddingChunks.CountAsync(), Is.EqualTo(0));
+            Assert.That(await db.EmbeddingChunks.CountAsync(), Is.Zero);
         });
     }
 
@@ -267,7 +267,7 @@ public class RagEdgeTests
             Assert.That(RagService.Cosine([1f, 0f], [0f, 1f]), Is.EqualTo(0).Within(1e-6));
             Assert.That(RagService.Cosine([1f, 0f], [1f, 0f]), Is.EqualTo(1).Within(1e-6));
             // Norma 0 (query/chunk degenerado) devolve 0 em vez de NaN.
-            Assert.That(RagService.Cosine([0f, 0f], [1f, 0f]), Is.EqualTo(0));
+            Assert.That(RagService.Cosine([0f, 0f], [1f, 0f]), Is.Zero);
         });
     }
 

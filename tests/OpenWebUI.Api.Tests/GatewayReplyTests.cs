@@ -122,7 +122,7 @@ public class GatewayReplyTests
         var (svc, spy, db) = await BuildAsync(withSession: false);
         await svc.RunCompletedAsync(Run(chatId: "chat1"), default);
         Assert.That(spy.Sent, Is.Empty);
-        Assert.That(await db.GatewayDeliveries.CountAsync(), Is.EqualTo(0));
+        Assert.That(await db.GatewayDeliveries.CountAsync(), Is.Zero);
     }
 
     [Test]

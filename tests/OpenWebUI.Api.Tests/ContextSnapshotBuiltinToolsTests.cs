@@ -105,7 +105,7 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
         Assert.Multiple(() =>
         {
             Assert.That(res.Text, Does.Contain("secret_detected"));
-            Assert.That(db.ContextSnapshots.Count(), Is.EqualTo(0));
+            Assert.That(db.ContextSnapshots.Count(), Is.Zero);
         });
     }
 
@@ -262,7 +262,7 @@ public class ContextSnapshotBuiltinToolsTests : SnapshotTestBase
             Assert.That(save.Text, Does.Contain("desabilitadas"));
             Assert.That(rec.Text, Does.Contain("desabilitadas"));
             Assert.That(compact.Text, Does.Contain("desabilitadas"));
-            Assert.That(db.ContextSnapshots.Count(), Is.EqualTo(0));
+            Assert.That(db.ContextSnapshots.Count(), Is.Zero);
         });
     }
 

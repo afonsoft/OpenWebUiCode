@@ -60,7 +60,7 @@ public class ContextTokenThresholdTests
         // RF-001: tokens = ceil(chars/4) — helper compartilhado.
         Assert.Multiple(() =>
         {
-            Assert.That(ContextTokens.Estimate(0), Is.EqualTo(0));
+            Assert.That(ContextTokens.Estimate(0), Is.Zero);
             Assert.That(ContextTokens.Estimate(1), Is.EqualTo(1));
             Assert.That(ContextTokens.Estimate(4), Is.EqualTo(1));
             Assert.That(ContextTokens.Estimate(5), Is.EqualTo(2));
@@ -105,7 +105,7 @@ public class ContextTokenThresholdTests
         var ok = await svc.MaybeCompactAsync(
             "c1", Msgs(200, 2_000), "m", CancellationToken.None);
         Assert.That(ok, Is.False);
-        Assert.That(fake.Calls, Is.EqualTo(0));
+        Assert.That(fake.Calls, Is.Zero);
     }
 
     [Test]
@@ -142,7 +142,7 @@ public class ContextTokenThresholdTests
         var ok = await svc.MaybeCompactAsync(
             "c1", Msgs(250, 2_000), "m", CancellationToken.None);
         Assert.That(ok, Is.False);
-        Assert.That(fake.Calls, Is.EqualTo(0));
+        Assert.That(fake.Calls, Is.Zero);
     }
 
     [Test]

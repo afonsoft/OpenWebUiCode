@@ -139,7 +139,7 @@ public class ReferenceServiceTests
         psi.WorkingDirectory = workdir;
         using var p = Process.Start(psi)!;
         p.WaitForExit(20_000);
-        Assert.That(p.ExitCode, Is.EqualTo(0),
+        Assert.That(p.ExitCode, Is.Zero,
             $"{cmd} {string.Join(' ', args)}: {p.StandardError.ReadToEnd()}");
     }
 

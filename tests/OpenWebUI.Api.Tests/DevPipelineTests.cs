@@ -131,10 +131,10 @@ public class DevPipelineUnitTests
         var result = await ProjectValidation.RunAsync(
             _dir, "echo ok", TimeSpan.FromSeconds(30), CancellationToken.None);
         Assert.That(result.Passed, Is.True);
-        Assert.That(result.Outcome.ExitCode, Is.EqualTo(0));
+        Assert.That(result.Outcome.ExitCode, Is.Zero);
         Assert.That(result.GitPorcelain, Is.Null,
             "fora de repo git, porcelain é null");
-        Assert.That(result.Uncommitted, Is.EqualTo(0));
+        Assert.That(result.Uncommitted, Is.Zero);
     }
 
     [Test]

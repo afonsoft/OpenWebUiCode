@@ -27,7 +27,7 @@ public sealed class ContextExtensionGuardTests
         Assert.Multiple(() =>
         {
             Assert.That(consumed, Is.True);
-            Assert.That(budget.Pending("r1"), Is.EqualTo(0));
+            Assert.That(budget.Pending("r1"), Is.Zero);
         });
     }
 
@@ -86,7 +86,7 @@ public sealed class ContextExtensionGuardTests
         Assert.Multiple(() =>
         {
             Assert.That(consumed, Is.True);
-            Assert.That(budget.Pending("r1"), Is.EqualTo(0));
+            Assert.That(budget.Pending("r1"), Is.Zero);
         });
     }
 

@@ -254,7 +254,7 @@ public sealed class ReadRichOutputAccountingTests
         var meta = Metadata(result);
         Assert.Multiple(() =>
         {
-            Assert.That(meta.GetProperty("rows").GetInt32(), Is.EqualTo(0));
+            Assert.That(meta.GetProperty("rows").GetInt32(), Is.Zero);
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
         });
     }

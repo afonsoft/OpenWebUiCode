@@ -564,7 +564,7 @@ public class ChatJobServiceBackfillTests
 
         await WaitStatusAsync(() => JobAsync(job.Id), job.Id, ChatJobStatus.Completed);
         var done = (await JobAsync(job.Id))!;
-        Assert.That(done.ExitCode, Is.EqualTo(0));
+        Assert.That(done.ExitCode, Is.Zero);
         Assert.That(await File.ReadAllTextAsync(done.OutputPath!),
             Does.Contain("hello-bf"));
     }
@@ -826,7 +826,7 @@ public class CheckpointServiceBackfillTests
         }
         using var p = Process.Start(psi)!;
         p.WaitForExit(10_000);
-        Assert.That(p.ExitCode, Is.EqualTo(0), $"git {string.Join(' ', args)} falhou");
+        Assert.That(p.ExitCode, Is.Zero, $"git {string.Join(' ', args)} falhou");
     }
 
     private static bool HasGit()
@@ -954,7 +954,7 @@ public class CheckpointServiceBackfillTests
                 Assert.That(list[0].Hash, Is.EqualTo(c1!.Hash));
                 Assert.That(list[0].Turn, Is.EqualTo(1));
                 Assert.That(list[1].Hash, Is.EqualTo(c0!.Hash));
-                Assert.That(list[1].Turn, Is.EqualTo(0));
+                Assert.That(list[1].Turn, Is.Zero);
             });
         }
         finally

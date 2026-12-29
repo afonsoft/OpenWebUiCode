@@ -95,7 +95,7 @@ public class AcpV1ContractTests
             Assert.That(caps.GetProperty("auth").GetProperty("status").ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(caps.GetProperty("sessionCapabilities").TryGetProperty("list", out _), Is.False);
             Assert.That(caps.GetProperty("sessionCapabilities").TryGetProperty("resume", out _), Is.False);
-            Assert.That(result.GetProperty("result").GetProperty("authMethods").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(result.GetProperty("result").GetProperty("authMethods").GetArrayLength(), Is.Zero);
         });
     }
 
@@ -213,9 +213,9 @@ public class AcpV1ContractTests
         Assert.Multiple(() =>
         {
             Assert.That(first.GetProperty("state").GetString(), Is.EqualTo("authenticated"));
-            Assert.That(first.GetProperty("accounts").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(first.GetProperty("accounts").GetArrayLength(), Is.Zero);
             Assert.That(second.GetProperty("state").GetString(), Is.EqualTo("unauthenticated"));
-            Assert.That(second.GetProperty("accounts").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(second.GetProperty("accounts").GetArrayLength(), Is.Zero);
         });
     }
 
@@ -494,8 +494,8 @@ public class AcpV1ContractTests
             Assert.That(update.GetProperty("name").GetString(), Is.EqualTo("shell"));
             Assert.That(update.GetProperty("kind").GetString(), Is.EqualTo("execute"));
             Assert.That(update.GetProperty("status").GetString(), Is.EqualTo("pending"));
-            Assert.That(update.GetProperty("content").GetArrayLength(), Is.EqualTo(0));
-            Assert.That(update.GetProperty("locations").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(update.GetProperty("content").GetArrayLength(), Is.Zero);
+            Assert.That(update.GetProperty("locations").GetArrayLength(), Is.Zero);
             Assert.That(update.GetProperty("rawInput").GetProperty("cmd").GetString(), Is.EqualTo("ls"));
         });
     }

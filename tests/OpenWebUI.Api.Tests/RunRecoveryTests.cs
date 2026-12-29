@@ -626,7 +626,7 @@ public class RunRecoveryTests
                 $"denied durável não concluiu com erro estruturado: {final.Status}");
             Assert.That(Volatile.Read(ref _ecoHits), Is.EqualTo(hitsBefore),
                 "approval negada executou side effect");
-            Assert.That(startedCount, Is.EqualTo(0),
+            Assert.That(startedCount, Is.Zero,
                 "approval negada cruzou a fronteira de execução");
             Assert.That(toolMsgs.Any(m => m.ToolCallId == "c1"
                 && m.Content.Contains("execução negada")), Is.True);
@@ -879,7 +879,7 @@ public class RunRecoveryTests
             Assert.That(result, Is.Not.Null, "decisão durável não virou tool_result");
             Assert.That(result!.PayloadJson, Does.Contain("prod"));
             Assert.That(result.PayloadJson, Does.Not.Contain("interrupted"));
-            Assert.That(reopened, Is.EqualTo(0), "gate foi perguntado de novo");
+            Assert.That(reopened, Is.Zero, "gate foi perguntado de novo");
         });
     }
 
@@ -913,7 +913,7 @@ public class RunRecoveryTests
         Assert.Multiple(() =>
         {
             Assert.That(output, Is.EqualTo("O usuário não respondeu."));
-            Assert.That(reopened, Is.EqualTo(0), "gate negado foi perguntado de novo");
+            Assert.That(reopened, Is.Zero, "gate negado foi perguntado de novo");
         });
     }
 
@@ -1164,7 +1164,7 @@ public class RunRecoveryTests
         Assert.Multiple(() =>
         {
             Assert.That(plan.Round, Is.EqualTo(1));
-            Assert.That(plan.RecoveredTools, Is.EqualTo(0));
+            Assert.That(plan.RecoveredTools, Is.Zero);
             Assert.That(plan.PendingToolCalls, Has.Count.EqualTo(1));
             Assert.That(plan.PendingToolCalls![0].Id, Is.EqualTo("c1"));
             Assert.That(plan.PendingToolCalls[0].Name, Is.EqualTo("eco"));
@@ -1223,7 +1223,7 @@ public class RunRecoveryTests
         {
             Assert.That(plan.PendingToolCalls!.Select(c => c.Id),
                 Is.EqualTo((string[])["q1"]));
-            Assert.That(plan.RecoveredTools, Is.EqualTo(0));
+            Assert.That(plan.RecoveredTools, Is.Zero);
             Assert.That(plan.Messages.Any(m => m.ToolCallId == "q1"), Is.False);
         });
     }
@@ -1817,7 +1817,7 @@ public class RunRecoveryTests
         };
         var plan = RunRecoveryPlanner.Replay(events)!;
         Assert.That(plan.Round, Is.EqualTo(4));
-        Assert.That(plan.RecoveredTools, Is.EqualTo(0));
+        Assert.That(plan.RecoveredTools, Is.Zero);
     }
 
     // ---- SPEC-20261124: watchdog periódico (sweep com includeQueued:false) ----

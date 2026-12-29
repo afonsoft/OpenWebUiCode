@@ -266,9 +266,9 @@ public class McpTests
             Assert.That(caps.GetProperty("resources").GetBoolean(), Is.False);
             Assert.That(caps.GetProperty("prompts").GetBoolean(), Is.False);
             Assert.That(tools!.Any(t => t.Name == "read_resource"), Is.False);
-            Assert.That(resourcesListRequests, Is.EqualTo(0),
+            Assert.That(resourcesListRequests, Is.Zero,
                 "resources ausente na matriz não pode ser probed mesmo assim");
-            Assert.That(promptsListRequests, Is.EqualTo(0),
+            Assert.That(promptsListRequests, Is.Zero,
                 "prompts ausente na matriz não pode ser probed mesmo assim");
         });
     }
@@ -310,7 +310,7 @@ public class McpTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(0));
+            Assert.That(refresh.GetProperty("tools").GetInt32(), Is.Zero);
             Assert.That(caps.GetProperty("tools").GetBoolean(), Is.False);
             Assert.That(caps.GetProperty("resources").GetBoolean(), Is.True);
             Assert.That(tools, Is.Empty);
@@ -365,10 +365,10 @@ public class McpTests
             Assert.That(prompts, Is.Empty);
             Assert.That(read, Does.Contain("não anunciou resources"));
             Assert.That(prompt, Is.Null);
-            Assert.That(resourcesListRequests, Is.EqualTo(0));
-            Assert.That(promptsListRequests, Is.EqualTo(0));
-            Assert.That(resourcesReadRequests, Is.EqualTo(0));
-            Assert.That(promptsGetRequests, Is.EqualTo(0));
+            Assert.That(resourcesListRequests, Is.Zero);
+            Assert.That(promptsListRequests, Is.Zero);
+            Assert.That(resourcesReadRequests, Is.Zero);
+            Assert.That(promptsGetRequests, Is.Zero);
         });
     }
 
@@ -696,7 +696,7 @@ public class McpTests
         {
             Assert.That(structured.GetProperty("answer").GetString(), Is.EqualTo("ok"));
             Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);
-            Assert.That(mcp.GetProperty("contentBlocksOmitted").GetInt32(), Is.EqualTo(0));
+            Assert.That(mcp.GetProperty("contentBlocksOmitted").GetInt32(), Is.Zero);
         });
     }
 
@@ -725,7 +725,7 @@ public class McpTests
         var mcp = outcome.Result!.Value.GetProperty("mcp");
         Assert.Multiple(() =>
         {
-            Assert.That(mcp.GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(mcp.GetProperty("contentBlocks").GetArrayLength(), Is.Zero);
             Assert.That(mcp.GetProperty("structuredContent")
                 .GetProperty("answer").GetString(), Is.EqualTo("somente-estruturado"));
             Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);

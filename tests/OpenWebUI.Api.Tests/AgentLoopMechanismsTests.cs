@@ -57,7 +57,7 @@ public class AgentLoopMechanismsTests
         // Output diferente → reseta a streak.
         nudge = watch.Record("r1", "file_read", "{}", "different");
         Assert.That(nudge, Is.Null);
-        Assert.That(watch.StreakOf("r1"), Is.EqualTo(0));
+        Assert.That(watch.StreakOf("r1"), Is.Zero);
     }
 
     // RF-004: extend_context — granted até o teto, depois at_ceiling;
@@ -71,7 +71,7 @@ public class AgentLoopMechanismsTests
         Assert.That(budget.Request("r1", 2), Is.EqualTo(ExtendContextBudget.Status.AtCeiling));
         Assert.That(budget.Pending("r1"), Is.EqualTo(2),
             "o diagnóstico expõe as concessões ainda não consumidas.");
-        Assert.That(budget.Pending("run-inexistente"), Is.EqualTo(0),
+        Assert.That(budget.Pending("run-inexistente"), Is.Zero,
             "run desconhecida não pode inventar concessão pendente.");
         Assert.That(budget.TryConsume("run-inexistente"), Is.False,
             "run desconhecida também não pode consumir extensão.");

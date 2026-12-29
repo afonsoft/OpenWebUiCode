@@ -186,7 +186,7 @@ public class AutomationSchedulerRobustnessTests
 
         handler.Enqueue(HttpStatusCode.OK);
         await service.RunNowAsync(automation);
-        Assert.That(automation.ConsecutiveFailures, Is.EqualTo(0));
+        Assert.That(automation.ConsecutiveFailures, Is.Zero);
     }
 
     // ---------- RF-005: jitter ----------
@@ -335,7 +335,7 @@ public class AutomationSchedulerRobustnessTests
         {
             Assert.That(automation.Enabled, Is.False);
             Assert.That(automation.NextRunAt, Is.Null);
-            Assert.That(runCount, Is.EqualTo(0));
+            Assert.That(runCount, Is.Zero);
             Assert.That(note.Content, Does.Contain("expirado por inatividade"));
         });
     }

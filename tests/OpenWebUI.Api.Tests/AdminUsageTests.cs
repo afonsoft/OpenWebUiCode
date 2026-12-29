@@ -334,19 +334,19 @@ public class AdminUsageTests
         Assert.Multiple(() =>
         {
             Assert.That(totals.GetProperty("runs").GetInt32(),
-                Is.EqualTo(0));
+                Is.Zero);
             Assert.That(totals.GetProperty("promptTokens").GetInt64(),
-                Is.EqualTo(0));
+                Is.Zero);
             Assert.That(totals.GetProperty("costUsd").GetDouble(),
-                Is.EqualTo(0));
+                Is.Zero);
             Assert.That(root.GetProperty("series").GetArrayLength(),
-                Is.EqualTo(0));
+                Is.Zero);
             Assert.That(root.GetProperty("models").GetArrayLength(),
-                Is.EqualTo(0));
+                Is.Zero);
             Assert.That(root.GetProperty("users").GetArrayLength(),
-                Is.EqualTo(0));
+                Is.Zero);
             Assert.That(root.GetProperty("topChats").GetArrayLength(),
-                Is.EqualTo(0));
+                Is.Zero);
         });
     }
 

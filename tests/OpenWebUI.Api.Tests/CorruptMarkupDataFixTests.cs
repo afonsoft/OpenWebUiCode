@@ -65,7 +65,7 @@ public class CorruptMarkupDataFixTests
     {
         await SeedMsgAsync("ok<|channel|>x");
         await CorruptMarkupDataFix.RunAsync(_db);
-        Assert.That(await CorruptMarkupDataFix.RunAsync(_db), Is.EqualTo(0));
+        Assert.That(await CorruptMarkupDataFix.RunAsync(_db), Is.Zero);
     }
 
     [Test]

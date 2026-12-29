@@ -276,7 +276,7 @@ public class LoopDynamicPacingTests
 
         var updated = await db.Automations.SingleAsync();
         Assert.That(updated.IntervalMinutes, Is.EqualTo(5));
-        Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.EqualTo(0));
+        Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.Zero);
     }
 
     [Test]

@@ -2984,7 +2984,7 @@ public class ProviderServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(tool.Calls, Is.EqualTo(0));
+            Assert.That(tool.Calls, Is.Zero);
             Assert.That(outcome!.FinalContent, Is.EqualTo("fim"));
             Assert.That(outcome.ToolMessages.Any(m =>
                 m.Role == "tool" && m.Content!.Contains("Argumentos inválidos", StringComparison.Ordinal)), Is.True);
@@ -3077,8 +3077,8 @@ public class ProviderServiceTests
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(1));
             Assert.That(notices, Has.Count.EqualTo(1));
-            Assert.That(notices[0].Continuation, Is.EqualTo(0));
-            Assert.That(notices[0].MaxContinuations, Is.EqualTo(0));
+            Assert.That(notices[0].Continuation, Is.Zero);
+            Assert.That(notices[0].MaxContinuations, Is.Zero);
             Assert.That(notices[0].WillContinue, Is.False);
         });
     }
@@ -3215,8 +3215,8 @@ public class ProviderServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(null), Is.EqualTo(3));
-            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(-1), Is.EqualTo(0));
-            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(0), Is.EqualTo(0));
+            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(-1), Is.Zero);
+            Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(0), Is.Zero);
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(3), Is.EqualTo(3));
             Assert.That(ChatPipeline.NormalizeMaxLengthContinuations(99), Is.EqualTo(10));
         });
@@ -4100,7 +4100,7 @@ public class ProviderServiceTests
             Assert.That(published.Select(p =>
                 p!.Value.GetProperty("errorCode").GetString()),
                 Is.All.EqualTo("tool_cancelled"));
-            Assert.That(mutating.Calls, Is.EqualTo(0),
+            Assert.That(mutating.Calls, Is.Zero,
                 "a call mutável do grupo posterior não pode iniciar");
         });
     }
@@ -4232,7 +4232,7 @@ public class ProviderServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(tool.Calls, Is.EqualTo(0));
+            Assert.That(tool.Calls, Is.Zero);
             Assert.That(observed, Is.Not.Null);
             Assert.That(observed!.Value.GetProperty("retryToolCall").GetBoolean(), Is.True);
             Assert.That(outcome!.ToolMessages.Single(m => m.Role == "tool").Content,

@@ -291,7 +291,7 @@ public class ToolOutputServiceTests
     public async Task Cleanup_DirInexistente_ZeroSemErro()
     {
         var service = NewService();
-        Assert.That(await service.CleanupAsync(), Is.EqualTo(0));
+        Assert.That(await service.CleanupAsync(), Is.Zero);
     }
 
     [Test]

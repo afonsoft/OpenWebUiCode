@@ -345,8 +345,8 @@ public class LspResponseEdgeTests
         var list = LspResponse.FlattenWorkspaceSymbols(doc.RootElement, "/w", 10);
         Assert.Multiple(() =>
         {
-            Assert.That(list[0].Line, Is.EqualTo(0));
-            Assert.That(list[0].Col, Is.EqualTo(0));
+            Assert.That(list[0].Line, Is.Zero);
+            Assert.That(list[0].Col, Is.Zero);
         });
     }
 
@@ -411,8 +411,8 @@ public class LspResponseEdgeTests
         var locs = LspResponse.FlattenLocations(result, 10);
         Assert.Multiple(() =>
         {
-            Assert.That(locs[0].Line, Is.EqualTo(0));
-            Assert.That(locs[0].Col, Is.EqualTo(0));
+            Assert.That(locs[0].Line, Is.Zero);
+            Assert.That(locs[0].Col, Is.Zero);
         });
     }
 
@@ -424,8 +424,8 @@ public class LspResponseEdgeTests
         var locs = LspResponse.FlattenLocations(result, 10);
         Assert.Multiple(() =>
         {
-            Assert.That(locs[0].Line, Is.EqualTo(0));
-            Assert.That(locs[0].Col, Is.EqualTo(0));
+            Assert.That(locs[0].Line, Is.Zero);
+            Assert.That(locs[0].Col, Is.Zero);
         });
     }
 
@@ -439,8 +439,8 @@ public class LspResponseEdgeTests
         Assert.Multiple(() =>
         {
             Assert.That(list, Has.Count.EqualTo(2));
-            Assert.That(list[0].Kind, Is.EqualTo(0));
-            Assert.That(list[1].Kind, Is.EqualTo(0));
+            Assert.That(list[0].Kind, Is.Zero);
+            Assert.That(list[1].Kind, Is.Zero);
         });
     }
 
@@ -483,8 +483,8 @@ public class LspResponseEdgeTests
         var list = LspResponse.FlattenSymbols(doc.RootElement, "/w/a.cs", 10);
         Assert.Multiple(() =>
         {
-            Assert.That(list[0].Line, Is.EqualTo(0));
-            Assert.That(list[0].Col, Is.EqualTo(0));
+            Assert.That(list[0].Line, Is.Zero);
+            Assert.That(list[0].Col, Is.Zero);
             Assert.That(list[0].Path, Is.EqualTo("/w/b.cs"));
         });
     }
@@ -527,7 +527,7 @@ public class LspResponseEdgeTests
         var syms = "[{\"name\":\"x\",\"kind\":\"class\",\"location\":{\"uri\":\"file:///w/a.cs\",\"range\":{\"start\":{\"line\":0,\"character\":0}}}}]";
         using var doc = JsonDocument.Parse(syms);
         var list = LspResponse.FlattenWorkspaceSymbols(doc.RootElement, "/w", 10);
-        Assert.That(list[0].Kind, Is.EqualTo(0));
+        Assert.That(list[0].Kind, Is.Zero);
     }
 
     [Test]

@@ -543,6 +543,6 @@ public sealed class DevPipelineE2ETests
         var err = p.StandardError.ReadToEnd();
         Assert.That(p.WaitForExitAsync().Wait(TimeSpan.FromSeconds(15)),
             Is.True, $"git {args} travou");
-        Assert.That(p.ExitCode, Is.EqualTo(0), $"git {args}: {err}");
+        Assert.That(p.ExitCode, Is.Zero, $"git {args}: {err}");
     }
 }

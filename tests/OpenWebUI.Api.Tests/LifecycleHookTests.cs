@@ -177,7 +177,7 @@ public class LifecycleHookTests
             EmptyPayload(), _dir, null, null, CancellationToken.None);
         Assert.Multiple(() =>
         {
-            Assert.That(raw.ExitCode, Is.EqualTo(0));
+            Assert.That(raw.ExitCode, Is.Zero);
             Assert.That(raw.Stdout, Is.EqualTo("ok"));
         });
     }

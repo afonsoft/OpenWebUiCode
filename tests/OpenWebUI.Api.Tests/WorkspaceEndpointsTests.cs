@@ -157,7 +157,7 @@ public class WorkspaceEndpointsTests
         {
             Assert.That(folders![0].GetProperty("name").GetString(), Is.EqualTo("Alfa"));
             Assert.That(folders[1].GetProperty("name").GetString(), Is.EqualTo("Zeta"));
-            Assert.That(ContarChatsDaPasta(folders[0]), Is.EqualTo(0));
+            Assert.That(ContarChatsDaPasta(folders[0]), Is.Zero);
             Assert.That(ContarChatsDaPasta(folders[1]), Is.EqualTo(1));
             Assert.That(
                 folders[1].GetProperty("items").GetProperty("chats")[0].GetProperty("id").GetString(),
@@ -170,7 +170,7 @@ public class WorkspaceEndpointsTests
 
         var foldersDepois = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/folders/");
         var zetaDepois = foldersDepois!.Single(f => f.GetProperty("name").GetString() == "Zeta");
-        Assert.That(ContarChatsDaPasta(zetaDepois), Is.EqualTo(0));
+        Assert.That(ContarChatsDaPasta(zetaDepois), Is.Zero);
     }
 
     [Test]

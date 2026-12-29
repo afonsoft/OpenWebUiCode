@@ -115,7 +115,7 @@ public class ChatLifecycleTests
                 Assert.That(meta.Summary, Is.Not.Null.And.Not.Empty);
                 Assert.That(
                     db.ChatMessages.Count(m => m.ChatId == chatId),
-                    Is.EqualTo(0), "histórico pesado deve ser purgado");
+                    Is.Zero, "histórico pesado deve ser purgado");
             });
         }
 

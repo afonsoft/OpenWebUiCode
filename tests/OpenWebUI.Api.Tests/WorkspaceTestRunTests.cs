@@ -88,7 +88,7 @@ public class WorkspaceTestRunTests
         Assert.Multiple(() =>
         {
             Assert.That(s!.Passed, Is.EqualTo(42));
-            Assert.That(s.Failed, Is.EqualTo(0));
+            Assert.That(s.Failed, Is.Zero);
             Assert.That(s.Skipped, Is.EqualTo(3));
         });
     }
