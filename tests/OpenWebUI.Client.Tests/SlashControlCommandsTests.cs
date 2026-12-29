@@ -29,7 +29,7 @@ public class SlashControlCommandsTests
             }
             Assert.That(commands, Is.Unique);
             Assert.That(SlashControlCommands.Items.Select(i => i.Source).Distinct(),
-                Is.EqualTo((string[])["control"]));
+                Is.EqualTo(["control"]));
         }
     }
 
@@ -53,7 +53,7 @@ public class SlashControlCommandsTests
             builtins: RepoSlashCommands.Builtins.Concat(SlashControlCommands.Items));
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(merged.Select(i => i.Command), Is.EqualTo((string[])["usage"]));
+            Assert.That(merged.Select(i => i.Command), Is.EqualTo(["usage"]));
             Assert.That(merged[0].Source, Is.EqualTo("control"));
         }
     }

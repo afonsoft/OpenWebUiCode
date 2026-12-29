@@ -510,6 +510,57 @@ public sealed class DevPipelineE2ETests
         }
     }
 
+    [Test]
+    public async Task PipelinePadrao_ComFanout_VerificaEConclui()
+    {
+        _mock.OnContains("fanout-alpha-cobertura", _mock.Text(
+            "alpha ok <pipeline_result>{\"files\":[\"alpha.txt\"],"
+                + "\"summary\":\"alpha feito\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("fanout-beta-cobertura", _mock.Text(
+            "beta ok <pipeline_result>{\"files\":[\"beta.txt\"],"
+                + "\"summary\":\"beta feito\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("VERIFICA", _mock.Text(
+            "limpo <pipeline_result>{\"verdict\":\"pass\",\"issues\":[],"
+                + "\"summary\":\"verify ok\"}</pipeline_result>"));
+        _mock.OnContains("TESTES]", _mock.Text(
+            "testes ok <pipeline_result>{\"files\":[\"alpha-test.cs\"],"
+                + "\"summary\":\"tests ok\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("PLANO]", _mock.Text(
+            "plano <pipeline_result>{\"plan\":\"dois itens independentes\","
+                + "\"items\":["
+                + "{\"id\":\"fa\",\"title\":\"fanout-alpha-cobertura\",\"files\":[\"alpha.txt\"],\"independent\":true},"
+                + "{\"id\":\"fb\",\"title\":\"fanout-beta-cobertura\",\"files\":[\"beta.txt\"],\"independent\":true}],"
+                + "\"summary\":\"plano ok\"}</pipeline_result>"));
+
+        var chat = await CriarChatComRepoAsync();
+        var pai = await EnfileirarPaiAsync(chat.Id);
+        using var scope = _factory.Services.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var state = await svc.StartAsync(
+            new BuiltinToolContext(
+                _userId, chat.Id, pai.Id, "/tmp/workdir", "/tmp/uploads", "fake:1"),
+            "tarefa fanout cobertura", null, push: false, maxFixAttempts: 0,
+            ct: CancellationToken.None, enablePlan: true, enableFanout: true,
+            steps: null);
+
+        var final = await DirigirAsync(state.Id, segundos: 150);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("done"), final.Error);
+            Assert.That(final.Runs.Keys, Does.Contain("plan"));
+            Assert.That(final.Runs.Keys, Does.Contain("implement:fa"));
+            Assert.That(final.Runs.Keys, Does.Contain("implement:fb"));
+            Assert.That(final.Runs.Keys, Does.Contain("test"));
+            Assert.That(final.Runs.Keys, Does.Contain("verify"));
+            Assert.That(final.Runs.Keys, Does.Not.Contain("implement-rest"));
+            Assert.That(final.PhaseResults["verify"].Verdict, Is.EqualTo("pass"));
+        }
+    }
+
     /// <summary>Chat build com binding de repo GIT REAL em
     /// <c>data/workspaces/{user}/repos/a__b</c> — habilita worktrees por
     /// chat irmão (fan-out/parallel).</summary>

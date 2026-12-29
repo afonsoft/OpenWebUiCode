@@ -65,7 +65,7 @@ public class SkillDiscoveryTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(commands.Select(c => c.Name), Is.EquivalentTo(
-                (string[])["verify", "review", "security-review", "eval-builder", "ship", "steward", "goal", "batch", "deep-research", "doctor", "init"]));
+                ["verify", "review", "security-review", "eval-builder", "ship", "steward", "goal", "batch", "deep-research", "doctor", "init"]));
             Assert.That(commands.Select(c => c.Path), Has.All.StartsWith("builtin:commands/"));
             Assert.That(commands.Single(c => c.Name == "verify").Mode, Is.EqualTo("build"));
             Assert.That(commands.Single(c => c.Name == "review").Mode, Is.EqualTo("build"));

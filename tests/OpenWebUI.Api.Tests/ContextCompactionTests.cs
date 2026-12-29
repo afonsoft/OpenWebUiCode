@@ -201,7 +201,7 @@ public class ContextCompactionTests
             "chat:c1:compaction", default);
         var names = kv.GetProperty("skillNames").EnumerateArray()
             .Select(e => e.GetString()).ToArray();
-        Assert.That(names, Is.EqualTo((string[])["repo-rules", "second-skill"]));
+        Assert.That(names, Is.EqualTo(["repo-rules", "second-skill"]));
     }
 
     [Test]

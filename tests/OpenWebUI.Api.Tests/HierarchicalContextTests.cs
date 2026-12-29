@@ -52,9 +52,9 @@ public class HierarchicalContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(HierarchicalContextService.ParsePathScopes(list),
-                Is.EqualTo((string[])["src/**/*.cs", "tests/**"]));
+                Is.EqualTo(["src/**/*.cs", "tests/**"]));
             Assert.That(HierarchicalContextService.ParsePathScopes(inline),
-                Is.EqualTo((string[])["src/**/*.cs", "docs/**"]));
+                Is.EqualTo(["src/**/*.cs", "docs/**"]));
             Assert.That(HierarchicalContextService.ParsePathScopes("sem frontmatter"), Is.Empty);
             Assert.That(HierarchicalContextService.ParsePathScopes("---\npaths:\n---\nx"), Is.Empty);
         }

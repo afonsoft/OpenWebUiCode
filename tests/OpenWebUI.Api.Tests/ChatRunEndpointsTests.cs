@@ -300,7 +300,7 @@ public class ChatRunEndpointsTests
         var contract = run.Meta!.Value.GetProperty("structuredOutputContract");
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var message = await db.ChatMessages.SingleAsync(m => m.ChatId == chat.Id);
+        var message = await db.ChatMessages.SingleAsync(m => m.ChatId == chat.Id && m.Role == "user");
         using (Assert.EnterMultipleScope())
         {
             Assert.That(contract.GetProperty("mode").GetString(), Is.EqualTo("strict"));
