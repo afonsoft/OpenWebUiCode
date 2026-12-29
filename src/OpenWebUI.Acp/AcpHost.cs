@@ -253,16 +253,14 @@ internal sealed class AcpHost
     private void HandleInitialize(JsonElement? id, JsonElement? parms)
     {
         if (parms is { ValueKind: JsonValueKind.Object } p
-            && p.TryGetProperty("protocolVersion", out var version))
-        {
-            if (version.ValueKind != JsonValueKind.Number
+            && p.TryGetProperty("protocolVersion", out var version)
+            && (version.ValueKind != JsonValueKind.Number
                 || !version.TryGetInt32(out var n)
                 || n < 0
-                || n > ushort.MaxValue)
-            {
-                ReplyError(id, -32602, "protocolVersion deve ser um inteiro uint16");
-                return;
-            }
+                || n > ushort.MaxValue))
+        {
+            ReplyError(id, -32602, "protocolVersion deve ser um inteiro uint16");
+            return;
         }
 
         _clientCanReadTextFile = parms is { ValueKind: JsonValueKind.Object } pp

@@ -51,13 +51,11 @@ public sealed class CriticalToolCallGuard(
         var truncatedRewrite = ctx.OutputTruncated
             && decision.Action == StreamInterventionAction.Rewrite;
         if (!truncatedRewrite
-            && decision.Action == StreamInterventionAction.Rewrite)
+            && decision.Action == StreamInterventionAction.Rewrite
+            && decision.RewriteArgsJson is { } rewriteJson
+            && count <= MaxRepeats)
         {
-            if (decision.RewriteArgsJson is { } rewriteJson
-                && count <= MaxRepeats)
-            {
-                return ToolCallDecision.Rewrite(rewriteJson);
-            }
+            return ToolCallDecision.Rewrite(rewriteJson);
         }
 
         var corrective = truncatedRewrite

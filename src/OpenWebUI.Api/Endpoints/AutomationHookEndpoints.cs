@@ -860,13 +860,11 @@ public static class AutomationHookEndpoints
         {
             return false;
         }
-        if (nested is not null)
+        if (nested is not null
+            && (element.ValueKind != JsonValueKind.Object
+                || !element.TryGetProperty(nested, out element)))
         {
-            if (element.ValueKind != JsonValueKind.Object
-                || !element.TryGetProperty(nested, out element))
-            {
-                return false;
-            }
+            return false;
         }
         if (element.ValueKind != JsonValueKind.String)
         {
@@ -1299,16 +1297,9 @@ public static class AutomationHookEndpoints
                 using var doc = externalPayload.HasValue
                     ? null
                     : JsonDocument.Parse(string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
-                JsonElement templatePayload;
-                if (externalPayload is { } customProviderPayload)
-                {
-                    templatePayload = ScrubJsonElementForPrompt(
-                        customProviderPayload, signingSecret);
-                }
-                else
-                {
-                    templatePayload = doc!.RootElement;
-                }
+                var templatePayload = externalPayload is { } customProviderPayload
+                    ? ScrubJsonElementForPrompt(customProviderPayload, signingSecret)
+                    : doc!.RootElement;
                 var rendered = WebhookPromptTemplate.Render(
                     hook.PromptTemplate, templatePayload,
                     source: $"hook:{hook.Id}");
