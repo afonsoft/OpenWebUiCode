@@ -84,11 +84,11 @@ public sealed class WorktreeDiffBuiltinTool(
         var statOnly = args.TryGetProperty("stat_only", out var so)
             && so.ValueKind == JsonValueKind.True;
         var status = await WorktreeService.StatusPorcelainAsync(worktree, ct);
-        var stat = await WorktreeService.DiffAsync(worktree, ct, stat: true);
-        var hasChanges = !string.IsNullOrWhiteSpace(stat);
+        var stat = (await WorktreeService.DiffAsync(worktree, ct, stat: true))?.Trim() ?? string.Empty;
+        var (hasChanges, statDetail) = DescribeDiffStat(stat);
         var detail = string.IsNullOrWhiteSpace(status)
-            ? stat?.Trim() ?? "(sem diff)"
-            : $"{status.Trim()}\n\n{stat?.Trim() ?? "(sem diff)"}";
+            ? statDetail
+            : $"{status.Trim()}\n\n{statDetail}";
         var text = !hasChanges
             ? "Worktree sem mudanças pendentes."
             : $"Mudanças pendentes:\n{detail}";
@@ -109,7 +109,7 @@ public sealed class WorktreeDiffBuiltinTool(
                 context.UserId, context.ChatId, context.RunId,
                 $"worktree-diff:{run.Id}", "diff",
                 $"Diff do worktree {run.Id[..Math.Min(8, run.Id.Length)]}", text, null,
-                $"Diff de worktree para review antes de merge ({stat?.Trim().Split('\n').Length ?? 0} linhas de stat)",
+                $"Diff de worktree para review antes de merge ({stat.Split('\n').Length} linhas de stat)",
                 new { reviewedRunId = run.Id, runStatus = run.Status, statOnly }, ct);
             artifactId = artifact.Id;
         }
@@ -122,6 +122,9 @@ public sealed class WorktreeDiffBuiltinTool(
             artifactId,
         });
     }
+
+    private static (bool HasChanges, string Detail) DescribeDiffStat(string stat) =>
+        stat.Length == 0 ? (false, "(sem diff)") : (true, stat);
 
     /// <summary>
     /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.

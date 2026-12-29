@@ -70,7 +70,7 @@ public sealed class DebugSessionBuiltinTool(
                 "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
         }
         var sessionName = ReadString(args, "session") ?? "default";
-        if (!Regex.IsMatch(sessionName, "^[A-Za-z0-9._-]{1,64}$"))
+        if (!Regex.IsMatch(sessionName, "^[A-Za-z0-9._-]{1,64}$", RegexOptions.None, RegexDefaults.MatchTimeout))
         {
             return new BuiltinToolResult(
                 "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
@@ -217,6 +217,9 @@ public sealed class DebugSessionBuiltinTool(
         }
     }
 
+    private static readonly string SafeTempDir =
+        Directory.CreateTempSubdirectory("openwebui-debug-").FullName;
+
     /// <summary>
     /// Produz uma versão segura de ambiente.
     /// </summary>
@@ -226,8 +229,8 @@ public sealed class DebugSessionBuiltinTool(
         {
             ["PATH"] = Environment.GetEnvironmentVariable("PATH")
                 ?? "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            ["HOME"] = Environment.GetEnvironmentVariable("HOME") ?? "/tmp",
-            ["TMPDIR"] = Environment.GetEnvironmentVariable("TMPDIR") ?? "/tmp",
+            ["HOME"] = Environment.GetEnvironmentVariable("HOME") ?? SafeTempDir,
+            ["TMPDIR"] = SafeTempDir,
         };
         foreach (var key in new[] { "LANG", "LC_ALL", "DOTNET_ROOT" })
         {

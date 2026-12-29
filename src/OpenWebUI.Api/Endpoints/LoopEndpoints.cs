@@ -73,7 +73,7 @@ public static class LoopEndpoints
             return Results.NotFound(new { detail = "Chat não encontrado." });
         }
 
-        var model = !string.IsNullOrWhiteSpace(request.Model) ? request.Model!
+        var model = !string.IsNullOrWhiteSpace(request.Model) ? request.Model
             : chat.ModelsJson is { Length: > 4 } json
                 && System.Text.Json.JsonSerializer.Deserialize<List<string>>(json) is { Count: > 0 } models
                 ? models[0]

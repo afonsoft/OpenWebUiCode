@@ -68,7 +68,7 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS runtime
 # tesseract-ocr para o OCR opcional do browser visual loop.
 # GitHub CLI (binário multi-arch, mesmo layer — S7031): o agente usa
 # `gh`/`git push` com o GITHUB_TOKEN/GIT_ASKPASS do AgentSecretsEnvService.
-ARG GH_VERSION=2.102.0
+ARG GH_VERSION=2.108.0
 RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends curl git sudo procps tesseract-ocr libatomic1 \
@@ -105,11 +105,14 @@ RUN apt-get update \
 # funcionam em qualquer shell; (c) profile.d + bash.bashrc p/ interativos.
 ARG NVM_VERSION=0.40.8
 ARG NODE_MAJOR=22
+ARG NPM_VERSION=12.2.3
 ENV NVM_DIR=/opt/nvm
 RUN git clone --depth 1 -b "v${NVM_VERSION}" https://github.com/nvm-sh/nvm.git "$NVM_DIR" \
  && . "$NVM_DIR/nvm.sh" --no-use \
  && nvm install "$NODE_MAJOR" \
  && nvm alias default "$NODE_MAJOR" \
+ && npm install -g "npm@${NPM_VERSION}" \
+ && npm --version \
  && nvm cache clear \
  && NODE_BIN="$(dirname "$(nvm which default)")" \
  && ln -s "$NODE_BIN/node" /usr/local/bin/node \

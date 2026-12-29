@@ -43,6 +43,7 @@ public sealed class ModelPromptVariantContributor(IConfiguration configuration)
             .GetManifestResourceStream($"OpenWebUI.Api.Completions.prompts.{file}")
             ?? throw new InvalidOperationException($"Prompt module '{file}' ausente do assembly.");
         using var reader = new StreamReader(stream);
-        return System.Text.RegularExpressions.Regex.Replace(reader.ReadToEnd(), @"\s+", " ").Trim();
+        return System.Text.RegularExpressions.Regex.Replace(reader.ReadToEnd(), @"\s+", " ",
+            System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout).Trim();
     }
 }

@@ -112,9 +112,11 @@ jobs:
   sonarqube:
     name: 📊 SonarQube Analysis
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
+    outputs:
+      scan_state: ${{ steps.sonar-token.outputs.scan_state }}
 
     steps:
       - name: 📥 Checkout
@@ -125,12 +127,26 @@ jobs:
 
       - name: 🔑 Check Sonar token
         id: sonar-token
+        env:
+          SONAR_TOKEN_VALUE: ${{ secrets.SONAR_TOKEN }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [ -n "${{ secrets.SONAR_TOKEN }}" ]; then
+          required=false
+          if [ "${{ github.event_name }}" != "pull_request" ] || [ "$HEAD_REPO" = "${{ github.repository }}" ]; then
+            required=true
+          fi
+
+          if [ -n "$SONAR_TOKEN_VALUE" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "scan_state=executed" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::SONAR_TOKEN não configurado — pulando SonarQube"
+            echo "scan_state=skipped-no-secrets" >> "$GITHUB_OUTPUT"
+            if [ "$required" = "true" ]; then
+              echo "::error::SONAR_TOKEN não configurado em contexto obrigatório — SonarQube não pode ser reportado como executado"
+              exit 1
+            fi
+            echo "::warning::SONAR_TOKEN indisponível em PR sem acesso a secrets — scan_state=skipped-no-secrets"
           fi
 
       - name: 🗄️ Setup .NET
@@ -151,6 +167,7 @@ jobs:
         run: dotnet tool install --global dotnet-sonarscanner
 
       - name: 📊 SonarQube Scan
+        id: sonar-scan
         if: steps.sonar-token.outputs.present == 'true'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -163,6 +180,20 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.cpd.exclusions="**/Migrations/**" \
+            /d:sonar.cs.cobertura.reportsPaths="TestResults/**/coverage.cobertura.xml" \
             /d:sonar.exclusions="docs/**,skills/**,.agents/**,.claude/**,.devin/**,.ci/**"
           dotnet build OpenWebUI.slnx --configuration Release
+          dotnet test OpenWebUI.slnx --configuration Release --no-build --verbosity minimal \
+            --collect:"XPlat Code Coverage" --settings coverlet.runsettings \
+            --results-directory ./TestResults
           dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+
+      - name: 📋 SonarQube Summary
+        if: always()
+        run: |
+          {
+            echo "## 📊 SonarQube Analysis"
+            echo ""
+            echo "- scan_state: \`${{ steps.sonar-token.outputs.scan_state }}\`"
+            echo "- scan outcome: \`${{ steps.sonar-scan.outcome }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

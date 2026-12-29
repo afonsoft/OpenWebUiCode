@@ -401,7 +401,7 @@ public sealed class ChatRunExecutor(
             activeKind = "fusion";
         }
         await PublishPhaseAsync(run, activeKind,
-            $"Fallback {nextPos + 1}/{plan.ModelChain!.Count}: "
+            $"Fallback {nextPos + 1}/{plan.ModelChain.Count}: "
             + plan.ModelChain[nextPos]);
         return (next, len);
     }

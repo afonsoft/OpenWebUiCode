@@ -224,6 +224,8 @@ jobs:
     permissions:
       contents: read
     if: github.actor != 'dependabot[bot]'
+    outputs:
+      scan_state: ${{ steps.snyk-token.outputs.scan_state }}
 
     steps:
       - name: 📥 Checkout
@@ -241,12 +243,27 @@ jobs:
 
       - name: 🔑 Check Snyk token
         id: snyk-token
+        env:
+          SNYK_TOKEN_VALUE: ${{ secrets.SNYK_TOKEN }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REQUIRE_SNYK: ${{ vars.REQUIRE_SNYK }}
         run: |
-          if [ -n "${{ secrets.SNYK_TOKEN }}" ]; then
+          mandatory_context=false
+          if [ "${{ github.event_name }}" != "pull_request" ] || [ "$HEAD_REPO" = "${{ github.repository }}" ]; then
+            mandatory_context=true
+          fi
+
+          if [ -n "$SNYK_TOKEN_VALUE" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "scan_state=executed" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::SNYK_TOKEN não configurado — pulando Snyk"
+            echo "scan_state=skipped-no-secrets" >> "$GITHUB_OUTPUT"
+            if [ "$mandatory_context" = "true" ] && [ "$REQUIRE_SNYK" = "true" ]; then
+              echo "::error::SNYK_TOKEN não configurado em contexto obrigatório — Snyk não pode ser reportado como executado"
+              exit 1
+            fi
+            echo "::warning::SNYK_TOKEN indisponível — scan_state=skipped-no-secrets"
           fi
 
       - name: 🛡️ Install Snyk CLI
@@ -257,10 +274,21 @@ jobs:
           sudo mv ./snyk /usr/local/bin/
 
       - name: 🛡️ Run Snyk Security Scan
+        id: snyk-scan
         if: steps.snyk-token.outputs.present == 'true'
         run: snyk test --severity-threshold=high --all-projects
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+      - name: 📋 Snyk Summary
+        if: always()
+        run: |
+          {
+            echo "## 🛡️ Snyk Security"
+            echo ""
+            echo "- scan_state: \`${{ steps.snyk-token.outputs.scan_state }}\`"
+            echo "- scan outcome: \`${{ steps.snyk-scan.outcome }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   trivy:
     name: 🔐 Trivy Container Scan
@@ -269,7 +297,10 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
+    outputs:
+      scan_state: ${{ steps.trivy-summary.outputs.scan_state }}
+      high_critical: ${{ steps.trivy-summary.outputs.high_critical }}
 
     steps:
       - name: 📥 Checkout
@@ -281,11 +312,89 @@ jobs:
         run: docker build -t openwebui:scan .
 
       - name: 🔐 Run Trivy vulnerability scanner
+        id: trivy-scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25   # v0.36.0
         with:
           image-ref: openwebui:scan
           format: 'sarif'
           output: 'trivy-results.sarif'
+
+      - name: 📋 Summarize Trivy findings
+        id: trivy-summary
+        if: always()
+        env:
+          TRIVY_ENFORCE_HIGH_CRITICAL: ${{ vars.TRIVY_ENFORCE_HIGH_CRITICAL }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from collections import Counter
+          from pathlib import Path
+
+          output = Path(os.environ["GITHUB_OUTPUT"])
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          path = Path("trivy-results.sarif")
+          def append_output(text):
+              with output.open("a", encoding="utf-8") as handle:
+                  handle.write(text)
+
+          if not path.exists():
+              append_output("scan_state=failed-or-not-run\nhigh_critical=unknown\n")
+              summary.write_text("## 🔐 Trivy Container Scan\n\nSARIF não gerado; verifique o step de scan.\n")
+              raise SystemExit(0)
+
+          report = json.loads(path.read_text(encoding="utf-8"))
+          results = []
+          rules = {}
+          for run in report.get("runs", []):
+              rules.update({rule.get("id"): rule for rule in run.get("tool", {}).get("driver", {}).get("rules", [])})
+              results.extend(run.get("results", []))
+
+          counts = Counter()
+          packages = Counter()
+          high_critical = 0
+          for result in results:
+              rule = rules.get(result.get("ruleId"), {})
+              text = " ".join(filter(None, [
+                  result.get("ruleId", ""),
+                  result.get("message", {}).get("text", ""),
+                  " ".join(rule.get("properties", {}).get("tags", [])),
+              ]))
+              severity_match = re.search(r"\b(CRITICAL|HIGH|MEDIUM|LOW|UNKNOWN)\b", text, re.IGNORECASE)
+              severity = severity_match.group(1).upper() if severity_match else "UNKNOWN"
+              counts[severity] += 1
+              if severity in {"CRITICAL", "HIGH"}:
+                  high_critical += 1
+              package_match = re.search(r"Package:\s*([^\s]+)", result.get("message", {}).get("text", ""))
+              package = package_match.group(1) if package_match else result.get("ruleId", "unknown")
+              if severity in {"CRITICAL", "HIGH"}:
+                  packages[package] += 1
+
+          append_output(f"scan_state=executed\nhigh_critical={high_critical}\n")
+          lines = [
+              "## 🔐 Trivy Container Scan",
+              "",
+              "| Severity | Count |",
+              "|---|---:|",
+          ]
+          for severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"):
+              lines.append(f"| {severity} | {counts.get(severity, 0)} |")
+          lines.extend(["", "### Top HIGH/CRITICAL packages", "", "| Package | Count |", "|---|---:|"])
+          for package, count in packages.most_common(10):
+              lines.append(f"| `{package}` | {count} |")
+          lines.append("")
+          lines.append(f"HIGH+CRITICAL total: **{high_critical}**")
+          summary.write_text("\n".join(lines) + "\n")
+          PY
+
+          if [ "${{ vars.TRIVY_ENFORCE_HIGH_CRITICAL }}" = "true" ]; then
+            high_critical="$(awk -F= '/^high_critical=/{print $2}' "$GITHUB_OUTPUT" | tail -1)"
+            if [ "$high_critical" != "0" ]; then
+              echo "::error::Trivy enforcement enabled and HIGH/CRITICAL findings remain: $high_critical"
+              exit 1
+            fi
+          fi
 
       - name: 📤 Upload Trivy results to GitHub Security
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c   # v4.39.7
@@ -315,22 +424,38 @@ jobs:
       - name: evaluate security admission
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+          REQUIRE_SNYK: ${{ vars.REQUIRE_SNYK }}
         run: |
           python3 - <<'PY'
           import json, os, sys
           needs = json.loads(os.environ["NEEDS_JSON"])
           failed, cancelled = [], []
-          print("| Job | Result |", "|---|---|", sep="\n")
+          mandatory_context = os.environ["EVENT_NAME"] != "pull_request" or os.environ.get("HEAD_REPO") == os.environ["REPOSITORY"]
+          require_snyk = os.environ.get("REQUIRE_SNYK") == "true"
+          missing_scans = []
+          print("| Job | Result | Scan state |", "|---|---|---|", sep="\n")
           for name, data in sorted(needs.items()):
               result = data["result"]
-              print(f"| {name} | {result} |")
+              scan_state = data.get("outputs", {}).get("scan_state", "")
+              high_critical = data.get("outputs", {}).get("high_critical", "")
+              detail = scan_state
+              if high_critical:
+                  detail += f" (HIGH+CRITICAL: {high_critical})"
+              print(f"| {name} | {result} | {detail or '-'} |")
               if result == "failure":
                   failed.append(name)
               if result in ("cancelled", "startup_failure"):
                   cancelled.append(name)
+              if name == "snyk" and scan_state == "skipped-no-secrets" and mandatory_context and require_snyk:
+                  missing_scans.append(name)
+          if missing_scans:
+              print(f"::error::mandatory scanner(s) skipped without secrets: {', '.join(missing_scans)}")
           if cancelled:
               print(f"::error::job(s) cancelled — no verdict reported: {', '.join(cancelled)}")
           if failed:
               print(f"::error::security gate(s) failed: {', '.join(failed)}")
-          sys.exit(1 if (failed or cancelled) else 0)
+          sys.exit(1 if (failed or cancelled or missing_scans) else 0)
           PY

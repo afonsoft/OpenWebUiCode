@@ -21,10 +21,12 @@ public sealed class RunArtifactService(AppDbContext db)
 
     private static readonly Regex ScriptTag = new(
         @"<\s*/?\s*(script|iframe|object|embed|form)[^>]*>",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexDefaults.MatchTimeout);
     private static readonly Regex DangerousLink = new(
         @"\((\s*)(javascript|vbscript|data)\s*:",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexDefaults.MatchTimeout);
 
     /// <summary>
     /// Cria uma nova versão do artifact identificado por <paramref name="artifactKey"/>;

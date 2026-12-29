@@ -95,7 +95,7 @@ public static class LoopContextCompactor
             if (messages[i].Role == "assistant"
                 && !string.IsNullOrWhiteSpace(messages[i].Content))
             {
-                var content = messages[i].Content!.Replace('\n', ' ').Trim();
+                var content = messages[i].Content.Replace('\n', ' ').Trim();
                 verdict = content.Length <= VerdictMaxChars
                     ? content
                     : content[..VerdictMaxChars] + "…";

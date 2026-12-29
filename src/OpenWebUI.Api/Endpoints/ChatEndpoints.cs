@@ -1140,7 +1140,7 @@ public static class ChatEndpoints
                 chat, ChatLifecycleService.StatusArchived, summary, ct);
             await terminals.KillForChatAsync(user!.Id, id);
             await lifecycle.PurgeHistoryAsync(id, ct);
-            await repos.ReleaseChatWorkspaceAsync(user!.Id, id, keepBinding: true, ct);
+            await repos.ReleaseChatWorkspaceAsync(user.Id, id, keepBinding: true, ct);
             // As linhas já saíram via ExecuteDelete — só desanexa para a
             // resposta não devolver mensagens fantasmas (e o SaveChanges
             // não tentar deletá-las de novo → DbUpdateConcurrency).

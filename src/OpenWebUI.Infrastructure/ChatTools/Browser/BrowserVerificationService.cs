@@ -389,9 +389,11 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
     public static string RedactSecrets(string text)
     {
         var redacted = System.Text.RegularExpressions.Regex.Replace(
-            text, @"(?i)(authorization\s*[:=]\s*bearer\s+)[^\s,;]+", "$1[redacted]");
+            text, @"(?i)(authorization\s*[:=]\s*bearer\s+)[^\s,;]+", "$1[redacted]",
+            System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout);
         redacted = System.Text.RegularExpressions.Regex.Replace(
-            redacted, @"(?i)((?:api[_-]?key|token|secret|password)\s*[:=]\s*)[^\s,;]+", "$1[redacted]");
+            redacted, @"(?i)((?:api[_-]?key|token|secret|password)\s*[:=]\s*)[^\s,;]+", "$1[redacted]",
+            System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout);
         return redacted;
     }
 

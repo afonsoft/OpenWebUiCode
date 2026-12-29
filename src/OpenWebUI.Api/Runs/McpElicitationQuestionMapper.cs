@@ -26,7 +26,7 @@ internal static class McpElicitationQuestionMapper
         for (var i = 0; i < form.Fields.Count; i++)
         {
             var field = form.Fields[i];
-            var label = !string.IsNullOrWhiteSpace(field.Title) ? field.Title! : field.Name;
+            var label = !string.IsNullOrWhiteSpace(field.Title) ? field.Title : field.Name;
             if (!string.IsNullOrWhiteSpace(field.Description))
             {
                 label += " — " + field.Description;

@@ -1249,6 +1249,76 @@ public class DevPipelineIntegrationTests
         Assert.That(reload.MaxFixAttempts, Is.EqualTo(1));
     }
 
+    private async Task<string> SeedFinishedWorkflowStateAsync(
+        string userId, string chatId, string runId, string? awaitingGate = null)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var state = new DevPipelineService.State
+        {
+            Id = $"dp-{Guid.NewGuid():N}", UserId = userId,
+            ParentChatId = chatId, ParentRunId = runId,
+            Task = "estado de dispatch", CreatedAt = now, UpdatedAt = now,
+            Steps =
+            [
+                new DevPipelineService.WorkflowStep
+                {
+                    Kind = "validate", Key = "done",
+                },
+            ],
+            StepIndex = 1,
+            AwaitingGate = awaitingGate,
+        };
+        using var scope = _factory.Services.CreateScope();
+        var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        await config.SetAsync(
+            $"devpipeline:{state.Id}",
+            JsonSerializer.Serialize(state, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            CancellationToken.None);
+        return state.Id;
+    }
+
+    [Test]
+    public async Task PipelineTools_StartResumeAnswer_DisparamRunnerBackground()
+    {
+        var (userId, chatId, runId) = await SeedParentAsync("dispatch@pipeline.local");
+        var ctx = new BuiltinToolContext(
+            userId, chatId, runId, Path.GetTempPath(), Path.GetTempPath(),
+            "llama3");
+        var scopeFactory = _factory.Services.GetRequiredService<IServiceScopeFactory>();
+        var pipelineTool = new DevPipelineBuiltinTool(scopeFactory);
+
+        var start = await pipelineTool.ExecuteAsync(
+            JsonDocument.Parse(
+                """{"op":"start","task":"cobrir dispatch","plan":false,"fanout":false,"max_fix_attempts":0}""")
+                .RootElement,
+            ctx, CancellationToken.None);
+        Assert.That(start.Text, Does.Contain("iniciada em background"));
+
+        var resumeId = await SeedFinishedWorkflowStateAsync(userId, chatId, runId);
+        var resume = await pipelineTool.ExecuteAsync(
+            JsonDocument.Parse(
+                $$"""{"op":"resume","pipeline_id":"{{resumeId}}"}""").RootElement,
+            ctx, CancellationToken.None);
+        Assert.That(resume.Text, Does.Contain("re-disparada"));
+
+        var answerId = await SeedFinishedWorkflowStateAsync(
+            userId, chatId, runId, awaitingGate: "gate-humano");
+        var answer = await pipelineTool.ExecuteAsync(
+            JsonDocument.Parse(
+                $$"""{"op":"answer","pipeline_id":"{{answerId}}","approved":true,"answer":"segue"}""")
+                .RootElement,
+            ctx, CancellationToken.None);
+        Assert.That(answer.Text, Does.Contain("retomando"));
+
+        var workflowTool = new RunWorkflowBuiltinTool(scopeFactory);
+        var workflow = await workflowTool.ExecuteAsync(
+            JsonDocument.Parse(
+                """{"task":"cobrir dispatch","steps":[{"kind":"validate","key":"v","optional":true}]}""")
+                .RootElement,
+            ctx, CancellationToken.None);
+        Assert.That(workflow.Text, Does.Contain("iniciado em background"));
+    }
+
     // ---------- RF-007: defaults fusion (leader→plan/fix, sidekick→workers) ----------
 
     /// <summary>Semeia as kv de par fusion da run pai (o executor grava
