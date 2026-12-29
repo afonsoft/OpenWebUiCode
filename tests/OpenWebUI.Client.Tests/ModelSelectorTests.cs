@@ -20,6 +20,8 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class ModelSelectorTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> route)
         : HttpMessageHandler
     {
@@ -32,7 +34,7 @@ public sealed class ModelSelectorTests
     {
         Content = new StringContent(
             JsonSerializer.Serialize(body,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }),
+                CachedJsonSerializerOptions),
             Encoding.UTF8, "application/json"),
     };
 

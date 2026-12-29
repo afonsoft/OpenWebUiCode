@@ -20,6 +20,7 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 public class WebLoaderYoutubeTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private const string VideoPage = """
         <html><body><script>var yt = {
         "captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"http://yt.test/caption?lang=pt","languageCode":"pt"}]
@@ -238,7 +239,7 @@ public class WebLoaderYoutubeTests
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var result = JsonSerializer.Deserialize<ProcessResponse>(
-                    body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                    body, CachedJsonSerializerOptions);
                 using (Assert.EnterMultipleScope())
                 {
                     Assert.That(result!.FileId, Is.Not.Empty);

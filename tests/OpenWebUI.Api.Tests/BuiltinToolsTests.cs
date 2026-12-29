@@ -28,6 +28,7 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 public class BuiltinToolsTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
     private string _workspace = null!;
     private string _uploadDir = null!;
     private string _dbPath = null!;
@@ -3605,7 +3606,7 @@ public class BuiltinToolsTests
         var db2 = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var filha = db2.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
-            filha.RequestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            filha.RequestJson, CachedJsonSerializerOptions)!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(req.Messages[0].Role, Is.EqualTo("system"));
@@ -3708,7 +3709,7 @@ public class BuiltinToolsTests
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         var joined = string.Join("\n", req.Messages.Select(m => m.Content));
         using (Assert.EnterMultipleScope())
         {
@@ -3756,7 +3757,7 @@ public class BuiltinToolsTests
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         var iso = SubagentIsolationOf(filha);
         using (Assert.EnterMultipleScope())
         {
@@ -3838,7 +3839,7 @@ public class BuiltinToolsTests
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         var iso = SubagentIsolationOf(filha);
         using (Assert.EnterMultipleScope())
         {
@@ -4021,7 +4022,7 @@ public class BuiltinToolsTests
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         var userMsg = req.Messages.Single(m => m.Role == "user");
         using (Assert.EnterMultipleScope())
         {
@@ -5141,7 +5142,7 @@ public class BuiltinToolsTests
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(filha.Model, Is.EqualTo("m/strong"));
@@ -5947,7 +5948,7 @@ public class BuiltinToolsTests
         var filha = db.ChatRuns.Single(r => r.ParentRunId == "r1");
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             filha.RequestJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         var contract = StructuredOutput.ReadContract(filha.MetaJson);
         using (Assert.EnterMultipleScope())
         {
@@ -6005,7 +6006,7 @@ public class BuiltinToolsTests
         var run = db.ChatRuns.Single(r => r.Id == _fakeDispatcher.Enqueued[0]);
         var req = JsonSerializer.Deserialize<ChatCompletionRequest>(
             run.RequestJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            CachedJsonSerializerOptions)!;
         var contract = StructuredOutput.ReadContract(run.MetaJson);
         using (Assert.EnterMultipleScope())
         {
@@ -6103,7 +6104,7 @@ public class BuiltinToolsTests
             var retry = db.ChatRuns.Single(r => r.Id == retryId);
             var retryRequest = JsonSerializer.Deserialize<ChatCompletionRequest>(
                 retry.RequestJson,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+                CachedJsonSerializerOptions)!;
             var retryDepthPersisted = db.ConfigEntries.Any(e =>
                 e.Key == $"r:{retryId}:agent.depth" && e.ValueJson == "0");
             var retryForkPersisted = db.ConfigEntries.Any(e =>

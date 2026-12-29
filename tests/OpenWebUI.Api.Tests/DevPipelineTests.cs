@@ -24,6 +24,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class DevPipelineUnitTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private string _dir = null!;
     private static readonly string[] expected = new[] { "plan", "implement", "test" };
 
@@ -994,7 +995,7 @@ public class DevPipelineUnitTests
         var steps = JsonSerializer.Deserialize<
             List<DevPipelineService.WorkflowStep>>(
             """[{"kind":"parallel","key":"build","items":[{"id":"a","prompt":"faz a","files":["x.cs"]}]},{"kind":"commit","key":"git","push":true},{"kind":"gate","key":"ok","optional":true},{"kind":"llm","key":"dep","when":"passed:ok","timeout_sec":300}]""",
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            CachedJsonSerializerOptions);
         Assert.That(steps, Has.Count.EqualTo(4));
         using (Assert.EnterMultipleScope())
         {
@@ -1015,7 +1016,7 @@ public class DevPipelineUnitTests
         var steps = JsonSerializer.Deserialize<
             List<DevPipelineService.WorkflowStep>>(
             """[{"kind":"sub","key":"lib","workflow":"helpers"}]""",
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            CachedJsonSerializerOptions);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(steps![0].Kind, Is.EqualTo("sub"));
@@ -1140,6 +1141,7 @@ public class DevPipelineUnitTests
 [TestFixture, IsolateEnvironment]
 public class DevPipelineIntegrationTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -1323,7 +1325,7 @@ public class DevPipelineIntegrationTests
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
         await config.SetAsync(
             $"devpipeline:{state.Id}",
-            JsonSerializer.Serialize(state, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            JsonSerializer.Serialize(state, CachedJsonSerializerOptions),
             CancellationToken.None);
         return state.Id;
     }

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -25,6 +26,7 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable] // muta AgentDefinitionService.HomeResolver (estático)
 public class AgentDefinitionsTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private string _root = null!;
     private string _fakeHome = null!;
     private string _dbPath = null!;
@@ -763,8 +765,7 @@ public class AgentDefinitionsTests
             Assert.That(systemMsg?.Content, Is.EqualTo("system do revisor"));
             var request = System.Text.Json.JsonSerializer
                 .Deserialize<ChatCompletionRequest>(childRun.RequestJson,
-                    new System.Text.Json.JsonSerializerOptions(
-                        System.Text.Json.JsonSerializerDefaults.Web));
+                    CachedJsonSerializerOptions);
             // allowlist [file_read] ∩ pai [file_read, file_write] → só read;
             // spawns vazio → sem delegate_task.
             Assert.That(request!.ToolIds, Is.EqualTo(["builtin:file_read"]));
@@ -881,8 +882,7 @@ public class AgentDefinitionsTests
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         var request = System.Text.Json.JsonSerializer
             .Deserialize<ChatCompletionRequest>(childRun.RequestJson,
-                new System.Text.Json.JsonSerializerOptions(
-                    System.Text.Json.JsonSerializerDefaults.Web));
+                CachedJsonSerializerOptions);
         // shell_exec/file_write não existem no pai → só file_read passa.
         Assert.That(request!.ToolIds, Is.EqualTo(["builtin:file_read"]));
     }
@@ -1052,8 +1052,7 @@ public class AgentDefinitionsTests
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         var request = System.Text.Json.JsonSerializer
             .Deserialize<ChatCompletionRequest>(childRun.RequestJson,
-                new System.Text.Json.JsonSerializerOptions(
-                    System.Text.Json.JsonSerializerDefaults.Web));
+                CachedJsonSerializerOptions);
         var spawns = await Config().GetAsync<string?>(
             $"r:{childRun.Id}:agent.spawns", null);
         var depth = await Config().GetAsync<int?>(
@@ -1222,8 +1221,7 @@ public class AgentDefinitionsTests
             Id = $"run-{Guid.NewGuid():N}", ChatId = chat.Id, UserId = "u1",
             Model = "fake:1",
             RequestJson = System.Text.Json.JsonSerializer.Serialize(request,
-                new System.Text.Json.JsonSerializerOptions(
-                    System.Text.Json.JsonSerializerDefaults.Web)),
+                CachedJsonSerializerOptions),
             CreatedAt = 1,
         };
         db.ChatRuns.Add(run);

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Domain;
@@ -17,6 +18,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class AutomationHookExternalProviderTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -94,7 +96,7 @@ public class AutomationHookExternalProviderTests
 
         var raw = await created.Content.ReadAsStringAsync();
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK), raw);
-        var hook = System.Text.Json.JsonSerializer.Deserialize<AutomationHookResponse>(raw, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var hook = System.Text.Json.JsonSerializer.Deserialize<AutomationHookResponse>(raw, CachedJsonSerializerOptions);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(hook!.Provider, Is.EqualTo("linear"));

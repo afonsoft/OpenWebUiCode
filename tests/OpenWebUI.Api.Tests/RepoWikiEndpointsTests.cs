@@ -14,6 +14,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RepoWikiEndpointsTests
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -46,7 +47,7 @@ public class RepoWikiEndpointsTests
             Key = $"u:{_userId}:workspace.repo",
             ValueJson = JsonSerializer.Serialize(
                 new WorkspaceRepoBinding("owner/repo", "main", "repos/owner__repo", IsRepoVerified: true),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                CachedJsonSerializerOptions),
             UpdatedAt = 1,
         });
         await db.SaveChangesAsync();
