@@ -217,6 +217,7 @@ public class InsightsEndpointsTests
             Assert.That(insight.Issues.Select(i => i.Label),
                 Does.Contain("tool_failure"));
             Assert.That(insight.Timeline, Is.Not.Empty);
+            Assert.That(insight.Timeline.Select(t => t.Kind), Has.All.EqualTo("error"));
             Assert.That(insight.Analysis, Is.Null);
         }
     }
