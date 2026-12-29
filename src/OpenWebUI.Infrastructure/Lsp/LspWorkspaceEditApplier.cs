@@ -24,6 +24,8 @@ public sealed record LspWorkspaceEditResult(
 /// </summary>
 internal static class LspWorkspaceEditApplier
 {
+    private const string RenameKind = "rename";
+
     private sealed record TextEditOp(int StartLine, int StartCol, int EndLine, int EndCol, string NewText);
     private sealed record DocumentEdit(string Path, IReadOnlyList<TextEditOp> Edits);
     private sealed record ResourceEdit(string Kind, string Path, string? NewPath,
@@ -115,7 +117,7 @@ internal static class LspWorkspaceEditApplier
             foreach (var rename in trailingRenames)
             {
                 ApplyResource(state, new ResourceEdit(
-                    "rename", Path.GetFullPath(rename.OldPath), Path.GetFullPath(rename.NewPath),
+                    RenameKind, Path.GetFullPath(rename.OldPath), Path.GetFullPath(rename.NewPath),
                     Overwrite: false, IgnoreIfExists: false, IgnoreIfNotExists: false), root);
                 editCount++;
             }
@@ -250,18 +252,18 @@ internal static class LspWorkspaceEditApplier
         }
 
         var kind = item.TryGetProperty("kind", out var k) ? k.GetString() : null;
-        if (kind is not ("create" or "rename" or "delete"))
+        if (kind is not ("create" or RenameKind or "delete"))
         {
             throw new LspWorkspaceEditException(
                 "WorkspaceEdit contém documentChanges em formato não suportado.");
         }
 
-        var pathUri = kind == "rename"
+        var pathUri = kind == RenameKind
             ? item.TryGetProperty("oldUri", out var oldUri) ? oldUri.GetString() : null
             : item.TryGetProperty("uri", out var uri) ? uri.GetString() : null;
         var path = PathForWorkspaceUri(pathUri, root);
         string? newPath = null;
-        if (kind == "rename")
+        if (kind == RenameKind)
         {
             var newUri = item.TryGetProperty("newUri", out var n) ? n.GetString() : null;
             newPath = PathForWorkspaceUri(newUri, root);
@@ -275,7 +277,7 @@ internal static class LspWorkspaceEditApplier
             && value.ValueKind == JsonValueKind.True;
         var resource = new ResourceEdit(kind, path, newPath,
             Bool("overwrite"), Bool("ignoreIfExists"), Bool("ignoreIfNotExists"));
-        var description = kind == "rename"
+        var description = kind == RenameKind
             ? $"rename:{Relative(root, path)}→{Relative(root, newPath!)}"
             : kind + ":" + Relative(root, path);
         return new Operation(null, resource, description);
@@ -406,7 +408,7 @@ internal static class LspWorkspaceEditApplier
                 }
                 state[resource.Path] = null;
                 return;
-            case "rename":
+            case RenameKind:
                 var newLabel = Relative(root, resource.NewPath!);
                 if (!Exists(state, resource.Path))
                 {

@@ -340,6 +340,7 @@ public sealed class LspMutationToolsTests
             Assert.That(Read("moved.py"), Is.EqualTo("old = 1\n"));
             Assert.That(File.Exists(Path.Join(_workdir, "b.py")), Is.False);
             Assert.That(result.Files, Does.Contain("created.py"));
+            Assert.That(result.Operations, Has.Some.EqualTo("rename:a.py→moved.py"));
         }
     }
 
