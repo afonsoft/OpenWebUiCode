@@ -18,7 +18,7 @@ public class LifecycleHookTests
 {
     private string _dir = string.Empty;
     private string _home = string.Empty;
-    private static readonly string[] expected = new[] { "ctx" };
+    private static readonly string[] Expected = new[] { "ctx" };
 
     [SetUp]
     public void SetUp()
@@ -219,7 +219,7 @@ public class LifecycleHookTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.UpdatedInput, Does.Contain("\"x\":1"));
-            Assert.That(outcome.AdditionalContexts, Is.EqualTo(expected));
+            Assert.That(outcome.AdditionalContexts, Is.EqualTo(Expected));
         }
     }
 

@@ -13,7 +13,7 @@ public class GlobalAgentsScopeTests
     private string _dir = null!;
     private string _home = null!;
     private SkillDiscoveryService _svc = null!;
-    private static readonly string[] expected = new[] { "g" };
+    private static readonly string[] Expected = new[] { "g" };
 
     [SetUp]
     public void SetUp()
@@ -125,7 +125,7 @@ public class GlobalAgentsScopeTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(expected));
+            Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(Expected));
             Assert.That(scan.Skills[0].Scope, Is.EqualTo("global"));
         }
     }

@@ -26,7 +26,7 @@ public class DevPipelineUnitTests
 {
     private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private string _dir = null!;
-    private static readonly string[] expected = new[] { "plan", "implement", "test" };
+    private static readonly string[] Expected = new[] { "plan", "implement", "test" };
 
     [SetUp]
     public void SetUp()
@@ -360,7 +360,7 @@ public class DevPipelineUnitTests
     {
         var phases = DevPipelineService.LlmPhases(NewState(enablePlan: true))
             .Select(p => p.Phase).ToList();
-        Assert.That(phases, Is.EqualTo(expected));
+        Assert.That(phases, Is.EqualTo(Expected));
     }
 
     [Test]

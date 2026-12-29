@@ -22,7 +22,7 @@ public class ProviderCapabilityEdgeTests
     private ConfigService _config = null!;
     private RoutingHandler _handler = null!;
     private ProviderCapabilityService _svc = null!;
-    private static readonly string[] expected = new[] { "img-a", "img-b" };
+    private static readonly string[] Expected = new[] { "img-a", "img-b" };
 
     [SetUp]
     public void SetUp()
@@ -146,7 +146,7 @@ public class ProviderCapabilityEdgeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(agg, Is.Not.Null);
-            Assert.That(agg!.Image, Is.EquivalentTo(expected));
+            Assert.That(agg!.Image, Is.EquivalentTo(Expected));
             Assert.That(agg.Video, Is.EqualTo(new[] { "vid-b" }));
             Assert.That(agg.Stt, Is.EqualTo(new[] { "stt-b" }));
             Assert.That(agg.Embed, Is.EquivalentTo(new[] { "emb-a", "emb-b" }));

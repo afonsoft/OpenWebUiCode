@@ -32,7 +32,7 @@ public class EndpointEdgeTests
     private string _dbPath = null!;
     private string _mockBaseUrl = null!;
     private string _adminToken = null!;
-    private static readonly string[] expected = new[] { "Alpha", "beta" };
+    private static readonly string[] Expected = new[] { "Alpha", "beta" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -347,7 +347,7 @@ public class EndpointEdgeTests
         var updated = await _client.PostAsJsonAsync($"/api/v1/chats/{chat.Id}/tags",
             new ChatEndpoints.TagUpdateRequest(["  ", "Alpha", "alpha", " beta "]));
         var after = (await updated.Content.ReadFromJsonAsync<ChatResponse>())!;
-        Assert.That(after.Tags, Is.EqualTo(expected));
+        Assert.That(after.Tags, Is.EqualTo(Expected));
 
         var cleared = await _client.DeleteAsync($"/api/v1/chats/{chat.Id}/tags");
         Assert.That(cleared.StatusCode, Is.EqualTo(HttpStatusCode.OK));

@@ -29,7 +29,7 @@ public class McpTests
     private string _dbPath = null!;
     private FakeMcpServer _mcp = null!;
     private string _adminToken = null!;
-    private static readonly string[] expected = new[] { "echo", "boom", "long", "mixed", "read_resource", "read_resource_template" };
+    private static readonly string[] Expected = new[] { "echo", "boom", "long", "mixed", "read_resource", "read_resource_template" };
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -230,7 +230,7 @@ public class McpTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(tools!.Select(t => t.Name), Is.EquivalentTo(
-                    expected));
+                    Expected));
             Assert.That(tools!.All(t => t.Enabled), Is.True);
             Assert.That(tools!.All(t => t.FunctionName.StartsWith("mcp_")), Is.True);
         }

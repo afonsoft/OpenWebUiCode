@@ -75,7 +75,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         }
     }
 
-    private static readonly int[] expected = new[] { 2, 3 };
+    private static readonly int[] Expected = new[] { 2, 3 };
 
     [Test]
     public async Task SaveAsync_Retencao_RemoveMaisAntigo()
@@ -95,7 +95,7 @@ public class ContextSnapshotServiceTests : SnapshotTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Has.Count.EqualTo(2));
-            Assert.That(all.Select(s => s.Version), Is.EquivalentTo(expected));
+            Assert.That(all.Select(s => s.Version), Is.EquivalentTo(Expected));
             Assert.That(third!.Version, Is.EqualTo(3));
         }
     }

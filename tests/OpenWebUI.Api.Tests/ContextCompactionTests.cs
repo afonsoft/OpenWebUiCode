@@ -19,7 +19,7 @@ public class ContextCompactionTests
 {
     private string _dir = null!;
     private string _dbPath = null!;
-    private static readonly string[] value = new[] { "a.cs" };
+    private static readonly string[] Value = [ "a.cs" ];
 
     [SetUp]
     public void SetUp()
@@ -330,7 +330,7 @@ public class ContextCompactionTests
             digest = new
             {
                 text = "prosa",
-                files = value,
+                files = Value,
                 decisions = new[] { "usar DI" },
                 pending = new[] { "testes" },
             },

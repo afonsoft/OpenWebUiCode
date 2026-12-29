@@ -22,7 +22,7 @@ public class ScmLoopBuiltinToolTests
     private AppDbContext _db = null!;
     private ConfigService _config = null!;
     private WorkspaceRepoService _repos = null!;
-    private static readonly string[] arguments = new[] { "merge", "origin/main" };
+    private static readonly string[] Arguments = new[] { "merge", "origin/main" };
 
     [SetUp]
     public void SetUp()
@@ -969,7 +969,7 @@ public class ScmLoopBuiltinToolTests
         Git(dir, "commit", "-m", "local conflict");
         AdvanceRemoteMain(bare, "unused", "conflict.txt", "remote\n");
         Git(dir, "fetch", "origin", "main");
-        var merge = new ProcessStartInfo("git", arguments) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
+        var merge = new ProcessStartInfo("git", Arguments) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
         var process = Process.Start(merge)!;
         process.WaitForExit(10_000);
         Assert.That(process.ExitCode, Is.Not.Zero);

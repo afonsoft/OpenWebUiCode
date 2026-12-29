@@ -110,7 +110,7 @@ public class AgentDefinitionsTests
 
     private string DataRoot => Path.Join(_root, "data");
 
-    private static readonly string[] expected = new[] { "file_read", "file_grep" };
+    private static readonly string[] Expected = new[] { "file_read", "file_grep" };
 
     private void WriteAgent(string layerDir, string fileName, string content)
     {
@@ -145,7 +145,7 @@ public class AgentDefinitionsTests
             Assert.That(def, Is.Not.Null);
             Assert.That(def!.Name, Is.EqualTo("revisor"));
             Assert.That(def.Model, Is.EqualTo("role:advisor"));
-            Assert.That(def.Tools, Is.EqualTo(expected));
+            Assert.That(def.Tools, Is.EqualTo(Expected));
             Assert.That(def.Spawns, Is.EqualTo(new[] { "researcher" }));
             Assert.That(def.MaxDepth, Is.EqualTo(2));
             Assert.That(def.Skills, Is.EqualTo(new[] { "revisao" }));

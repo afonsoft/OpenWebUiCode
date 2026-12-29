@@ -43,7 +43,7 @@ public sealed class UserConnectionsTests
             Encoding.UTF8, "application/json"),
     };
 
-    private static readonly string[] stringArray = new[] { "http://ADMIN-NAO-DEVE-VAZAR:11434" };
+    private static readonly string[] StringArray = [ "http://ADMIN-NAO-DEVE-VAZAR:11434" ];
 
     private static BunitContext Setup(
         out List<string> adminHits, out List<string> userPosts,
@@ -64,7 +64,7 @@ public sealed class UserConnectionsTests
                 admin.Add($"{req.Method} {path}");
                 return Json(new
                 {
-                    ollamaBaseUrls = stringArray,
+                    ollamaBaseUrls = StringArray,
                     openAiBaseUrls = Array.Empty<string>(),
                     openAiKeyConfigured = Array.Empty<bool>(),
                 });

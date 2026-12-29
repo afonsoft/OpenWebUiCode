@@ -25,7 +25,7 @@ namespace OpenWebUI.Api.Tests;
 public class HarnessSeamsTests
 {
     private string _dbPath = null!;
-    private static readonly string[] expected = new[] { "i10", "i20", "i30" };
+    private static readonly string[] Expected = new[] { "i10", "i20", "i30" };
 
     [SetUp]
     public void SetUp()
@@ -179,7 +179,7 @@ public class HarnessSeamsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Vetoed, Is.False);
-            Assert.That(seen, Is.EqualTo(expected));
+            Assert.That(seen, Is.EqualTo(Expected));
         }
     }
 

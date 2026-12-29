@@ -542,7 +542,7 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("rtk-optimized"));
             Assert.That(r.Text, Does.Not.Contain("original"));
             Assert.That(runner.Calls[1].Arguments,
-                Is.EqualTo(expected));
+                Is.EqualTo(Expected));
         }
     }
 
@@ -5074,7 +5074,7 @@ public class BuiltinToolsTests
     // ---------------- delegate_task structured output (SPEC-20261204) ----------------
 
     private const string StructuredSchemaJson = "{\"type\":\"object\",\"properties\":{\"summary\":{\"type\":\"string\"}},\"required\":[\"summary\"],\"additionalProperties\":false}";
-    private static readonly string[] expected = new[] { "rewrite", "--", "printf original" };
+    private static readonly string[] Expected = new[] { "rewrite", "--", "printf original" };
 
     private ChatRun SeedStructuredRun(
         string id, string content, string schemaMode, int attempt = 0)
