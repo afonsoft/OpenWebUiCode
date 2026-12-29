@@ -95,6 +95,7 @@ public class ToolOutputServiceTests
 
         var resolved = await service.TryResolveHandleAsync(bound.OutputHandle, Owner());
         Assert.That(resolved, Is.Not.Null);
+        Assert.That(File.Exists(Path.ChangeExtension(resolved!, ".json")), Is.True);
         var full = await File.ReadAllTextAsync(resolved!);
         Assert.That(full, Does.Contain("linha-03000"));
         Assert.That(full.Split('\n'), Has.Length.EqualTo(5000));
