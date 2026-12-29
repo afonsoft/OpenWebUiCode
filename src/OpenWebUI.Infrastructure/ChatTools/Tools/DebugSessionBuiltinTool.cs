@@ -16,6 +16,9 @@ public sealed class DebugSessionBuiltinTool(
     ConfigService? config = null,
     AgentSecretsEnvService? agentEnv = null) : IBuiltinChatTool
 {
+    private const string ContinueAction = "continue";
+    private const string FrameIdKey = "frameId";
+
     private readonly DebugSessionService _sessions = sessions ?? new DebugSessionService();
     private readonly ConfigService? _config = config;
     private readonly AgentSecretsEnvService? _agentEnv = agentEnv;
@@ -109,7 +112,7 @@ public sealed class DebugSessionBuiltinTool(
                 "stack" => await StackAsync(args, key, secrets, ct),
                 "variables" => await VariablesAsync(args, key, secrets, ct),
                 "evaluate" => await EvaluateAsync(args, key, secrets, ct),
-                "continue" or "pause" or "step_over" or "step_into" or "step_out" =>
+                ContinueAction or "pause" or "step_over" or "step_into" or "step_out" =>
                     await ControlAsync(action, args, key, secrets, ct),
                 _ => new DebugActionOutcome("error", false, null, null, null,
                     $"action '{action}' desconhecida"),
@@ -389,7 +392,7 @@ public sealed class DebugSessionBuiltinTool(
         {
             var client = await session.ClientAsync();
             var reference = ReadInt(args, "variablesReference");
-            var frameId = ReadInt(args, "frameId") ?? session.FrameId;
+            var frameId = ReadInt(args, FrameIdKey) ?? session.FrameId;
             if (reference is null)
             {
                 if (frameId is null)
@@ -458,10 +461,10 @@ public sealed class DebugSessionBuiltinTool(
         {
             var client = await session.ClientAsync();
             var arguments = new Dictionary<string, object?> { ["expression"] = expression };
-            var frameId = ReadInt(args, "frameId") ?? session.FrameId;
+            var frameId = ReadInt(args, FrameIdKey) ?? session.FrameId;
             if (frameId is not null)
             {
-                arguments["frameId"] = frameId;
+                arguments[FrameIdKey] = frameId;
             }
             var context = ReadString(args, "context");
             if (context is not null)
@@ -490,7 +493,7 @@ public sealed class DebugSessionBuiltinTool(
             }
             var command = action switch
             {
-                "continue" => "continue",
+                ContinueAction => ContinueAction,
                 "pause" => "pause",
                 "step_over" => "next",
                 "step_into" => "stepIn",
@@ -498,7 +501,7 @@ public sealed class DebugSessionBuiltinTool(
                 _ => throw new InvalidOperationException("ação inválida"),
             };
             var response = await client.RequestAsync(command, new { threadId = thread }, session.Timeout, token);
-            if (action == "continue")
+            if (action == ContinueAction)
             {
                 session.MarkRunning();
             }
@@ -542,7 +545,7 @@ public sealed class DebugSessionBuiltinTool(
             ["state"] = outcome.State,
             ["sessionReused"] = outcome.SessionReused,
             ["threadId"] = outcome.ThreadId,
-            ["frameId"] = outcome.FrameId,
+            [FrameIdKey] = outcome.FrameId,
             ["data"] = outcome.Data,
             ["warning"] = outcome.Warning,
             ["error"] = SecretScrubber.Scrub(outcome.Error, secrets),
