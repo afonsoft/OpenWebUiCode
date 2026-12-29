@@ -166,11 +166,23 @@ jobs:
         if: steps.sonar-token.outputs.present == 'true'
         run: dotnet tool install --global dotnet-sonarscanner
 
+      - name: 🏷️ Resolve project version
+        id: project-version
+        if: steps.sonar-token.outputs.present == 'true'
+        run: |
+          version="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
+          if [ -z "$version" ]; then
+            echo "::error::Nenhuma tag de versão alcançável; sonar.projectVersion é obrigatório para New Code=previous_version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: 📊 SonarQube Scan
         id: sonar-scan
         if: steps.sonar-token.outputs.present == 'true'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PROJECT_VERSION: ${{ steps.project-version.outputs.version }}
         run: |
           # EF migrations são scaffold do dotnet-ef — deltas de boilerplate
           # entre providers parecem duplicação para o quality gate.
@@ -179,6 +191,7 @@ jobs:
             /o:"afonsoft" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
+            /d:sonar.projectVersion="$PROJECT_VERSION" \
             /d:sonar.cpd.exclusions="**/Migrations/**" \
             /d:sonar.cs.cobertura.reportsPaths="TestResults/**/coverage.cobertura.xml" \
             /d:sonar.exclusions="docs/**,skills/**,.agents/**,.claude/**,.devin/**,.ci/**"
