@@ -67,7 +67,8 @@ public static class ModelPromptProfiles
             .Where(p => p.Provider is null
                 || string.Equals(p.Provider, effectiveProvider, StringComparison.OrdinalIgnoreCase))
             .Where(p => p.ModelPattern is not null
-                && Regex.IsMatch(haystack, p.ModelPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                && Regex.IsMatch(haystack, p.ModelPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                    RegexDefaults.MatchTimeout))
             .OrderByDescending(p => p.Priority)
             .ThenBy(p => p.Id, StringComparer.Ordinal)
             .FirstOrDefault() ?? Fallback;

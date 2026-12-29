@@ -145,7 +145,8 @@ public sealed class ShellExecBuiltinTool(
         }
         var reset = hasReset && resetEl.ValueKind is JsonValueKind.True;
         if (!System.Text.RegularExpressions.Regex.IsMatch(
-                sessionName, "^[A-Za-z0-9._-]{1,64}$"))
+                sessionName, "^[A-Za-z0-9._-]{1,64}$",
+                System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout))
         {
             return new BuiltinToolResult(
                 "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
