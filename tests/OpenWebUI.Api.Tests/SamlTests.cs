@@ -206,6 +206,79 @@ public class SamlTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
 
+    /// <summary>Response assinada, mas fora do schema SAML, é rejeitada antes de autenticar.</summary>
+    [Test]
+    public async Task T10_Acs_ResponseForaDoSchema_Retorna401()
+    {
+        var validResponse = BuildSignedResponse(
+            _idpCert, email: "schema@saml.local", nameId: "schema@saml.local",
+            audience: AcsAudience);
+        var xml = Encoding.UTF8.GetString(Convert.FromBase64String(validResponse));
+        var doc = new XmlDocument { PreserveWhitespace = true };
+        doc.LoadXml(xml);
+        var unexpected = doc.CreateElement("t", "Unexpected", "urn:openwebui:saml-tests");
+        unexpected.InnerText = "schema violation outside the signed assertion";
+        doc.DocumentElement!.AppendChild(unexpected);
+        var samlResponse = Convert.ToBase64String(Encoding.UTF8.GetBytes(doc.OuterXml));
+
+        var response = await PostAcsAsync(samlResponse);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    /// <summary>Assertion válida embrulhada em raiz que não é samlp:Response é rejeitada.</summary>
+    [Test]
+    public async Task T11_Acs_AssertionEmRaizEstranha_Retorna401()
+    {
+        var validResponse = BuildSignedResponse(
+            _idpCert, email: "root@saml.local", nameId: "root@saml.local",
+            audience: AcsAudience);
+        var xml = Encoding.UTF8.GetString(Convert.FromBase64String(validResponse));
+        const string assertionStart = "<saml:Assertion";
+        const string assertionEnd = "</saml:Assertion>";
+        var start = xml.IndexOf(assertionStart, StringComparison.Ordinal);
+        var end = xml.IndexOf(assertionEnd, StringComparison.Ordinal) + assertionEnd.Length;
+        var assertionXml = xml[start..end];
+        var wrappedXml = $"""
+            <t:Wrapper xmlns:t="urn:openwebui:saml-tests"
+                xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+              {assertionXml}
+            </t:Wrapper>
+            """;
+        var samlResponse = Convert.ToBase64String(Encoding.UTF8.GetBytes(wrappedXml));
+
+        var response = await PostAcsAsync(samlResponse);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    /// <summary>Assertion válida escondida em Extensions não é tratada como assertion da response.</summary>
+    [Test]
+    public async Task T12_Acs_AssertionEmExtensions_Retorna401()
+    {
+        var validResponse = BuildSignedResponse(
+            _idpCert, email: "extensions@saml.local", nameId: "extensions@saml.local",
+            audience: AcsAudience);
+        var xml = Encoding.UTF8.GetString(Convert.FromBase64String(validResponse));
+        var doc = new XmlDocument { PreserveWhitespace = true };
+        doc.LoadXml(xml);
+        const string assertionNs = "urn:oasis:names:tc:SAML:2.0:assertion";
+        const string protocolNs = "urn:oasis:names:tc:SAML:2.0:protocol";
+        var assertion = doc.GetElementsByTagName("Assertion", assertionNs)
+            .OfType<XmlElement>().Single();
+        doc.DocumentElement!.RemoveChild(assertion);
+        var extensions = doc.CreateElement("samlp", "Extensions", protocolNs);
+        extensions.AppendChild(assertion);
+        var status = doc.GetElementsByTagName("Status", protocolNs)
+            .OfType<XmlElement>().Single();
+        doc.DocumentElement.InsertBefore(extensions, status);
+        var samlResponse = Convert.ToBase64String(Encoding.UTF8.GetBytes(doc.OuterXml));
+
+        var response = await PostAcsAsync(samlResponse);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
     /// <summary>SAML desabilitado → endpoints retornam 404.</summary>
     [Test]
     public async Task T09_Desabilitado_EndpointsRetornam404()
@@ -297,6 +370,9 @@ public class SamlTests
                 IssueInstant="{now:yyyy-MM-dd'T'HH:mm:ss'Z'}"
                 Destination="http://localhost/saml/acs">
               <saml:Issuer>{issuer}</saml:Issuer>
+              <samlp:Status>
+                <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+              </samlp:Status>
               <saml:Assertion ID="{assertionId}" Version="2.0"
                   IssueInstant="{now:yyyy-MM-dd'T'HH:mm:ss'Z'}">
                 <saml:Issuer>{issuer}</saml:Issuer>
@@ -351,7 +427,10 @@ public class SamlTests
         keyInfo.AddClause(new KeyInfoX509Data(cert));
         signedXml.KeyInfo = keyInfo;
         signedXml.ComputeSignature();
-        assertion.AppendChild(doc.ImportNode(signedXml.GetXml(), true));
+        var signature = doc.ImportNode(signedXml.GetXml(), true);
+        var issuerElement = assertion.GetElementsByTagName(
+            "Issuer", "urn:oasis:names:tc:SAML:2.0:assertion")[0]!;
+        assertion.InsertAfter(signature, issuerElement);
 
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(doc.OuterXml));
     }

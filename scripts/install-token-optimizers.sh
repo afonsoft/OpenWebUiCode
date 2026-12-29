@@ -1,6 +1,8 @@
 #!/bin/sh
 # Instala RTK (edição OSS/Apache) e Caveman com versões pinadas.
 # Usado pelo Dockerfile; também pode rodar manualmente em Linux/macOS.
+# CAVEMAN_SKIP_BINARY_DOWNLOAD=true exige os companions Go já presentes no PATH;
+# o Dockerfile usa esse modo quando fornece binários compilados com toolchain corrigido.
 set -eu
 
 ORIGINAL_PATH=$PATH
@@ -104,12 +106,21 @@ if ! command -v caveman >/dev/null 2>&1; then
     echo "erro: caveman instalado, mas não está no PATH" >&2
     exit 1
 fi
-caveman setup --install --json
+if [ "${CAVEMAN_SKIP_BINARY_DOWNLOAD:-false}" = "true" ]; then
+    for caveman_bin in caveman-proxy caveman-engine caveman-mcp cavemem caveman-browse caveman-shrink; do
+        if ! command -v "$caveman_bin" >/dev/null 2>&1; then
+            echo "erro: ${caveman_bin} não está no PATH e o download do Caveman foi desativado" >&2
+            exit 1
+        fi
+    done
+else
+    caveman setup --install --json
 
-caveman_home=${CAVEMAN_HOME:-"$HOME/.caveman"}
-if [ ! -x "${caveman_home}/bin/caveman-engine" ]; then
-    echo "erro: caveman-engine não foi instalado em ${caveman_home}/bin" >&2
-    exit 1
+    caveman_home=${CAVEMAN_HOME:-"$HOME/.caveman"}
+    if [ ! -x "${caveman_home}/bin/caveman-engine" ]; then
+        echo "erro: caveman-engine não foi instalado em ${caveman_home}/bin" >&2
+        exit 1
+    fi
 fi
 
 rtk --version >/dev/null
