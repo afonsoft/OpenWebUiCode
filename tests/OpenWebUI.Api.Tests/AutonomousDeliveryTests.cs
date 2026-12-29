@@ -58,8 +58,8 @@ public class AutonomousDeliveryTests
         var set = ProtectedBranchGuard.ParseSet("trunk, release ");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(set.Contains("trunk"), Is.True);
-            Assert.That(set.Contains("main"), Is.False); // AC-5
+            Assert.That(set, Does.Contain("trunk"));
+            Assert.That(set, Does.Not.Contain("main")); // AC-5
         }
     }
 
