@@ -337,9 +337,9 @@ public class SamlService(ConfigService config)
         {
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
-            ValidationType = ValidationType.Schema,
-            Schemas = SamlSchemas,
         };
+        settings.ValidationType = ValidationType.Schema;
+        settings.Schemas = SamlSchemas;
         var doc = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
         using var reader = XmlReader.Create(new StringReader(xml), settings);
         doc.Load(reader);
