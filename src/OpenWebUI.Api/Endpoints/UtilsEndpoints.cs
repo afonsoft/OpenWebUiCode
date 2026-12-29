@@ -10,6 +10,8 @@ namespace OpenWebUI.Api.Endpoints;
 /// <summary>Endpoints utilitários — gravatar e formatação de código.</summary>
 public static class UtilsEndpoints
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { WriteIndented = true };
+
     /// <summary>Mapeia as rotas de utils.</summary>
     public static RouteGroupBuilder MapUtilsEndpoints(this IEndpointRouteBuilder app)
     {
@@ -85,7 +87,7 @@ public static class UtilsEndpoints
         {
             using var doc = JsonDocument.Parse(request.Code);
             var formatted = JsonSerializer.Serialize(
-                doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+                doc.RootElement, CachedJsonSerializerOptions);
             return Results.Ok(new { code = formatted });
         }
         catch (JsonException ex)

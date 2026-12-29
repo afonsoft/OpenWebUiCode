@@ -51,6 +51,12 @@ public sealed record BrowserVerificationReport(
 /// </summary>
 public sealed class BrowserVerificationService(BrowserSessionService sessions)
 {
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
     /// <summary>Tamanho máximo de texto persistido por entrada.</summary>
     public const int MaxEntryChars = 1000;
     /// <summary>Cap de vídeo opt-in persistido por verificação (25MB).</summary>
@@ -236,11 +242,7 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
             id, status, SanitizeUrl(url), finalUrl is null ? null : SanitizeUrl(finalUrl),
             steps, assertions, console, network, artifacts, error);
         await File.WriteAllTextAsync(Path.Join(absDir, "report.json"),
-            JsonSerializer.Serialize(report, new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            }), ct);
+            JsonSerializer.Serialize(report, CachedJsonSerializerOptions), ct);
         await File.WriteAllTextAsync(Path.Join(absDir, "report.md"), Markdown(report), ct);
         return report;
     }

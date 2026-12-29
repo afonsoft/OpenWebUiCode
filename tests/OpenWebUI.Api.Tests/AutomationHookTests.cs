@@ -24,7 +24,7 @@ public class AutomationHookTests
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "Deploy", "Batch" };
+    private static readonly string[] Expected = ["Deploy", "Batch"];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
