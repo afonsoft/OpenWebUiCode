@@ -226,6 +226,27 @@ public class SamlTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
 
+    /// <summary>Response sem o Status obrigatório do protocolo SAML é rejeitada pelo schema.</summary>
+    [Test]
+    public async Task T13_Acs_ResponseSemStatus_Retorna401()
+    {
+        var validResponse = BuildSignedResponse(
+            _idpCert, email: "status@saml.local", nameId: "status@saml.local",
+            audience: AcsAudience);
+        var xml = Encoding.UTF8.GetString(Convert.FromBase64String(validResponse));
+        var doc = new XmlDocument { PreserveWhitespace = true };
+        doc.LoadXml(xml);
+        const string protocolNs = "urn:oasis:names:tc:SAML:2.0:protocol";
+        var status = doc.GetElementsByTagName("Status", protocolNs)
+            .OfType<XmlElement>().Single();
+        doc.DocumentElement!.RemoveChild(status);
+        var samlResponse = Convert.ToBase64String(Encoding.UTF8.GetBytes(doc.OuterXml));
+
+        var response = await PostAcsAsync(samlResponse);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
     /// <summary>Assertion válida embrulhada em raiz que não é samlp:Response é rejeitada.</summary>
     [Test]
     public async Task T11_Acs_AssertionEmRaizEstranha_Retorna401()
