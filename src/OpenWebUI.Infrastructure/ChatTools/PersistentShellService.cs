@@ -48,7 +48,7 @@ public sealed class PersistentShellService : IAsyncDisposable
     /// <summary>Inicia o reaper periódico de sessões idle.</summary>
     public PersistentShellService()
     {
-        _cleanupLoop = Task.Run(CleanupLoopAsync);
+        _cleanupLoop = Task.Run(CleanupLoopAsync, _cleanupCts.Token);
     }
 
     /// <summary>
@@ -401,8 +401,8 @@ public sealed class PersistentShellService : IAsyncDisposable
             _deniedDomains = launch.DeniedDomains;
             _warning = launch.Warning;
             ClearOutput();
-            _ = Task.Run(() => ReadLoopAsync(process.StandardOutput));
-            _ = Task.Run(() => ReadLoopAsync(process.StandardError));
+            _ = Task.Run(() => ReadLoopAsync(process.StandardOutput), CancellationToken.None);
+            _ = Task.Run(() => ReadLoopAsync(process.StandardError), CancellationToken.None);
             Touch();
         }
 

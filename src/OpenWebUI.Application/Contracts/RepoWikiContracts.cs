@@ -1,20 +1,18 @@
+using System.Collections.Immutable;
+
 namespace OpenWebUI.Application.Contracts;
 
 /// <summary>Validação/normalização compartilhada da wiki por repositório.</summary>
 public static class RepoWikiValidation
 {
     /// <summary>Kinds aceitos na v1.</summary>
-    public static readonly HashSet<string> Kinds = new(StringComparer.Ordinal)
-    {
+    public static readonly ImmutableHashSet<string> Kinds = ImmutableHashSet.Create(StringComparer.Ordinal,
         "overview", "architecture", "operations", "conventions",
-        "decisions", "pitfalls", "runbook", "reference",
-    };
+        "decisions", "pitfalls", "runbook", "reference");
 
     /// <summary>Fontes aceitas na v1.</summary>
-    public static readonly HashSet<string> Sources = new(StringComparer.Ordinal)
-    {
-        "manual", "agent", "bootstrap", "repo-file", "deepwiki",
-    };
+    public static readonly ImmutableHashSet<string> Sources = ImmutableHashSet.Create(StringComparer.Ordinal,
+        "manual", "agent", "bootstrap", "repo-file", "deepwiki");
 
     /// <summary>Normaliza owner/repo para lowercase; null quando inválido/vazio.</summary>
     public static string? NormalizeRepoSlug(string? raw)
