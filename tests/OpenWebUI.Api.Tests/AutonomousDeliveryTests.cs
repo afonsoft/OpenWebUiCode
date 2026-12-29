@@ -155,8 +155,11 @@ public class AutonomousDeliveryTests
         var refusal = await ShellExecBuiltinTool.GitProtectedBranchCheckAsync(
             "git commit -m x", dir, null, CancellationToken.None);
         Assert.That(refusal, Is.Not.Null);
-        Assert.That(refusal!.ErrorCode, Is.EqualTo("protected_branch_denied"));
-        Assert.That(refusal.Text, Does.Contain("protegida"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal!.ErrorCode, Is.EqualTo("protected_branch_denied"));
+            Assert.That(refusal.Text, Does.Contain("protegida"));
+        }
     }
 
     [Test]

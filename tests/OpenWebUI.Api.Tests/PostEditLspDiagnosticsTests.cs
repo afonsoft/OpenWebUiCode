@@ -46,8 +46,12 @@ public sealed class PostEditLspDiagnosticsTests
             _workdir, file, TimeSpan.FromSeconds(3), CancellationToken.None);
 
         Assert.That(batch, Is.Not.Null);
-        Assert.That(batch!.TimedOut, Is.False);
-        Assert.That(batch.Diagnostics, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(batch!.TimedOut, Is.False);
+            Assert.That(batch.Diagnostics, Has.Count.EqualTo(1));
+        }
+
         Assert.That(batch.Diagnostics[0].Message, Is.EqualTo("post-edit failure"));
     }
 

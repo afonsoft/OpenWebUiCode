@@ -136,8 +136,11 @@ public sealed class ChatHashTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.That(cut.FindAll(".mention-list [role=option]"), Is.Empty);
-            Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo("#back"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.FindAll(".mention-list [role=option]"), Is.Empty);
+                Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo("#back"));
+            }
         }, TimeSpan.FromSeconds(3));
     }
 

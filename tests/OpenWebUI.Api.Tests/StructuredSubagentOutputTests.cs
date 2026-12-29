@@ -132,13 +132,15 @@ public class StructuredSubagentOutputTests
               "required": ["value", "kind"]
             }
             """;
-
-        Assert.That(StructuredOutput.Validate(
-            """{"value":null,"kind":"a"}""", schema).IsValid, Is.True);
-        Assert.That(StructuredOutput.Validate(
-            """{"value":true,"kind":"a"}""", schema).IsValid, Is.False);
-        Assert.That(StructuredOutput.Validate(
-            """{"value":"x","kind":"c"}""", schema).IsValid, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(StructuredOutput.Validate(
+                """{"value":null,"kind":"a"}""", schema).IsValid, Is.True);
+            Assert.That(StructuredOutput.Validate(
+                """{"value":true,"kind":"a"}""", schema).IsValid, Is.False);
+            Assert.That(StructuredOutput.Validate(
+                """{"value":"x","kind":"c"}""", schema).IsValid, Is.False);
+        }
     }
 
     // RF-001/AC-05: keyword fora do subset é rejeitada antes da delegação.
@@ -228,9 +230,12 @@ public class StructuredSubagentOutputTests
         foreach (var schema in invalidSchemas)
         {
             using var doc = JsonDocument.Parse("{\"output_schema\":" + schema + "}");
-            Assert.That(StructuredOutput.TryReadContract(doc.RootElement, out _, out var error),
-                Is.False, schema);
-            Assert.That(error, Is.Not.Null.And.Not.Empty, schema);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(StructuredOutput.TryReadContract(doc.RootElement, out _, out var error),
+                            Is.False, schema);
+                Assert.That(error, Is.Not.Null.And.Not.Empty, schema);
+            }
         }
     }
 

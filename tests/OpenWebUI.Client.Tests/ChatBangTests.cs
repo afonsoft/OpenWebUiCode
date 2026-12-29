@@ -187,8 +187,11 @@ public sealed class ChatBangTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.That(cut.FindAll(".mention-list [role=option]"), Is.Empty);
-            Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo("!wri"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.FindAll(".mention-list [role=option]"), Is.Empty);
+                Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo("!wri"));
+            }
         }, TimeSpan.FromSeconds(3));
     }
 

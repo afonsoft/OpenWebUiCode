@@ -74,8 +74,11 @@ public class WorkspaceTestRunTests
     public void Detect_SemManifesto_Null_OverrideVence()
     {
         var dir = TempDir();
-        Assert.That(TestCommandDetector.Detect(dir, null), Is.Null);
-        Assert.That(TestCommandDetector.Detect(dir, "make test"), Is.EqualTo("make test"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TestCommandDetector.Detect(dir, null), Is.Null);
+            Assert.That(TestCommandDetector.Detect(dir, "make test"), Is.EqualTo("make test"));
+        }
     }
 
     // ---------- RF-003: parser de saída dos runners ----------
@@ -178,8 +181,11 @@ public class WorkspaceTestRunTests
     [Test]
     public void Parse_SaidaIrreconhecivel_NullNuncaInventa()
     {
-        Assert.That(TestRunOutputParser.Parse("make test", "hello world\n"), Is.Null);
-        Assert.That(TestRunOutputParser.Parse("dotnet test", ""), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TestRunOutputParser.Parse("make test", "hello world\n"), Is.Null);
+            Assert.That(TestRunOutputParser.Parse("dotnet test", ""), Is.Null);
+        }
     }
 
     // ---------- RF-003/RF-004: endpoints ----------
@@ -247,8 +253,11 @@ public class WorkspaceTestRunTests
         var gated = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/test-run",
             new TestRunStartRequest(false));
         var gatedBody = await gated.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.That(gatedBody.GetProperty("requiresApproval").GetBoolean(), Is.True);
-        Assert.That(gatedBody.GetProperty("command").GetString(), Is.EqualTo("echo ola-teste"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(gatedBody.GetProperty("requiresApproval").GetBoolean(), Is.True);
+            Assert.That(gatedBody.GetProperty("command").GetString(), Is.EqualTo("echo ola-teste"));
+        }
 
         var start = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/test-run",
             new TestRunStartRequest(true));

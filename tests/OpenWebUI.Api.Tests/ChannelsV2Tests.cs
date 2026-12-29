@@ -64,9 +64,12 @@ public class ChannelsV2Tests
             new CreateDmRequest(_admin.User.Id));
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var dm = (await first.Content.ReadFromJsonAsync<ChannelResponse>())!;
-        Assert.That(dm.Type, Is.EqualTo("dm"));
-        Assert.That(dm.MemberCount, Is.EqualTo(2));
-        Assert.That(dm.Name, Is.EqualTo("Admin"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dm.Type, Is.EqualTo("dm"));
+            Assert.That(dm.MemberCount, Is.EqualTo(2));
+            Assert.That(dm.Name, Is.EqualTo("Admin"));
+        }
 
         // chamar de novo retorna o mesmo DM
         var second = await _client.PostAsJsonAsync("/api/v1/channels/dm",
@@ -130,8 +133,11 @@ public class ChannelsV2Tests
         // feed principal só traz raízes, com reply_count
         var feed = await _client.GetFromJsonAsync<List<ChannelMessageResponse>>(
             $"/api/v1/channels/{channelId}/messages");
-        Assert.That(feed!.Any(m => m.Id == replyMsg.Id), Is.False);
-        Assert.That(feed!.First(m => m.Id == root.Id).ReplyCount, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(feed!.Any(m => m.Id == replyMsg.Id), Is.False);
+            Assert.That(feed!.First(m => m.Id == root.Id).ReplyCount, Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -147,8 +153,12 @@ public class ChannelsV2Tests
             $"/api/v1/channels/{channelId}/messages/{msg.Id}/reactions/%F0%9F%91%8D", null);
         added.EnsureSuccessStatusCode();
         var agg = (await added.Content.ReadFromJsonAsync<List<ChannelReactionResponse>>())!;
-        Assert.That(agg[0].Emoji, Is.EqualTo("👍"));
-        Assert.That(agg[0].Count, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(agg[0].Emoji, Is.EqualTo("👍"));
+            Assert.That(agg[0].Count, Is.EqualTo(1));
+        }
+
         Assert.That(agg[0].UserIds, Contains.Item(_user.User.Id));
 
         // admin também reage → count 2
@@ -224,8 +234,11 @@ public class ChannelsV2Tests
 
         var pinned = await _client.GetFromJsonAsync<List<ChannelMessageResponse>>(
             $"/api/v1/channels/{channelId}/pinned");
-        Assert.That(pinned!.Select(p => p.Id), Is.EqualTo(new[] { msg.Id }));
-        Assert.That(pinned![0].IsPinned, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pinned!.Select(p => p.Id), Is.EqualTo(new[] { msg.Id }));
+            Assert.That(pinned![0].IsPinned, Is.True);
+        }
 
         var unpin = await _client.DeleteAsync(
             $"/api/v1/channels/{channelId}/messages/{msg.Id}/pin");

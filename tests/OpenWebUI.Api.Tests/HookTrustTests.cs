@@ -89,8 +89,11 @@ public class HookTrustTests
             Assert.That(otherScope, Is.False);
         }
 
-        Assert.That(await _trust.RevokeAsync("u1", scope, hash, CancellationToken.None), Is.True);
-        Assert.That(await _trust.IsTrustedAsync("u1", scope, hash, CancellationToken.None), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _trust.RevokeAsync("u1", scope, hash, CancellationToken.None), Is.True);
+            Assert.That(await _trust.IsTrustedAsync("u1", scope, hash, CancellationToken.None), Is.False);
+        }
     }
 
     [Test]
@@ -113,15 +116,18 @@ public class HookTrustTests
     {
         var hash = HookTrustService.HashOf(Hook());
         const string scope = "path:/tmp/workspace";
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _trust.ApproveAsync("u1", scope, ["nao-e-hash"],
+                CancellationToken.None), Is.Empty);
+            Assert.That(await _trust.RevokeAsync("u1", scope, hash,
+                CancellationToken.None), Is.False);
+            Assert.That(await _trust.TrustedHashesAsync("u1", scope,
+                CancellationToken.None), Is.Empty);
+        }
 
-        Assert.That(await _trust.ApproveAsync("u1", scope, ["nao-e-hash"],
-            CancellationToken.None), Is.Empty);
-        Assert.That(await _trust.RevokeAsync("u1", scope, hash,
-            CancellationToken.None), Is.False);
-        Assert.That(await _trust.TrustedHashesAsync("u1", scope,
-            CancellationToken.None), Is.Empty);
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            _trust.ApproveAsync("u1", " ", [hash], CancellationToken.None));
+                    _trust.ApproveAsync("u1", " ", [hash], CancellationToken.None));
     }
 
     [Test]

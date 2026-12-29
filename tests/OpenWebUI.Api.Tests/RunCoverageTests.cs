@@ -390,8 +390,11 @@ public class RunCoverageTests
         var run = await ExecutarDiretoAsync(chat.Id, auth.User.Id,
             "{\"model\":\"llama3\",\"connection\":\"bogus\","
             + "\"messages\":[{\"role\":\"user\",\"content\":\"oi\"}]}");
-        Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
-        Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
+            Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
+        }
     }
 
     [Test]
@@ -624,8 +627,11 @@ public class RunCoverageTests
             "{\"model\":\"llama3\",\"connection\":\"bogus\","
             + "\"params\":{\"agent\":\"agente-que-nao-existe\"},"
             + "\"messages\":[{\"role\":\"user\",\"content\":\"oi\"}]}");
-        Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
-        Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
+            Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
+        }
     }
 
     [Test]
@@ -641,8 +647,11 @@ public class RunCoverageTests
             "{\"model\":\"llama3\",\"connection\":\"bogus\","
             + "\"params\":{\"mode\":\"plan\"},"
             + "\"messages\":[{\"role\":\"user\",\"content\":\"oi\"}]}");
-        Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
-        Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
+            Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
+        }
     }
 
     [Test]
@@ -1106,15 +1115,18 @@ public class RunCoverageTests
             using var scope = _factory.Services.CreateScope();
             var config = scope.ServiceProvider
                 .GetRequiredService<ConfigService>();
-            // fusion.active registra a posição que venceu; fusion.sidekick
-            // herda a cadeia dos filhos (sidekicks → leaders, formato chain:).
-            Assert.That(await config.GetAsync<string?>(
-                $"r:{run.Id}:fusion.active", null, CancellationToken.None),
-                Is.EqualTo("gpt-mock-2"));
-            Assert.That(await config.GetAsync<string?>(
-                $"r:{run.Id}:fusion.sidekick", null, CancellationToken.None),
-                Is.EqualTo(
-                    "chain:gpt-mock,gpt-mock-bad,gpt-mock-2"));
+            using (Assert.EnterMultipleScope())
+            {
+                // fusion.active registra a posição que venceu; fusion.sidekick
+                // herda a cadeia dos filhos (sidekicks → leaders, formato chain:).
+                Assert.That(await config.GetAsync<string?>(
+                    $"r:{run.Id}:fusion.active", null, CancellationToken.None),
+                    Is.EqualTo("gpt-mock-2"));
+                Assert.That(await config.GetAsync<string?>(
+                    $"r:{run.Id}:fusion.sidekick", null, CancellationToken.None),
+                    Is.EqualTo(
+                        "chain:gpt-mock,gpt-mock-bad,gpt-mock-2"));
+            }
         }
         finally
         {
@@ -1169,8 +1181,11 @@ public class RunCoverageTests
             var run = await EnfileirarAsync(chat.Id, "oi",
                 model: "fusion:gpt-mock-bad>gpt-mock-3");
             var final = await AguardarFinalAsync(chat.Id, run.Id);
-            Assert.That(final.Status, Is.EqualTo("failed"));
-            Assert.That(final.Error, Is.Not.Null.And.Not.Empty);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(final.Status, Is.EqualTo("failed"));
+                Assert.That(final.Error, Is.Not.Null.And.Not.Empty);
+            }
 
             using var scope = _factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -1180,8 +1195,11 @@ public class RunCoverageTests
                 .Select(e => e.PayloadJson)
                 .ToListAsync();
             Assert.That(payloads, Has.Count.EqualTo(4));
-            Assert.That(payloads[1], Does.Contain("advance_candidate"));
-            Assert.That(payloads[3], Does.Contain("exhausted"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(payloads[1], Does.Contain("advance_candidate"));
+                Assert.That(payloads[3], Does.Contain("exhausted"));
+            }
         }
         finally
         {
@@ -1202,8 +1220,11 @@ public class RunCoverageTests
         var run = await EnfileirarAsync(chat.Id, "oi",
             model: "fusion:gpt-mock,fora-do-catalogo>gpt-mock-2");
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("failed"));
-        Assert.That(final.Error, Does.Contain("model_not_in_catalog"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error, Does.Contain("model_not_in_catalog"));
+        }
     }
 
     // SPEC-20261224-delegate-model-effort-overrides RF-004: refs compostas
@@ -1271,11 +1292,14 @@ public class RunCoverageTests
             var run = await EnfileirarAsync(chat.Id, "oi",
                 model: "chain:gpt-mock-bad,gpt-mock-2");
             var final = await AguardarFinalAsync(chat.Id, run.Id);
-            Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
-            // Covers RF-004/AC-006: o provider recebe o candidato concreto
-            // de cada tentativa — nunca o ref chain nem o modelo que falhou.
-            Assert.That(_completionModels.ToArray(),
-                Is.EqualTo(new[] { "gpt-mock-bad", "gpt-mock-2" }));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+                // Covers RF-004/AC-006: o provider recebe o candidato concreto
+                // de cada tentativa — nunca o ref chain nem o modelo que falhou.
+                Assert.That(_completionModels.ToArray(),
+                    Is.EqualTo(new[] { "gpt-mock-bad", "gpt-mock-2" }));
+            }
 
             using var stream = await _client.GetAsync(
                 $"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream?lastSeq=0");
@@ -1297,9 +1321,12 @@ public class RunCoverageTests
                 .Select(e => e.PayloadJson)
                 .ToListAsync();
             Assert.That(actions, Has.Count.EqualTo(3));
-            Assert.That(actions[0], Does.Contain("start_candidate"));
-            Assert.That(actions[1], Does.Contain("advance_candidate"));
-            Assert.That(actions[2], Does.Contain("start_candidate"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(actions[0], Does.Contain("start_candidate"));
+                Assert.That(actions[1], Does.Contain("advance_candidate"));
+                Assert.That(actions[2], Does.Contain("start_candidate"));
+            }
         }
         finally
         {
@@ -1416,8 +1443,12 @@ public class RunCoverageTests
                 .Select(e => e.PayloadJson)
                 .ToListAsync();
             Assert.That(payloads, Has.Count.EqualTo(2));
-            Assert.That(payloads[0], Does.Contain("start_candidate"));
-            Assert.That(payloads[1], Does.Contain("permanent_failure"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(payloads[0], Does.Contain("start_candidate"));
+                Assert.That(payloads[1], Does.Contain("permanent_failure"));
+            }
+
             Assert.That(payloads[1], Does.Not.Contain("rate limit simulado"));
             using var routingEvent = JsonDocument.Parse(payloads[1]);
             Assert.That(routingEvent.RootElement.EnumerateObject()
@@ -1471,18 +1502,21 @@ public class RunCoverageTests
             using var scope = _factory.Services.CreateScope();
             var config = scope.ServiceProvider
                 .GetRequiredService<ConfigService>();
-            // Posição que venceu vira o sticky do chat; a que falhou
-            // acumula falha consecutiva no índice 0.
-            Assert.That(await config.GetAsync<string?>(
-                $"r:{run.Id}:adaptive.active", null, CancellationToken.None),
-                Is.EqualTo("gpt-mock-2"));
-            Assert.That(await config.GetAsync(
-                $"c:{chat.Id}:adaptive.sticky", 0, CancellationToken.None),
-                Is.EqualTo(1));
-            Assert.That(await config.GetAsync(
-                $"c:{chat.Id}:adaptive.fails", new int[4],
-                CancellationToken.None),
-                Is.EqualTo([1, 0, 0, 0]));
+            using (Assert.EnterMultipleScope())
+            {
+                // Posição que venceu vira o sticky do chat; a que falhou
+                // acumula falha consecutiva no índice 0.
+                Assert.That(await config.GetAsync<string?>(
+                    $"r:{run.Id}:adaptive.active", null, CancellationToken.None),
+                    Is.EqualTo("gpt-mock-2"));
+                Assert.That(await config.GetAsync(
+                    $"c:{chat.Id}:adaptive.sticky", 0, CancellationToken.None),
+                    Is.EqualTo(1));
+                Assert.That(await config.GetAsync(
+                    $"c:{chat.Id}:adaptive.fails", new int[4],
+                    CancellationToken.None),
+                    Is.EqualTo([1, 0, 0, 0]));
+            }
         }
         finally
         {
@@ -1537,8 +1571,11 @@ public class RunCoverageTests
         var run = await EnfileirarAsync(chat.Id, "oi",
             model: "adaptive:gpt-mock,fora-do-catalogo");
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("failed"));
-        Assert.That(final.Error, Does.Contain("model_not_in_catalog"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error, Does.Contain("model_not_in_catalog"));
+        }
     }
 
     // ---- Executor direto: falhas antes do provider ----
@@ -1584,8 +1621,11 @@ public class RunCoverageTests
         UseToken(auth.Token);
         var chat = await CriarChatAsync();
         var run = await ExecutarDiretoAsync(chat.Id, "qualquer", "nao-e-json{");
-        Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
-        Assert.That(run.Error, Does.Contain("inválido"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
+            Assert.That(run.Error, Does.Contain("inválido"));
+        }
     }
 
     [Test]
@@ -1596,8 +1636,11 @@ public class RunCoverageTests
         var chat = await CriarChatAsync();
         var run = await ExecutarDiretoAsync(chat.Id, "user-que-nao-existe",
             "{\"model\":\"llama3\",\"messages\":[]}");
-        Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
-        Assert.That(run.Error, Does.Contain("não encontrado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
+            Assert.That(run.Error, Does.Contain("não encontrado"));
+        }
     }
 
     // ---- Broadcaster unitário (backlog trim, closed, subscribe vivo) ----

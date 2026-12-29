@@ -78,8 +78,11 @@ public class GenContextEndpointsTests
     {
         var bad = await _client.PostAsJsonAsync("/api/v1/gen-context",
             new { persona = "bogus", style = new { preset = "terminal" } });
-        Assert.That(bad.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(await bad.Content.ReadAsStringAsync(), Does.Contain("detail"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bad.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await bad.Content.ReadAsStringAsync(), Does.Contain("detail"));
+        }
     }
 
     [Test]

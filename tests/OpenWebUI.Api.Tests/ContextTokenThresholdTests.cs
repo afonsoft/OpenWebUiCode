@@ -87,8 +87,11 @@ public class ContextTokenThresholdTests
 
         // 70 msgs × 2000 chars = 140k chars → 35k tokens ≥ 32k.
         var ok = await svc.MaybeCompactAsync("c1", Msgs(70, 2_000), "m", CancellationToken.None);
-        Assert.That(ok, Is.True);
-        Assert.That(fake.Calls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(fake.Calls, Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -104,8 +107,11 @@ public class ContextTokenThresholdTests
 
         var ok = await svc.MaybeCompactAsync(
             "c1", Msgs(200, 2_000), "m", CancellationToken.None);
-        Assert.That(ok, Is.False);
-        Assert.That(fake.Calls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.False);
+            Assert.That(fake.Calls, Is.Zero);
+        }
     }
 
     [Test]
@@ -141,8 +147,11 @@ public class ContextTokenThresholdTests
 
         var ok = await svc.MaybeCompactAsync(
             "c1", Msgs(250, 2_000), "m", CancellationToken.None);
-        Assert.That(ok, Is.False);
-        Assert.That(fake.Calls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.False);
+            Assert.That(fake.Calls, Is.Zero);
+        }
     }
 
     [Test]

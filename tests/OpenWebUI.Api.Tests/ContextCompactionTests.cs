@@ -62,9 +62,12 @@ public class ContextCompactionTests
         };
         var t = new ContextCompactionService.Thresholds(1, 3, 1_000);
         var idx = ContextCompactionService.SplitIndex(history, t);
-        // 3 últimas = tool/tool/assistant... → idx pousa na tool r1, avança p/ assistant "a2".
-        Assert.That(history[idx].Role, Is.Not.EqualTo("tool"));
-        Assert.That(idx, Is.EqualTo(4));
+        using (Assert.EnterMultipleScope())
+        {
+            // 3 últimas = tool/tool/assistant... → idx pousa na tool r1, avança p/ assistant "a2".
+            Assert.That(history[idx].Role, Is.Not.EqualTo("tool"));
+            Assert.That(idx, Is.EqualTo(4));
+        }
     }
 
     [Test]
@@ -87,9 +90,13 @@ public class ContextCompactionTests
         var svc = NewService(db, new FakeSummarizer("x"));
         var result = await svc.ApplyAsync("c1", Msgs(6), CancellationToken.None);
         Assert.That(result, Has.Count.EqualTo(5)); // 1 resumo + 4 do tail
-        Assert.That(result[0].Role, Is.EqualTo("user"));
-        Assert.That(result[0].Content,
-            Does.Contain(ContextCompactionService.SummaryPrefix.Trim()));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result[0].Role, Is.EqualTo("user"));
+            Assert.That(result[0].Content,
+                Does.Contain(ContextCompactionService.SummaryPrefix.Trim()));
+        }
+
         Assert.That(result[0].Content, Does.Contain("RESUMO ANTIGO"));
     }
 
@@ -111,9 +118,12 @@ public class ContextCompactionTests
         await using var db = NewDb();
         var fake = new FakeSummarizer("RESUMO");
         var svc = NewService(db, fake);
-        Assert.That(await svc.MaybeCompactAsync("c1", Msgs(4), "m", CancellationToken.None),
-            Is.False);
-        Assert.That(fake.Calls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.MaybeCompactAsync("c1", Msgs(4), "m", CancellationToken.None),
+                    Is.False);
+            Assert.That(fake.Calls, Is.Zero);
+        }
     }
 
     [Test]
@@ -131,14 +141,20 @@ public class ContextCompactionTests
         var svc = NewService(db, fake, config);
 
         var ok = await svc.MaybeCompactAsync("c1", Msgs(10, 5), "m", CancellationToken.None);
-        Assert.That(ok, Is.True);
-        Assert.That(fake.Calls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(fake.Calls, Is.EqualTo(1));
+        }
 
         // kv gravado com cutoff + summary.
         var kv = await config.GetAsync<System.Text.Json.JsonElement>(
             "chat:c1:compaction", default);
-        Assert.That(kv.GetProperty("summary").GetString(), Is.EqualTo("RESUMO GERADO"));
-        Assert.That(kv.GetProperty("cutoff").GetInt32(), Is.GreaterThan(0));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(kv.GetProperty("summary").GetString(), Is.EqualTo("RESUMO GERADO"));
+            Assert.That(kv.GetProperty("cutoff").GetInt32(), Is.GreaterThan(0));
+        }
 
         // Marcador persistido no chat.
         await using var db2 = NewDb();
@@ -150,8 +166,11 @@ public class ContextCompactionTests
 
         // Aplicação subsequente devolve resumo + tail — nunca o head inteiro.
         var applied = await svc.ApplyAsync("c1", Msgs(10, 5), CancellationToken.None);
-        Assert.That(applied[0].Content, Does.Contain("RESUMO GERADO"));
-        Assert.That(applied, Has.Count.LessThan(10));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(applied[0].Content, Does.Contain("RESUMO GERADO"));
+            Assert.That(applied, Has.Count.LessThan(10));
+        }
     }
 
     [Test]
@@ -289,10 +308,12 @@ public class ContextCompactionTests
         };
 
         var result = await svc.ApplyAsync("c1", history, CancellationToken.None);
-
-        Assert.That(result[2].Content, Does.Contain("elidido")
-            .And.Contain("history://c1/call:c9"));
-        Assert.That(result[3].Content, Is.EqualTo("fim"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result[2].Content, Does.Contain("elidido")
+                .And.Contain("history://c1/call:c9"));
+            Assert.That(result[3].Content, Is.EqualTo("fim"));
+        }
     }
 
     [Test]

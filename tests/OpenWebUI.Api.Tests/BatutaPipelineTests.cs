@@ -32,10 +32,12 @@ public class BatutaPipelineTests
     {
         var pipelineId = "pipe-001";
         var dto = _service.CreatePipeline(_tempDir, pipelineId, "Refactor Core", ["Implement Feature A", "Write Tests"]);
-
-        Assert.That(dto.PipelineId, Is.EqualTo(pipelineId));
-        Assert.That(dto.Tasks, Has.Count.EqualTo(2));
-        Assert.That(File.Exists(Path.Join(_tempDir, ".batuta", pipelineId, "pipeline.md")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dto.PipelineId, Is.EqualTo(pipelineId));
+            Assert.That(dto.Tasks, Has.Count.EqualTo(2));
+            Assert.That(File.Exists(Path.Join(_tempDir, ".batuta", pipelineId, "pipeline.md")), Is.True);
+        }
 
         var retrieved = _service.GetPipeline(_tempDir, pipelineId);
         Assert.That(retrieved, Is.Not.Null);
@@ -50,10 +52,12 @@ public class BatutaPipelineTests
 
         var updated = _service.UpdateTaskStatus(_tempDir, pipelineId, "task-1", "completed", worker: "worker-claude", worktree: "/wt/path");
         var task1 = updated.Tasks.First(t => t.Id == "task-1");
-
-        Assert.That(task1.Status, Is.EqualTo("completed"));
-        Assert.That(task1.AssignedWorker, Is.EqualTo("worker-claude"));
-        Assert.That(task1.WorktreePath, Is.EqualTo("/wt/path"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(task1.Status, Is.EqualTo("completed"));
+            Assert.That(task1.AssignedWorker, Is.EqualTo("worker-claude"));
+            Assert.That(task1.WorktreePath, Is.EqualTo("/wt/path"));
+        }
 
         var content = File.ReadAllText(Path.Join(_tempDir, ".batuta", pipelineId, "pipeline.md"));
         Assert.That(content, Does.Contain("[x] task-1: Task 1"));

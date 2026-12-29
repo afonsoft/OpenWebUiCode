@@ -257,8 +257,12 @@ public class HarnessSeamsTests
             decisao = await guard.OnToolCallAsync(
                 Ctx(args: $"{{\"n\":{i}}}"), CancellationToken.None);
         }
-        Assert.That(decisao!.Action, Is.EqualTo(ToolCallAction.Veto));
-        Assert.That(decisao.Reason, Does.Contain("shell"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decisao!.Action, Is.EqualTo(ToolCallAction.Veto));
+            Assert.That(decisao.Reason, Does.Contain("shell"));
+        }
     }
 
     [Test]

@@ -67,8 +67,11 @@ public class LoopCommandTests
     {
         var parsed = LoopService.ParseIntervalAndPrompt("5m check the deploy");
         Assert.That(parsed, Is.Not.Null);
-        Assert.That(parsed!.Value.Minutes, Is.EqualTo(5));
-        Assert.That(parsed.Value.Prompt, Is.EqualTo("check the deploy"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(parsed!.Value.Minutes, Is.EqualTo(5));
+            Assert.That(parsed.Value.Prompt, Is.EqualTo("check the deploy"));
+        }
     }
 
     [Test]
@@ -76,8 +79,11 @@ public class LoopCommandTests
     {
         var parsed = LoopService.ParseIntervalAndPrompt("check the deploy every 2 hours");
         Assert.That(parsed, Is.Not.Null);
-        Assert.That(parsed!.Value.Minutes, Is.EqualTo(120));
-        Assert.That(parsed.Value.Prompt, Is.EqualTo("check the deploy"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(parsed!.Value.Minutes, Is.EqualTo(120));
+            Assert.That(parsed.Value.Prompt, Is.EqualTo("check the deploy"));
+        }
     }
 
     [Test]
@@ -106,9 +112,12 @@ public class LoopCommandTests
         var service = new LoopService(db);
 
         var outcome = await service.HandleAsync(user, chat, "5m check the deploy", "fake:1", default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Kind, Is.EqualTo("created"));
+            Assert.That(outcome.IntervalMinutes, Is.EqualTo(5));
+        }
 
-        Assert.That(outcome.Kind, Is.EqualTo("created"));
-        Assert.That(outcome.IntervalMinutes, Is.EqualTo(5));
         var loop = await db.Automations.SingleAsync();
         using (Assert.EnterMultipleScope())
         {
@@ -121,8 +130,11 @@ public class LoopCommandTests
         }
         // RF-008: confirmação persistida como mensagem de sistema no chat.
         var sys = await db.ChatMessages.SingleAsync(m => m.ChatId == "c1");
-        Assert.That(sys.Role, Is.EqualTo("system"));
-        Assert.That(sys.Content, Does.Contain("Loop"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sys.Role, Is.EqualTo("system"));
+            Assert.That(sys.Content, Does.Contain("Loop"));
+        }
     }
 
     [Test]
@@ -136,8 +148,11 @@ public class LoopCommandTests
 
         Assert.That(outcome.Kind, Is.EqualTo("maintenance"));
         var loop = await db.Automations.SingleAsync();
-        Assert.That(loop.IntervalMinutes, Is.EqualTo(LoopService.MaintenanceIntervalMinutes));
-        Assert.That(loop.Prompt, Is.EqualTo(LoopService.MaintenancePrompt));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(loop.IntervalMinutes, Is.EqualTo(LoopService.MaintenanceIntervalMinutes));
+            Assert.That(loop.Prompt, Is.EqualTo(LoopService.MaintenancePrompt));
+        }
     }
 
     [Test]
@@ -151,9 +166,11 @@ public class LoopCommandTests
         var service = new LoopService(db);
 
         var outcome = await service.HandleAsync(user, chat, "check the deploy", "fake:1", default);
-
-        Assert.That(outcome.Kind, Is.EqualTo("created-dynamic"));
-        Assert.That(await db.Automations.CountAsync(), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Kind, Is.EqualTo("created-dynamic"));
+            Assert.That(await db.Automations.CountAsync(), Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -165,15 +182,21 @@ public class LoopCommandTests
 
         await service.HandleAsync(user, chat, "5m first loop", "fake:1", default);
         var list = await service.HandleAsync(user, chat, "list", "fake:1", default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list.Kind, Is.EqualTo("listed"));
+            Assert.That(list.Loops, Has.Count.EqualTo(1));
+        }
 
-        Assert.That(list.Kind, Is.EqualTo("listed"));
-        Assert.That(list.Loops, Has.Count.EqualTo(1));
         var shortId = list.Loops![0].ShortId;
         Assert.That(shortId, Has.Length.EqualTo(8));
 
         var cancel = await service.HandleAsync(user, chat, $"cancel {shortId}", "fake:1", default);
-        Assert.That(cancel.Kind, Is.EqualTo("cancelled"));
-        Assert.That(await db.Automations.CountAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(cancel.Kind, Is.EqualTo("cancelled"));
+            Assert.That(await db.Automations.CountAsync(), Is.Zero);
+        }
     }
 
     [Test]
@@ -269,17 +292,22 @@ public class LoopCommandTests
         // Run ainda ativa no chat (iteração anterior ou interação do usuário).
         db.ChatRuns.Add(new ChatRun
         {
-            ChatId = "c1", UserId = "u1", Model = "fake:1",
-            RequestJson = "{}", Status = ChatRunStatus.Running,
+            ChatId = "c1",
+            UserId = "u1",
+            Model = "fake:1",
+            RequestJson = "{}",
+            Status = ChatRunStatus.Running,
         });
         await db.SaveChangesAsync();
         var dispatcher = new FakeDispatcher();
 
         var run = await NewAutomationService(db, dispatcher).RunNowAsync(loop);
-
-        Assert.That(run.Status, Is.EqualTo("ok"));
-        Assert.That(run.Output, Does.Contain("skipped"));
-        Assert.That(dispatcher.Enqueued, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo("ok"));
+            Assert.That(run.Output, Does.Contain("skipped"));
+            Assert.That(dispatcher.Enqueued, Is.Empty);
+        }
     }
 
     [Test]
@@ -290,9 +318,11 @@ public class LoopCommandTests
         var dispatcher = new FakeDispatcher();
 
         var run = await NewAutomationService(db, dispatcher).RunNowAsync(loop);
-
-        Assert.That(run.Status, Is.EqualTo("ok"));
-        Assert.That(dispatcher.Enqueued, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(run.Status, Is.EqualTo("ok"));
+            Assert.That(dispatcher.Enqueued, Has.Count.EqualTo(1));
+        }
         // RF-009: a bolha persistida mostra só o prompt...
         var userMsg = await db.ChatMessages.SingleAsync(
             m => m.ChatId == "c1" && m.Role == "user");

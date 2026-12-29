@@ -66,13 +66,16 @@ public class LoopContextHygieneTests
         };
 
         var compacted = LoopContextCompactor.Compact(history, "check the deploy");
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Interações do usuário intactas + 2 linhas compactadas + última íntegra.
-        Assert.That(compacted.Count(m => m.Role == "system"
-            && m.Content!.StartsWith("[loop compactado]")), Is.EqualTo(2));
-        Assert.That(compacted.Last().Content, Is.EqualTo("deploy finished!"));
-        Assert.That(compacted.Count(m => m.Content == "ainda rodando"), Is.Zero);
-        Assert.That(compacted.First().Content, Is.EqualTo("pergunta inicial do usuário"));
+            // Interações do usuário intactas + 2 linhas compactadas + última íntegra.
+            Assert.That(compacted.Count(m => m.Role == "system"
+                && m.Content!.StartsWith("[loop compactado]")), Is.EqualTo(2));
+            Assert.That(compacted.Last().Content, Is.EqualTo("deploy finished!"));
+            Assert.That(compacted.Count(m => m.Content == "ainda rodando"), Is.Zero);
+            Assert.That(compacted.First().Content, Is.EqualTo("pergunta inicial do usuário"));
+        }
     }
 
     [Test]
@@ -154,8 +157,11 @@ public class LoopContextHygieneTests
         await SeedIterationsAsync(db, loop, 6);
         db.ChatMessages.Add(new ChatMessage
         {
-            ChatId = "c1", Role = "assistant", Content = "nada mudou",
-            Position = 0, Timestamp = 200,
+            ChatId = "c1",
+            Role = "assistant",
+            Content = "nada mudou",
+            Position = 0,
+            Timestamp = 200,
         });
         await db.SaveChangesAsync();
         var config = new ConfigService(db, TestCache.Create());
@@ -169,11 +175,15 @@ public class LoopContextHygieneTests
             db, config, new LoopService(db), loop, default);
 
         var updated = await db.Automations.SingleAsync();
-        Assert.That(updated.Enabled, Is.False);
-        Assert.That(await config.GetAsync<string?>(
-            $"loop:{updated.Id}:paused", null, default), Is.EqualTo("nochange"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(updated.Enabled, Is.False);
+            Assert.That(await config.GetAsync<string?>(
+                $"loop:{updated.Id}:paused", null, default), Is.EqualTo("nochange"));
+        }
+
         var note = await db.ChatMessages.SingleAsync(
-            m => m.ChatId == "c1" && m.Role == "system");
+                    m => m.ChatId == "c1" && m.Role == "system");
         Assert.That(note.Content, Does.Contain("pausado"));
     }
 
@@ -204,8 +214,11 @@ public class LoopContextHygieneTests
         await SeedIterationsAsync(db, loop, 3);
         db.ChatMessages.Add(new ChatMessage
         {
-            ChatId = "c1", Role = "assistant", Content = "novidade!",
-            Position = 0, Timestamp = 200,
+            ChatId = "c1",
+            Role = "assistant",
+            Content = "novidade!",
+            Position = 0,
+            Timestamp = 200,
         });
         await db.SaveChangesAsync();
         var config = new ConfigService(db, TestCache.Create());
@@ -215,9 +228,11 @@ public class LoopContextHygieneTests
 
         await AutomationScheduler.PauseIfNoChangeAsync(
             db, config, new LoopService(db), loop, default);
-
-        Assert.That((await db.Automations.SingleAsync()).Enabled, Is.True);
-        Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await db.Automations.SingleAsync()).Enabled, Is.True);
+            Assert.That(await config.GetAsync($"loop:{loop.Id}:streak", 0, default), Is.Zero);
+        }
     }
 
     [Test]
@@ -281,9 +296,11 @@ public class LoopContextHygieneTests
 
         var outcome = await service.HandleAsync(
             user, chat, $"resume {loop.Id[..8]}", "fake:1", default);
-
-        Assert.That(outcome.Kind, Is.EqualTo("resumed"));
-        Assert.That((await db.Automations.SingleAsync()).Enabled, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Kind, Is.EqualTo("resumed"));
+            Assert.That((await db.Automations.SingleAsync()).Enabled, Is.True);
+        }
     }
 
     // ---- list counters (RF-006) ----
@@ -301,16 +318,22 @@ public class LoopContextHygieneTests
         await config.SetAsync($"loop:{loop.Id}:streak", 2, default);
         db.ChatMessages.Add(new ChatMessage
         {
-            ChatId = "c1", Role = "assistant", Content = new string('a', 400),
-            Position = 1, Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            ChatId = "c1",
+            Role = "assistant",
+            Content = new string('a', 400),
+            Position = 1,
+            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         });
         await db.SaveChangesAsync();
 
         var list = await service.HandleAsync(user, chat, "list", "fake:1", default);
 
         var info = list.Loops!.Single();
-        Assert.That(info.NoChangeStreak, Is.EqualTo(2));
-        Assert.That(info.EstimatedTokens, Is.GreaterThanOrEqualTo(100));
-        Assert.That(list.Detail, Does.Contain("sem novidade"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(info.NoChangeStreak, Is.EqualTo(2));
+            Assert.That(info.EstimatedTokens, Is.GreaterThanOrEqualTo(100));
+            Assert.That(list.Detail, Does.Contain("sem novidade"));
+        }
     }
 }

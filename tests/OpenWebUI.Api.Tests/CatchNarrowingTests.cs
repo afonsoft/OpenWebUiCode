@@ -62,8 +62,11 @@ public class CatchNarrowingTests
             {
                 var engine = (ImageEngineBase)ctor(new StubHttpClientFactory(new ThrowingHandler(ex)));
                 var (ok, detail) = await engine.TestAsync(cfg, CancellationToken.None);
-                Assert.That(ok, Is.False, $"{name}/{ex.GetType().Name}");
-                Assert.That(detail, Is.EqualTo(ex.Message), $"{name}/{ex.GetType().Name}");
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(ok, Is.False, $"{name}/{ex.GetType().Name}");
+                    Assert.That(detail, Is.EqualTo(ex.Message), $"{name}/{ex.GetType().Name}");
+                }
             }
         }
     }
@@ -95,8 +98,11 @@ public class CatchNarrowingTests
                     ComfyUiVideoEngine e => await e.TestAsync(cfg, CancellationToken.None),
                     _ => throw new InvalidOperationException("engine inesperada"),
                 };
-                Assert.That(ok, Is.False);
-                Assert.That(detail, Is.EqualTo(ex.Message));
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(ok, Is.False);
+                    Assert.That(detail, Is.EqualTo(ex.Message));
+                }
             }
         }
     }
@@ -158,8 +164,11 @@ public class CatchNarrowingTests
             File.AppendAllText(Path.Join(dir, "a.txt"), "dois\ntres\n");
 
             var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None);
-            Assert.That(info.IsRepo, Is.True);
-            Assert.That(info.Files.Any(f => f.Path == "a.txt"), Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(info.IsRepo, Is.True);
+                Assert.That(info.Files.Any(f => f.Path == "a.txt"), Is.True);
+            }
         }
         finally
         {

@@ -97,9 +97,11 @@ public class ChatBranchingTests
         var chat = SeedLinearChat("c1", 6);
 
         var path = BranchService.WalkPath(chat);
-
-        Assert.That(path.Select(m => m.Position), Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5 }));
-        Assert.That(BranchService.ResolveLeaf(chat)!.Position, Is.EqualTo(5));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(path.Select(m => m.Position), Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5 }));
+            Assert.That(BranchService.ResolveLeaf(chat)!.Position, Is.EqualTo(5));
+        }
     }
 
     [Test]
@@ -116,14 +118,16 @@ public class ChatBranchingTests
         chat.LeafMessageId = alt2.Id;
 
         var path = BranchService.WalkPath(chat);
-
-        Assert.That(path.Select(m => m.Id),
-            Is.EqualTo(new[]
-            {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(path.Select(m => m.Id),
+                Is.EqualTo(new[]
+                {
                 chat.Messages[0].Id, chat.Messages[1].Id, parent.Id, alt1.Id, alt2.Id,
-            }));
-        Assert.That(path.Any(m => m.Position is 3 or 4 or 5), Is.False,
-            "mensagens do ramo antigo vazaram para o caminho ativo");
+                }));
+            Assert.That(path.Any(m => m.Position is 3 or 4 or 5), Is.False,
+                "mensagens do ramo antigo vazaram para o caminho ativo");
+        }
     }
 
     [Test]
@@ -204,11 +208,18 @@ public class ChatBranchingTests
 
         Assert.That(branches, Has.Count.EqualTo(2));
         var ativo = branches.Single(b => b.IsActive);
-        Assert.That(ativo.LeafId, Is.EqualTo(alt.Id));
-        Assert.That(ativo.MessageCount, Is.EqualTo(4));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ativo.LeafId, Is.EqualTo(alt.Id));
+            Assert.That(ativo.MessageCount, Is.EqualTo(4));
+        }
+
         var antigo = branches.Single(b => !b.IsActive);
-        Assert.That(antigo.MessageCount, Is.EqualTo(6));
-        Assert.That(antigo.Preview, Is.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(antigo.MessageCount, Is.EqualTo(6));
+            Assert.That(antigo.Preview, Is.Not.Empty);
+        }
     }
 
     // ---------------- ActivateLeafAsync + resumo (RF-005) ----------------
@@ -227,11 +238,13 @@ public class ChatBranchingTests
         var tracked = await db.Chats.Include(c => c.Messages)
             .FirstAsync(c => c.Id == "c1");
         var ok = await NewService(db).ActivateLeafAsync(tracked, alt.Id, "fake:1", default);
-
-        Assert.That(ok, Is.True);
-        Assert.That(tracked.LeafMessageId, Is.EqualTo(alt.Id));
-        Assert.That(BranchService.WalkPath(tracked).Select(m => m.Position),
-            Is.EqualTo(new[] { 0, 1, 2, 6 }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(tracked.LeafMessageId, Is.EqualTo(alt.Id));
+            Assert.That(BranchService.WalkPath(tracked).Select(m => m.Position),
+                Is.EqualTo(new[] { 0, 1, 2, 6 }));
+        }
     }
 
     [Test]
@@ -278,9 +291,11 @@ public class ChatBranchingTests
             .FirstAsync(c => c.Id == "c1");
         var ok = await NewService(db, summarizer)
             .ActivateLeafAsync(tracked, alt.Id, "fake:1", default);
-
-        Assert.That(ok, Is.True);
-        Assert.That(tracked.LeafMessageId, Is.EqualTo(alt.Id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(tracked.LeafMessageId, Is.EqualTo(alt.Id));
+        }
     }
 
     [Test]
@@ -316,9 +331,11 @@ public class ChatBranchingTests
             .FirstAsync(c => c.Id == "c1");
         var foreignLeaf = outro.Messages[^1].Id;
         var ok = await NewService(db).ActivateLeafAsync(tracked, foreignLeaf, "fake:1", default);
-
-        Assert.That(ok, Is.False);
-        Assert.That(tracked.LeafMessageId, Is.Not.EqualTo(foreignLeaf));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.False);
+            Assert.That(tracked.LeafMessageId, Is.Not.EqualTo(foreignLeaf));
+        }
     }
 
     // ---------------- Bordas de cobertura ----------------
@@ -334,10 +351,12 @@ public class ChatBranchingTests
         chat.LeafMessageId = solto.Id;
 
         var path = BranchService.WalkPath(chat);
-
-        Assert.That(path.Last().Id, Is.EqualTo(solto.Id));
-        Assert.That(path, Has.Count.EqualTo(5),
-            "pai dangling não interrompe — desce pela cadeia legada");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(path.Last().Id, Is.EqualTo(solto.Id));
+            Assert.That(path, Has.Count.EqualTo(5),
+                "pai dangling não interrompe — desce pela cadeia legada");
+        }
     }
 
     [Test]
@@ -345,12 +364,18 @@ public class ChatBranchingTests
     {
         var chat = new Chat
         {
-            Id = "vazio", UserId = "u1", ModelsJson = "[]", CreatedAt = 1, UpdatedAt = 1,
+            Id = "vazio",
+            UserId = "u1",
+            ModelsJson = "[]",
+            CreatedAt = 1,
+            UpdatedAt = 1,
         };
-
-        Assert.That(BranchService.ListLeaves(chat), Is.Empty);
-        Assert.That(BranchService.WalkPath(chat), Is.Empty);
-        Assert.That(BranchService.ResolveLeaf(chat), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(BranchService.ListLeaves(chat), Is.Empty);
+            Assert.That(BranchService.WalkPath(chat), Is.Empty);
+            Assert.That(BranchService.ResolveLeaf(chat), Is.Null);
+        }
     }
 
     [Test]
@@ -372,8 +397,11 @@ public class ChatBranchingTests
         var branches = await NewService(db).ListBranchesAsync(tracked, default);
 
         var antigo = branches.Single(b => b.LeafId == leafAntigo);
-        Assert.That(antigo.Summary, Is.EqualTo("resumo salvo"));
-        Assert.That(branches.Single(b => b.LeafId == alt.Id).Summary, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(antigo.Summary, Is.EqualTo("resumo salvo"));
+            Assert.That(branches.Single(b => b.LeafId == alt.Id).Summary, Is.Null);
+        }
     }
 
     [Test]
@@ -391,9 +419,11 @@ public class ChatBranchingTests
             .FirstAsync(c => c.Id == "c1");
         var ok = await NewService(db, summarizer)
             .ActivateLeafAsync(tracked, chat.LeafMessageId, "fake:1", default);
-
-        Assert.That(ok, Is.True);
-        Assert.That(summarizer.Calls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(summarizer.Calls, Is.Zero);
+        }
     }
 
     [Test]
@@ -413,9 +443,11 @@ public class ChatBranchingTests
         var oldLeaf = chat.LeafMessageId;
         var service = NewService(db, summarizer);
         await service.ActivateLeafAsync(tracked, alt.Id, "fake:1", default);
-
-        Assert.That(summarizer.Calls, Is.EqualTo(1));
-        Assert.That(await service.GetBranchSummaryAsync("c1", oldLeaf!, default), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summarizer.Calls, Is.EqualTo(1));
+            Assert.That(await service.GetBranchSummaryAsync("c1", oldLeaf!, default), Is.Null);
+        }
     }
 
     [Test]
@@ -464,23 +496,32 @@ public class ChatBranchingTests
         var svc = new HistoryResourceService(db);
         var (text, err) = await svc.ResolveAsync(
             "history://c1", "u1", null, default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(err, Is.Null);
+            Assert.That(text, Does.Contain("conteúdo 6"));
+        }
 
-        Assert.That(err, Is.Null);
-        Assert.That(text, Does.Contain("conteúdo 6"));
         Assert.That(text, Does.Not.Contain("conteúdo 5"),
-            "transcript vazou mensagem do ramo inativo");
+                    "transcript vazou mensagem do ramo inativo");
 
         var (tail, err2) = await svc.ResolveAsync(
             "history://c1/tail:1", "u1", null, default);
-        Assert.That(err2, Is.Null);
-        Assert.That(tail, Does.Contain("conteúdo 6"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(err2, Is.Null);
+            Assert.That(tail, Does.Contain("conteúdo 6"));
+        }
 
         // msg: segue global — recupera mensagem do ramo inativo.
         var idFora = chat.Messages[4].Id;
         var (msg, err3) = await svc.ResolveAsync(
             $"history://c1/msg:{idFora}", "u1", null, default);
-        Assert.That(err3, Is.Null);
-        Assert.That(msg, Does.Contain("conteúdo 4"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(err3, Is.Null);
+            Assert.That(msg, Does.Contain("conteúdo 4"));
+        }
     }
 
     /// <summary>Summarizer fake: captura chamadas e pode falhar/retornar texto.</summary>
@@ -611,11 +652,14 @@ public class ChatBranchingE2ETests
         Assert.That(ativado.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await ativado.Content.ReadAsStringAsync());
         var render = (await ativado.Content.ReadFromJsonAsync<ChatResponse>())!;
-        Assert.That(render.Messages.Select(m => m.Id),
-            Is.EqualTo(chat.Messages.Take(5).Select(m => m.Id)),
-            "caminho ativado deveria ser só até o pivot");
-        Assert.That(render.ActiveLeafId, Is.EqualTo(pivot.Id));
-        Assert.That(render.BranchCount, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(render.Messages.Select(m => m.Id),
+                    Is.EqualTo(chat.Messages.Take(5).Select(m => m.Id)),
+                    "caminho ativado deveria ser só até o pivot");
+            Assert.That(render.ActiveLeafId, Is.EqualTo(pivot.Id));
+            Assert.That(render.BranchCount, Is.EqualTo(1));
+        }
 
         var run = await EnfileirarAsync(chat.Id, "alternativa");
 
@@ -630,15 +674,21 @@ public class ChatBranchingE2ETests
             .Select(m => m.Content).ToList();
         Assert.That(historico, Has.Count.EqualTo(6),
             "caminho (5 msgs) + alternativa");
-        Assert.That(historico.Last(), Is.EqualTo("alternativa"));
-        Assert.That(historico, Has.None.Contains("pergunta 3").Or.Contains("resposta 4"),
-            "mensagens do ramo abandonado vazaram pro modelo");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(historico.Last(), Is.EqualTo("alternativa"));
+            Assert.That(historico, Has.None.Contains("pergunta 3").Or.Contains("resposta 4"),
+                "mensagens do ramo abandonado vazaram pro modelo");
+        }
 
         // O leaf avançou pra nova mensagem e há 2 ramos divergentes.
         var detalhe = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-        Assert.That(detalhe!.BranchCount, Is.EqualTo(2));
-        Assert.That(detalhe.ActiveLeafId, Is.EqualTo(detalhe.Messages[^1].Id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(detalhe!.BranchCount, Is.EqualTo(2));
+            Assert.That(detalhe.ActiveLeafId, Is.EqualTo(detalhe.Messages[^1].Id));
+        }
         // A run pode concluir em paralelo e anexar a resposta do assistente —
         // assert por conteúdo, não por posição (flake sob carga).
         var alternativa = MensagemUsuario(detalhe, "alternativa");
@@ -661,9 +711,12 @@ public class ChatBranchingE2ETests
         Assert.That(detalhe!.Messages.Take(2).Select(m => m.Id),
             Is.EqualTo(chat.Messages.Take(2).Select(m => m.Id)));
         var alternativa = MensagemUsuario(detalhe, "fork direto");
-        Assert.That(detalhe.Messages[2].Id, Is.EqualTo(alternativa.Id));
-        Assert.That(alternativa.ParentId, Is.EqualTo(pivot.Id));
-        Assert.That(detalhe.BranchCount, Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(detalhe.Messages[2].Id, Is.EqualTo(alternativa.Id));
+            Assert.That(alternativa.ParentId, Is.EqualTo(pivot.Id));
+            Assert.That(detalhe.BranchCount, Is.EqualTo(2));
+        }
     }
 
     [Test]
@@ -723,11 +776,13 @@ public class ChatBranchingE2ETests
 
         var detalhe = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-
-        Assert.That(detalhe!.Messages.Select(m => m.Id),
-            Is.EqualTo(chat.Messages.Select(m => m.Id)));
-        Assert.That(detalhe.BranchCount, Is.EqualTo(1));
-        Assert.That(detalhe.ActiveLeafId, Is.EqualTo(chat.Messages[^1].Id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(detalhe!.Messages.Select(m => m.Id),
+                Is.EqualTo(chat.Messages.Select(m => m.Id)));
+            Assert.That(detalhe.BranchCount, Is.EqualTo(1));
+            Assert.That(detalhe.ActiveLeafId, Is.EqualTo(chat.Messages[^1].Id));
+        }
 
         // Enqueue normal encadeia no leaf implícito (ParentId explícito novo).
         var run = await EnfileirarAsync(chat.Id, "mais uma");
@@ -761,10 +816,13 @@ public class ChatBranchingE2ETests
             $"/api/v1/chats/{chat.Id}/messages/{altMsg.Id}");
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = (await del.Content.ReadFromJsonAsync<ChatResponse>())!;
-        Assert.That(body.BranchCount, Is.EqualTo(1));
-        Assert.That(body.Messages.Select(m => m.Id),
-            Is.EqualTo(chat.Messages.Take(2).Select(m => m.Id)),
-            "depois de deletar o leaf alternativo o caminho recua ao pivot");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.BranchCount, Is.EqualTo(1));
+            Assert.That(body.Messages.Select(m => m.Id),
+                Is.EqualTo(chat.Messages.Take(2).Select(m => m.Id)),
+                "depois de deletar o leaf alternativo o caminho recua ao pivot");
+        }
     }
 
     [Test]
@@ -809,18 +867,24 @@ public class ChatBranchingE2ETests
         Assert.That(cloneResp.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await cloneResp.Content.ReadAsStringAsync());
         var clone = (await cloneResp.Content.ReadFromJsonAsync<ChatResponse>())!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(clone.BranchCount, Is.EqualTo(2));
+            Assert.That(clone.Messages.All(m => m.Id != null
+                && !chat.Messages.Any(o => o.Id == m.Id)),
+                Is.True, "ids do clone devem ser novos");
+            // O caminho ativo do clone espelha o do original: msg0 → pivot → alt,
+            // com uma possível resposta do assistente se a run concluir antes do clone.
+            Assert.That(clone.Messages, Has.Count.InRange(3, 4));
+        }
 
-        Assert.That(clone.BranchCount, Is.EqualTo(2));
-        Assert.That(clone.Messages.All(m => m.Id != null
-            && !chat.Messages.Any(o => o.Id == m.Id)),
-            Is.True, "ids do clone devem ser novos");
-        // O caminho ativo do clone espelha o do original: msg0 → pivot → alt,
-        // com uma possível resposta do assistente se a run concluir antes do clone.
-        Assert.That(clone.Messages, Has.Count.InRange(3, 4));
         var altClone = MensagemUsuario(clone, "alternativa");
-        Assert.That(clone.Messages[2].Id, Is.EqualTo(altClone.Id));
-        Assert.That(altClone.ParentId, Is.EqualTo(clone.Messages[1].Id));
-        Assert.That(clone.ActiveLeafId, Is.EqualTo(clone.Messages[^1].Id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(clone.Messages[2].Id, Is.EqualTo(altClone.Id));
+            Assert.That(altClone.ParentId, Is.EqualTo(clone.Messages[1].Id));
+            Assert.That(clone.ActiveLeafId, Is.EqualTo(clone.Messages[^1].Id));
+        }
     }
 
     [Test]
@@ -838,10 +902,12 @@ public class ChatBranchingE2ETests
             $"/api/v1/chats/{chat.Id}/messages/{pivot.Id}");
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = (await del.Content.ReadFromJsonAsync<ChatResponse>())!;
-
-        Assert.That(body.Messages, Has.Count.EqualTo(1));
-        Assert.That(body.BranchCount, Is.EqualTo(1));
-        Assert.That(body.ActiveLeafId, Is.EqualTo(chat.Messages[0].Id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.Messages, Has.Count.EqualTo(1));
+            Assert.That(body.BranchCount, Is.EqualTo(1));
+            Assert.That(body.ActiveLeafId, Is.EqualTo(chat.Messages[0].Id));
+        }
     }
 
     [Test]

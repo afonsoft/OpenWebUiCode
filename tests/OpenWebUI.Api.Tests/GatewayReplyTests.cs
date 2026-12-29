@@ -110,10 +110,13 @@ public class GatewayReplyTests
         await svc.RunCompletedAsync(Run(), CancellationToken.None);
 
         Assert.That(spy.Sent, Has.Count.EqualTo(1));
-        Assert.That(spy.Sent[0].Text, Is.EqualTo("resposta final"));
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.Direction == "out" && d.Status == "ok" && d.RunId == "r1"),
-            Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spy.Sent[0].Text, Is.EqualTo("resposta final"));
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.Direction == "out" && d.Status == "ok" && d.RunId == "r1"),
+                Is.True);
+        }
     }
 
     [Test]
@@ -121,8 +124,11 @@ public class GatewayReplyTests
     {
         var (svc, spy, db) = await BuildAsync(withSession: false);
         await svc.RunCompletedAsync(Run(chatId: "chat1"), default);
-        Assert.That(spy.Sent, Is.Empty);
-        Assert.That(await db.GatewayDeliveries.CountAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spy.Sent, Is.Empty);
+            Assert.That(await db.GatewayDeliveries.CountAsync(), Is.Zero);
+        }
     }
 
     [Test]
@@ -146,9 +152,12 @@ public class GatewayReplyTests
         await db.SaveChangesAsync();
 
         await svc.RunCompletedAsync(Run(), CancellationToken.None);
-        Assert.That(spy.Sent, Is.Empty);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spy.Sent, Is.Empty);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+        }
     }
 
     [Test]
@@ -160,9 +169,12 @@ public class GatewayReplyTests
         await db.SaveChangesAsync();
 
         await svc.RunCompletedAsync(Run(), CancellationToken.None);
-        Assert.That(spy.Sent, Is.Empty);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spy.Sent, Is.Empty);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+        }
     }
 
     [Test]
@@ -265,16 +277,23 @@ public class GatewayReplyTests
         var (svc, spy, db) = await BuildAsync(platform: GatewayPlatforms.Slack);
         db.ChatRuns.Add(new ChatRun
         {
-            Id = "r1", ChatId = "chat1", UserId = "u1", Model = "m1",
-            Status = ChatRunStatus.Completed, MetaJson = null, CreatedAt = 1,
+            Id = "r1",
+            ChatId = "chat1",
+            UserId = "u1",
+            Model = "m1",
+            Status = ChatRunStatus.Completed,
+            MetaJson = null,
+            CreatedAt = 1,
         });
         await db.SaveChangesAsync();
 
         await svc.RunCompletedAsync(Run(), CancellationToken.None);
-
-        Assert.That(spy.Sent, Is.Empty);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spy.Sent, Is.Empty);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.Direction == "out" && d.Status == "skipped"), Is.True);
+        }
     }
 
     /// <summary>Covers RF-007: MetaJson.gateway direciona reply para a thread Slack original.</summary>
@@ -338,9 +357,12 @@ public class GatewayReplyTests
     {
         var (svc, spy, db) = await BuildAsync(withSecret: false);
         await svc.RunCompletedAsync(Run(), CancellationToken.None);
-        Assert.That(spy.Sent, Is.Empty);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.Direction == "out" && d.Status == "failed"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spy.Sent, Is.Empty);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.Direction == "out" && d.Status == "failed"), Is.True);
+        }
     }
 
     [Test]

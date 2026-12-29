@@ -433,13 +433,20 @@ public class ToolSearchTests
                 Is.True, "alias por chatId (contributor do prompt)");
         }
 
-        Assert.That(state.Load("r1", "builtin_file_read"), Is.SameAs(read));
-        Assert.That(state.IsDeferredOnly("r1", "builtin_file_read"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.Load("r1", "builtin_file_read"), Is.SameAs(read));
+            Assert.That(state.IsDeferredOnly("r1", "builtin_file_read"), Is.False);
+        }
+
         Assert.That(state.Load("r1", "builtin_file_read"), Is.Null,
-            "segunda carga é no-op");
+                    "segunda carga é no-op");
 
         state.Clear("r1", "c1");
-        Assert.That(state.IsActive("r1"), Is.False);
-        Assert.That(state.IsActive("c1"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.IsActive("r1"), Is.False);
+            Assert.That(state.IsActive("c1"), Is.False);
+        }
     }
 }

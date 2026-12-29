@@ -101,9 +101,11 @@ public class RepoWikiContextTests
             });
         var binding = new WorkspaceRepoBinding(
             "repo-sem-owner", "main", "dir", IsPublic: true, IsRepoVerified: true);
-
-        Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
-        Assert.That(calls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
+            Assert.That(calls, Is.Zero);
+        }
     }
 
     [Test]
@@ -152,8 +154,11 @@ public class RepoWikiContextTests
             "owner/repo", "main", "dir", IsPublic: true, IsRepoVerified: true);
 
         Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
-        Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
-        Assert.That(calls, Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
+            Assert.That(calls, Is.EqualTo(2));
+        }
     }
 
     [Test]
@@ -176,9 +181,11 @@ public class RepoWikiContextTests
             });
         var binding = new WorkspaceRepoBinding(
             "owner/repo", "main", "dir", IsPublic: true, IsRepoVerified: true);
-
-        Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
-        Assert.That(transportCalls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
+            Assert.That(transportCalls, Is.Zero);
+        }
     }
 
     [Test]
@@ -232,9 +239,11 @@ public class RepoWikiContextTests
             });
         var binding = new WorkspaceRepoBinding(
             "owner/repo", "main", "dir", IsPublic: true, IsRepoVerified: true);
-
-        Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.EqualTo("overview"));
-        Assert.That(transportCalls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.EqualTo("overview"));
+            Assert.That(transportCalls, Is.EqualTo(1));
+        }
 
         await cache.RemoveAsync("deepwiki:architecture:owner/repo", default);
         publico = false;
@@ -361,9 +370,11 @@ public class RepoWikiContextTests
             new WorkspaceRepoBinding(
                 "repo-sem-owner", "main", "dir", IsPublic: true, IsRepoVerified: true),
             Path.GetTempPath(), "anything", "u1", default);
-
-        Assert.That(text, Is.Null);
-        Assert.That(await _db.RepoWikiBootstraps.CountAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text, Is.Null);
+            Assert.That(await _db.RepoWikiBootstraps.CountAsync(), Is.Zero);
+        }
     }
 
     [Test]
@@ -474,10 +485,12 @@ public class RepoWikiContextTests
         try
         {
             var text = await svc.BuildAsync(binding, workdir, "anything", "u1", default);
-
-            Assert.That(text, Is.Null);
-            Assert.That(await _db.RepoWikiBootstraps.CountAsync(
-                b => b.RepoSlug == "owner/repo" && b.Status == "queued"), Is.EqualTo(1));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(text, Is.Null);
+                Assert.That(await _db.RepoWikiBootstraps.CountAsync(
+                    b => b.RepoSlug == "owner/repo" && b.Status == "queued"), Is.EqualTo(1));
+            }
         }
         finally
         {
@@ -492,9 +505,16 @@ public class RepoWikiContextTests
         // queimar LLM em novo bootstrap a cada prompt enquanto o admin não decide.
         _db.RepoWikiSuggestions.Add(new RepoWikiSuggestion
         {
-            RepoSlug = "owner/repo", Slug = "overview", Title = "Overview",
-            Kind = "overview", ProposedSummary = "s", ProposedContent = "c",
-            Rationale = "r", Status = "pending", Source = "bootstrap", CreatedAt = 1,
+            RepoSlug = "owner/repo",
+            Slug = "overview",
+            Title = "Overview",
+            Kind = "overview",
+            ProposedSummary = "s",
+            ProposedContent = "c",
+            Rationale = "r",
+            Status = "pending",
+            Source = "bootstrap",
+            CreatedAt = 1,
         });
         await _db.SaveChangesAsync();
         var deep = new DeepWikiClientService(
@@ -507,9 +527,11 @@ public class RepoWikiContextTests
         var text = await svc.BuildAsync(
             new WorkspaceRepoBinding("owner/repo", "main", "dir", IsPublic: true, IsRepoVerified: true),
             Path.GetTempPath(), "anything", "u1", default);
-
-        Assert.That(text, Is.Null);
-        Assert.That(await _db.RepoWikiBootstraps.CountAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text, Is.Null);
+            Assert.That(await _db.RepoWikiBootstraps.CountAsync(), Is.Zero);
+        }
     }
 
     [Test]

@@ -159,10 +159,13 @@ public sealed class NotificationBellTests
             .Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.That(fx.Handler.Calls.Any(c =>
-                c.Method == "POST" && c.Path == "/api/v1/notifications/read-all"), Is.True);
-            Assert.That(cut.FindAll("[aria-label*='notifications.unread_aria']"), Is.Empty,
-                "badge some após read-all");
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(fx.Handler.Calls.Any(c =>
+                            c.Method == "POST" && c.Path == "/api/v1/notifications/read-all"), Is.True);
+                Assert.That(cut.FindAll("[aria-label*='notifications.unread_aria']"), Is.Empty,
+                    "badge some após read-all");
+            }
         });
     }
 }

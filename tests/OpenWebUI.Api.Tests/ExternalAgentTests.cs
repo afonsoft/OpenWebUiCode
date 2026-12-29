@@ -124,8 +124,11 @@ public class ExternalAgentTests
         }
 
         var (okOff, _) = await service.SetSelectedAsync("u1", "claude", false, CancellationToken.None);
-        Assert.That(okOff, Is.True);
-        Assert.That(Directory.Exists(Path.GetDirectoryName(skillPath)), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(okOff, Is.True);
+            Assert.That(Directory.Exists(Path.GetDirectoryName(skillPath)), Is.False);
+        }
     }
 
     [Test]

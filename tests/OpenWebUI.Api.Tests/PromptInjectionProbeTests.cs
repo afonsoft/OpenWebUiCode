@@ -131,7 +131,10 @@ public class PromptInjectionProbeTests
     [Test]
     public void Scan_TextoVazio_NaoEhSuspeito()
     {
-        Assert.That(PromptInjectionProbe.Scan(null).Suspicious, Is.False);
-        Assert.That(PromptInjectionProbe.Scan("").Suspicious, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PromptInjectionProbe.Scan(null).Suspicious, Is.False);
+            Assert.That(PromptInjectionProbe.Scan("").Suspicious, Is.False);
+        }
     }
 }

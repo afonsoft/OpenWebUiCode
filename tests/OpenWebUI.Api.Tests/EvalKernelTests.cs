@@ -71,9 +71,12 @@ public class EvalKernelTests
         var ctx = Ctx();
         await Run(tool, ctx, "x = 41\nimport math\ny = math.floor(x + 1.9)");
         var result = await Run(tool, ctx, "print(x + y)");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("83"));
+            Assert.That(JsonString(result, "status"), Is.EqualTo("ok"));
+        }
 
-        Assert.That(result.Text, Does.Contain("83"));
-        Assert.That(JsonString(result, "status"), Is.EqualTo("ok"));
         Assert.That(result.Text, Does.Not.Contain("NameError"));
     }
 
@@ -87,9 +90,11 @@ public class EvalKernelTests
         var otherWorkspace = Path.Join(_root, "other");
         Directory.CreateDirectory(otherWorkspace);
         var other = await Run(tool, Ctx("r1", otherWorkspace), "print('valor' in globals())");
-
-        Assert.That(one.Text, Does.Contain("um"));
-        Assert.That(other.Text, Does.Contain("False"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(one.Text, Does.Contain("um"));
+            Assert.That(other.Text, Does.Contain("False"));
+        }
     }
 
     [Test]
@@ -99,12 +104,19 @@ public class EvalKernelTests
         var ctx = Ctx();
         var output = await Run(tool, ctx,
             "import sys\nprint('out')\nprint('err', file=sys.stderr)");
-        Assert.That(JsonString(output, "stdout"), Does.Contain("out"));
-        Assert.That(JsonString(output, "stderr"), Does.Contain("err"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(JsonString(output, "stdout"), Does.Contain("out"));
+            Assert.That(JsonString(output, "stderr"), Does.Contain("err"));
+        }
 
         var error = await Run(tool, ctx, "raise ValueError('falhou')");
-        Assert.That(JsonString(error, "errorType"), Is.EqualTo("ValueError"));
-        Assert.That(JsonString(error, "error"), Does.Contain("falhou"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(JsonString(error, "errorType"), Is.EqualTo("ValueError"));
+            Assert.That(JsonString(error, "error"), Does.Contain("falhou"));
+        }
+
         var after = await Run(tool, ctx, "print('vivo')");
         Assert.That(after.Text, Does.Contain("vivo"));
     }
@@ -150,9 +162,12 @@ public class EvalKernelTests
         Assert.That(JsonBool(before, "exists"), Is.False);
         await Run(tool, ctx, "a=1");
         var after = await tool.ExecuteAsync(Args(new { action = "status" }), ctx, CancellationToken.None);
-        Assert.That(JsonBool(after, "exists"), Is.True);
-        Assert.That(JsonBool(after, "alive"), Is.True);
-        Assert.That(JsonInt(after, "cells"), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(JsonBool(after, "exists"), Is.True);
+            Assert.That(JsonBool(after, "alive"), Is.True);
+            Assert.That(JsonInt(after, "cells"), Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -223,8 +238,11 @@ public class EvalKernelTests
         var tool = Tool(BridgeProvider());
         var result = await Run(tool, Ctx(),
             "data = tool('file_read', {'path':'dados.txt'})\nprint(data['text'])");
-        Assert.That(result.Text, Does.Contain("conteudo"));
-        Assert.That(JsonInt(result, "bridgeCalls"), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("conteudo"));
+            Assert.That(JsonInt(result, "bridgeCalls"), Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -302,8 +320,12 @@ public class EvalKernelTests
     {
         var tool = Tool();
         var result = await Run(tool, Ctx(), "print('x' * 50000)");
-        Assert.That(JsonBool(result, "truncated"), Is.True);
-        Assert.That(result.Text, Does.Contain("truncada"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(JsonBool(result, "truncated"), Is.True);
+            Assert.That(result.Text, Does.Contain("truncada"));
+        }
+
         Assert.That(result.Text.Length, Is.LessThan(30000));
     }
 

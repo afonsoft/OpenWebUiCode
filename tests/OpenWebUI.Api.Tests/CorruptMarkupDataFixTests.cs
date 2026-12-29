@@ -56,8 +56,11 @@ public class CorruptMarkupDataFixTests
         Assert.That(n, Is.GreaterThanOrEqualTo(1));
         var msg = _db.ChatMessages.Single();
         Assert.That(msg.Content, Does.Not.Contain("<|channel|>"));
-        Assert.That(msg.Content, Does.Not.Contain("<think>"));
-        Assert.That(await _db.ConfigEntries.FindAsync(CorruptMarkupDataFix.MarkerKey), Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(msg.Content, Does.Not.Contain("<think>"));
+            Assert.That(await _db.ConfigEntries.FindAsync(CorruptMarkupDataFix.MarkerKey), Is.Not.Null);
+        }
     }
 
     [Test]

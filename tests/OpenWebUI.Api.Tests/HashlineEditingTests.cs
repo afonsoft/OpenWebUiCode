@@ -87,8 +87,11 @@ public sealed class HashlineEditingTests
         {
             new { op = "move", start = 2, end = 3, after = 4 },
         });
-        Assert.That(ReadText("a.txt"), Is.EqualTo("one\nfour\ntwo\nthree\nfive\n"));
-        Assert.That(moved.Text, Does.Contain("match_strategy=hashline"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ReadText("a.txt"), Is.EqualTo("one\nfour\ntwo\nthree\nfive\n"));
+            Assert.That(moved.Text, Does.Contain("match_strategy=hashline"));
+        }
 
         var readMoved = await Read("a.txt", hashline: true);
         await HashlineEdit("a.txt", SnapshotOf(readMoved)!, new object[]

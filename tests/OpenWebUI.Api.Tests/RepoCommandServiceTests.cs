@@ -134,8 +134,11 @@ public class RepoCommandServiceTests
         WriteCmd("zz-fix", "", "Corpo fixo  ");
         var (result, error) = await NewSvc()
             .ExpandAsync("u1", _root, "zz-fix", "x y", CancellationToken.None);
-        Assert.That(error, Is.Null);
-        Assert.That(result!.Prompt, Is.EqualTo("Corpo fixo\n\nx y"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(result!.Prompt, Is.EqualTo("Corpo fixo\n\nx y"));
+        }
     }
 
     [Test]
@@ -225,8 +228,11 @@ public class RepoCommandServiceTests
         var (result, error) = await NewSvc(factory: new StubFactory(
             "{\"data\":[{\"id\":\"gpt-1\"}]}"))
             .ExpandAsync("u1", _root, "zz-modelok", null, CancellationToken.None);
-        Assert.That(error, Is.Null);
-        Assert.That(result!.Model, Is.EqualTo("gpt-1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(result!.Model, Is.EqualTo("gpt-1"));
+        }
     }
 
     [Test]

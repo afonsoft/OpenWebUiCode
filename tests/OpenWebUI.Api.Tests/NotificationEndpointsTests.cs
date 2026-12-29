@@ -129,8 +129,11 @@ public class NotificationEndpointsTests
             new NotificationWebhookRequest(_sinkUrl, ["automation.failed"]));
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var webhook = await created.Content.ReadFromJsonAsync<NotificationWebhookResponse>();
-        Assert.That(webhook!.Url, Is.EqualTo(_sinkUrl));
-        Assert.That(webhook.Events, Is.EqualTo(new[] { "automation.failed" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(webhook!.Url, Is.EqualTo(_sinkUrl));
+            Assert.That(webhook.Events, Is.EqualTo(new[] { "automation.failed" }));
+        }
 
         var fetched = await _client.GetFromJsonAsync<NotificationWebhookResponse>("/api/v1/notifications/webhook");
         Assert.That(fetched!.Id, Is.EqualTo(webhook.Id));
@@ -157,16 +160,22 @@ public class NotificationEndpointsTests
         var response = await _client.PostAsync("/api/v1/notifications/webhook/test", null);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var result = await response.Content.ReadFromJsonAsync<WebhookTestResponse>();
-        Assert.That(result!.Ok, Is.True);
-        Assert.That(result.StatusCode, Is.EqualTo(200));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.Ok, Is.True);
+            Assert.That(result.StatusCode, Is.EqualTo(200));
+        }
 
         await Task.Delay(500);
         lock (_received)
         {
             Assert.That(_received, Has.Count.EqualTo(1));
-            Assert.That(_received[0].Event, Is.EqualTo("test"));
-            Assert.That(_received[0].Signature, Does.StartWith("sha256="));
-            Assert.That(_received[0].Body, Does.Contain("\"test\""));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(_received[0].Event, Is.EqualTo("test"));
+                Assert.That(_received[0].Signature, Does.StartWith("sha256="));
+                Assert.That(_received[0].Body, Does.Contain("\"test\""));
+            }
         }
     }
 

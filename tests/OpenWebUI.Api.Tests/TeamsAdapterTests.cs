@@ -126,17 +126,19 @@ public class TeamsAdapterTests
         var adapter = NewAdapter(rsa);
         var activity = $$"""{"type":"message","serviceUrl":"{{ServiceUrl}}"}""";
         const string wrongService = """{"type":"message","serviceUrl":"https://evil.example/"}""";
-
-        Assert.That(await adapter.VerifySignatureAsync(Channel(), null, null, AppId, activity), Is.False);
-        Assert.That(await adapter.VerifySignatureAsync(Channel(), "Bearer x", null, null, activity), Is.False);
-        Assert.That(await adapter.VerifySignatureAsync(Channel(),
-            "Bearer " + CreateToken(rsa, "wrong-app", ServiceUrl), null, AppId, activity), Is.False);
-        Assert.That(await adapter.VerifySignatureAsync(Channel(),
-            "Bearer " + CreateToken(rsa, AppId, ServiceUrl, issuer: "https://evil.example"), null, AppId, activity), Is.False);
-        Assert.That(await adapter.VerifySignatureAsync(Channel(),
-            "Bearer " + CreateToken(rsa, AppId, ServiceUrl, expires: DateTime.UtcNow.AddMinutes(-10)), null, AppId, activity), Is.False);
-        Assert.That(await adapter.VerifySignatureAsync(Channel(),
-            "Bearer " + CreateToken(rsa, AppId, ServiceUrl), null, AppId, wrongService), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await adapter.VerifySignatureAsync(Channel(), null, null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(), "Bearer x", null, null, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, "wrong-app", ServiceUrl), null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, AppId, ServiceUrl, issuer: "https://evil.example"), null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, AppId, ServiceUrl, expires: DateTime.UtcNow.AddMinutes(-10)), null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(Channel(),
+                "Bearer " + CreateToken(rsa, AppId, ServiceUrl), null, AppId, wrongService), Is.False);
+        }
     }
 
     [Test]
@@ -151,9 +153,12 @@ public class TeamsAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), target, "ola teams", credentials, CancellationToken.None);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.True, result.Error);
+            Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        }
 
-        Assert.That(result.Ok, Is.True, result.Error);
-        Assert.That(handler.Requests, Has.Count.EqualTo(2));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(handler.Requests[0].RequestUri!.Host,
@@ -185,10 +190,12 @@ public class TeamsAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), target, "ola", credentials, CancellationToken.None);
-
-        Assert.That(result.Ok, Is.False);
-        Assert.That(result.Error, Does.Contain("ssrf"));
-        Assert.That(handler.Requests, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Contain("ssrf"));
+            Assert.That(handler.Requests, Is.Empty);
+        }
     }
 
     [Test]
@@ -198,11 +205,13 @@ public class TeamsAdapterTests
         var adapter = NewAdapter(rsa);
         var token = CreateToken(rsa, AppId, ServiceUrl);
         var activity = $$"""{"type":"message","serviceUrl":"{{ServiceUrl}}"}""";
-
-        Assert.That(await adapter.VerifySignatureAsync(
-            Channel(), "Bearer ", null, AppId, activity), Is.False);
-        Assert.That(await adapter.VerifySignatureAsync(
-            Channel(), "Bearer " + token, null, AppId, "not json"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await adapter.VerifySignatureAsync(
+                Channel(), "Bearer ", null, AppId, activity), Is.False);
+            Assert.That(await adapter.VerifySignatureAsync(
+                Channel(), "Bearer " + token, null, AppId, "not json"), Is.False);
+        }
     }
 
     [Test]
@@ -245,10 +254,12 @@ public class TeamsAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), target, "ola", "not-json", CancellationToken.None);
-
-        Assert.That(result.Ok, Is.False);
-        Assert.That(result.Error, Does.Contain("credenciais inválidas"));
-        Assert.That(handler.Requests, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Contain("credenciais inválidas"));
+            Assert.That(handler.Requests, Is.Empty);
+        }
     }
 
     [Test]
@@ -265,10 +276,12 @@ public class TeamsAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), target, "ola", ValidCredentials(), CancellationToken.None);
-
-        Assert.That(result.Ok, Is.False);
-        Assert.That(result.Error, Does.Contain("teams token 500"));
-        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Contain("teams token 500"));
+            Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        }
     }
 
     [Test]
@@ -304,9 +317,11 @@ public class TeamsAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), target, "ola", ValidCredentials(), CancellationToken.None);
-
-        Assert.That(result.Ok, Is.False);
-        Assert.That(result.Error, Does.Contain("resposta inválida"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Contain("resposta inválida"));
+        }
     }
 
     [Test]
@@ -323,10 +338,12 @@ public class TeamsAdapterTests
 
         var result = await adapter.SendReplyAsync(
             Channel(), target, "ola", ValidCredentials(), CancellationToken.None);
-
-        Assert.That(result.Ok, Is.False);
-        Assert.That(result.Error, Does.Contain("teams 502"));
-        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Ok, Is.False);
+            Assert.That(result.Error, Does.Contain("teams 502"));
+            Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        }
     }
 
     private static GatewayReplyTarget GatewayConnectorTarget() =>

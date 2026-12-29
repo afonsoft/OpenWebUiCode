@@ -65,8 +65,11 @@ public class UsersManagementTests
             "/api/v1/users/?query=zelda");
 
         var users = result.GetProperty("users");
-        Assert.That(result.GetProperty("total").GetInt32(), Is.EqualTo(1));
-        Assert.That(users[0].GetProperty("email").GetString(), Is.EqualTo("zelda@umgmt.local"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.GetProperty("total").GetInt32(), Is.EqualTo(1));
+            Assert.That(users[0].GetProperty("email").GetString(), Is.EqualTo("zelda@umgmt.local"));
+        }
     }
 
     [Test]
@@ -98,10 +101,13 @@ public class UsersManagementTests
             "/api/v1/users/?page=1&per_page=2");
         var page2 = await _client.GetFromJsonAsync<JsonElement>(
             "/api/v1/users/?page=2&per_page=2");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(page1.GetProperty("total").GetInt32(), Is.EqualTo(total));
+            Assert.That(page1.GetProperty("page").GetInt32(), Is.EqualTo(1));
+            Assert.That(page2.GetProperty("page").GetInt32(), Is.EqualTo(2));
+        }
 
-        Assert.That(page1.GetProperty("total").GetInt32(), Is.EqualTo(total));
-        Assert.That(page1.GetProperty("page").GetInt32(), Is.EqualTo(1));
-        Assert.That(page2.GetProperty("page").GetInt32(), Is.EqualTo(2));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(page1.GetProperty("users").GetArrayLength(), Is.EqualTo(2));
@@ -231,7 +237,10 @@ public class UsersManagementTests
         var result = await _client.GetFromJsonAsync<JsonElement>(
             $"/api/v1/users/?query=ativocampo");
         var entry = result.GetProperty("users")[0];
-        Assert.That(entry.GetProperty("id").GetString(), Is.EqualTo(self!.Id));
-        Assert.That(entry.GetProperty("lastActiveAt").GetInt64(), Is.GreaterThan(0));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entry.GetProperty("id").GetString(), Is.EqualTo(self!.Id));
+            Assert.That(entry.GetProperty("lastActiveAt").GetInt64(), Is.GreaterThan(0));
+        }
     }
 }

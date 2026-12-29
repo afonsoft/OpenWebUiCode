@@ -68,8 +68,11 @@ public class AutomationHookTests
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await created.Content.ReadAsStringAsync());
         var hook = (await created.Content.ReadFromJsonAsync<AutomationHookResponse>())!;
-        Assert.That(hook.ChatId, Is.EqualTo(chat.Id));
-        Assert.That(hook.Url, Does.Contain(hook.Id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(hook.ChatId, Is.EqualTo(chat.Id));
+            Assert.That(hook.Url, Does.Contain(hook.Id));
+        }
 
         // Lista
         var list = await _client.GetFromJsonAsync<List<AutomationHookResponse>>("/api/v1/hooks");
@@ -207,9 +210,13 @@ public class AutomationHookTests
             await put.Content.ReadAsStringAsync());
 
         var config = await _client.GetFromJsonAsync<N8nConfigResponse>("/api/v1/n8n/config");
-        Assert.That(config!.Configured, Is.True);
-        Assert.That(config.BaseUrl, Is.EqualTo("http://n8n.invalid"));
-        Assert.That(config.HasApiKey, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(config!.Configured, Is.True);
+            Assert.That(config.BaseUrl, Is.EqualTo("http://n8n.invalid"));
+            Assert.That(config.HasApiKey, Is.True);
+        }
+
         var raw = await _client.GetStringAsync("/api/v1/n8n/config");
         Assert.That(raw, Does.Not.Contain("segredo-n8n"));
 
@@ -266,19 +273,28 @@ public class AutomationHookTests
             new ConfigurationBuilder().Build());
 
         var workflows = await service.ListWorkflowsAsync(default);
-        Assert.That(workflows.Select(w => w.Name),
-            Is.EqualTo(new[] { "Deploy", "Batch" }));
-        Assert.That(workflows[0].Active, Is.True);
-        Assert.That(requests[0].ApiKey, Is.EqualTo("k-123"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(workflows.Select(w => w.Name),
+                    Is.EqualTo(new[] { "Deploy", "Batch" }));
+            Assert.That(workflows[0].Active, Is.True);
+            Assert.That(requests[0].ApiKey, Is.EqualTo("k-123"));
+        }
 
         var viaId = await service.TriggerAsync("wf1", null, null, default);
-        Assert.That(viaId.Success, Is.True);
-        Assert.That(requests[^1].Url, Does.Contain("/api/v1/workflows/wf1/execute"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(viaId.Success, Is.True);
+            Assert.That(requests[^1].Url, Does.Contain("/api/v1/workflows/wf1/execute"));
+        }
 
         var viaHook = await service.TriggerAsync(null, "/deploy", null, default);
-        Assert.That(viaHook.Success, Is.True);
-        Assert.That(requests[^1].Url, Does.Contain("/webhook/deploy"));
-        Assert.That(requests[^1].ApiKey, Is.Null); // webhook não envia API key
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(viaHook.Success, Is.True);
+            Assert.That(requests[^1].Url, Does.Contain("/webhook/deploy"));
+            Assert.That(requests[^1].ApiKey, Is.Null); // webhook não envia API key
+        }
     }
 
     [Test]
@@ -289,14 +305,16 @@ public class AutomationHookTests
         var config = new ConfigService(serviceDb, mc1);
         var service = new N8nService(new StubFactory(), config,
             new ConfigurationBuilder().Build());
-
-        Assert.That(await service.IsConfiguredAsync(default), Is.False);
-        Assert.That((await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.ListWorkflowsAsync(default)))!.Message,
-            Does.Contain("não configurado"));
-        Assert.That((await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.TriggerAsync("wf1", null, null, default)))!.Message,
-            Does.Contain("não configurado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await service.IsConfiguredAsync(default), Is.False);
+            Assert.That((await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.ListWorkflowsAsync(default)))!.Message,
+                Does.Contain("não configurado"));
+            Assert.That((await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.TriggerAsync("wf1", null, null, default)))!.Message,
+                Does.Contain("não configurado"));
+        }
     }
 
     // ---------------- Helpers ----------------

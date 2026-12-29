@@ -29,10 +29,13 @@ public class RepoSlashCommandsTests
     {
         var items = RepoSlashCommands.Merge(
             [Prompt("fix")], [Skill("review")], [Cmd("deploy")], "");
-        Assert.That(items.Select(i => i.Source),
-            Is.EqualTo(new[] { "prompt", "skill", "command" }));
-        Assert.That(items.Select(i => i.Command),
-            Is.EqualTo(new[] { "fix", "review", "deploy" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(items.Select(i => i.Source),
+                    Is.EqualTo(new[] { "prompt", "skill", "command" }));
+            Assert.That(items.Select(i => i.Command),
+                Is.EqualTo(new[] { "fix", "review", "deploy" }));
+        }
     }
 
     [Test]
@@ -163,7 +166,10 @@ public class RepoSlashCommandsTests
     [Test]
     public void ArgsAfter_PegaTextoAposNome()
     {
-        Assert.That(RepoSlashCommands.ArgsAfter("/deploy staging"), Is.EqualTo("staging"));
-        Assert.That(RepoSlashCommands.ArgsAfter("/deploy"), Is.EqualTo(""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(RepoSlashCommands.ArgsAfter("/deploy staging"), Is.EqualTo("staging"));
+            Assert.That(RepoSlashCommands.ArgsAfter("/deploy"), Is.EqualTo(""));
+        }
     }
 }

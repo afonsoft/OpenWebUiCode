@@ -78,12 +78,15 @@ public class ScimTests
     public async Task T01_SemTokenDedicado_Retorna401()
     {
         var anon = _factory.CreateClient();
-        Assert.That((await anon.GetAsync("/scim/v2/Users")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Unauthorized));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await anon.GetAsync("/scim/v2/Users")).StatusCode,
+                    Is.EqualTo(HttpStatusCode.Unauthorized));
 
-        // JWT de admin NÃO é aceito — só o token SCIM
-        Assert.That((await _admin.GetAsync("/scim/v2/Users")).StatusCode,
-            Is.EqualTo(HttpStatusCode.Unauthorized));
+            // JWT de admin NÃO é aceito — só o token SCIM
+            Assert.That((await _admin.GetAsync("/scim/v2/Users")).StatusCode,
+                Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
     }
 
     /// <summary>ServiceProviderConfig expõe as capacidades do provedor.</summary>
@@ -91,9 +94,13 @@ public class ScimTests
     public async Task T02_ServiceProviderConfig_RetornaCapacidades()
     {
         var response = await _scim.GetAsync("/scim/v2/ServiceProviderConfig");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Content.Headers.ContentType?.MediaType,
-            Is.EqualTo("application/scim+json"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Content.Headers.ContentType?.MediaType,
+                Is.EqualTo("application/scim+json"));
+        }
+
         var json = await response.Content.ReadAsStringAsync();
         Assert.That(json, Does.Contain("ServiceProviderConfig"));
     }
@@ -198,11 +205,13 @@ public class ScimTests
         var list = await _scim.GetFromJsonAsync<ScimListResponse<ScimUser>>(
             "/scim/v2/Users?filter=userName%20eq%20%22provisionado%40scim.local%22");
         var id = list!.Resources[0].Id;
-
-        Assert.That((await _scim.DeleteAsync($"/scim/v2/Users/{id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NoContent));
-        Assert.That((await _scim.GetAsync($"/scim/v2/Users/{id}")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _scim.DeleteAsync($"/scim/v2/Users/{id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That((await _scim.GetAsync($"/scim/v2/Users/{id}")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     /// <summary>Groups: criar grupo com membro e listar.</summary>

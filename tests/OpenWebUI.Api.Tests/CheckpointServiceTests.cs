@@ -161,16 +161,19 @@ public class CheckpointServiceTests
             File.WriteAllText(Path.Join(dir, "a.txt"), "v2\n");
             File.WriteAllText(Path.Join(dir, "b.txt"), "novo\n");
             var c1 = await svc.SnapshotAsync(dir, "r1", 1, CancellationToken.None);
-            Assert.That(c1, Is.Not.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(c1, Is.Not.Null);
 
-            // Invariante RF-005: log/refs/status/stash do repo do usuário
-            // não veem nada dos checkpoints (eles vivem num git dir
-            // separado) — o status mostra só as edições "da run".
-            Assert.That(GitOut(dir, "log", "--format=%s"), Is.EqualTo(logAntes));
-            Assert.That(GitOut(dir, "for-each-ref"), Does.Not.Contain("openwebui"));
-            Assert.That(GitOut(dir, "status", "--porcelain"),
-                Is.EqualTo(" M a.txt\n?? b.txt\n"));
-            Assert.That(GitOut(dir, "stash", "list"), Is.Empty);
+                // Invariante RF-005: log/refs/status/stash do repo do usuário
+                // não veem nada dos checkpoints (eles vivem num git dir
+                // separado) — o status mostra só as edições "da run".
+                Assert.That(GitOut(dir, "log", "--format=%s"), Is.EqualTo(logAntes));
+                Assert.That(GitOut(dir, "for-each-ref"), Does.Not.Contain("openwebui"));
+                Assert.That(GitOut(dir, "status", "--porcelain"),
+                    Is.EqualTo(" M a.txt\n?? b.txt\n"));
+                Assert.That(GitOut(dir, "stash", "list"), Is.Empty);
+            }
         }
         finally
         {
@@ -224,10 +227,13 @@ public class CheckpointServiceTests
                 "snapshot deveria esperar o lock do workdir");
             gate.Release();
             var info = await pending;
-            Assert.That(info, Is.Not.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(info, Is.Not.Null);
 
-            // Segunda entrada independente no mesmo workdir usa o mesmo gate.
-            Assert.That(svc.LockFor(dir), Is.SameAs(gate));
+                // Segunda entrada independente no mesmo workdir usa o mesmo gate.
+                Assert.That(svc.LockFor(dir), Is.SameAs(gate));
+            }
         }
         finally
         {
@@ -267,15 +273,18 @@ public class CheckpointServiceTests
                 Is.Zero);
 
             await svc.PruneAsync(dir, CancellationToken.None);
+            using (Assert.EnterMultipleScope())
+            {
 
-            // TTL=0 → gc --prune=now: órfão some; commits do checkpoint (c0
-            // pai de c1, c1 na ref) continuam acessíveis.
-            Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", orphan),
-                Is.Not.Zero, "objeto órfão deveria ser podado");
-            Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", c0!.Hash),
-                Is.Zero, "checkpoint pai (alcançável) permanece");
-            Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", c1!.Hash),
-                Is.Zero, "checkpoint tip permanece");
+                // TTL=0 → gc --prune=now: órfão some; commits do checkpoint (c0
+                // pai de c1, c1 na ref) continuam acessíveis.
+                Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", orphan),
+                    Is.Not.Zero, "objeto órfão deveria ser podado");
+                Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", c0!.Hash),
+                    Is.Zero, "checkpoint pai (alcançável) permanece");
+                Assert.That(GitExitCode(dir, "--git-dir", gd, "cat-file", "-t", c1!.Hash),
+                    Is.Zero, "checkpoint tip permanece");
+            }
         }
         finally
         {
@@ -383,8 +392,11 @@ public class CheckpointServiceTests
         var result = await response.Content
             .ReadFromJsonAsync<WorkspaceCheckpointRevertResponse>();
         Assert.That(result, Is.Not.Null);
-        Assert.That(result!.Reverted, Does.Contain("readme.md"));
-        Assert.That(await File.ReadAllTextAsync(Path.Join(workdir, "readme.md")), Is.EqualTo("oi\n"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.Reverted, Does.Contain("readme.md"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(workdir, "readme.md")), Is.EqualTo("oi\n"));
+        }
     }
 
     [Test]

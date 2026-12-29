@@ -88,9 +88,12 @@ public class InstinctTests
         var i = await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "dotnet", "when building", "run dotnet test", "run-1"), default);
 
         Assert.That(i, Is.Not.Null);
-        Assert.That(i!.Status, Is.EqualTo("pending"));
-        Assert.That(i.Confidence, Is.EqualTo(0.5).Within(0.001));
-        Assert.That(i.HitCount, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(i!.Status, Is.EqualTo("pending"));
+            Assert.That(i.Confidence, Is.EqualTo(0.5).Within(0.001));
+            Assert.That(i.HitCount, Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -102,12 +105,15 @@ public class InstinctTests
         var second = await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "dotnet", "  When   building ", "run tests again", "run-2"), default);
 
         var all = await db.Instincts.Where(i => i.UserId == "u1").ToListAsync();
-        Assert.That(all, Has.Count.EqualTo(1),
-            "trigger normalizado igual + mesmo domain/scope = reforço, não duplica");
-        Assert.That(second!.HitCount, Is.EqualTo(2));
-        Assert.That(second.Confidence, Is.EqualTo(0.55).Within(0.001));
-        Assert.That(second.SourceRefs, Does.Contain("run-1")
-            .And.Contain("run-2"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(all, Has.Count.EqualTo(1),
+                    "trigger normalizado igual + mesmo domain/scope = reforço, não duplica");
+            Assert.That(second!.HitCount, Is.EqualTo(2));
+            Assert.That(second.Confidence, Is.EqualTo(0.55).Within(0.001));
+            Assert.That(second.SourceRefs, Does.Contain("run-1")
+                .And.Contain("run-2"));
+        }
     }
 
     [Test]
@@ -127,9 +133,12 @@ public class InstinctTests
     {
         using var db = NewDb();
         var svc = NewService(db);
-        Assert.That(await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "", "t", "b", "r"), default), Is.Null);
-        Assert.That(await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "d", " ", "b", "r"), default), Is.Null);
-        Assert.That(await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "d", "t", "", "r"), default), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "", "t", "b", "r"), default), Is.Null);
+            Assert.That(await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "d", " ", "b", "r"), default), Is.Null);
+            Assert.That(await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate("u1", "user", null, "d", "t", "", "r"), default), Is.Null);
+        }
     }
 
     // ---------- lifecycle ----------
@@ -145,9 +154,12 @@ public class InstinctTests
 
         await NewService(db).ApplyLifecycleAsync("u1", default);
         var items = await db.Instincts.OrderBy(i => i.Trigger).ToListAsync();
-        Assert.That(items[1].Status, Is.EqualTo("active"),
-            "conf ≥ threshold (0.7) promove");
-        Assert.That(items[0].Status, Is.EqualTo("pending"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(items[1].Status, Is.EqualTo("active"),
+                    "conf ≥ threshold (0.7) promove");
+            Assert.That(items[0].Status, Is.EqualTo("pending"));
+        }
     }
 
     [Test]
@@ -162,8 +174,11 @@ public class InstinctTests
 
         await NewService(db).ApplyLifecycleAsync("u1", default);
         var items = await db.Instincts.OrderBy(i => i.Trigger).ToListAsync();
-        Assert.That(items[1].Status, Is.EqualTo("expired"));
-        Assert.That(items[0].Status, Is.EqualTo("active"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(items[1].Status, Is.EqualTo("expired"));
+            Assert.That(items[0].Status, Is.EqualTo("active"));
+        }
     }
 
     // ---------- ações humanas ----------
@@ -178,10 +193,13 @@ public class InstinctTests
 
         var result = await NewService(db).ApplyActionAsync(
             "u1", i.Id, "approve", default);
-        Assert.That(result!.Status, Is.EqualTo("active"));
-        Assert.That(result.Confidence,
-            Is.GreaterThanOrEqualTo(0.71).Within(0.001),
-            "aprovação fixa confiança em threshold+ε");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.Status, Is.EqualTo("active"));
+            Assert.That(result.Confidence,
+                Is.GreaterThanOrEqualTo(0.71).Within(0.001),
+                "aprovação fixa confiança em threshold+ε");
+        }
     }
 
     [Test]
@@ -270,9 +288,12 @@ public class InstinctTests
         db.SaveChanges();
         var bumped = await NewService(db).RecordInjectionHitsAsync(
             "u1", null, default);
-        Assert.That(bumped, Is.EqualTo(1));
-        Assert.That((await db.Instincts.FindAsync(i.Id))!.Confidence,
-            Is.EqualTo(0.85).Within(0.001));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bumped, Is.EqualTo(1));
+            Assert.That((await db.Instincts.FindAsync(i.Id))!.Confidence,
+                Is.EqualTo(0.85).Within(0.001));
+        }
     }
 
     [Test]
@@ -315,10 +336,13 @@ public class InstinctTests
         var draft = await NewService(db).EvolveAsync(
             "u1", "dotnet", null, default);
         Assert.That(draft, Is.Not.Null);
-        Assert.That(draft!.Value.Draft, Does.Contain("name: learned-dotnet"));
-        Assert.That(draft.Value.Draft, Does.Contain("not policy"));
-        Assert.That(draft.Value.Sources, Has.Count.EqualTo(3),
-            "pending não entra no draft");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(draft!.Value.Draft, Does.Contain("name: learned-dotnet"));
+            Assert.That(draft.Value.Draft, Does.Contain("not policy"));
+            Assert.That(draft.Value.Sources, Has.Count.EqualTo(3),
+                "pending não entra no draft");
+        }
     }
 
     [Test]
@@ -353,10 +377,13 @@ public class InstinctTests
     [Test]
     public void ParseCandidates_Lixo_Devolve_Vazio()
     {
-        Assert.That(InstinctExtractor.ParseCandidates("no json at all"), Is.Empty);
-        Assert.That(InstinctExtractor.ParseCandidates(""), Is.Empty);
-        Assert.That(InstinctExtractor.ParseCandidates(
-            """[{"domain":1}]"""), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(InstinctExtractor.ParseCandidates("no json at all"), Is.Empty);
+            Assert.That(InstinctExtractor.ParseCandidates(""), Is.Empty);
+            Assert.That(InstinctExtractor.ParseCandidates(
+                """[{"domain":1}]"""), Is.Empty);
+        }
     }
 
     [Test]

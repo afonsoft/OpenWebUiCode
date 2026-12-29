@@ -80,12 +80,18 @@ public class DebugSessionBuiltinToolTests
         await WaitForStateAsync(tool, "stopped");
 
         var bp = await tool.ExecuteAsync(Args("""{"action":"breakpoints","path":"app.py","lines":[3,7]}"""), Ctx(), default);
-        Assert.That(bp.Refused, Is.False, bp.Text);
-        Assert.That(JsonSerializer.Serialize(bp.Result), Does.Contain("verified").And.Contain("\"line\":3"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bp.Refused, Is.False, bp.Text);
+            Assert.That(JsonSerializer.Serialize(bp.Result), Does.Contain("verified").And.Contain("\"line\":3"));
+        }
 
         var stack = await tool.ExecuteAsync(Args("""{"action":"stack"}"""), Ctx(), default);
-        Assert.That(stack.Refused, Is.False, stack.Text);
-        Assert.That(JsonSerializer.Serialize(stack.Result), Does.Contain("main").And.Contain("app.py"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(stack.Refused, Is.False, stack.Text);
+            Assert.That(JsonSerializer.Serialize(stack.Result), Does.Contain("main").And.Contain("app.py"));
+        }
 
         var vars = await tool.ExecuteAsync(Args("""{"action":"variables","depth":1}"""), Ctx(), default);
         Assert.That(vars.Refused, Is.False, vars.Text);
@@ -97,8 +103,11 @@ public class DebugSessionBuiltinToolTests
         // chars aplicado ao texto do modelo declara truncamento no resultado
         // estruturado — nunca corte silencioso.
         var varsMeta = Meta(vars);
-        Assert.That(varsMeta.GetProperty("truncated").GetBoolean(), Is.True);
-        Assert.That(varsMeta.GetProperty("originalOutputChars").GetInt32(), Is.GreaterThan(4_000));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(varsMeta.GetProperty("truncated").GetBoolean(), Is.True);
+            Assert.That(varsMeta.GetProperty("originalOutputChars").GetInt32(), Is.GreaterThan(4_000));
+        }
 
         var eval = await tool.ExecuteAsync(Args("""{"action":"evaluate","expression":"1+1"}"""), Ctx(), default);
         Assert.That(JsonSerializer.Serialize(eval.Result), Does.Contain("\"result\":\"2\""));
@@ -114,8 +123,11 @@ public class DebugSessionBuiltinToolTests
         var stop = await tool.ExecuteAsync(Args("""{"action":"stop"}"""), Ctx(), default);
         Assert.That(Meta(stop).GetProperty("state").GetString(), Is.EqualTo("terminated"));
         var afterStop = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
-        Assert.That(afterStop.Refused, Is.True);
-        Assert.That(afterStop.Text, Does.Contain("inexistente ou encerrada"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(afterStop.Refused, Is.True);
+            Assert.That(afterStop.Text, Does.Contain("inexistente ou encerrada"));
+        }
     }
 
     [Test]
@@ -169,8 +181,11 @@ public class DebugSessionBuiltinToolTests
         await using var service = new DebugSessionService();
         var tool = new DebugSessionBuiltinTool(service);
         var r = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/bin/sh","adapterArgs":["-c","exit 0"],"launch":{"program":"x"}}"""), Ctx(), default);
-        Assert.That(r.Refused, Is.True);
-        Assert.That(r.Text, Does.Contain("erro"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r.Refused, Is.True);
+            Assert.That(r.Text, Does.Contain("erro"));
+        }
     }
 
     [Test]
@@ -359,9 +374,12 @@ public class DebugSessionBuiltinToolTests
         await using var service = new DebugSessionService(maxSessions: 1);
         var tool = new DebugSessionBuiltinTool(service);
         var script = await WriteFakeAdapterAsync();
-        Assert.That((await StartFakeAsync(tool, script, Ctx("user-a"), ",\"session\":\"alpha\"")).Refused, Is.False);
-        Assert.That((await StartFakeAsync(tool, script, Ctx("user-b"), ",\"session\":\"beta\"")).Refused, Is.False);
-        Assert.That((await StartFakeAsync(tool, script, Ctx("user-b"), ",\"session\":\"gamma\"")).Refused, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await StartFakeAsync(tool, script, Ctx("user-a"), ",\"session\":\"alpha\"")).Refused, Is.False);
+            Assert.That((await StartFakeAsync(tool, script, Ctx("user-b"), ",\"session\":\"beta\"")).Refused, Is.False);
+            Assert.That((await StartFakeAsync(tool, script, Ctx("user-b"), ",\"session\":\"gamma\"")).Refused, Is.False);
+        }
 
         var alpha = await tool.ExecuteAsync(Args("""{"action":"status","session":"alpha"}"""), Ctx("user-a"), default);
         var beta = await tool.ExecuteAsync(Args("""{"action":"status","session":"beta"}"""), Ctx("user-b"), default);

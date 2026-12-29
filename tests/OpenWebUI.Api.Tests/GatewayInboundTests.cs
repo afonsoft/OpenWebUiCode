@@ -275,11 +275,14 @@ public class GatewayInboundTests
     public async Task Channels_Unauthorized_Sem_Token()
     {
         _client.DefaultRequestHeaders.Authorization = null;
-        Assert.That((await _client.GetAsync("/api/v1/gateway/channels"))
-            .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That((await _client.PostAsJsonAsync("/api/v1/gateway/pair",
-            new { code = "123456" })).StatusCode,
-            Is.EqualTo(HttpStatusCode.Unauthorized));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/gateway/channels"))
+                    .StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await _client.PostAsJsonAsync("/api/v1/gateway/pair",
+                new { code = "123456" })).StatusCode,
+                Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
     }
 
     [Test]
@@ -303,12 +306,15 @@ public class GatewayInboundTests
         using var doc = JsonDocument.Parse(
             await ok.Content.ReadAsStringAsync());
         var url = doc.RootElement.GetProperty("webhookUrl").GetString()!;
-        Assert.That(url, Does.StartWith("/api/v1/gateway/telegram/"));
-        Assert.That(doc.RootElement.GetProperty("secretRef").GetString(),
-            Does.StartWith("GATEWAY_BOT_"));
-        // Token do bot nunca volta na resposta nem fica plano no canal.
-        Assert.That(await ok.Content.ReadAsStringAsync(),
-            Does.Not.Contain("123:abc"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(url, Does.StartWith("/api/v1/gateway/telegram/"));
+            Assert.That(doc.RootElement.GetProperty("secretRef").GetString(),
+                Does.StartWith("GATEWAY_BOT_"));
+            // Token do bot nunca volta na resposta nem fica plano no canal.
+            Assert.That(await ok.Content.ReadAsStringAsync(),
+                Does.Not.Contain("123:abc"));
+        }
     }
 
     /// <summary>Covers RF-001: Slack exige signingSecret no vault e resposta expõe só referências.</summary>
@@ -377,16 +383,23 @@ public class GatewayInboundTests
                 defaultModelId = "m1",
             });
         var body = await res.Content.ReadAsStringAsync();
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
-        Assert.That(body, Does.Not.Contain("teams-client-secret-test"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+            Assert.That(body, Does.Not.Contain("teams-client-secret-test"));
+        }
+
         using var doc = JsonDocument.Parse(body);
-        Assert.That(doc.RootElement.GetProperty("platform").GetString(), Is.EqualTo("teams"));
-        Assert.That(doc.RootElement.GetProperty("verificationSecretRef").GetString(),
-            Does.StartWith("GATEWAY_SIGN_"));
-        Assert.That(doc.RootElement.GetProperty("webhookUrl").GetString(),
-            Does.Contain("/api/v1/gateway/teams/"));
-        Assert.That(doc.RootElement.GetProperty("setWebhookHint").GetString(),
-            Does.Contain("Messaging endpoint"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(doc.RootElement.GetProperty("platform").GetString(), Is.EqualTo("teams"));
+            Assert.That(doc.RootElement.GetProperty("verificationSecretRef").GetString(),
+                Does.StartWith("GATEWAY_SIGN_"));
+            Assert.That(doc.RootElement.GetProperty("webhookUrl").GetString(),
+                Does.Contain("/api/v1/gateway/teams/"));
+            Assert.That(doc.RootElement.GetProperty("setWebhookHint").GetString(),
+                Does.Contain("Messaging endpoint"));
+        }
     }
 
     [Test]
@@ -401,11 +414,14 @@ public class GatewayInboundTests
         var bad = await _client.SendAsync(Inbound(channel, Update, "errado"));
         Assert.That(bad.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         await using var db = NewDb();
-        Assert.That(await db.GatewayDeliveries.CountAsync(
-            d => d.ChannelId == channel.Id && d.Status == "rejected"),
-            Is.EqualTo(1));
-        Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.GatewayDeliveries.CountAsync(
+                    d => d.ChannelId == channel.Id && d.Status == "rejected"),
+                    Is.EqualTo(1));
+            Assert.That(await db.GatewayPeers.CountAsync(
+                p => p.ChannelId == channel.Id), Is.Zero);
+        }
     }
 
     [Test]
@@ -436,8 +452,12 @@ public class GatewayInboundTests
         {
             var peer = await db.GatewayPeers.SingleAsync(
                 p => p.ChannelId == channel.Id);
-            Assert.That(peer.PairingCode, Does.Match("^[0-9]{6}$"));
-            Assert.That(peer.PairedUserId, Is.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(peer.PairingCode, Does.Match("^[0-9]{6}$"));
+                Assert.That(peer.PairedUserId, Is.Null);
+            }
+
             code = peer.PairingCode!;
             Assert.That(await db.GatewayDeliveries.AnyAsync(
                 d => d.ChannelId == channel.Id && d.Status == "pairing"),
@@ -449,9 +469,12 @@ public class GatewayInboundTests
         UseToken(_user.Token);
         var pair = await _client.PostAsJsonAsync("/api/v1/gateway/pair",
             new { code });
-        Assert.That(pair.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await pair.Content.ReadAsStringAsync(),
-            Does.Contain("\"paired\":true"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pair.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await pair.Content.ReadAsStringAsync(),
+                Does.Contain("\"paired\":true"));
+        }
 
         var wrong = await _client.PostAsJsonAsync("/api/v1/gateway/pair",
             new { code = "000000" });
@@ -469,9 +492,12 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -486,8 +512,11 @@ public class GatewayInboundTests
         var session = await db2.GatewaySessions.SingleAsync(
             s => s.PeerId == peer.Id);
         var chat = await db2.Chats.SingleAsync(c => c.Id == session.ChatId);
-        Assert.That(chat.Title, Does.StartWith("gateway:telegram:"));
-        Assert.That(chat.UserId, Is.EqualTo(_user.User.Id));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(chat.Title, Does.StartWith("gateway:telegram:"));
+            Assert.That(chat.UserId, Is.EqualTo(_user.User.Id));
+        }
 
         var msg = await db2.ChatMessages.SingleAsync(
             m => m.ChatId == chat.Id);
@@ -507,11 +536,14 @@ public class GatewayInboundTests
         // Escrita na memória do dono e approvals web-only fora do restricted.
         Assert.That(toolIds, Does.Not.Contain("builtin:memory_save"));
         Assert.That(toolIds, Does.Not.Contain("builtin:memory_learn"));
-        Assert.That(toolIds, Does.Not.Contain("builtin:ask_user"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(toolIds, Does.Not.Contain("builtin:ask_user"));
 
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "accepted"
-                && d.RunId == run.Id), Is.True);
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "accepted"
+                    && d.RunId == run.Id), Is.True);
+        }
 
         // Segunda mensagem reusa a MESMA sessão/chat (RF-003).
         var res2 = await _client.SendAsync(Inbound(channel,
@@ -521,10 +553,13 @@ public class GatewayInboundTests
             channel.WebhookSecret));
         Assert.That(res2.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db3 = NewDb();
-        Assert.That(await db3.GatewaySessions.CountAsync(
-            s => s.PeerId == peer.Id), Is.EqualTo(1));
-        Assert.That(await db3.ChatRuns.CountAsync(
-            r => r.ChatId == chat.Id), Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db3.GatewaySessions.CountAsync(
+                    s => s.PeerId == peer.Id), Is.EqualTo(1));
+            Assert.That(await db3.ChatRuns.CountAsync(
+                r => r.ChatId == chat.Id), Is.EqualTo(2));
+        }
     }
 
     /// <summary>Covers RF-002: comando status não vira prompt nem cria run.</summary>
@@ -536,9 +571,12 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -557,11 +595,14 @@ public class GatewayInboundTests
 
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db2 = NewDb();
-        Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("Nenhuma run ativa")), Is.True);
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "command"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("Nenhuma run ativa")), Is.True);
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "command"), Is.True);
+        }
     }
 
     /// <summary>Covers RF-002: status usa a run ativa existente sem criar outra.</summary>
@@ -574,27 +615,38 @@ public class GatewayInboundTests
         {
             var peer = new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             };
             db.GatewayPeers.Add(peer);
             var chat = new Chat
             {
-                UserId = _user.User.Id, Title = "gateway-test",
-                CreatedAt = 1, UpdatedAt = 1,
+                UserId = _user.User.Id,
+                Title = "gateway-test",
+                CreatedAt = 1,
+                UpdatedAt = 1,
             };
             db.Chats.Add(chat);
             await db.SaveChangesAsync();
             chatId = chat.Id;
             db.GatewaySessions.Add(new GatewaySession
             {
-                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+                PeerId = peer.Id,
+                ChatId = chat.Id,
+                CreatedAt = 1,
             });
             db.ChatRuns.Add(new ChatRun
             {
-                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
-                Status = ChatRunStatus.Running, CreatedAt = 1, StartedAt = 1,
+                ChatId = chat.Id,
+                UserId = _user.User.Id,
+                Model = "gpt-test",
+                Status = ChatRunStatus.Running,
+                CreatedAt = 1,
+                StartedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -608,12 +660,15 @@ public class GatewayInboundTests
 
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db2 = NewDb();
-        Assert.That(await db2.ChatRuns.CountAsync(r => r.ChatId == chatId),
-            Is.EqualTo(1));
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("running") && b.Contains("gpt-test")), Is.True);
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("https://webui.test/c/")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.ChatRuns.CountAsync(r => r.ChatId == chatId),
+                    Is.EqualTo(1));
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("running") && b.Contains("gpt-test")), Is.True);
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("https://webui.test/c/")), Is.True);
+        }
     }
 
     /// <summary>Covers RF-001/AC dedup: retry do mesmo comando executa uma única vez.</summary>
@@ -625,9 +680,12 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -638,11 +696,13 @@ public class GatewayInboundTests
         var before = _sentBodies.Count;
         var first = await _client.SendAsync(Inbound(channel, body, channel.WebhookSecret));
         var second = await _client.SendAsync(Inbound(channel, body, channel.WebhookSecret));
-
-        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(_sentBodies.Skip(before).Count(
-            b => b.Contains("Nenhuma run ativa")), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(_sentBodies.Skip(before).Count(
+                b => b.Contains("Nenhuma run ativa")), Is.EqualTo(1));
+        }
     }
 
     /// <summary>Covers RF-003: cancel aplica stop canônico em run queued.</summary>
@@ -655,27 +715,37 @@ public class GatewayInboundTests
         {
             var peer = new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             };
             db.GatewayPeers.Add(peer);
             var chat = new Chat
             {
-                UserId = _user.User.Id, Title = "gateway-test",
-                CreatedAt = 1, UpdatedAt = 1,
+                UserId = _user.User.Id,
+                Title = "gateway-test",
+                CreatedAt = 1,
+                UpdatedAt = 1,
             };
             db.Chats.Add(chat);
             await db.SaveChangesAsync();
             var run = new ChatRun
             {
-                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
-                Status = ChatRunStatus.Queued, CreatedAt = 1,
+                ChatId = chat.Id,
+                UserId = _user.User.Id,
+                Model = "gpt-test",
+                Status = ChatRunStatus.Queued,
+                CreatedAt = 1,
             };
             db.ChatRuns.Add(run);
             db.GatewaySessions.Add(new GatewaySession
             {
-                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+                PeerId = peer.Id,
+                ChatId = chat.Id,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
             runId = run.Id;
@@ -691,9 +761,12 @@ public class GatewayInboundTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db2 = NewDb();
         var runAfter = await db2.ChatRuns.SingleAsync(r => r.Id == runId);
-        Assert.That(runAfter.Status, Is.EqualTo(ChatRunStatus.Stopped));
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("Run interrompida")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(runAfter.Status, Is.EqualTo(ChatRunStatus.Stopped));
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("Run interrompida")), Is.True);
+        }
     }
 
     /// <summary>Covers RF-004: respond resolve somente question_asked pelo gate canônico.</summary>
@@ -707,28 +780,39 @@ public class GatewayInboundTests
         {
             var peer = new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             };
             db.GatewayPeers.Add(peer);
             var chat = new Chat
             {
-                UserId = _user.User.Id, Title = "gateway-test",
-                CreatedAt = 1, UpdatedAt = 1,
+                UserId = _user.User.Id,
+                Title = "gateway-test",
+                CreatedAt = 1,
+                UpdatedAt = 1,
             };
             db.Chats.Add(chat);
             await db.SaveChangesAsync();
             chatId = chat.Id;
             var run = new ChatRun
             {
-                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
-                Status = ChatRunStatus.Running, CreatedAt = 1, StartedAt = 1,
+                ChatId = chat.Id,
+                UserId = _user.User.Id,
+                Model = "gpt-test",
+                Status = ChatRunStatus.Running,
+                CreatedAt = 1,
+                StartedAt = 1,
             };
             db.ChatRuns.Add(run);
             db.GatewaySessions.Add(new GatewaySession
             {
-                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+                PeerId = peer.Id,
+                ChatId = chat.Id,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
             runId = run.Id;
@@ -749,9 +833,13 @@ public class GatewayInboundTests
 
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var completed = await Task.WhenAny(wait, Task.Delay(2000));
-        Assert.That(completed, Is.SameAs(wait));
-        Assert.That(wait.Result.Approved, Is.True);
-        Assert.That(wait.Result.Message, Is.EqualTo("minha resposta"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(completed, Is.SameAs(wait));
+            Assert.That(wait.Result.Approved, Is.True);
+            Assert.That(wait.Result.Message, Is.EqualTo("minha resposta"));
+        }
+
         await using var dbAudit = NewDb();
         var audit = await dbAudit.GatewayDeliveries.SingleAsync(
             d => d.ChannelId == channel.Id && d.MessageId == "47"
@@ -771,28 +859,39 @@ public class GatewayInboundTests
         {
             var peer = new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             };
             db.GatewayPeers.Add(peer);
             var chat = new Chat
             {
-                UserId = _user.User.Id, Title = "gateway-test",
-                CreatedAt = 1, UpdatedAt = 1,
+                UserId = _user.User.Id,
+                Title = "gateway-test",
+                CreatedAt = 1,
+                UpdatedAt = 1,
             };
             db.Chats.Add(chat);
             await db.SaveChangesAsync();
             chatId = chat.Id;
             var run = new ChatRun
             {
-                ChatId = chat.Id, UserId = _user.User.Id, Model = "gpt-test",
-                Status = ChatRunStatus.Running, CreatedAt = 1, StartedAt = 1,
+                ChatId = chat.Id,
+                UserId = _user.User.Id,
+                Model = "gpt-test",
+                Status = ChatRunStatus.Running,
+                CreatedAt = 1,
+                StartedAt = 1,
             };
             db.ChatRuns.Add(run);
             db.GatewaySessions.Add(new GatewaySession
             {
-                PeerId = peer.Id, ChatId = chat.Id, CreatedAt = 1,
+                PeerId = peer.Id,
+                ChatId = chat.Id,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
             runId = run.Id;
@@ -812,12 +911,15 @@ public class GatewayInboundTests
             {"update_id":48,"message":{"message_id":48,"chat":{"id":555},"from":{"id":777},"text":"respond aprova tudo"}}
             """,
             channel.WebhookSecret));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(wait.IsCompleted, Is.False);
+            Assert.That(approvals.IsPending(runId, "call-approval"), Is.True);
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("decida na web UI")), Is.True);
+        }
 
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(wait.IsCompleted, Is.False);
-        Assert.That(approvals.IsPending(runId, "call-approval"), Is.True);
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("decida na web UI")), Is.True);
         approvals.Cancel(runId);
     }
 
@@ -846,11 +948,14 @@ public class GatewayInboundTests
             CancellationToken.None);
 
         var sent = _sentBodies.Skip(before).ToArray();
-        Assert.That(sent.Any(
-            b => b.Contains("Qual branch devo usar?")), Is.True);
-        Assert.That(sent.Any(b => b.Contains("555")), Is.True);
-        Assert.That(sent.Any(
-            b => b.Contains("https://webui.test/c/")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.Any(
+                    b => b.Contains("Qual branch devo usar?")), Is.True);
+            Assert.That(sent.Any(b => b.Contains("555")), Is.True);
+            Assert.That(sent.Any(
+                b => b.Contains("https://webui.test/c/")), Is.True);
+        }
     }
 
     /// <summary>Covers RF-005/RF-007: approval_asked notifica sem argsPreview nem caminhos.</summary>
@@ -879,10 +984,13 @@ public class GatewayInboundTests
             CancellationToken.None);
 
         var sent = _sentBodies.Skip(before).ToArray();
-        Assert.That(sent.Any(
-            b => b.Contains("builtin:shell_exec")), Is.True);
-        Assert.That(sent.Any(b => b.Contains("rm -rf")), Is.False);
-        Assert.That(sent.Any(b => b.Contains("/tmp/secret")), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.Any(
+                    b => b.Contains("builtin:shell_exec")), Is.True);
+            Assert.That(sent.Any(b => b.Contains("rm -rf")), Is.False);
+            Assert.That(sent.Any(b => b.Contains("/tmp/secret")), Is.False);
+        }
     }
 
     /// <summary>Covers RF-005: run sem MetaJson gateway íntegro não recebe notificação externa.</summary>
@@ -971,9 +1079,12 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -983,10 +1094,13 @@ public class GatewayInboundTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         await using var db2 = NewDb();
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "failed"),
-            Is.True);
-        Assert.That(_sentBodies.Any(b => b.Contains("modelo")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                    d => d.ChannelId == channel.Id && d.Status == "failed"),
+                    Is.True);
+            Assert.That(_sentBodies.Any(b => b.Contains("modelo")), Is.True);
+        }
     }
 
     [Test]
@@ -997,9 +1111,13 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "999", Blocked = true,
-                PairedUserId = _user.User.Id, PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "999",
+                Blocked = true,
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -1015,10 +1133,13 @@ public class GatewayInboundTests
             channel.WebhookSecret));
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db2 = NewDb();
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "blocked"),
-            Is.True);
-        Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                    d => d.ChannelId == channel.Id && d.Status == "blocked"),
+                    Is.True);
+            Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
+        }
     }
 
     [Test]
@@ -1076,9 +1197,12 @@ public class GatewayInboundTests
         }
         var deliveries = await _client.GetAsync(
             $"/api/v1/gateway/channels/{channel.Id}/deliveries");
-        Assert.That(deliveries.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await deliveries.Content.ReadAsStringAsync(),
-            Does.Contain("\"status\":\"pairing\""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(deliveries.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await deliveries.Content.ReadAsStringAsync(),
+                Does.Contain("\"status\":\"pairing\""));
+        }
     }
 
     // ---------- channels CRUD coverage ----------
@@ -1191,14 +1315,19 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "1",
-                ExternalUserId = "2", PairingCode = "111111",
-                PairingExpiresAt = now - 10, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "1",
+                ExternalUserId = "2",
+                PairingCode = "111111",
+                PairingExpiresAt = now - 10,
+                CreatedAt = 1,
             });
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "3",
-                ExternalUserId = "4", PairingCode = "222222",
+                ChannelId = channel.Id,
+                ExternalChatId = "3",
+                ExternalUserId = "4",
+                PairingCode = "222222",
                 PairingExpiresAt = now + 600,
                 PairingAttempts = GatewayPairingService.MaxPairAttempts,
                 CreatedAt = 1,
@@ -1209,16 +1338,22 @@ public class GatewayInboundTests
         UseToken(_user.Token);
         var expired = await _client.PostAsJsonAsync("/api/v1/gateway/pair",
             new { code = "111111" });
-        Assert.That(expired.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(await expired.Content.ReadAsStringAsync(),
-            Does.Contain("expirado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(expired.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await expired.Content.ReadAsStringAsync(),
+                Does.Contain("expirado"));
+        }
 
         var exhausted = await _client.PostAsJsonAsync("/api/v1/gateway/pair",
             new { code = "222222" });
-        Assert.That(exhausted.StatusCode,
-            Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(await exhausted.Content.ReadAsStringAsync(),
-            Does.Contain("esgotadas"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(exhausted.StatusCode,
+                    Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await exhausted.Content.ReadAsStringAsync(),
+                Does.Contain("esgotadas"));
+        }
     }
 
     // ---------- higiene de sessão/canal ----------
@@ -1233,9 +1368,12 @@ public class GatewayInboundTests
         {
             var peer = new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             };
             db.GatewayPeers.Add(peer);
             await db.SaveChangesAsync();
@@ -1271,10 +1409,13 @@ public class GatewayInboundTests
             Inbound(channel, secondUpdate, channel.WebhookSecret));
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db2 = NewDb();
-        Assert.That(await db2.ChatRuns.CountAsync(
-            r => r.ChatId == oldChatId), Is.EqualTo(1));
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "pairing"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.ChatRuns.CountAsync(
+                    r => r.ChatId == oldChatId), Is.EqualTo(1));
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "pairing"), Is.True);
+        }
     }
 
     [Test]
@@ -1286,25 +1427,35 @@ public class GatewayInboundTests
         {
             var peer = new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             };
             db.GatewayPeers.Add(peer);
             await db.SaveChangesAsync();
             peerId = peer.Id;
             db.GatewaySessions.Add(new GatewaySession
             {
-                PeerId = peer.Id, ChatId = "chat-orphan", CreatedAt = 1,
+                PeerId = peer.Id,
+                ChatId = "chat-orphan",
+                CreatedAt = 1,
             });
             db.GatewayDeliveries.Add(new GatewayDelivery
             {
-                ChannelId = channel.Id, PeerId = peer.Id,
-                Direction = "in", Status = "accepted", CreatedAt = 1,
+                ChannelId = channel.Id,
+                PeerId = peer.Id,
+                Direction = "in",
+                Status = "accepted",
+                CreatedAt = 1,
             });
             db.GatewayInboundEvents.Add(new GatewayInboundEvent
             {
-                ChannelId = channel.Id, EventId = "EvDelete", CreatedAt = 1,
+                ChannelId = channel.Id,
+                EventId = "EvDelete",
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -1315,16 +1466,19 @@ public class GatewayInboundTests
         Assert.That(del.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         await using var db2 = NewDb();
-        Assert.That(await db2.GatewayChannels.CountAsync(
-            c => c.Id == channel.Id), Is.Zero);
-        Assert.That(await db2.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db2.GatewaySessions.CountAsync(
-            x => x.PeerId == peerId), Is.Zero);
-        Assert.That(await db2.GatewayDeliveries.CountAsync(
-            d => d.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db2.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.GatewayChannels.CountAsync(
+                    c => c.Id == channel.Id), Is.Zero);
+            Assert.That(await db2.GatewayPeers.CountAsync(
+                p => p.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db2.GatewaySessions.CountAsync(
+                x => x.PeerId == peerId), Is.Zero);
+            Assert.That(await db2.GatewayDeliveries.CountAsync(
+                d => d.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db2.GatewayInboundEvents.CountAsync(
+                e => e.ChannelId == channel.Id), Is.Zero);
+        }
     }
 
     [Test]
@@ -1383,17 +1537,23 @@ public class GatewayInboundTests
         var patch = await _client.PatchAsJsonAsync(
             $"/api/v1/gateway/channels/{channel.Id}",
             new { signingSecret = "new-signing-secret" });
-        Assert.That(patch.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await patch.Content.ReadAsStringAsync(),
-            Does.Not.Contain("new-signing-secret"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(patch.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await patch.Content.ReadAsStringAsync(),
+                Does.Not.Contain("new-signing-secret"));
+        }
 
         const string challenge = """{"type":"url_verification","challenge":"rotated"}""";
         var oldRes = await _client.SendAsync(SlackInbound(channel, challenge));
         Assert.That(oldRes.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         var newRes = await _client.SendAsync(SlackInbound(
             channel, challenge, signingSecret: "new-signing-secret"));
-        Assert.That(newRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await newRes.Content.ReadAsStringAsync(), Is.EqualTo("rotated"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(newRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await newRes.Content.ReadAsStringAsync(), Is.EqualTo("rotated"));
+        }
     }
 
 
@@ -1407,17 +1567,23 @@ public class GatewayInboundTests
 
         var res = await _client.SendAsync(SlackInbound(
             channel, body, signingSecret: "segredo-errado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(await res.Content.ReadAsStringAsync(),
+                Does.Not.Contain("nao-ecoa"));
+        }
 
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(await res.Content.ReadAsStringAsync(),
-            Does.Not.Contain("nao-ecoa"));
         await using var db = NewDb();
-        Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.GatewayPeers.CountAsync(
+                    p => p.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db.GatewayInboundEvents.CountAsync(
+                e => e.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
+        }
     }
 
     /// <summary>Covers RF-004/010: subtype Slack é filtered com 200 e sem peer/run.</summary>
@@ -1427,21 +1593,28 @@ public class GatewayInboundTests
         var channel = await CreateSlackChannelAsync();
         var body = SlackEventBody("EvFiltered", new
         {
-            type = "message", subtype = "message_changed",
-            channel_type = "im", user = "U1", text = "editado",
-            ts = "1700000006.000100", channel = "D1",
+            type = "message",
+            subtype = "message_changed",
+            channel_type = "im",
+            user = "U1",
+            text = "editado",
+            ts = "1700000006.000100",
+            channel = "D1",
         });
 
         var res = await _client.SendAsync(SlackInbound(channel, body));
 
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db = NewDb();
-        Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "filtered"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.GatewayPeers.CountAsync(
+                    p => p.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db.GatewayInboundEvents.CountAsync(
+                e => e.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "filtered"), Is.True);
+        }
     }
 
     /// <summary>Covers RF-003: challenge assinado responde plaintext sem efeitos.</summary>
@@ -1452,16 +1625,22 @@ public class GatewayInboundTests
         const string body = """{"type":"url_verification","challenge":"abc123","token":"legacy"}""";
 
         var res = await _client.SendAsync(SlackInbound(channel, body));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(res.Content.Headers.ContentType?.MediaType,
+                Is.EqualTo("text/plain"));
+            Assert.That(await res.Content.ReadAsStringAsync(), Is.EqualTo("abc123"));
+        }
 
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(res.Content.Headers.ContentType?.MediaType,
-            Is.EqualTo("text/plain"));
-        Assert.That(await res.Content.ReadAsStringAsync(), Is.EqualTo("abc123"));
         await using var db = NewDb();
-        Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "challenge"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.GatewayPeers.CountAsync(
+                    p => p.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "challenge"), Is.True);
+        }
     }
 
     /// <summary>Covers RF-005: retry Slack com mesmo event_id não duplica side effects.</summary>
@@ -1473,9 +1652,12 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "D1",
-                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "D1",
+                ExternalUserId = "T1:U1",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -1494,15 +1676,18 @@ public class GatewayInboundTests
             p => p.ChannelId == channel.Id);
         var session = await db2.GatewaySessions.SingleAsync(
             s => s.PeerId == peer.Id);
-        // A run pode terminar em paralelo e acrescentar a resposta assistant;
-        // a deduplicação inbound diz respeito à mensagem de usuário externa.
-        Assert.That(await db2.ChatMessages.CountAsync(
-            m => m.ChatId == session.ChatId && m.Role == "user"
-                && m.Content.Contains("oi direto")), Is.EqualTo(1));
-        Assert.That(await db2.ChatRuns.CountAsync(
-            r => r.ChatId == session.ChatId), Is.EqualTo(1));
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "duplicate"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            // A run pode terminar em paralelo e acrescentar a resposta assistant;
+            // a deduplicação inbound diz respeito à mensagem de usuário externa.
+            Assert.That(await db2.ChatMessages.CountAsync(
+                m => m.ChatId == session.ChatId && m.Role == "user"
+                    && m.Content.Contains("oi direto")), Is.EqualTo(1));
+            Assert.That(await db2.ChatRuns.CountAsync(
+                r => r.ChatId == session.ChatId), Is.EqualTo(1));
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "duplicate"), Is.True);
+        }
     }
 
     /// <summary>Covers RF-006: código nunca vai para canal público e autorização propaga por identidade Slack.</summary>
@@ -1520,11 +1705,14 @@ public class GatewayInboundTests
         {
             var publicPeer = await db.GatewayPeers.SingleAsync(
                 p => p.ChannelId == channel.Id && p.ExternalChatId == "C1");
-            Assert.That(publicPeer.PairingCode, Does.Match("^[0-9]{6}$"));
-            Assert.That(_sentBodies.Count(b => b.Contains(
-                publicPeer.PairingCode!)), Is.Zero);
-            Assert.That(_sentBodies.Any(b => b.Contains("\"channel\":\"C1\"")
-                && b.Contains("mensagem direta")), Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(publicPeer.PairingCode, Does.Match("^[0-9]{6}$"));
+                Assert.That(_sentBodies.Count(b => b.Contains(
+                    publicPeer.PairingCode!)), Is.Zero);
+                Assert.That(_sentBodies.Any(b => b.Contains("\"channel\":\"C1\"")
+                    && b.Contains("mensagem direta")), Is.True);
+            }
         }
 
         var dmBody = SlackDirect(
@@ -1576,14 +1764,19 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "D1",
-                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "D1",
+                ExternalUserId = "T1:U1",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "C1",
-                ExternalUserId = "T1:U1", Blocked = true,
+                ChannelId = channel.Id,
+                ExternalChatId = "C1",
+                ExternalUserId = "T1:U1",
+                Blocked = true,
                 CreatedAt = 1,
             });
             await db.SaveChangesAsync();
@@ -1596,12 +1789,15 @@ public class GatewayInboundTests
         await using var db2 = NewDb();
         var blocked = await db2.GatewayPeers.SingleAsync(
             p => p.ChannelId == channel.Id && p.ExternalChatId == "C1");
-        Assert.That(blocked.Blocked, Is.True);
-        Assert.That(await db2.GatewaySessions.CountAsync(
-            s => s.PeerId == blocked.Id), Is.Zero);
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.PeerId == blocked.Id
-                && d.Status == "blocked"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(blocked.Blocked, Is.True);
+            Assert.That(await db2.GatewaySessions.CountAsync(
+                s => s.PeerId == blocked.Id), Is.Zero);
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.PeerId == blocked.Id
+                    && d.Status == "blocked"), Is.True);
+        }
     }
 
     /// <summary>Regressão: autorização Slack propagada não se aplica a grupos Telegram.</summary>
@@ -1613,14 +1809,19 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "555",
-                ExternalUserId = "777", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "555",
+                ExternalUserId = "777",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "556",
-                ExternalUserId = "777", CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "556",
+                ExternalUserId = "777",
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -1635,9 +1836,12 @@ public class GatewayInboundTests
         await using var db2 = NewDb();
         var groupPeer = await db2.GatewayPeers.SingleAsync(
             p => p.ChannelId == channel.Id && p.ExternalChatId == "556");
-        Assert.That(groupPeer.PairedUserId, Is.Null);
-        Assert.That(await db2.GatewaySessions.CountAsync(
-            s => s.PeerId == groupPeer.Id), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groupPeer.PairedUserId, Is.Null);
+            Assert.That(await db2.GatewaySessions.CountAsync(
+                s => s.PeerId == groupPeer.Id), Is.Zero);
+        }
     }
 
     /// <summary>Regressão: unpair explícito exige novo código e não volta por propagação.</summary>
@@ -1650,15 +1854,21 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "D1",
-                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "D1",
+                ExternalUserId = "T1:U1",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             var publicPeer = new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "C1",
-                ExternalUserId = "T1:U1", PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "C1",
+                ExternalUserId = "T1:U1",
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             };
             db.GatewayPeers.Add(publicPeer);
             await db.SaveChangesAsync();
@@ -1677,9 +1887,12 @@ public class GatewayInboundTests
 
         await using var db2 = NewDb();
         var peer = await db2.GatewayPeers.SingleAsync(p => p.Id == publicPeerId);
-        Assert.That(peer.PairedUserId, Is.Null);
-        Assert.That(await db2.GatewaySessions.CountAsync(
-            s => s.PeerId == peer.Id), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(peer.PairedUserId, Is.Null);
+            Assert.That(await db2.GatewaySessions.CountAsync(
+                s => s.PeerId == peer.Id), Is.Zero);
+        }
     }
 
     [Test]
@@ -1696,8 +1909,11 @@ public class GatewayInboundTests
                 teamsClientSecret = "teams-client-secret-rotated",
             });
         var body = await res.Content.ReadAsStringAsync();
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
-        Assert.That(body, Does.Not.Contain("teams-client-secret-rotated"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+            Assert.That(body, Does.Not.Contain("teams-client-secret-rotated"));
+        }
 
         using var scope = _factory.Services.CreateScope();
         var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
@@ -1729,9 +1945,12 @@ public class GatewayInboundTests
         await using var db = NewDb();
         var peer = await db.GatewayPeers.SingleAsync(
             p => p.ChannelId == channel.Id && p.ExternalChatId == "19:dm");
-        Assert.That(peer.PairingCode, Is.Not.Null);
-        Assert.That(_sentBodies.Skip(before),
-            Has.Some.Contains(peer.PairingCode!));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(peer.PairingCode, Is.Not.Null);
+            Assert.That(_sentBodies.Skip(before),
+                Has.Some.Contains(peer.PairingCode!));
+        }
     }
 
     /// <summary>Covers AC Teams: menção pública não vaza código e orienta DM.</summary>
@@ -1748,13 +1967,16 @@ public class GatewayInboundTests
         await using var db = NewDb();
         var peer = await db.GatewayPeers.SingleAsync(
             p => p.ChannelId == channel.Id && p.ExternalChatId == "19:channel");
-        Assert.That(peer.PairingCode, Is.Not.Null);
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains(peer.PairingCode!)), Is.False);
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("mensagem direta")), Is.True);
-        Assert.That(await db.GatewaySessions.CountAsync(
-            x => x.PeerId == peer.Id), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(peer.PairingCode, Is.Not.Null);
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains(peer.PairingCode!)), Is.False);
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("mensagem direta")), Is.True);
+            Assert.That(await db.GatewaySessions.CountAsync(
+                x => x.PeerId == peer.Id), Is.Zero);
+        }
     }
 
     /// <summary>Covers AC Teams: observer envia pergunta ao serviceUrl/thread persistidos.</summary>
@@ -1783,11 +2005,13 @@ public class GatewayInboundTests
         await observer.OnRunEventAsync(new AgentRunEvent(
             runId, chatId, _user.User.Id, "run.question_asked", payload),
             CancellationToken.None);
-
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("Qual branch devo usar?")), Is.True);
-        Assert.That(_sentRequestUris.Skip(before).Any(
-            u => u.Contains("/amer/v3/conversations/19%3Achannel/activities/act-root")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("Qual branch devo usar?")), Is.True);
+            Assert.That(_sentRequestUris.Skip(before).Any(
+                u => u.Contains("/amer/v3/conversations/19%3Achannel/activities/act-root")), Is.True);
+        }
     }
 
     /// <summary>Covers AC Teams: Bearer inválido falha fechada sem peer nem evento.</summary>
@@ -1800,12 +2024,15 @@ public class GatewayInboundTests
 
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         await using var db = NewDb();
-        Assert.That(await db.GatewayPeers.CountAsync(
-            p => p.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db.GatewayInboundEvents.CountAsync(
-            e => e.ChannelId == channel.Id), Is.Zero);
-        Assert.That(await db.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.GatewayPeers.CountAsync(
+                    p => p.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db.GatewayInboundEvents.CountAsync(
+                e => e.ChannelId == channel.Id), Is.Zero);
+            Assert.That(await db.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "rejected"), Is.True);
+        }
     }
 
     /// <summary>Covers AC Teams: retry da mesma activity não duplica mensagem nem run.</summary>
@@ -1818,9 +2045,12 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "19:dm",
-                ExternalUserId = teamsUser, PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "19:dm",
+                ExternalUserId = teamsUser,
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -1839,12 +2069,15 @@ public class GatewayInboundTests
             p => p.ChannelId == channel.Id);
         var session = await db2.GatewaySessions.SingleAsync(
             s => s.PeerId == peer.Id);
-        Assert.That(await db2.ChatMessages.CountAsync(
-            m => m.ChatId == session.ChatId && m.Role == "user"), Is.EqualTo(1));
-        Assert.That(await db2.ChatRuns.CountAsync(
-            r => r.ChatId == session.ChatId), Is.EqualTo(1));
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "duplicate"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.ChatMessages.CountAsync(
+                    m => m.ChatId == session.ChatId && m.Role == "user"), Is.EqualTo(1));
+            Assert.That(await db2.ChatRuns.CountAsync(
+                r => r.ChatId == session.ChatId), Is.EqualTo(1));
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "duplicate"), Is.True);
+        }
     }
 
     /// <summary>Covers AC Teams: comando status compartilhado não cria run e responde pelo Connector.</summary>
@@ -1857,9 +2090,12 @@ public class GatewayInboundTests
         {
             db.GatewayPeers.Add(new GatewayPeer
             {
-                ChannelId = channel.Id, ExternalChatId = "19:dm",
-                ExternalUserId = teamsUser, PairedUserId = _user.User.Id,
-                PairedAt = 1, CreatedAt = 1,
+                ChannelId = channel.Id,
+                ExternalChatId = "19:dm",
+                ExternalUserId = teamsUser,
+                PairedUserId = _user.User.Id,
+                PairedAt = 1,
+                CreatedAt = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -1875,11 +2111,14 @@ public class GatewayInboundTests
 
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var db2 = NewDb();
-        Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
-        Assert.That(_sentBodies.Skip(before).Any(
-            b => b.Contains("Nenhuma run ativa")), Is.True);
-        Assert.That(await db2.GatewayDeliveries.AnyAsync(
-            d => d.ChannelId == channel.Id && d.Status == "command"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db2.ChatRuns.CountAsync(), Is.EqualTo(runsBefore));
+            Assert.That(_sentBodies.Skip(before).Any(
+                b => b.Contains("Nenhuma run ativa")), Is.True);
+            Assert.That(await db2.GatewayDeliveries.AnyAsync(
+                d => d.ChannelId == channel.Id && d.Status == "command"), Is.True);
+        }
     }
 
     /// <summary>Covers RF-002/RF-005: webhook Teams autenticado persiste serviceUrl/thread no destino da run.</summary>

@@ -98,9 +98,12 @@ public class GitHubWorkspaceTests
     public async Task SetToken_Valido_PersisteLoginENuncaRetornaToken()
     {
         var login = await _svc.SetTokenAsync("u1", "pat-1", default);
-        Assert.That(login, Is.EqualTo("afonso"));
-        // O handler registra o Bearer enviado à API.
-        Assert.That(_github.LastAuth, Is.EqualTo("Bearer pat-1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(login, Is.EqualTo("afonso"));
+            // O handler registra o Bearer enviado à API.
+            Assert.That(_github.LastAuth, Is.EqualTo("Bearer pat-1"));
+        }
 
         var status = await _svc.GetStatusAsync("u1", default);
         using (Assert.EnterMultipleScope())
@@ -119,8 +122,11 @@ public class GitHubWorkspaceTests
     public async Task SetToken_Invalido_NaoPersiste()
     {
         _github.Status = HttpStatusCode.Unauthorized;
-        Assert.That(await _svc.SetTokenAsync("u1", "bad", default), Is.Null);
-        Assert.That(await _svc.GetTokenAsync("u1", default), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _svc.SetTokenAsync("u1", "bad", default), Is.Null);
+            Assert.That(await _svc.GetTokenAsync("u1", default), Is.Null);
+        }
     }
 
     [Test]
@@ -130,9 +136,12 @@ public class GitHubWorkspaceTests
         // do binding alimenta a decisão privacy-safe do DeepWiki.
         await _config.SetAsync("u:u1:github.token", "pat-1", default);
         _github.Body = "{\"private\":false}";
-        Assert.That(await _svc.GetRepoVisibilityAsync("u1", "owner", "repo", default),
-            Is.True);
-        Assert.That(_github.LastPath, Is.EqualTo("/repos/owner/repo"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _svc.GetRepoVisibilityAsync("u1", "owner", "repo", default),
+                    Is.True);
+            Assert.That(_github.LastPath, Is.EqualTo("/repos/owner/repo"));
+        }
 
         _github.Body = "{\"private\":true}";
         Assert.That(await _svc.GetRepoVisibilityAsync("u1", "owner", "repo", default),
@@ -738,8 +747,12 @@ public class GitHubWorkspaceTests
         {
             var (binding, error) = await _repos.OpenAsync(
                 "u1", "a/b", "main", originA, null, default);
-            Assert.That(error, Is.Null);
-            Assert.That(binding, Is.Not.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(error, Is.Null);
+                Assert.That(binding, Is.Not.Null);
+            }
+
             var dir = Path.Join(_root, "data", "workspaces", "u1", "repos", "a__b");
             Assert.That(Git(dir, "remote", "set-url", "origin", originB), Is.Not.Null);
 
@@ -770,8 +783,12 @@ public class GitHubWorkspaceTests
         {
             var (binding, error) = await _repos.OpenAsync(
                 "u1", "afonsoft/demo", "main", origin, null, default);
-            Assert.That(error, Is.Null);
-            Assert.That(binding, Is.Not.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(error, Is.Null);
+                Assert.That(binding, Is.Not.Null);
+            }
+
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(binding!.Repo, Is.EqualTo("afonsoft/demo"));
@@ -780,9 +797,12 @@ public class GitHubWorkspaceTests
             }
 
             var workdir = await _repos.ResolveWorkdirAsync("u1", default);
-            Assert.That(workdir, Is.EqualTo(
-                Path.Join(_root, "data", "workspaces", "u1", "repos", "afonsoft__demo")));
-            Assert.That(File.Exists(Path.Join(workdir, "readme.md")), Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(workdir, Is.EqualTo(
+                            Path.Join(_root, "data", "workspaces", "u1", "repos", "afonsoft__demo")));
+                Assert.That(File.Exists(Path.Join(workdir, "readme.md")), Is.True);
+            }
 
             // O remote gravado não carrega credencial.
             var remote = Git(workdir, "remote", "get-url", "origin");
@@ -807,8 +827,11 @@ public class GitHubWorkspaceTests
         {
             var (first, err1) = await _repos.OpenAsync(
                 "u1", "a/publica", "main", originA, null, default, isPublic: true);
-            Assert.That(err1, Is.Null);
-            Assert.That(first!.IsPublic, Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(err1, Is.Null);
+                Assert.That(first!.IsPublic, Is.True);
+            }
 
             var (second, err2) = await _repos.OpenAsync(
                 "u1", "b/desconhecido", "main", originB, null, default, isPublic: null);
@@ -831,13 +854,19 @@ public class GitHubWorkspaceTests
     {
         var (binding, error) = await _repos.OpenAsync(
             "u1", "sem-barra", "main", "unused", null, default);
-        Assert.That(binding, Is.Null);
-        Assert.That(error, Does.Contain("owner/repo"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(binding, Is.Null);
+            Assert.That(error, Does.Contain("owner/repo"));
+        }
 
         (binding, error) = await _repos.OpenAsync(
             "u1", "a/b", "branch ruim", "unused", null, default);
-        Assert.That(binding, Is.Null);
-        Assert.That(error, Does.Contain("Branch"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(binding, Is.Null);
+            Assert.That(error, Does.Contain("Branch"));
+        }
     }
 
     [Test]
@@ -856,11 +885,14 @@ public class GitHubWorkspaceTests
 
             (binding, var error) = await _repos.OpenAsync(
                 "u1", "a/b", "dev", origin, null, default);
-            Assert.That(error, Is.Null);
-            Assert.That(binding?.Branch, Is.EqualTo("dev"));
-            Assert.That(Git(dir, "branch", "--show-current"), Does.Contain("dev"));
-            // Arquivo não-rastreado do checkout sobrevive à troca.
-            Assert.That(File.Exists(Path.Join(dir, "local.txt")), Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(error, Is.Null);
+                Assert.That(binding?.Branch, Is.EqualTo("dev"));
+                Assert.That(Git(dir, "branch", "--show-current"), Does.Contain("dev"));
+                // Arquivo não-rastreado do checkout sobrevive à troca.
+                Assert.That(File.Exists(Path.Join(dir, "local.txt")), Is.True);
+            }
         }
         finally
         {
@@ -889,8 +921,11 @@ public class GitHubWorkspaceTests
 
             (binding, var error) = await _repos.OpenAsync(
                 "u1", "a/b", "main", origin, null, default);
-            Assert.That(error, Is.Null);
-            Assert.That(binding, Is.Not.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(error, Is.Null);
+                Assert.That(binding, Is.Not.Null);
+            }
 
             using (Assert.EnterMultipleScope())
             {
@@ -917,9 +952,12 @@ public class GitHubWorkspaceTests
         {
             await _repos.OpenAsync("u1", "a/b", "main", origin, null, default);
             await _repos.UnbindAsync("u1", default);
-            Assert.That(await _repos.GetBindingAsync("u1", default), Is.Null);
-            Assert.That(await _repos.ResolveWorkdirAsync("u1", default),
-                Is.EqualTo(Path.Join(_root, "data", "workspaces", "u1")));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(await _repos.GetBindingAsync("u1", default), Is.Null);
+                Assert.That(await _repos.ResolveWorkdirAsync("u1", default),
+                    Is.EqualTo(Path.Join(_root, "data", "workspaces", "u1")));
+            }
         }
         finally
         {
@@ -1239,8 +1277,11 @@ public class GitHubWorkspaceTests
         _github.StatusBody = "{\"state\":\"success\",\"statuses\":[{\"state\":\"success\"}]}";
         _github.CheckRunsBody = "{\"check_runs\":[{\"status\":\"completed\",\"conclusion\":\"success\"}]}";
         var ok = await _svc.ListPullRequestsAsync("u1", "a", "b", default);
-        Assert.That(ok!.Pulls[0].Checks.State, Is.EqualTo("success"));
-        Assert.That(ok.Pulls[0].Checks.Passing, Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok!.Pulls[0].Checks.State, Is.EqualTo("success"));
+            Assert.That(ok.Pulls[0].Checks.Passing, Is.EqualTo(2));
+        }
 
         var svc2 = new GitHubService(new StubFactory(_github), _config);
         _github.StatusBody = "{\"state\":\"pending\",\"statuses\":[{\"state\":\"pending\"}]}";
@@ -1741,10 +1782,13 @@ public class GitHubWorkspaceTests
 
         var wdA = await _repos.ResolveWorkdirAsync("u1", "cA", default);
         var wdB = await _repos.ResolveWorkdirAsync("u1", "cB", default);
-        Assert.That(wdA, Is.Not.EqualTo(wdB));
-        // Worktree por conversa (SPEC-15): .git é arquivo, não pasta.
-        Assert.That(File.Exists(Path.Join(wdA, ".git")), Is.True);
-        Assert.That(File.Exists(Path.Join(wdB, ".git")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wdA, Is.Not.EqualTo(wdB));
+            // Worktree por conversa (SPEC-15): .git é arquivo, não pasta.
+            Assert.That(File.Exists(Path.Join(wdA, ".git")), Is.True);
+            Assert.That(File.Exists(Path.Join(wdB, ".git")), Is.True);
+        }
     }
 
     [Test]
@@ -1768,8 +1812,11 @@ public class GitHubWorkspaceTests
             "u1", "c1", "a/ra", "main", origin, null, default);
 
         var lido = await _repos.GetChatBindingAsync("c1", default);
-        Assert.That(lido!.Repo, Is.EqualTo("a/ra"));
-        Assert.That(lido.Dir, Is.EqualTo(binding!.Dir));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lido!.Repo, Is.EqualTo("a/ra"));
+            Assert.That(lido.Dir, Is.EqualTo(binding!.Dir));
+        }
 
         await _repos.SetChatBindingAsync("c1", null, default);
         Assert.That(await _repos.GetChatBindingAsync("c1", default), Is.Null);
@@ -1920,10 +1967,13 @@ public class GitHubWorkspaceTests
 
         await _repos.SetScratchParentAsync("filho", "pai", CancellationToken.None);
         var wdFilho = await _repos.ResolveWorkdirAsync("u1", "filho", CancellationToken.None);
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Mesmo worktree do pai — a subtarefa escreve onde o pai escreve.
-        Assert.That(wdFilho, Is.EqualTo(wdPai));
-        Assert.That(File.Exists(Path.Join(wdFilho, ".git")), Is.True);
+            // Mesmo worktree do pai — a subtarefa escreve onde o pai escreve.
+            Assert.That(wdFilho, Is.EqualTo(wdPai));
+            Assert.That(File.Exists(Path.Join(wdFilho, ".git")), Is.True);
+        }
     }
 
     [Test]

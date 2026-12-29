@@ -15,8 +15,11 @@ public class ChatWindowTests
     public void TrimToTail_JanelaMenor_NaoCorta()
     {
         var msgs = new List<ChatMessageModel> { Msg("a", "user"), Msg("b", "assistant") };
-        Assert.That(ChatWindow.TrimToTail(msgs, 60), Is.EqualTo(0));
-        Assert.That(msgs, Has.Count.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ChatWindow.TrimToTail(msgs, 60), Is.EqualTo(0));
+            Assert.That(msgs, Has.Count.EqualTo(2));
+        }
     }
 
     [Test]
@@ -25,10 +28,17 @@ public class ChatWindowTests
         var msgs = Enumerable.Range(1, 120)
             .Select(i => Msg($"m{i}", i % 2 == 1 ? "user" : "assistant"))
             .ToList();
-        Assert.That(ChatWindow.TrimToTail(msgs, 30), Is.EqualTo(90));
-        Assert.That(msgs, Has.Count.EqualTo(30));
-        Assert.That(msgs[0].Id, Is.EqualTo("m91"));
-        Assert.That(msgs[^1].Id, Is.EqualTo("m120"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ChatWindow.TrimToTail(msgs, 30), Is.EqualTo(90));
+            Assert.That(msgs, Has.Count.EqualTo(30));
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(msgs[0].Id, Is.EqualTo("m91"));
+            Assert.That(msgs[^1].Id, Is.EqualTo("m120"));
+        }
     }
 
     [Test]
@@ -62,9 +72,12 @@ public class ChatWindowTests
             Msg("b", "assistant", new string('x', 60)),
             Msg("c", "user", new string('x', 30)),
         };
-        // cap=100: 'c'(30) + 'b'(60) = 90 cabe; 'a' estoura.
-        Assert.That(ChatWindow.TrimToCharCap(msgs, 100), Is.EqualTo(1));
-        Assert.That(msgs.Select(m => m.Id), Is.EqualTo(new[] { "b", "c" }));
+        using (Assert.EnterMultipleScope())
+        {
+            // cap=100: 'c'(30) + 'b'(60) = 90 cabe; 'a' estoura.
+            Assert.That(ChatWindow.TrimToCharCap(msgs, 100), Is.EqualTo(1));
+            Assert.That(msgs.Select(m => m.Id), Is.EqualTo(new[] { "b", "c" }));
+        }
     }
 
     [Test]
@@ -79,7 +92,10 @@ public class ChatWindowTests
         };
         // cap=60: 'b'(10)+'t2'(50)=60; corte em 't2' avança até fora do grupo.
         ChatWindow.TrimToCharCap(msgs, 60);
-        Assert.That(msgs[^1].Id, Is.EqualTo("b"));
-        Assert.That(msgs[0].Role, Is.Not.EqualTo("tool"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(msgs[^1].Id, Is.EqualTo("b"));
+            Assert.That(msgs[0].Role, Is.Not.EqualTo("tool"));
+        }
     }
 }

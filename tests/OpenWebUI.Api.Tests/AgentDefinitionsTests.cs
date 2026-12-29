@@ -156,8 +156,12 @@ public class AgentDefinitionsTests
     public async Task Parse_SemName_IgnoradoSemDerrubar()
     {
         var svc = _provider.GetRequiredService<AgentDefinitionService>();
-        Assert.That(svc.TryParse("---\ndescription: órfão\n---\ncorpo", "x", "user"), Is.Null);
-        Assert.That(svc.TryParse("sem frontmatter", "y", "user"), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(svc.TryParse("---\ndescription: órfão\n---\ncorpo", "x", "user"), Is.Null);
+            Assert.That(svc.TryParse("sem frontmatter", "y", "user"), Is.Null);
+        }
+
         await Task.CompletedTask;
     }
 
@@ -407,8 +411,11 @@ public class AgentDefinitionsTests
         var svc = _provider.GetRequiredService<AgentDefinitionService>();
         // Builtin "code-reviewer" existe no assembly.
         var baseCatalog = await svc.ListAsync("u1", null, default);
-        Assert.That(baseCatalog.ContainsKey("code-reviewer"), Is.True);
-        Assert.That(baseCatalog["code-reviewer"].Source, Is.EqualTo("builtin"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(baseCatalog.ContainsKey("code-reviewer"), Is.True);
+            Assert.That(baseCatalog["code-reviewer"].Source, Is.EqualTo("builtin"));
+        }
 
         WriteAgent(Path.Join(DataRoot, "agents"), "x.agent.md", """
             ---
@@ -449,8 +456,11 @@ public class AgentDefinitionsTests
 
         // Sem opt-in: agente de workspace não aparece.
         var catalog = await svc.ListAsync("u1", workdir, default);
-        Assert.That(catalog.ContainsKey("ws-agent"), Is.False);
-        Assert.That(AgentDefinitionService.HasWorkspaceAgents(workdir), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(catalog.ContainsKey("ws-agent"), Is.False);
+            Assert.That(AgentDefinitionService.HasWorkspaceAgents(workdir), Is.True);
+        }
 
         // Com opt-in: aparece com source workspace.
         await Config().SetAsync("u:u1:agents.workspace.enabled", true, default);

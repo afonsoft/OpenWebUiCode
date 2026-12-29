@@ -705,9 +705,12 @@ public class MaintenanceServicesTests
             Assert.That(result.MemoriesSynthesized, Is.EqualTo(1));
         }
         await using var db = NewDb();
-        Assert.That(await db.Chats.FindAsync("old-chat"), Is.Null);
-        Assert.That(await db.AgentMemories.AnyAsync(
-            m => m.UserId == "u1" && m.Title.StartsWith("auto:")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.Chats.FindAsync("old-chat"), Is.Null);
+            Assert.That(await db.AgentMemories.AnyAsync(
+                m => m.UserId == "u1" && m.Title.StartsWith("auto:")), Is.True);
+        }
     }
 
     [Test]
@@ -721,8 +724,11 @@ public class MaintenanceServicesTests
 
         Assert.That(result.ChatsPurged, Is.EqualTo(1));
         await using var db = NewDb();
-        Assert.That(await db.Chats.FindAsync("dry-chat"), Is.Not.Null);
-        Assert.That(await db.AgentMemories.CountAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.Chats.FindAsync("dry-chat"), Is.Not.Null);
+            Assert.That(await db.AgentMemories.CountAsync(), Is.Zero);
+        }
     }
 
     [Test]

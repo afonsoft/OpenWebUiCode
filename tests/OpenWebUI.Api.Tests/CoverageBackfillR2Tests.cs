@@ -56,9 +56,12 @@ public class LdapServiceBackfillTests
 
         Environment.SetEnvironmentVariable("LDAP_SERVER", "127.0.0.1");
         Environment.SetEnvironmentVariable("LDAP_USER_DN_TEMPLATE", "uid={username},dc=x");
-        Assert.That(await LdapService.TryBindAsync("u", ""), Is.Null,
-            "senha vazia nunca toca a rede");
-        Assert.That(await LdapService.TryBindAsync("u", "   "), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await LdapService.TryBindAsync("u", ""), Is.Null,
+                    "senha vazia nunca toca a rede");
+            Assert.That(await LdapService.TryBindAsync("u", "   "), Is.Null);
+        }
     }
 
     [Test]
@@ -112,28 +115,38 @@ public class McpClientServiceBackfillTests
     [Test]
     public void ParseVirtualUrl_FormasValidasEInvalidas()
     {
-        Assert.That(McpClientService.ParseVirtualUrl("mcp://srv-1/minha-tool"),
-            Is.EqualTo(("srv-1", "minha-tool")));
-        Assert.That(McpClientService.ParseVirtualUrl("http://x/y"), Is.Null);
-        Assert.That(McpClientService.ParseVirtualUrl("mcp://sem-slash"), Is.Null);
-        Assert.That(McpClientService.ParseVirtualUrl("mcp:///tool"), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(McpClientService.ParseVirtualUrl("mcp://srv-1/minha-tool"),
+                    Is.EqualTo(("srv-1", "minha-tool")));
+            Assert.That(McpClientService.ParseVirtualUrl("http://x/y"), Is.Null);
+            Assert.That(McpClientService.ParseVirtualUrl("mcp://sem-slash"), Is.Null);
+            Assert.That(McpClientService.ParseVirtualUrl("mcp:///tool"), Is.Null);
+        }
     }
 
     [Test]
     public void ParseStringList_ToleranteAMalformado()
     {
-        Assert.That(McpClientService.ParseStringList(null), Is.Empty);
-        Assert.That(McpClientService.ParseStringList("  "), Is.Empty);
-        Assert.That(McpClientService.ParseStringList("{não json"), Is.Empty);
-        Assert.That(McpClientService.ParseStringList("[\"a\",\"b\"]"),
-            Is.EqualTo(new[] { "a", "b" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(McpClientService.ParseStringList(null), Is.Empty);
+            Assert.That(McpClientService.ParseStringList("  "), Is.Empty);
+            Assert.That(McpClientService.ParseStringList("{não json"), Is.Empty);
+            Assert.That(McpClientService.ParseStringList("[\"a\",\"b\"]"),
+                Is.EqualTo(new[] { "a", "b" }));
+        }
     }
 
     [Test]
     public void ParseHeaders_ToleranteAMalformado()
     {
-        Assert.That(McpClientService.ParseHeaders(null), Is.Empty);
-        Assert.That(McpClientService.ParseHeaders("{bad"), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(McpClientService.ParseHeaders(null), Is.Empty);
+            Assert.That(McpClientService.ParseHeaders("{bad"), Is.Empty);
+        }
+
         var parsed = McpClientService.ParseHeaders("{\"Authorization\":\"Bearer x\"}");
         Assert.That(parsed["Authorization"], Is.EqualTo("Bearer x"));
     }
@@ -233,9 +246,12 @@ public class PtySessionBackfillTests
     [Test]
     public void ShellQuote_EscapaSingleQuotes()
     {
-        Assert.That(PtySession.ShellQuote("simples"), Is.EqualTo("'simples'"));
-        Assert.That(PtySession.ShellQuote("a'b"), Is.EqualTo("'a'\"'\"'b'"));
-        Assert.That(PtySession.ShellQuote(""), Is.EqualTo("''"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PtySession.ShellQuote("simples"), Is.EqualTo("'simples'"));
+            Assert.That(PtySession.ShellQuote("a'b"), Is.EqualTo("'a'\"'\"'b'"));
+            Assert.That(PtySession.ShellQuote(""), Is.EqualTo("''"));
+        }
     }
 
     [Test]
@@ -564,9 +580,12 @@ public class ChatJobServiceBackfillTests
 
         await WaitStatusAsync(() => JobAsync(job.Id), job.Id, ChatJobStatus.Completed);
         var done = (await JobAsync(job.Id))!;
-        Assert.That(done.ExitCode, Is.Zero);
-        Assert.That(await File.ReadAllTextAsync(done.OutputPath!),
-            Does.Contain("hello-bf"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(done.ExitCode, Is.Zero);
+            Assert.That(await File.ReadAllTextAsync(done.OutputPath!),
+                Does.Contain("hello-bf"));
+        }
     }
 
     [Test]
@@ -585,12 +604,15 @@ public class ChatJobServiceBackfillTests
         Assert.That(await _svc.KillAsync("u-job", job.Id, default), Is.True);
 
         var dead = (await JobAsync(job.Id))!;
-        Assert.That(dead.Status, Is.EqualTo(ChatJobStatus.Killed));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dead.Status, Is.EqualTo(ChatJobStatus.Killed));
 
-        // Segundo kill → false (já terminou).
-        Assert.That(await _svc.KillAsync("u-job", job.Id, default), Is.False);
-        // Job de outro usuário → false.
-        Assert.That(await _svc.KillAsync("outro", job.Id, default), Is.False);
+            // Segundo kill → false (já terminou).
+            Assert.That(await _svc.KillAsync("u-job", job.Id, default), Is.False);
+            // Job de outro usuário → false.
+            Assert.That(await _svc.KillAsync("outro", job.Id, default), Is.False);
+        }
     }
 
     [Test]
@@ -762,9 +784,13 @@ public class ChatRunDispatcherBackfillTests
             var current = await RunAsync(run.Id);
             if (current!.Status is not (ChatRunStatus.Queued or ChatRunStatus.Running))
             {
-                Assert.That(current.Status, Is.EqualTo(ChatRunStatus.Failed));
-                Assert.That(current.StartedAt, Is.Not.Null);
-                Assert.That(current.CompletedAt, Is.Not.Null);
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(current.Status, Is.EqualTo(ChatRunStatus.Failed));
+                    Assert.That(current.StartedAt, Is.Not.Null);
+                    Assert.That(current.CompletedAt, Is.Not.Null);
+                }
+
                 return;
             }
 
@@ -858,9 +884,12 @@ public class CheckpointServiceBackfillTests
         var dir = NewWorkdir();
         try
         {
-            Assert.That(await off.SnapshotAsync(dir, "r", 0, default), Is.Null);
-            Assert.That(await Service().SnapshotAsync(
-                Path.Join(dir, "nao-existe"), "r", 0, default), Is.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(await off.SnapshotAsync(dir, "r", 0, default), Is.Null);
+                Assert.That(await Service().SnapshotAsync(
+                    Path.Join(dir, "nao-existe"), "r", 0, default), Is.Null);
+            }
         }
         finally
         {
@@ -1020,8 +1049,11 @@ public class CheckpointServiceBackfillTests
             var drift = await svc.RevertAsync(dir, m0.Hash, force: false, default);
             Assert.That(drift.Conflicts, Does.Contain("a.txt"));
             var forced = await svc.RevertAsync(dir, m0.Hash, force: true, default);
-            Assert.That(forced.Reverted, Does.Contain("a.txt"));
-            Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(forced.Reverted, Does.Contain("a.txt"));
+                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+            }
 
             // Hash inexistente → resultado vazio.
             var none = await svc.RevertAsync(dir, "m999999", false, default);

@@ -16,8 +16,11 @@ public class ClientServiceEdgeTests
     [Test]
     public void ToHtml_NuloOuVazio_RetornaVazio()
     {
-        Assert.That(MarkdownService.ToHtml(null), Is.EqualTo(string.Empty));
-        Assert.That(MarkdownService.ToHtml("   "), Is.EqualTo(string.Empty));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(MarkdownService.ToHtml(null), Is.EqualTo(string.Empty));
+            Assert.That(MarkdownService.ToHtml("   "), Is.EqualTo(string.Empty));
+        }
     }
 
     [Test]

@@ -65,9 +65,11 @@ public sealed class StructuredOutputNegotiationPolicyTests
             """{"type":"object","properties":{"value":{"oneOf":[{"type":"string"},{"type":"number"}]}},"required":["value"],"additionalProperties":false}""",
             ProviderTypes.OpenAi,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
-
-        Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
-        Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+        }
     }
 
     [Test]

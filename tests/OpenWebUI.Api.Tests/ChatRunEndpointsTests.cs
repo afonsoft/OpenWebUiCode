@@ -332,9 +332,12 @@ public class ChatRunEndpointsTests
         // Sem provider configurado o dispatcher leva a run a failed — prova que
         // a execução aconteceu em background, independente da conexão do cliente.
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("failed"));
-        Assert.That(final.Error, Is.Not.Null.And.Not.Empty);
-        Assert.That(final.CompletedAt, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error, Is.Not.Null.And.Not.Empty);
+            Assert.That(final.CompletedAt, Is.Not.Null);
+        }
     }
 
     [Test]
@@ -426,9 +429,12 @@ public class ChatRunEndpointsTests
             HttpMethod.Get, $"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream");
         using var response = await _client.SendAsync(
             request, HttpCompletionOption.ResponseHeadersRead);
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Content.Headers.ContentType?.MediaType,
-            Is.EqualTo("text/event-stream"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Content.Headers.ContentType?.MediaType,
+                Is.EqualTo("text/event-stream"));
+        }
 
         var body = await response.Content.ReadAsStringAsync();
         using (Assert.EnterMultipleScope())
@@ -469,8 +475,11 @@ public class ChatRunEndpointsTests
         var chat = await CriarChatAsync([]);
 
         var response = await _client.GetAsync($"/api/v1/chats/{chat.Id}/runs/active");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await response.Content.ReadAsStringAsync(), Is.Empty.Or.EqualTo("null"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await response.Content.ReadAsStringAsync(), Is.Empty.Or.EqualTo("null"));
+        }
     }
 
     [Test]
@@ -543,8 +552,11 @@ public class ChatRunEndpointsTests
             var seedDb = seed.ServiceProvider.GetRequiredService<AppDbContext>();
             seedDb.ChatRuns.Add(new ChatRun
             {
-                Id = runId, ChatId = chat.Id, UserId = auth.User.Id,
-                Model = "llama3", Status = ChatRunStatus.Running,
+                Id = runId,
+                ChatId = chat.Id,
+                UserId = auth.User.Id,
+                Model = "llama3",
+                Status = ChatRunStatus.Running,
                 RequestJson = "{}",
             });
             await seedDb.SaveChangesAsync();
@@ -562,8 +574,11 @@ public class ChatRunEndpointsTests
             .Where(s => s.RunId == runId)
             .SingleOrDefaultAsync();
         Assert.That(row, Is.Not.Null);
-        Assert.That(row!.Mode, Is.EqualTo("steer"));
-        Assert.That(row.Content, Is.EqualTo("também faz X"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(row!.Mode, Is.EqualTo("steer"));
+            Assert.That(row.Content, Is.EqualTo("também faz X"));
+        }
     }
 
     [Test]

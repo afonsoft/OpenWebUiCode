@@ -27,18 +27,24 @@ public sealed class ToolArgRepairTests
     {
         // Output cortado pelo limite de tokens do modelo.
         var broken = """{"path":"/tmp/a.txt","content":"abc""";
-        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
-        Assert.That(repaired, Is.EqualTo("""{"path":"/tmp/a.txt","content":"abc"}"""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+            Assert.That(repaired, Is.EqualTo("""{"path":"/tmp/a.txt","content":"abc"}"""));
+        }
     }
 
     [Test]
     public void StringAberta_FechaAspasEEstrutura()
     {
         var broken = """{"content":"linha incompleta""";
-        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
-        Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
-            .RootElement.GetProperty("content").GetString(),
-            Is.EqualTo("linha incompleta"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+            Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
+                .RootElement.GetProperty("content").GetString(),
+                Is.EqualTo("linha incompleta"));
+        }
     }
 
     [Test]
@@ -58,8 +64,11 @@ public sealed class ToolArgRepairTests
     public void FenceMarkdown_Removido()
     {
         var fenced = "```json\n{\"path\":\"/x\"}\n```";
-        Assert.That(ToolArgRepair.TryRepair(fenced, out var repaired), Is.True);
-        Assert.That(repaired, Is.EqualTo("""{"path":"/x"}"""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.TryRepair(fenced, out var repaired), Is.True);
+            Assert.That(repaired, Is.EqualTo("""{"path":"/x"}"""));
+        }
     }
 
     [Test]
@@ -102,9 +111,12 @@ public sealed class ToolArgRepairTests
               "type":"object","required":["cmd"],
               "properties":{"cmd":{"type":"string","default":"ls"}}}}}
             """;
-        Assert.That(
-            ToolArgRepair.ApplySchemaDefaults("{}", spec, out var result), Is.True);
-        Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                    ToolArgRepair.ApplySchemaDefaults("{}", spec, out var result), Is.True);
+            Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
+        }
     }
 
     [Test]
@@ -114,9 +126,12 @@ public sealed class ToolArgRepairTests
             {"type":"object","required":["cmd"],"properties":{
               "cmd":{"type":"string","default":"ls"}}}
             """;
-        Assert.That(ToolArgRepair.ApplySchemaDefaults(
-            """{"cmd":"pwd"}""", spec, out var result), Is.True);
-        Assert.That(result, Does.Contain("\"cmd\":\"pwd\""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.ApplySchemaDefaults(
+                    """{"cmd":"pwd"}""", spec, out var result), Is.True);
+            Assert.That(result, Does.Contain("\"cmd\":\"pwd\""));
+        }
     }
 
     [Test]
@@ -151,10 +166,13 @@ public sealed class ToolArgRepairTests
     {
         // A vírgula está dentro de string — só o truncamento é reparado.
         var broken = """{"a":"texto, com virgula""";
-        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
-        Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
-            .RootElement.GetProperty("a").GetString(),
-            Is.EqualTo("texto, com virgula"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+            Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
+                .RootElement.GetProperty("a").GetString(),
+                Is.EqualTo("texto, com virgula"));
+        }
     }
 
     [Test]
@@ -162,9 +180,12 @@ public sealed class ToolArgRepairTests
     {
         // String terminando em escape de barra seguida de vírgula sobrando.
         var broken = """{"a":"c:\\",}""";
-        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
-        Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
-            .RootElement.GetProperty("a").GetString(), Is.EqualTo("c:\\"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+            Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
+                .RootElement.GetProperty("a").GetString(), Is.EqualTo("c:\\"));
+        }
     }
 
     [Test]
@@ -180,9 +201,12 @@ public sealed class ToolArgRepairTests
         // String aberta terminando em escape completo de barra (\\) — o
         // scanner consome o par escaped e o fechamento sintético é válido.
         var broken = """{"a":"x\\""";
-        Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
-        Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
-            .RootElement.GetProperty("a").GetString(), Is.EqualTo("x\\"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
+            Assert.That(System.Text.Json.JsonDocument.Parse(repaired)
+                .RootElement.GetProperty("a").GetString(), Is.EqualTo("x\\"));
+        }
     }
 
     [Test]
@@ -236,8 +260,11 @@ public sealed class ToolArgRepairTests
             {"parameters":{"type":"object","required":["cmd"],
               "properties":{"cmd":{"type":"string","default":"ls"}}}}
             """;
-        Assert.That(ToolArgRepair.ApplySchemaDefaults("{}", spec, out var result), Is.True);
-        Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolArgRepair.ApplySchemaDefaults("{}", spec, out var result), Is.True);
+            Assert.That(result, Does.Contain("\"cmd\":\"ls\""));
+        }
     }
 
     [Test]

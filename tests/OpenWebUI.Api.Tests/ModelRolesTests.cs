@@ -133,8 +133,12 @@ public class ModelRolesTests
             CancellationToken.None);
 
         var user = await db.Users.FindAsync("u1");
-        Assert.That(user!.SettingsJson, Does.Contain("\"theme\":\"dark\""));
-        Assert.That(user.SettingsJson, Does.Contain("disabledModels"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user!.SettingsJson, Does.Contain("\"theme\":\"dark\""));
+            Assert.That(user.SettingsJson, Does.Contain("disabledModels"));
+        }
+
         Assert.That(user.SettingsJson, Does.Contain("tiny"));
     }
 
@@ -209,10 +213,13 @@ public class ModelRolesTests
     {
         await using var db = NewDb();
         var caps = NewCaps(db);
-        Assert.That(await caps.ResolveAsync("openai", "gpt-4o-mini", null,
-                CancellationToken.None), Does.Contain("vision"));
-        Assert.That(await caps.ResolveAsync("ollama", "qwen3-32b", null,
-                CancellationToken.None), Does.Contain("thinking"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await caps.ResolveAsync("openai", "gpt-4o-mini", null,
+                        CancellationToken.None), Does.Contain("vision"));
+            Assert.That(await caps.ResolveAsync("ollama", "qwen3-32b", null,
+                    CancellationToken.None), Does.Contain("thinking"));
+        }
     }
 
     [Test]
@@ -233,10 +240,13 @@ public class ModelRolesTests
     {
         await using var db = NewDb();
         var caps = NewCaps(db);
-        Assert.That(await caps.ResolveAsync("openai", "modelo-qualquer-x", null,
-            CancellationToken.None), Is.Empty);
-        Assert.That(await caps.ResolveAsync("custom", "gpt-4o", null,
-            CancellationToken.None), Is.Empty); // provider errado não casa
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await caps.ResolveAsync("openai", "modelo-qualquer-x", null,
+                    CancellationToken.None), Is.Empty);
+            Assert.That(await caps.ResolveAsync("custom", "gpt-4o", null,
+                CancellationToken.None), Is.Empty); // provider errado não casa
+        }
     }
 
     [Test]
@@ -250,8 +260,11 @@ public class ModelRolesTests
             new("desconhecido-x", "x", "openai", "o"),
         };
         var enriched = await caps.EnrichAsync(models, CancellationToken.None);
-        Assert.That(enriched[0].Capabilities, Does.Contain("vision"));
-        Assert.That(enriched[1].Capabilities, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(enriched[0].Capabilities, Does.Contain("vision"));
+            Assert.That(enriched[1].Capabilities, Is.Null);
+        }
     }
 
     // ---------------- Compaction + papel "memory" ----------------
@@ -282,9 +295,11 @@ public class ModelRolesTests
             .ToList();
         var ok = await svc.MaybeCompactAsync("c1", history, "chat-model",
             CancellationToken.None, "u1");
-
-        Assert.That(ok, Is.True);
-        Assert.That(summarizer.LastModel, Is.EqualTo("tiny"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(summarizer.LastModel, Is.EqualTo("tiny"));
+        }
     }
 
     [Test]
@@ -311,9 +326,11 @@ public class ModelRolesTests
         var ok = await svc.MaybeCompactAsync("c1",
             [.. Enumerable.Range(0, 5).Select(i => new ChatCompletionMessage("user", $"m{i}"))],
             "chat-model", CancellationToken.None, "u1");
-
-        Assert.That(ok, Is.True);
-        Assert.That(summarizer.LastModel, Is.EqualTo("chat-model"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.True);
+            Assert.That(summarizer.LastModel, Is.EqualTo("chat-model"));
+        }
     }
 
     private sealed class RecordingSummarizer(string? result) : IContextSummarizer

@@ -121,8 +121,11 @@ public class ChatJobEndpointsTests
 
         // Sem filtro → jobs ativos dos dois chats (running only por padrão).
         var running = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/jobs/");
-        Assert.That(running!.Any(j => j.GetProperty("id").GetString() == "job-list-2"), Is.True);
-        Assert.That(running!.Any(j => j.GetProperty("id").GetString() == "job-list-1"), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(running!.Any(j => j.GetProperty("id").GetString() == "job-list-2"), Is.True);
+            Assert.That(running!.Any(j => j.GetProperty("id").GetString() == "job-list-1"), Is.False);
+        }
 
         // all=true inclui finalizados.
         var all = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/jobs/?all=true");
@@ -138,15 +141,18 @@ public class ChatJobEndpointsTests
         var output = await _client.GetAsync("/api/v1/jobs/job-list-1/output?tail=500");
         Assert.That(output.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var payload = await output.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.That(payload.GetProperty("output").GetString(), Does.Contain("0123456789ABCDEF"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(payload.GetProperty("output").GetString(), Does.Contain("0123456789ABCDEF"));
 
-        // Job inexistente → 404 nos três.
-        Assert.That((await _client.GetAsync("/api/v1/jobs/nao-existe")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.GetAsync("/api/v1/jobs/nao-existe/output")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.PostAsync("/api/v1/jobs/nao-existe/kill", null)).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+            // Job inexistente → 404 nos três.
+            Assert.That((await _client.GetAsync("/api/v1/jobs/nao-existe")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.GetAsync("/api/v1/jobs/nao-existe/output")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsync("/api/v1/jobs/nao-existe/kill", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
     }
 
     [Test]
@@ -173,11 +179,13 @@ public class ChatJobEndpointsTests
 
         var outro = await SignUpAsync("JobOutro", "outro@jobs.local", "senha123");
         UseToken(outro.Token);
-
-        Assert.That((await _client.GetAsync("/api/v1/jobs/job-privado")).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That((await _client.PostAsync("/api/v1/jobs/job-privado/kill", null)).StatusCode,
-            Is.EqualTo(HttpStatusCode.NotFound));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _client.GetAsync("/api/v1/jobs/job-privado")).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await _client.PostAsync("/api/v1/jobs/job-privado/kill", null)).StatusCode,
+                Is.EqualTo(HttpStatusCode.NotFound));
+        }
 
         var list = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/jobs/?all=true");
         Assert.That(list!.Any(j => j.GetProperty("id").GetString() == "job-privado"), Is.False);

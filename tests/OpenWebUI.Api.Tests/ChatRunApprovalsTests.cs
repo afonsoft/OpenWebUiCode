@@ -37,11 +37,14 @@ public class ChatRunApprovalsTests
 
         var wait = approvals.WaitAsync("r1", "c1", "k1", "shell",
             CancellationToken.None, askedPayload: Approval("k1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.IsPending("r1", "k1"), Is.True,
+                "o evento só pode ser publicado depois deste registro síncrono");
+            Assert.That(approvals.Resolve("r1", "c1", "k1",
+                approved: true, remember: false), Is.True);
+        }
 
-        Assert.That(approvals.IsPending("r1", "k1"), Is.True,
-            "o evento só pode ser publicado depois deste registro síncrono");
-        Assert.That(approvals.Resolve("r1", "c1", "k1",
-            approved: true, remember: false), Is.True);
         var result = await wait;
 
         using (Assert.EnterMultipleScope())
@@ -87,14 +90,16 @@ public class ChatRunApprovalsTests
         var ask = approvals.WaitAsync("r1", "c1", "q1", "ask_user",
             CancellationToken.None, askedPayload: Question("q1"));
         await Task.Delay(50);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.Resolve("r1", "c1", "k1", approved: false, remember: false), Is.True);
+            Assert.That((await tool).Approved, Is.False);
+            Assert.That(approvals.IsPending("r1", "q1"), Is.True,
+                "a pergunta aberta não pode morrer junto com a tool rejeitada");
 
-        Assert.That(approvals.Resolve("r1", "c1", "k1", approved: false, remember: false), Is.True);
-        Assert.That((await tool).Approved, Is.False);
-        Assert.That(approvals.IsPending("r1", "q1"), Is.True,
-            "a pergunta aberta não pode morrer junto com a tool rejeitada");
-
-        Assert.That(approvals.Resolve("r1", "c1", "q1", approved: true, remember: false), Is.True);
-        Assert.That((await ask).Approved, Is.True);
+            Assert.That(approvals.Resolve("r1", "c1", "q1", approved: true, remember: false), Is.True);
+            Assert.That((await ask).Approved, Is.True);
+        }
     }
 
     [Test]
@@ -105,11 +110,13 @@ public class ChatRunApprovalsTests
         var other = approvals.WaitAsync("r2", "c2", "k9", "shell",
             CancellationToken.None, askedPayload: Approval("k9"));
         await Task.Delay(50);
-
-        Assert.That(approvals.Resolve("r1", "c1", "k1", approved: false, remember: false), Is.True);
-        Assert.That((await t1).Approved, Is.False);
-        Assert.That(approvals.IsPending("r2", "k9"), Is.True,
-            "pendência de outro chat não pode ser negada");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.Resolve("r1", "c1", "k1", approved: false, remember: false), Is.True);
+            Assert.That((await t1).Approved, Is.False);
+            Assert.That(approvals.IsPending("r2", "k9"), Is.True,
+                "pendência de outro chat não pode ser negada");
+        }
 
         approvals.Cancel("r2");
         var cancelled = await other;
@@ -228,13 +235,15 @@ public class ChatRunApprovalsTests
     {
         var approvals = new ChatRunApprovals();
         var wait = WaitForPendingAsync(approvals, "r1", "c1", "k1", "shell", Approval("k1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.Resolve("r1", "c1", "k1",
+                approved: false, remember: true), Is.True);
 
-        Assert.That(approvals.Resolve("r1", "c1", "k1",
-            approved: false, remember: true), Is.True);
-
-        Assert.That((await wait).Approved, Is.False);
-        Assert.That(approvals.IsRemembered("c1", "shell"), Is.False,
-            "remember só vale para aprovação — reject não pode virar grant.");
+            Assert.That((await wait).Approved, Is.False);
+            Assert.That(approvals.IsRemembered("c1", "shell"), Is.False,
+                "remember só vale para aprovação — reject não pode virar grant.");
+        }
     }
 
     [Test]
@@ -247,13 +256,15 @@ public class ChatRunApprovalsTests
 
         var duplicate = await approvals.WaitAsync("r1", "c1", "k1", "shell",
             CancellationToken.None, askedPayload: Approval("k1"));
-
-        Assert.That(duplicate.Approved, Is.False,
-            "a segunda espera na mesma call falha fechada em vez de substituir a pendência.");
-        Assert.That(approvals.Resolve("r1", "c1", "k1",
-            approved: true, remember: false), Is.True);
-        Assert.That((await first).Approved, Is.True,
-            "a pendência original continua sendo a que recebe a decisão.");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(duplicate.Approved, Is.False,
+                "a segunda espera na mesma call falha fechada em vez de substituir a pendência.");
+            Assert.That(approvals.Resolve("r1", "c1", "k1",
+                approved: true, remember: false), Is.True);
+            Assert.That((await first).Approved, Is.True,
+                "a pendência original continua sendo a que recebe a decisão.");
+        }
     }
 
     [Test]
@@ -264,11 +275,13 @@ public class ChatRunApprovalsTests
         var t2 = approvals.WaitAsync("r1", "c1", "k2", "write",
             CancellationToken.None, askedPayload: Approval("k2"));
         await Task.Delay(50);
-
-        Assert.That(approvals.Resolve("r1", "c1", "k1", approved: true, remember: false), Is.True);
-        Assert.That((await t1).Approved, Is.True);
-        Assert.That(approvals.IsPending("r1", "k2"), Is.True,
-            "approve resolve só a alvo — irmã continua pendente");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(approvals.Resolve("r1", "c1", "k1", approved: true, remember: false), Is.True);
+            Assert.That((await t1).Approved, Is.True);
+            Assert.That(approvals.IsPending("r1", "k2"), Is.True,
+                "approve resolve só a alvo — irmã continua pendente");
+        }
 
         approvals.Cancel("r1");
         await t2;

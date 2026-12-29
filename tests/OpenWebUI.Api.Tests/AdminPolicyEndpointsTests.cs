@@ -129,9 +129,12 @@ public class AdminPolicyEndpointsTests
         // ---- simulate: match e não-match + action inválida ----
         var denied = await _client.PostAsJsonAsync("/api/v1/admin/policies/simulate",
             new { action = "tool.use", resource = "shell:sudo apt" });
-        Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await denied.Content.ReadAsStringAsync(),
-            Does.Contain("\"denied\":true"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await denied.Content.ReadAsStringAsync(),
+                Does.Contain("\"denied\":true"));
+        }
 
         var allowed = await _client.PostAsJsonAsync("/api/v1/admin/policies/simulate",
             new { action = "tool.use", resource = "file_read:x" });

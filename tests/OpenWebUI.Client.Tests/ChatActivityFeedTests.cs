@@ -131,8 +131,11 @@ public sealed class ChatActivityFeedTests
 
         // Colapsado: só o resumo; marca âmbar do denied.
         Assert.That(cut.Markup, Does.Contain("chat.worklog.steps"));
-        Assert.That(cut.Markup, Does.Not.Contain("chat.activity.web_search"));
-        Assert.That(cut.FindAll("span.bg-amber-500"), Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(cut.Markup, Does.Not.Contain("chat.activity.web_search"));
+            Assert.That(cut.FindAll("span.bg-amber-500"), Has.Count.EqualTo(1));
+        }
 
         cut.Find("button[aria-expanded]").Click();
         using (Assert.EnterMultipleScope())
@@ -179,11 +182,14 @@ public sealed class ChatActivityFeedTests
             .Add(c => c.Calls, calls)
             .Add(c => c.Streaming, true)
             .Add(c => c.Collapsed, false));
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Painel do shell aberto sozinho; web_search concluída fica só na linha.
-        Assert.That(cut.FindAll("[data-testid='tool-terminal-output'], .bg-gray-950"),
-            Has.Count.EqualTo(1));
-        Assert.That(cut.Markup, Does.Contain("ls -la"));
+            // Painel do shell aberto sozinho; web_search concluída fica só na linha.
+            Assert.That(cut.FindAll("[data-testid='tool-terminal-output'], .bg-gray-950"),
+                Has.Count.EqualTo(1));
+            Assert.That(cut.Markup, Does.Contain("ls -la"));
+        }
 
         // Clique na linha em execução esconde o painel.
         cut.FindAll("button[aria-expanded]")[0].Click();

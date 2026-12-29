@@ -153,8 +153,11 @@ public class RetrievalEndpointsTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await response.Content.ReadAsStringAsync());
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.That(body.GetProperty("chunks").GetInt32(), Is.GreaterThan(0));
-        Assert.That(body.GetProperty("fileId").GetString(), Is.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.GetProperty("chunks").GetInt32(), Is.GreaterThan(0));
+            Assert.That(body.GetProperty("fileId").GetString(), Is.Not.Empty);
+        }
     }
 
     [Test]
@@ -190,11 +193,13 @@ public class RetrievalEndpointsTests
 
         var response = await _client.PostAsJsonAsync("/api/v1/retrieval/process/file",
             new { fileId });
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
-            await response.Content.ReadAsStringAsync());
-        Assert.That((await response.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("chunks").GetInt32(), Is.GreaterThan(0));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+                await response.Content.ReadAsStringAsync());
+            Assert.That((await response.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("chunks").GetInt32(), Is.GreaterThan(0));
+        }
     }
 
     private async Task<string> UploadTextFileAsync(string filename, string content)
@@ -304,9 +309,12 @@ public class RetrievalEndpointsTests
         // Reindexar deve criar chunks do zero (confirma que o reset apagou).
         var response = await _client.PostAsJsonAsync("/api/v1/retrieval/process/text",
             new { content = "Reindexando após reset." });
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That((await response.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("chunks").GetInt32(), Is.GreaterThan(0));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await response.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("chunks").GetInt32(), Is.GreaterThan(0));
+        }
 
         var invalid = await _client.PostAsync("/api/v1/retrieval/reset/outro", null);
         Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));

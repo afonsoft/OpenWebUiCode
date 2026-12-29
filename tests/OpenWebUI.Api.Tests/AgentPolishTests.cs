@@ -185,13 +185,19 @@ public class AgentPolishTests
             ["http://ollama.test"], [], "m-warm", billable: false);
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
+            Assert.That(handler.ChatCalls, Is.EqualTo(1));
+        }
 
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
-        Assert.That(handler.ChatCalls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Dentro do intervalo — nada novo.
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
-        Assert.That(handler.ChatCalls, Is.EqualTo(1));
+            // Dentro do intervalo — nada novo.
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+            Assert.That(handler.ChatCalls, Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -202,9 +208,11 @@ public class AgentPolishTests
         var now = DateTimeOffset.UtcNow;
         // Último uso há 20min — fora da janela de 3×5min.
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 1200);
-
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
-        Assert.That(handler.ChatCalls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+            Assert.That(handler.ChatCalls, Is.Zero);
+        }
     }
 
     [Test]
@@ -214,9 +222,11 @@ public class AgentPolishTests
             [], ["https://api.openai.test"], "m-warm", billable: false);
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
-
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
-        Assert.That(handler.CompletionsCalls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+            Assert.That(handler.CompletionsCalls, Is.Zero);
+        }
     }
 
     [Test]
@@ -226,9 +236,11 @@ public class AgentPolishTests
             [], ["https://api.openai.test"], "m-warm", billable: true);
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
-
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
-        Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
+            Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
+        }
     }
 
     [Test]
@@ -238,9 +250,11 @@ public class AgentPolishTests
             [], ["https://omniroute.internal"], "m-warm", billable: true);
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
-
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
-        Assert.That(handler.CompletionsCalls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+            Assert.That(handler.CompletionsCalls, Is.Zero);
+        }
     }
 
     private static Dictionary<string, JsonElement> WarmingProfile(
@@ -264,9 +278,11 @@ public class AgentPolishTests
             WarmingProfile("client-controlled"));
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
-
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
-        Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.EqualTo(1));
+            Assert.That(handler.CompletionsCalls, Is.EqualTo(1));
+        }
     }
 
     // Covers SPEC-20261225-provider-cache-profiles RF-005 AC-10: modos que
@@ -280,9 +296,11 @@ public class AgentPolishTests
             WarmingProfile(mode));
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("m-warm", now.ToUnixTimeSeconds() - 60);
-
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
-        Assert.That(handler.CompletionsCalls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+            Assert.That(handler.CompletionsCalls, Is.Zero);
+        }
     }
 
     // ---------- RF-002: RemoteSkillCatalog ----------
@@ -400,9 +418,12 @@ public class AgentPolishTests
         var start = DateTimeOffset.UtcNow;
         RemoteSkillCatalog.Now = () => start.AddHours(25);
         await catalog.RefreshIfStaleAsync(config, CancellationToken.None);
-        Assert.That(handler.IndexCalls, Is.EqualTo(2));
-        Assert.That(handler.LastIfNoneMatch, Is.EqualTo("\"v1\""));
-        Assert.That(catalog.Entries[0].Body, Does.Contain("Corpo remoto"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(handler.IndexCalls, Is.EqualTo(2));
+            Assert.That(handler.LastIfNoneMatch, Is.EqualTo("\"v1\""));
+            Assert.That(catalog.Entries[0].Body, Does.Contain("Corpo remoto"));
+        }
     }
 
     [Test]
@@ -437,8 +458,11 @@ public class AgentPolishTests
         // http:// não é https — ignorada; URL quebrada idem.
         await config.SetAsync(RemoteSkillCatalog.ConfigKey,
             new List<string> { "http://inseguro.test", "not-a-url" });
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
-        Assert.That(handler.IndexCalls, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
+            Assert.That(handler.IndexCalls, Is.Zero);
+        }
     }
 
     // ---------- RF-003: MCP resources/prompts ----------
@@ -783,8 +807,11 @@ public class AgentPolishTests
 
             var outcome = await mcp.CallToolDetailedAsync(
                 server, "read_resource_template", payload);
-            Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
-            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            }
 
             _mcp.TemplateUriTemplate = "memo://notes/{a}/{b}/{c}";
             await using var capDb = Db();
@@ -806,9 +833,12 @@ public class AgentPolishTests
 
             outcome = await capMcp.CallToolDetailedAsync(
                 capServer, "read_resource_template", payload);
-            Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
-            Assert.That(outcome.Text, Does.Not.Contain("ç"));
-            Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(outcome.ErrorCode, Is.EqualTo("mcp_resource_template_invalid"));
+                Assert.That(outcome.Text, Does.Not.Contain("ç"));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            }
 
             _mcp.TemplateUriTemplate = "memo://notes/{noteId}";
             _mcp.DuplicateTemplateNames = true;
@@ -1509,10 +1539,13 @@ public class AgentPolishTests
             ["http://ollama.test"], [], "ghost-model", billable: false);
         var now = DateTimeOffset.UtcNow;
         await SeedRunAsync("ghost-model", now.ToUnixTimeSeconds() - 60);
+        using (Assert.EnterMultipleScope())
+        {
 
-        // Modelo configurado mas ausente do catálogo do provider → skip.
-        Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
-        Assert.That(handler.ChatCalls, Is.Zero);
+            // Modelo configurado mas ausente do catálogo do provider → skip.
+            Assert.That(await warmer.RunOnceAsync(CancellationToken.None), Is.Zero);
+            Assert.That(handler.ChatCalls, Is.Zero);
+        }
     }
 
     [Test]
@@ -1595,9 +1628,11 @@ public class AgentPolishTests
         var catalog = NewCatalog(handler);
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
-
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
-        Assert.That(catalog.Entries, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.Zero);
+            Assert.That(catalog.Entries, Is.Empty);
+        }
     }
 
     [Test]
@@ -1611,9 +1646,11 @@ public class AgentPolishTests
         var catalog = NewCatalog(handler);
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
-
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
-        Assert.That(catalog.Entries.Select(e => e.Name), Does.Contain("arr1"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
+            Assert.That(catalog.Entries.Select(e => e.Name), Does.Contain("arr1"));
+        }
     }
 
     [Test]
@@ -1623,9 +1660,11 @@ public class AgentPolishTests
         var catalog = NewCatalog(handler);
         var config = await NewConfigAsync();
         await SeedRemoteRootAsync(config, "https://skills.test");
-
-        Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
-        Assert.That(catalog.Entries, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await catalog.RefreshIfStaleAsync(config, CancellationToken.None), Is.EqualTo(1));
+            Assert.That(catalog.Entries, Is.Empty);
+        }
     }
 
     [Test]
@@ -1760,9 +1799,12 @@ public class AgentPolishTests
 
         var disabled = HttpServer();
         disabled.Enabled = false;
-        Assert.That(await mcp.GetPromptAsync(disabled, "revisao",
-            new Dictionary<string, object?>()), Is.Null);
-        Assert.That(await mcp.ListPromptsAsync(disabled), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await mcp.GetPromptAsync(disabled, "revisao",
+                    new Dictionary<string, object?>()), Is.Null);
+            Assert.That(await mcp.ListPromptsAsync(disabled), Is.Empty);
+        }
     }
 
     [Test]

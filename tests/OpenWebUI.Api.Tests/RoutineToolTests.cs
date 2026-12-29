@@ -380,8 +380,12 @@ public class RoutineToolTests
         var criada = await tool.ExecuteAsync(
             Args(new
             {
-                action = "create", name = "n", prompt = "p", model = "m",
-                schedule_kind = "daily", time_of_day = "07:00",
+                action = "create",
+                name = "n",
+                prompt = "p",
+                model = "m",
+                schedule_kind = "daily",
+                time_of_day = "07:00",
             }),
             Ctx(), default);
         var id = JsonSerializer.SerializeToElement(criada.Result!)
@@ -409,8 +413,11 @@ public class RoutineToolTests
 
         var del = await tool.ExecuteAsync(
             Args(new { action = "delete", id }), Ctx(), default);
-        Assert.That(del.Text, Does.Contain("removida"));
-        Assert.That(await db.Automations.CountAsync(), Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(del.Text, Does.Contain("removida"));
+            Assert.That(await db.Automations.CountAsync(), Is.Zero);
+        }
     }
 
     [Test]
@@ -446,7 +453,10 @@ public class RoutineToolTests
         var criada = await tool.ExecuteAsync(
             Args(new
             {
-                action = "create", name = "n", prompt = "p", model = "m",
+                action = "create",
+                name = "n",
+                prompt = "p",
+                model = "m",
                 schedule_kind = "interval",
             }),
             Ctx(), default);
@@ -456,8 +466,11 @@ public class RoutineToolTests
         // u2 não enxerga a rotina de u1 em nenhuma operação por id.
         var upd = await tool.ExecuteAsync(
             Args(new { action = "delete", id }), Ctx("u2"), default);
-        Assert.That(upd.Text, Does.Contain("não encontrada"));
-        Assert.That(await db.Automations.CountAsync(), Is.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(upd.Text, Does.Contain("não encontrada"));
+            Assert.That(await db.Automations.CountAsync(), Is.EqualTo(1));
+        }
     }
 
     // ---------------- reminder ----------------
@@ -503,10 +516,12 @@ public class RoutineToolTests
         var r = await tool.ExecuteAsync(
             Args(new { message = "x", run_at = futuro, in_minutes = 1, model = "m" }),
             Ctx(), default);
-
-        Assert.That(r.Text, Does.Contain("agendado"));
-        Assert.That((await db.Automations.SingleAsync()).NextRunAt,
-            Is.EqualTo(futuro));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r.Text, Does.Contain("agendado"));
+            Assert.That((await db.Automations.SingleAsync()).NextRunAt,
+                Is.EqualTo(futuro));
+        }
     }
 
     [Test]
@@ -526,9 +541,11 @@ public class RoutineToolTests
         var tool = new ReminderBuiltinTool(db);
         var r = await tool.ExecuteAsync(
             Args(new { message = new string('z', 200), model = "m" }), Ctx(), default);
-
-        Assert.That(r.Text, Does.Contain("agendado"));
-        Assert.That((await db.Automations.SingleAsync()).Name.Length, Is.LessThanOrEqualTo(91));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r.Text, Does.Contain("agendado"));
+            Assert.That((await db.Automations.SingleAsync()).Name.Length, Is.LessThanOrEqualTo(91));
+        }
     }
 
     /// <summary>Factory que sempre falha — ProviderService sem conexões.</summary>

@@ -136,12 +136,15 @@ public class McpElicitationTests
             elicitationBridge: bridge);
 
         var caps = InitializeCapabilities(capture);
-        Assert.That(caps.TryGetProperty("elicitation", out var elicit), Is.True,
-            "com bridge a capacidade elicitation precisa ser anunciada");
-        Assert.That(elicit.TryGetProperty("form", out _), Is.True,
-            "form mode precisa estar presente");
-        Assert.That(elicit.TryGetProperty("url", out var url) && url.ValueKind != JsonValueKind.Null,
-            Is.False, "url mode nunca é anunciado nesta fatia");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(caps.TryGetProperty("elicitation", out var elicit), Is.True,
+                    "com bridge a capacidade elicitation precisa ser anunciada");
+            Assert.That(elicit.TryGetProperty("form", out _), Is.True,
+                "form mode precisa estar presente");
+            Assert.That(elicit.TryGetProperty("url", out var url) && url.ValueKind != JsonValueKind.Null,
+                Is.False, "url mode nunca é anunciado nesta fatia");
+        }
     }
 
     // RF-002/003 + AC1: resposta válida vira accept com content tipado por
@@ -171,8 +174,12 @@ public class McpElicitationTests
             Assert.That(content.GetProperty("count").GetInt32(), Is.EqualTo(3));
             Assert.That(content.GetProperty("color").GetString(), Is.EqualTo("red"));
         }
-        Assert.That(bridge.Invocations, Is.EqualTo(1));
-        Assert.That(bridge.LastForm!.Fields, Has.Count.EqualTo(3));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bridge.Invocations, Is.EqualTo(1));
+            Assert.That(bridge.LastForm!.Fields, Has.Count.EqualTo(3));
+        }
     }
 
     // RF-001/AC3: url mode é recusado ANTES de qualquer interação — a bridge
@@ -189,9 +196,11 @@ public class McpElicitationTests
         var outcome = await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None,
             elicitationBridge: bridge);
-
-        Assert.That(outcome.Text, Does.Contain("action=decline"), outcome.Text);
-        Assert.That(bridge.Invocations, Is.Zero, "url mode não pode abrir interação");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Text, Does.Contain("action=decline"), outcome.Text);
+            Assert.That(bridge.Invocations, Is.Zero, "url mode não pode abrir interação");
+        }
     }
 
     // RF-003/AC3: schemas não suportados (multi-select, nested, >5 props)
@@ -286,8 +295,11 @@ public class McpElicitationTests
             elicitationBridge: bridge);
 
         var result = ElicitResult(capture);
-        Assert.That(result.GetProperty("action").GetString(), Is.EqualTo("decline"));
-        Assert.That(result.TryGetProperty("content", out _), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.GetProperty("action").GetString(), Is.EqualTo("decline"));
+            Assert.That(result.TryGetProperty("content", out _), Is.False);
+        }
     }
 
     // RF-004: cancelamento/timeout nunca é afirmativo.
@@ -380,10 +392,12 @@ public class McpElicitationTests
         var outcome = await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None,
             elicitationBridge: bridge);
-
-        Assert.That(outcome.Text, Does.Contain("action=accept"), outcome.Text);
-        Assert.That(ElicitResult(capture).GetProperty("content")
-            .GetProperty("color").GetString(), Is.EqualTo("blue"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Text, Does.Contain("action=accept"), outcome.Text);
+            Assert.That(ElicitResult(capture).GetProperty("content")
+                .GetProperty("color").GetString(), Is.EqualTo("blue"));
+        }
     }
 
     // RF-003: enum legado (enum+enumNames) ainda emitido por servers antigos
@@ -400,10 +414,12 @@ public class McpElicitationTests
         var outcome = await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None,
             elicitationBridge: bridge);
-
-        Assert.That(outcome.Text, Does.Contain("action=accept"), outcome.Text);
-        Assert.That(ElicitResult(capture).GetProperty("content")
-            .GetProperty("color").GetString(), Is.EqualTo("red"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Text, Does.Contain("action=accept"), outcome.Text);
+            Assert.That(ElicitResult(capture).GetProperty("content")
+                .GetProperty("color").GetString(), Is.EqualTo("red"));
+        }
     }
 
     // RF-003: string acima do maxLength vira decline sem content.
@@ -492,10 +508,12 @@ public class McpElicitationTests
         var outcome = await service.CallToolDetailedCoreAsync(
             server, "echo_elicit", "{}", true, CancellationToken.None,
             elicitationBridge: new CancellingBridge());
-
-        Assert.That(outcome, Is.Not.Null);
-        Assert.That(ElicitResult(capture).GetProperty("action").GetString(),
-            Is.EqualTo("cancel"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome, Is.Not.Null);
+            Assert.That(ElicitResult(capture).GetProperty("action").GetString(),
+                Is.EqualTo("cancel"));
+        }
     }
 
     private sealed class CancellingBridge : IMcpElicitationBridge

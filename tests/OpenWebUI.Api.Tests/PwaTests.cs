@@ -38,16 +38,22 @@ public class PwaTests
     public async Task Index_ServeNoCache()
     {
         var response = await _client.GetAsync("/");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Headers.CacheControl?.ToString(), Does.Contain("no-cache"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Headers.CacheControl?.ToString(), Does.Contain("no-cache"));
+        }
     }
 
     [Test]
     public async Task RotaDaSpa_ServeDocumentoComNoCache()
     {
         var response = await _client.GetAsync("/admin");
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Headers.CacheControl?.ToString(), Does.Contain("no-cache"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Headers.CacheControl?.ToString(), Does.Contain("no-cache"));
+        }
     }
 
     [Test]
@@ -97,12 +103,14 @@ public class PwaTests
         // O CSP é política de documento: estampar em todo response (ex.: o
         // proxy /preview/{port}) imporia nossa política a apps terceiros.
         var manifest = await _client.GetAsync("/manifest.webmanifest");
-
-        Assert.That(manifest.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(
-            manifest.Headers.Contains("Content-Security-Policy")
-                || (manifest.Content.Headers.Contains("Content-Security-Policy")),
-            Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(manifest.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                manifest.Headers.Contains("Content-Security-Policy")
+                    || (manifest.Content.Headers.Contains("Content-Security-Policy")),
+                Is.False);
+        }
     }
 
     [Test]
@@ -114,8 +122,11 @@ public class PwaTests
         Assert.That(body, Does.Contain("\"standalone\"").And.Contain("icon-192.png"));
 
         var sw = await _client.GetAsync("/service-worker.js");
-        Assert.That(sw.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(sw.Headers.CacheControl?.ToString(), Does.Contain("no-cache"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sw.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(sw.Headers.CacheControl?.ToString(), Does.Contain("no-cache"));
+        }
 
         var icon = await _client.GetAsync("/assets/icons/icon-512.png");
         Assert.That(icon.StatusCode, Is.EqualTo(HttpStatusCode.OK));

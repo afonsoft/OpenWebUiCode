@@ -70,17 +70,25 @@ public class CoverageRound2Tests
     {
         var db = NewDb();
         var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
-
-        Assert.That(await svc.SetGlobalAsync("SONAR_TOKEN", "glob-val", CancellationToken.None), Is.Null);
-        Assert.That(await svc.SetUserAsync("u1", "MY_KEY", "user-val", CancellationToken.None), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.SetGlobalAsync("SONAR_TOKEN", "glob-val", CancellationToken.None), Is.Null);
+            Assert.That(await svc.SetUserAsync("u1", "MY_KEY", "user-val", CancellationToken.None), Is.Null);
+        }
 
         var globals = await svc.ListGlobalAsync(CancellationToken.None);
-        Assert.That(globals.Select(e => e.Name), Does.Contain("SONAR_TOKEN"));
-        Assert.That(globals.First(e => e.Name == "SONAR_TOKEN").Source, Is.EqualTo("global"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(globals.Select(e => e.Name), Does.Contain("SONAR_TOKEN"));
+            Assert.That(globals.First(e => e.Name == "SONAR_TOKEN").Source, Is.EqualTo("global"));
+        }
 
         var resolved = await svc.ResolveValuesAsync("u1", CancellationToken.None);
-        Assert.That(resolved["SONAR_TOKEN"], Is.EqualTo("glob-val"));
-        Assert.That(resolved["MY_KEY"], Is.EqualTo("user-val"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(resolved["SONAR_TOKEN"], Is.EqualTo("glob-val"));
+            Assert.That(resolved["MY_KEY"], Is.EqualTo("user-val"));
+        }
 
         // Delete de nome inexistente é no-op; global some depois do delete.
         await svc.DeleteUserAsync("u1", "NAO_EXISTE", CancellationToken.None);
@@ -145,12 +153,19 @@ public class CoverageRound2Tests
         var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
         Assert.That(await svc.SetUserAsync("u1", "K", "v1", ["eval"], CancellationToken.None), Is.Null);
         var entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
-        Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
 
-        Assert.That(await svc.SetUserAsync("u1", "K", "v2", CancellationToken.None), Is.Null);
+            Assert.That(await svc.SetUserAsync("u1", "K", "v2", CancellationToken.None), Is.Null);
+        }
+
         entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
-        Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
-        Assert.That((await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"].Value, Is.EqualTo("v2"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entry.Scopes, Is.EqualTo(ExpectedEvalScope));
+            Assert.That((await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"].Value, Is.EqualTo("v2"));
+        }
 
         // Cache frio: o JSON persistido precisa desserializar o metadata.
         var cold = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
@@ -164,8 +179,11 @@ public class CoverageRound2Tests
     {
         var db = NewDb();
         var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), new TestSecretProtector());
-        Assert.That(await svc.SetGlobalAsync("K", "global", ["shell"], CancellationToken.None), Is.Null);
-        Assert.That(await svc.SetUserAsync("u1", "K", "user", ["eval"], CancellationToken.None), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await svc.SetGlobalAsync("K", "global", ["shell"], CancellationToken.None), Is.Null);
+            Assert.That(await svc.SetUserAsync("u1", "K", "user", ["eval"], CancellationToken.None), Is.Null);
+        }
 
         var entry = (await svc.ListResolvedAsync("u1", CancellationToken.None)).Single();
         var resolved = (await svc.ResolveEntriesAsync("u1", CancellationToken.None))["K"];
@@ -240,9 +258,12 @@ public class CoverageRound2Tests
         await secrets.SetGlobalAsync("EVAL_FLAG", "eval-value", ["eval"], CancellationToken.None);
 
         var terminal = await env.BuildGlobalAsync("terminal", CancellationToken.None);
-        Assert.That(terminal.Vars["TERM_FLAG"], Is.EqualTo("terminal-value"));
-        Assert.That(terminal.Vars, Does.Not.ContainKey("EVAL_FLAG"));
-        Assert.That(terminal.SecretsToScrub, Does.Contain("eval-value"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(terminal.Vars["TERM_FLAG"], Is.EqualTo("terminal-value"));
+            Assert.That(terminal.Vars, Does.Not.ContainKey("EVAL_FLAG"));
+            Assert.That(terminal.SecretsToScrub, Does.Contain("eval-value"));
+        }
     }
 
     [Test]
@@ -256,11 +277,14 @@ public class CoverageRound2Tests
         await config.SetAsync(GitHubService.GlobalTokenKey, "ghp_globalpat", CancellationToken.None);
 
         var agentEnv = await env.BuildGlobalAsync(CancellationToken.None);
-        Assert.That(agentEnv.Vars["MY_FLAG"], Is.EqualTo("f1"));
-        Assert.That(agentEnv.Vars["GITHUB_TOKEN"], Is.EqualTo("ghp_globalpat"));
-        Assert.That(agentEnv.Vars["GIT_ASKPASS"], Does.Contain("git-askpass.sh"));
-        Assert.That(File.Exists(agentEnv.Vars["GIT_ASKPASS"]), Is.True);
-        Assert.That(agentEnv.SecretsToScrub, Does.Contain("ghp_globalpat"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(agentEnv.Vars["MY_FLAG"], Is.EqualTo("f1"));
+            Assert.That(agentEnv.Vars["GITHUB_TOKEN"], Is.EqualTo("ghp_globalpat"));
+            Assert.That(agentEnv.Vars["GIT_ASKPASS"], Does.Contain("git-askpass.sh"));
+            Assert.That(File.Exists(agentEnv.Vars["GIT_ASKPASS"]), Is.True);
+            Assert.That(agentEnv.SecretsToScrub, Does.Contain("ghp_globalpat"));
+        }
     }
 
     [Test]
@@ -284,8 +308,11 @@ public class CoverageRound2Tests
         File.WriteAllText(askpass, "#!/bin/sh\n");
 
         var agentEnv = await env.BuildAsync("u1", CancellationToken.None);
-        Assert.That(agentEnv.Vars, Does.Not.ContainKey("GIT_ASKPASS"));
-        Assert.That(File.Exists(askpass), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(agentEnv.Vars, Does.Not.ContainKey("GIT_ASKPASS"));
+            Assert.That(File.Exists(askpass), Is.False);
+        }
     }
 
     // ---------------- ChatProcessRunner ----------------
@@ -453,8 +480,11 @@ public class CoverageRound2Tests
 
         var renamed = info.Files.FirstOrDefault(f => f.Path == "novo.txt");
         Assert.That(renamed, Is.Not.Null);
-        Assert.That(renamed!.Status, Is.EqualTo("R"));
-        Assert.That(renamed.OldPath, Is.EqualTo("velho.txt"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(renamed!.Status, Is.EqualTo("R"));
+            Assert.That(renamed.OldPath, Is.EqualTo("velho.txt"));
+        }
     }
 
     [Test]
@@ -610,11 +640,14 @@ public class CoverageRound2Tests
             [{},{"i":7,"tag":null,"role":"link","name":"Entrar","href":"/x","type":null}]
             """).RootElement);
         Assert.That(list, Has.Count.EqualTo(2));
-        Assert.That(list[0].Index, Is.Zero);
-        Assert.That(list[0].Tag, Is.EqualTo(""));
-        Assert.That(list[1].Index, Is.EqualTo(7));
-        Assert.That(list[1].Tag, Is.EqualTo(""));
-        Assert.That(list[1].Name, Is.EqualTo("Entrar"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(list[0].Index, Is.Zero);
+            Assert.That(list[0].Tag, Is.EqualTo(""));
+            Assert.That(list[1].Index, Is.EqualTo(7));
+            Assert.That(list[1].Tag, Is.EqualTo(""));
+            Assert.That(list[1].Name, Is.EqualTo("Entrar"));
+        }
     }
 
     [Test]
@@ -628,18 +661,24 @@ public class CoverageRound2Tests
             new(2, "input", "", "email", "", "text"),
         };
         var fmt = BrowserElements.Format(el);
-        Assert.That(fmt, Does.Contain("[1] a/link"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(fmt, Does.Contain("[1] a/link"));
 
-        // Query vazia/nula → [].
-        Assert.That(BrowserElements.Rank(el, null), Is.Empty);
-        Assert.That(BrowserElements.Rank(el, "  "), Is.Empty);
-        // Sem match → [] (filtro score>0).
-        Assert.That(BrowserElements.Rank(el, "zzz"), Is.Empty);
+            // Query vazia/nula → [].
+            Assert.That(BrowserElements.Rank(el, null), Is.Empty);
+            Assert.That(BrowserElements.Rank(el, "  "), Is.Empty);
+            // Sem match → [] (filtro score>0).
+            Assert.That(BrowserElements.Rank(el, "zzz"), Is.Empty);
+        }
         // Match exato (2) supera prefixo (1); ordena por score depois índice.
         var ranked = BrowserElements.Rank(el, "cancelar", take: 5);
-        Assert.That(ranked[0].Index, Is.EqualTo(1));
-        // take limita.
-        Assert.That(BrowserElements.Rank(el, "a", take: 1), Has.Count.LessThanOrEqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ranked[0].Index, Is.EqualTo(1));
+            // take limita.
+            Assert.That(BrowserElements.Rank(el, "a", take: 1), Has.Count.LessThanOrEqualTo(1));
+        }
     }
 
     // ---------------- TesseractOcr.FindTextBox (puro) ----------------
@@ -654,15 +693,21 @@ public class CoverageRound2Tests
             5	1	1	1	1	0	bad	x	y	z	95	quebrado
             4	1	1	1	1	0	0	0	0	0	-1	
             """;
-        // Query vazia → null.
-        Assert.That(TesseractOcr.FindTextBox(tsv, "  "), Is.Null);
-        // Sem match → null.
-        Assert.That(TesseractOcr.FindTextBox(tsv, "inexistente"), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            // Query vazia → null.
+            Assert.That(TesseractOcr.FindTextBox(tsv, "  "), Is.Null);
+            // Sem match → null.
+            Assert.That(TesseractOcr.FindTextBox(tsv, "inexistente"), Is.Null);
+        }
         // Match nas duas palavras → centro da união dos boxes.
         var box = TesseractOcr.FindTextBox(tsv, "login entrar");
         Assert.That(box, Is.Not.Null);
-        Assert.That(box!.Value.X, Is.EqualTo((10 + 90) / 2));
-        Assert.That(box.Value.Y, Is.EqualTo((20 + 52) / 2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(box!.Value.X, Is.EqualTo((10 + 90) / 2));
+            Assert.That(box.Value.Y, Is.EqualTo((20 + 52) / 2));
+        }
     }
 
     // ---------------- SecretScrubber literal ----------------
@@ -670,10 +715,13 @@ public class CoverageRound2Tests
     [Test]
     public void Scrub_Literals_NulosECurtos()
     {
-        Assert.That(SecretScrubber.Scrub(null, ["x"]), Is.Null);
-        Assert.That(SecretScrubber.Scrub("ok", null), Is.EqualTo("ok"));
-        // Literal <4 chars não é mascarado (evita destruir output).
-        Assert.That(SecretScrubber.Scrub("abc", ["abc"]), Is.EqualTo("abc"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SecretScrubber.Scrub(null, ["x"]), Is.Null);
+            Assert.That(SecretScrubber.Scrub("ok", null), Is.EqualTo("ok"));
+            // Literal <4 chars não é mascarado (evita destruir output).
+            Assert.That(SecretScrubber.Scrub("abc", ["abc"]), Is.EqualTo("abc"));
+        }
         // Maior primeiro: sufixo sobreposto não sobra.
         var r = SecretScrubber.Scrub("tok=abcdefgh", ["cdef", "abcdefgh"]);
         Assert.That(r, Is.EqualTo("tok=[REDACTED_SECRET]"));
@@ -696,12 +744,15 @@ public class CoverageRound2Tests
             }).Build();
         var svc = new BrowserSessionService(cfg,
             NullLogger<BrowserSessionService>.Instance);
-        Assert.That(svc.ActionTimeoutMs, Is.EqualTo(7000));
-        Assert.That(svc.MaxActionsPerRun, Is.EqualTo(9));
-        Assert.That(svc.Viewport.Width, Is.EqualTo(640));
-        Assert.That(svc.Viewport.Height, Is.EqualTo(480));
-        Assert.That(svc.AutoInstall, Is.False);
-        Assert.That(svc.OcrEnabled, Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(svc.ActionTimeoutMs, Is.EqualTo(7000));
+            Assert.That(svc.MaxActionsPerRun, Is.EqualTo(9));
+            Assert.That(svc.Viewport.Width, Is.EqualTo(640));
+            Assert.That(svc.Viewport.Height, Is.EqualTo(480));
+            Assert.That(svc.AutoInstall, Is.False);
+            Assert.That(svc.OcrEnabled, Is.True);
+        }
 
         var bad = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -713,12 +764,15 @@ public class CoverageRound2Tests
             }).Build();
         var svc2 = new BrowserSessionService(bad,
             NullLogger<BrowserSessionService>.Instance);
-        Assert.That(svc2.ActionTimeoutMs, Is.EqualTo(30000));
-        Assert.That(svc2.MaxActionsPerRun, Is.EqualTo(50));
-        Assert.That(svc2.Viewport.Width, Is.EqualTo(1280));
-        Assert.That(svc2.Viewport.Height, Is.EqualTo(800));
-        Assert.That(svc2.AutoInstall, Is.True);
-        Assert.That(svc2.OcrEnabled, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(svc2.ActionTimeoutMs, Is.EqualTo(30000));
+            Assert.That(svc2.MaxActionsPerRun, Is.EqualTo(50));
+            Assert.That(svc2.Viewport.Width, Is.EqualTo(1280));
+            Assert.That(svc2.Viewport.Height, Is.EqualTo(800));
+            Assert.That(svc2.AutoInstall, Is.True);
+            Assert.That(svc2.OcrEnabled, Is.False);
+        }
     }
 
     // ---------------- UserSecretsService edge cases ----------------
@@ -738,16 +792,22 @@ public class CoverageRound2Tests
         await Task.Delay(1100);
         await svc.SetUserAsync("u1", "K", "v2", CancellationToken.None);
         var second = (await svc.GetUserSecretsAsync("u1", CancellationToken.None))["K"];
-        Assert.That(second.CreatedAt, Is.EqualTo(first.CreatedAt));
-        Assert.That(second.UpdatedAt, Is.GreaterThan(first.UpdatedAt));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(second.CreatedAt, Is.EqualTo(first.CreatedAt));
+            Assert.That(second.UpdatedAt, Is.GreaterThan(first.UpdatedAt));
+        }
         // Limite por nível: preenche o kv direto e tenta adicionar mais um.
         var full = Enumerable.Range(0, 50)
             .ToDictionary(i => $"K{i}", i => new StoredSecret("v", 1, 1));
         await cfg.SetAsync("u:u1:secrets", full, CancellationToken.None);
         var err = await svc.SetUserAsync("u1", "EXTRA", "v", CancellationToken.None);
-        Assert.That(err, Does.Contain("Limite"));
-        // Update em nível cheio passa (ContainsKey true).
-        Assert.That(await svc.SetUserAsync("u1", "K0", "v2", CancellationToken.None), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(err, Does.Contain("Limite"));
+            // Update em nível cheio passa (ContainsKey true).
+            Assert.That(await svc.SetUserAsync("u1", "K0", "v2", CancellationToken.None), Is.Null);
+        }
     }
 
     // ---------------- WorkspaceGitService delete/rename ----------------
@@ -764,9 +824,12 @@ public class CoverageRound2Tests
         File.Delete(Path.Join(dir, "vai.txt"));
 
         var info = await WorkspaceGitService.GetInfoAsync(dir, CancellationToken.None);
-        Assert.That(info.Files.Any(f => f.Status == "D" && f.Path == "vai.txt"),
-            Is.True, "arquivo deletado deve aparecer como D");
-        Assert.That(info.Diff, Does.Contain("deleted file"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(info.Files.Any(f => f.Status == "D" && f.Path == "vai.txt"),
+                    Is.True, "arquivo deletado deve aparecer como D");
+            Assert.That(info.Diff, Does.Contain("deleted file"));
+        }
     }
 
     // ---------------- Stub HTTP ----------------

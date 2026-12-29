@@ -154,8 +154,11 @@ public class BuiltinToolsTests
     public void Classifier_EscritaDentroDoWorkspace_EWorkspaceWrite()
     {
         var a = CommandRiskClassifier.Classify("mkdir -p build && touch build/x.txt", _workspace);
-        Assert.That(a.Allowed, Is.True, a.Reason);
-        Assert.That(a.Level, Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(a.Allowed, Is.True, a.Reason);
+            Assert.That(a.Level, Is.EqualTo(CommandRiskLevel.WorkspaceWrite));
+        }
     }
 
     [Test]
@@ -207,8 +210,11 @@ public class BuiltinToolsTests
     [Test]
     public void Scrubber_TextoComumNaoMuda()
     {
-        Assert.That(SecretScrubber.Scrub("hello world 123"), Is.EqualTo("hello world 123"));
-        Assert.That(SecretScrubber.Scrub(null), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SecretScrubber.Scrub("hello world 123"), Is.EqualTo("hello world 123"));
+            Assert.That(SecretScrubber.Scrub(null), Is.Null);
+        }
     }
 
     // ---------------- ChatProcessRunner ----------------
@@ -348,9 +354,11 @@ public class BuiltinToolsTests
             .Build();
         var registry = new BuiltinToolRegistry(
             [new FetchUrlBuiltinTool(new StubHttpClientFactory())], config);
-
-        Assert.That(registry.All, Is.Empty);
-        Assert.That(registry.ResolveIds(["builtin:fetch_url"], []), Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(registry.All, Is.Empty);
+            Assert.That(registry.ResolveIds(["builtin:fetch_url"], []), Is.Empty);
+        }
 
         var outcome = await registry.ExecuteAsync(
             new Tool { Url = "builtin://nao_existe" }, "{}", Ctx(), default);
@@ -1830,8 +1838,12 @@ public class BuiltinToolsTests
             Throws.InvalidOperationException);
 
         var job = await jobs.StartAsync("echo x", Ctx(), default);
-        Assert.That(await jobs.GetAsync("outro-usuario", job.Id, default), Is.Null);
-        Assert.That(await jobs.KillAsync("outro-usuario", job.Id, default), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await jobs.GetAsync("outro-usuario", job.Id, default), Is.Null);
+            Assert.That(await jobs.KillAsync("outro-usuario", job.Id, default), Is.False);
+        }
+
         await jobs.KillAsync("u1", job.Id, default);
     }
 
@@ -2505,8 +2517,11 @@ public class BuiltinToolsTests
         var ok = await tool.ExecuteAsync(
             Args("{\"path\":\"amb.txt\",\"old_string\":\"x\",\"new_string\":\"y\",\"replace_all\":true}"),
             Ctx(), default);
-        Assert.That(await File.ReadAllTextAsync(Path.Join(_workspace, "amb.txt")), Is.EqualTo("y y y\n"));
-        Assert.That(ok.Text, Does.Contain("editado"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await File.ReadAllTextAsync(Path.Join(_workspace, "amb.txt")), Is.EqualTo("y y y\n"));
+            Assert.That(ok.Text, Does.Contain("editado"));
+        }
     }
 
     [Test]
@@ -3776,8 +3791,11 @@ public class BuiltinToolsTests
         // Fresh do fork é permitido.
         var ok = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"y","wait":false}"""), Ctx(), default);
-        Assert.That(ok.Refused, Is.False, ok.Text);
-        Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok.Refused, Is.False, ok.Text);
+            Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        }
     }
 
     // RF-005: flag global off → denial claro.
@@ -3897,9 +3915,11 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"x","wait":false,"team":true}"""),
             Ctx(), default);
-
-        Assert.That(res.Refused, Is.False, res.Text);
-        Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.Refused, Is.False, res.Text);
+            Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        }
 
         using var db = NewDb();
         var root = (await db.Chats.FindAsync("c1"))!;
@@ -3928,8 +3948,11 @@ public class BuiltinToolsTests
         {
             seedDb.Chats.Add(new Chat
             {
-                Id = "alvo", UserId = "u1", Title = "membro",
-                CreatedAt = 1, UpdatedAt = 1,
+                Id = "alvo",
+                UserId = "u1",
+                Title = "membro",
+                CreatedAt = 1,
+                UpdatedAt = 1,
             });
             seedDb.SaveChanges();
         }
@@ -3937,9 +3960,11 @@ public class BuiltinToolsTests
         var res = await NovaDelegateTool().ExecuteAsync(
             Args("""{"prompt":"continue","wait":false,"resume_chat_id":"alvo"}"""),
             Ctx(), default);
-
-        Assert.That(res.Refused, Is.False, res.Text);
-        Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.Refused, Is.False, res.Text);
+            Assert.That(_fakeDispatcher.Enqueued, Has.Count.EqualTo(1));
+        }
 
         using var db = NewDb();
         var target = db.Chats.Include(c => c.Messages)
@@ -4029,22 +4054,32 @@ public class BuiltinToolsTests
         {
             seedDb.Chats.Add(new Chat
             {
-                Id = "ocupado", UserId = "u1", Title = "t",
-                CreatedAt = 1, UpdatedAt = 1,
+                Id = "ocupado",
+                UserId = "u1",
+                Title = "t",
+                CreatedAt = 1,
+                UpdatedAt = 1,
             });
             seedDb.ChatRuns.Add(new ChatRun
             {
-                Id = "r-ocupada", ChatId = "ocupado", UserId = "u1",
-                Model = "m", Status = ChatRunStatus.Running,
-                RequestJson = "{}", CreatedAt = 1,
+                Id = "r-ocupada",
+                ChatId = "ocupado",
+                UserId = "u1",
+                Model = "m",
+                Status = ChatRunStatus.Running,
+                RequestJson = "{}",
+                CreatedAt = 1,
             });
             seedDb.SaveChanges();
         }
         var busy = await tool.ExecuteAsync(
             Args("""{"prompt":"x","wait":false,"resume_chat_id":"ocupado"}"""),
             Ctx(), default);
-        Assert.That(busy.Text, Does.Contain("run ativa"));
-        Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(busy.Text, Does.Contain("run ativa"));
+            Assert.That(_fakeDispatcher.Enqueued, Is.Empty);
+        }
     }
 
     // ---------------- worktree review (SPEC-20261010-worktree-review) ----------------
@@ -4081,16 +4116,24 @@ public class BuiltinToolsTests
         {
             seed.ChatRuns.Add(new ChatRun
             {
-                Id = runId, ChatId = "c1", UserId = "u1", Model = "m/x",
-                Status = ChatRunStatus.Completed, RequestJson = "{}",
+                Id = runId,
+                ChatId = "c1",
+                UserId = "u1",
+                Model = "m/x",
+                Status = ChatRunStatus.Completed,
+                RequestJson = "{}",
             });
             seed.SaveChanges();
         }
 
         var (wtDir, warning) = await wt.TryCreateForRunAsync(
             "u1", runId, repo, default, force: true);
-        Assert.That(warning, Is.Null);
-        Assert.That(wtDir, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(warning, Is.Null);
+            Assert.That(wtDir, Is.Not.Null);
+        }
+
         return (repo, wtDir!, wt);
     }
 

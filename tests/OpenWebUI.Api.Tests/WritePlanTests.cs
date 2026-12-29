@@ -85,9 +85,12 @@ public class WritePlanTests
             Assert.That(result.Text, Does.Contain("plans/"));
         }
         var files = Directory.GetFiles(Path.Combine(_dir, "plans"), "*.md");
-        Assert.That(files, Has.Length.EqualTo(1));
-        Assert.That(Path.GetFileName(files[0]),
-            Does.Match(@"^\d{4}-\d{2}-\d{2}-t\.md$"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(files, Has.Length.EqualTo(1));
+            Assert.That(Path.GetFileName(files[0]),
+                Does.Match(@"^\d{4}-\d{2}-\d{2}-t\.md$"));
+        }
     }
 
     [Test]
@@ -151,9 +154,12 @@ public class WritePlanTests
             var tool = new WritePlanBuiltinTool();
             var result = await tool.ExecuteAsync(
                 Args("""{"content":"# H\nx"}"""), Ctx("", "r5"), default);
-            Assert.That(result.Refused, Is.False);
-            Assert.That(Directory.Exists(
-                Path.Combine(fake, ".openwebui", "plans")), Is.True);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Refused, Is.False);
+                Assert.That(Directory.Exists(
+                    Path.Combine(fake, ".openwebui", "plans")), Is.True);
+            }
         }
         finally
         {

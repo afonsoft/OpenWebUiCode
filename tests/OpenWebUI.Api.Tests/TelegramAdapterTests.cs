@@ -45,9 +45,12 @@ public class TelegramAdapterTests
     public void VerifySignature_Rejeita_Errado_Nulo_E_Sem_Secret()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.VerifySignatureAsync(Channel(), "wrong", null, null, "{}").GetAwaiter().GetResult(), Is.False);
-        Assert.That(a.VerifySignatureAsync(Channel(), null, null, null, "{}").GetAwaiter().GetResult(), Is.False);
-        Assert.That(a.VerifySignatureAsync(Channel(secret: ""), "x", null, null, "{}").GetAwaiter().GetResult(), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(a.VerifySignatureAsync(Channel(), "wrong", null, null, "{}").GetAwaiter().GetResult(), Is.False);
+            Assert.That(a.VerifySignatureAsync(Channel(), null, null, null, "{}").GetAwaiter().GetResult(), Is.False);
+            Assert.That(a.VerifySignatureAsync(Channel(secret: ""), "x", null, null, "{}").GetAwaiter().GetResult(), Is.False);
+        }
     }
 
     // ---------- parse ----------
@@ -58,26 +61,32 @@ public class TelegramAdapterTests
         var a = new TelegramAdapter(new StubFactory());
         var msg = a.ParseInbound(Update);
         Assert.That(msg, Is.Not.Null);
-        Assert.That(msg!.ExternalChatId, Is.EqualTo("123"));
-        Assert.That(msg.ExternalUserId, Is.EqualTo("456"));
-        Assert.That(msg.ExternalName, Is.EqualTo("ana"));
-        Assert.That(msg.Text, Is.EqualTo("oi"));
-        Assert.That(msg.MessageId, Is.EqualTo("7"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(msg!.ExternalChatId, Is.EqualTo("123"));
+            Assert.That(msg.ExternalUserId, Is.EqualTo("456"));
+            Assert.That(msg.ExternalName, Is.EqualTo("ana"));
+            Assert.That(msg.Text, Is.EqualTo("oi"));
+            Assert.That(msg.MessageId, Is.EqualTo("7"));
+        }
     }
 
     [Test]
     public void ParseInbound_Sem_Message_Json_Malformado_Ou_Sem_Texto_Null()
     {
         var a = new TelegramAdapter(new StubFactory());
-        Assert.That(a.ParseInbound("""{"update_id":1}"""), Is.Null);
-        Assert.That(a.ParseInbound("not json"), Is.Null);
-        Assert.That(a.ParseInbound(
-            """{"message":{"chat":{"id":1},"from":{"id":2}}}"""), Is.Null);
-        Assert.That(a.ParseInbound("""
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(a.ParseInbound("""{"update_id":1}"""), Is.Null);
+            Assert.That(a.ParseInbound("not json"), Is.Null);
+            Assert.That(a.ParseInbound(
+                """{"message":{"chat":{"id":1},"from":{"id":2}}}"""), Is.Null);
+            Assert.That(a.ParseInbound("""
             {"message":{"chat":{"id":1},"from":{"id":2},"text":""}}
             """), Is.Null);
-        Assert.That(a.ParseInbound(
-            """{"message":{"from":{"id":2},"text":"x"}}"""), Is.Null);
+            Assert.That(a.ParseInbound(
+                """{"message":{"from":{"id":2},"text":"x"}}"""), Is.Null);
+        }
     }
 
     [Test]
@@ -99,10 +108,13 @@ public class TelegramAdapterTests
             Enumerable.Repeat(new string('x', 900), 6));
         var chunks = TelegramAdapter.Chunk(text, TelegramAdapter.MaxMessageChars);
         Assert.That(chunks, Has.Count.GreaterThan(1));
-        Assert.That(chunks.All(c => c.Length <= TelegramAdapter.MaxMessageChars));
-        Assert.That(string.Concat(chunks).Replace("\n", "").Length,
-            Is.EqualTo(900 * 6));
-        Assert.That(TelegramAdapter.Chunk("curto", 4000), Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(chunks.All(c => c.Length <= TelegramAdapter.MaxMessageChars));
+            Assert.That(string.Concat(chunks).Replace("\n", "").Length,
+                Is.EqualTo(900 * 6));
+            Assert.That(TelegramAdapter.Chunk("curto", 4000), Has.Count.EqualTo(1));
+        }
     }
 
     // ---------- envio ----------
@@ -118,16 +130,23 @@ public class TelegramAdapterTests
             calls.Add(body);
             return body.Contains("MarkdownV2")
                 ? new HttpResponseMessage(HttpStatusCode.BadRequest)
-                    { Content = new StringContent("can't parse entities") }
+                { Content = new StringContent("can't parse entities") }
                 : new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new StringContent("""{"ok":true}""") };
+                { Content = new StringContent("""{"ok":true}""") };
         });
         var a = new TelegramAdapter(factory);
         var res = await a.SendReplyAsync(Channel(), new GatewayReplyTarget(Peer().ExternalChatId), "oi", "tok", default);
-        Assert.That(res.Ok, Is.True);
-        Assert.That(calls, Has.Count.EqualTo(2));
-        Assert.That(calls[0], Does.Contain("MarkdownV2"));
-        Assert.That(calls[1], Does.Not.Contain("MarkdownV2"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.Ok, Is.True);
+            Assert.That(calls, Has.Count.EqualTo(2));
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(calls[0], Does.Contain("MarkdownV2"));
+            Assert.That(calls[1], Does.Not.Contain("MarkdownV2"));
+        }
     }
 
     [Test]
@@ -140,8 +159,11 @@ public class TelegramAdapterTests
             }));
         var a = new TelegramAdapter(factory);
         var res = await a.SendReplyAsync(Channel(), new GatewayReplyTarget(Peer().ExternalChatId), "oi", "tok", default);
-        Assert.That(res.Ok, Is.False);
-        Assert.That(res.Error, Does.Contain("401"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.Ok, Is.False);
+            Assert.That(res.Error, Does.Contain("401"));
+        }
     }
 
     [Test]
@@ -180,8 +202,11 @@ public class TelegramAdapterTests
         var a = new TelegramAdapter(factory);
         var res = await a.SendReplyAsync(
             Channel(), new GatewayReplyTarget(Peer().ExternalChatId), new string('a', 8100), "tok", default);
-        Assert.That(res.Ok, Is.True);
-        Assert.That(calls, Is.EqualTo(3)); // 4000+4000+100
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.Ok, Is.True);
+            Assert.That(calls, Is.EqualTo(3)); // 4000+4000+100
+        }
     }
 
     private sealed class StubFactory : IHttpClientFactory

@@ -43,9 +43,12 @@ public class SecretsVaultHardeningUnitTests
             .Select(e => e.ValueJson)
             .SingleAsync();
         Assert.That(rawJson, Does.Not.Contain(plaintext));
-        Assert.That(rawJson, Does.Contain("protection"));
-        Assert.That((await svc.ResolveValuesAsync("u1", CancellationToken.None))["API_TOKEN"],
-            Is.EqualTo(plaintext));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rawJson, Does.Contain("protection"));
+            Assert.That((await svc.ResolveValuesAsync("u1", CancellationToken.None))["API_TOKEN"],
+                Is.EqualTo(plaintext));
+        }
     }
 
     [Test]

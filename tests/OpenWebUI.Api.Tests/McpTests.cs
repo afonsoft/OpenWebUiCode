@@ -115,10 +115,12 @@ public class McpTests
         var server = await CreateServerAsync(new McpServerUpsertRequest(
             "Fake MCP", "http", Url: _mcp.Url,
             Headers: new Dictionary<string, string> { ["X-Token"] = "segredo" }));
-
-        Assert.That(server.Name, Is.EqualTo("Fake MCP"));
-        Assert.That(server.Url, Is.EqualTo(_mcp.Url));
-        Assert.That(server.Headers["X-Token"], Is.EqualTo("********"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(server.Name, Is.EqualTo("Fake MCP"));
+            Assert.That(server.Url, Is.EqualTo(_mcp.Url));
+            Assert.That(server.Headers["X-Token"], Is.EqualTo("********"));
+        }
 
         var list = await _client.GetFromJsonAsync<List<McpServerResponse>>("/api/v1/mcp/servers/");
         var found = list!.First(s => s.Id == server.Id);
@@ -224,10 +226,13 @@ public class McpTests
 
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
-        Assert.That(tools!.Select(t => t.Name), Is.EquivalentTo(
-            new[] { "echo", "boom", "long", "mixed", "read_resource", "read_resource_template" }));
-        Assert.That(tools!.All(t => t.Enabled), Is.True);
-        Assert.That(tools!.All(t => t.FunctionName.StartsWith("mcp_")), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tools!.Select(t => t.Name), Is.EquivalentTo(
+                    new[] { "echo", "boom", "long", "mixed", "read_resource", "read_resource_template" }));
+            Assert.That(tools!.All(t => t.Enabled), Is.True);
+            Assert.That(tools!.All(t => t.FunctionName.StartsWith("mcp_")), Is.True);
+        }
 
         // Tools virtuais aparecem no catálogo geral (seletor do chat) com Source=mcp.
         var all = await _client.GetFromJsonAsync<List<ToolResponse>>("/api/v1/tools/");

@@ -124,9 +124,11 @@ public class ImageAndBrowserToolsTests
 
         var r = await _imageTool.ExecuteAsync(
             Args("{\"prompt\":\"dois gatos\",\"n\":2}"), Ctx(), default);
-
-        Assert.That(r.Text, Does.Contain("2 imagens geradas"));
-        Assert.That(_db.Files.Count(f => f.UserId == "u1"), Is.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(r.Text, Does.Contain("2 imagens geradas"));
+            Assert.That(_db.Files.Count(f => f.UserId == "u1"), Is.EqualTo(2));
+        }
     }
 
     [Test]

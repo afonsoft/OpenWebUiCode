@@ -203,8 +203,11 @@ public class ImageEndpointsTests
         var content = await _client.GetAsync(url);
         Assert.That(content.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var bytes = await content.Content.ReadAsByteArrayAsync();
-        Assert.That(bytes, Has.Length.GreaterThan(0));
-        Assert.That(content.Content.Headers.ContentType?.MediaType, Is.EqualTo("image/png"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bytes, Has.Length.GreaterThan(0));
+            Assert.That(content.Content.Headers.ContentType?.MediaType, Is.EqualTo("image/png"));
+        }
 
         var files = await _client.GetFromJsonAsync<List<FileResponse>>("/api/v1/files/");
         Assert.That(files!.Any(f => f.Filename.StartsWith("generated-")), Is.True);

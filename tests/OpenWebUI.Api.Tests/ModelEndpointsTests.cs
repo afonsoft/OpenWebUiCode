@@ -355,10 +355,14 @@ public class ModelEndpointsTests
         var response = await _client.PostAsJsonAsync("/api/chat/completions", request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await response.Content.ReadAsStringAsync();
-        Assert.That(body, Does.Contain("data:"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body, Does.Contain("data:"));
 
-        // O provedor recebeu o modelo base, não o id custom, e o system prompt aplicado.
-        Assert.That(_lastChatBody, Is.Not.Null);
+            // O provedor recebeu o modelo base, não o id custom, e o system prompt aplicado.
+            Assert.That(_lastChatBody, Is.Not.Null);
+        }
+
         var payload = JsonNode.Parse(_lastChatBody!)!;
         Assert.That(payload["model"]!.GetValue<string>(), Is.EqualTo("fake:1"));
         // SPEC-20261103-agent-prompt-cache RF-001: system vem em dois

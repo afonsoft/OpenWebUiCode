@@ -119,9 +119,12 @@ public class BrowserToolTests
         var sessions = Sessions(Config(new() { ["BrowserTools:MaxActionsPerRun"] = "2" }));
         Assert.That(sessions.TryConsumeAction("r1"), Is.True);
         Assert.That(sessions.TryConsumeAction("r1"), Is.True);
-        Assert.That(sessions.TryConsumeAction("r1"), Is.False);
-        // Outra run tem budget próprio.
-        Assert.That(sessions.TryConsumeAction("r2"), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sessions.TryConsumeAction("r1"), Is.False);
+            // Outra run tem budget próprio.
+            Assert.That(sessions.TryConsumeAction("r2"), Is.True);
+        }
     }
 
     [Test]
@@ -144,8 +147,11 @@ public class BrowserToolTests
         var json = JsonDocument.Parse(
             """[{"i":0,"tag":"button","role":"","name":"Login","href":"","type":"submit"}]""");
         var elements = BrowserElements.Parse(json.RootElement);
-        Assert.That(elements, Has.Count.EqualTo(1));
-        Assert.That(BrowserElements.Format(elements), Does.Contain("[0] button \"Login\""));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(elements, Has.Count.EqualTo(1));
+            Assert.That(BrowserElements.Format(elements), Does.Contain("[0] button \"Login\""));
+        }
     }
 
     [Test]
@@ -157,8 +163,11 @@ public class BrowserToolTests
             "5\t1\t1\t1\t1\t2\t170\t50\t80\t20\t96\tchanges");
         var box = TesseractOcr.FindTextBox(tsv, "Save changes");
         Assert.That(box, Is.Not.Null);
-        Assert.That(box!.Value.X, Is.InRange(150, 210));
-        Assert.That(box!.Value.Y, Is.EqualTo(60));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(box!.Value.X, Is.InRange(150, 210));
+            Assert.That(box!.Value.Y, Is.EqualTo(60));
+        }
     }
 
     [Test]

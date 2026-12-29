@@ -271,8 +271,11 @@ public sealed class DevPipelineE2ETests
             ]);
 
         var final = await DirigirAsync(state.Id);
-        Assert.That(final.Status, Is.EqualTo("failed"));
-        Assert.That(final.Error, Is.Not.Null.And.Not.Empty);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error, Is.Not.Null.And.Not.Empty);
+        }
     }
 
     // ---- e2e: timeout_sec por step — budget estoura → issue ----
@@ -541,8 +544,11 @@ public sealed class DevPipelineE2ETests
         };
         using var p = System.Diagnostics.Process.Start(psi)!;
         var err = p.StandardError.ReadToEnd();
-        Assert.That(p.WaitForExitAsync().Wait(TimeSpan.FromSeconds(15)),
-            Is.True, $"git {args} travou");
-        Assert.That(p.ExitCode, Is.Zero, $"git {args}: {err}");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(p.WaitForExitAsync().Wait(TimeSpan.FromSeconds(15)),
+                    Is.True, $"git {args} travou");
+            Assert.That(p.ExitCode, Is.Zero, $"git {args}: {err}");
+        }
     }
 }

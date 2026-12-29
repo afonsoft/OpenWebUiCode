@@ -131,10 +131,13 @@ public class ServerOnlySecretsTests
         await using var db = NewDb();
         var secrets = Secrets(db);
         const string plaintext = "server-only-env-123";
-        Assert.That(await secrets.SetUserAsync(
-            "u1", "SERVER_ONLY", plaintext, ["server"], CancellationToken.None), Is.Null);
-        Assert.That(await secrets.SetUserAsync(
-            "u1", "LEGACY_ALL", "legacy-value-123", CancellationToken.None), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await secrets.SetUserAsync(
+                    "u1", "SERVER_ONLY", plaintext, ["server"], CancellationToken.None), Is.Null);
+            Assert.That(await secrets.SetUserAsync(
+                "u1", "LEGACY_ALL", "legacy-value-123", CancellationToken.None), Is.Null);
+        }
 
         var audit = new SecretAccessAuditService(db);
         var envService = new AgentSecretsEnvService(
@@ -163,10 +166,14 @@ public class ServerOnlySecretsTests
         await using var db = NewDb();
         var secrets = Secrets(db);
         const string plaintext = "brokered-secret-123";
-        Assert.That(await secrets.SetUserAsync(
-            "u1", "GATEWAY_BOT_BROKER", plaintext, ["server"], CancellationToken.None), Is.Null);
-        Assert.That(await secrets.SetUserAsync(
-            "u1", "PROCESS_ONLY", "process-secret-123", ["shell"], CancellationToken.None), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await secrets.SetUserAsync(
+                    "u1", "GATEWAY_BOT_BROKER", plaintext, ["server"], CancellationToken.None), Is.Null);
+            Assert.That(await secrets.SetUserAsync(
+                "u1", "PROCESS_ONLY", "process-secret-123", ["shell"], CancellationToken.None), Is.Null);
+        }
+
         var audit = new SecretAccessAuditService(db);
         var resolver = new ServerSecretResolver(secrets, audit);
 
@@ -243,10 +250,14 @@ public class ServerOnlySecretsTests
         var secrets = Secrets(db);
         const string botValue = "legacy-bot-token-123";
         const string signValue = "legacy-signing-secret-123";
-        Assert.That(await secrets.SetUserAsync(
-            "u1", "GATEWAY_BOT_ABC12345", botValue, CancellationToken.None), Is.Null);
-        Assert.That(await secrets.SetUserAsync(
-            "u1", "GATEWAY_SIGN_ABC12345", signValue, CancellationToken.None), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await secrets.SetUserAsync(
+                    "u1", "GATEWAY_BOT_ABC12345", botValue, CancellationToken.None), Is.Null);
+            Assert.That(await secrets.SetUserAsync(
+                "u1", "GATEWAY_SIGN_ABC12345", signValue, CancellationToken.None), Is.Null);
+        }
+
         db.GatewayChannels.Add(new GatewayChannel
         {
             OwnerUserId = "u1",
@@ -274,9 +285,12 @@ public class ServerOnlySecretsTests
         }
         var auditRows = await db.SecretAccessAudits.AsNoTracking()
             .Where(a => a.Action == "server-backfill").ToListAsync();
-        Assert.That(auditRows, Is.Not.Empty);
-        Assert.That(string.Join('|', auditRows.Select(a => $"{a.SecretRef}{a.Result}{a.Consumer}")),
-            Does.Not.Contain(botValue).And.Not.Contain(signValue));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(auditRows, Is.Not.Empty);
+            Assert.That(string.Join('|', auditRows.Select(a => $"{a.SecretRef}{a.Result}{a.Consumer}")),
+                Does.Not.Contain(botValue).And.Not.Contain(signValue));
+        }
     }
 
     [Test]

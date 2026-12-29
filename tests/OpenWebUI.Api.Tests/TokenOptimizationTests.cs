@@ -20,10 +20,12 @@ public class TokenOptimizationTests
         var service = new TokenOptimizationService(runner: runner);
 
         var rewritten = await service.RewriteShellCommandAsync("git status", default);
-
-        Assert.That(rewritten, Is.EqualTo("rtk git status"));
-        Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "rtk", "rtk" }));
-        Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "rewrite", "--", "git status" }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rewritten, Is.EqualTo("rtk git status"));
+            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "rtk", "rtk" }));
+            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "rewrite", "--", "git status" }));
+        }
     }
 
     [Test]
@@ -155,11 +157,13 @@ public class TokenOptimizationTests
         var service = new TokenOptimizationService(runner: runner);
 
         var result = await service.CompressShellOutputAsync(original, default);
-
-        Assert.That(result, Is.EqualTo(compressed));
-        Assert.That(runner.Calls[1].FileName, Is.EqualTo("caveman"));
-        Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "tools", "shrink" }));
-        Assert.That(runner.Calls[1].Stdin, Is.EqualTo(original));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(compressed));
+            Assert.That(runner.Calls[1].FileName, Is.EqualTo("caveman"));
+            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "tools", "shrink" }));
+            Assert.That(runner.Calls[1].Stdin, Is.EqualTo(original));
+        }
     }
 
     [Test]

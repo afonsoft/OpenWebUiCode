@@ -122,8 +122,11 @@ public class KnowledgeEndpointsTests
         var text = string.Concat(Enumerable.Repeat("abcdefghij", 250)); // 2500 chars
         var chunks = RagService.ChunkText(text, chunkSize: 1000, overlap: 100);
         Assert.That(chunks, Has.Count.GreaterThanOrEqualTo(3));
-        Assert.That(chunks.All(c => c.Length <= 1000), Is.True);
-        Assert.That(chunks[0][^100..], Is.EqualTo(chunks[1][..100]));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(chunks.All(c => c.Length <= 1000), Is.True);
+            Assert.That(chunks[0][^100..], Is.EqualTo(chunks[1][..100]));
+        }
     }
 
     [Test]

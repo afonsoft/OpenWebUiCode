@@ -304,9 +304,12 @@ public sealed class ChatSlashControlTests
             Assert.That(dialog.TextContent, Does.Contain("chat.slash_help_title"));
             Assert.That(dialog.TextContent, Does.Contain("/verify"));
             Assert.That(dialog.TextContent, Does.Contain("/ask"));
-            Assert.That(dialog.TextContent, Does.Contain("/btw"));
-            Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
-            Assert.That(posts, Is.Empty);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dialog.TextContent, Does.Contain("/btw"));
+                Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
+                Assert.That(posts, Is.Empty);
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
@@ -351,8 +354,11 @@ public sealed class ChatSlashControlTests
         {
             var dialog = cut.Find("[role=dialog][aria-label='/usage']");
             Assert.That(dialog.InnerHtml, Does.Contain("gpt-test"));
-            Assert.That(dialog.InnerHtml, Does.Contain("2026-12"));
-            Assert.That(posts, Is.Empty);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dialog.InnerHtml, Does.Contain("2026-12"));
+                Assert.That(posts, Is.Empty);
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
@@ -411,8 +417,11 @@ public sealed class ChatSlashControlTests
         cut.WaitForAssertion(() =>
         {
             var dialog = cut.Find("[role=dialog][aria-label='/fewer-permission-prompts']");
-            Assert.That(dialog.InnerHtml, Does.Contain("file_write:write:src/**"));
-            Assert.That(posts, Is.Empty);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dialog.InnerHtml, Does.Contain("file_write:write:src/**"));
+                Assert.That(posts, Is.Empty);
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
@@ -444,10 +453,13 @@ public sealed class ChatSlashControlTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.That(cut.Find("[role=dialog][aria-label='/usage']").InnerHtml,
-                Does.Contain("gpt-test"));
-            Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
-            Assert.That(posts, Is.Empty);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.Find("[role=dialog][aria-label='/usage']").InnerHtml,
+                            Does.Contain("gpt-test"));
+                Assert.That(textarea.GetAttribute("value") ?? "", Is.EqualTo(string.Empty));
+                Assert.That(posts, Is.Empty);
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
@@ -471,9 +483,12 @@ public sealed class ChatSlashControlTests
         cut.WaitForAssertion(() =>
         {
             var dialog = cut.Find("[role=dialog][aria-label='/ask']");
-            Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
-            Assert.That(posts, Is.Empty);
-            Assert.That(completions, Has.Count.EqualTo(1));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
+                Assert.That(posts, Is.Empty);
+                Assert.That(completions, Has.Count.EqualTo(1));
+            }
         }, TimeSpan.FromSeconds(5));
 
         using var doc = JsonDocument.Parse(completions[0]);
@@ -509,9 +524,12 @@ public sealed class ChatSlashControlTests
         cut.WaitForAssertion(() =>
         {
             var dialog = cut.Find("[role=dialog][aria-label='/btw']");
-            Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
-            Assert.That(posts, Is.Empty);
-            Assert.That(completions, Has.Count.EqualTo(1));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dialog.InnerHtml, Does.Contain("resposta efêmera"));
+                Assert.That(posts, Is.Empty);
+                Assert.That(completions, Has.Count.EqualTo(1));
+            }
         }, TimeSpan.FromSeconds(5));
 
         using var doc = JsonDocument.Parse(completions[0]);
@@ -600,9 +618,12 @@ public sealed class ChatSlashControlTests
         cut.WaitForAssertion(() =>
         {
             var hint = cut.Find("#prompt-quality-hint");
-            Assert.That(hint.GetAttribute("role"), Is.EqualTo("status"));
-            Assert.That(hint.TextContent, Does.Contain("chat.prompt_quality_title"));
-            Assert.That(textarea.GetAttribute("disabled"), Is.Null);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(hint.GetAttribute("role"), Is.EqualTo("status"));
+                Assert.That(hint.TextContent, Does.Contain("chat.prompt_quality_title"));
+                Assert.That(textarea.GetAttribute("disabled"), Is.Null);
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
@@ -681,9 +702,12 @@ public sealed class ChatSlashControlTests
         {
             Assert.That(payloads, Has.Count.EqualTo(1));
             using var doc = JsonDocument.Parse(payloads[0]);
-            Assert.That(doc.RootElement.GetProperty("content").GetString(),
-                Is.EqualTo("corrija o bug"));
-            Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(doc.RootElement.GetProperty("content").GetString(),
+                            Is.EqualTo("corrija o bug"));
+                Assert.That(cut.FindAll("#prompt-quality-hint"), Is.Empty);
+            }
         }, TimeSpan.FromSeconds(5));
     }
 

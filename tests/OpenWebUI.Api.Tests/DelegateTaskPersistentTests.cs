@@ -118,17 +118,20 @@ public class DelegateTaskPersistentTests
     {
         var svc = Svc();
         var catalog = await svc.ListAsync("u1", null, CancellationToken.None);
-        Assert.That(catalog.TryGetValue("explore", out var explore), Is.True,
-            "explore.agent.md builtin ausente");
-        Assert.That(catalog.TryGetValue("general", out var general), Is.True,
-            "general.agent.md builtin ausente");
-        Assert.That(explore!.Tools, Does.Contain("file_read")
-            .And.Contain("file_grep").And.Contain("web_search"));
-        Assert.That(explore.Tools, Does.Not.Contain("file_write")
-            .And.Not.Contain("shell_exec"));
-        Assert.That(general!.Tools, Does.Contain("*"));
-        Assert.That(explore.MaxDepth, Is.Zero);
-        Assert.That(general.MaxDepth, Is.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(catalog.TryGetValue("explore", out var explore), Is.True,
+                    "explore.agent.md builtin ausente");
+            Assert.That(catalog.TryGetValue("general", out var general), Is.True,
+                "general.agent.md builtin ausente");
+            Assert.That(explore!.Tools, Does.Contain("file_read")
+                .And.Contain("file_grep").And.Contain("web_search"));
+            Assert.That(explore.Tools, Does.Not.Contain("file_write")
+                .And.Not.Contain("shell_exec"));
+            Assert.That(general!.Tools, Does.Contain("*"));
+            Assert.That(explore.MaxDepth, Is.Zero);
+            Assert.That(general.MaxDepth, Is.Zero);
+        }
     }
 
     // RF-002: kv do sidekick persiste o chat filho — segundo dispatch

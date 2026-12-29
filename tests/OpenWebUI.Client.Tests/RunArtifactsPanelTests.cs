@@ -90,9 +90,12 @@ public sealed class RunArtifactsPanelTests
         cut.WaitForAssertion(() =>
         {
             Assert.That(cut.Markup, Does.Contain("Passo seguro"));
-            Assert.That(cut.Markup, Does.Contain("verificar risco"));
-            Assert.That(cut.FindAll("[data-testid='artifact-approve']"), Has.Count.EqualTo(1));
-            Assert.That(cut.FindAll("[data-testid='artifact-reject']"), Has.Count.EqualTo(1));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(cut.Markup, Does.Contain("verificar risco"));
+                Assert.That(cut.FindAll("[data-testid='artifact-approve']"), Has.Count.EqualTo(1));
+                Assert.That(cut.FindAll("[data-testid='artifact-reject']"), Has.Count.EqualTo(1));
+            }
         }, TimeSpan.FromSeconds(5));
     }
 
