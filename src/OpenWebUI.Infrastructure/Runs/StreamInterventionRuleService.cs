@@ -40,6 +40,11 @@ public sealed record StreamInterventionDecision(
 /// </summary>
 public static class StreamInterventionRuleService
 {
+    private const string JsonRepairRuleKey = "json_repair";
+    private const string SecretPathRuleKey = "secret_path";
+    private const string DestructiveCommandRuleKey = "destructive_command";
+    private const string PatchShapeRuleKey = "patch_shape";
+
     private static readonly Regex RootDelete = new(
         @"\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*(?:\s+|$))+\s*(?:/|~)(?:\s|$|;|&|\*)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexDefaults.MatchTimeout);
@@ -73,17 +78,17 @@ public static class StreamInterventionRuleService
             {
                 return new(StreamInterventionAction.Wait,
                     "arguments JSON ainda incompletos no stream.",
-                    "partial_json", Confidence: "low", Rule: "json_repair");
+                    "partial_json", Confidence: "low", Rule: JsonRepairRuleKey);
             }
             if (ToolArgRepair.TryRepair(args, out var repaired))
             {
                 return new(StreamInterventionAction.Rewrite,
                     "arguments JSON malformados foram reparados deterministicamente.",
-                    "json_repaired", RewriteArgsJson: repaired, Rule: "json_repair");
+                    "json_repaired", RewriteArgsJson: repaired, Rule: JsonRepairRuleKey);
             }
             return new(StreamInterventionAction.Veto,
                 "arguments JSON inválidos. Reemita um objeto JSON completo e válido antes de executar a tool.",
-                "invalid_arguments_json", Rule: "json_repair");
+                "invalid_arguments_json", Rule: JsonRepairRuleKey);
         }
 
         using (doc)
@@ -92,16 +97,16 @@ public static class StreamInterventionRuleService
             {
                 return partial
                     ? new StreamInterventionDecision(StreamInterventionAction.Wait,
-                        Code: "partial_json", Confidence: "low", Rule: "json_repair")
+                        Code: "partial_json", Confidence: "low", Rule: JsonRepairRuleKey)
                     : new StreamInterventionDecision(StreamInterventionAction.Veto,
-                        "arguments devem ser um objeto JSON.", "invalid_arguments_json", Rule: "json_repair");
+                        "arguments devem ser um objeto JSON.", "invalid_arguments_json", Rule: JsonRepairRuleKey);
             }
 
             if (FindSecretPath(doc.RootElement) is { } secretPath)
             {
                 return new(StreamInterventionAction.Veto,
                     $"path proibido '{secretPath}' aponta para arquivo de credenciais. Escolha um arquivo não sensível no workspace.",
-                    "secret_path", Rule: "secret_path");
+                    SecretPathRuleKey, Rule: SecretPathRuleKey);
             }
 
             if (tool == "apply_patch" && IsCriticalTool(tool))
@@ -121,7 +126,7 @@ public static class StreamInterventionRuleService
                 {
                     return new(StreamInterventionAction.Veto,
                         "comando claramente destrutivo fora do workspace/host autorizado. Não execute; proponha uma alternativa confinada e reversível.",
-                        "destructive_command", Rule: "destructive_command");
+                        DestructiveCommandRuleKey, Rule: DestructiveCommandRuleKey);
                 }
             }
         }
@@ -147,7 +152,7 @@ public static class StreamInterventionRuleService
         {
             return new(StreamInterventionAction.Veto,
                 "comando claramente destrutivo identificado no buffer parcial. Não execute; proponha alternativa confinada.",
-                "destructive_command", Rule: "destructive_command");
+                DestructiveCommandRuleKey, Rule: DestructiveCommandRuleKey);
         }
         if (!IsCriticalTool(tool))
         {
@@ -163,7 +168,7 @@ public static class StreamInterventionRuleService
             {
                 return new(StreamInterventionAction.Veto,
                     $"path proibido '{Path.GetFileName(path)}' identificado no buffer parcial aponta para credenciais.",
-                    "secret_path", Rule: "secret_path");
+                    SecretPathRuleKey, Rule: SecretPathRuleKey);
             }
         }
         return null;
@@ -246,19 +251,19 @@ public static class StreamInterventionRuleService
         {
             return new(StreamInterventionAction.Wait,
                 "patch parcial ainda aguarda estrutura/terminador.",
-                "partial_patch", Confidence: "low", Rule: "patch_shape");
+                "partial_patch", Confidence: "low", Rule: PatchShapeRuleKey);
         }
         if (!hasBegin)
         {
             return new(StreamInterventionAction.Veto,
                 "patch malformado: falta '*** Begin Patch'. Reemita no formato OpenAI apply_patch completo.",
-                "patch_missing_begin", Rule: "patch_shape");
+                "patch_missing_begin", Rule: PatchShapeRuleKey);
         }
         if (!hasEnd)
         {
             return new(StreamInterventionAction.Veto,
                 "patch malformado: falta '*** End Patch'. Reemita o patch completo antes de aplicar.",
-                "patch_missing_end", Rule: "patch_shape");
+                "patch_missing_end", Rule: PatchShapeRuleKey);
         }
         if (!patch.Contains("*** Add File:", StringComparison.Ordinal)
             && !patch.Contains("*** Update File:", StringComparison.Ordinal)
@@ -266,7 +271,7 @@ public static class StreamInterventionRuleService
         {
             return new(StreamInterventionAction.Veto,
                 "patch malformado: não há operação Add/Update/Delete File. Reemita um patch com ao menos uma operação válida.",
-                "patch_without_operation", Rule: "patch_shape");
+                "patch_without_operation", Rule: PatchShapeRuleKey);
         }
         return null;
     }
