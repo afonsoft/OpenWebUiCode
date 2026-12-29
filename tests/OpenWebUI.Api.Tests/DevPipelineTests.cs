@@ -291,6 +291,14 @@ public class DevPipelineUnitTests
         Assert.That(result.Text, Does.Contain("'pipeline_id' é obrigatório"));
     }
 
+    [Test]
+    public async Task DevPipeline_AnswerSemPipelineId_Erro()
+    {
+        var result = await NewPipelineTool().ExecuteAsync(
+            Args("""{"op":"answer"}"""), Ctx(_dir), CancellationToken.None);
+        Assert.That(result.Text, Does.Contain("'pipeline_id' é obrigatório"));
+    }
+
     // ---------- ConventionalSubject ----------
 
     [Test]

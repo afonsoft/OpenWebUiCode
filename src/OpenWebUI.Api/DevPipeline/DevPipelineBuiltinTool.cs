@@ -14,6 +14,8 @@ namespace OpenWebUI.Api.DevPipeline;
 public sealed class DevPipelineBuiltinTool(
     IServiceScopeFactory scopes) : IBuiltinChatTool, IBuiltinExplicitApprovalTool
 {
+    private const string PipelineIdArg = "pipeline_id";
+
     /// <inheritdoc />
     public string Name => "dev_pipeline";
 
@@ -111,7 +113,7 @@ public sealed class DevPipelineBuiltinTool(
         {
             return Task.FromResult<string?>(null);
         }
-        var pipelineId = ReadString(args, "pipeline_id") ?? "(unknown)";
+        var pipelineId = ReadString(args, PipelineIdArg) ?? "(unknown)";
         pipelineId = pipelineId.Replace('\r', ' ').Replace('\n', ' ').Trim();
         if (pipelineId.Length > 64)
         {
@@ -201,7 +203,7 @@ public sealed class DevPipelineBuiltinTool(
     private async Task<BuiltinToolResult> StatusAsync(
         JsonElement args, CancellationToken ct)
     {
-        var id = ReadString(args, "pipeline_id");
+        var id = ReadString(args, PipelineIdArg);
         if (string.IsNullOrWhiteSpace(id))
         {
             return new BuiltinToolResult(
@@ -239,7 +241,7 @@ public sealed class DevPipelineBuiltinTool(
     private async Task<BuiltinToolResult> ResumeAsync(
         JsonElement args, CancellationToken ct)
     {
-        var id = ReadString(args, "pipeline_id");
+        var id = ReadString(args, PipelineIdArg);
         if (string.IsNullOrWhiteSpace(id))
         {
             return new BuiltinToolResult(
@@ -277,7 +279,7 @@ public sealed class DevPipelineBuiltinTool(
     private async Task<BuiltinToolResult> AnswerAsync(
         JsonElement args, CancellationToken ct)
     {
-        var id = ReadString(args, "pipeline_id");
+        var id = ReadString(args, PipelineIdArg);
         if (string.IsNullOrWhiteSpace(id))
         {
             return new BuiltinToolResult(
