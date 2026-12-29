@@ -28,7 +28,7 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 public class BuiltinToolsTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { PropertyNameCaseInsensitive = true };
     private string _workspace = null!;
     private string _uploadDir = null!;
     private string _dbPath = null!;
