@@ -117,7 +117,6 @@ public class HeadlessE2ETests
 
         // Chat com ModelsJson corrompido direto no banco — cobre o catch
         // de FirstModel (JsonException → null → "sem modelo" → exit 2).
-        var userId = email; // placeholder — resolve abaixo
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider

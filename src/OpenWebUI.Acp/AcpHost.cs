@@ -14,6 +14,8 @@ internal sealed class AcpClientException(string message) : Exception(message);
 /// </summary>
 internal sealed class AcpHost
 {
+    private const string CancelledStopReason = "cancelled";
+    private const string OutcomeProperty = "outcome";
     private const int AuthRequired = -32000;
     private const int SessionBusy = -32002;
     private readonly HttpClient _http;
@@ -448,7 +450,7 @@ internal sealed class AcpHost
             if (IsCancelled(session))
             {
                 await StopRunBestEffortAsync(session.SessionId, runId);
-                Reply(id, new { stopReason = "cancelled" });
+                Reply(id, new { stopReason = CancelledStopReason });
                 return;
             }
 
@@ -462,7 +464,7 @@ internal sealed class AcpHost
 
             if (IsCancelled(session) || relay.Status == "stopped")
             {
-                Reply(id, new { stopReason = "cancelled" });
+                Reply(id, new { stopReason = CancelledStopReason });
             }
             else if (relay.Status == "failed")
             {
@@ -479,7 +481,7 @@ internal sealed class AcpHost
             {
                 await StopRunBestEffortAsync(session.SessionId, activeRun);
             }
-            Reply(id, new { stopReason = "cancelled" });
+            Reply(id, new { stopReason = CancelledStopReason });
         }
         catch (AcpInvalidParamsException ex)
         {
@@ -493,7 +495,7 @@ internal sealed class AcpHost
                 {
                     await StopRunBestEffortAsync(session.SessionId, activeRun);
                 }
-                Reply(id, new { stopReason = "cancelled" });
+                Reply(id, new { stopReason = CancelledStopReason });
             }
             else
             {
@@ -592,7 +594,7 @@ internal sealed class AcpHost
         JsonElement? result, bool canRemember)
     {
         if (result is not { ValueKind: JsonValueKind.Object } r
-            || !r.TryGetProperty("outcome", out var outcome))
+            || !r.TryGetProperty(OutcomeProperty, out var outcome))
         {
             return (false, false);
         }
@@ -600,7 +602,7 @@ internal sealed class AcpHost
         string? optionId = null;
         if (outcome.ValueKind == JsonValueKind.Object)
         {
-            if (outcome.TryGetProperty("outcome", out var kind)
+            if (outcome.TryGetProperty(OutcomeProperty, out var kind)
                 && kind.ValueKind == JsonValueKind.String)
             {
                 outcomeKind = kind.GetString();
@@ -959,9 +961,9 @@ internal sealed class AcpHost
         JsonElement? result, IReadOnlyList<string> options)
     {
         if (result is not { ValueKind: JsonValueKind.Object } r
-            || !r.TryGetProperty("outcome", out var outcome)
+            || !r.TryGetProperty(OutcomeProperty, out var outcome)
             || outcome.ValueKind != JsonValueKind.Object
-            || !outcome.TryGetProperty("outcome", out var kind)
+            || !outcome.TryGetProperty(OutcomeProperty, out var kind)
             || kind.ValueKind != JsonValueKind.String
             || kind.GetString() != "selected"
             || !outcome.TryGetProperty("optionId", out var option)

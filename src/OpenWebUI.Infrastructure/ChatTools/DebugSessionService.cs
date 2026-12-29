@@ -28,6 +28,8 @@ internal sealed record DebugInitialBreakpoints(
 public sealed class DebugSessionService : IAsyncDisposable
 {
     private const int DefaultMaxSessions = 16;
+    private const string ErrorState = "error";
+    private const string TerminatedState = "terminated";
     private static readonly TimeSpan IdleTtl = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(10);
     private readonly TimeSpan _requestTimeout;
@@ -90,7 +92,7 @@ public sealed class DebugSessionService : IAsyncDisposable
         catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException or System.ComponentModel.Win32Exception)
         {
             await session.StopAsync();
-            return new DebugActionOutcome("error", false, null, null, null, ex.Message);
+            return new DebugActionOutcome(ErrorState, false, null, null, null, ex.Message);
         }
         finally
         {
@@ -108,7 +110,7 @@ public sealed class DebugSessionService : IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_sessions.TryGetValue(key, out var session))
         {
-            return new DebugActionOutcome("error", false, null, null, null, "sessão de debug inexistente ou encerrada");
+            return new DebugActionOutcome(ErrorState, false, null, null, null, "sessão de debug inexistente ou encerrada");
         }
         await session.Gate.WaitAsync(ct);
         try
@@ -120,7 +122,7 @@ public sealed class DebugSessionService : IAsyncDisposable
                 {
                     _sessions.TryRemove(key, out _);
                 }
-                return new DebugActionOutcome("error", false, null, null, null, "adaptador DAP encerrado");
+                return new DebugActionOutcome(ErrorState, false, null, null, null, "adaptador DAP encerrado");
             }
             var data = await action(session, ct);
             session.Touch();
@@ -136,7 +138,7 @@ public sealed class DebugSessionService : IAsyncDisposable
                     _sessions.TryRemove(key, out _);
                 }
             }
-            return new DebugActionOutcome("error", true, session.ThreadId, session.FrameId, null, ex.Message);
+            return new DebugActionOutcome(ErrorState, true, session.ThreadId, session.FrameId, null, ex.Message);
         }
         finally
         {
@@ -151,12 +153,12 @@ public sealed class DebugSessionService : IAsyncDisposable
     {
         if (!_sessions.TryRemove(key, out var session))
         {
-            return new DebugActionOutcome("terminated", false, null, null, null);
+            return new DebugActionOutcome(TerminatedState, false, null, null, null);
         }
         await session.Gate.WaitAsync(ct);
         try
         {
-            var outcome = session.Outcome(null, sessionReused: true) with { State = "terminated" };
+            var outcome = session.Outcome(null, sessionReused: true) with { State = TerminatedState };
             await session.StopAsync();
             return outcome;
         }
@@ -273,7 +275,7 @@ public sealed class DebugSessionService : IAsyncDisposable
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public DateTimeOffset LastUsed { get; private set; } = DateTimeOffset.UtcNow;
         public bool IsAlive => _client?.IsAlive == true && _terminated == 0;
-        public bool IsTerminal => State is "terminated" or "exited" || _terminated != 0;
+        public bool IsTerminal => State is TerminatedState or "exited" || _terminated != 0;
         public int? ThreadId { get; internal set; }
         public int? FrameId { get; internal set; }
         public string State { get; private set; } = "initializing";
@@ -469,8 +471,8 @@ public sealed class DebugSessionService : IAsyncDisposable
                 case "continued":
                     State = "running";
                     break;
-                case "terminated":
-                    State = "terminated";
+                case TerminatedState:
+                    State = TerminatedState;
                     Interlocked.Exchange(ref _terminated, 1);
                     break;
                 case "exited":

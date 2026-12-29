@@ -16,6 +16,7 @@ internal static class McpElicitationHandler
 {
     /// <summary>Cap de campos por form — alinhado ao cap do ask_user (RF-003).</summary>
     private const int MaxFields = 5;
+    private const string CancelAction = "cancel";
 
     /// <summary>
     /// Traduz <see cref="ElicitRequestParams"/> para o form neutro ou
@@ -211,17 +212,17 @@ internal static class McpElicitationHandler
             }
             catch (OperationCanceledException)
             {
-                return WithoutContent("cancel");
+                return WithoutContent(CancelAction);
             }
             catch (Exception)
             {
                 // Falha do gate nunca escapa para o loop de transporte.
-                return WithoutContent("cancel");
+                return WithoutContent(CancelAction);
             }
             return reply.Kind switch
             {
                 McpElicitationReplyKind.Declined => WithoutContent("decline"),
-                McpElicitationReplyKind.Cancelled => WithoutContent("cancel"),
+                McpElicitationReplyKind.Cancelled => WithoutContent(CancelAction),
                 _ => TryBuildContent(form, reply.Answers, out var content) && content is not null
                     ? new ElicitResult { Action = "accept", Content = content }
                     : WithoutContent("decline"),
@@ -229,7 +230,7 @@ internal static class McpElicitationHandler
         }
         catch (Exception)
         {
-            return WithoutContent("cancel");
+            return WithoutContent(CancelAction);
         }
     }
 }

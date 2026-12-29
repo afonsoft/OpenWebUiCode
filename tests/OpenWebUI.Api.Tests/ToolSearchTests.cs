@@ -119,7 +119,6 @@ public class ToolSearchTests
     [Test]
     public void Index_BlocoLeve_ComCapEMaisN()
     {
-        var index = IndexWith();
         var many = Enumerable.Range(0, 70)
             .Select(i => BuiltinTool($"tool_{i}", $"desc {i}")).ToList();
         var block = ToolIndexService.BuildIndex(many);
@@ -137,7 +136,6 @@ public class ToolSearchTests
     {
         var db = NewDb();
         var state = new DeferredToolState();
-        var index = IndexWith();
         var events = new RunEventWriter(db,
             NullLogger<RunEventWriter>.Instance);
         var tool = new ToolSearchBuiltinTool(state, events);
@@ -166,7 +164,6 @@ public class ToolSearchTests
     {
         var db = NewDb();
         var state = new DeferredToolState();
-        var index = IndexWith();
         var events = new RunEventWriter(db,
             NullLogger<RunEventWriter>.Instance);
         var tool = new ToolSearchBuiltinTool(state, events);

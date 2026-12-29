@@ -90,10 +90,15 @@ public class RepoSkillEndpointsTests
             await res.Content.ReadAsStringAsync());
         var items = (await res.Content
             .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
+        string[] expectedCommands =
+        [
+            "verify", "review", "security-review", "deep-research", "doctor", "init",
+            "eval-builder", "ship", "steward", "goal", "batch",
+        ];
         using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Where(c => c.Scope == "builtin").Select(c => c.Name),
-                Is.SupersetOf((string[])["verify", "review", "security-review", "deep-research", "doctor", "init", "eval-builder", "ship", "steward", "goal", "batch"]));
+                Is.SupersetOf(expectedCommands));
             Assert.That(items.Single(c => c.Name == "verify").Description,
                 Is.EqualTo("chat.cmd_pack_verify"));
         }
