@@ -19,7 +19,7 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class OfflineInitResilienceTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>Handler cujo modo pode ser trocado: offline lança
     /// HttpRequestException; online delega para uma rota normal.</summary>

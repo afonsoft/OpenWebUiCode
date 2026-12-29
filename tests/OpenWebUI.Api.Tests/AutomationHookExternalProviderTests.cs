@@ -96,7 +96,7 @@ public class AutomationHookExternalProviderTests
 
         var raw = await created.Content.ReadAsStringAsync();
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK), raw);
-        var hook = System.Text.Json.JsonSerializer.Deserialize<AutomationHookResponse>(raw, CachedJsonSerializerOptions);
+        var hook = JsonSerializer.Deserialize<AutomationHookResponse>(raw, CachedJsonSerializerOptions);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(hook!.Provider, Is.EqualTo("linear"));
@@ -637,7 +637,7 @@ public class AutomationHookExternalProviderTests
         """;
 
     private static string JsonString(string value) =>
-        System.Text.Json.JsonSerializer.Serialize(value);
+        JsonSerializer.Serialize(value);
 
     private async Task<AuthResponse> SignUpAsync(string name, string email)
     {
