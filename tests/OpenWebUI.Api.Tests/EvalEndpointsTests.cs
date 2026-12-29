@@ -148,7 +148,7 @@ public class EvalEndpointsTests
         var path = FindRepoFile("evals/datasets/pr-review-security.v1.jsonl");
         var jsonl = await File.ReadAllTextAsync(path);
         var lines = jsonl.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.That(lines.Length, Is.InRange(6, 10));
+        Assert.That(lines, Has.Length.InRange(6, 10));
         foreach (var line in lines)
         {
             using var doc = JsonDocument.Parse(line);

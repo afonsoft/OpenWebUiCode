@@ -591,7 +591,7 @@ public class RunCoverageTests
             new ProviderHttpException(
                 HttpStatusCode.BadGateway, null, new string('a', 400)));
 
-        Assert.That(detail.Length, Is.LessThanOrEqualTo(360));
+        Assert.That(detail, Has.Length.LessThanOrEqualTo(360));
         Assert.That(detail, Does.EndWith("…"));
     }
 

@@ -72,7 +72,7 @@ public class PromptBudgetEnforcementTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(materialized, Is.EqualTo("abc "));
-            Assert.That(materialized!.Length, Is.LessThanOrEqualTo(14));
+            Assert.That(materialized!, Has.Length.LessThanOrEqualTo(14));
         }
     }
 
@@ -103,7 +103,7 @@ public class PromptBudgetEnforcementTests
             Assert.That(materialized, Does.StartWith("012"));
             Assert.That(materialized, Does.EndWith("xyz"));
             Assert.That(materialized, Does.Contain("…"));
-            Assert.That(materialized!.Length, Is.LessThanOrEqualTo(21));
+            Assert.That(materialized!, Has.Length.LessThanOrEqualTo(21));
         }
     }
 
@@ -217,7 +217,7 @@ public class PromptBudgetEnforcementTests
         {
             Assert.That(system, Does.Contain(userInstruction));
             Assert.That(system, Does.Not.Contain(optional));
-            Assert.That(system.Length, Is.LessThanOrEqualTo(6_400));
+            Assert.That(system, Has.Length.LessThanOrEqualTo(6_400));
         }
     }
 
@@ -333,7 +333,7 @@ public class PromptBudgetEnforcementTests
             CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system").Content;
-        Assert.That(system.Length, Is.EqualTo(6_400));
+        Assert.That(system, Has.Length.EqualTo(6_400));
     }
 
     // Covers RF-002/AC-01/AC-02: enforcement nunca reordena os tiers;
@@ -402,7 +402,7 @@ public class PromptBudgetEnforcementTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(system.Content, Is.Not.EqualTo(content));
-            Assert.That(system.Content.Length, Is.LessThanOrEqualTo(6_400));
+            Assert.That(system.Content, Has.Length.LessThanOrEqualTo(6_400));
             Assert.That(content.StartsWith(system.Content, StringComparison.Ordinal), Is.True);
         }
     }
@@ -435,7 +435,7 @@ public class PromptBudgetEnforcementTests
         {
             Assert.That(system.Content, Does.Contain(catalog));
             Assert.That(system.Content, Does.Not.Contain(full));
-            Assert.That(system.Content.Length, Is.LessThanOrEqualTo(6_400));
+            Assert.That(system.Content, Has.Length.LessThanOrEqualTo(6_400));
         }
     }
 
@@ -463,7 +463,7 @@ public class PromptBudgetEnforcementTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(dynamic, Is.Not.EqualTo(requestSystem));
-            Assert.That(dynamic.Length, Is.LessThan(requestSystem.Length));
+            Assert.That(dynamic, Has.Length.LessThan(requestSystem.Length));
             Assert.That(total, Is.LessThanOrEqualTo(6_400));
         }
     }

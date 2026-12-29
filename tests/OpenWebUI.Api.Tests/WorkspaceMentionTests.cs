@@ -55,7 +55,7 @@ public class WorkspaceMentionTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Does.Contain("[… truncated]"));
-            Assert.That(result!.Length, Is.LessThan(WorkspaceMentionContext.MaxFileChars + 300));
+            Assert.That(result!, Has.Length.LessThan(WorkspaceMentionContext.MaxFileChars + 300));
         }
     }
 
@@ -76,7 +76,7 @@ public class WorkspaceMentionTests
             Assert.That(result, Does.Contain("path=\"e.txt\""));
             Assert.That(result, Does.Contain("omitted").Or.Contain("truncated"),
                 "o 5º arquivo deve estourar o cap total de 64KB");
-            Assert.That(result!.Length, Is.LessThan(WorkspaceMentionContext.MaxTotalChars + 600));
+            Assert.That(result!, Has.Length.LessThan(WorkspaceMentionContext.MaxTotalChars + 600));
         }
     }
 

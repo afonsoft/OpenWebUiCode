@@ -310,7 +310,7 @@ public class DevPipelineUnitTests
     public void ConventionalSubject_Longa_Trunca72()
     {
         var subject = DevPipelineService.ConventionalSubject(new string('x', 200));
-        Assert.That(subject.Length, Is.EqualTo(72));
+        Assert.That(subject, Has.Length.EqualTo(72));
         Assert.That(subject, Does.StartWith("feat: "));
     }
 

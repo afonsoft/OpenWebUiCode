@@ -544,7 +544,7 @@ public class RoutineToolTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("agendado"));
-            Assert.That((await db.Automations.SingleAsync()).Name.Length, Is.LessThanOrEqualTo(91));
+            Assert.That((await db.Automations.SingleAsync()).Name, Has.Length.LessThanOrEqualTo(91));
         }
     }
 

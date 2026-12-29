@@ -326,7 +326,7 @@ public class EvalKernelTests
             Assert.That(result.Text, Does.Contain("truncada"));
         }
 
-        Assert.That(result.Text.Length, Is.LessThan(30000));
+        Assert.That(result.Text, Has.Length.LessThan(30000));
     }
 
     [Test]

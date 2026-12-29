@@ -81,7 +81,7 @@ public class UsersManagementTests
             "/api/v1/users/?filter=admin");
 
         var users = result.GetProperty("users").EnumerateArray().ToList();
-        Assert.That(users.Count, Is.GreaterThanOrEqualTo(1));
+        Assert.That(users, Has.Count.GreaterThanOrEqualTo(1));
         Assert.That(users.All(u => u.GetProperty("role").GetString() == "admin"), Is.True);
     }
 

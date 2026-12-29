@@ -176,7 +176,7 @@ public class HistoryResourceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(text!.Length, Is.LessThanOrEqualTo(HistoryResourceService.MaxBytes + 200));
+            Assert.That(text!, Has.Length.LessThanOrEqualTo(HistoryResourceService.MaxBytes + 200));
             Assert.That(text, Does.Contain("truncado"));
         }
     }

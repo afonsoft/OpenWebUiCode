@@ -119,8 +119,8 @@ public class McpElicitationQuestionMapperTests
             Assert.That(sanitized[0].Question, Does.Not.Contain("sk-abcdefgh1234"));
             Assert.That(sanitized[0].Header, Does.Not.Contain("sk-abcdefgh1234"));
             Assert.That(sanitized[0].Options[0], Does.Not.Contain("sk-abcdefgh1234"));
-            Assert.That(sanitized[1].Question.Length, Is.EqualTo(40));
-            Assert.That(sanitized[1].Options[0].Length, Is.EqualTo(40));
+            Assert.That(sanitized[1].Question, Has.Length.EqualTo(40));
+            Assert.That(sanitized[1].Options[0], Has.Length.EqualTo(40));
             Assert.That(sanitized[1].Header, Is.Null);
             Assert.That(sanitized[0].Required, Is.True,
                 "flags estruturais não são tocadas");

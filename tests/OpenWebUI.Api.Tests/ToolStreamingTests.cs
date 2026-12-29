@@ -1661,7 +1661,7 @@ public class ToolStreamingTests
         Assert.That(img.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             $"GET {imagePath} falhou");
         var png = await img.Content.ReadAsByteArrayAsync();
-        Assert.That(png.Length, Is.GreaterThan(100));
+        Assert.That(png, Has.Length.GreaterThan(100));
         Assert.That(png[0], Is.EqualTo(0x89), "não é PNG");
 
         // Limpa a flag pra não vazar estado entre testes.

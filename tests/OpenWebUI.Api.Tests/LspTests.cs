@@ -48,7 +48,7 @@ public class LspFramingTests
         using var chunked = new ChunkedStream(bytes, 7);
         var read = await LspFraming.ReadAsync(chunked, CancellationToken.None);
         Assert.That(read, Is.Not.Null);
-        Assert.That(read!.Length, Is.EqualTo(payload.Length));
+        Assert.That(read!, Has.Length.EqualTo(payload.Length));
     }
 
     [Test]
@@ -686,7 +686,7 @@ public class LspResponseTests
         var text = LspResponse.FormatLocations(many, "/w", 50);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(text.Split('\n').Length, Is.EqualTo(50));
+            Assert.That(text.Split('\n'), Has.Length.EqualTo(50));
             Assert.That(text, Does.Contain("f0.cs:1:1"));
         }
     }

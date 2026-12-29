@@ -441,7 +441,7 @@ public class PrReviewRunNotifierIntegrationTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(github.CommentBody, Is.Not.Null);
-            Assert.That(github.CommentBody!.Length, Is.LessThanOrEqualTo(60_000));
+            Assert.That(github.CommentBody!, Has.Length.LessThanOrEqualTo(60_000));
             Assert.That(github.CommentBody, Does.Contain("truncated"));
         }
     }

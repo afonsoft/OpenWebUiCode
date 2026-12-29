@@ -495,7 +495,7 @@ public class StructuredSubagentOutputTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(prompt, Does.Contain("…"));
-            Assert.That(prompt.Length, Is.LessThan(4_000));
+            Assert.That(prompt, Has.Length.LessThan(4_000));
         }
     }
 
@@ -550,7 +550,7 @@ public class StructuredSubagentOutputTests
         {
             Assert.That(result.IsValid, Is.False);
             Assert.That(result.Error, Is.Not.Null);
-            Assert.That(result.Error!.Length, Is.LessThanOrEqualTo(1_001));
+            Assert.That(result.Error!, Has.Length.LessThanOrEqualTo(1_001));
         }
     }
 

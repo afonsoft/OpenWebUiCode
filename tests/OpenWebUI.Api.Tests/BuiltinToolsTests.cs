@@ -244,7 +244,7 @@ public class BuiltinToolsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(grande.Truncated, Is.True);
-            Assert.That(grande.Output.Length, Is.LessThanOrEqualTo(1000));
+            Assert.That(grande.Output, Has.Length.LessThanOrEqualTo(1000));
         }
     }
 
@@ -2238,7 +2238,7 @@ public class BuiltinToolsTests
         {
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("truncado"));
-            Assert.That(r.Text.Length, Is.LessThan(800));
+            Assert.That(r.Text, Has.Length.LessThan(800));
             Assert.That(ResultMetadata(r).GetProperty("originalOutputChars").GetInt32(),
                 Is.EqualTo(20_000));
         }
@@ -4828,7 +4828,7 @@ public class BuiltinToolsTests
             Assert.That(outcome.Text, Does.Contain("L00001"));
             Assert.That(outcome.Text, Does.Contain("L05000"));
             Assert.That(outcome.Text, Does.Contain("output completo:"));
-            Assert.That(outcome.Text.Split('\n').Length, Is.LessThan(2100));
+            Assert.That(outcome.Text.Split('\n'), Has.Length.LessThan(2100));
             Assert.That(outcome.Result.HasValue, Is.True);
         }
         var meta = outcome.Result!.Value;

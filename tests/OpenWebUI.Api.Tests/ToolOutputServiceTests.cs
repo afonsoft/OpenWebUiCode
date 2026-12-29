@@ -90,7 +90,7 @@ public class ToolOutputServiceTests
             Assert.That(bound.Text, Does.Not.Contain("linha-03000"));      // meio omitido
             Assert.That(bound.Text, Does.Contain("output completo: tool-output://"));
             Assert.That(bound.Text, Does.Not.Contain(_root));
-            Assert.That(bound.Text.Split('\n').Length, Is.LessThan(2100));
+            Assert.That(bound.Text.Split('\n'), Has.Length.LessThan(2100));
         }
 
         var resolved = await service.TryResolveHandleAsync(bound.OutputHandle, Owner());
@@ -118,7 +118,7 @@ public class ToolOutputServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(bound.Truncated, Is.True);
-            Assert.That(bound.Text.Length, Is.LessThan(6000));
+            Assert.That(bound.Text, Has.Length.LessThan(6000));
         }
     }
 

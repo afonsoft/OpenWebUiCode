@@ -173,7 +173,7 @@ public class PrReviewInlineCommentServiceTests
             Assert.That(body, Does.Not.Contain(token));
             Assert.That(body, Does.Contain(SecretScrubber.Redacted));
             Assert.That(body, Does.Contain("URL omitted"));
-            Assert.That(body.Length, Is.LessThanOrEqualTo(PrReviewInlineCommentService.MaxBodyChars));
+            Assert.That(body, Has.Length.LessThanOrEqualTo(PrReviewInlineCommentService.MaxBodyChars));
         }
     }
 
@@ -215,7 +215,7 @@ public class PrReviewInlineCommentServiceTests
             Assert.That(first.Fingerprint, Does.StartWith("fp-model-1-"));
             Assert.That(first.Fingerprint, Is.EqualTo(second.Fingerprint));
             Assert.That(first.Fingerprint, Is.Not.EqualTo(otherPr.Fingerprint));
-            Assert.That(first.Fingerprint.Length, Is.LessThanOrEqualTo(128));
+            Assert.That(first.Fingerprint, Has.Length.LessThanOrEqualTo(128));
             Assert.That(first.Body, Does.Contain($"fingerprint:{first.Fingerprint}"));
         }
     }

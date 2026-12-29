@@ -117,7 +117,7 @@ public class LoopContextHygieneTests
         };
         var compacted = LoopContextCompactor.Compact(history, "p");
         var line = compacted.First(m => m.Content!.StartsWith("[loop compactado]"));
-        Assert.That(line.Content!.Length, Is.LessThan(160));
+        Assert.That(line.Content!, Has.Length.LessThan(160));
     }
 
     // ---- auto-pausa por no-change (RF-003) ----

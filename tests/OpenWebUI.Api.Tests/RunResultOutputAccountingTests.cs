@@ -187,7 +187,7 @@ public sealed class RunResultOutputAccountingTests
                 Is.EqualTo(content.Length));
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("structured_output")
-                .GetProperty("summary").GetString()!.Length, Is.EqualTo(6000));
+                .GetProperty("summary").GetString()!, Has.Length.EqualTo(6000));
         }
     }
 

@@ -163,7 +163,7 @@ public class RunArtifactTests
             Assert.That(detail.GetProperty("contentTruncated").GetBoolean(), Is.True);
             Assert.That(content, Does.Not.Contain("<script"));
             Assert.That(content, Does.Contain("blocked:alert"));
-            Assert.That(content.Length, Is.LessThan(RunArtifactService.MaxInlineContentChars));
+            Assert.That(content, Has.Length.LessThan(RunArtifactService.MaxInlineContentChars));
         }
     }
 
