@@ -4,7 +4,11 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
 
 namespace OpenWebUI.Api.Tests;
@@ -126,11 +130,13 @@ public class TerminalEndpointsTests
     /// <summary>Servidor WebSocket real (Kestrel) que ecoa frames de volta.</summary>
     private static async Task<(WebApplication App, int Port)> StartWsEchoAsync()
     {
-        var port = new Random().Next(40000, 60000);
+        // Porta 0 delega a escolha ao SO — evita a corrida de escolher uma porta
+        // aleatória livre que outro processo pode ocupar antes do bind do Kestrel.
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         // Sem `await using`: o app é devolvido ao fixture, que o dispõe no
         // OneTimeTearDown — descartá-lo aqui mataria o listener no `return`.
-        var app = WebApplication.Create();
-        app.Urls.Add($"http://localhost:{port}");
+        var app = builder.Build();
         app.UseWebSockets();
         app.Map("/{**p}", async http =>
         {
@@ -158,6 +164,9 @@ public class TerminalEndpointsTests
             }
         });
         await app.StartAsync();
+        var addresses = app.Services.GetRequiredService<IServer>().Features
+            .Get<IServerAddressesFeature>()!.Addresses;
+        var port = new Uri(addresses.Single()).Port;
         return (app, port);
     }
 

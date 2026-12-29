@@ -23,6 +23,8 @@ public sealed class GitHubService(
 
     private const string ApiBase = "https://api.github.com";
 
+    private const string HtmlUrlProperty = "html_url";
+
     private static readonly TimeSpan PullsCacheTtl = TimeSpan.FromSeconds(60);
 
     /// <summary>
@@ -224,7 +226,7 @@ public sealed class GitHubService(
             el.TryGetProperty("name", out var n) ? n.GetString() ?? fullName : fullName,
             el.TryGetProperty("private", out var p) && p.GetBoolean(),
             el.TryGetProperty("default_branch", out var db) ? db.GetString() ?? "main" : "main",
-            el.TryGetProperty("html_url", out var h) ? h.GetString() ?? $"https://github.com/{fullName}" : $"https://github.com/{fullName}",
+            el.TryGetProperty(HtmlUrlProperty, out var h) ? h.GetString() ?? $"https://github.com/{fullName}" : $"https://github.com/{fullName}",
             el.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null,
             el.TryGetProperty("updated_at", out var u) ? u.GetString() : null);
     }
@@ -608,7 +610,7 @@ public sealed class GitHubService(
                 return new GitHubIssueCommentMutationResponse(false, false, false, null);
             }
             return new GitHubIssueCommentMutationResponse(
-                true, false, true, GetString(doc.RootElement, "html_url"));
+                true, false, true, GetString(doc.RootElement, HtmlUrlProperty));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -644,7 +646,7 @@ public sealed class GitHubService(
                     : null;
             }
             var url = doc.RootElement.ValueKind == JsonValueKind.Object
-                ? GetString(doc.RootElement, "html_url")
+                ? GetString(doc.RootElement, HtmlUrlProperty)
                 : null;
             return new WorkspacePullCommentResponse(true, false, true, url);
         }
@@ -672,7 +674,7 @@ public sealed class GitHubService(
             GetNestedString(pr, "user", "login"),
             headObj is { } hb ? GetString(hb, "ref") : null,
             GetString(pr, "updated_at"),
-            GetString(pr, "html_url") ?? string.Empty,
+            GetString(pr, HtmlUrlProperty) ?? string.Empty,
             pr.TryGetProperty("draft", out var d) && d.GetBoolean(),
             checks);
     }
@@ -1054,7 +1056,7 @@ public sealed class GitHubService(
     /// Analisa os dados de uma pull request ou operação SCM.
     /// </summary>
     private static ScmPullInfo ParseScmPull(JsonElement pr) => new(
-        GetInt(pr, "number"), GetString(pr, "html_url") ?? string.Empty,
+        GetInt(pr, "number"), GetString(pr, HtmlUrlProperty) ?? string.Empty,
         GetNestedString(pr, "head", "ref") ?? string.Empty,
         GetNestedString(pr, "head", "sha") ?? string.Empty,
         GetNestedString(pr, "base", "ref") ?? string.Empty,

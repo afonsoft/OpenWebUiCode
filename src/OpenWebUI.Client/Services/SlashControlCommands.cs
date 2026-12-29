@@ -11,20 +11,22 @@ namespace OpenWebUI.Client.Services;
 /// </summary>
 public static class SlashControlCommands
 {
+    private const string ControlSource = "control";
+
     /// <summary>Comandos de transparência locais da v1.</summary>
     public static IReadOnlyList<SlashItem> Items { get; } =
     [
-        new("help", "chat.cmd_slash_help", "control"),
-        new("context", "chat.cmd_slash_context", "control"),
-        new("usage", "chat.cmd_slash_usage", "control"),
-        new("model", "chat.cmd_slash_model", "control"),
-        new("mode", "chat.cmd_slash_mode", "control"),
-        new("permissions", "chat.cmd_slash_permissions", "control"),
-        new("hooks", "chat.cmd_slash_hooks", "control"),
-        new("tasks", "chat.cmd_slash_tasks", "control"),
-        new("diff", "chat.cmd_slash_diff", "control"),
-        new("rewind", "chat.cmd_slash_rewind", "control"),
-        new("fewer-permission-prompts", "chat.cmd_slash_fewer_permission_prompts", "control"),
+        new("help", "chat.cmd_slash_help", ControlSource),
+        new("context", "chat.cmd_slash_context", ControlSource),
+        new("usage", "chat.cmd_slash_usage", ControlSource),
+        new("model", "chat.cmd_slash_model", ControlSource),
+        new("mode", "chat.cmd_slash_mode", ControlSource),
+        new("permissions", "chat.cmd_slash_permissions", ControlSource),
+        new("hooks", "chat.cmd_slash_hooks", ControlSource),
+        new("tasks", "chat.cmd_slash_tasks", ControlSource),
+        new("diff", "chat.cmd_slash_diff", ControlSource),
+        new("rewind", "chat.cmd_slash_rewind", ControlSource),
+        new("fewer-permission-prompts", "chat.cmd_slash_fewer_permission_prompts", ControlSource),
     ];
 
     /// <summary>Nomes aceitos pelo executor local.</summary>

@@ -171,7 +171,7 @@ public class GitHubWorkspaceTests
             Assert.That(repos[0].FullName, Is.EqualTo("afonsoft/OpenWebUiCode"));
             Assert.That(repos[0].Private, Is.True);
             Assert.That(repos[0].DefaultBranch, Is.EqualTo("main"));
-            Assert.That(repos[0].HtmlUrl, Does.Contain("github.com/afonsoft/OpenWebUiCode"));
+            Assert.That(repos[0].HtmlUrl, Is.EqualTo("https://github.com/afonsoft/OpenWebUiCode"));
             Assert.That(repos[1].Description, Is.EqualTo("repo 2"));
         }
     }
