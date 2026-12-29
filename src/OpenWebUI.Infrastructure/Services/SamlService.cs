@@ -100,8 +100,16 @@ public class SamlService(ConfigService config)
             return null;
         }
 
-        var assertions = doc.GetElementsByTagName("Assertion", Saml2Ns)
-            .OfType<XmlElement>().ToList();
+        var responseElement = doc.DocumentElement;
+        if (responseElement?.LocalName != "Response"
+            || responseElement.NamespaceURI != Saml2PNs)
+        {
+            return null;
+        }
+
+        var assertions = responseElement.ChildNodes.OfType<XmlElement>()
+            .Where(element => element is { LocalName: "Assertion", NamespaceURI: Saml2Ns })
+            .ToList();
         if (assertions.Count != 1)
         {
             return null;

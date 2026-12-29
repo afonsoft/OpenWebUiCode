@@ -226,6 +226,59 @@ public class SamlTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
 
+    /// <summary>Assertion válida embrulhada em raiz que não é samlp:Response é rejeitada.</summary>
+    [Test]
+    public async Task T11_Acs_AssertionEmRaizEstranha_Retorna401()
+    {
+        var validResponse = BuildSignedResponse(
+            _idpCert, email: "root@saml.local", nameId: "root@saml.local",
+            audience: AcsAudience);
+        var xml = Encoding.UTF8.GetString(Convert.FromBase64String(validResponse));
+        const string assertionStart = "<saml:Assertion";
+        const string assertionEnd = "</saml:Assertion>";
+        var start = xml.IndexOf(assertionStart, StringComparison.Ordinal);
+        var end = xml.IndexOf(assertionEnd, StringComparison.Ordinal) + assertionEnd.Length;
+        var assertionXml = xml[start..end];
+        var wrappedXml = $"""
+            <t:Wrapper xmlns:t="urn:openwebui:saml-tests"
+                xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+              {assertionXml}
+            </t:Wrapper>
+            """;
+        var samlResponse = Convert.ToBase64String(Encoding.UTF8.GetBytes(wrappedXml));
+
+        var response = await PostAcsAsync(samlResponse);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    /// <summary>Assertion válida escondida em Extensions não é tratada como assertion da response.</summary>
+    [Test]
+    public async Task T12_Acs_AssertionEmExtensions_Retorna401()
+    {
+        var validResponse = BuildSignedResponse(
+            _idpCert, email: "extensions@saml.local", nameId: "extensions@saml.local",
+            audience: AcsAudience);
+        var xml = Encoding.UTF8.GetString(Convert.FromBase64String(validResponse));
+        var doc = new XmlDocument { PreserveWhitespace = true };
+        doc.LoadXml(xml);
+        const string assertionNs = "urn:oasis:names:tc:SAML:2.0:assertion";
+        const string protocolNs = "urn:oasis:names:tc:SAML:2.0:protocol";
+        var assertion = doc.GetElementsByTagName("Assertion", assertionNs)
+            .OfType<XmlElement>().Single();
+        doc.DocumentElement!.RemoveChild(assertion);
+        var extensions = doc.CreateElement("samlp", "Extensions", protocolNs);
+        extensions.AppendChild(assertion);
+        var status = doc.GetElementsByTagName("Status", protocolNs)
+            .OfType<XmlElement>().Single();
+        doc.DocumentElement.InsertBefore(extensions, status);
+        var samlResponse = Convert.ToBase64String(Encoding.UTF8.GetBytes(doc.OuterXml));
+
+        var response = await PostAcsAsync(samlResponse);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
     /// <summary>SAML desabilitado → endpoints retornam 404.</summary>
     [Test]
     public async Task T09_Desabilitado_EndpointsRetornam404()
