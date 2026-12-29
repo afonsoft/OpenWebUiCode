@@ -16,9 +16,9 @@ public sealed class SlashConversationCommandsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(SlashConversationCommands.Items.Select(i => i.Command),
-                Is.EqualTo((string[])["ask", "btw"]));
+                Is.EqualTo(["ask", "btw"]));
             Assert.That(SlashConversationCommands.Items.Select(i => i.Source).Distinct(),
-                Is.EqualTo((string[])["conversation"]));
+                Is.EqualTo(["conversation"]));
             Assert.That(SlashConversationCommands.ParseCommand("/ask qual é o resumo?"), Is.EqualTo("ask"));
             Assert.That(SlashConversationCommands.ParseCommand("/btw pergunta lateral"), Is.EqualTo("btw"));
             Assert.That(SlashConversationCommands.ParseCommand("/asked não"), Is.Null);

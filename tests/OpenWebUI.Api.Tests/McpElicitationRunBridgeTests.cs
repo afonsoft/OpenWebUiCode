@@ -99,7 +99,7 @@ public sealed class McpElicitationRunBridgeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(reply.Kind, Is.EqualTo(McpElicitationReplyKind.Answered));
-            Assert.That(reply.Answers, Is.EqualTo((string?[])["afonso"]));
+            Assert.That(reply.Answers, Is.EqualTo(["afonso"]));
             Assert.That(callIdObservado, Does.StartWith("mcpelicit-"));
         }
         await using var db = CreateContext();
@@ -140,7 +140,7 @@ public sealed class McpElicitationRunBridgeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(reply.Kind, Is.EqualTo(McpElicitationReplyKind.Answered));
-            Assert.That(reply.Answers, Is.EqualTo((string?[])["resposta livre"]));
+            Assert.That(reply.Answers, Is.EqualTo(["resposta livre"]));
         }
     }
 

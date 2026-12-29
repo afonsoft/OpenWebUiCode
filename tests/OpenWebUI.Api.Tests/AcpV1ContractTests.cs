@@ -793,7 +793,7 @@ public class AcpV1ContractTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo("completed"));
-            Assert.That(statuses, Is.EqualTo((string[])["pending", "in_progress", "completed"]));
+            Assert.That(statuses, Is.EqualTo(["pending", "in_progress", "completed"]));
         }
     }
 

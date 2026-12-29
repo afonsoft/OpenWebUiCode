@@ -92,7 +92,7 @@ public class AutomationHookPrReviewTests
         {
             Assert.That(hook?.Pipeline, Is.EqualTo("pr-review"));
             Assert.That(hook?.ModelId, Is.EqualTo("openai:gpt-test"));
-            Assert.That(hook?.Labels, Is.EqualTo((string[])["ready-for-review"]));
+            Assert.That(hook?.Labels, Is.EqualTo(["ready-for-review"]));
             Assert.That(eventsJson, Does.Contain("pull_request"));
         }
     }
