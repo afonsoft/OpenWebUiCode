@@ -28,6 +28,8 @@ internal sealed class PrReviewRunNotifier(
 {
     private const int MaxFindingsInComment = 10;
     private const int MaxCommentChars = 60_000;
+    private const string FailedStatus = "failed";
+    private const string GitHubTokenMissingError = "github token ausente/expirado";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex MarkerTimestamp = new(
@@ -96,7 +98,7 @@ internal sealed class PrReviewRunNotifier(
                 : new PrReviewOutputParseResult(false, null, null));
             var runError = SecretScrubber.Scrub(run.Error);
             var parseStatus = run.Status == ChatRunStatus.Completed
-                ? parsed.Success ? "success" : "failed"
+                ? parsed.Success ? "success" : FailedStatus
                 : "not-run";
             var artifactKey = $"pr-review:{hook.Id}:{meta.Number}";
             var body = RenderComment(
@@ -237,14 +239,14 @@ internal sealed class PrReviewRunNotifier(
         var comments = await github.ListPullCommentsAsync(userId, owner, repo, number, ct);
         if (!comments.Github)
         {
-            return new PublicationResult("failed",
-                comments.NeedsToken ? "github token ausente/expirado" : "github list comments falhou");
+            return new PublicationResult(FailedStatus,
+                comments.NeedsToken ? GitHubTokenMissingError : "github list comments falhou");
         }
         var marker = $"openwebui-pr-review hook:{hookId}";
         var expectedAuthor = await github.GetEffectiveLoginAsync(userId, ct);
         if (string.IsNullOrWhiteSpace(expectedAuthor))
         {
-            return new PublicationResult("failed", "github login indisponível");
+            return new PublicationResult(FailedStatus, "github login indisponível");
         }
         var existing = comments.Comments.FirstOrDefault(c =>
             c.Body?.Contains(marker, StringComparison.Ordinal) == true
@@ -254,8 +256,8 @@ internal sealed class PrReviewRunNotifier(
             var created = await github.CommentPullAsync(userId, owner, repo, number, body, ct);
             return created?.Created == true
                 ? new PublicationResult("created", null)
-                : new PublicationResult("failed",
-                    created?.NeedsToken == true ? "github token ausente/expirado" : "github create comment falhou");
+                : new PublicationResult(FailedStatus,
+                    created?.NeedsToken == true ? GitHubTokenMissingError : "github create comment falhou");
         }
 
         var existingAt = ExistingTimestamp(existing.Body);
@@ -267,8 +269,8 @@ internal sealed class PrReviewRunNotifier(
             userId, owner, repo, existing.Id, body, ct);
         return updated.Success
             ? new PublicationResult("updated", null)
-            : new PublicationResult("failed",
-                updated.NeedsToken ? "github token ausente/expirado" : "github update comment falhou");
+            : new PublicationResult(FailedStatus,
+                updated.NeedsToken ? GitHubTokenMissingError : "github update comment falhou");
     }
 
     /// <summary>Resultado auditável da publicação inline opcional.</summary>
@@ -327,8 +329,8 @@ internal sealed class PrReviewRunNotifier(
         if (!existing.Github)
         {
             return new InlinePublicationResult(
-                "failed",
-                existing.NeedsToken ? "github token ausente/expirado" : "github list review comments falhou",
+                FailedStatus,
+                existing.NeedsToken ? GitHubTokenMissingError : "github list review comments falhou",
                 selection.EligibleCount, selection.InvalidCount,
                 selection.InvalidPositionCount, selection.OmittedCount, 0, 0);
         }
@@ -336,7 +338,7 @@ internal sealed class PrReviewRunNotifier(
         if (string.IsNullOrWhiteSpace(expectedAuthor))
         {
             return new InlinePublicationResult(
-                "failed", "github login indisponível", selection.EligibleCount,
+                FailedStatus, "github login indisponível", selection.EligibleCount,
                 selection.InvalidCount, selection.InvalidPositionCount,
                 selection.OmittedCount, 0, 0);
         }
@@ -367,9 +369,9 @@ internal sealed class PrReviewRunNotifier(
         {
             var status = created.StatusCode is { } code ? $" ({code})" : string.Empty;
             return new InlinePublicationResult(
-                "failed",
+                FailedStatus,
                 created.NeedsToken
-                    ? "github token ausente/expirado"
+                    ? GitHubTokenMissingError
                     : $"github create review falhou{status}",
                 selection.EligibleCount, selection.InvalidCount,
                 selection.InvalidPositionCount, selection.OmittedCount, 0, skippedExisting);

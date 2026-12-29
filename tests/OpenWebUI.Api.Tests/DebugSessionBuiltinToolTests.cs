@@ -122,6 +122,12 @@ public class DebugSessionBuiltinToolTests
 
         var stop = await tool.ExecuteAsync(Args("""{"action":"stop"}"""), Ctx(), default);
         Assert.That(Meta(stop).GetProperty("state").GetString(), Is.EqualTo("terminated"));
+        var repeatedStop = await tool.ExecuteAsync(Args("""{"action":"stop"}"""), Ctx(), default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(repeatedStop.Refused, Is.False);
+            Assert.That(Meta(repeatedStop).GetProperty("state").GetString(), Is.EqualTo("terminated"));
+        }
         var afterStop = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
         using (Assert.EnterMultipleScope())
         {
@@ -461,7 +467,7 @@ public class DebugSessionBuiltinToolTests
         var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var status = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), default);
+            var status = await tool.ExecuteAsync(Args("""{"action":"status"}"""), Ctx(), CancellationToken.None);
             if (!status.Refused && Meta(status).GetProperty("state").GetString() == expected)
             {
                 return;

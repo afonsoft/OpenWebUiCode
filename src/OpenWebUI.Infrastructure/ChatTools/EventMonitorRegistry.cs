@@ -15,6 +15,8 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// </summary>
 public static class EventMonitorRegistry
 {
+    private const string RunningStatus = "running";
+
     private static readonly ConcurrentDictionary<string, MonitorState> Monitors = new(StringComparer.Ordinal);
 
     /// <summary>Teto absoluto de vida de um monitor (deadline máximo).</summary>
@@ -41,7 +43,7 @@ public static class EventMonitorRegistry
         public long Dropped;
         public int TotalBytes;
         public bool TotalCapHit;
-        public string Status = "running";
+        public string Status = RunningStatus;
     }
 
     /// <summary>Resultado de um poll: eventos desde o cursor + novo cursor + estado.</summary>
@@ -59,7 +61,7 @@ public static class EventMonitorRegistry
         string command, TimeSpan deadline)
     {
         var activeForRun = Monitors.Values.Count(m =>
-            m.RunId == runId && m.Status == "running");
+            m.RunId == runId && m.Status == RunningStatus);
         if (activeForRun >= MaxMonitorsPerRun)
         {
             return (null, $"limite de {MaxMonitorsPerRun} monitores simultâneos por run atingido.");
@@ -118,7 +120,7 @@ public static class EventMonitorRegistry
             }
             lock (state.Gate)
             {
-                if (state.Status == "running")
+                if (state.Status == RunningStatus)
                 {
                     state.Status = "exited";
                 }
@@ -132,7 +134,7 @@ public static class EventMonitorRegistry
         {
             lock (state.Gate)
             {
-                if (state.Status == "running")
+                if (state.Status == RunningStatus)
                 {
                     state.Status = "exited";
                 }
@@ -203,7 +205,7 @@ public static class EventMonitorRegistry
         }
         lock (state.Gate)
         {
-            if (state.Status == "running")
+            if (state.Status == RunningStatus)
             {
                 state.Status = "deadline";
             }
@@ -258,7 +260,7 @@ public static class EventMonitorRegistry
         }
         lock (state.Gate)
         {
-            if (state.Status == "running")
+            if (state.Status == RunningStatus)
             {
                 state.Status = "stopped";
             }
