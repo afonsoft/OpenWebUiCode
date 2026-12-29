@@ -487,7 +487,7 @@ public sealed class DevPipelineService(
                 break;
             }
             state.FixAttempts++;
-            var issues = state.PhaseResults.TryGetValue(VerifyPhase, out var vr)
+            var issues = state.PhaseResults.TryGetValue("verify", out var vr)
                 ? string.Join("; ", vr.Issues ?? [])
                 : null;
             if (!await RunFixAsync(state, null, issues, ct))
@@ -507,7 +507,7 @@ public sealed class DevPipelineService(
         }
         if (verifyIssues)
         {
-            var issues = state.PhaseResults.TryGetValue(VerifyPhase, out var vr)
+            var issues = state.PhaseResults.TryGetValue("verify", out var vr)
                 ? string.Join("; ", vr.Issues ?? [])
                 : "sem detalhe";
             await MarkFailedAsync(state,
@@ -742,7 +742,7 @@ public sealed class DevPipelineService(
                         "tool" => await RunToolStepAsync(state, step, stepCt),
                         "validate" => await RunValidateStepAsync(
                             state, step, stepCt),
-                        CommitPhase => await RunCommitStepAsync(
+                        "commit" => await RunCommitStepAsync(
                             state, step, stepCt),
                         "gate" => await GateStepAsync(state, step, stepCt),
                         _ => await IssueAsync(state, step,
@@ -1042,7 +1042,7 @@ public sealed class DevPipelineService(
         }
         state.PhaseResults[step.Key] = new PhaseResult(
             null, Tail(result.Text ?? "", 500),
-            result.Refused ? IssuesVerdict : "pass", null, null, null);
+            result.Refused ? "issues" : "pass", null, null, null);
         if (result.Refused)
         {
             return await IssueAsync(state, step,
