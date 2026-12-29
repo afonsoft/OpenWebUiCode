@@ -12,6 +12,12 @@ namespace OpenWebUI.Api.Runs;
 public sealed class SubagentManageBuiltinTool(
     SubagentLifecycleService lifecycle) : IBuiltinChatTool
 {
+    private const string OperationList = "list";
+    private const string OperationStatus = "status";
+    private const string OperationMessage = "message";
+    private const string OperationCancel = "cancel";
+    private const string OperationResume = "resume";
+
     /// <inheritdoc />
     public string Name => "subagent_manage";
 
@@ -71,7 +77,7 @@ public sealed class SubagentManageBuiltinTool(
             return doc.RootElement.TryGetProperty("operation", out var operation)
                 && operation.ValueKind == JsonValueKind.String
                 && operation.GetString()?.Trim().ToLowerInvariant()
-                    is "list" or "status";
+                    is OperationList or OperationStatus;
         }
         catch (JsonException)
         {
@@ -84,7 +90,7 @@ public sealed class SubagentManageBuiltinTool(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
         var operation = ReadString(args, "operation")?.Trim().ToLowerInvariant();
-        if (operation is not ("list" or "status" or "message" or "cancel" or "resume"))
+        if (operation is not (OperationList or OperationStatus or OperationMessage or OperationCancel or OperationResume))
         {
             return InvalidArgs("'operation' deve ser list, status, message, cancel ou resume.");
         }
@@ -104,10 +110,10 @@ public sealed class SubagentManageBuiltinTool(
 
         return operation switch
         {
-            "list" => await ListAsync(context, scope, limit, ct),
-            "status" => await StatusAsync(args, context, ct),
-            "message" => await MessageAsync(args, context, ct),
-            "cancel" => await CancelAsync(args, context, ct),
+            OperationList => await ListAsync(context, scope, limit, ct),
+            OperationStatus => await StatusAsync(args, context, ct),
+            OperationMessage => await MessageAsync(args, context, ct),
+            OperationCancel => await CancelAsync(args, context, ct),
             _ => await ResumeAsync(args, context, ct),
         };
     }
@@ -121,7 +127,7 @@ public sealed class SubagentManageBuiltinTool(
             $"{items.Count} run(s) de subagente no escopo {scope}.",
             new
             {
-                operation = "list",
+                operation = OperationList,
                 outcome = "ok",
                 scope,
                 count = items.Count,
@@ -139,10 +145,10 @@ public sealed class SubagentManageBuiltinTool(
         var item = await lifecycle.StatusAsync(
             context.UserId, context.RunId, context.ChatId, runId, ct);
         return item is null
-            ? Forbidden("status")
+            ? Forbidden(OperationStatus)
             : new BuiltinToolResult(
                 $"Run {item.RunId}: {item.Lifecycle}.",
-                new { operation = "status", outcome = "ok", item = PayloadOf(item) });
+                new { operation = OperationStatus, outcome = "ok", item = PayloadOf(item) });
     }
 
     private async Task<BuiltinToolResult> MessageAsync(
@@ -152,7 +158,7 @@ public sealed class SubagentManageBuiltinTool(
         {
             return InvalidArgs("'run_id' é obrigatório para message.");
         }
-        var message = ReadString(args, "message");
+        var message = ReadString(args, OperationMessage);
         if (string.IsNullOrWhiteSpace(message))
         {
             return InvalidArgs("'message' é obrigatório para message.");
@@ -160,8 +166,8 @@ public sealed class SubagentManageBuiltinTool(
         var result = await lifecycle.MessageAsync(
             context.UserId, context.RunId, context.ChatId, runId, message, ct);
         return result is null
-            ? Forbidden("message")
-            : MutationResult("message", result, "Mensagem lifecycle processada.");
+            ? Forbidden(OperationMessage)
+            : MutationResult(OperationMessage, result, "Mensagem lifecycle processada.");
     }
 
     private async Task<BuiltinToolResult> CancelAsync(
@@ -174,8 +180,8 @@ public sealed class SubagentManageBuiltinTool(
         var result = await lifecycle.CancelAsync(
             context.UserId, context.RunId, context.ChatId, runId, ct);
         return result is null
-            ? Forbidden("cancel")
-            : MutationResult("cancel", result, "Cancelamento lifecycle processado.");
+            ? Forbidden(OperationCancel)
+            : MutationResult(OperationCancel, result, "Cancelamento lifecycle processado.");
     }
 
     private async Task<BuiltinToolResult> ResumeAsync(
@@ -188,8 +194,8 @@ public sealed class SubagentManageBuiltinTool(
         var result = await lifecycle.ResumeAsync(
             context.UserId, context.RunId, context.ChatId, runId, ct);
         return result is null
-            ? Forbidden("resume")
-            : MutationResult("resume", result, "Resume lifecycle processado.");
+            ? Forbidden(OperationResume)
+            : MutationResult(OperationResume, result, "Resume lifecycle processado.");
     }
 
     private static object PayloadOf(SubagentLifecycleItem item) => new

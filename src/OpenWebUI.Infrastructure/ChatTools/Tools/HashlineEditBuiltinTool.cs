@@ -14,6 +14,11 @@ public sealed class HashlineEditBuiltinTool(
     FormatHookService? formatHook = null,
     ExternalAccessRegistry? external = null) : IBuiltinChatTool
 {
+    private const string ReplaceOperation = "replace";
+    private const string InsertOperation = "insert";
+    private const string DeleteOperation = "delete";
+    private const string MoveOperation = "move";
+
     /// <inheritdoc />
     public string Name => "hashline_edit";
 
@@ -198,7 +203,7 @@ public sealed class HashlineEditBuiltinTool(
             int? before = ReadInt(item, "before");
             int? after = ReadInt(item, "after");
             var text = ReadString(item, "text");
-            if (op is not ("replace" or "insert" or "delete" or "move"))
+            if (op is not (ReplaceOperation or InsertOperation or DeleteOperation or MoveOperation))
             {
                 return (null, $"Operação {order}: op '{op}' inválida.");
             }
@@ -206,7 +211,7 @@ public sealed class HashlineEditBuiltinTool(
             {
                 return (null, $"Operação {order}: use 'before' ou 'after', nunca os dois.");
             }
-            var needsRange = op is "replace" or "delete" or "move";
+            var needsRange = op is ReplaceOperation or DeleteOperation or MoveOperation;
             if (needsRange && (!start.HasValue || !end.HasValue))
             {
                 return (null, $"Operação {order}: '{op}' exige start/end.");
@@ -215,11 +220,11 @@ public sealed class HashlineEditBuiltinTool(
             {
                 return (null, $"Operação {order}: '{op}' não aceita start/end.");
             }
-            if (op is "insert" or "move" && !before.HasValue && !after.HasValue)
+            if (op is InsertOperation or MoveOperation && !before.HasValue && !after.HasValue)
             {
                 return (null, $"Operação {order}: '{op}' exige before ou after.");
             }
-            if (op is "replace" or "insert" && text is null)
+            if (op is ReplaceOperation or InsertOperation && text is null)
             {
                 return (null, $"Operação {order}: '{op}' exige text.");
             }
@@ -257,7 +262,7 @@ public sealed class HashlineEditBuiltinTool(
         {
             switch (op.Op)
             {
-                case "insert":
+                case InsertOperation:
                 {
                     if (!TryBoundary(op, original.Length, out var boundary, out var error))
                     {
@@ -266,7 +271,7 @@ public sealed class HashlineEditBuiltinTool(
                     AddInsertion(insertions, boundary, op.Order, HashlineSnapshot.LogicalLines(op.Text!));
                     break;
                 }
-                case "replace" or "delete" or "move":
+                case ReplaceOperation or DeleteOperation or MoveOperation:
                 {
                     if (!ValidateRange(op, original.Length, out var error))
                     {
@@ -293,7 +298,7 @@ public sealed class HashlineEditBuiltinTool(
 
         foreach (var op in operations)
         {
-            if (op.Op is not ("replace" or "delete" or "move"))
+            if (op.Op is not (ReplaceOperation or DeleteOperation or MoveOperation))
             {
                 continue;
             }
@@ -304,14 +309,14 @@ public sealed class HashlineEditBuiltinTool(
                 removed[line] = true;
             }
 
-            if (op.Op == "replace")
+            if (op.Op == ReplaceOperation)
             {
                 AddInsertion(insertions, start - 1, op.Order,
                     HashlineSnapshot.LogicalLines(op.Text!));
                 continue;
             }
 
-            if (op.Op == "move")
+            if (op.Op == MoveOperation)
             {
                 if (!TryBoundary(op, original.Length, out var boundary, out var error))
                 {
@@ -326,13 +331,13 @@ public sealed class HashlineEditBuiltinTool(
             }
         }
 
-        foreach (var op in operations.Where(o => o.Op is "insert" or "move"))
+        foreach (var op in operations.Where(o => o.Op is InsertOperation or MoveOperation))
         {
             if (!TryBoundary(op, original.Length, out var boundary, out _))
             {
                 continue;
             }
-            if (op.Op == "insert" && BoundaryInsideAnyRange(boundary, ranges))
+            if (op.Op == InsertOperation && BoundaryInsideAnyRange(boundary, ranges))
             {
                 return (null, $"Operação {op.Order}: destino do insert dentro de intervalo mutado.");
             }

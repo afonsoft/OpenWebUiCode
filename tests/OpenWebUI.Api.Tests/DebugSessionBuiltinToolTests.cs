@@ -137,7 +137,8 @@ public class DebugSessionBuiltinToolTests
         await using var service = new DebugSessionService();
         var tool = new DebugSessionBuiltinTool(service);
         var script = await WriteFakeAdapterAsync();
-        foreach (var name in new[] { "alpha", "beta" })
+        string[] sessionNames = ["alpha", "beta"];
+        foreach (var name in sessionNames)
         {
             var json = "{\"action\":\"start\",\"session\":\"" + name
                 + "\",\"adapterCommand\":" + JsonSerializer.Serialize(PythonExecutable())

@@ -357,6 +357,9 @@ public sealed class LspRenameFileBuiltinTool(LspService lsp, WorkspaceRepoServic
 public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoService repos)
     : LspBuiltinToolBase(lsp, repos)
 {
+    private const string EndLineArgument = "end_line";
+    private const string EndColArgument = "end_col";
+
     private static readonly MemoryCache ListedActions = new(new MemoryCacheOptions { SizeLimit = 256 });
     /// <inheritdoc />
     public override string Name => "lsp_code_actions";
@@ -437,8 +440,8 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
                     start = new { line, character = col },
                     end = new
                     {
-                        line = args.TryGetProperty("end_line", out _) ? Position(args, "end_line") : line,
-                        character = args.TryGetProperty("end_col", out _) ? Position(args, "end_col") : col,
+                        line = args.TryGetProperty(EndLineArgument, out _) ? Position(args, EndLineArgument) : line,
+                        character = args.TryGetProperty(EndColArgument, out _) ? Position(args, EndColArgument) : col,
                     },
                 },
                 context = new { diagnostics },
@@ -459,8 +462,8 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
                 return new BuiltinToolResult("Nenhuma code action com WorkspaceEdit executável.");
             }
             var cacheKey = string.Join('|', context.WorkspacePath, full, line, col,
-                args.TryGetProperty("end_line", out _) ? Position(args, "end_line") : line,
-                args.TryGetProperty("end_col", out _) ? Position(args, "end_col") : col);
+                args.TryGetProperty(EndLineArgument, out _) ? Position(args, EndLineArgument) : line,
+                args.TryGetProperty(EndColArgument, out _) ? Position(args, EndColArgument) : col);
             ListedActions.Set(cacheKey, actions.Select(a => a.Clone()).ToArray(), new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = TimeSpan.FromMinutes(10) });
             if (!args.TryGetProperty("apply", out var applyEl))
             {
