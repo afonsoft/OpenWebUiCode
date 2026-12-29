@@ -85,10 +85,7 @@ public class PluginEcosystemTests
 
     private string StartMock()
     {
-        var port = Random.Shared.Next(40000, 60000);
-        _mock = new HttpListener();
-        _mock.Prefixes.Add($"http://localhost:{port}/");
-        _mock.Start();
+        _mock = TestInfra.StartHttpListener(out var port);
         _mockCts = new CancellationTokenSource();
         _ = Task.Run(async () =>
         {
@@ -349,10 +346,7 @@ public class PluginEcosystemTests
     public async Task T09_CompletionPipeline_ServidorFora_Retorna502()
     {
         // Servidor numa porta que só responde /models durante a descoberta
-        var port = Random.Shared.Next(40000, 60000);
-        using var dead = new HttpListener();
-        dead.Prefixes.Add($"http://localhost:{port}/");
-        dead.Start();
+        using var dead = TestInfra.StartHttpListener(out var port);
         _ = Task.Run(async () =>
         {
             var ctx = await dead.GetContextAsync();
