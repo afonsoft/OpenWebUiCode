@@ -43,6 +43,7 @@ public sealed class WorktreeService(
     ILogger<WorktreeService> logger)
 {
     private const string WorktreeArg = "worktree";
+    private const string RevParseArg = "rev-parse";
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
     private const int MaxErrorChars = 240;
     private const string BaseMetadataSuffix = ".openwebui-base";
@@ -83,7 +84,7 @@ public sealed class WorktreeService(
             return (null, null);
         }
 
-        if (await RunGitAsync(mainWorkdir, ct, "rev-parse", "--git-dir") is null)
+        if (await RunGitAsync(mainWorkdir, ct, RevParseArg, "--git-dir") is null)
         {
             return (null, "worktree off — workdir sem repo git; run usa o workdir compartilhado");
         }
@@ -105,7 +106,7 @@ public sealed class WorktreeService(
             return (null, $"worktree off ({error}) — run usa o workdir compartilhado");
         }
 
-        if ((await RunGitAsync(dir, ct, "rev-parse", "HEAD"))?.Trim() is { } baseSha
+        if ((await RunGitAsync(dir, ct, RevParseArg, "HEAD"))?.Trim() is { } baseSha
             && IsGitSha(baseSha))
         {
             try
@@ -327,7 +328,7 @@ public sealed class WorktreeService(
             return null;
         }
 
-        var mainHead = (await RunGitAsync(mainWorkdir, ct, "rev-parse", "HEAD"))?.Trim();
+        var mainHead = (await RunGitAsync(mainWorkdir, ct, RevParseArg, "HEAD"))?.Trim();
         if (mainHead is null || !IsGitSha(mainHead))
         {
             return null;
@@ -352,7 +353,7 @@ public sealed class WorktreeService(
         string worktreePath, CancellationToken ct)
     {
         var gitCommon = (await RunGitAsync(
-            worktreePath, ct, "rev-parse", "--git-common-dir"))?.Trim();
+            worktreePath, ct, RevParseArg, "--git-common-dir"))?.Trim();
         if (string.IsNullOrWhiteSpace(gitCommon))
         {
             return null;
@@ -481,7 +482,7 @@ public sealed class WorktreeService(
         string workdir, string slug, ISet<string> protectedSet, CancellationToken ct)
     {
         var current = (await RunGitAsync(
-            workdir, ct, "rev-parse", "--abbrev-ref", "HEAD"))?.Trim();
+            workdir, ct, RevParseArg, "--abbrev-ref", "HEAD"))?.Trim();
         if (current is null || !protectedSet.Contains(current))
         {
             return null;
