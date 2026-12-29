@@ -145,3 +145,15 @@
 
 - **Lição**: providers/OpenAI não aceitam `:`/`/` em function names; os eventos SSE/publicados carregam builtins como `builtin_shell_exec`, enquanto partes antigas da UI comparavam só `builtin:shell_exec`. Qualquer classificação de tool no client deve passar por `ToolNameNormalizer.BareName` (`builtin:x`/`builtin/x`/`builtin_x` → `x`) em vez de split ad hoc.
 - **Lição**: `ChatRunExecutor` trunca previews de args/resultado em 2KB. JSON de saída (ex.: `gh pr view --json`) frequentemente chega cortado no meio; formatadores de preview precisam de caminho leniente que preserve conteúdo em vez de exigir `JsonDocument` válido.
+
+## Handoff 2026-12-28 (pausa — SPEC subagent workspace + pesquisa Fusion)
+
+- Estado detalhado salvo em `.claude/memory/handoff-20261228-subagent-fusion.md`.
+- PR #1155 aberto para a SPEC documental de subagent parallel workspace; falha `PR test policy` diagnosticada como falso positivo de branch desatualizada (main avançou; diff direto do script incluiu código da main). Ao retomar: atualizar branch com main, push, aguardar checks, mergear via PR.
+- Nova tarefa pendente: criar SPEC de melhorias do modo Fusion baseada em `https://cognition.com/blog/devin-fusion`, depois commit/push/merge via PR. Pesquisa e gaps já mapeados no handoff detalhado.
+
+## Handoff 2026-12-29 (retomada — SPEC Fusion dynamic routing)
+
+- PR #1155 (`docs: specify subagent parallel workspace`) já estava mergeado quando a sessão foi retomada; a falha anterior de `PR test policy` não exigiu correção adicional.
+- A SPEC `.specs/SPEC-20261229-fusion-dynamic-routing.md` foi concluída como `Draft` e enviada no PR #1184. Além do roteamento dinâmico/delegação/review/eval, a revisão final fechou a lacuna de contabilizar chamadas auxiliares de compactação/summarizer e classificador por categoria+leaf; esse custo não pode virar zero invisível nem step fictício.
+- A branch `feature/devin-20261229-fusion-dynamic-routing-spec` deve permanecer documental. Não iniciar implementação enquanto a SPEC não for explicitamente aprovada; após aprovação, atualizar `Status` e fragmentar em issues conforme o fluxo SDD.

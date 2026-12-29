@@ -13,7 +13,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public sealed class ModelExecutionProfileResolverTests
 {
-    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private string _dbPath = string.Empty;
 
     [SetUp]
